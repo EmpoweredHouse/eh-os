@@ -19,12 +19,6 @@ defmodule Ehos.Operator.DeploymentController do
 
   It reports the condition `DataReady`: `True` once the grants Job has succeeded, or for a
   deployment that needs no database; `False` with the step it stopped at otherwise.
-  The instance's managing role's password is kept in OpenBao before its Secret is made, and the
-  Secret made from what OpenBao kept (D-167). Once the data is in place, OpenBao's connection to the
-  instance, written from that password when OpenBao has none, and the binding's two OpenBao roles a
-  person's session's credential is issued on (D-116), reported as `SessionsReady`, which holds
-  nothing else back; written again when they change, and looked at every ten minutes
-  (`Ehos.Operator.DeploymentController.Sessions`).
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
@@ -53,10 +47,8 @@ defmodule Ehos.Operator.DeploymentController do
   passwords' copies, which is the one cause the operator can remove, since it cannot read the
   passwords in `ehos-data`: the next pass writes new ones in both places and runs it again.
 
-  A deployment carries the operator's finalizer. When it is deleted, the operator first ends the
-  sessions on its binding, removing its two OpenBao roles and revoking every credential issued on
-  them, and waits while OpenBao does not answer; then it removes what it made in the environment's
-  namespace, the workload, its Services, routes and keys, the network
+  A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
+  made in the environment's namespace, the workload, its Services, routes and keys, the network
   rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
   their names, and those it names, whatever their labels. It keeps what holds data in
   `ehos-data`: the roles, their passwords and the schema are kept, as their objects' reclaim
@@ -74,16 +66,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Kube, Rollout, Workload}
-
-  alias Ehos.Operator.DeploymentController.{
-    Addresses,
-    Apply,
-    Data,
-    Removal,
-    Secrets,
-    Sessions,
-    Target
-  }
+  alias Ehos.Operator.DeploymentController.{Addresses, Apply, Data, Removal, Secrets, Target}
 
   @finalizer "ehos.empowered.house/deployment"
 
@@ -201,40 +184,10 @@ defmodule Ehos.Operator.DeploymentController do
            "True",
            "Provisioned",
            "The schema, its two roles and their grants are in place."
-         )
-         |> sessions(binding, settings)}
+         )}
 
       {:error, reason, message} ->
         {:error, condition(axn, "DataReady", "False", reason, message), reason, message}
-    end
-  end
-
-  # D-116, D-167: once the binding's data is in place, reported as SessionsReady, which holds
-  # nothing else back: the application runs whether people can open sessions on its data or not.
-  defp sessions(axn, binding, settings) do
-    case Sessions.offered(binding, settings, get_in(axn.resource, ["status", "sessions"]) || %{}) do
-      :unchanged ->
-        axn
-
-      {:ok, sessions} ->
-        axn
-        |> Axn.update_status(&Map.put(&1, "sessions", sessions))
-        |> condition(
-          "SessionsReady",
-          "True",
-          "Offered",
-          "OpenBao is connected to the instance and holds this binding's two roles."
-        )
-
-      {:error, reason, message, nil} ->
-        condition(axn, "SessionsReady", "False", reason, message)
-
-      {:error, reason, message, sessions} ->
-        Logger.info("Deployment #{axn.resource["metadata"]["name"]}: #{reason}: #{message}")
-
-        axn
-        |> Axn.update_status(&Map.put(&1, "sessions", sessions))
-        |> condition("SessionsReady", "False", reason, message)
     end
   end
 
@@ -342,8 +295,7 @@ defmodule Ehos.Operator.DeploymentController do
   # ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      with :ok <- Sessions.ended(conn, resource),
-           :ok <- Removal.reclaimed(conn, resource) do
+      with :ok <- Removal.reclaimed(conn, resource) do
         removed_workload(conn, resource)
       end
 

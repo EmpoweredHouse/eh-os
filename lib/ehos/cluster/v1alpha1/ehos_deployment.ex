@@ -198,23 +198,6 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               type: :string,
               description: "The grants Job that last succeeded for this binding (D-54)."
             },
-            sessions: %{
-              type: :object,
-              description:
-                "What the operator last wrote to OpenBao for people's database sessions on this " <>
-                  "binding, and when it last looked or failed, so a pass asks again only when " <>
-                  "something changed, after ten minutes, or a minute after a failure (D-116, D-167).",
-              properties: %{
-                roles: %{
-                  type: :string,
-                  pattern: "^[a-f0-9]{16}$",
-                  description:
-                    "The digest of what the connection and the two roles were written from."
-                },
-                checked: %{type: :string, format: "date-time"},
-                failed: %{type: :string, format: "date-time"}
-              }
-            },
             image: %{
               type: :string,
               pattern: "^sha256:[a-f0-9]{64}$",
