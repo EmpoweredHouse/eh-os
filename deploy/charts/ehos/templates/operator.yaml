@@ -34,11 +34,11 @@ rules:
   # It watches EHOS objects and never changes what the governance plane wrote: it patches them only
   # to add and remove its finalizer, which the admission policy holds it to (D-55).
   - apiGroups: ["ehos.empowered.house"]
-    resources: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
+    resources: ["ehosenvironments", "ehosapplications", "ehosdeployments", "ehossessions"]
     verbs: ["get", "list", "watch", "patch"]
   # It owns their status (D-28).
   - apiGroups: ["ehos.empowered.house"]
-    resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status"]
+    resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status"]
     verbs: ["get", "patch", "update"]
   # Leader election: only one replica acts at a time. Its own lease only: RBAC cannot name what is
   # created, so the admission policy holds creation to that name too.

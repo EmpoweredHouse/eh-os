@@ -19,7 +19,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1c · The record after the audit: a session's role is made as its binding's roles are | ☑ merged on 12 November 2026 (`57526060`); [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) accepted by the user on 12 November 2026, superseding D-150 and D-167 | [#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541); PR #1549, PR #1555 (the acceptance), PR #1542 (the measurement, closed) |
 | 3a · OpenBao's part out, and the managing role disarmed and dropped | ☑ merged on 13 November 2026 (`66def778`, `76a2f321`), before CI's Cluster job on them ended; Cluster run on `main` by hand | [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558); PR #1559, PR #1561 |
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
-| 3c · A session's role, from an object | ☐ | |
+| 3c · A session's role, from an object | ◐ started on 13 November 2026 | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590) |
 | 3d · The keeper | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |

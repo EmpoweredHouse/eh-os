@@ -10,7 +10,14 @@ defmodule Ehos.Operator.Manager do
 
   use Bonny.Operator, default_watch_namespace: Ehos.Cluster.namespace()
 
-  alias Ehos.Operator.{Binding, Environment, InstanceController, NamespaceController}
+  alias Ehos.Operator.{
+    Binding,
+    Environment,
+    InstanceController,
+    NamespaceController,
+    SessionController,
+    SessionRoleController
+  }
 
   # D-173: a periodic pass in a task of its own, which bonny's 5-second bound never cuts short.
   step(Ehos.Operator.Detached)
@@ -54,6 +61,16 @@ defmodule Ehos.Operator.Manager do
       %{
         query: InstanceController.query(),
         controller: InstanceController
+      },
+      # D-171: a person's database session, and its role's object in ehos-data, whose changes
+      # reconcile the session.
+      %{
+        query: SessionController.query(),
+        controller: SessionController
+      },
+      %{
+        query: SessionRoleController.query(),
+        controller: SessionRoleController
       }
       | owned()
     ]
