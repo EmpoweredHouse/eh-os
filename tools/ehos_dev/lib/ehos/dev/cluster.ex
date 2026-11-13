@@ -22,8 +22,9 @@ defmodule Ehos.Dev.Cluster do
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, with more connections and memory for the PostgreSQL
       instance `shared` than the chart gives, for the cluster tests, and waits until everything is
-      ready and the console's certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
-      developer creates, the chart gives it to environments as their pull credential;
+      ready and the console's certificate is issued. When `ehos-system` holds the Secret
+      `ehos-pull-credential`, which the developer creates, the chart gives it to environments as
+      their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 

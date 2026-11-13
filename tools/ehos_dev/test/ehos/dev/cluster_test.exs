@@ -289,19 +289,21 @@ defmodule Ehos.Dev.ClusterTest do
       written =
         values_file() |> File.read!() |> Jason.decode!() |> get_in(["dataResources", "postgres"])
 
-      assert Enum.map(written, & &1["name"]) == Enum.map(chart, & &1["name"])
+      sized = fn
+        %{"name" => "shared"} = instance ->
+          instance
+          |> Map.update(
+            "parameters",
+            %{"max_connections" => "160"},
+            &Map.put(&1, "max_connections", "160")
+          )
+          |> put_in(["resources", "limits", "memory"], "1Gi")
 
-      for {made, given} <- Enum.zip(written, chart) do
-        if made["name"] == "shared" do
-          assert made["parameters"]["max_connections"] == "160"
-          assert made["resources"]["limits"]["memory"] == "1Gi"
-
-          assert Map.drop(made, ["parameters", "resources"]) ==
-                   Map.drop(given, ["parameters", "resources"])
-        else
-          assert made == given
-        end
+        instance ->
+          instance
       end
+
+      assert written == Enum.map(chart, sized)
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
