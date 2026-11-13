@@ -255,7 +255,10 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
             dropped_with_its_object: put_in(read["spec"]["databaseRoleReclaimPolicy"], "delete"),
             another_group: put_in(read["spec"]["name"], "ehos_billing_production_admin"),
             # A second object for a group could delete and make it again, labelled to be dropped.
-            another_object: put_in(read["metadata"]["name"], "ehos-billing-production-other"),
+            another_object:
+              read
+              |> put_in(["metadata", "name"], "ehos-billing-production-other")
+              |> put_in(["metadata", "labels", "ehos.empowered.house/reclaim"], "delete"),
             not_ehos: put_in(read["spec"]["name"], "billing_read"),
             unlabelled: unlabelled(read),
             # An application's role is a member of no group, its own schema's or another's.

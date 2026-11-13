@@ -48,8 +48,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles
   and both groups (D-171), which CloudNativePG drops once their objects go with `delete`; then the
   roles' passwords in ehos-data. Each step is skipped once done, so a pass that stopped is
-  finished by the next, and the finalizer is held until all are. The Job is skipped once both roles' objects are gone: they
-  go only after it succeeded, and it could not log in without their passwords. Only in an
+  finished by the next, and the finalizer is held until all are. The Job is skipped once both
+  roles' objects are gone: they go only after it succeeded, and it could not log in without their
+  passwords. Only in an
   environment that says it is ephemeral, and only a schema no other deployment names:
   `ehos_<app>_<env>` writes `-` as `_`, so two bindings can name one schema.
   """
