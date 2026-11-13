@@ -50,7 +50,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     put(
       cluster,
       put_in(
-        Environment.namespace("production", @environment_uid),
+        Environment.namespace("production", @environment_uid, "production"),
         ["metadata", "uid"],
         @namespace_uid
       )
@@ -2739,7 +2739,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       put(
         cluster,
         put_in(
-          Environment.namespace("production", @environment_uid),
+          Environment.namespace("production", @environment_uid, "production"),
           ["metadata", "deletionTimestamp"],
           "now"
         )

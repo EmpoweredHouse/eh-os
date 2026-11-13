@@ -73,7 +73,7 @@ defmodule Ehos.Operator.EnvironmentController do
            {:ok, settings} <- settings(),
            {:ok, quota, limits, applied} <-
              Environment.resources(axn.resource["spec"] || %{}, settings),
-           :ok <- make_namespace(axn.conn, name, axn.resource["metadata"]["uid"]),
+           :ok <- make_namespace(axn.conn, name, axn.resource),
            :ok <- make_role_binding(axn.conn, name, settings),
            :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)) do
         # The quota is in place from here, whatever the pull credential does (#1013's review).
@@ -156,8 +156,8 @@ defmodule Ehos.Operator.EnvironmentController do
   # The namespace is created once and never changed (D-55). One that exists already must be the
   # operator's own for this object, or the environment is not realised there: one an earlier
   # object of its name left is deleted once that object is gone (D-172).
-  defp make_namespace(conn, name, uid) do
-    case Kube.current().create(conn, Environment.namespace(name, uid)) do
+  defp make_namespace(conn, name, %{"metadata" => %{"uid" => uid}, "spec" => %{"type" => type}}) do
+    case Kube.current().create(conn, Environment.namespace(name, uid, type)) do
       :ok -> :ok
       {:error, :already_exists} -> existing_namespace(conn, name, uid)
       {:error, reason} -> {:error, "NamespaceNotCreated", describe(reason)}
