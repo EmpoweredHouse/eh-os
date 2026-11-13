@@ -6,7 +6,10 @@ defmodule Ehos.Repo.Migrations.AddKindToApplications do
   # capabilities and roles, which only an application's does, so each is an application.
   #
   # The default stays: while an upgrade rolls out, a governance plane of the release before this
-  # one still registers applications, and inserts no kind.
+  # one still registers applications, and inserts no kind. Such a pod checks no kind either, so
+  # until the rollout ends it can keep an application's manifest under a name the new release has
+  # just registered as a utility service, and deploy it. It cannot read a utility service's
+  # manifest, and the new release refuses every later deployment and build of that version.
   def change do
     alter table(:applications) do
       add :kind, :text, null: false, default: "application"
