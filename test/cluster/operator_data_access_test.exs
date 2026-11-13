@@ -213,6 +213,100 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     end
   end
 
+  # D-171: a schema's two groups, which a session's role is made a member of in a later step, only
+  # without sign-in, password, certificate or membership; nothing is made a member of a group, an
+  # application's role among them. CloudNativePG touches no real role: these are dry runs, and the
+  # objects made for the reclaim's case name a cluster that does not exist.
+  test "writes a schema's two groups only without sign-in, password or membership",
+       %{operator: operator, tmp_dir: dir} do
+    binding = %Binding{
+      application: "billing",
+      environment: "production",
+      resource: @instance,
+      schema: "ehos_billing_production"
+    }
+
+    read = Binding.group_role(binding, :read)
+    write = Binding.group_role(binding, :write)
+
+    assert create_as(operator, @data, read, dir) == :allowed
+    assert create_as(operator, @data, write, dir) == :allowed
+
+    for {why, answer} <-
+          [
+            login: put_in(read["spec"]["login"], true),
+            membership: put_in(write["spec"]["inRoles"], ["ehos_billing_production_read"]),
+            reserved: put_in(read["spec"]["inRoles"], ["pg_use_reserved_connections"]),
+            signal: put_in(read["spec"]["inRoles"], ["pg_signal_backend"]),
+            a_password:
+              update_in(read["spec"], fn spec ->
+                spec
+                |> Map.delete("disablePassword")
+                |> Map.put("passwordSecret", %{"name" => "ehos-role-ehos-billing-production-read"})
+              end),
+            password_kept: update_in(read["spec"], &Map.delete(&1, "disablePassword")),
+            createrole: put_in(read["spec"]["createrole"], true),
+            superuser: put_in(read["spec"]["superuser"], true),
+            createdb: put_in(read["spec"]["createdb"], true),
+            replication: put_in(read["spec"]["replication"], true),
+            bypassrls: put_in(read["spec"]["bypassrls"], true),
+            certificate_block: put_in(read["spec"]["clientCertificate"], %{"enabled" => false}),
+            expiring: put_in(read["spec"]["validUntil"], "2026-10-01T00:00:00Z"),
+            dropped_with_its_object: put_in(read["spec"]["databaseRoleReclaimPolicy"], "delete"),
+            another_group: put_in(read["spec"]["name"], "ehos_billing_production_admin"),
+            not_ehos: put_in(read["spec"]["name"], "billing_read"),
+            unlabelled: unlabelled(read),
+            # An application's role is a member of no group, its own schema's or another's.
+            application_in_its_group:
+              role("ehos_billing_production_app", %{
+                "inRoles" => ["pg_use_reserved_connections", "ehos_billing_production_write"]
+              }),
+            application_in_a_group:
+              role("ehos_x_app", %{"inRoles" => ["ehos_billing_production_read"]})
+          ]
+          |> each_created_as(operator, dir) do
+      assert {:denied, @writes} == answer, "a group role with #{why} was admitted"
+    end
+
+    # D-100: a group made labelled to be reclaimed is dropped with its object, as the binding's
+    # roles are; one made kept is not, and the label never changes.
+    {key, value} = Binding.reclaim_label()
+    suffix = System.unique_integer([:positive])
+
+    [kept, reclaimed] =
+      for {schema, reclaim} <- [{"ehos_k#{suffix}_x", false}, {"ehos_r#{suffix}_x", true}] do
+        manifest =
+          %{binding | schema: schema, reclaim: reclaim, resource: "cluster-test-#{suffix}"}
+          |> Binding.group_role(:read)
+
+        assert {_output, 0} =
+                 kubectl(["--as", operator, "-n", @data, "create", "-f", write!(manifest, dir)])
+
+        object = manifest["metadata"]["name"]
+
+        on_exit(fn ->
+          kubectl(["-n", @data, "delete", "databaserole", object, "--wait=false"])
+        end)
+
+        manifest
+      end
+
+    dropped = %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}}
+
+    assert patch_as(operator, reclaimed, dropped) == :allowed
+    assert {:denied, @writes} = patch_as(operator, kept, dropped)
+
+    assert {:denied, @writes} =
+             patch_as(operator, kept, %{"metadata" => %{"labels" => %{key => value}}})
+
+    assert {:denied, @writes} = patch_as(operator, reclaimed, %{"spec" => %{"login" => true}})
+
+    assert {:denied, @writes} =
+             patch_as(operator, reclaimed, %{"spec" => %{"inRoles" => ["pg_signal_backend"]}})
+
+    assert {:denied, @writes} = delete_as(operator, kept)
+  end
+
   # D-100: only a role made labelled to be reclaimed may be changed to be dropped with its object,
   # and the label never changes, so a production role cannot be given it. The objects are made for
   # the test, for a cluster that does not exist, so CloudNativePG touches no real role.

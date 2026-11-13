@@ -2,7 +2,7 @@ defmodule Ehos.Operator.DeploymentController.Data do
   @moduledoc """
   Applies a deployment's data binding (D-54), which `Ehos.Operator.DeploymentController` reports
   as `DataReady`: the schema's roles checked to be this binding's, each role's password and its
-  copy, the two `DatabaseRole`s, the schema in the resource's `apps` `Database`, the rule to the
+  copy, the two roles' and the two groups' `DatabaseRole`s, the schema in the resource's `apps` `Database`, the rule to the
   instance, and the grants Job.
   """
 
@@ -26,22 +26,23 @@ defmodule Ehos.Operator.DeploymentController.Data do
   @spec provision(K8s.Conn.t(), Binding.t(), Environment.t(), String.t() | nil) ::
           {:ok, String.t()} | Objects.error()
   def provision(conn, binding, settings, granted) do
-    job = Binding.job_name(binding, settings)
-    granted? = granted == job
-
     with :ok <- owned(conn, binding),
-         :ok <- supported(conn, binding),
+         {:ok, instance_uid} <- supported(conn, binding),
          :ok <- passwords(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
          :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
-      if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted)
+      job = Binding.job_name(binding, settings, instance_uid)
+
+      if granted == job,
+        do: {:ok, job},
+        else: grant(conn, binding, settings, instance_uid, granted)
     end
   end
 
-  defp grant(conn, binding, settings, granted) do
+  defp grant(conn, binding, settings, instance_uid, granted) do
     with :ok <- created_by_cloudnativepg(conn, binding),
-         do: grants(conn, binding, settings, granted)
+         do: grants(conn, binding, Binding.grants_job(binding, settings, instance_uid), granted)
   end
 
   # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
@@ -267,13 +268,19 @@ defmodule Ehos.Operator.DeploymentController.Data do
   # D-149: the instance runs PostgreSQL 16 or later, as CloudNativePG reports it, before the roles
   # are written: before 16, pg_use_reserved_connections is not there, and a role that may make
   # roles may grant itself any but the superuser, the server's programs and files among them.
+  # Answers the Cluster's uid, which the grants Job's name carries: an instance made again under
+  # its name has another, and no grants (#1536).
   defp supported(conn, binding) do
     name = binding.resource
 
     case Kube.current().get(conn, "postgresql.cnpg.io/v1", "Cluster", @data, name) do
-      {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
-      when is_integer(version) and version >= 16 ->
-        :ok
+      {:ok,
+       %{
+         "metadata" => %{"uid" => uid},
+         "status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}
+       }}
+      when is_binary(uid) and is_integer(version) and version >= 16 ->
+        {:ok, uid}
 
       {:ok, %{"status" => %{"pgDataImageInfo" => %{"majorVersion" => version}}}}
       when is_integer(version) ->
@@ -293,10 +300,11 @@ defmodule Ehos.Operator.DeploymentController.Data do
   end
 
   defp roles(conn, binding, settings) do
-    each(
-      [:owner, :app],
-      &applied(conn, Binding.database_role(binding, &1, settings), "RoleNotApplied")
-    )
+    manifests =
+      Enum.map([:owner, :app], &Binding.database_role(binding, &1, settings)) ++
+        Enum.map(Binding.groups(), &Binding.group_role(binding, &1))
+
+    each(manifests, &applied(conn, &1, "RoleNotApplied"))
   end
 
   # D-54: the schema is added to the resource's apps Database, whose other entries are other
@@ -342,13 +350,13 @@ defmodule Ehos.Operator.DeploymentController.Data do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles and the schema to exist. A role's status is its own, and counts
+  # The grants need both roles, both groups and the schema to exist. A role's status is its own, and counts
   # only for the object's current generation. The Database's is every binding's: CloudNativePG
   # does not advance its observed generation while any one schema fails, so the binding's own
   # schema's entry is what counts, and one broken binding does not hold up the others.
   defp created_by_cloudnativepg(conn, binding) do
     roles_applied? =
-      [:owner, :app]
+      ([:owner, :app] ++ Binding.groups())
       |> Enum.map(&Binding.role_object_name(binding, &1))
       |> Enum.all?(fn name ->
         conn
@@ -369,7 +377,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
     if roles_applied? and schema_applied?,
       do: :ok,
       else:
-        {:error, "Provisioning", "CloudNativePG has not applied the roles and the schema yet."}
+        {:error, "Provisioning",
+         "CloudNativePG has not applied the roles, the groups and the schema yet."}
   end
 
   defp current?({:ok, %{"metadata" => metadata, "status" => status}}, applied?)
@@ -385,9 +394,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
 
   defp schema_applied?(_not_yet, _schema), do: false
 
-  defp grants(conn, binding, settings, granted) do
+  defp grants(conn, binding, job, granted) do
     namespace = Binding.namespace(binding)
-    job = Binding.grants_job(binding, settings)
     name = job["metadata"]["name"]
 
     case Kube.current().get(conn, "batch/v1", "Job", namespace, name) do

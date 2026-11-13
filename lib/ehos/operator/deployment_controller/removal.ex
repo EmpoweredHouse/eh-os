@@ -26,6 +26,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   @type named :: {:entry, String.t()} | {String.t(), String.t(), String.t()}
 
   @data Binding.data_namespace()
+  # A binding's roles and groups (D-171), each a DatabaseRole dropped at its reclaim.
+  @roles [:owner, :app | Binding.groups()]
   # What the operator makes for a deployment in the environment's namespace, removed with it: the
   # workload first, so nothing runs while the rest goes.
   @made [
@@ -43,9 +45,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First the
   workload stops (#642); then its entry in the apps Database, so CloudNativePG does not make the
   schema again; then the schema, by the reclaim Job as its owner, in the environment's namespace,
-  which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles,
-  which CloudNativePG drops once their objects go with `delete`; then their passwords in
-  ehos-data. Each step is skipped once done, so a pass that stopped is finished by the next, and
+  which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles
+  and both groups (D-171), which CloudNativePG drops once their objects go with `delete`; then the
+  roles' passwords in ehos-data. Each step is skipped once done, so a pass that stopped is finished by the next, and
   the finalizer is held until all are. The Job is skipped once both roles' objects are gone: they
   go only after it succeeded, and it could not log in without their passwords. Only in an
   environment that says it is ephemeral, and only a schema no other deployment names:
@@ -56,13 +58,13 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
-         :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
+         :ok <- each(@roles, &role_made_to_reclaim(conn, binding, &1)),
          :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
          {:ok, settings} <- Target.settings(),
          :ok <- schema_entry_removed(conn, binding),
          :ok <- schema_dropped_unless_roles_gone(conn, binding, settings),
-         :ok <- each([:owner, :app], &role_dropped(conn, binding, &1)) do
+         :ok <- each(@roles, &role_dropped(conn, binding, &1)) do
       each([:owner, :app], fn role ->
         deleted(conn, "v1", "Secret", @data, Binding.secret_name(binding, role), "NotReclaimed")
       end)
