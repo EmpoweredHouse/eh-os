@@ -74,12 +74,14 @@ described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
 ## On a developer's computer
 
 With no EHOS, an application signs a person in on a developer's computer, as the actors of its
-domain the developer chooses ([D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)). The application makes a key at start and trusts it
-beside the keys of EHOS it already holds or fetches from the issuer it is configured with. No other
+domain the developer chooses ([D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)). The application makes a key at start and trusts it.
+It also trusts the keys of EHOS that it holds or fetches from its configured issuer. No other
 application trusts that key.
 
-`eh_os_contract_auth` refuses to start the mode, and to trust its key, in these cases:
+`eh_os_contract_auth` refuses to start the mode, and to trust its key, in each of these cases:
 
+- Mix is not started, no Mix project is loaded, or Mix's environment is not `:dev`: the mode runs
+  in `mix phx.server` and `iex -S mix` alone;
 - the application runs from a Mix release (`mix release`);
 - `EHOS_ISSUER` or `EHOS_AUDIENCE` is set, as EHOS sets them in each container it starts for an
   application;
