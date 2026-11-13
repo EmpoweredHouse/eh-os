@@ -17,6 +17,7 @@ defmodule Ehos.VersionTest do
              "ehos.yaml/v5",
              "ehos.yaml/v6",
              "ehos.yaml/v7",
+             "ehos.yaml/v8",
              "ehos.manifest/v1",
              "ehos.manifest/v2",
              "ehos.manifest/v3",

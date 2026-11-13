@@ -7,7 +7,8 @@ defmodule Ehos.Applications.EhosYaml.Schema do
   #
   # A reason is chosen by the kind of what failed, with the values the schema gives there. A
   # version may give its own words for a place in its schema, by the location JSV reports it at,
-  # for every kind but a wrong type.
+  # for every kind but a wrong type: for a key that place requires and the file lacks, for a key
+  # it refuses outright, and for a value it holds to a rule.
 
   alias Ehos.Applications.EhosYaml.Path
 
@@ -44,25 +45,33 @@ defmodule Ehos.Applications.EhosYaml.Schema do
     here = resolve(schema, unit.schemaLocation)
     own = Map.get(words, unit.schemaLocation)
 
-    Enum.flat_map(unit.errors, fn %{kind: kind, message: message} ->
-      cond do
-        kind in @enclosing -> []
-        kind == :required -> missing(here, value_at(data, path), path)
-        kind == :boolean_schema -> [error(path, unknown(unit.evaluationPath, schema, message))]
-        # A value of the wrong type is told its type: a version written as 16, a number, is not
-        # told that 16 is an example of what it should be.
-        own != nil and kind != :type -> [error(path, own)]
-        true -> [error(path, reason(kind, here, message))]
-      end
+    Enum.flat_map(unit.errors, fn
+      # What a schema's `then` refuses is said by what failed inside it; the `if` that held is
+      # listed with it, and failed nothing.
+      %{kind: :"if/then", details: details} ->
+        details
+        |> Enum.reject(& &1.valid)
+        |> Enum.flat_map(&reasons(&1, data, schema, words))
+
+      %{kind: kind, message: message} ->
+        cond do
+          kind in @enclosing -> []
+          kind == :required -> missing(here, value_at(data, path), path, own || "is required")
+          # A value of the wrong type is told its type: a version written as 16, a number, is
+          # not told that 16 is an example of what it should be.
+          own != nil and kind != :type -> [error(path, own)]
+          kind == :boolean_schema -> [error(path, unknown(unit.evaluationPath, schema, message))]
+          true -> [error(path, reason(kind, here, message))]
+        end
     end)
   end
 
   # Each missing key is reported where it should be.
-  defp missing(%{"required" => required}, %{} = present, path) do
-    for key <- required, not Map.has_key?(present, key), do: error(path ++ [key], "is required")
+  defp missing(%{"required" => required}, %{} = present, path, message) do
+    for key <- required, not Map.has_key?(present, key), do: error(path ++ [key], message)
   end
 
-  defp missing(_here, _present, _path), do: []
+  defp missing(_here, _present, _path, _message), do: []
 
   # `additionalProperties: false` is the one schema of `false` a version has: a key it does not
   # know.

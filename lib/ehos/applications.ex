@@ -28,6 +28,7 @@ defmodule Ehos.Applications do
       EhosYaml.Mail,
       EhosYaml.Schema,
       EhosYaml.Secret,
+      EhosYaml.Service,
       EhosYaml.SignIn,
       Manifest,
       Manifest.NewerVersion,

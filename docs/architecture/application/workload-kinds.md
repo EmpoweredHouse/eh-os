@@ -2,7 +2,7 @@
 
 <!-- generated: concept workload-kinds -->
 
-**Maturity:** [Decided](../../ADR.md#d-19) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/utility-services.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
@@ -53,14 +53,18 @@ A **utility service** is an application of another kind
   so one that is broken can send out what its callers give it that way, and to the hosts it names
   ([G-1](../../ADR.md#g-1)).
 
-What runs today: EHOS deploys only business applications. A deployment needs an application manifest
+What runs today: `ehos.yaml` says the kind, and an application's names the utility services it
+calls. EHOS reads both and refuses a utility service's file that asks for what one may not have
+([what a workload asks for](../operation/ehos-yaml.md)). Nothing else knows the kind, so EHOS
+deploys only business applications. A deployment needs an application manifest
 that offers at least one capability and one role, which eh-os-contract generates from contracts, so
 a workload with no contract can be deployed only by writing an application manifest by hand, and EHOS cannot tell
 it from an application.
 
 ## What is not built
 
-- **A utility service.** There is no kind anywhere in EHOS: no field, no check. EHOS refuses a
+- **A utility service.** Beyond `ehos.yaml`, no part of EHOS has a kind: no application manifest
+  carries the file that says it, and no application records it. EHOS refuses a
   manifest that offers no capability or no role, eh-os-contract writes no manifest for a project
   with no contracts and `ehosctl` writes none, and nothing is a service agreement. Inside an environment every workload reaches every other.
 - **A utility service in another application's ephemeral environment.** Not designed: only the

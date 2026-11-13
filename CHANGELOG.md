@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `ehos.yaml/v8` adds two keys. `kind` says what the workload is: `application`, or `service` for
+  a utility service, which has no contract. A file without `kind` is the file of an application.
+  `needs.services` lists the utility services that an application calls, by name. The schema and
+  EHOS refuse the file of a utility service that has no `application`, or that gives
+  `needs.database`, `needs.people`, `needs.mail`, `needs.services`, `sign_in` or a public entry of
+  `serves`. The check page and `POST /api/v1/ehos-yaml/check` show the kind and the services. No
+  application manifest carries `ehos.yaml/v8` yet, so EHOS deploys no workload from one.
 - The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
   session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
   person can open a database session yet, so the value changes nothing now.

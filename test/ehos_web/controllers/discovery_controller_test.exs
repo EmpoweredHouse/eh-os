@@ -95,7 +95,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
                %{
                  "line" => 1,
                  "message" =>
-                   "ehos.yaml/v9 is not a version EHOS accepts; it accepts ehos.yaml/v1, ehos.yaml/v2, ehos.yaml/v3, ehos.yaml/v4, ehos.yaml/v5, ehos.yaml/v6, ehos.yaml/v7",
+                   "ehos.yaml/v9 is not a version EHOS accepts; it accepts ehos.yaml/v1, ehos.yaml/v2, ehos.yaml/v3, ehos.yaml/v4, ehos.yaml/v5, ehos.yaml/v6, ehos.yaml/v7, ehos.yaml/v8",
                  "path" => "schema"
                }
              ],
