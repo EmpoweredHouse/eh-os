@@ -832,7 +832,7 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
   as making it does.
-- **A data instance's connections** (EHOS 0.23.0 and later,
+- **A data instance's connections** (EHOS 0.24.0 and later,
   [D-149](adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)):
   each instance keeps `reservedConnections` for its applications, 40 unless the chart's
   `dataResources.postgres` entry names more, and lets people's database sessions take
@@ -841,9 +841,6 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   itself, and the instance's applications lose their connections for the seconds it takes. The
   chart refuses an instance whose connections do not fit within its `max_connections`, and one
   older than PostgreSQL 16.
-- **OpenBao down**: the applications keep running. A deployment with a database cannot be removed
-  until OpenBao answers again, since its removal ends the database sessions on it first, and the
-  first deployment on a new data instance waits for OpenBao too.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
@@ -908,6 +905,78 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   its address cannot reach the internet either: run `up` again within fifteen minutes, while its
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
+
+### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
+
+EHOS 0.24.0 to 0.28.0 made a database role, `ehos_sessions`, on each data instance with an
+application's database. That role can read and change the data of every application on its
+instance. Its password is in the Secret `ehos-sessions-<instance>` in `ehos-data`. Nothing in EHOS
+uses the role, and EHOS 0.29.0 and later remove it:
+
+1. The operator takes from the role its sign-in, its right to make roles, its memberships and its
+   password, on every instance.
+2. Each deployment with a database runs its grants again, which take back what the role holds on
+   that application's schema.
+3. CloudNativePG then drops the role.
+
+These steps need nothing from you, except on an instance where no deployment runs grants for a
+schema that the role holds. That is an instance that keeps the schema of a removed deployment, or
+an instance restored from a backup made with EHOS 0.24.0 to 0.28.0. Do the steps below after the
+upgrade.
+
+1. See what each instance waits for:
+
+   ```bash
+   kubectl -n ehos-data get database -o custom-columns='DATABASE:.metadata.name,WAITS:.metadata.annotations.ehos\.empowered\.house/sessions-role-waits'
+   ```
+
+   An instance with `<none>` has no `ehos_sessions`, or waits for nothing from you. If an instance
+   waits for "CloudNativePG to disarm ehos_sessions", the role can still sign in there: look at
+   CloudNativePG's operator first. If an instance waits for the grants of a deployment, look at
+   that deployment's condition `DataReady`.
+
+2. Do steps 3 to 5 for each data instance. Find the instance's primary pod:
+
+   ```bash
+   pod=$(kubectl -n ehos-data get pod -l cnpg.io/cluster=<instance>,cnpg.io/instanceRole=primary -o name)
+   ```
+
+3. End the connections that were open as `ehos_sessions` before the upgrade. The role cannot sign
+   in again, but its open connections stay, also after CloudNativePG drops the role. A connection
+   whose role is gone shows no role name, so the statement also ends those:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE backend_type = 'client backend' AND (usename = 'ehos_sessions' OR usename IS NULL)"
+   ```
+
+4. List the roles that are not named as EHOS and CloudNativePG name theirs. Anyone with the
+   password of `ehos_sessions` could make a role, and such a role stays after `ehos_sessions` is
+   dropped. Nothing records which roles it made, so the list is a start, not a proof:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT rolname, rolcanlogin FROM pg_roles WHERE NOT rolname ~ '^(pg_|ehos_.*_(owner|app)$)' AND rolname NOT IN ('postgres', 'streaming_replica', 'apps_owner', 'ehos_sessions')"
+   ```
+
+   If the list is not empty, find out who made each role before you drop it.
+
+5. If the instance waits for "CloudNativePG to drop ehos_sessions" and says that "some objects
+   depend on it", a schema still grants to the role. Take from `ehos_sessions` all that it holds
+   in the database `apps`:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c 'DROP OWNED BY ehos_sessions'
+   ```
+
+   The statement removes the privileges of the role, and the objects it owns. It owns no object
+   that EHOS made. In 1 minute or less, CloudNativePG drops the role, and the instance shows
+   `<none>` in step 1.
+
+6. Delete the Secret of the role, for every instance. Once an instance shows `<none>` in step 1,
+   or waits only for the drop, the role there has no password, and the Secret opens nothing:
+
+   ```bash
+   kubectl -n ehos-data get secret -o name | grep '^secret/ehos-sessions-' | xargs -r kubectl -n ehos-data delete
+   ```
 
 ### Share an installation with another installation administrator
 
@@ -1069,62 +1138,6 @@ longer knows the token and answers 403, which is expected:
 ```bash
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
-
-### Give OpenBao what database sessions need
-
-A database session gives a person a login of their own on the database of one application, for a
-limited time. OpenBao makes that login on the data instance, and removes it when the session ends.
-OpenBao sets itself up one time, when it first starts. An installation made before EHOS 0.29.0
-needs these steps one time, before people can open a database session. The applications do not
-need them, and continue to run while you do them.
-
-The steps do three things:
-
-- They add the two stores that sessions use to OpenBao.
-- They give each EHOS account its new rights in OpenBao.
-- They copy the password of `ehos_sessions`, the role that OpenBao uses on each data instance, from
-  its Secret into OpenBao.
-
-Until you do them, each deployment with a database says `SessionsReady False` with the reason
-`SessionsRefused` or `PasswordNotKept` (`kubectl -n ehos-system get ehosdeployment -o yaml`). Do
-step 3 again for an instance whose deployments say `NotConnected`: OpenBao holds another password
-for it than its Secret.
-
-Open the port forward and log in as the admin account, as
-[Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) shows. Then:
-
-1. Add the store of the database logins, and the store of the operator:
-
-   ```bash
-   bao -H @openbao-token.header -d '{"type":"database"}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/database
-   ```
-
-   ```bash
-   bao -H @openbao-token.header -d '{"type":"kv","options":{"version":"2"}}' https://ehos-openbao.ehos-system.svc:8200/v1/sys/mounts/ehos-operator
-   ```
-
-   If OpenBao answers that the path is already in use, the store is there: go to the next step.
-
-2. Write the policy of each account. The chart keeps each policy in the ConfigMap
-   `ehos-openbao-policies`, as the body of the request:
-
-   ```bash
-   for account in governance operator admin; do (set -o pipefail; kubectl -n ehos-system get configmap ehos-openbao-policies -o "jsonpath={.data.$account\.json}" | bao -H @openbao-token.header -X PUT -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/sys/policies/acl/ehos-$account") || break; done
-   ```
-
-3. Copy the password of `ehos_sessions` for each data instance that has a Secret
-   `ehos-sessions-<instance>`. The Secret holds the password that the role has, so the copy
-   replaces a different one that OpenBao holds. The password goes through a pipe, never on a
-   command line:
-
-   ```bash
-   for instance in $(kubectl -n ehos-data get secret -o name | sed -n 's|^secret/ehos-sessions-||p'); do (set -o pipefail; kubectl -n ehos-data get secret "ehos-sessions-$instance" -o jsonpath='{.data.password}' | base64 -d | sed 's/.*/{"data":{"password":"&"}}/' | bao -H @openbao-token.header -d @- "https://ehos-openbao.ehos-system.svc:8200/v1/ehos-operator/data/instances/$instance/sessions") || break; done
-   ```
-
-4. End the session of the admin account, as the backup steps do.
-
-In 2 minutes or less, the operator connects OpenBao to each instance, and each deployment with a
-database says `SessionsReady True`.
 
 ## The server check in CI
 

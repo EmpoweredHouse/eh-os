@@ -104,38 +104,34 @@ defmodule Ehos.Operator.BindingTest do
       end
     end
 
-    # D-116: one per instance, the same name on each, and exactly what the admission policy admits.
-    test "include the instance's managing role, which makes roles and ends their connections" do
-      manifest = Binding.sessions_role("shared")
+    # D-171: one per instance, the same name on each, and exactly what the admission policy admits.
+    test "include the instance's managing role, disarmed and dropped with its object" do
+      manifest = Binding.sessions_role_disarmed("shared")
 
-      assert manifest["metadata"]["name"] == "shared-ehos-sessions"
-      assert manifest["metadata"]["namespace"] == "ehos-data"
-
-      assert manifest["metadata"]["labels"] == %{
-               "app.kubernetes.io/managed-by" => "ehos-operator",
-               "ehos.empowered.house/resource" => "shared"
+      assert manifest == %{
+               "apiVersion" => "postgresql.cnpg.io/v1",
+               "kind" => "DatabaseRole",
+               "metadata" => %{
+                 "name" => "shared-ehos-sessions",
+                 "namespace" => "ehos-data",
+                 "labels" => %{
+                   "app.kubernetes.io/managed-by" => "ehos-operator",
+                   "ehos.empowered.house/resource" => "shared"
+                 }
+               },
+               "spec" => %{
+                 "cluster" => %{"name" => "shared"},
+                 "name" => "ehos_sessions",
+                 "comment" =>
+                   "EHOS: an earlier design's managing role, disarmed, and dropped with this object",
+                 "login" => false,
+                 "createrole" => false,
+                 "inRoles" => [],
+                 "connectionLimit" => 0,
+                 "disablePassword" => true,
+                 "databaseRoleReclaimPolicy" => "delete"
+               }
              }
-
-      assert %{
-               "cluster" => %{"name" => "shared"},
-               "name" => "ehos_sessions",
-               "login" => true,
-               "createrole" => true,
-               "inRoles" => ["pg_signal_backend", "pg_use_reserved_connections"],
-               "connectionLimit" => 3,
-               "databaseRoleReclaimPolicy" => "retain",
-               "passwordSecret" => %{"name" => "ehos-sessions-shared"}
-             } = manifest["spec"]
-
-      for key <- ~w(superuser createdb replication bypassrls clientCertificate validUntil) do
-        refute Map.has_key?(manifest["spec"], key)
-      end
-
-      password = Binding.sessions_password("shared", "secret")
-      assert password["metadata"]["name"] == "ehos-sessions-shared"
-      assert password["metadata"]["namespace"] == "ehos-data"
-      assert password["metadata"]["labels"]["cnpg.io/reload"] == "true"
-      assert password["stringData"] == %{"username" => "ehos_sessions", "password" => "secret"}
     end
 
     test "have their passwords in ehos-data, reloaded by CloudNativePG, and a copy in the environment" do
@@ -198,90 +194,6 @@ defmodule Ehos.Operator.BindingTest do
            }
 
     assert to["podSelector"]["matchLabels"]["cnpg.io/cluster"] == "shared"
-  end
-
-  describe "OpenBao's side of a session (D-116, D-167)" do
-    @describetag evidence: "D-116"
-
-    test "connects to the instance as its managing role, verifying it against the data CA" do
-      assert Binding.sessions_connection("shared", "pw") == %{
-               "plugin_name" => "postgresql-database-plugin",
-               "connection_url" =>
-                 "host=shared-rw.ehos-data.svc port=5432 dbname=apps user={{username}} " <>
-                   "password={{password}} sslmode=verify-full " <>
-                   "sslrootcert=/openbao/data-ca/ca.crt connect_timeout=3",
-               "username" => "ehos_sessions",
-               "password" => "pw",
-               "verify_connection" => true,
-               "max_open_connections" => 2,
-               "max_idle_connections" => 1,
-               "password_authentication" => "scram-sha-256",
-               "username_template" => "ehos_s_{{random 20 | lowercase}}",
-               "allowed_roles" => ["ehos_*_read", "ehos_*_write"]
-             }
-    end
-
-    test "a read role reads the schema, and ends without naming it" do
-      role = Binding.session_role(@binding, :read, 28_800)
-
-      assert Binding.session_role_name(@binding, :read) == "ehos_ledger_production_read"
-      assert role["db_name"] == "shared"
-      assert {role["default_ttl"], role["max_ttl"]} == {3_600, 28_800}
-
-      assert role["creation_statements"] == [
-               ~s|CREATE ROLE "{{name}}" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' CONNECTION LIMIT 3|,
-               ~s|GRANT "{{name}}" TO ehos_sessions WITH INHERIT TRUE, SET FALSE|,
-               ~s|ALTER ROLE "{{name}}" SET search_path = "ehos_ledger_production"|,
-               ~s|ALTER ROLE "{{name}}" SET statement_timeout = '5min'|,
-               ~s|ALTER ROLE "{{name}}" SET lock_timeout = '5s'|,
-               ~s|ALTER ROLE "{{name}}" SET idle_in_transaction_session_timeout = '1min'|,
-               ~s|GRANT USAGE ON SCHEMA "ehos_ledger_production" TO "{{name}}"|,
-               ~s|GRANT SELECT ON ALL TABLES IN SCHEMA "ehos_ledger_production" TO "{{name}}"|,
-               ~s|GRANT SELECT ON ALL SEQUENCES IN SCHEMA "ehos_ledger_production" TO "{{name}}"|
-             ]
-
-      assert role["renew_statements"] == [~s|ALTER ROLE "{{name}}" VALID UNTIL '{{expiration}}'|]
-
-      # One block that does nothing for a role already gone, and names no schema.
-      assert role["revocation_statements"] == [
-               """
-               DO $$
-               BEGIN
-                 IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}') THEN
-                   ALTER ROLE "{{name}}" NOLOGIN;
-                   PERFORM pg_catalog.pg_terminate_backend(pid, 10000)
-                     FROM pg_catalog.pg_stat_activity WHERE usename = '{{name}}';
-                   DROP OWNED BY "{{name}}";
-                   DROP ROLE "{{name}}";
-                 END IF;
-               END
-               $$\
-               """
-             ]
-    end
-
-    test "a write role also writes rows and uses the sequences, and makes nothing" do
-      read = Binding.session_role(@binding, :read, 28_800)
-      write = Binding.session_role(@binding, :write, 28_800)
-
-      assert write["creation_statements"] --
-               read["creation_statements"] == [
-               ~s|GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "ehos_ledger_production" TO "{{name}}"|,
-               ~s|GRANT USAGE ON ALL SEQUENCES IN SCHEMA "ehos_ledger_production" TO "{{name}}"|
-             ]
-
-      assert write["revocation_statements"] == read["revocation_statements"]
-    end
-
-    test "lasts an hour unless the ceiling is lower, and its digest follows the ceiling" do
-      assert Binding.session_role(@binding, :read, 1_800)["default_ttl"] == 1_800
-
-      refute Binding.sessions_digest(@binding, 28_800) ==
-               Binding.sessions_digest(@binding, 7_200)
-
-      assert Binding.sessions_digest(@binding, 28_800) ==
-               Binding.sessions_digest(@binding, 28_800)
-    end
   end
 
   describe "the grants Job" do

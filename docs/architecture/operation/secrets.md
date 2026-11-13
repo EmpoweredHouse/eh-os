@@ -25,16 +25,13 @@ access:
   OpenBao holds no read;
 - **the operator reads values**, and writes none.
 
-OpenBao is to keep these values and nothing else: a person's database session needs nothing of it
-([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). What `main` holds today, in no release, is an earlier design's part, which D-171 takes
-out before one: OpenBao can issue a person's database credential
-([reaching an application's data](data-sessions.md)); the governance plane may ask for one and
-read it; the operator writes the connection and the roles they are issued on, and reads the kept
-password of `ehos_sessions`, the role OpenBao connects to an instance as, which is released and
-which D-171 disarms and drops. Both policies are in
-[`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl). These paths
-reach no value of a secret that a person supplied: the governance plane still reads none, and the
-operator reads them only through `ehos/data/*`, as above.
+OpenBao keeps these values and nothing else: a person's database session needs nothing of it
+([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). The policies are in
+[`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl): the
+governance plane's names `ehos/data/*` and `ehos/metadata/*`, the operator's `ehos/data/*`, and
+OpenBao mounts no store but `ehos`. An installation administrator who ran an earlier `main`, never
+a release, may still hold its `database` and `ehos-operator` stores
+([#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558) says how to remove them).
 
 A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
 is set and its versions, never a value, and a deployment carries the names and versions it was
