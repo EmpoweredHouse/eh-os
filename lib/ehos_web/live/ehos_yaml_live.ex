@@ -15,7 +15,7 @@ defmodule EhosWeb.EhosYamlLive do
 
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.{Compute, Mail}
+  alias Ehos.Applications.EhosYaml.{Compute, Mail, Service}
   alias EhosWeb.Forms
 
   @impl true
@@ -104,11 +104,17 @@ defmodule EhosWeb.EhosYamlLive do
 
         <.runtime model={@model} />
 
-        <div>
+        <.notice :if={@manifest_adds == []} id="check-no-manifest">
+          No version of the application manifest carries
+          <span class="font-mono">{@model.version}</span>
+          yet. EHOS checks the file, and registers no workload from it.
+        </.notice>
+
+        <div :if={@manifest_adds != []}>
           <h2 class="eh-eyebrow mb-2">What the generator adds to the manifest</h2>
           <.table
             id="check-manifest-adds"
-            rows={EhosYaml.manifest_additions(@model)}
+            rows={@manifest_adds}
             row_id={fn {key, _source} -> "check-adds-#{key}" end}
           >
             <:col :let={{key, _source}} label="Key"><span class="font-mono">{key}</span></:col>
@@ -159,6 +165,9 @@ defmodule EhosWeb.EhosYamlLive do
   defp runtime(assigns) do
     ~H"""
     <.list>
+      <:item :if={EhosYaml.kind?(@model.version)} title="kind">
+        <span id="check-kind">{kind(@model.kind)}</span>
+      </:item>
       <:item title="needs.database">
         <span id="check-database">{database(@model.database)}</span>
       </:item>
@@ -181,6 +190,9 @@ defmodule EhosWeb.EhosYamlLive do
       </:item>
       <:item :if={EhosYaml.needs_compute?(@model.version)} title="needs.compute">
         <span id="check-compute">{compute(@model.compute)}</span>
+      </:item>
+      <:item :if={EhosYaml.needs_services?(@model.version)} title="needs.services">
+        <span id="check-services">{services(@model.services)}</span>
       </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
@@ -290,17 +302,44 @@ defmodule EhosWeb.EhosYamlLive do
   defp show_result(socket, result) do
     {outcome, assigns} =
       case result do
-        nil -> {nil, []}
-        {:empty, message} -> {:empty, empty: message}
-        {:error, errors} -> {:refused, errors: Enum.with_index(errors)}
-        {:ok, {:ehos_yaml, model}} -> {:ehos_yaml, model: model}
-        {:ok, {:manifest, manifest}} -> {:manifest, manifest: manifest}
+        nil ->
+          {nil, []}
+
+        {:empty, message} ->
+          {:empty, empty: message}
+
+        {:error, errors} ->
+          {:refused, errors: Enum.with_index(errors)}
+
+        {:ok, {:ehos_yaml, model}} ->
+          {:ehos_yaml, model: model, manifest_adds: EhosYaml.manifest_additions(model)}
+
+        {:ok, {:manifest, manifest}} ->
+          {:manifest, manifest: manifest}
       end
 
     socket
-    |> assign(empty: nil, errors: [], model: nil, manifest: nil)
+    |> assign(empty: nil, errors: [], model: nil, manifest: nil, manifest_adds: [])
     |> assign(assigns)
     |> assign(:outcome, outcome)
+  end
+
+  # D-175: what the workload is. A utility service has no contract, and applications share it.
+  defp kind(:application), do: "Application. The workload has a contract."
+
+  defp kind(:service),
+    do:
+      "Utility service. The workload has no contract. " <>
+        "The applications of its environment share it, each with a service agreement."
+
+  # D-175: asking lets the workload call nothing until the service's side agrees, so the page
+  # says what the workload asks.
+  defp services([]), do: "None. The workload calls no utility service."
+
+  defp services(services) do
+    "Asks to call #{Service.asked(services)}. In each environment, each call waits until a " <>
+      "service agreement for that utility service holds. " <>
+      "EHOS does not give service agreements yet."
   end
 
   # D-81: asking grants nothing until someone who manages people agrees.

@@ -14,8 +14,8 @@ accepted that day.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ◐ | D-175 in [#1575](https://github.com/EmpoweredHouse/eh-os/pull/1575); its hosts outside and the agreement of both sides in [#1577](https://github.com/EmpoweredHouse/eh-os/pull/1577), open |
-| 1 · `ehos.yaml/v8` says the kind and asks for services | ☐ | |
+| 0 · The decision | ☑ | D-175 in [#1575](https://github.com/EmpoweredHouse/eh-os/pull/1575) and [#1577](https://github.com/EmpoweredHouse/eh-os/pull/1577) |
+| 1 · `ehos.yaml/v8` says the kind and asks for services | ◐ | [#1578](https://github.com/EmpoweredHouse/eh-os/issues/1578) |
 | 2 · A manifest that offers nothing registers a utility service | ☐ | |
 | 3 · `ehosctl` makes and checks a utility service's repository | ☐ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) |
 | 4 · A utility service is deployed and promoted | ☐ | |
@@ -23,13 +23,11 @@ accepted that day.
 | 6 · Hosts outside, shown and agreed by both sides | ☐ | |
 | 7 · On a server: one converter, two applications | ☐ | |
 
-**Current:** nothing is built. Step 0 waits for
-[#1577](https://github.com/EmpoweredHouse/eh-os/pull/1577), which changes two points of the record
-that is on `main`: a utility service may name hosts outside, and where it does the application's
-side agrees too.
+**Current:** the decision is on `main`: D-175, with the hosts a utility service may name and the
+agreement of both sides. Step 1 is under way
+([#1578](https://github.com/EmpoweredHouse/eh-os/issues/1578)).
 
-**Next:** step 1. It depends on nothing that is built, and it reads the record as #1577 leaves it:
-`needs.egress` is a key a utility service may give.
+**Next:** step 2, once step 1 is merged.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.

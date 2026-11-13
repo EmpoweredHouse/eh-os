@@ -283,6 +283,44 @@ defmodule EhosWeb.EhosYamlLiveTest do
     refute shown =~ "the most each may use"
   end
 
+  # D-175: what the workload is and the utility services it asks to call.
+  @tag evidence: "D-175"
+  test "a v8 file shows its kind and the utility services it asks for, and v7 has no such rows",
+       %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v8
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    view = conn |> open() |> paste(file)
+    assert text(view, "#check-kind") =~ "Application. The workload has a contract."
+    assert text(view, "#check-services") =~ "None. The workload calls no utility service."
+    assert has_element?(view, "#check-no-manifest")
+    refute has_element?(view, "#check-manifest-adds")
+
+    v7 = conn |> open() |> paste(String.replace(file, "ehos.yaml/v8", "ehos.yaml/v7"))
+    refute has_element?(v7, "#check-kind")
+    refute has_element?(v7, "#check-services")
+    refute has_element?(v7, "#check-no-manifest")
+    assert has_element?(v7, "#check-manifest-adds")
+
+    services = "needs:\n  services:\n    - name: stamps\n    - name: invoice-pdf\n"
+    shown = conn |> open() |> paste(file <> services) |> text("#check-services")
+    assert shown =~ "Asks to call invoice-pdf, stamps."
+    assert shown =~ "waits until a service agreement for that utility service holds"
+
+    service = file <> "kind: service\napplication: invoice-pdf\n"
+    view = conn |> open() |> paste(service)
+    assert text(view, "#check-kind") =~ "Utility service. The workload has no contract."
+    assert text(view, "#check-application") =~ "invoice-pdf"
+
+    refused = conn |> open() |> paste(service <> "sign_in: {}\n")
+    assert text(refused, "#check-errors") =~ "is not for a utility service, which signs nobody in"
+  end
+
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
     view = open(conn)
 
