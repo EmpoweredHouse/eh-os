@@ -20,7 +20,8 @@ defmodule Ehos.Dev.Cluster do
     * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`)
       unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
-      and that certificate for environments, waiting until everything is ready and the console's
+      and that certificate for environments, and with more connections and memory for the
+      PostgreSQL instance `shared` than the chart gives, for the cluster tests, waiting until everything is ready and the console's
       certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
       developer creates, the chart gives it to environments as their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
@@ -35,6 +36,16 @@ defmodule Ehos.Dev.Cluster do
 
   @config_file "deploy/k3d/ehos.yaml"
   @ca_file "_build/k3d/ca.crt"
+  @values_file "_build/k3d/values.json"
+  @chart_values "deploy/charts/ehos/values.yaml"
+
+  # #1158: the cluster tests leave about eight applications running on `shared`, each holding its
+  # pool, and the chart's defaults leave 57 slots to a role that may not take the reserved ones
+  # (D-149), so a person's session role found none late in the suite. The local cluster alone
+  # gives `shared` more connections, and the memory the filler test needs to take them all; an
+  # installation keeps the chart's numbers.
+  @shared_parameters %{"max_connections" => "160"}
+  @shared_memory "1Gi"
   @secret_dir "_build/ehos-build"
   @host "ehos.localhost"
   @namespace "ehos-system"
@@ -199,6 +210,8 @@ defmodule Ehos.Dev.Cluster do
       listeners reachable on loopback.
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
+    * `:values_file` — where `deploy/1` writes the chart values that size the instance `shared`
+      for the cluster tests. Defaults to `#{@values_file}`.
     * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools and
       EmpoweredHouse/eh-os-contract, which the image's build fetches `ehos_design` (D-72) and
       `eh_os_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
@@ -403,6 +416,8 @@ defmodule Ehos.Dev.Cluster do
          # A cluster that cannot say stops the deploy, rather than leaving environments without
          # the credential (ehos-tools#174).
          {:ok, pull_credential?} <- Install.pull_credential(target),
+         values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
+         :ok <- write_values(values_file),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
@@ -414,7 +429,8 @@ defmodule Ehos.Dev.Cluster do
              installation: %{"name" => cluster.name, "provider" => "k3d"},
              # D-128: off unless turned on. The local cluster has it on at every deploy, whatever an
              # upgrade by hand set, since the cluster test of promotion proves the second person.
-             four_eyes: true
+             four_eyes: true,
+             values_files: [values_file]
            ) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
@@ -616,6 +632,28 @@ defmodule Ehos.Dev.Cluster do
   # The path is `_build/k3d/ca.crt` or the `:ca_file` a caller of this module passes, never
   # input from a request; this module runs only in `mix ehos.cluster` and its tests.
   # sobelow_skip ["Traversal.FileModule"]
+  # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
+  # cluster tests. Helm replaces a list whole, so the file repeats every instance, read from the
+  # checkout's chart, whose images Renovate keeps; it is JSON, which Helm reads as YAML.
+  defp write_values(path) do
+    instances =
+      Ehos.Dev.path(@chart_values)
+      |> YamlElixir.read_from_file!()
+      |> get_in(["dataResources", "postgres"])
+      |> Enum.map(&sized_for_tests/1)
+
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, Jason.encode!(%{"dataResources" => %{"postgres" => instances}}))
+  end
+
+  defp sized_for_tests(%{"name" => "shared"} = instance) do
+    instance
+    |> Map.update("parameters", @shared_parameters, &Map.merge(&1, @shared_parameters))
+    |> put_in([Access.key("resources", %{}), Access.key("limits", %{}), "memory"], @shared_memory)
+  end
+
+  defp sized_for_tests(instance), do: instance
+
   defp write_ca_certificate(cluster, runner, path) do
     with {:ok, pem} <- read_ca_certificate(cluster, runner) do
       File.mkdir_p!(Path.dirname(path))
