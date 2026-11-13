@@ -17,6 +17,9 @@ defmodule Ehos.ClusterCase do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.ServerCheck
 
+  # The chart's data namespace, where its PostgreSQL instances run.
+  @data "ehos-data"
+
   using do
     quote do
       import Ehos.ClusterCase
@@ -663,7 +666,7 @@ defmodule Ehos.ClusterCase do
   """
   @spec drop_binding_data(String.t()) :: :ok
   def drop_binding_data(schema) do
-    data = "ehos-data"
+    data = @data
 
     # Each is best effort: what is already gone is left as it is.
     _dropped =
@@ -900,14 +903,12 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  Prints to the job's log who holds the connections of the chart's instance `instance` (the
-  `shared` one unless given) when `result`, a `{output, status}` from `psql`, is PostgreSQL's
-  refusal for want of an unreserved slot (#1158), and returns `result` as it is. The report is
-  the instance's connection settings and each client backend's role, application, state and start,
-  read as its superuser, who still has its own slots.
+  Prints to the job's log who holds the connections of the chart's instance `instance` when
+  `result`, a `{output, status}` from `psql`, is PostgreSQL's refusal for want of an unreserved
+  slot, and returns `result` as it is. The report is `instance_connections/1`'s.
   """
   @spec report_full_instance({String.t(), integer()}, String.t()) :: {String.t(), integer()}
-  def report_full_instance({output, _status} = result, instance \\ "shared") do
+  def report_full_instance({output, _status} = result, instance) do
     if output =~ "remaining connection slots are reserved",
       do:
         IO.puts(
@@ -918,34 +919,41 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  Who holds the connections of the chart's instance `instance`, read as its superuser: its
-  connection settings, its client backends counted by role, application and state (`true` where
-  the role may take a reserved slot), and each one with its start and address.
+  Who holds the connections of the chart's instance `instance`, read as its superuser, who still
+  has slots of its own: its connection settings, its client backends counted by role, application
+  and state (`true` where the role may take a reserved slot), and each one with its start and
+  address, fields split by `|`. The superuser's own connection is left out; a read that fails says
+  so first.
   """
   @spec instance_connections(String.t()) :: String.t()
   def instance_connections(instance) do
+    clients =
+      "FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
+
     queries = [
-      "SELECT 'max_connections=' || current_setting('max_connections') || " <>
+      "SELECT 'settings: max_connections=' || current_setting('max_connections') || " <>
         "' superuser_reserved_connections=' || current_setting('superuser_reserved_connections') || " <>
         "' reserved_connections=' || current_setting('reserved_connections')",
-      # How many of each role, application and state; true where the role may take a reserved slot.
-      "SELECT count(*) || ' ' || coalesce(usename, '-') || ' ' || " <>
-        "coalesce(nullif(application_name, ''), '-') || ' ' || coalesce(state, '-') || ' ' || " <>
-        "coalesce(pg_has_role(usename, 'pg_use_reserved_connections', 'USAGE')::text, '-') " <>
-        "FROM pg_stat_activity WHERE backend_type = 'client backend' " <>
-        "GROUP BY usename, application_name, state ORDER BY count(*) DESC",
-      "SELECT coalesce(usename, '-') || ' ' || coalesce(nullif(application_name, ''), '-') || ' ' || " <>
-        "coalesce(state, '-') || ' ' || backend_start || ' ' || coalesce(client_addr::text, 'local') " <>
-        "FROM pg_stat_activity WHERE backend_type = 'client backend' ORDER BY backend_start"
+      "SELECT 'by role: count|role|application|state|may take a reserved slot'",
+      "SELECT concat_ws('|', count(*), coalesce(usename, '-'), " <>
+        "coalesce(nullif(application_name, ''), '-'), coalesce(state, '-'), " <>
+        "coalesce(pg_has_role(usename, 'pg_use_reserved_connections', 'USAGE')::text, '-')) " <>
+        "#{clients} GROUP BY usename, application_name, state ORDER BY count(*) DESC",
+      "SELECT 'each: role|application|state|started|address'",
+      "SELECT concat_ws('|', coalesce(usename, '-'), coalesce(nullif(application_name, ''), '-'), " <>
+        "coalesce(state, '-'), backend_start, coalesce(client_addr::text, 'local')) " <>
+        "#{clients} ORDER BY backend_start"
     ]
 
-    {output, _status} =
-      kubectl(
-        ["-n", "ehos-data", "exec", "#{instance}-1", "-c", "postgres", "--", "psql", "-d", "apps"] ++
-          ["-tA"] ++ Enum.flat_map(queries, &["-c", &1])
-      )
+    # Bounded as the filler's count is, so a stalled instance holds no superuser slot for long.
+    psql =
+      ["env", "PGCONNECT_TIMEOUT=5", "PGOPTIONS=-c statement_timeout=5000", "psql", "-d", "apps"] ++
+        ["-tA", "-v", "ON_ERROR_STOP=1"] ++ Enum.flat_map(queries, &["-c", &1])
 
-    output
+    case kubectl(["-n", @data, "exec", "#{instance}-1", "-c", "postgres", "--" | psql]) do
+      {output, 0} -> output
+      {output, status} -> "(the read failed, status #{status})\n" <> output
+    end
   end
 
   @doc """
