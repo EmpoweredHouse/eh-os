@@ -12,6 +12,7 @@ defmodule EhosWeb.ApplicationsLive do
   use EhosWeb.Authorize, "ehos.application.register"
 
   alias Ehos.Applications
+  alias EhosWeb.ApplicationLive.Format
 
   @impl true
   def render(assigns) do
@@ -54,7 +55,7 @@ defmodule EhosWeb.ApplicationsLive do
         <:col :let={{_id, application}} label="Name">
           <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
         </:col>
-        <:col :let={{_id, application}} label="Kind">{kind(application.kind)}</:col>
+        <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
         <:empty>
           No applications. An application shows here when a person registers it with its first
           application manifest.
@@ -200,11 +201,6 @@ defmodule EhosWeb.ApplicationsLive do
       "You cannot register this application. " <>
         "Ask a person who manages role bindings for a role that grants " <>
         "ehos.application.register."
-
-  @doc "What a person reads for a kind of workload (D-175)."
-  @spec kind(:application | :service) :: String.t()
-  def kind(:application), do: "Application"
-  def kind(:service), do: "Utility service"
 
   defp upload_error(:too_large), do: "The file is larger than 1 MiB."
 

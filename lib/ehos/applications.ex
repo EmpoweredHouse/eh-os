@@ -142,7 +142,7 @@ defmodule Ehos.Applications do
   @doc """
   Submits a file the console's upload takes (D-175): an application manifest, as
   `submit_manifest/2` does, or the `ehos.yaml` of a utility service, from which EHOS writes the
-  manifest that `ehosctl` would (`EhosYaml.service_manifest/1`) and submits it. A file is a
+  manifest (`EhosYaml.service_manifest/1`) and submits it. A file is a
   manifest as `check_document/1` tells one. An `ehos.yaml` refused, or an application's, is
   refused with its reasons and recorded, as a manifest refused is.
   """

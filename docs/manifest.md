@@ -389,9 +389,9 @@ contract, is refused. `needs.services` may not name the manifest's own applicati
 `sign_in.applications` may not.
 
 A utility service's manifest is its `ehos.yaml` with two keys changed: `schema`, which is
-`ehos.manifest/v9`, and `ehos_yaml`, which keeps the file's version. `ehosctl` writes it, and the
-console's upload writes the same from the file. For `invoice-pdf`, a converter that makes a PDF from
-an invoice's XML:
+`ehos.manifest/v9`, and `ehos_yaml`, which keeps the file's version. The console's upload writes
+it from the file. `ehosctl` does not write it yet. For `invoice-pdf`, a converter that makes a PDF
+from an invoice's XML:
 
 ```json
 {

@@ -66,6 +66,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+  alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.EnvironmentRemoval
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
@@ -78,11 +79,12 @@ defmodule EhosWeb.ApplicationLive do
       <.header>
         {@application.name}
         <:subtitle>
-          <span id="application-kind" class="block">
-            {EhosWeb.ApplicationsLive.kind(@application.kind)}
-          </span>
-          This page shows the roles of the application in each environment, and what is deployed
-          there.
+          <span id="application-kind" class="block">{Format.kind(@application.kind)}</span>
+          {if @application.kind == :service,
+            do:
+              "This page shows the versions of the utility service, and what is deployed in each environment.",
+            else:
+              "This page shows the roles of the application in each environment, and what is deployed there."}
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>

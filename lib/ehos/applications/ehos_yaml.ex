@@ -317,8 +317,8 @@ defmodule Ehos.Applications.EhosYaml do
 
   @doc """
   The keys added when this file is extended into an application manifest, and where each value
-  comes from (D-52): by `eh-os-contract`'s generator for an application, and by `ehosctl` or the
-  console for a utility service, which adds `schema` and `ehos_yaml` alone (D-175). Neither changes
+  comes from (D-52): by `eh-os-contract`'s generator for an application, and by the console's
+  upload for a utility service, which adds `schema` and `ehos_yaml` alone (D-175). Neither changes
   a key of the file but `schema`, whose value it keeps as `ehos_yaml`; an `application` the file
   names is kept as well.
   """
@@ -349,8 +349,8 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   @doc """
-  The application manifest of a utility service, written from its `ehos.yaml` alone (D-175), as
-  `ehosctl` writes it: every key of the file as the file has it, `schema` named by the first
+  The application manifest of a utility service, written from its `ehos.yaml` alone, as D-175 has
+  `ehosctl` write it too: every key of the file as the file has it, `schema` named by the first
   manifest version that takes the file's version, and the file's version kept as `ehos_yaml`.
   Nothing is added for offers: a utility service offers nothing.
 

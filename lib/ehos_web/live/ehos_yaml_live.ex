@@ -107,7 +107,7 @@ defmodule EhosWeb.EhosYamlLive do
         <div>
           <h2 class="eh-eyebrow mb-2">
             {if @model.kind == :service,
-              do: "What ehosctl or the console adds to the manifest",
+              do: "What the console adds to the manifest",
               else: "What the generator adds to the manifest"}
           </h2>
           <.table

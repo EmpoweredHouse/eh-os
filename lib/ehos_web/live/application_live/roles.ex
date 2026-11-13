@@ -34,12 +34,20 @@ defmodule EhosWeb.ApplicationLive.Roles do
       <%!-- D-175: a utility service offers no role; its versions are still kept and put in force. --%>
       <p :if={@application.kind == :service} id="roles-explained" class="text-sm">
         {@application.name} is a utility service. It has no contract, so its manifest offers no
-        role and no capability, and no person gets a role of it. A deployment puts its manifest
-        in force in its environment.
+        role and no capability, and no person gets a role of it. EHOS keeps each version of its
+        manifest. EHOS does not deploy a utility service yet.
       </p>
 
-      <.section id="roles-in-force" title="Roles in force in each environment">
-        <:description>
+      <.section
+        id="roles-in-force"
+        title={
+          if(@application.kind == :service,
+            do: "Versions in force in each environment",
+            else: "Roles in force in each environment"
+          )
+        }
+      >
+        <:description :if={@application.kind == :application}>
           If a person gets a refusal, find the version in force in their environment. Then compare
           the capabilities of their role in that version with what the application asks for.
         </:description>
@@ -65,7 +73,13 @@ defmodule EhosWeb.ApplicationLive.Roles do
         </.table>
       </.section>
 
-      <.section id="all-versions" title="All versions of the roles" explained="versions-explained">
+      <.section
+        id="all-versions"
+        title={
+          if(@application.kind == :service, do: "All versions", else: "All versions of the roles")
+        }
+        explained="versions-explained"
+      >
         <:description>
           EHOS keeps each version that {@application.name} submitted, newest first. Each row
           shows what changed from the version before it.
