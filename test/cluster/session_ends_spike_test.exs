@@ -1142,35 +1142,37 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     fast = Enum.find(results, &(is_integer(&1.sign_in_ms) and &1.sign_in_ms <= 2_000))
 
-    for r <- slow ++ List.wrap(fast) do
-      names = [r.object, r.name, r.secret]
-      tag = "#{label} log, #{r.name} (#{inspect(r.sign_in_ms)} ms)"
+    for r <- slow ++ List.wrap(fast), do: log_lines_of(label, r, lines, operator)
+  end
 
-      manager =
-        for line <- lines,
-            line["logger"] != "postgres",
-            String.contains?(line["raw"], names),
-            do: describe_line(line, r.t0)
+  defp log_lines_of(label, r, lines, operator) do
+    names = [r.object, r.name, r.secret]
+    tag = "#{label} log, #{r.name} (#{inspect(r.sign_in_ms)} ms)"
 
-      report(tag, "the instance manager's lines naming it: #{length(manager)}")
-      for line <- Enum.take(manager, 8), do: report(tag, "instance: " <> line)
+    manager =
+      for line <- lines,
+          line["logger"] != "postgres",
+          String.contains?(line["raw"], names),
+          do: describe_line(line, r.t0)
 
-      postgres =
-        for line <- lines,
-            line["logger"] == "postgres",
-            String.contains?(line["raw"], r.name),
-            record = line["record"] || %{},
-            do: "#{record["message"]} | #{record["detail"]}"
+    report(tag, "the instance manager's lines naming it: #{length(manager)}")
+    for line <- Enum.take(manager, 8), do: report(tag, "instance: " <> line)
 
-      for {line, count} <- Enum.frequencies(postgres),
-          do: report(tag, "postgres, #{count} time(s): #{short(line)}")
+    postgres =
+      for line <- lines,
+          line["logger"] == "postgres",
+          String.contains?(line["raw"], r.name),
+          record = line["record"] || %{},
+          do: "#{record["message"]} | #{record["detail"]}"
 
-      ops =
-        for line <- operator, String.contains?(line["raw"], names), do: describe_line(line, r.t0)
+    for {line, count} <- Enum.frequencies(postgres),
+        do: report(tag, "postgres, #{count} time(s): #{short(line)}")
 
-      report(tag, "CloudNativePG's operator's lines naming it: #{length(ops)}")
-      for line <- Enum.take(ops, 8), do: report(tag, "operator: " <> line)
-    end
+    ops =
+      for line <- operator, String.contains?(line["raw"], names), do: describe_line(line, r.t0)
+
+    report(tag, "CloudNativePG's operator's lines naming it: #{length(ops)}")
+    for line <- Enum.take(ops, 8), do: report(tag, "operator: " <> line)
   end
 
   defp decode_line(raw) do
@@ -1437,14 +1439,17 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   defp connect(port, login) do
     with :ok <- sign_in(port, login),
          {:ok, conn} <- Postgrex.start_link(connection_options(port, login)) do
-      ready =
-        Enum.find_value(1..30, fn attempt ->
-          if attempt > 1, do: Process.sleep(500)
-          match?({:ok, _result}, safe_query(conn, "SELECT 1"))
-        end)
-
-      if ready, do: {:ok, conn}, else: {:error, "the connection did not answer within 15 s"}
+      if ready?(conn),
+        do: {:ok, conn},
+        else: {:error, "the connection did not answer within 15 s"}
     end
+  end
+
+  defp ready?(conn) do
+    Enum.any?(1..30, fn attempt ->
+      if attempt > 1, do: Process.sleep(500)
+      match?({:ok, _result}, safe_query(conn, "SELECT 1"))
+    end)
   end
 
   defp safe_query(conn, statement) do
@@ -1894,21 +1899,8 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
            kubectl_stdout(["-n", @data, "get", "databaseroles,databases", "-o", "json"]) do
       for %{"kind" => kind, "metadata" => %{"name" => name}} = item <-
             Jason.decode!(json)["items"],
-          get_in(item, ["spec", "cluster", "name"]) == spike.throwaway do
-        resource = if kind == "Database", do: "database", else: "databaserole"
-        kubectl(["-n", @data, "delete", resource, name, "--wait=false"])
-
-        kubectl([
-          "-n",
-          @data,
-          "patch",
-          resource,
-          name,
-          "--type=merge",
-          "-p",
-          ~s|{"metadata":{"finalizers":null}}|
-        ])
-      end
+          get_in(item, ["spec", "cluster", "name"]) == spike.throwaway,
+          do: release(kind, name)
     end
 
     kubectl([
@@ -1924,6 +1916,23 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     kubectl(["-n", @data, "delete", "secret,networkpolicy", "-l", selector, "--wait=false"])
     report("clean-up", "left with the spike's label: " <> leftovers(selector))
     File.rm_rf!(spike.dir)
+  end
+
+  # Deletes an object EHOS's operator wrote for the throwaway, and lets it go without its finalizer.
+  defp release(kind, name) do
+    resource = if kind == "Database", do: "database", else: "databaserole"
+    kubectl(["-n", @data, "delete", resource, name, "--wait=false"])
+
+    kubectl([
+      "-n",
+      @data,
+      "patch",
+      resource,
+      name,
+      "--type=merge",
+      "-p",
+      ~s|{"metadata":{"finalizers":null}}|
+    ])
   end
 
   defp leftovers(selector) do
