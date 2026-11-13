@@ -38,6 +38,8 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   # Every connection the spike opens carries it, so the clean-up ends the ones a failure left.
   @application "spike3cd"
   @sessions 20
+  # The server's clock, in Unix milliseconds, as a column.
+  @server_ms "(extract(epoch FROM clock_timestamp()) * 1000)::bigint"
 
   # Signs in once per line of stdin after the first two (`<host>` and `<seconds>`), each line
   # `<role> <password>`, all at once, each until it succeeds or the seconds pass, and prints per
@@ -218,7 +220,6 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   end
 
   test "2 · what a connection keeps after D-171's end of its role, and after its drop", spike do
-    Process.flag(:trap_exit, true)
     # Five connections of one session, so its limit is 8 here, not D-171's 3.
     session = open_session(spike, spike.write, in_minutes(30), "end", 8)
 
@@ -341,7 +342,6 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   end
 
   test "5 · what an ended session's role owns, and what a member's DROP OWNED BY frees", spike do
-    Process.flag(:trap_exit, true)
     table = "#{spike.schema}.entries"
     keeper_password = random(32)
 
@@ -1332,42 +1332,51 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     end
   end
 
-  # What PostgreSQL shows of a role's end, polled every 50 ms from `started` over `conn`.
+  # What PostgreSQL shows of a role's end, polled over `conn` from `started` (the runner's clock,
+  # which the node shares). Each poll is one `kubectl exec`, so it carries the server's own
+  # time: the milliseconds are the server's, and polls come one exec's round trip apart.
   defp await_end(conn, name, started, seconds) do
     deadline = started + :timer.seconds(seconds)
 
     query =
       "SELECT r.rolcanlogin, coalesce(r.rolvaliduntil <= now(), false), " <>
-        "(SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid) " <>
-        "FROM pg_roles r WHERE r.rolname = #{sql_literal(name)}"
+        "(SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid), #{@server_ms} " <>
+        "FROM (SELECT 1) one LEFT JOIN pg_roles r ON r.rolname = #{sql_literal(name)}"
 
-    Stream.repeatedly(fn -> {q(conn, query), os_now()} end)
-    |> Enum.reduce_while(%{}, fn {answer, at}, seen ->
-      seen =
-        case answer do
-          "ok: " <> row when row != "" ->
-            role_state(seen, String.split(row, "|"), at - started)
+    Stream.repeatedly(fn -> q(conn, query) end)
+    |> Enum.reduce_while(%{polls: 0}, fn answer, seen ->
+      seen = Map.update!(seen, :polls, &(&1 + 1))
 
-          "ok: " ->
-            mark(seen, :gone, true, at - started)
+      {seen, at} = end_poll(seen, answer, started)
 
-          other ->
-            Map.put(seen, :error, other)
-        end
+      done? =
+        Enum.all?([:no_login, :valid_until_past, :no_group], &Map.has_key?(seen, &1)) or
+          Map.has_key?(seen, :gone)
 
-      done? = Enum.all?([:no_login, :valid_until_past, :no_group], &Map.has_key?(seen, &1))
-
-      if done? or at > deadline do
-        {:halt, seen}
-      else
-        Process.sleep(50)
-        {:cont, seen}
-      end
+      if done? or at > deadline, do: {:halt, seen}, else: {:cont, seen}
     end)
     |> inspect()
   end
 
-  defp role_state(seen, [login, expired, members], ms) do
+  # One poll's answer, added to what was seen, and the server's time of it.
+  defp end_poll(seen, "ok: " <> row, started) do
+    case String.split(row, "|") do
+      ["", _expired, _members, ms] ->
+        at = String.to_integer(ms)
+        {mark(seen, :gone, true, at - started), at}
+
+      [_login, _expired, _members, ms] = fields ->
+        at = String.to_integer(ms)
+        {role_state(seen, fields, at - started), at}
+
+      other ->
+        {Map.put(seen, :error, Enum.join(other, "|")), os_now()}
+    end
+  end
+
+  defp end_poll(seen, answer, _started), do: {Map.put(seen, :error, answer), os_now()}
+
+  defp role_state(seen, [login, expired, members, _ms], ms) do
     seen
     |> mark(:no_login, login == "f", ms)
     |> mark(:valid_until_past, expired == "t", ms)
@@ -1375,20 +1384,18 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     |> Map.put(:last, "login=#{login} valid_until_past=#{expired} memberships=#{members}")
   end
 
-  defp role_state(seen, other, _ms), do: Map.put(seen, :error, Enum.join(other, "|"))
-
   defp mark(seen, key, true, ms), do: Map.put_new(seen, key, ms)
   defp mark(seen, _key, _false, _ms), do: seen
 
+  # When the role is gone, in the server's milliseconds from `started`, or :still_there.
   defp time_until_gone(conn, name, seconds, started) do
     deadline = started + :timer.seconds(seconds)
-    query = "SELECT count(*) FROM pg_roles WHERE rolname = #{sql_literal(name)}"
+    query = "SELECT count(*), #{@server_ms} FROM pg_roles WHERE rolname = #{sql_literal(name)}"
 
-    Stream.repeatedly(fn -> {q(conn, query), os_now()} end)
+    Stream.repeatedly(fn -> q(conn, query) end)
     |> Enum.find_value(fn
-      {"ok: 0", at} -> at - started
-      {_answer, at} when at > deadline -> :still_there
-      _other -> Process.sleep(50) && nil
+      "ok: 0|" <> ms -> String.to_integer(ms) - started
+      _other -> if os_now() > deadline, do: :still_there
     end)
   end
 
@@ -1484,8 +1491,10 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
         {:ok, conn}
 
       {_status, answer} ->
+        # psql writes why it could not sign in before the first statement's output starts.
+        {said, _status} = in_pod(pod, ~s|read -r dir; cat "$dir/out"|, conn.dir <> "\n")
         disconnect(conn)
-        {:error, "#{answer} #{short(output)}"}
+        {:error, "#{answer} #{short(error_line(said))} #{short(output)}"}
     end
   end
 
@@ -1536,8 +1545,11 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
         disconnect(conn)
         "timeout, the session closed: " <> short(output)
 
+      # kubectl failed or timed out after the statement may have been written: its answer would
+      # join the next one.
       other ->
-        "exit #{other}: " <> short(error_line(output))
+        disconnect(conn)
+        "exit #{other}, the session closed: " <> short(error_line(output))
     end
   end
 
