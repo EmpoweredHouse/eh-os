@@ -434,6 +434,35 @@ defmodule Ehos.Operator.SessionControllerTest do
       refute_received {:passed, :reconcile, @name}
     end
 
+    test "found after its session says its role is dropped is ended", %{cluster: cluster} do
+      {session, _axn} = passes(session(end: from_now(-1)), 2)
+      assert %{"status" => "True"} = condition(session["status"], "RoleDropped")
+      put(cluster, session)
+
+      # A pass that read the session before it ended made the role after it was dropped.
+      put(cluster, %{
+        "apiVersion" => "postgresql.cnpg.io/v1",
+        "kind" => "DatabaseRole",
+        "metadata" => %{
+          "name" => @name,
+          "namespace" => "ehos-data",
+          "labels" => %{"ehos.empowered.house/session" => @name}
+        },
+        "spec" => %{
+          "login" => true,
+          "inRoles" => ["ehos_ledger_production_read"],
+          "validUntil" => from_now(600)
+        }
+      })
+
+      :add
+      |> axn(resource: role(cluster), conn: %K8s.Conn{}, operator: Ehos.RecordingOperator)
+      |> SessionRoleController.call(SessionRoleController.init([]))
+
+      assert role(cluster)["spec"]["login"] == false
+      assert role(cluster)["spec"]["inRoles"] == []
+    end
+
     test "is watched in ehos-data by its session label" do
       query = SessionRoleController.query()
       selector = query.query_params[:labelSelector]

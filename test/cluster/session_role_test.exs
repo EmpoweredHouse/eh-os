@@ -438,6 +438,7 @@ defmodule Ehos.Cluster.SessionRoleTest do
           later: %{"spec" => %{"validUntil" => iso(in_seconds(7200))}},
           another_group: %{"spec" => %{"inRoles" => ["#{context.schema}_write"]}},
           ended_with_a_group: %{"spec" => %{"login" => false}},
+          signing_in_without_a_group: %{"spec" => %{"inRoles" => []}},
           a_label: %{"metadata" => %{"labels" => %{"ehos.empowered.house/schema" => "ehos_x_y"}}}
         ] do
       assert {:denied, @writes} == patch_as(operator, live, patch), "#{why} was admitted"

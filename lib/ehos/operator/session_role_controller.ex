@@ -35,28 +35,38 @@ defmodule Ehos.Operator.SessionRoleController do
       when action in [:add, :modify, :reconcile, :delete] do
     name = get_in(role, ["metadata", "labels", Session.session_label()])
 
-    case session(axn.conn, name) do
-      # The session's own periodic pass covers it: the periodic list here only finds orphans.
-      {:ok, _session} when action == :reconcile ->
-        :ok
-
-      {:ok, session} ->
-        Bonny.Operator.run({:reconcile, session}, {SessionController, []}, axn.operator, axn.conn)
-
-      :gone when action != :delete ->
-        orphan_finished(axn.conn, role)
-
-      :gone ->
-        :ok
-
-      {:error, message} ->
-        Logger.warning("Reading the session #{name}: #{message}")
-    end
-
+    handled(action, session(axn.conn, name), axn, role)
     axn
   end
 
   def handle_event(axn, _opts), do: axn
+
+  # A role of a session that says its role is dropped is one a pass made too late: it is ended.
+  defp handled(action, {:ok, session}, axn, role) when action != :delete do
+    cond do
+      dropped?(session) -> orphan_finished(axn.conn, role)
+      # The session's own periodic pass covers it: the periodic list here only finds orphans.
+      action == :reconcile -> :ok
+      true -> reconciled(axn, session)
+    end
+  end
+
+  defp handled(:delete, {:ok, session}, axn, _role), do: reconciled(axn, session)
+  defp handled(:delete, :gone, _axn, _role), do: :ok
+  defp handled(_action, :gone, axn, role), do: orphan_finished(axn.conn, role)
+
+  defp handled(_action, {:error, message}, _axn, role),
+    do: Logger.warning("Reading the session of #{role["metadata"]["name"]}: #{message}")
+
+  defp reconciled(axn, session),
+    do: Bonny.Operator.run({:reconcile, session}, {SessionController, []}, axn.operator, axn.conn)
+
+  defp dropped?(session) do
+    Enum.any?(
+      get_in(session, ["status", "conditions"]) || [],
+      &(&1["type"] == "RoleDropped" and &1["status"] == "True")
+    )
+  end
 
   defp session(conn, name) when is_binary(name) do
     case Kube.current().get(
