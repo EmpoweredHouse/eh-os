@@ -73,15 +73,21 @@ described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
 
 ## On a developer's computer
 
-With no EHOS, an application signs nobody in today. The target is a sign-in on a developer's
-computer: the application makes a key at start, and `eh_os_contract_auth` refuses that key where
-the application runs from a built release (`mix release`) and wherever EHOS configured the
-workload. It is decided and not built yet
-([eh-os-contract#619](https://github.com/EmpoweredHouse/eh-os-contract/issues/619),
-[ehos-tools#882](https://github.com/EmpoweredHouse/ehos-tools/issues/882)), in [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md).
-In the target, the sign-in page and the terminal's endpoint are `eh_os_contract_auth`'s, and an
-application mounts them rather than writing them
-([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)).
+With no EHOS, an application signs a person in on a developer's computer, as the actors of its
+domain the developer chooses ([D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)). The application makes a key at start and trusts it
+alone. `eh_os_contract_auth` refuses to start that mode where the application runs from a built
+release (`mix release`), and wherever EHOS configured the workload. The sign-in page and the
+terminal's endpoint are `eh_os_contract_auth`'s, and an application mounts them in its development
+routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). The page answers only on the loopback address, to a token the application prints at
+start.
+
+The mode is in eh-os-contract
+[v0.14.2](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2), and `ehos_app`
+[0.34.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.34.0) writes it
+into an application. eh-os-contract's tests hold the refusal: each of its conditions alone, in a
+process of its own (`test/development_refusal_test.exs`), and a release with Mix added
+(`test/development_release_test.exs`). What the mode does not check, such as the role bindings
+of an environment, still needs EHOS.
 
 ## How it is proven
 
