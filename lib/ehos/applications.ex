@@ -81,9 +81,9 @@ defmodule Ehos.Applications do
           {:ok, {:ehos_yaml, EhosYaml.t()} | {:manifest, checked_manifest()}}
           | {:error, [EhosYaml.error()]}
   def check_document(document) when is_binary(document) do
-    # Found by its text first, so that a manifest with a syntax error is refused for that error,
-    # and one written plainly is decoded once. Only a JSON object is one, so an ehos.yaml that
-    # mentions a manifest in a comment or a value is read as ehos.yaml.
+    # Found by its text first, so that a manifest written plainly is refused for a syntax error and
+    # decoded once; one whose schema is escaped is found only when it decodes. Only a JSON object
+    # is one, so an ehos.yaml that mentions a manifest in a comment or a value is read as ehos.yaml.
     if manifest?(document) do
       check_manifest(document)
     else
