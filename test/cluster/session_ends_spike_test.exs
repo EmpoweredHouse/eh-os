@@ -42,7 +42,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   # Signs in once per line of stdin after the first two (`<host>` and `<seconds>`), each line
   # `<role> <password>`, all at once, each until it succeeds or the seconds pass, and prints per
   # role `ok <role> <epoch ms> <attempts>` or `timeout <role> <epoch ms> <attempts> <last error>`.
-  # Every 0.1 s for the first 2 s, then every 0.5 s, so 20 at once load the instance less.
+  # 0.1 s apart for the first 20 attempts, then 0.5 s, so 20 at once load the instance less.
   @sign_in_script """
   read -r host
   read -r seconds
@@ -217,8 +217,9 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   test "2 · what a connection keeps after D-171's end of its role, and after its drop", spike do
     Process.flag(:trap_exit, true)
-    # Five connections of one session, so its limit is 6 here, not D-171's 3.
-    session = open_session(spike, spike.write, in_minutes(30), "end", 6)
+    # Five connections of one session, each after a sign-in that probes it, so its limit is 8
+    # here, not D-171's 3.
+    session = open_session(spike, spike.write, in_minutes(30), "end", 8)
 
     report(
       "end",
@@ -1439,21 +1440,28 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   defp connect(port, login) do
     with :ok <- sign_in(port, login),
          {:ok, conn} <- Postgrex.start_link(connection_options(port, login)) do
-      if ready?(conn),
-        do: {:ok, conn},
-        else: {:error, "the connection did not answer within 15 s"}
+      ready(conn, os_now() + 15_000)
     end
   end
 
-  defp ready?(conn) do
-    Enum.any?(1..30, fn attempt ->
-      if attempt > 1, do: Process.sleep(500)
-      match?({:ok, _result}, safe_query(conn, "SELECT 1"))
-    end)
+  # The pool answers a first statement within the deadline, or is stopped.
+  defp ready(conn, deadline) do
+    cond do
+      match?({:ok, _result}, safe_query(conn, "SELECT 1", 2_000)) ->
+        {:ok, conn}
+
+      os_now() > deadline ->
+        disconnect(conn)
+        {:error, "the connection did not answer within 15 s"}
+
+      true ->
+        Process.sleep(500)
+        ready(conn, deadline)
+    end
   end
 
-  defp safe_query(conn, statement) do
-    Postgrex.query(conn, statement, [], timeout: 15_000)
+  defp safe_query(conn, statement, timeout \\ 15_000) do
+    Postgrex.query(conn, statement, [], timeout: timeout, queue_target: timeout)
   catch
     :exit, reason -> {:error, reason}
   end
@@ -1893,15 +1901,18 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     # The Cluster first: EHOS's operator writes a DatabaseRole for `ehos_sessions` and a Database
     # on every Cluster in ehos-data (D-171, step 3a), the throwaway's too, without the spike's
     # label, and stops once the Cluster is being deleted.
+    # A pass the operator listed before the delete can still write them once more, so they are
+    # released again after its 30 s period.
     kubectl(["-n", @data, "delete", "cluster", "-l", selector, "--wait=false"])
+    release_throwaway(spike)
+    Process.sleep(35_000)
+    release_throwaway(spike)
 
-    with {json, _stderr, 0} <-
-           kubectl_stdout(["-n", @data, "get", "databaseroles,databases", "-o", "json"]) do
-      for %{"kind" => kind, "metadata" => %{"name" => name}} = item <-
-            Jason.decode!(json)["items"],
-          get_in(item, ["spec", "cluster", "name"]) == spike.throwaway,
-          do: release(kind, name)
-    end
+    report(
+      "clean-up",
+      "objects for #{spike.throwaway} left: " <>
+        Enum.map_join(throwaway_objects(spike), ", ", fn {kind, name} -> "#{kind}/#{name}" end)
+    )
 
     kubectl([
       "-n",
@@ -1918,9 +1929,38 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     File.rm_rf!(spike.dir)
   end
 
+  defp release_throwaway(spike),
+    do: for({kind, name} <- throwaway_objects(spike), do: release(kind, name))
+
+  # Every DatabaseRole and Database in ehos-data whose Cluster is the throwaway.
+  defp throwaway_objects(spike) do
+    case kubectl_stdout([
+           "-n",
+           @data,
+           "get",
+           "databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io",
+           "-o",
+           "json"
+         ]) do
+      {json, _stderr, 0} ->
+        for %{"kind" => kind, "metadata" => %{"name" => name}} = item <-
+              Jason.decode!(json)["items"],
+            get_in(item, ["spec", "cluster", "name"]) == spike.throwaway,
+            do: {kind, name}
+
+      {_stdout, stderr, _status} ->
+        report("clean-up", "the throwaway's objects could not be listed: #{String.trim(stderr)}")
+        []
+    end
+  end
+
   # Deletes an object EHOS's operator wrote for the throwaway, and lets it go without its finalizer.
   defp release(kind, name) do
-    resource = if kind == "Database", do: "database", else: "databaserole"
+    resource =
+      if kind == "Database",
+        do: "databases.postgresql.cnpg.io",
+        else: "databaseroles.postgresql.cnpg.io"
+
     kubectl(["-n", @data, "delete", resource, name, "--wait=false"])
 
     kubectl([
