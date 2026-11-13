@@ -61,7 +61,7 @@ What is there to build on:
   ([D-136](../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)),
   and the application label on each pod.
 - **Hosts outside**, through a proxy of the application's own
-  ([D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-request-and-in-the-tls-handshake.md)),
+  ([D-135](../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)),
   and the promotion's check of the applications that a promotion affects
   ([D-132](../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
 
