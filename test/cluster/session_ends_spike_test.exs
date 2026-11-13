@@ -228,12 +228,12 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     table = "#{spike.schema}.entries"
 
-    with_port_forward(@data, "pod/#{@instance}-1", 5432, fn port ->
-      {:ok, owner} = connect(port, spike.owner)
+    then(spike.client, fn pod ->
+      {:ok, owner} = connect(pod, spike.owner)
 
       conns =
         for key <- [:plain, :set_role, :cursor, :committed, :written], into: %{} do
-          {:ok, conn} = connect(port, session.login)
+          {:ok, conn} = connect(pod, session.login)
           {key, conn}
         end
 
@@ -299,7 +299,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
           )
       )
 
-      report("end, after", "a new sign-in: #{connect_outcome(port, session.login)}")
+      report("end, after", "a new sign-in: #{connect_outcome(pod, session.login)}")
 
       started = os_now()
       kubectl!(["-n", @data, "delete", "databaserole", session.object, "--wait=false"])
@@ -362,15 +362,15 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     large = open_session(spike, spike.write, in_minutes(30), "owned")
     group_acl = open_session(spike, spike.write, in_minutes(30), "owned")
 
-    with_port_forward(@data, "pod/#{@instance}-1", 5432, fn port ->
-      {:ok, owner} = connect(port, spike.owner)
+    then(spike.client, fn pod ->
+      {:ok, owner} = connect(pod, spike.owner)
 
-      {:ok, conn} = connect(port, own.login)
+      {:ok, conn} = connect(pod, own.login)
       made = q(conn, "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC")
       report("owned", "#{own.name} sets default privileges for itself: #{made}")
       disconnect(conn)
 
-      {:ok, conn} = connect(port, large.login)
+      {:ok, conn} = connect(pod, large.login)
 
       report(
         "owned",
@@ -382,7 +382,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       oid = if String.starts_with?(oid, "ok: "), do: String.replace(oid, ~r/[^0-9]/, ""), else: ""
       disconnect(conn)
 
-      {:ok, conn} = connect(port, group_acl.login)
+      {:ok, conn} = connect(pod, group_acl.login)
       report("owned", "#{group_acl.name}: SET ROLE: #{q(conn, "SET ROLE #{spike.write}")}")
 
       report(
@@ -424,7 +424,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
             if present?, do: blocked ++ [session], else: blocked
         end
 
-      {:ok, keeper} = await_connect(port, {spike.keeper, keeper_password}, 120)
+      {:ok, keeper} = await_connect(pod, {spike.keeper, keeper_password}, 120)
 
       report(
         "owned",
@@ -502,7 +502,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
       if oid != "" do
         next = open_session(spike, spike.write, in_minutes(30), "owned")
-        {:ok, conn} = connect(port, next.login)
+        {:ok, conn} = connect(pod, next.login)
 
         report(
           "owned",
@@ -1329,36 +1329,33 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     end
   end
 
-  # What PostgreSQL shows of a role's end, polled every 50 ms from `started`.
+  # What PostgreSQL shows of a role's end, polled every 50 ms from `started` over `conn`.
   defp await_end(conn, name, started, seconds) do
     deadline = started + :timer.seconds(seconds)
 
     query =
       "SELECT r.rolcanlogin, coalesce(r.rolvaliduntil <= now(), false), " <>
-        "(SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid)::int " <>
-        "FROM pg_roles r WHERE r.rolname = $1"
+        "(SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid) " <>
+        "FROM pg_roles r WHERE r.rolname = #{sql_literal(name)}"
 
-    Stream.repeatedly(fn ->
-      rows =
-        case Postgrex.query(conn, query, [name]) do
-          {:ok, %Postgrex.Result{rows: rows}} -> rows
-          _other -> []
-        end
-
-      {rows, os_now()}
-    end)
-    |> Enum.reduce_while(%{}, fn {rows, at}, seen ->
+    Stream.repeatedly(fn -> {q(conn, query), os_now()} end)
+    |> Enum.reduce_while(%{}, fn {answer, at}, seen ->
       seen =
-        case rows do
-          [[login, expired, members]] ->
+        case answer do
+          "ok: " <> row when row != "" ->
+            [login, expired, members] = String.split(row, "|")
+
             seen
-            |> mark(:no_login, not login, at - started)
-            |> mark(:valid_until_past, expired, at - started)
-            |> mark(:no_group, members == 0, at - started)
+            |> mark(:no_login, login == "f", at - started)
+            |> mark(:valid_until_past, expired == "t", at - started)
+            |> mark(:no_group, members == "0", at - started)
             |> Map.put(:last, "login=#{login} valid_until_past=#{expired} memberships=#{members}")
 
-          [] ->
+          "ok: " ->
             mark(seen, :gone, true, at - started)
+
+          other ->
+            Map.put(seen, :error, other)
         end
 
       done? = Enum.all?([:no_login, :valid_until_past, :no_group], &Map.has_key?(seen, &1))
@@ -1378,13 +1375,12 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   defp time_until_gone(conn, name, seconds, started) do
     deadline = started + :timer.seconds(seconds)
+    query = "SELECT count(*) FROM pg_roles WHERE rolname = #{sql_literal(name)}"
 
-    Stream.repeatedly(fn ->
-      {Postgrex.query(conn, "SELECT count(*) FROM pg_roles WHERE rolname = $1", [name]), os_now()}
-    end)
+    Stream.repeatedly(fn -> {q(conn, query), os_now()} end)
     |> Enum.find_value(fn
-      {{:ok, %Postgrex.Result{rows: [[0]]}}, at} -> at - started
-      {_result, at} when at > deadline -> :still_there
+      {"ok: 0", at} -> at - started
+      {_answer, at} when at > deadline -> :still_there
       _other -> Process.sleep(50) && nil
     end)
   end
@@ -1408,110 +1404,98 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     )
   end
 
-  ## Connections through a port-forward, with Postgrex
+  ## Sessions of psql held in a client pod
 
-  defp connection_options(port, {name, password}) do
-    [
-      hostname: "127.0.0.1",
-      port: port,
-      username: name,
-      password: password,
-      database: "apps",
-      ssl: [verify: :verify_none],
-      backoff_type: :stop,
-      pool_size: 1,
-      queue_target: 5_000,
-      parameters: [application_name: @application],
-      show_sensitive_data_on_connection_error: false
-    ]
-  end
+  # A psql of `login`'s in `pod`, through the instance's -rw service, that the test feeds one
+  # statement at a time over `kubectl exec -i`. Not Postgrex over `kubectl port-forward`: the
+  # forward ended after the first connection it carried closed (CI run 43403512258).
+  defp connect(pod, {name, password}) do
+    script =
+      "read -r PGPASSWORD; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec stdbuf -oL -eL " <>
+        "psql -X -w -t -A \"host=#{@instance}-rw user=#{name} dbname=apps sslmode=require " <>
+        "application_name=#{@application}\" 2>&1"
 
-  # One sign-in, made and closed in this process: Postgrex.start_link/1 connects in the
-  # background and answers {:ok, pid} whether or not the sign-in works.
-  defp sign_in(port, login) do
-    case Postgrex.Protocol.connect(Postgrex.Utils.default_opts(connection_options(port, login))) do
-      {:ok, state} ->
-        Postgrex.Protocol.disconnect(RuntimeError.exception("the probe is done"), state)
-        :ok
+    port =
+      Port.open({:spawn_executable, System.find_executable("kubectl")}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args:
+          ["--context", Cluster.context(cluster()), "-n", @data, "exec", "-i", pod, "--"] ++
+            ["bash", "-c", script]
+      ])
 
-      {:error, error} ->
-        {:error, Exception.message(error)}
+    Port.command(port, password <> "\n")
+
+    case q(port, "SELECT 'ready'") do
+      "ok: ready" ->
+        {:ok, port}
+
+      other ->
+        disconnect(port)
+        {:error, other}
     end
   end
 
-  # A connection to hold, once a sign-in works and it answers a first statement.
-  defp connect(port, login) do
-    with :ok <- sign_in(port, login),
-         {:ok, conn} <- Postgrex.start_link(connection_options(port, login)) do
-      ready(conn, os_now() + 15_000)
+  defp connect_outcome(pod, {name, password}) do
+    case pod_sql(pod, ["#{@instance}-rw", name, password, "", "", "SELECT 1"]) do
+      {_output, 0} -> "ok"
+      {output, _status} -> "refused: " <> error_line(output)
     end
   end
 
-  # The pool answers a first statement within the deadline, or is stopped.
-  defp ready(conn, deadline) do
-    cond do
-      match?({:ok, _result}, safe_query(conn, "SELECT 1", 2_000)) ->
-        {:ok, conn}
-
-      os_now() > deadline ->
-        disconnect(conn)
-        {:error, "the connection did not answer within 15 s"}
-
-      true ->
-        Process.sleep(500)
-        ready(conn, deadline)
-    end
-  end
-
-  defp safe_query(conn, statement, timeout \\ 15_000) do
-    Postgrex.query(conn, statement, [], timeout: timeout, queue_target: timeout)
-  catch
-    :exit, reason -> {:error, reason}
-  end
-
-  defp connect_outcome(port, login) do
-    case sign_in(port, login) do
-      :ok -> "ok"
-      {:error, message} -> "refused: " <> message
-    end
-  end
-
-  defp await_connect(port, login, seconds) do
+  defp await_connect(pod, login, seconds) do
     deadline = os_now() + :timer.seconds(seconds)
 
-    Stream.repeatedly(fn -> sign_in(port, login) end)
-    |> Enum.find(fn
-      :ok -> true
-      {:error, _message} -> os_now() > deadline or (Process.sleep(500) && false)
+    Stream.repeatedly(fn -> connect_outcome(pod, login) end)
+    |> Enum.find(fn answer ->
+      answer == "ok" or os_now() > deadline or (Process.sleep(500) && false)
     end)
     |> case do
-      :ok -> connect(port, login)
-      error -> error
+      "ok" -> connect(pod, login)
+      refused -> {:error, refused}
     end
   end
 
-  defp disconnect(conn) do
-    GenServer.stop(conn, :normal, 5_000)
-  catch
-    :exit, _reason -> :ok
+  defp disconnect(port) do
+    Port.close(port)
+  rescue
+    ArgumentError -> :ok
   end
 
-  defp q(conn, statement) do
-    case safe_query(conn, statement) do
-      {:ok, %Postgrex.Result{command: command, rows: nil}} ->
-        "ok: #{command}"
+  # Runs `statement` in the session, and answers `ok: <rows and tags, / between lines>`, the
+  # error PostgreSQL gave, or how psql ended.
+  defp q(port, statement) do
+    marker = "__spike_#{System.unique_integer([:positive])}__"
+    Port.command(port, statement <> ";\n\\echo #{marker}\n")
+    collect(port, marker, "")
+  rescue
+    ArgumentError -> "exit: the session is closed"
+  end
 
-      {:ok, %Postgrex.Result{rows: rows}} ->
-        "ok: " <> Enum.map_join(rows, " / ", &Enum.join(&1, " "))
+  defp collect(port, marker, seen) do
+    receive do
+      {^port, {:data, data}} ->
+        seen = seen <> data
 
-      {:error, %Postgrex.Error{postgres: %{message: message}}} ->
-        "ERROR: #{message}"
+        case String.split(seen, marker, parts: 2) do
+          [answer, _rest] -> answer(answer)
+          [_partial] -> collect(port, marker, seen)
+        end
 
-      {:error, %{__exception__: true} = error} ->
-        "error: " <> short(Exception.message(error))
+      {^port, {:exit_status, status}} ->
+        "exit #{status}: " <> short(error_line(seen))
+    after
+      30_000 -> "timeout: " <> short(seen)
+    end
+  end
 
-      {:error, reason} ->
-        "exit: " <> short(inspect(reason))
+  defp answer(text) do
+    lines = String.split(text, "\n", trim: true)
+
+    case Enum.find_value(lines, &Regex.run(~r/(ERROR|FATAL):.*/, &1)) do
+      [error | _groups] -> error
+      nil -> "ok: " <> Enum.join(lines, " / ")
     end
   end
 
