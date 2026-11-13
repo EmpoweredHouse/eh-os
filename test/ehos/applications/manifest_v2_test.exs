@@ -1195,6 +1195,14 @@ defmodule Ehos.Applications.ManifestV2Test do
                  ~s("schema":"ehos.manifest/v9","serves":[{"name":"http","port":8080}]})
     end
 
+    test "only a utility service's canonical form may have no offers" do
+      canonical = fixture() |> v9() |> parsed() |> Map.fetch!(:canonical) |> Jason.decode!()
+
+      assert_raise FunctionClauseError, fn ->
+        Manifest.authority_form(Map.delete(canonical, "offers"))
+      end
+    end
+
     test "an empty offers, or offers of empty lists, is the version that leaves it out" do
       digests =
         for offers <- [%{}, %{"capabilities" => []}, %{"capabilities" => [], "roles" => []}],

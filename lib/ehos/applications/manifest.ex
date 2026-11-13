@@ -409,8 +409,7 @@ defmodule Ehos.Applications.Manifest do
   """
   @spec authority_form(map()) :: map()
   def authority_form(%{"schema" => schema} = canonical) when schema in @v2_schemas do
-    # D-175: a utility service's canonical form has no offers; its authority form offers nothing.
-    offers = Map.get(canonical, "offers", %{})
+    offers = offers(canonical)
 
     authority(canonical, offers)
     |> put_present("needs", authority_needs(canonical["needs"] || %{}))
@@ -425,6 +424,11 @@ defmodule Ehos.Applications.Manifest do
       do: raise(__MODULE__.NewerVersion, schema: schema),
       else: raise(FunctionClauseError, module: __MODULE__, function: :authority_form, arity: 1)
   end
+
+  # D-175: a utility service's canonical form has no offers, and its authority form offers
+  # nothing. Any other canonical form without them is not one EHOS wrote, and raises.
+  defp offers(%{"offers" => offers}), do: offers
+  defp offers(%{"kind" => "service"}), do: %{"capabilities" => [], "roles" => []}
 
   # An empty one says nothing, so `egress: []` and no egress are one authority; a host's port is
   # written as the one it means, so a port left out and 443 are one authority too (D-135).
@@ -446,9 +450,8 @@ defmodule Ehos.Applications.Manifest do
   defp authority(canonical, offers) do
     %{
       "application" => Map.fetch!(canonical, "application"),
-      "capabilities" =>
-        offers |> Map.get("capabilities", []) |> Enum.map(&authority_capability/1),
-      "roles" => Map.get(offers, "roles", [])
+      "capabilities" => offers |> Map.fetch!("capabilities") |> Enum.map(&authority_capability/1),
+      "roles" => Map.fetch!(offers, "roles")
     }
   end
 
