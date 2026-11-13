@@ -286,22 +286,22 @@ defmodule Ehos.Dev.ClusterTest do
         |> YamlElixir.read_from_file!()
         |> get_in(["dataResources", "postgres"])
 
-      [shared | others] = chart
+      written =
+        values_file() |> File.read!() |> Jason.decode!() |> get_in(["dataResources", "postgres"])
 
-      assert values_file() |> File.read!() |> Jason.decode!() == %{
-               "dataResources" => %{
-                 "postgres" => [
-                   shared
-                   |> Map.update(
-                     "parameters",
-                     %{"max_connections" => "160"},
-                     &Map.put(&1, "max_connections", "160")
-                   )
-                   |> put_in(["resources", "limits", "memory"], "1Gi")
-                   | others
-                 ]
-               }
-             }
+      assert Enum.map(written, & &1["name"]) == Enum.map(chart, & &1["name"])
+
+      for {made, given} <- Enum.zip(written, chart) do
+        if made["name"] == "shared" do
+          assert made["parameters"]["max_connections"] == "160"
+          assert made["resources"]["limits"]["memory"] == "1Gi"
+
+          assert Map.drop(made, ["parameters", "resources"]) ==
+                   Map.drop(given, ["parameters", "resources"])
+        else
+          assert made == given
+        end
+      end
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
@@ -355,6 +355,10 @@ defmodule Ehos.Dev.ClusterTest do
       assert "image.repository=ghcr.io/empoweredhouse/ehos" in release_install
       assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
       assert "imagePullSecrets[0].name=ehos-pull-credential" in release_install
+
+      # #1158: the release gets the build's values for `shared`, so the upgrade does not restart it.
+      assert value_of(release_install, "-f") == values_file()
+      assert value_of(build_install, "-f") == values_file()
 
       assert ~s(installed={"chart":"#{@release_chart}","image":"#{@release_image}","version":"0.17.0"}) in release_install
 

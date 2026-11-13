@@ -360,7 +360,8 @@ defmodule Ehos.Cluster.BindingTest do
     # slots free, and each second starts as many as are still missing: PostgreSQL takes a slot
     # before it refuses a role the reserved ones, so a refused connection can turn away one that
     # fits. They hold for a minute: 20 such connections took 73 Mi of the instance's 512 Mi on 28
-    # October 2026, so the 57 of the chart's defaults take about 210. The count is of client
+    # October 2026, so the 57 of the chart's defaults take about 210, and the 117 the local
+    # cluster leaves (`mix ehos.cluster`, #1158) about 430, within its 1 Gi. The count is of client
     # backends but the one counting, and not those still starting, which PostgreSQL 18 lists before
     # it refuses them; one that fails counts none. The instance's /tmp is read-only, so the
     # filler's errors are kept in /run, and each is printed once, with how often it came.

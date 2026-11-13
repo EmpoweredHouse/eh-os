@@ -20,9 +20,9 @@ defmodule Ehos.Dev.Cluster do
     * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`)
       unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
-      and that certificate for environments, and with more connections and memory for the
-      PostgreSQL instance `shared` than the chart gives, for the cluster tests, waiting until everything is ready and the console's
-      certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
+      and that certificate for environments, with more connections and memory for the PostgreSQL
+      instance `shared` than the chart gives, for the cluster tests, and waits until everything is
+      ready and the console's certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
       developer creates, the chart gives it to environments as their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
@@ -340,8 +340,12 @@ defmodule Ehos.Dev.Cluster do
     ca_file = Keyword.get_lazy(opts, :ca_file, &ca_file/0)
     target.progress.("Installing EHOS #{release.version}, which the build will upgrade")
 
+    values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end)
+
+    # The release is given the same values as the build, so the upgrade does not restart `shared`.
     with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
          :ok <- write_ca_certificate(cluster, target.runner, ca_file),
+         :ok <- write_values(values_file),
          # The release's chart; the modules stay the checkout's, which nothing here reads.
          :ok <-
            Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
@@ -357,7 +361,8 @@ defmodule Ehos.Dev.Cluster do
                "image" => release.image,
                "chart" => release.chart
              },
-             registry_auth: {username, token}
+             registry_auth: {username, token},
+             values_files: [values_file]
            ) do
       invite_administrator(target)
     end
@@ -629,12 +634,12 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  # The path is `_build/k3d/ca.crt` or the `:ca_file` a caller of this module passes, never
-  # input from a request; this module runs only in `mix ehos.cluster` and its tests.
-  # sobelow_skip ["Traversal.FileModule"]
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
   # cluster tests. Helm replaces a list whole, so the file repeats every instance, read from the
-  # checkout's chart, whose images Renovate keeps; it is JSON, which Helm reads as YAML.
+  # checkout's chart, whose images Renovate keeps; it is JSON, which Helm reads as YAML. The path
+  # is `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input
+  # from a request.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path) do
     instances =
       Ehos.Dev.path(@chart_values)
@@ -654,6 +659,9 @@ defmodule Ehos.Dev.Cluster do
 
   defp sized_for_tests(instance), do: instance
 
+  # The path is `_build/k3d/ca.crt` or the `:ca_file` a caller of this module passes, never
+  # input from a request; this module runs only in `mix ehos.cluster` and its tests.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_ca_certificate(cluster, runner, path) do
     with {:ok, pem} <- read_ca_certificate(cluster, runner) do
       File.mkdir_p!(Path.dirname(path))
