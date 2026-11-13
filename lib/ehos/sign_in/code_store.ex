@@ -35,7 +35,10 @@ defmodule Ehos.SignIn.CodeStore do
                ~w(client_id redirect_uri code_challenge subject scope resource dpop_jkt family_id claims)a,
                &{Atom.to_string(&1), &1}
              )
-  @meta_keys Map.new(~w(family_id subject)a, &{Atom.to_string(&1), &1})
+  # `replay_retain_until` is the refresh family's fixed deadline, `nil` here: EHOS bounds a
+  # family by its own limits (Ehos.SignIn.Token), not by attesto's `:family_ttl`. A marker
+  # written before attesto 2.4.0 has no such key.
+  @meta_keys Map.new(~w(family_id subject replay_retain_until)a, &{Atom.to_string(&1), &1})
 
   @doc "Removes the rows of codes that expired more than ten minutes ago."
   @spec prune() :: :ok
