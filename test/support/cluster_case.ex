@@ -17,6 +17,9 @@ defmodule Ehos.ClusterCase do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.ServerCheck
 
+  # The chart's data namespace, where its PostgreSQL instances run.
+  @data "ehos-data"
+
   using do
     quote do
       import Ehos.ClusterCase
@@ -657,13 +660,14 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   Removes, as PostgreSQL's own superuser and with `kubectl`, what the operator keeps on purpose
-  for a binding to the chart's instance `shared` (D-54): the schema `schema`, its two roles, their
-  entries in CloudNativePG's objects, which it would otherwise keep failing on without the roles,
-  holding the `apps` `Database`'s status back, and their passwords in `ehos-data`.
+  for a binding to the chart's instance `shared` (D-54): the schema `schema`, its two roles and its
+  two groups (D-171), their entries in CloudNativePG's objects, which it would otherwise keep
+  failing on without the roles, holding the `apps` `Database`'s status back, and the roles'
+  passwords in `ehos-data`.
   """
   @spec drop_binding_data(String.t()) :: :ok
   def drop_binding_data(schema) do
-    data = "ehos-data"
+    data = @data
 
     # Each is best effort: what is already gone is left as it is.
     _dropped =
@@ -672,6 +676,9 @@ defmodule Ehos.ClusterCase do
             # The owner's default privilege in every schema (D-116), which the schema leaves.
             "DROP OWNED BY #{schema}_owner",
             "DROP ROLE IF EXISTS #{schema}_app",
+            # Its groups (D-171), once nothing is granted them: the schema took that with it.
+            "DROP ROLE IF EXISTS #{schema}_read",
+            "DROP ROLE IF EXISTS #{schema}_write",
             "DROP ROLE IF EXISTS #{schema}_owner"
           ] do
         kubectl([
@@ -718,6 +725,8 @@ defmodule Ehos.ClusterCase do
         "databaserole",
         "#{dashed}-owner",
         "#{dashed}-app",
+        "#{dashed}-read",
+        "#{dashed}-write",
         "--wait=false"
       ])
 
@@ -897,6 +906,60 @@ defmodule Ehos.ClusterCase do
     if pod["status"]["phase"] == "Running" and is_nil(pod["metadata"]["deletionTimestamp"]) and
          is_binary(ip) and ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/,
        do: ip
+  end
+
+  @doc """
+  Prints to the job's log who holds the connections of the chart's instance `instance` when
+  `result`, a `{output, status}` from `psql`, is PostgreSQL's refusal for want of an unreserved
+  slot, and returns `result` as it is. The report is `instance_connections/1`'s.
+  """
+  @spec report_full_instance({String.t(), integer()}, String.t()) :: {String.t(), integer()}
+  def report_full_instance({output, _status} = result, instance) do
+    if output =~ "remaining connection slots are reserved",
+      do:
+        IO.puts(
+          "\n#{instance}'s connections when it refused one:\n#{instance_connections(instance)}"
+        )
+
+    result
+  end
+
+  @doc """
+  Who holds the connections of the chart's instance `instance`, read as its superuser, who still
+  has slots of its own: its connection settings, its client backends counted by role, application
+  and state (`true` where the role may take a reserved slot), and each one with its start and
+  address, fields split by `|`. The superuser's own connection is left out; a read that fails says
+  so first.
+  """
+  @spec instance_connections(String.t()) :: String.t()
+  def instance_connections(instance) do
+    clients =
+      "FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
+
+    queries = [
+      "SELECT 'settings: max_connections=' || current_setting('max_connections') || " <>
+        "' superuser_reserved_connections=' || current_setting('superuser_reserved_connections') || " <>
+        "' reserved_connections=' || current_setting('reserved_connections')",
+      "SELECT 'by role: count|role|application|state|may take a reserved slot'",
+      "SELECT concat_ws('|', count(*), coalesce(usename, '-'), " <>
+        "coalesce(nullif(application_name, ''), '-'), coalesce(state, '-'), " <>
+        "coalesce(pg_has_role(usename, 'pg_use_reserved_connections', 'USAGE')::text, '-')) " <>
+        "#{clients} GROUP BY usename, application_name, state ORDER BY count(*) DESC",
+      "SELECT 'each: role|application|state|started|address'",
+      "SELECT concat_ws('|', coalesce(usename, '-'), coalesce(nullif(application_name, ''), '-'), " <>
+        "coalesce(state, '-'), backend_start, coalesce(client_addr::text, 'local')) " <>
+        "#{clients} ORDER BY backend_start"
+    ]
+
+    # Bounded as the filler's count is, so a stalled instance holds no superuser slot for long.
+    psql =
+      ["env", "PGCONNECT_TIMEOUT=5", "PGOPTIONS=-c statement_timeout=5000", "psql", "-d", "apps"] ++
+        ["-tA", "-v", "ON_ERROR_STOP=1"] ++ Enum.flat_map(queries, &["-c", &1])
+
+    case kubectl(["-n", @data, "exec", "#{instance}-1", "-c", "postgres", "--" | psql]) do
+      {output, 0} -> output
+      {output, status} -> "(the read failed, status #{status})\n" <> output
+    end
   end
 
   @doc """

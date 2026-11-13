@@ -103,8 +103,9 @@ concepts:
   workload-kinds:
     area: application
     title: Kinds of workload
-    badge: decided
-    records: [D-19, D-22, D-64]
+    badge: building
+    records: [D-19, D-22, D-64, D-175]
+    plans: [utility-services.md]
   ownership-and-schema:
     area: application
     title: What a workload owns, and its schema
@@ -227,7 +228,7 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140, D-143]
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140, D-143, D-175]
     stages: [5, 9, 11]
     pulls: [500, 512, 1005, 1063]
     gaps: [G-1, G-19]

@@ -62,6 +62,9 @@ defmodule Ehos.Applications.Manifest.V2 do
     # administrator sets, and changing it takes only the right to deploy.
     "compute" => :runtime,
     "secrets" => :runtime,
+    # D-175: asking for a utility service widens nothing until a service agreement for it holds,
+    # per environment, as reading the people waits.
+    "services" => :runtime,
     "egress" => :authority
   }
 

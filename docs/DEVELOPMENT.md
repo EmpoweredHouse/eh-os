@@ -97,6 +97,11 @@ mix ehos.cluster ledger    # build and deploy the closing test's application on 
 mix ehos.cluster down      # delete the cluster and everything in it, once you answer y (--yes: without asking)
 ```
 
+The local cluster gives the PostgreSQL instance `shared` more connections and memory than an
+installation gets: `max_connections` is 160 and the memory limit is 1 GiB. The cluster tests leave
+several applications running on `shared`, and each one keeps its connections. An installation keeps
+the numbers of the chart.
+
 Building the image fetches `ehos_design` from ehos-tools and `eh_os_contract_graph` from
 eh-os-contract too, inside Docker, where your Git credentials are not. `up` and `deploy` take a
 token that may read both from `GITHUB_TOKEN`, or

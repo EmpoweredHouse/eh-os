@@ -46,13 +46,24 @@ defmodule Ehos.Applications.EhosYaml.V7 do
   end
 
   defp checked(valid) do
-    model = model(valid)
+    model = model(valid, @version)
 
-    case V6.beside_the_schema(valid, model) ++ more_than_nothing(model) do
+    case beside_the_schema(valid, model) do
       [] -> {:ok, model}
       errors -> {:error, errors}
     end
   end
+
+  @doc false
+  # What v8 says of the values it shares with v7.
+  @spec words() :: map()
+  def words, do: @words
+
+  @doc false
+  # The rules beside the schema v8 shares with v7.
+  @spec beside_the_schema(map(), EhosYaml.t()) :: [Schema.error()]
+  def beside_the_schema(valid, model),
+    do: V6.beside_the_schema(valid, model) ++ more_than_nothing(model)
 
   @doc """
   A v6 document as v7 (D-51): the same keys with the same values, `schema` naming v7. v6 has no
@@ -63,8 +74,11 @@ defmodule Ehos.Applications.EhosYaml.V7 do
   def from_v6(%{"schema" => "ehos.yaml/v6"} = document),
     do: Map.put(document, "schema", @version)
 
-  defp model(valid) do
-    model = V6.model(valid, @version)
+  @doc false
+  # v7's model, under `version`: v8 reads what it shares with v7 as v7 does.
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
+    model = V6.model(valid, version)
 
     compute =
       case get_in(valid, ["needs", "compute"]) do

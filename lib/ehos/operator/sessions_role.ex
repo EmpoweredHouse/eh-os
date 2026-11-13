@@ -94,7 +94,7 @@ defmodule Ehos.Operator.SessionsRole do
     do: {:waits, "the operator's settings, which name the grants Job each deployment runs"}
 
   defp released(conn, instance, uid, database, settings) do
-    case not_revoked(conn, instance, database, settings) do
+    case not_revoked(conn, instance, uid, database, settings) do
       {:ok, []} ->
         marked_and_deleted(conn, instance, database, uid)
 
@@ -110,13 +110,16 @@ defmodule Ehos.Operator.SessionsRole do
 
   # The deployments bound to a schema of the instance whose grants Job of this image has not
   # succeeded yet. One being removed is not waited for: its schema is dropped or kept.
-  defp not_revoked(conn, instance, database, settings) do
+  defp not_revoked(conn, instance, uid, database, settings) do
     schemas = for %{"name" => name} <- get_in(database, ["spec", "schemas"]) || [], do: name
 
     Enum.reduce_while(schemas, {:ok, []}, fn schema, {:ok, waiting} ->
       case deployments(conn, schema) do
-        {:ok, deployments} -> {:cont, {:ok, waiting ++ pending(deployments, instance, settings)}}
-        {:error, message} -> {:halt, {:error, message}}
+        {:ok, deployments} ->
+          {:cont, {:ok, waiting ++ pending(deployments, instance, uid, settings)}}
+
+        {:error, message} ->
+          {:halt, {:error, message}}
       end
     end)
   end
@@ -134,11 +137,11 @@ defmodule Ehos.Operator.SessionsRole do
     end
   end
 
-  defp pending(deployments, instance, settings) do
+  defp pending(deployments, instance, uid, settings) do
     for %{"metadata" => metadata} = deployment <- deployments,
         not Map.has_key?(metadata, "deletionTimestamp"),
         {:ok, %Binding{resource: ^instance} = binding} <- [Binding.from_deployment(deployment)],
-        get_in(deployment, ["status", "grantsJob"]) != Binding.job_name(binding, settings),
+        get_in(deployment, ["status", "grantsJob"]) != Binding.job_name(binding, settings, uid),
         do: metadata["name"]
   end
 

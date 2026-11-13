@@ -11,9 +11,21 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- `ehos.yaml/v8` adds two keys. `kind` says what the workload is: `application`, or `service` for
+  a utility service, which has no contract. A file without `kind` is the file of an application.
+  `needs.services` lists the utility services that an application calls, by name. The schema and
+  EHOS refuse the file of a utility service that has no `application`, or that gives
+  `needs.database`, `needs.people`, `needs.mail`, `needs.services`, `sign_in` or a public entry of
+  `serves`. The check page and `POST /api/v1/ehos-yaml/check` show the kind and the services. No
+  application manifest carries `ehos.yaml/v8` yet, so EHOS deploys no workload from one.
 - The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
   session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
   person can open a database session yet, so the value changes nothing now.
+- Each application's schema has two more database roles, `<schema>_read` and `<schema>_write`.
+  They cannot sign in and have no password. The first can read the tables of the schema; the
+  second can also insert, update and delete rows. A later database session will use one of them.
+  After the upgrade, the operator makes them for each application and runs the grants job of each
+  application one time again.
 
 ### Changed
 
@@ -24,6 +36,9 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- If a database instance is deleted and made again with the same name, the operator now gives its
+  applications' roles their rights on their schemas again. Before, the applications could not use
+  their tables on the new instance.
 - If the Kubernetes API answers slowly, the operator no longer stops its periodic checks in the
   middle and starts them again at once. A slow check goes on in its own task, and the operator
   runs at most 20 such checks at the same time.
@@ -87,6 +102,13 @@ GitHub (`docs/releases.md`).
 - The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
   cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
   each egress proxy's.
+- EHOS signs people in with version 2.19.0 of attesto, its OpenID Connect library, in place of
+  2.1.0. The author of attesto withdrew 2.1.0 for a security fix in SD-JWT key binding, a part
+  that EHOS does not use. The token endpoint now also refuses a client assertion whose `typ` is
+  not `JWT` or `client-authentication+jwt`. It also refuses one that carries a parameter of an
+  authorization request, such as `redirect_uri`. It refuses an assertion larger than 16 KiB, one
+  whose `nbf` is more than 60 seconds in the future, and one whose `exp` is before its `iat`. An
+  application that signs in through `eh_os_contract_auth` sends none of these.
 
 ## [0.28.0] - 2026-11-10
 

@@ -177,6 +177,8 @@ drafted, three such paths were found:
   ([event delivery](../system/event-delivery.md)).
 - **A person's data session** through the data gateway, which is decided and not built
   ([data sessions](../operation/data-sessions.md)).
+- **A utility service and its service agreements**, which are decided and not built
+  ([kinds of workload](../application/workload-kinds.md)).
 - **Repository and organization settings** that only an organization's administrator can read,
   such as the CI App's permissions.
 

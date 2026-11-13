@@ -14,6 +14,8 @@ defmodule Ehos.Operator.WorkloadTest do
   # The uids of an environment's namespace, and of one made again under its name (D-117).
   @uid "6c1f0e3a-0000-4000-8000-000000000000"
   @other_uid "9d2e1f4b-0000-4000-8000-000000000000"
+  # The uid of the instance's Cluster, which the grants Job's name carries (#1536).
+  @instance_uid "5e55105e-0000-4000-8000-000000000000"
 
   defp settings(changes \\ %{}), do: Map.merge(Ehos.OperatorSettings.environment(), changes)
 
@@ -596,7 +598,9 @@ defmodule Ehos.Operator.WorkloadTest do
       selector = deployment["spec"]["selector"]["matchLabels"]
 
       job_labels =
-        Binding.grants_job(workload!().binding, settings())["spec"]["template"]["metadata"][
+        Binding.grants_job(workload!().binding, settings(), @instance_uid)["spec"]["template"][
+          "metadata"
+        ][
           "labels"
         ]
 

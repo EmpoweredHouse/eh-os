@@ -53,12 +53,21 @@ environment, and two database roles ([D-54](../../adr/0054-resources-bindings-an
 - a **runtime role**, which the running application uses, and which may read and write rows but not
   change the schema.
 
-The operator makes them through CloudNativePG's own objects, and a short job run as the owner role
-grants the runtime role its rights, the routines the migrations make to it alone. The job also
-takes back what an earlier design's role, `ehos_sessions`, holds on the schema, so the role can be
-dropped; [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes that role back, and a session's role will be a member of a read or a write
-group role of its schema, made with the resource binding's roles
-([reaching an application's data](data-sessions.md)). The name's length is checked when an environment is made
+The schema also gets two group roles. A group role cannot sign in and has no password; a role that
+is its member gets its rights ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)):
+
+- a **read group**, which may read every table of the schema;
+- a **write group**, which may also insert, update and delete rows.
+
+Neither group may change the schema, call a routine the migrations made, or give its rights to
+another role. A person's session will get a role that is a member of one group
+([reaching an application's data](data-sessions.md)); until then, no role is a member of either.
+
+The operator makes the roles and the groups through CloudNativePG's own objects, and a short job
+run as the owner role grants the runtime role and the groups their rights. The runtime role alone
+gets the routines the migrations make. The job runs again for an instance made again under its
+name, which has none of these rights. It also takes back what an earlier design's role,
+`ehos_sessions`, holds on the schema, so the role can be dropped. The name's length is checked when an environment is made
 and when an application gets its first resource binding there ([D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)). The workload gets the runtime role's password and the
 address at start ([what a workload is given at start](../application/given-at-start.md)).
 

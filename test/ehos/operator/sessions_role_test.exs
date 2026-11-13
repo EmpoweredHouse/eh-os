@@ -97,7 +97,10 @@ defmodule Ehos.Operator.SessionsRoleTest do
       },
       "status" => %{
         "grantsJob" =>
-          if(opts[:granted], do: Binding.job_name(binding, settings()), else: "ehos-grants-old")
+          if(opts[:granted],
+            do: Binding.job_name(binding, settings(), @uid),
+            else: "ehos-grants-old"
+          )
       }
     }
   end

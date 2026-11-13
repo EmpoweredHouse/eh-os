@@ -38,7 +38,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert %{
              "valid" => true,
              "version" => "ehos.yaml/v1",
-             "latest" => "ehos.yaml/v7",
+             "latest" => "ehos.yaml/v8",
              "document" => %{
                "application" => nil,
                "needs" => %{"database" => nil},
@@ -49,6 +49,60 @@ defmodule EhosWeb.EhosYamlControllerTest do
            } = conn |> check(token, @valid) |> json_response(200)
 
     assert rows() == before
+  end
+
+  @tag evidence: "D-175"
+  test "a v8 file: the kind and the utility services asked for, and nothing the generator adds",
+       %{conn: conn, token: token} do
+    file = """
+    schema: ehos.yaml/v8
+    needs:
+      services:
+        - name: invoice-pdf
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert %{
+             "valid" => true,
+             "version" => "ehos.yaml/v8",
+             "document" => %{
+               "kind" => "application",
+               "needs" => %{"services" => [%{"name" => "invoice-pdf"}]}
+             },
+             "manifest_adds" => []
+           } = conn |> check(token, file) |> json_response(200)
+
+    service = """
+    schema: ehos.yaml/v8
+    kind: service
+    application: invoice-pdf
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert %{"document" => %{"kind" => "service", "application" => "invoice-pdf"}} =
+             conn |> check(token, service) |> json_response(200)
+
+    assert %{
+             "valid" => false,
+             "errors" => [
+               %{
+                 "path" => "needs.people",
+                 "line" => 9,
+                 "message" =>
+                   "is not for a utility service, which does not read the people directory: " <>
+                     "remove it"
+               }
+             ]
+           } =
+             conn
+             |> check(token, service <> "needs:\n  people: read\n")
+             |> json_response(422)
   end
 
   test "a refused file: 422, each reason with its path and line, and nothing recorded", %{

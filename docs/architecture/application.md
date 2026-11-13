@@ -49,7 +49,7 @@ what it logs, and never reads its database or decides its calls.
 
 | Concept | Maturity |
 | --- | --- |
-| [Kinds of workload](application/workload-kinds.md) | Decided |
+| [Kinds of workload](application/workload-kinds.md) | Building |
 | [What a workload owns, and its schema](application/ownership-and-schema.md) | Built |
 | [How a command runs](application/how-a-command-runs.md) | Built |
 | [What a workload is given at start](application/given-at-start.md) | Built |

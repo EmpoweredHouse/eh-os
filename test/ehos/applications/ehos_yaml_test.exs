@@ -2,7 +2,7 @@ defmodule Ehos.Applications.EhosYamlTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.{Database, Health, Serve, SignIn}
+  alias Ehos.Applications.EhosYaml.{Database, Health, Serve, Service, SignIn, V7}
 
   @moduletag evidence: "D-51"
 
@@ -14,6 +14,11 @@ defmodule Ehos.Applications.EhosYamlTest do
     [_before, rest] = "docs/ehos-yaml.md" |> File.read!() |> String.split("```yaml\n", parts: 2)
     [example, _after] = String.split(rest, "```", parts: 2)
     example
+  end
+
+  # v8's schema as an editor or CI holds it: the file alone, with none of EHOS's code beside it.
+  defp schema_alone do
+    "priv/schemas/ehos.yaml/v8.json" |> File.read!() |> Jason.decode!() |> JSV.build!()
   end
 
   defp refused(text) do
@@ -406,6 +411,296 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
   end
 
+  describe "ehos.yaml/v8 (D-175)" do
+    @describetag evidence: "D-175"
+
+    @v8 %{
+      "schema" => "ehos.yaml/v8",
+      "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+    }
+    # Everything a utility service may give.
+    @service Map.merge(@v8, %{
+               "kind" => "service",
+               "application" => "invoice-pdf",
+               "needs" => %{
+                 "compute" => %{"memory" => "512Mi"},
+                 "secrets" => [%{"name" => "office_token"}],
+                 "egress" => [%{"host" => "convert.office.example.org"}]
+               },
+               "serves" => [%{"name" => "http", "port" => 8080}]
+             })
+    # Each thing a utility service may not give, with where EHOS refuses it and why.
+    @refused_for_a_service [
+      {"needs.database", ["needs", "database"], %{"engine" => "postgres"},
+       "is not for a utility service, which keeps no data of its own: remove it"},
+      {"needs.people", ["needs", "people"], "read",
+       "is not for a utility service, which does not read the people directory: remove it"},
+      {"needs.mail", ["needs", "mail"], %{"level" => "internal"},
+       "is not for a utility service, which sends no mail through EHOS: remove it"},
+      {"needs.services", ["needs", "services"], [%{"name" => "stamps"}],
+       "is not for a utility service, which calls no other utility service: remove it"},
+      {"sign_in", ["sign_in"], %{},
+       "is not for a utility service, which signs nobody in: remove it"},
+      {"serves[1].public", ["serves"],
+       [
+         %{"name" => "http", "port" => 8080},
+         %{"name" => "web", "port" => 8081, "public" => true}
+       ],
+       "must not be true for a utility service: only the applications of its environment " <>
+         "reach it, each with a service agreement"}
+    ]
+
+    test "a file without kind is an application's, which may ask for utility services by name" do
+      health = %Health{port: 4001, ready: "/r", live: "/l"}
+      assert {:ok, plain} = EhosYaml.read(@v8)
+      assert plain == %EhosYaml{version: "ehos.yaml/v8", kind: :application, health: health}
+      assert EhosYaml.to_map(plain)["kind"] == "application"
+      assert EhosYaml.to_map(plain)["needs"]["services"] == []
+
+      asks =
+        Map.merge(@v8, %{
+          "kind" => "application",
+          "needs" => %{"services" => [%{"name" => "invoice-pdf"}, %{"name" => "stamps"}]}
+        })
+
+      assert {:ok, model} = EhosYaml.read(asks)
+
+      assert model == %{
+               plain
+               | services: [%Service{name: "invoice-pdf"}, %Service{name: "stamps"}]
+             }
+
+      assert EhosYaml.to_map(model)["needs"]["services"] == [
+               %{"name" => "invoice-pdf"},
+               %{"name" => "stamps"}
+             ]
+
+      assert Service.asked(Enum.reverse(model.services)) == "invoice-pdf, stamps"
+    end
+
+    test "a utility service names itself and gives health, serves, compute, secrets and hosts" do
+      assert {:ok, model} = EhosYaml.read(@service)
+
+      assert model == %EhosYaml{
+               version: "ehos.yaml/v8",
+               kind: :service,
+               application: "invoice-pdf",
+               health: %Health{port: 4001, ready: "/r", live: "/l"},
+               egress: [%EhosYaml.Egress{host: "convert.office.example.org", port: 443}],
+               secrets: [%EhosYaml.Secret{name: "office_token", version: nil}],
+               compute: %EhosYaml.Compute{cpu: nil, memory: "512Mi"},
+               serves: [%Serve{name: "http", port: 8080, public: false}]
+             }
+
+      assert EhosYaml.to_map(model)["kind"] == "service"
+
+      assert {:ok, _valid} = JSV.validate(@service, schema_alone())
+    end
+
+    for {name, path, value, reason} <- @refused_for_a_service do
+      test "EHOS refuses a utility service's #{name}, and says why" do
+        file = put_in(@service, unquote(path), unquote(Macro.escape(value)))
+
+        assert EhosYaml.read(file) ==
+                 {:error, [%{path: unquote(name), line: nil, message: unquote(reason)}]}
+      end
+
+      test "the schema alone refuses a utility service's #{name}" do
+        file = put_in(@service, unquote(path), unquote(Macro.escape(value)))
+
+        assert {:error, _refused} = JSV.validate(file, schema_alone())
+        # The same key is an application's to give.
+        assert {:ok, _valid} = JSV.validate(Map.delete(file, "kind"), schema_alone())
+      end
+    end
+
+    test "a utility service that names no application is refused, by EHOS with its reason and by the schema alone" do
+      unnamed = Map.delete(@service, "application")
+
+      assert EhosYaml.read(unnamed) ==
+               {:error,
+                [
+                  %{
+                    path: "application",
+                    line: nil,
+                    message:
+                      "is required for a utility service, which has no contract to take its " <>
+                        "name from: name the service here"
+                  }
+                ]}
+
+      assert {:error, _refused} = JSV.validate(unnamed, schema_alone())
+    end
+
+    test "every reason a utility service's file is refused for is listed, each at its line" do
+      file = """
+      schema: ehos.yaml/v8
+      kind: service
+      needs:
+        database:
+          engine: postgres
+        people: read
+      sign_in: {}
+      health:
+        port: 4001
+        ready: /r
+        live: /l
+      """
+
+      assert EhosYaml.validate(file) ==
+               {:error,
+                [
+                  %{
+                    line: 1,
+                    path: "application",
+                    message:
+                      "is required for a utility service, which has no contract to take its " <>
+                        "name from: name the service here"
+                  },
+                  %{
+                    line: 4,
+                    path: "needs.database",
+                    message:
+                      "is not for a utility service, which keeps no data of its own: remove it"
+                  },
+                  %{
+                    line: 6,
+                    path: "needs.people",
+                    message:
+                      "is not for a utility service, which does not read the people directory: " <>
+                        "remove it"
+                  },
+                  %{
+                    line: 7,
+                    path: "sign_in",
+                    message: "is not for a utility service, which signs nobody in: remove it"
+                  }
+                ]}
+    end
+
+    test "a utility service's entry whose public is no boolean is told its type, and nothing of true" do
+      for public <- ["yes", nil, 1] do
+        file =
+          Map.put(@service, "serves", [%{"name" => "http", "port" => 8080, "public" => public}])
+
+        assert EhosYaml.read(file) ==
+                 {:error,
+                  [%{path: "serves[0].public", line: nil, message: "must be true or false"}]}
+      end
+    end
+
+    # A validator that is strict about types, as Ajv is with strictTypes, refuses a schema that
+    # names properties or items of a value whose type it does not say, so an editor or CI that is
+    # strict so would not load the schema at all. This reads the schema for that one rule.
+    test "the schema's rules for a utility service say the type of each value they look into" do
+      {:ok, schema} = EhosYaml.schema("ehos.yaml/v8")
+
+      untyped = fn untyped, node, path ->
+        here =
+          if (Map.has_key?(node, "properties") or Map.has_key?(node, "items")) and
+               not Map.has_key?(node, "type"),
+             do: [path],
+             else: []
+
+        children =
+          for {key, child} <- Map.get(node, "properties", %{}), is_map(child) do
+            untyped.(untyped, child, path <> "/properties/" <> key)
+          end
+
+        items =
+          case node do
+            %{"items" => %{} = items} -> untyped.(untyped, items, path <> "/items")
+            _none -> []
+          end
+
+        here ++ List.flatten(children) ++ items
+      end
+
+      # The `then` is of the file itself, whose type the schema's root says.
+      assert schema["type"] == "object"
+      assert untyped.(untyped, Map.put(schema["then"], "type", "object"), "#/then") == []
+    end
+
+    test "kind is application or service, and no older version has it" do
+      assert EhosYaml.read(Map.put(@v8, "kind", "frontend")) ==
+               {:error,
+                [
+                  %{
+                    path: "kind",
+                    line: nil,
+                    message:
+                      "must be application, a workload with a contract, or service, a " <>
+                        "utility service"
+                  }
+                ]}
+
+      v7 = Map.merge(@v8, %{"schema" => "ehos.yaml/v7", "kind" => "service"})
+
+      assert EhosYaml.read(v7) ==
+               {:error, [%{path: "kind", line: nil, message: "is not a field of ehos.yaml/v7"}]}
+
+      {:ok, v7_model} = EhosYaml.read(Map.put(@v8, "schema", "ehos.yaml/v7"))
+      refute Map.has_key?(EhosYaml.to_map(v7_model), "kind")
+      refute Map.has_key?(EhosYaml.to_map(v7_model)["needs"], "services")
+      refute EhosYaml.kind?("ehos.yaml/v7")
+      refute EhosYaml.needs_services?("ehos.yaml/v7")
+      assert EhosYaml.kind?("ehos.yaml/v8")
+      assert EhosYaml.needs_services?("ehos.yaml/v8")
+    end
+
+    test "a service asked for is named as an application is, each once, never the file's own, at most 16" do
+      services = fn services -> Map.put(@v8, "needs", %{"services" => services}) end
+
+      reasons = fn file ->
+        file |> EhosYaml.read() |> elem(1) |> Enum.map(&{&1.path, &1.message})
+      end
+
+      assert reasons.(services.([%{"name" => "Invoice_PDF"}])) == [
+               {"needs.services[0].name",
+                "must be lowercase letters, digits and dashes, starting with a letter and not " <>
+                  "ending with a dash, 63 characters at most"}
+             ]
+
+      assert reasons.(services.([%{"name" => "ehos"}])) == [
+               {"needs.services[0].name", "is the platform's own namespace"}
+             ]
+
+      assert reasons.(services.(["invoice-pdf"])) == [
+               {"needs.services[0]", "must be a mapping of keys to values"}
+             ]
+
+      assert reasons.(services.([%{}])) == [{"needs.services[0].name", "is required"}]
+
+      assert reasons.(services.([%{"name" => "stamps", "url" => "http://stamps"}])) == [
+               {"needs.services[0].url", "is not a field of ehos.yaml/v8"}
+             ]
+
+      assert reasons.(
+               services.([%{"name" => "stamps"}, %{"name" => "pdf"}, %{"name" => "stamps"}])
+             ) ==
+               [{"needs.services[2].name", "is also the name of needs.services[0]"}]
+
+      own =
+        Map.put(services.([%{"name" => "pdf"}, %{"name" => "office"}]), "application", "office")
+
+      assert reasons.(own) == [
+               {"needs.services[1].name",
+                "is the application this file names, and an application is not a utility service"}
+             ]
+
+      assert reasons.(services.(for i <- 1..17, do: %{"name" => "s#{i}"})) == [
+               {"needs.services", "must list at most 16 utility services"}
+             ]
+
+      assert {:ok, _model} = EhosYaml.read(services.(for i <- 1..16, do: %{"name" => "s#{i}"}))
+    end
+
+    test "no version of the manifest takes a v8 file, so the generator adds nothing to one" do
+      {:ok, model} = EhosYaml.read(@v8)
+      assert EhosYaml.manifest_additions(model) == []
+    end
+  end
+
   describe "conversion (D-51)" do
     # Each valid v1 file of the corpus, converted to the newest version through each one between,
     # and checked against one written by hand; reading either gives the same model, but for the
@@ -430,21 +725,21 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-81"
-    test "a v2 file is the same file in v3, which reads nobody, and on to v7" do
+    test "a v2 file is the same file in v3, which reads nobody, and on to v8" do
       v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v7"}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v8"}}
       assert EhosYaml.V3.from_v2(v2) == %{v2 | "schema" => "ehos.yaml/v3"}
     end
 
     @tag evidence: "D-98"
-    test "a v3 file is the same file in v4, which seeds nothing, and on to v7" do
+    test "a v3 file is the same file in v4, which seeds nothing, and on to v8" do
       v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
-      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v7"}}
+      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v8"}}
       assert EhosYaml.V4.from_v3(v3) == %{v3 | "schema" => "ehos.yaml/v4"}
     end
 
     @tag evidence: "D-135"
-    test "a v4 file is the same file in v5, which reaches no host, and on to v7" do
+    test "a v4 file is the same file in v5, which reaches no host, and on to v8" do
       v4 = %{
         "schema" => "ehos.yaml/v4",
         "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}},
@@ -457,11 +752,11 @@ defmodule Ehos.Applications.EhosYamlTest do
                EhosYaml.read(%{v4 | "schema" => "ehos.yaml/v5"})
 
       assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(v4)
-      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v7"}}
+      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v8"}}
     end
 
     @tag evidence: "D-140"
-    test "a v5 file is the same file in v6, which sends no mail, and on to v7" do
+    test "a v5 file is the same file in v6, which sends no mail, and on to v8" do
       v5 = %{
         "schema" => "ehos.yaml/v5",
         "needs" => %{"egress" => [%{"host" => "registry.example.org"}]},
@@ -475,7 +770,7 @@ defmodule Ehos.Applications.EhosYamlTest do
                EhosYaml.read(v6)
 
       assert {:ok, %EhosYaml{mail: nil}} = EhosYaml.read(v5)
-      assert EhosYaml.converted(v5) == {:ok, %{v5 | "schema" => "ehos.yaml/v7"}}
+      assert EhosYaml.converted(v5) == {:ok, %{v5 | "schema" => "ehos.yaml/v8"}}
     end
 
     @tag evidence: "D-143"
@@ -486,7 +781,7 @@ defmodule Ehos.Applications.EhosYamlTest do
         "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
       }
 
-      assert {:ok, v7} = EhosYaml.converted(v6)
+      v7 = V7.from_v6(v6)
       assert v7 == %{v6 | "schema" => "ehos.yaml/v7"}
 
       assert {:ok, %EhosYaml{version: "ehos.yaml/v7", compute: nil, mail: %{level: :internal}}} =
@@ -494,14 +789,32 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert {:ok, %EhosYaml{compute: nil}} = EhosYaml.read(v6)
 
-      assert EhosYaml.converted(v7) == {:ok, v7}
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v8"}) == :error
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v9"}) == :error
       assert EhosYaml.converted("not a document") == :error
+    end
+
+    @tag evidence: "D-175"
+    test "a v7 file is the same file in v8, an application that asks for no service, and a v8 file is kept as it is" do
+      v7 = %{
+        "schema" => "ehos.yaml/v7",
+        "needs" => %{"compute" => %{"memory" => "1Gi"}},
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      assert {:ok, v8} = EhosYaml.converted(v7)
+      assert v8 == %{v7 | "schema" => "ehos.yaml/v8"}
+
+      assert {:ok, new} = EhosYaml.read(v8)
+      assert {:ok, old} = EhosYaml.read(v7)
+      assert new == %{old | version: "ehos.yaml/v8"}
+      assert {new.kind, new.services} == {:application, []}
+
+      assert EhosYaml.converted(v8) == {:ok, v8}
     end
   end
 
   describe "versions" do
-    test "v1 to v7, the newest" do
+    test "v1 to v8, the newest" do
       assert EhosYaml.versions() == [
                "ehos.yaml/v1",
                "ehos.yaml/v2",
@@ -509,20 +822,21 @@ defmodule Ehos.Applications.EhosYamlTest do
                "ehos.yaml/v4",
                "ehos.yaml/v5",
                "ehos.yaml/v6",
-               "ehos.yaml/v7"
+               "ehos.yaml/v7",
+               "ehos.yaml/v8"
              ]
 
-      assert EhosYaml.latest() == "ehos.yaml/v7"
+      assert EhosYaml.latest() == "ehos.yaml/v8"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2 v3 v4 v5 v6 v7) do
+      for version <- ~w(v1 v2 v3 v4 v5 v6 v7 v8) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v8") == :error
-      assert EhosYaml.schema("ehos.yaml/v8") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v9") == :error
+      assert EhosYaml.schema("ehos.yaml/v9") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -580,7 +894,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       for version <- EhosYaml.versions() do
         {:ok, schema} = EhosYaml.schema(version)
         keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
-        assert keys -- ~w(database people secrets egress mail compute) == [], version
+        assert keys -- ~w(database people secrets egress mail compute services) == [], version
       end
     end
 

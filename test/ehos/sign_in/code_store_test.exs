@@ -61,6 +61,21 @@ defmodule Ehos.SignIn.CodeStoreTest do
     assert meta.subject == grant.subject
   end
 
+  test "a code presented again reports what it issued from a marker with no family deadline" do
+    code = issue()
+    {:ok, grant} = redeem(code)
+    # As attesto before 2.4.0 wrote it: no `replay_retain_until`.
+    meta = %{"family_id" => "family-1", "subject" => grant.subject}
+
+    Code
+    |> Repo.get!(Secret.hash(code))
+    |> Ecto.Changeset.change(consumed_meta: meta)
+    |> Repo.update!()
+
+    assert redeem(code) ==
+             {:error, {:reuse, %{family_id: "family-1", subject: grant.subject}}}
+  end
+
   test "an expired code is refused" do
     code = issue(ttl: 1, now: System.os_time(:second) - 10)
     assert redeem(code) == {:error, :expired}
