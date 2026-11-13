@@ -95,18 +95,20 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 No person reaches an application's database through EHOS yet: nothing asks for a session, and
 the session's role, its groups, the keeper and the data gateway are not built.
 
-What is built is an earlier design's instances' side, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
-([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)) by disarming the
-managing role on each instance and dropping it where nothing holds it. OpenBao's part of that
-design is out of `main` ([#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558)): OpenBao
-has no database engine, and no way to an instance. What stays:
+What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
+([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)):
 
-- Each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
-  once and then holds no more (D-150). It still signs in with the password in its Secret, makes
-  roles and ends connections, and nothing in EHOS uses it. The grants give it what the runtime
-  role has, to grant on, and take the schema's routines from every role but the runtime role.
-- Each instance keeps connections for its applications and `ehos_sessions`, times a sign-in out
-  after five seconds, logs each sign-in with its role and prepares no transaction (D-149).
+- OpenBao has no database engine, and no way to an instance.
+- The managing role `ehos_sessions`, which EHOS 0.24.0 to 0.28.0 made on each instance with a
+  binding, is disarmed on every instance: the operator writes its object with no sign-in, no right
+  to make roles, no membership and no password, and CloudNativePG applies it. Each binding's grants
+  take back what the role holds on its schema; once every binding on the instance has run them,
+  the operator deletes the object, and CloudNativePG drops the role. A schema kept from a removed
+  deployment keeps the role there, disarmed, until the installation administrator runs the
+  statement the guide gives ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `test/cluster/sessions_role_test.exs`).
+- The grants take the schema's routines from every role but the runtime role.
+- Each instance keeps connections for its applications, times a sign-in out after five seconds,
+  logs each sign-in with its role and prepares no transaction (D-149).
 
 The owner's and the runtime role's passwords are written only into the application's own namespace
 ([resources and schemas](resources-and-schemas.md)). The way a person reaches the data today is the

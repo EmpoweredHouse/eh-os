@@ -104,38 +104,34 @@ defmodule Ehos.Operator.BindingTest do
       end
     end
 
-    # D-116: one per instance, the same name on each, and exactly what the admission policy admits.
-    test "include the instance's managing role, which makes roles and ends their connections" do
-      manifest = Binding.sessions_role("shared")
+    # D-171: one per instance, the same name on each, and exactly what the admission policy admits.
+    test "include the instance's managing role, disarmed and dropped with its object" do
+      manifest = Binding.sessions_role_disarmed("shared")
 
-      assert manifest["metadata"]["name"] == "shared-ehos-sessions"
-      assert manifest["metadata"]["namespace"] == "ehos-data"
-
-      assert manifest["metadata"]["labels"] == %{
-               "app.kubernetes.io/managed-by" => "ehos-operator",
-               "ehos.empowered.house/resource" => "shared"
+      assert manifest == %{
+               "apiVersion" => "postgresql.cnpg.io/v1",
+               "kind" => "DatabaseRole",
+               "metadata" => %{
+                 "name" => "shared-ehos-sessions",
+                 "namespace" => "ehos-data",
+                 "labels" => %{
+                   "app.kubernetes.io/managed-by" => "ehos-operator",
+                   "ehos.empowered.house/resource" => "shared"
+                 }
+               },
+               "spec" => %{
+                 "cluster" => %{"name" => "shared"},
+                 "name" => "ehos_sessions",
+                 "comment" =>
+                   "EHOS: an earlier design's managing role, disarmed, and dropped with this object",
+                 "login" => false,
+                 "createrole" => false,
+                 "inRoles" => [],
+                 "connectionLimit" => 0,
+                 "disablePassword" => true,
+                 "databaseRoleReclaimPolicy" => "delete"
+               }
              }
-
-      assert %{
-               "cluster" => %{"name" => "shared"},
-               "name" => "ehos_sessions",
-               "login" => true,
-               "createrole" => true,
-               "inRoles" => ["pg_signal_backend", "pg_use_reserved_connections"],
-               "connectionLimit" => 3,
-               "databaseRoleReclaimPolicy" => "retain",
-               "passwordSecret" => %{"name" => "ehos-sessions-shared"}
-             } = manifest["spec"]
-
-      for key <- ~w(superuser createdb replication bypassrls clientCertificate validUntil) do
-        refute Map.has_key?(manifest["spec"], key)
-      end
-
-      password = Binding.sessions_password("shared", "secret")
-      assert password["metadata"]["name"] == "ehos-sessions-shared"
-      assert password["metadata"]["namespace"] == "ehos-data"
-      assert password["metadata"]["labels"]["cnpg.io/reload"] == "true"
-      assert password["stringData"] == %{"username" => "ehos_sessions", "password" => "secret"}
     end
 
     test "have their passwords in ehos-data, reloaded by CloudNativePG, and a copy in the environment" do

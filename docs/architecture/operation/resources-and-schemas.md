@@ -54,10 +54,9 @@ environment, and two database roles ([D-54](../../adr/0054-resources-bindings-an
   change the schema.
 
 The operator makes them through CloudNativePG's own objects, and a short job run as the owner role
-grants the runtime role its rights, the routines the migrations make to it alone. Each instance
-also has one role of EHOS's, `ehos_sessions`, which the job gives what the runtime role has, to
-grant on. It is from an earlier design of people's data sessions, and
-[D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes it back: a session's role will be a member of a read or a write
+grants the runtime role its rights, the routines the migrations make to it alone. The job also
+takes back what an earlier design's role, `ehos_sessions`, holds on the schema, so the role can be
+dropped; [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes that role back, and a session's role will be a member of a read or a write
 group role of its schema, made with the resource binding's roles
 ([reaching an application's data](data-sessions.md)). The name's length is checked when an environment is made
 and when an application gets its first resource binding there ([D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)). The workload gets the runtime role's password and the
@@ -97,8 +96,7 @@ A person has no governed way in to look at an application's data; one is
 - **An instance's connections are not counted.** Each role has a connection limit, and nothing adds
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
-  connections that only its applications' roles and `ehos_sessions` may take, so people's sessions
-  cannot fill them; the applications are not kept from each other's.
+  connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
   [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed, would register one.
 

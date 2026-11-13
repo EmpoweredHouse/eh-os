@@ -42,7 +42,8 @@ own objects at its next periodic pass. While the governance plane is down, the o
 the objects say running; what a workload would need from the governance plane meanwhile is G-20's
 open part ([G-20](../../ADR.md#g-20)).
 
-A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
+The operator also watches the data instances themselves, to disarm and drop an earlier design's
+role on each, bound or not ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
 plane writes an `EhosSession` for a person's database session, the operator makes that session's
 role from it in the data's namespace, and a keeper there ends its connections
 ([reaching an application's data](data-sessions.md)).
@@ -160,13 +161,10 @@ What reaches the server from the internet, and what leaves it, is on
   ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its
   workloads or jobs there run, nor which password
   secret a database role it changes names; the restricted pod security standard and the image rule
-  still hold. It may make an instance's managing role's `DatabaseRole` again, with the role's
-  password in a Secret it writes, so it can sign in as `ehos_sessions` from a pod it makes in an
-  environment whose rules admit that instance
-  ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)); it gains no data it does not
-  already read. [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes the
-  managing role away ([#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558)); the operator
-  then makes each session's role itself, on any schema, which gives it a sign-in that is not an
+  still hold. Admission admits an instance's managing role, `ehos_sessions`, only disarmed, so it
+  cannot give that role a sign-in again; it can delete the role's object, which drops a role that
+  nothing uses ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). Once sessions are
+  built, the operator makes each session's role itself, on any schema, which gives it a sign-in that is not an
   application's and no data it does not already read.
 
 ## Where what runs falls short

@@ -10,7 +10,7 @@ defmodule Ehos.Operator.Manager do
 
   use Bonny.Operator, default_watch_namespace: Ehos.Cluster.namespace()
 
-  alias Ehos.Operator.{Binding, Environment, NamespaceController}
+  alias Ehos.Operator.{Binding, Environment, InstanceController, NamespaceController}
 
   step(Bonny.Pluggable.Logger, level: :info)
   # D-65: one pass at a time for each object, from the object as it is now, until its status is
@@ -47,6 +47,11 @@ defmodule Ehos.Operator.Manager do
       %{
         query: NamespaceController.query(),
         controller: NamespaceController
+      },
+      # D-171: every data instance, bound or not, for its managing role.
+      %{
+        query: InstanceController.query(),
+        controller: InstanceController
       }
       | owned()
     ]

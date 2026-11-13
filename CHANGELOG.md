@@ -50,6 +50,16 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- The operator removes the database role `ehos_sessions`, which EHOS 0.24.0 to 0.28.0 made on each
+  data instance with an application's database. The role could read and change the data of every
+  application on its instance. On every instance, the operator first takes from the role its
+  sign-in, its right to make roles and to end connections, and its password. Each deployment's
+  grants then take back what the role holds, and CloudNativePG drops the role. An instance that
+  keeps the schema of a removed deployment needs one statement from the installation
+  administrator, who also deletes each Secret `ehos-sessions-<instance>`: see "Remove the role
+  `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left" in `docs/INSTALLING.md`. The section of 0.23.0
+  below lists the role, its Secret and the kept connections, but the first release with them is
+  0.24.0.
 - **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
   `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
   SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a

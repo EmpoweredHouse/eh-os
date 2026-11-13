@@ -184,7 +184,7 @@ tests:
       - failedTemplate:
           errorPattern: "leaving at least one connection unreserved"
 
-  - it: refuses kept connections no more than ehos_sessions's own
+  - it: refuses kept connections no more than EHOS's own 3
     set:
       dataResources.postgres:
         - name: shared
@@ -194,7 +194,7 @@ tests:
           reservedConnections: 0
     asserts:
       - failedTemplate:
-          errorPattern: "reservedConnections must be more than ehos_sessions's 3"
+          errorPattern: "reservedConnections must be more than the 3 EHOS keeps for itself"
 
   - it: refuses a share that is not a whole number
     set:
@@ -221,8 +221,9 @@ tests:
       - failedTemplate:
           errorPattern: "max_prepared_transactions is EHOS's to keep"
 
-  # The operator creates Secrets under ehos-role- and ehos-sessions-: CloudNativePG's for such an
-  # instance, its client CA's among them, would be names the operator could take first.
+  # The operator creates Secrets under ehos-role-, and made them under ehos-sessions-:
+  # CloudNativePG's for such an instance, its client CA's among them, would be names the operator
+  # could take first.
   - it: refuses an instance whose name starts with ehos-
     set:
       dataResources.postgres:
