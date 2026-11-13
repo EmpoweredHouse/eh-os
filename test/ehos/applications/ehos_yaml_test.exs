@@ -1,7 +1,7 @@
 defmodule Ehos.Applications.EhosYamlTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.{EhosYaml, Manifest}
   alias Ehos.Applications.EhosYaml.{Database, Health, Serve, Service, SignIn, V7}
 
   @moduletag evidence: "D-51"
@@ -744,7 +744,7 @@ defmodule Ehos.Applications.EhosYamlTest do
              }
 
       assert {:ok, %{authority: %{"needs" => %{"egress" => [_host]}}}} =
-               Ehos.Applications.Manifest.parse(manifest)
+               Manifest.parse(manifest)
     end
 
     test "no manifest is written from an application's file, or from a file EHOS refuses" do

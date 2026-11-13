@@ -7,6 +7,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml
 
   @moduletag evidence: "D-175"
 
@@ -80,7 +81,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     scope: scope,
     name: name
   } do
-    {:ok, manifest} = Ehos.Applications.EhosYaml.service_manifest(ehos_yaml(name))
+    {:ok, manifest} = EhosYaml.service_manifest(ehos_yaml(name))
     {:ok, version, :created} = Applications.submit_manifest(scope, manifest)
     environment = environment_fixture()
     put_in_force(scope, version, environment)
