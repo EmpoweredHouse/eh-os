@@ -41,7 +41,7 @@ steps 4 to 9 stand, changed where they named OpenBao. A database outside the ins
 
 1. Steps 3c and 3d, in that order. Step 3c's admission rule for a session's role must not overlap
    the groups' name pattern, which also matches a name that starts `ehos_s_` (#1565).
-3. Before a write session reaches a person, the user decides #1075 (what a write session may
+2. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 
 ## Context
