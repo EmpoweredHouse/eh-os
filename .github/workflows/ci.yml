@@ -1092,9 +1092,7 @@ jobs:
         env:
           EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
           EHOS_CLUSTER_FROM_RELEASE: "1"
-        # The spike for steps 3c and 3d of Stage 14 alone, in the order its tests are written; this
-        # pull request never merges.
-        run: mix test test/cluster/session_ends_spike_test.exs --only cluster --seed 0 --timeout 600000
+        run: mix test --only cluster
 
       # D-158, D-155 (#1195): the installation with public certificates, against Pebble and
       # acme-dns in the cluster, and the admission of a domain mapped to an application (D-155,
@@ -1106,7 +1104,6 @@ jobs:
       # which ExUnit bounds by the run's --timeout, not the module's tag: Ehos.ClusterAcme's
       # restore_timeout/0, which each module checks before it starts (#1447).
       - name: Cluster tests with public certificates
-        if: false
         timeout-minutes: 100
         run: mix test --only public_certificates --timeout 1200000
 

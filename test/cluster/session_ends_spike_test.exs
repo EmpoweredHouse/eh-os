@@ -1,6 +1,6 @@
 defmodule Ehos.Cluster.SessionEndsSpikeTest do
   # A spike for steps 3c and 3d of Stage 14, not a test to merge: it measures what D-171 lists as
-  # not checked. Its tests run in the order written (`--seed 0`): why a session's role waits about
+  # not checked, in four tests, each on its own: why a session's role waits about
   # 30 s for its first sign-in, and three ways to open one; what a connection keeps after D-171's
   # end of its role, and after its drop; what a role that owns something needs before it is
   # dropped; and, on a throwaway Cluster of two pods, the keeper's sign-in by certificate and
@@ -527,6 +527,9 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   test "3 and 4 · the keeper's sign-in, and every pod of an instance of two", spike do
     t = spike.throwaway
+    # Here, not in setup_all's clean-up: ExUnit bounds a setup_all's on_exit by the run's
+    # --timeout, 60 s in CI's Cluster job, and a test's by this module's tag.
+    on_exit(fn -> clean_up_throwaway(spike) end)
     create!([throwaway(spike)], spike.dir)
 
     started = os_now()
@@ -1850,7 +1853,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       "#{Base.encode64(stored)}:#{Base.encode64(server)}"
   end
 
-  # Everything the spike made, in few calls, since ExUnit bounds an on_exit by the run's timeout:
+  # Everything the spike made, in few calls, since ExUnit bounds this on_exit by the run's timeout:
   # its pods, its roles' objects, then, as the superuser, every connection the spike opened, its
   # schema and its roles, the finalizer of any object CloudNativePG could not finish, and last the
   # throwaway Cluster, its Secrets and the network rules.
@@ -1898,21 +1901,34 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       end
     end
 
-    # The Cluster first: EHOS's operator writes a DatabaseRole for `ehos_sessions` and a Database
-    # on every Cluster in ehos-data (D-171, step 3a), the throwaway's too, without the spike's
-    # label, and stops once the Cluster is being deleted.
-    # A pass the operator listed before the delete can still write them once more, so they are
-    # released again after its 30 s period.
+    # Again, in case the throwaway's test did not get to its own clean-up.
     kubectl(["-n", @data, "delete", "cluster", "-l", selector, "--wait=false"])
+    release_throwaway(spike)
+    kubectl(["-n", @data, "delete", "secret,networkpolicy", "-l", selector, "--wait=false"])
+    report("clean-up", "left with the spike's label: " <> leftovers(selector))
+    File.rm_rf!(spike.dir)
+  end
+
+  # The Cluster first: EHOS's operator writes a DatabaseRole for `ehos_sessions` and a Database
+  # on every Cluster in ehos-data (D-171, step 3a), the throwaway's too, without the spike's
+  # label, and stops once the Cluster is being deleted. A pass the operator listed before the
+  # delete can still write them once more, so they are released again after its 30 s period.
+  defp clean_up_throwaway(spike) do
+    kubectl(["-n", @data, "delete", "cluster", spike.throwaway, "--wait=false"])
+
+    kubectl([
+      "-n",
+      @data,
+      "delete",
+      "pod",
+      spike.keeper_pod,
+      "--wait=false",
+      "--ignore-not-found"
+    ])
+
     release_throwaway(spike)
     Process.sleep(35_000)
     release_throwaway(spike)
-
-    report(
-      "clean-up",
-      "objects for #{spike.throwaway} left: " <>
-        Enum.map_join(throwaway_objects(spike), ", ", fn {kind, name} -> "#{kind}/#{name}" end)
-    )
 
     kubectl([
       "-n",
@@ -1924,9 +1940,11 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       "--wait=false"
     ])
 
-    kubectl(["-n", @data, "delete", "secret,networkpolicy", "-l", selector, "--wait=false"])
-    report("clean-up", "left with the spike's label: " <> leftovers(selector))
-    File.rm_rf!(spike.dir)
+    report(
+      "clean-up",
+      "objects for #{spike.throwaway} left: " <>
+        Enum.map_join(throwaway_objects(spike), ", ", fn {kind, name} -> "#{kind}/#{name}" end)
+    )
   end
 
   defp release_throwaway(spike),
