@@ -196,6 +196,9 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
             kept_when_its_object_goes:
               put_in(disarmed, ["spec", "databaseRoleReclaimPolicy"], "retain"),
             expiring: put_in(disarmed, ["spec", "validUntil"], "2026-10-01T00:00:00Z"),
+            # One CloudNativePG admits, so the policy's own clause is what refuses it.
+            certificate_block:
+              put_in(disarmed, ["spec", "clientCertificate"], %{"enabled" => false}),
             unlabelled: unlabelled(disarmed),
             # An application's roles have no other membership, nor the managing role's.
             application_signals: role("ehos_x_app", %{"inRoles" => ["pg_signal_backend"]}),
