@@ -195,6 +195,23 @@ defmodule Ehos.Operator.SessionControllerTest do
       refute_received {:wrote, :create, _key}
       assert %{"status" => "True", "reason" => "PastCeiling"} = condition(axn, "Ended")
     end
+
+    # A session the operator cannot read ends, rather than stop every other reconcile.
+    test "that the operator cannot read is ended, and nothing is written", %{cluster: _cluster} do
+      axn = run(:add, put_in(session(), ["spec", "level"], "admin"))
+
+      refute_received {:wrote, :create, _key}
+      assert %{"status" => "True", "reason" => "NotValid"} = condition(axn, "Ended")
+    end
+
+    test "whose end has a lower-case t and z, which the API server takes, is made", %{
+      cluster: cluster
+    } do
+      ends = String.downcase(from_now(3600))
+      run(:add, session(end: ends))
+
+      assert role(cluster)["spec"]["validUntil"] == String.upcase(ends)
+    end
   end
 
   describe "the touch" do

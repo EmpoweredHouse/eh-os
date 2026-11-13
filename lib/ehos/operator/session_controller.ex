@@ -86,6 +86,7 @@ defmodule Ehos.Operator.SessionController do
       made(axn, session, binding)
     else
       true -> finished(axn, nil, nil)
+      {:error, message} -> finished(axn, "NotValid", message)
       {:refused, reason, message} -> finished(axn, reason, message)
       {:error, reason, message} -> condition(axn, "RoleApplied", "False", reason, message)
     end

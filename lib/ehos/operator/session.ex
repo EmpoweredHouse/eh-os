@@ -78,7 +78,8 @@ defmodule Ehos.Operator.Session do
          true <- is_binary(environment) and environment =~ @environment,
          true <- level in ["read", "write"],
          true <- Ehos.Cluster.scram_verifier?(verifier),
-         {:ok, ends, _offset} <- DateTime.from_iso8601(ends),
+         # RFC 3339 allows a lower-case t and z, which the API server's date-time check takes.
+         {:ok, ends, _offset} <- DateTime.from_iso8601(upcased(ends)),
          {:ok, created, _offset} <- DateTime.from_iso8601(metadata["creationTimestamp"] || "") do
       {:ok,
        %__MODULE__{
@@ -99,6 +100,9 @@ defmodule Ehos.Operator.Session do
   end
 
   def from_object(_object), do: {:error, "The session has no spec."}
+
+  defp upcased(time) when is_binary(time), do: String.upcase(time)
+  defp upcased(time), do: time
 
   @doc """
   Whether `session` ends within `ceiling` seconds of its creation: the installation's
