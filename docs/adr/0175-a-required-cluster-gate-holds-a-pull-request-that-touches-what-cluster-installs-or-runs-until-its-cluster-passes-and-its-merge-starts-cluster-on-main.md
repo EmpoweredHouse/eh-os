@@ -44,7 +44,7 @@ Both merges were in the rule's scope, and nothing stopped either. Several sessio
 
 ## Considered options
 
-1. A commit status `Cluster gate`, posted by CI on every pull request run, required on `main` by a
+1. A commit status `Cluster gate`, posted by CI on every run of a pull request into `main`, required on `main` by a
    branch ruleset; and a merge that touches the paths starts CI by hand on `main`.
 2. Require the Cluster job itself as a status check.
 3. Option 1 with "Require branches to be up to date before merging".
@@ -64,7 +64,8 @@ of one step, holds only the pull requests the rule is about, and keeps merging a
   The rest of the image (`lib/`, `config/`, `mix.lock`) is not on the list: a change there runs
   Cluster on its pull request, as D-74 says, but does not wait for it.
 - Both jobs run only for a pull request into `main`: a status earned against another base would
-  still stand after a retarget, which starts no run.
+  still stand after a retarget, which starts no run. A pull request retargeted to `main` has no
+  gate until a push or a reopen starts a run: a rerun keeps the old base.
 - A job `Cluster gate opens` needs Changes only and posts the commit status `Cluster gate` on the
   pull request's head: `success` when the pull request touches none of those paths, otherwise
   `pending`, and `pending` when Changes failed, since a filter that cannot answer skips nothing
@@ -106,8 +107,8 @@ starts Cluster, through a run started by hand, when it touches those paths.
   it merges into. The run on `main` finds a break after the merge, not before it.
 - Bad, because the gate holds against a mistake, not against a person who can write to the
   repository: a pull request runs its own `ci.yml`, so it can change the jobs that post the gate.
-  The change shows in its diff, and `test/ci_test.exs` fails on it unless the same pull request
-  changes the test.
+  The change shows in its diff. `test/ci_test.exs` fails on the changes it names, such as a
+  removed condition, not on every change.
 - Bad, because a change of `ci.yml` alone, such as Renovate's weekly bump of an action's digest,
   also starts a run on `main`.
 - Bad, because the ruleset's bypass that keeps direct commits possible also lets an admin merge
@@ -121,8 +122,10 @@ starts Cluster, through a run started by hand, when it touches those paths.
 ### Confirmation
 
 - `test/ci_test.exs`: the `cluster` filter and the paths of `Cluster on main` are the same list,
-  and `CONTRIBUTING.md` names each; the job that opens the gate does not need Cluster; both jobs
-  post the status `Cluster gate`, and no job of any workflow has that name.
+  and `CONTRIBUTING.md` names each; the job that opens the gate needs Changes alone, and passes
+  only when the filter answered that nothing on the list changed; the job that closes it needs
+  Cluster and skips a skipped Cluster; both run for a pull request into `main` only, post the
+  status `Cluster gate`, and no job of any workflow has that name.
 - `actionlint` and `zizmor` in the Workflows job check the jobs' conditions and permissions.
 - The pull request that introduces this record touches `.github/workflows/ci.yml`, so its own run
   shows `Cluster gate` pending until Cluster ends, then green; its merge starts `Cluster on main`.

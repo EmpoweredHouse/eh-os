@@ -17,7 +17,7 @@ on:
       - 'test/cluster/**'
       - 'test/support/cluster/**'
       - 'test/support/cluster_*.ex'
-      - 'test/support/installation_cluster.ex'
+      - 'test/support/open_bao.ex'
       - 'test/support/first_deployment.ex'
       - 'test/support/ehosctl.ex'
       - 'test/apps/**'

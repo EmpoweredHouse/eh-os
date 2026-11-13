@@ -71,7 +71,7 @@ jobs:
             # D-175: what Cluster installs or runs, which a pull request waits for Cluster to
             # change. cluster-on-main.yml's paths and CONTRIBUTING.md name the same list.
             cluster:
-              - '{deploy/**,tools/ehos_dev/**,lib/ehos/operator/**,priv/repo/migrations/**,Dockerfile,test/cluster/**,test/support/cluster/**,test/support/cluster_*.ex,test/support/installation_cluster.ex,test/support/first_deployment.ex,test/support/ehosctl.ex,test/apps/**,.tool-versions,docker-compose.yml,.github/workflows/ci.yml}'
+              - '{deploy/**,tools/ehos_dev/**,lib/ehos/operator/**,priv/repo/migrations/**,Dockerfile,test/cluster/**,test/support/cluster/**,test/support/cluster_*.ex,test/support/open_bao.ex,test/support/first_deployment.ex,test/support/ehosctl.ex,test/apps/**,.tool-versions,docker-compose.yml,.github/workflows/ci.yml}'
 
   check:
     name: Check
@@ -1145,7 +1145,7 @@ jobs:
   # that needs Cluster would hold every pull request that changes code. So no job is named
   # `Cluster gate`, which would satisfy the requirement on its own (test/ci_test.exs). This one
   # needs Changes only, so a pull request that touches nothing Cluster installs or runs passes in a
-    # minute; one that does, or whose filter could not answer, waits. Only for a pull request into
+  # minute; one that does, or whose filter could not answer, waits. Only for a pull request into
   # main: a status earned against another base would still stand after a retarget, which starts
   # no run.
   cluster-gate-opens:

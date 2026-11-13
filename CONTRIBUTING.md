@@ -381,14 +381,15 @@ checks the workflows (`actionlint`, `zizmor`).
   only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
   `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`), `test/cluster/`, the
   cluster tests' support (`test/support/cluster/`, `test/support/cluster_*.ex`,
-  `test/support/installation_cluster.ex`, `test/support/first_deployment.ex`,
+  `test/support/open_bao.ex`, `test/support/first_deployment.ex`,
   `test/support/ehosctl.ex`), the applications it deploys (`test/apps/`), the versions of its tools
   (`.tool-versions`, `docker-compose.yml`) or the workflow that defines the job
   (`.github/workflows/ci.yml`). The check `Cluster gate` holds this rule
   ([D-175](docs/adr/0175-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)):
   `main` requires it from GitHub Actions, CI makes it pass at once for a pull request outside those paths, and
   otherwise only when Cluster passes on the pull request's current head. Do not merge past it with
-  `gh pr merge --admin`; push again or rerun Cluster.
+  `gh pr merge --admin`: push again, or rerun Cluster. A pull request retargeted to `main`
+  has no gate until a new run: push again, or close and reopen it.
 - A merge that touches those paths starts CI by hand on `main` (the `Cluster on main` workflow),
   and a red Cluster there opens the issue "Cluster fails on main". When a step ends, Cluster runs
   once on `main` (`gh workflow run CI --ref main`) if no merge started it on the step's last
