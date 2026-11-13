@@ -130,6 +130,7 @@ defmodule Ehos.Deployments do
   @type preview :: %{
           application: String.t(),
           known: boolean(),
+          kind: :application | :service,
           environment: Environment.t(),
           digest: String.t(),
           authority_digest: String.t(),
@@ -144,6 +145,7 @@ defmodule Ehos.Deployments do
           people: %{adds: boolean()} | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          services: [String.t()],
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
@@ -597,6 +599,10 @@ defmodule Ehos.Deployments do
          :ok <- Authority.lock_bindings(:shared),
          {:ok, environment} <- Locks.held(environment, Cluster.name(name, environment.name)),
          known = Applications.lock_application({:name, name}),
+         # D-175: a registered workload never changes its kind, and a utility service is not
+         # deployed yet.
+         :ok <- Applications.same_kind(known, parsed),
+         :ok <- Checks.deployable_kind(parsed),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- Checks.its_own(environment, known),

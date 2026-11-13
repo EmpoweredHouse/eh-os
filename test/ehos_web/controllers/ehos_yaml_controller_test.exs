@@ -52,7 +52,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
   end
 
   @tag evidence: "D-175"
-  test "a v8 file: the kind and the utility services asked for, and nothing the generator adds",
+  test "a v8 file: the kind, the utility services asked for, and the keys its manifest adds",
        %{conn: conn, token: token} do
     file = """
     schema: ehos.yaml/v8
@@ -72,7 +72,9 @@ defmodule EhosWeb.EhosYamlControllerTest do
                "kind" => "application",
                "needs" => %{"services" => [%{"name" => "invoice-pdf"}]}
              },
-             "manifest_adds" => []
+             "manifest_adds" => [
+               %{"key" => "schema", "source" => "ehos.manifest/v9, in place of ehos.yaml/v8"} | _
+             ]
            } = conn |> check(token, file) |> json_response(200)
 
     service = """
@@ -85,8 +87,13 @@ defmodule EhosWeb.EhosYamlControllerTest do
       live: /l
     """
 
-    assert %{"document" => %{"kind" => "service", "application" => "invoice-pdf"}} =
-             conn |> check(token, service) |> json_response(200)
+    assert %{
+             "document" => %{"kind" => "service", "application" => "invoice-pdf"},
+             "manifest_adds" => [
+               %{"key" => "schema", "source" => "ehos.manifest/v9, in place of ehos.yaml/v8"},
+               %{"key" => "ehos_yaml", "source" => "ehos.yaml/v8"}
+             ]
+           } = conn |> check(token, service) |> json_response(200)
 
     assert %{
              "valid" => false,

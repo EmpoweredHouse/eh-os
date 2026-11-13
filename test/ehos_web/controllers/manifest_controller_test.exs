@@ -45,6 +45,44 @@ defmodule EhosWeb.ManifestControllerTest do
   end
 
   describe "with a credential for EHOS's API" do
+    # D-175: the route applications use registers a utility service, from a manifest that offers
+    # nothing, and the versions it lists say its kind.
+    @tag evidence: "D-175"
+    test "registers a utility service, and refuses a manifest of the other kind under its name",
+         %{conn: conn} do
+      person = registrar()
+      name = "invoice-pdf-#{System.unique_integer([:positive])}"
+
+      service =
+        Jason.encode!(%{
+          "schema" => "ehos.manifest/v9",
+          "ehos_yaml" => "ehos.yaml/v8",
+          "kind" => "service",
+          "application" => name,
+          "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+        })
+
+      assert %{"application" => ^name, "outcome" => "created"} =
+               conn |> submit(credential(person), service) |> json_response(201)
+
+      assert %{"application" => ^name, "kind" => "service", "versions" => [%{"roles" => []}]} =
+               build_conn()
+               |> put_req_header("authorization", "Bearer #{credential(person)}")
+               |> get(~p"/api/v1/applications/#{name}/versions")
+               |> json_response(200)
+
+      application = manifest_fixture() |> rename_manifest(name) |> Jason.encode!()
+
+      assert build_conn() |> submit(credential(person), application) |> json_response(422) == %{
+               "error" => "invalid",
+               "message" => "The manifest is refused.",
+               "reasons" => [
+                 "kind: #{name} is registered as a utility service, and the manifest is an " <>
+                   "application's. A registered name never changes its kind"
+               ]
+             }
+    end
+
     test "records a new version, and the same document again creates nothing", %{conn: conn} do
       person = registrar()
       document = Jason.encode!(manifest_fixture())

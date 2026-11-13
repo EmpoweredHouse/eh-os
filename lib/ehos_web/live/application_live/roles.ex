@@ -27,8 +27,14 @@ defmodule EhosWeb.ApplicationLive.Roles do
       id="versions-tab"
       class="space-y-8"
     >
-      <p id="roles-explained" class="text-sm">
+      <p :if={@application.kind == :application} id="roles-explained" class="text-sm">
         A role is a set of capabilities that a person gets through a role binding. The roles of {@application.name} come from its application manifest. A deployment puts its manifest
+        in force in its environment.
+      </p>
+      <%!-- D-175: a utility service offers no role; its versions are still kept and put in force. --%>
+      <p :if={@application.kind == :service} id="roles-explained" class="text-sm">
+        {@application.name} is a utility service. It has no contract, so its manifest offers no
+        role and no capability, and no person gets a role of it. A deployment puts its manifest
         in force in its environment.
       </p>
 

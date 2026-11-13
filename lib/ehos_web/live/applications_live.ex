@@ -1,8 +1,9 @@
 defmodule EhosWeb.ApplicationsLive do
   @moduledoc """
-  Lists the applications EHOS governs, and, at `?new` in the list's place, uploads an application
-  manifest (D-32). An upload creates the application when it is new, or adds a version; the same
-  document twice changes nothing. The page offers it to register a new application: after that,
+  Lists the applications EHOS governs, each with its kind, and, at `?new` in the list's place,
+  uploads an application manifest (D-32), or the `ehos.yaml` of a utility service, from which EHOS
+  writes its manifest (D-175). An upload creates the application when it is new, or adds a
+  version; the same document twice changes nothing. The page offers it to register a new application: after that,
   an application's versions come with its builds (D-146), which a person deploys from its Builds
   tab.
   """
@@ -22,8 +23,9 @@ defmodule EhosWeb.ApplicationsLive do
           The applications that EHOS governs. To register a new application, upload its first
           application manifest. Do this one time, before you trust the repository of the
           application. The manifest names the roles of the application, and what it offers and
-          needs. After that, each build of the application brings its manifest. To deploy a build,
-          use the Builds tab on the page of the application.
+          needs. A utility service has no contract and no roles: register it with its
+          ehos.yaml. After that, each build of the application brings its manifest. To deploy a
+          build, use the Builds tab on the page of the application.
           <.docs_link path="manifest.md">The application manifest</.docs_link>
         </:subtitle>
         <:actions>
@@ -37,9 +39,10 @@ defmodule EhosWeb.ApplicationsLive do
         Register an application
         <:subtitle>
           Upload the first application manifest of a new application. EHOS registers the
-          application. Then trust its repository on its Trusted repositories page, so that its
-          pipeline can register builds. If EHOS has the application, a new manifest adds a version
-          of its roles, and EHOS deploys nothing.
+          application. For a utility service, upload its ehos.yaml, which says kind: service. EHOS
+          writes the manifest from it. Then trust the repository on its Trusted repositories page,
+          so that its pipeline can register builds. If EHOS has the application, a new manifest
+          adds a version, and EHOS deploys nothing.
           <.docs_link path="manifest.md">The application manifest</.docs_link>
           <.link id="back-to-applications" patch={~p"/applications"} class="underline">
             Back to the applications
@@ -51,6 +54,7 @@ defmodule EhosWeb.ApplicationsLive do
         <:col :let={{_id, application}} label="Name">
           <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
         </:col>
+        <:col :let={{_id, application}} label="Kind">{kind(application.kind)}</:col>
         <:empty>
           No applications. An application shows here when a person registers it with its first
           application manifest.
@@ -66,7 +70,9 @@ defmodule EhosWeb.ApplicationsLive do
         class="space-y-3"
       >
         <div class="fieldset">
-          <label for={@uploads.manifest.ref} class="label mb-1">Application manifest (JSON)</label>
+          <label for={@uploads.manifest.ref} class="label mb-1">
+            Application manifest (JSON), or ehos.yaml of a utility service
+          </label>
           <.live_file_input upload={@uploads.manifest} class="file-input w-full" />
         </div>
         <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
@@ -98,8 +104,10 @@ defmodule EhosWeb.ApplicationsLive do
      |> assign(:uploading?, false)
      # Defined empty, so the list's place is there when the form is opened first.
      |> stream(:applications, [])
+     # Browsers name YAML's type in different ways, and MIME knows no `.yaml`, so any file is
+     # taken, as the checking page takes one: EHOS reads what it holds, never its name or type.
      |> allow_upload(:manifest,
-       accept: ~w(.json),
+       accept: :any,
        max_entries: 1,
        max_file_size: Applications.max_manifest_bytes()
      )}
@@ -149,13 +157,16 @@ defmodule EhosWeb.ApplicationsLive do
       end
 
     case documents do
-      [] -> {:noreply, assign(socket, :refusals, ["Choose a manifest to upload."])}
-      [document] -> submit(socket, document)
+      [] ->
+        {:noreply, assign(socket, :refusals, ["Choose a manifest or an ehos.yaml to upload."])}
+
+      [document] ->
+        submit(socket, document)
     end
   end
 
   defp submit(socket, document) do
-    case Applications.submit_manifest(socket.assigns.current_scope, document) do
+    case Applications.submit_file(socket.assigns.current_scope, document) do
       {:ok, %{application: application} = version, outcome} ->
         {:noreply,
          socket
@@ -190,7 +201,12 @@ defmodule EhosWeb.ApplicationsLive do
         "Ask a person who manages role bindings for a role that grants " <>
         "ehos.application.register."
 
-  defp upload_error(:too_large), do: "The manifest is larger than 1 MiB."
-  defp upload_error(:not_accepted), do: "A manifest is a .json file."
-  defp upload_error(:too_many_files), do: "Upload one manifest at a time."
+  @doc "What a person reads for a kind of workload (D-175)."
+  @spec kind(:application | :service) :: String.t()
+  def kind(:application), do: "Application"
+  def kind(:service), do: "Utility service"
+
+  defp upload_error(:too_large), do: "The file is larger than 1 MiB."
+
+  defp upload_error(:too_many_files), do: "Upload one file at a time."
 end

@@ -16,8 +16,19 @@ GitHub (`docs/releases.md`).
   `needs.services` lists the utility services that an application calls, by name. The schema and
   EHOS refuse the file of a utility service that has no `application`, or that gives
   `needs.database`, `needs.people`, `needs.mail`, `needs.services`, `sign_in` or a public entry of
-  `serves`. The check page and `POST /api/v1/ehos-yaml/check` show the kind and the services. No
-  application manifest carries `ehos.yaml/v8` yet, so EHOS deploys no workload from one.
+  `serves`. The check page and `POST /api/v1/ehos-yaml/check` show the kind and the services.
+- `ehos.manifest/v9` carries `ehos.yaml/v8`. A manifest that says `kind: service` registers a
+  utility service: it offers no capability and no role, and names no contract. EHOS refuses a
+  manifest with no capability or no role that does not say `kind: service`, as before. Register a
+  utility service with `POST /api/v1/applications/manifests`, or upload its `ehos.yaml` at
+  **Applications** in the console, which writes the manifest from the file. EHOS does not deploy
+  a utility service yet.
+- EHOS records the kind of each application when its first manifest registers it, and refuses a
+  manifest of the other kind under that name. Every application registered before has the kind
+  `application`. The applications list, the page of an application,
+  `GET /api/v1/applications/:name/versions` and the check of a manifest show the kind.
+- The review of a deployment, in the console and in `POST /api/v1/deployments/preview`, shows the
+  utility services that the deployment asks to call, and the kind of the workload.
 - The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
   session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
   person can open a database session yet, so the value changes nothing now.

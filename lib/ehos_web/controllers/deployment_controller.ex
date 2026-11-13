@@ -287,6 +287,7 @@ defmodule EhosWeb.DeploymentController do
     %{
       application: preview.application,
       known: preview.known,
+      kind: preview.kind,
       environment: preview.environment.name,
       digest: preview.digest,
       authority_digest: preview.authority_digest,
@@ -302,6 +303,7 @@ defmodule EhosWeb.DeploymentController do
       mail: preview.mail,
       mail_in_force: preview.mail_in_force,
       compute: preview.compute,
+      services: preview.services,
       room: preview.room,
       refusals: preview.refusals
     }

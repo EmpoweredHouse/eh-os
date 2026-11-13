@@ -385,6 +385,15 @@ defmodule EhosWeb.DeployLive do
         {compute_said(@pending.preview)}
       </.notice>
 
+      <%!-- D-175: the utility services it asks to call, and what that waits for. --%>
+      <.notice :if={@pending.preview.services != []} id="deploy-services">
+        This deployment asks to call the utility services {Enum.join(@pending.preview.services, ", ")}. {@pending.preview.application} calls a utility service in {@pending.preview.environment.name} only while a service agreement for it holds there. EHOS does not give service agreements yet.
+      </.notice>
+
+      <.notice :if={@pending.preview.kind == :service} id="deploy-utility-service">
+        {@pending.preview.application} is a utility service. It has no contract, and its manifest offers no role and no capability.
+      </.notice>
+
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
         <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">
           This deployment signs people in to {@pending.preview.application} through EHOS. Its

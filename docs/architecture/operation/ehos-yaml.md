@@ -83,9 +83,10 @@ decoded inside a manifest.
 
 - **A public entry is never refused.** The file asks, and EHOS decides, but today every public entry
   gets its address; nothing decides who may expose what ([G-19](../../ADR.md#g-19)).
-- **The kind and the utility services reach no deployment.** EHOS reads them from a file and
-  checks them, but no application manifest carries a file that says them yet, so nothing is
-  registered or deployed by them ([the plan](../../plans/utility-services.md)).
+- **The kind and the utility services reach no deployment.** An application manifest carries
+  them, and the kind registers a utility service, but EHOS deploys no utility service and gives no
+  service agreement yet, so an application that asks for one is given nothing
+  ([the plan](../../plans/utility-services.md)).
 - **The check does not show the converted file.** It says which version a file is in and which is
   the newest, not what an older file means in the newest
   ([#146](https://github.com/EmpoweredHouse/eh-os/issues/146)).

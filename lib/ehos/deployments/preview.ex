@@ -74,6 +74,7 @@ defmodule Ehos.Deployments.Preview do
     %{
       application: parsed.manifest.application,
       known: application != nil,
+      kind: Manifest.kind(parsed.manifest),
       environment: environment,
       digest: parsed.digest,
       authority_digest: parsed.authority_digest,
@@ -94,6 +95,9 @@ defmodule Ehos.Deployments.Preview do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
+      # D-175: the utility services it asks for, by name; nothing reaches one before step 5's
+      # service agreement does.
+      services: Enum.map(runtime.services, & &1.name),
       room: %{fits: room == [], whose: whose},
       refusals:
         refusals(environment, application, parsed, needs, room) ++
@@ -129,9 +133,19 @@ defmodule Ehos.Deployments.Preview do
               Checks.kept(environment, application, runtime),
           do: Refusal.sentence(reason, details, about)
 
-    for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
+    kind(application, parsed) ++
+      for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
       naming ++
       Checks.unresolved_secrets(application, environment, runtime) ++ room
+  end
+
+  # D-175: a manifest of the other kind than the one its name was registered as, or a utility
+  # service's, which is not deployed yet.
+  defp kind(application, parsed) do
+    for check <- [Applications.same_kind(application, parsed), Checks.deployable_kind(parsed)],
+        {:error, reasons} <- [check],
+        reason <- reasons,
+        do: reason
   end
 
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]

@@ -329,10 +329,18 @@ defmodule Ehos.Builds do
         {:error, ["manifest: is #{inspect(name)}'s, not #{application.name}'s"]}
 
       {:ok, parsed} ->
-        {:ok, parsed}
+        same_kind(application, parsed)
 
       {:error, reasons} ->
         {:error, Enum.map(reasons, &"manifest: #{&1}")}
+    end
+  end
+
+  # D-175: a build of a utility service is one of a name registered as a utility service.
+  defp same_kind(application, parsed) do
+    case Applications.same_kind(application, parsed) do
+      :ok -> {:ok, parsed}
+      {:error, reasons} -> {:error, Enum.map(reasons, &"manifest: #{&1}")}
     end
   end
 
