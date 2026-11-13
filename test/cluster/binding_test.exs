@@ -130,7 +130,11 @@ defmodule Ehos.Cluster.BindingTest do
   # reach the pod on stdin, one line each; the role and the database are names this test made.
   # Returns psql's output and its exit status, and reports who holds the instance's connections when
   # it has none left for the role.
-  defp sql({role, password}, query, database \\ "apps") do
+  defp sql(login, query, database \\ "apps"),
+    do: login |> psql(query, database) |> report_full_instance(@instance)
+
+  # `sql/3` without the report, for a wait that asks again until a role signs in.
+  defp psql({role, password}, query, database) do
     remote =
       "read -r PGPASSWORD; read -r QUERY; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec psql " <>
         ~s|"host=127.0.0.1 user=#{role} dbname=#{database} sslmode=require" | <>
@@ -145,7 +149,6 @@ defmodule Ehos.Cluster.BindingTest do
       env: [{"PASSWORD", password}, {"QUERY", query}],
       stderr_to_stdout: true
     )
-    |> report_full_instance(@instance)
   end
 
   defp refused(result, why) do
@@ -321,9 +324,18 @@ defmodule Ehos.Cluster.BindingTest do
       File.rm(path)
     end
 
-    await("#{name} did not sign in", 120, fn ->
-      match?({_output, 0}, sql({name, password}, "SELECT current_user"))
-    end)
+    # Until CloudNativePG has made the role, each try is refused; the last refusal, and the report
+    # of who held the connections then (#1158), say why it did not sign in.
+    signed_in? =
+      Enum.any?(1..120, fn attempt ->
+        if attempt > 1, do: Process.sleep(1_000)
+        match?({_output, 0}, psql({name, password}, "SELECT current_user", "apps"))
+      end)
+
+    unless signed_in? do
+      {output, _status} = sql({name, password}, "SELECT current_user")
+      flunk("#{name} did not sign in within 120 s: #{output}")
+    end
 
     {name, password}
   end
