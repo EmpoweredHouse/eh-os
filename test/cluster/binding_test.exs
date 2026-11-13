@@ -128,7 +128,8 @@ defmodule Ehos.Cluster.BindingTest do
 
   # Runs `query` as `{role, password}`, over TCP and TLS, in `database`. The password and the query
   # reach the pod on stdin, one line each; the role and the database are names this test made.
-  # Returns psql's output and its exit status.
+  # Returns psql's output and its exit status, and reports who holds the instance's connections when
+  # it has none left for the role.
   defp sql({role, password}, query, database \\ "apps") do
     remote =
       "read -r PGPASSWORD; read -r QUERY; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec psql " <>
@@ -144,6 +145,7 @@ defmodule Ehos.Cluster.BindingTest do
       env: [{"PASSWORD", password}, {"QUERY", query}],
       stderr_to_stdout: true
     )
+    |> report_full_instance(@instance)
   end
 
   defp refused(result, why) do
@@ -223,6 +225,13 @@ defmodule Ehos.Cluster.BindingTest do
 
     reader = member!(a, :read, "r#{suffix}", dir)
     writer = member!(a, :write, "w#{suffix}", dir)
+
+    # #1158: what the session roles' first connections find, as the applications of the earlier
+    # modules hold unreserved slots first (D-149), so a run that passes shows how close it came.
+    IO.puts(
+      "\n#{@instance}'s connections before the session roles connect:\n" <>
+        instance_connections(@instance)
+    )
 
     for login <- [reader, writer] do
       assert {output, 0} = sql(login, "SELECT v FROM #{table}")
