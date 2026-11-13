@@ -28,13 +28,14 @@ defmodule Ehos.Operator.SessionRole do
 
   @typedoc """
   Where a session's role stands after `realise/4`: applied, with the version of its Secret
-  CloudNativePG applied; already in its ended shape, or gone after it was applied, and never made
+  CloudNativePG applied; already in its ended shape, or gone after it was applied, each never made
   to sign in again; its
   Secret replaced since CloudNativePG first applied it; or waiting.
   """
   @type realised ::
           {:applied, String.t() | nil}
           | :ended
+          | :gone
           | {:replaced, String.t()}
           | {:waits, String.t()}
           | {:error, String.t()}
@@ -48,13 +49,14 @@ defmodule Ehos.Operator.SessionRole do
 
   @doc """
   Takes the next step to make `session`'s role on `binding`'s instance: `recorded` is the version
-  of its Secret CloudNativePG first applied, as the session's status keeps it, or `nil`.
+  of its Secret CloudNativePG first applied, as the session's status keeps it, `:applied` when the
+  role was applied with no version reported, or `nil` before it was ever applied.
   """
-  @spec realise(K8s.Conn.t(), Session.t(), Binding.t(), String.t() | nil) :: realised()
+  @spec realise(K8s.Conn.t(), Session.t(), Binding.t(), String.t() | :applied | nil) :: realised()
   def realise(conn, session, binding, recorded) do
     case role_object(conn, session.name) do
       # Applied once and gone since, by someone's deletion: never made again.
-      {:ok, nil} when is_binary(recorded) -> :ended
+      {:ok, nil} when recorded != nil -> :gone
       {:ok, nil} -> written(conn, session, binding)
       {:ok, role} -> standing(conn, role, recorded)
       {:error, message} -> {:error, message}
@@ -117,7 +119,7 @@ defmodule Ehos.Operator.SessionRole do
   defp applied(role, recorded) do
     version = get_in(role, ["status", "secretResourceVersion"])
 
-    if recorded in [nil, version],
+    if recorded in [nil, :applied, version],
       do: {:applied, version},
       else:
         {:replaced,

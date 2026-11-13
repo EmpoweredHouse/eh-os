@@ -107,6 +107,9 @@ defmodule Ehos.Operator.SessionController do
       :ended ->
         finished(axn, "Ended", "The session's role was found ended.")
 
+      :gone ->
+        finished(axn, "RoleDeleted", "The session's role was deleted after it was applied.")
+
       {:replaced, message} ->
         finished(axn, "SecretReplaced", message)
 
@@ -240,7 +243,16 @@ defmodule Ehos.Operator.SessionController do
     end
   end
 
-  defp recorded(resource), do: get_in(resource, ["status", "secretResourceVersion"])
+  # The version CloudNativePG first applied, or that it applied the role with none reported.
+  defp recorded(resource) do
+    applied = condition_of(resource["status"], "RoleApplied")
+
+    cond do
+      version = get_in(resource, ["status", "secretResourceVersion"]) -> version
+      applied && applied["status"] == "True" -> :applied
+      true -> nil
+    end
+  end
 
   defp hold(%Axn{resource: resource} = axn) do
     finalizers = List.wrap(resource["metadata"]["finalizers"])

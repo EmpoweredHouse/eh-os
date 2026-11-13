@@ -199,8 +199,7 @@ defmodule Ehos.Operator.SessionControllerTest do
 
     test "naming a deployment of another application by its name is ended, and nothing is written",
          %{cluster: cluster} do
-      # The deployment `ledger-production` of the application `ledger-production`'s neighbour:
-      # `ledger` in `production` and `ledger-pro` in `duction` share no name, but these two do.
+      # A deployment named ledger-production whose spec is another application's.
       put(
         cluster,
         deployment()
@@ -350,7 +349,25 @@ defmodule Ehos.Operator.SessionControllerTest do
 
       refute_received {:wrote, :create, {"DatabaseRole", @name}}
       assert %{"status" => "True"} = condition(axn, "RoleDropped")
-      assert condition(axn, "Ended")
+      assert %{"reason" => "RoleDeleted"} = condition(axn, "Ended")
+    end
+
+    test "applied with no Secret version reported is not made again either", %{cluster: cluster} do
+      {session, _axn} = passes(session(), 1)
+
+      update(cluster, "DatabaseRole", @name, fn role ->
+        Map.put(role, "status", %{"applied" => true, "observedGeneration" => 1})
+      end)
+
+      {session, _axn} = passes(session, 1)
+      assert session["status"]["secretResourceVersion"] == nil
+      Agent.update(cluster, &Map.delete(&1, {"DatabaseRole", @name}))
+      flush_writes()
+
+      axn = run(:reconcile, session)
+
+      refute_received {:wrote, :create, {"DatabaseRole", @name}}
+      assert %{"reason" => "RoleDeleted"} = condition(axn, "Ended")
     end
   end
 

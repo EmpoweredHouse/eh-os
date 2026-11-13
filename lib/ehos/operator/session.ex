@@ -102,7 +102,7 @@ defmodule Ehos.Operator.Session do
   def from_object(_object), do: {:error, "The session has no spec."}
 
   defp upcased(time) when is_binary(time), do: String.upcase(time)
-  defp upcased(time), do: time
+  defp upcased(_time), do: ""
 
   @doc """
   Whether `session` ends within `ceiling` seconds of its creation: the installation's
