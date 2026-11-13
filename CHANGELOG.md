@@ -18,6 +18,12 @@ GitHub (`docs/releases.md`).
   `needs.database`, `needs.people`, `needs.mail`, `needs.services`, `sign_in` or a public entry of
   `serves`. The check page and `POST /api/v1/ehos-yaml/check` show the kind and the services. No
   application manifest carries `ehos.yaml/v8` yet, so EHOS deploys no workload from one.
+- The chart installs a fourth kind of object, `EhosSession`: a person's database session on one
+  application. From it, the operator makes a database role on the instance of the application. The
+  role is a member of the read group or the write group of the schema, and signs in until the end
+  of the session. At the end, the operator takes the sign-in and the group from the role, then
+  drops it. The operator also does this when the object is deleted, or when the deployment is
+  removed. The governance plane cannot write an `EhosSession` yet, so no person can open a session.
 - The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
   session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
   person can open a database session yet, so the value changes nothing now.

@@ -24,13 +24,14 @@ Squid, through which the governance plane reaches the hosts it names on the inte
 Neither calls the other. What crosses between them is the objects, in EHOS's namespace, and
 secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 
-## EHOS's three kinds of object
+## EHOS's four kinds of object
 
 | Kind | What it says | What the operator makes of it |
 | --- | --- | --- |
 | **Environment** | Its type, and for an ephemeral one its quota and limits | A namespace with the restricted pod security standard, a quota, limits, network rules that deny by default, what it needs to pull images when the installation's registry is private, and a Kubernetes permission that lets the operator work there |
 | **Application** | Its name as people read it | Nothing |
 | **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed, the hosts outside the installation it reaches, which its proxy admits ([reaching a host outside the installation](hosts-outside.md)) | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, a public address per public entry, and the workload, given no credential for the cluster |
+| **Session** | A person's database session: the application and environment, the level, its role's name, what verifies the password the person's client made, the session's key, and its end, which only moves earlier ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)) | The session's role on the instance its deployment's binding names, a member of one group role of its schema, which loses its sign-in and its group at the end and is then dropped ([reaching an application's data](data-sessions.md)) |
 
 The governance plane writes what an object should be; the operator writes what it is, and keeps the
 last workload that was available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). The governance plane reads that back by asking every few
@@ -48,10 +49,11 @@ the objects say running; what a workload would need from the governance plane me
 open part ([G-20](../../ADR.md#g-20)).
 
 The operator also watches the data instances themselves, to disarm and drop an earlier design's
-role on each, bound or not ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
-plane writes an `EhosSession` for a person's database session, the operator makes that session's
-role from it in the data's namespace, and a keeper there ends its connections
-([reaching an application's data](data-sessions.md)).
+role on each, bound or not, and the roles it makes for sessions there, so what CloudNativePG
+says of one reaches its session at once and a role whose session is gone is ended
+([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). Who writes a session, and the image's
+fourth role, the keeper, which ends a session's connections in the data's namespace, are decided
+and not built ([reaching an application's data](data-sessions.md)).
 
 ## What each may do in the cluster
 
@@ -169,11 +171,13 @@ What reaches the server from the internet, and what leaves it, is on
   still hold. Admission admits an instance's managing role, `ehos_sessions`, only disarmed, so it
   cannot give that role a sign-in again; it can delete the role's object, which drops a role that
   nothing uses. It admits a schema's two group roles only with no sign-in, no password and no
-  membership, and no role it writes may be a member of a group, so no role it writes is a group
-  that signs in or a member of one; with an owner's password, which it reads, it can still grant a
-  schema's rights by hand ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). Once sessions are
-  built, the operator makes each session's role itself, on any schema, which gives it a sign-in that is not an
-  application's and no data it does not already read.
+  membership, and only a session's role may be a member of a group, of exactly one, until a
+  bounded end, so no role it writes is a group that signs in, and no application's role is a
+  member of one; with an owner's password, which it reads, it can still grant a schema's rights by
+  hand ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). The operator makes
+  each session's role itself, and admission cannot tell a session's object from one it made up: it
+  can make a session's role on any schema, with a verifier of its own, which gives it a sign-in
+  that is not an application's and no data it does not already read.
 
 ## Where what runs falls short
 
