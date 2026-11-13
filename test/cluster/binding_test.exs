@@ -324,18 +324,20 @@ defmodule Ehos.Cluster.BindingTest do
       File.rm(path)
     end
 
-    # Until CloudNativePG has made the role, each try is refused; the last refusal, and the report
-    # of who held the connections then (#1158), say why it did not sign in.
-    signed_in? =
-      Enum.any?(1..120, fn attempt ->
+    # Until CloudNativePG has made the role, each try is refused, quietly. After the last, one more
+    # try through `sql/3`: it signs in if the role was made just then, and otherwise its refusal,
+    # with the report of who held the connections (#1158), says why the role did not sign in.
+    {output, status} =
+      Enum.find_value(1..120, fn attempt ->
         if attempt > 1, do: Process.sleep(1_000)
-        match?({_output, 0}, psql({name, password}, "SELECT current_user", "apps"))
-      end)
 
-    unless signed_in? do
-      {output, _status} = sql({name, password}, "SELECT current_user")
-      flunk("#{name} did not sign in within 120 s: #{output}")
-    end
+        case psql({name, password}, "SELECT current_user", "apps") do
+          {_output, 0} = signed_in -> signed_in
+          _refused -> nil
+        end
+      end) || sql({name, password}, "SELECT current_user")
+
+    if status != 0, do: flunk("#{name} did not sign in after 120 tries: #{output}")
 
     {name, password}
   end
