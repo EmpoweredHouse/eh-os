@@ -94,11 +94,13 @@ defmodule Ehos.Applications do
   defp manifest?(document) do
     String.starts_with?(String.trim_leading(document), "{") and
       (Regex.match?(~r/"schema"\s*:\s*"ehos\.manifest\//, document) or
-         names_a_manifest?(Jason.decode(document)))
+         (byte_size(document) <= Manifest.max_bytes() and
+            names_a_manifest?(Jason.decode(document))))
   end
 
   # JSON may escape any character of the schema's value, `ehos.manifest\/v9` among them, which
-  # the text does not show: a JSON object is then told by the value it decodes to.
+  # the text does not show: a JSON object is then told by the value it decodes to. Only one a
+  # manifest may be is decoded, since the checking page takes a paste of any length.
   defp names_a_manifest?({:ok, %{"schema" => "ehos.manifest/" <> _version}}), do: true
   defp names_a_manifest?(_decoded), do: false
 
@@ -157,11 +159,15 @@ defmodule Ehos.Applications do
           | {:error, :forbidden}
           | {:error, [String.t()]}
   def submit_file(scope, document) do
+    # D-50: refused before the file is read, even to tell what it is.
+    with :ok <- registers_anywhere(scope), do: submit_read(scope, document)
+  end
+
+  defp submit_read(scope, document) do
     if manifest?(document) do
       submit_manifest(scope, document)
     else
-      with :ok <- registers_anywhere(scope),
-           {:ok, manifest} <- written(scope, document),
+      with {:ok, manifest} <- written(scope, document),
            {:ok, parsed} <- parse(scope, manifest),
            do: decide_submission(scope, parsed)
     end

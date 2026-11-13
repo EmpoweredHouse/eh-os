@@ -142,4 +142,16 @@ defmodule Ehos.UtilityServiceRegistrationTest do
     assert Deployments.deploy(Scope.for_person(deployer), c.environment, @image, service) ==
              {:error, :forbidden}
   end
+
+  # The checking page takes a paste of any length: only a document a manifest may be is decoded to
+  # tell its schema, and a larger one is read as ehos.yaml, which refuses it by its size alone.
+  test "a document larger than a manifest is not decoded to tell its schema" do
+    padding = String.duplicate("a", Applications.max_manifest_bytes())
+    document = ~S({"schema":"ehos.manifest\/v9","pad":") <> padding <> ~S("})
+
+    assert {:error, [%{path: "", line: nil, message: message}]} =
+             Applications.check_document(document)
+
+    assert message == "the file is #{byte_size(document)} bytes; at most 65536 are read"
+  end
 end
