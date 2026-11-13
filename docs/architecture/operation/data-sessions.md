@@ -102,8 +102,9 @@ a verifier, and any change but an earlier end. From it the operator writes, on t
 deployment's binding names, the role's verifier and then the role: it signs in until the
 session's end, within three connections, as a member of one group of the schema, and is dropped
 with its object. At the end, when the object is deleted, when the deployment goes, or when the
-verifier's copy in the cluster changes, the operator takes the role's sign-in and group first,
-then drops it; a role whose session is gone is ended the same way. Admission admits a session's
+verifier's copy in the cluster changes after CloudNativePG first applied the role, the operator
+takes the role's sign-in and group first, then drops it; a copy replaced before that is not
+seen; a role whose session is gone is ended the same way. Admission admits a session's
 role only in that shape and that end, its lifetime bounded by the installation's ceiling from its
 creation, and its deletion only once ended (`deploy/charts/ehos/templates/operator-admission.yaml`,
 `test/cluster/session_role_test.exs`). After the end a new sign-in is refused, and a new statement
