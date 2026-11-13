@@ -50,6 +50,8 @@ defmodule Ehos.Cluster.EnvironmentTest do
     # D-172: the namespace is its object's, by the object's uid.
     object = get!(["-n", namespace(), "ehosenvironment", name])
     assert labels["ehos.empowered.house/environment-uid"] == object["metadata"]["uid"]
+    # D-174: and its type, which lets the operator delete it on its own once its object is gone.
+    assert labels["ehos.empowered.house/environment-type"] == "ephemeral"
 
     for mode <- ~w(enforce audit warn) do
       assert labels["pod-security.kubernetes.io/#{mode}"] == "restricted"

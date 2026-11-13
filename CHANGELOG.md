@@ -39,9 +39,19 @@ GitHub (`docs/releases.md`).
   runs at most 20 such checks at the same time.
 - If a person or a pipeline removes an ephemeral environment while the operator still makes it,
   the operator now deletes the namespace of the environment. Before, the namespace stayed in the
-  cluster with nothing in it. The operator also deletes the namespaces that earlier versions left
-  this way, when no environment of that name exists and no deployment names it. A new environment
-  does not take over a namespace that an earlier environment of the same name left.
+  cluster with nothing in it. A new environment does not take over a namespace that an earlier
+  environment of the same name left.
+- The operator deletes such a namespace on its own only for an ephemeral environment. If the
+  namespace belongs to a production environment, for example after a cluster restore, the operator
+  leaves it, and logs a warning with its name and type every 30 seconds. It also leaves a namespace
+  that an earlier version made, because it does not say its type. Find these namespaces in the
+  operator's log. Delete one whose type is "not known" with `kubectl delete namespace` only after
+  you make sure its environment is gone. Delete one whose type is production only if its
+  environment is gone for good. If its `EhosEnvironment` was made again, for example by a restore,
+  read the object's new uid with `kubectl -n ehos-system get ehosenvironment <name> -o
+  jsonpath='{.metadata.uid}'`. Give it to the namespace with `kubectl label namespace <namespace>
+  ehos.empowered.house/environment-uid=<uid> --overwrite`. The operator then takes the namespace
+  over while its applications keep running.
 - If the database fails to give an ephemeral environment its template's role bindings, the
   deployment there still succeeds. The same holds for the people agreement. Before, the person or
   pipeline got an error, and a pipeline that tried again made a second deployment. EHOS gives the

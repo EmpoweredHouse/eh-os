@@ -6,7 +6,7 @@ defmodule Ehos.Operator.EnvironmentTeardown do
 
   `Ehos.Operator.EnvironmentController` does it for an object it holds with its finalizer, and for
   one deleted without it; `Ehos.Operator.NamespaceController` for a namespace whose object is gone,
-  however that came about (D-172).
+  however that came about (D-172), and then only for an ephemeral environment's (D-174).
   """
 
   require Logger
@@ -20,6 +20,10 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   read, is left, as is one being deleted already, or one a deployment still names. When a later
   object of that name exists, only the deployments made before it count: the later object's never
   go into this namespace.
+
+  Only a namespace labelled as an ephemeral environment's is deleted so (D-174). A production
+  environment's, or one made before the type label, is left for a person, and logged: a cluster
+  restore can bring namespaces back before their objects, or the objects with new uids.
   """
   @spec left_behind(K8s.Conn.t(), map()) :: :ok
   def left_behind(conn, %{"metadata" => metadata} = namespace) do
@@ -45,15 +49,32 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   defp left_behind(_conn, _namespace, _name, :unknown), do: :ok
 
   defp gone(conn, namespace, name, before) do
-    if deployments_left?(conn, name, before) do
-      :ok
-    else
-      Logger.info("The environment #{name} is gone, and its namespace with it.")
-      # One not torn down is logged, and tried again at the next pass.
-      _done = torn_down(conn, name, namespace)
-      :ok
+    cond do
+      not ephemeral?(namespace) ->
+        Logger.warning(
+          "The namespace #{namespace["metadata"]["name"]} has no object of its own environment " <>
+            "(none of its name, or one with another uid), and is left: its type is " <>
+            "#{type(namespace)}, and the operator deletes only an ephemeral environment's on its own."
+        )
+
+      deployments_left?(conn, name, before) ->
+        :ok
+
+      true ->
+        Logger.info("The environment #{name} is gone, and its namespace with it.")
+        # One not torn down is logged, and tried again at the next pass.
+        _done = torn_down(conn, name, namespace)
     end
+
+    :ok
   end
+
+  defp ephemeral?(namespace), do: type(namespace) == "ephemeral"
+
+  defp type(namespace),
+    do:
+      get_in(namespace, ["metadata", "labels", Environment.environment_type_label()]) ||
+        "not known"
 
   defp object(conn, name) do
     case Kube.current().get(
