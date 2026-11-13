@@ -17,7 +17,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 2 · A managing role on every instance | ☑ merged on 29 October 2026 (`690a357f`); [D-150](../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md) accepted by the user; taken back by step 3a (D-171) | [#1073](https://github.com/EmpoweredHouse/eh-os/issues/1073); PR #1077 |
 | 3 · OpenBao issues a person's database credential | ☑ merged on 12 November 2026 (`03f92683`); [D-167](../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) accepted by the user; taken back by step 3a (D-171) | [#1181](https://github.com/EmpoweredHouse/eh-os/issues/1181); PR #1500 |
 | 1c · The record after the audit: a session's role is made as its binding's roles are | ☑ merged on 12 November 2026 (`57526060`); [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) accepted by the user on 12 November 2026, superseding D-150 and D-167 | [#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541); PR #1549, PR #1555 (the acceptance), PR #1542 (the measurement, closed) |
-| 3a · OpenBao's part out, and the managing role disarmed and dropped | ☐ | |
+| 3a · OpenBao's part out, and the managing role disarmed and dropped | ☑ merged on 13 November 2026 (`66def778`, `76a2f321`), before CI's Cluster job on them ended; Cluster run on `main` by hand | [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558); PR #1559, PR #1561 |
 | 3b · Two group roles on every binding | ☐ | |
 | 3c · A session's role, from an object | ☐ | |
 | 3d · The keeper | ☐ | |
@@ -28,23 +28,18 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** steps 2 and 3 built D-116's design: a managing role `ehos_sessions` on every
-instance (released from 0.24.0) and OpenBao's side of a session's credential (on `main`, in no
-release). An audit of them on 12 November 2026 found that the design keeps one login on each
-instance that reaches every application's data, and what follows from it
-([#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541) names the issues). [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), accepted
-that day, replaces who makes a session's role: CloudNativePG makes it from the operator's
-object, as its binding's roles are made; the person's client makes the password; a keeper ends
-its connections; OpenBao makes nothing. D-150 and D-167 are superseded. Steps 3a to 3d take the
-old design back and build the new one's instances' side; steps 4 to 9 stand, changed where they
-named OpenBao. A database outside the installation (D-170) waits for this stage to close
-([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
+**Current:** step 3a is merged: OpenBao keeps secrets' values and nothing else, and the operator
+disarms the managing role `ehos_sessions`, which 0.24.0 to 0.28.0 made, on every instance and
+drops it once nothing holds it ([D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558)). 0.29.0 may be released
+once CI's Cluster job passes on `main`. Steps 3b to 3d build the new design's instances' side;
+steps 4 to 9 stand, changed where they named OpenBao. A database outside the installation
+(D-170) waits for this stage to close ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
 
 **Next:**
 
-1. Step 3a, before 0.29.0 is released: open its issue, then take OpenBao's part out of `main`,
-   so no installation is told to take a step in OpenBao for sessions.
-2. Steps 3b, 3c and 3d, in that order.
+1. Step 3b: two group roles on every binding; #1536 (an instance made again gets no grants) moves
+   there.
+2. Steps 3c and 3d, in that order.
 3. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 

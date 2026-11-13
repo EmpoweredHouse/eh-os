@@ -7,7 +7,6 @@ defmodule Ehos.Cluster.BindingTest do
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.Cluster
-  alias Ehos.Operator.Binding
 
   @moduletag :tmp_dir
   @moduletag evidence: "P-3"
@@ -201,49 +200,13 @@ defmodule Ehos.Cluster.BindingTest do
              "must be owner"
   end
 
-  # D-116: what OpenBao will run as the instance's managing role for a person's session, run here
-  # by the test: the session's role reads the schema, and makes nothing, calls no routine a later
-  # migration made, ends with its connection, and is dropped with the large object it made.
-  test "the managing role makes a session's role, ends its connection and drops it", %{a: a} do
-    # D-150: CloudNativePG made it and holds it no more, so nothing revokes what it makes.
-    assert kubectl!([
-             "-n",
-             @data,
-             "get",
-             "databaserole",
-             "#{@instance}-ehos-sessions",
-             "--ignore-not-found",
-             "-o",
-             "name"
-           ])
-           |> String.trim() == ""
-
-    # A jsonpath names an annotation with its dots escaped.
-    mark = String.replace(Binding.sessions_mark(), ".", "\\.")
-
-    assert kubectl_stdout!([
-             "-n",
-             @data,
-             "get",
-             "database",
-             "#{@instance}-apps",
-             "-o",
-             "jsonpath={.metadata.annotations.#{mark}}"
-           ]) ==
-             kubectl_stdout!([
-               "-n",
-               @data,
-               "get",
-               "cluster",
-               @instance,
-               "-o",
-               "jsonpath={.metadata.uid}"
-             ])
-
-    sessions = {"ehos_sessions", sessions_password!()}
+  # D-116, D-171: a role given to read the schema, as a session's group role will be, reads it,
+  # makes nothing, and calls no routine a later migration made; the application still calls them.
+  # The instance's superuser makes it here, as CloudNativePG will.
+  test "a role given to read the schema calls no routine its migrations made", %{a: a} do
     suffix = System.unique_integer([:positive])
-    person = {"ehos_s_test#{suffix}", Base.encode16(:crypto.strong_rand_bytes(16))}
-    {name, password} = person
+    reader = {"ehos_s_test#{suffix}", Base.encode16(:crypto.strong_rand_bytes(16))}
+    {name, password} = reader
 
     # A later migration: a table, a row, and a routine, all after the grants ran.
     assert {_output, 0} =
@@ -254,56 +217,26 @@ defmodule Ehos.Cluster.BindingTest do
                  "CREATE FUNCTION #{a.schema}.later_#{suffix}() RETURNS int LANGUAGE sql AS 'SELECT 42'"
              )
 
-    assert {_output, 0} =
-             sql(
-               sessions,
-               "CREATE ROLE #{name} LOGIN PASSWORD '#{password}' CONNECTION LIMIT 3; " <>
-                 "GRANT #{name} TO ehos_sessions WITH INHERIT TRUE, SET FALSE; " <>
-                 "GRANT USAGE ON SCHEMA #{a.schema} TO #{name}; " <>
-                 "GRANT SELECT ON ALL TABLES IN SCHEMA #{a.schema} TO #{name}; " <>
-                 "GRANT SELECT ON ALL SEQUENCES IN SCHEMA #{a.schema} TO #{name}"
-             )
-
     on_exit(fn -> superuser("DROP OWNED BY #{name}; DROP ROLE IF EXISTS #{name}") end)
 
-    assert {output, 0} = sql(person, "SELECT v FROM #{a.schema}.rows_#{suffix}")
-    assert last_line(output) == "1"
-
-    assert refused(sql(person, "CREATE TABLE #{a.schema}.made (id int)"), "CREATE TABLE") =~
-             "permission denied"
-
-    assert refused(sql(person, "SELECT #{a.schema}.later_#{suffix}()"), "a later routine") =~
-             "permission denied for function"
-
-    # The application still calls what its migrations make.
-    assert {output, 0} = sql(a.runtime, "SELECT #{a.schema}.later_#{suffix}()")
-    assert last_line(output) == "42"
-
-    assert {_output, 0} = sql(person, "SELECT lo_create(0)")
-
-    held = Task.async(fn -> sql(person, "SELECT pg_sleep(120)") end)
-
-    await("the session's connection did not open", 30, fn ->
-      case sql(sessions, "SELECT count(*) FROM pg_stat_activity WHERE usename = '#{name}'") do
-        {output, 0} -> last_line(output) == "1"
-        _not_yet -> false
-      end
-    end)
-
-    assert {output, 0} =
-             sql(
-               sessions,
-               "ALTER ROLE #{name} NOLOGIN; " <>
-                 "SELECT bool_and(pg_terminate_backend(pid, 10000)) FROM pg_stat_activity " <>
-                 "WHERE usename = '#{name}'"
+    assert {_output, 0} =
+             superuser(
+               "CREATE ROLE #{name} LOGIN PASSWORD '#{password}' CONNECTION LIMIT 3; " <>
+                 "GRANT USAGE ON SCHEMA #{a.schema} TO #{name}; " <>
+                 "GRANT SELECT ON ALL TABLES IN SCHEMA #{a.schema} TO #{name}"
              )
 
-    assert last_line(output) == "t"
-    assert {_output, status} = Task.await(held, :timer.seconds(30))
-    assert status != 0
+    assert {output, 0} = sql(reader, "SELECT v FROM #{a.schema}.rows_#{suffix}")
+    assert last_line(output) == "1"
 
-    # DROP ROLE refuses a role that still owns a large object: DROP OWNED BY took it.
-    assert {_output, 0} = sql(sessions, "DROP OWNED BY #{name}; DROP ROLE #{name}")
+    assert refused(sql(reader, "CREATE TABLE #{a.schema}.made (id int)"), "CREATE TABLE") =~
+             "permission denied"
+
+    assert refused(sql(reader, "SELECT #{a.schema}.later_#{suffix}()"), "a later routine") =~
+             "permission denied for function"
+
+    assert {output, 0} = sql(a.runtime, "SELECT #{a.schema}.later_#{suffix}()")
+    assert last_line(output) == "42"
   end
 
   # D-149: a role that is not an application's, as a session's is not, cannot take the connections
@@ -367,21 +300,6 @@ defmodule Ehos.Cluster.BindingTest do
     assert {output, 0} = in_instance(script)
     assert output =~ ~r/^runtime: 1$/m
     assert output =~ ~r/^filler: .*pg_use_reserved_connections/m
-  end
-
-  # The managing role's password, which the operator wrote once in ehos-data (D-116).
-  defp sessions_password! do
-    kubectl!([
-      "-n",
-      @data,
-      "get",
-      "secret",
-      "ehos-sessions-#{@instance}",
-      "-o",
-      "jsonpath={.data.password}"
-    ])
-    |> last_line()
-    |> Base.decode64!()
   end
 
   # Runs `query` as the instance's superuser, over its local socket, as the cleanup does.

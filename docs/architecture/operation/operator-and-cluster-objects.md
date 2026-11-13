@@ -47,7 +47,8 @@ While the governance plane is down, the operator keeps what
 the objects say running; what a workload would need from the governance plane meanwhile is G-20's
 open part ([G-20](../../ADR.md#g-20)).
 
-A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
+The operator also watches the data instances themselves, to disarm and drop an earlier design's
+role on each, bound or not ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). A fourth kind and one more role of the image are decided and not built ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)): the governance
 plane writes an `EhosSession` for a person's database session, the operator makes that session's
 role from it in the data's namespace, and a keeper there ends its connections
 ([reaching an application's data](data-sessions.md)).
@@ -116,8 +117,7 @@ What reaches the server from the internet, and what leaves it, is on
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, and OpenBao, which it reads, and where it writes how people's database
-  credentials are made; nothing reaches it, as it opens no port
+  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
@@ -166,19 +166,11 @@ What reaches the server from the internet, and what leaves it, is on
   ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its
   workloads or jobs there run, nor which password
   secret a database role it changes names; the restricted pod security standard and the image rule
-  still hold. It may make an instance's managing role's `DatabaseRole` again, which takes from that
-  role its hold on the roles of every open database session, so OpenBao can neither renew nor drop
-  them and they stay until someone does
-  ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
-  It writes the statements OpenBao runs as each instance's managing role, so it can have OpenBao
-  run any statement within that role's reach when a credential is next issued or ended
-  ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). It also reads each managing role's password, which it keeps in OpenBao
-  ([D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md)), and can use it from a pod it makes in an environment, whose rules admit
-  that environment's instance. It can remove OpenBao's connection to an instance, so that no
-  session's credential there is ended before its lease is. [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes the
-  managing role, its password and those statements away; the operator then makes each
-  session's role itself, on any schema, which gives it a sign-in that is not an application's
-  and no data it does not already read.
+  still hold. Admission admits an instance's managing role, `ehos_sessions`, only disarmed, so it
+  cannot give that role a sign-in again; it can delete the role's object, which drops a role that
+  nothing uses ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). Once sessions are
+  built, the operator makes each session's role itself, on any schema, which gives it a sign-in that is not an
+  application's and no data it does not already read.
 
 ## Where what runs falls short
 

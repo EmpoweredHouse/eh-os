@@ -11,19 +11,9 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- OpenBao can make a login of its own on the database of each application with a database, for
-  a person's database session, and remove it when the session ends. Each login can read the
-  tables of the application, or also write rows, and lasts 1 hour, or at most the chart's new
-  `dataAccess.maxSessionTtl` (8h unless you set less). No person can ask for a session yet. The
-  operator connects OpenBao to each data instance as the role `ehos_sessions`, and keeps the
-  password of that role in OpenBao before it makes the role. Each deployment with a database says
-  if OpenBao is ready for its sessions, as the condition `SessionsReady`. When a deployment is
-  removed, the operator first ends each session on its database. If OpenBao does not answer, the
-  removal waits. The first deployment with a database on a new data instance also waits for
-  OpenBao, which keeps the password of `ehos_sessions` before the operator makes the role.
-- An installation made before this version needs its installation administrator to do the steps of
-  "Give OpenBao what database sessions need" in `docs/INSTALLING.md` one time, before people can
-  open database sessions. The applications do not need them.
+- The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
+  session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
+  person can open a database session yet, so the value changes nothing now.
 
 ### Changed
 
@@ -63,6 +53,16 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- The operator removes the database role `ehos_sessions`, which EHOS 0.24.0 to 0.28.0 made on each
+  data instance with an application's database. The role could read and change the data of every
+  application on its instance. On every instance, the operator first takes from the role its
+  sign-in, its right to make roles and to end connections, and its password. Each deployment's
+  grants then take back what the role holds, and CloudNativePG drops the role. An instance that
+  keeps the schema of a removed deployment needs one statement from the installation
+  administrator, who also deletes each Secret `ehos-sessions-<instance>`: see "Remove the role
+  `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left" in `docs/INSTALLING.md`. The section of 0.23.0
+  below lists the role, its Secret and the kept connections, but the first release with them is
+  0.24.0.
 - **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
   `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
   SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a

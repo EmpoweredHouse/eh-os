@@ -95,26 +95,20 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 No person reaches an application's database through EHOS yet: nothing asks for a session, and
 the session's role, its groups, the keeper and the data gateway are not built.
 
-What is built is an earlier design's instances' side and OpenBao's, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
-([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)): OpenBao's part
-before it is released, and the managing role, which is released, by disarming it on each
-instance and dropping it where nothing holds it:
+What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
+([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)):
 
-- Each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
-  once and then holds no more, so it keeps the roles it will make (D-150). The grants give it what
-  the runtime role has, to grant on, and take the schema's routines from every role but the runtime
-  role. Each instance keeps connections for its applications and `ehos_sessions`, times a sign-in
-  out after five seconds, logs each sign-in with its role and prepares no transaction (D-149).
-- OpenBao connects to each instance as `ehos_sessions`, verifying it against the data CA, and holds
-  each binding's two roles, one that reads the schema and one that also writes its rows. A
-  credential issued on one works until its lease ends; revoking the lease ends its connections and
-  drops its role. A deployment's removal ends the credentials on its binding before anything else
-  goes (`test/cluster/session_credentials_test.exs`). The governance plane's account may ask OpenBao
-  for a credential; nothing in EHOS does yet, and no client can reach an instance with one.
-- How OpenBao is given `ehos_sessions`'s password, and given it again when it loses the
-  connection, is built as [D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) says: the operator keeps the password in OpenBao
-  before it makes the role, and the role's password never changes. Until an installation upgraded
-  from an earlier version has its administrator's step, OpenBao holds no connection there.
+- OpenBao has no database engine, and no way to an instance.
+- The managing role `ehos_sessions`, which EHOS 0.24.0 to 0.28.0 made on each instance with a
+  binding, is disarmed on every instance: the operator writes its object with no sign-in, no right
+  to make roles, no membership and no password, and CloudNativePG applies it. Each binding's grants
+  take back what the role holds on its schema; once every binding on the instance has run them,
+  the operator deletes the object, and CloudNativePG drops the role. A schema kept from a removed
+  deployment keeps the role there, disarmed, until the installation administrator runs the
+  statement the guide gives ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `test/cluster/sessions_role_test.exs`).
+- The grants take the schema's routines from every role but the runtime role.
+- Each instance keeps connections for its applications, times a sign-in out after five seconds,
+  logs each sign-in with its role and prepares no transaction (D-149).
 
 The owner's and the runtime role's passwords are written only into the application's own namespace
 ([resources and schemas](resources-and-schemas.md)). The way a person reaches the data today is the

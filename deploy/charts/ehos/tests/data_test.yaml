@@ -184,7 +184,7 @@ tests:
       - failedTemplate:
           errorPattern: "leaving at least one connection unreserved"
 
-  - it: refuses kept connections no more than ehos_sessions's own
+  - it: refuses kept connections no more than EHOS's own 3
     set:
       dataResources.postgres:
         - name: shared
@@ -194,7 +194,7 @@ tests:
           reservedConnections: 0
     asserts:
       - failedTemplate:
-          errorPattern: "reservedConnections must be more than ehos_sessions's 3"
+          errorPattern: "reservedConnections must be more than the 3 EHOS keeps for itself"
 
   - it: refuses a share that is not a whole number
     set:
@@ -221,8 +221,9 @@ tests:
       - failedTemplate:
           errorPattern: "max_prepared_transactions is EHOS's to keep"
 
-  # The operator creates Secrets under ehos-role- and ehos-sessions-: CloudNativePG's for such an
-  # instance, its client CA's among them, would be names the operator could take first.
+  # The operator creates Secrets under ehos-role-, and made them under ehos-sessions-:
+  # CloudNativePG's for such an instance, its client CA's among them, would be names the operator
+  # could take first.
   - it: refuses an instance whose name starts with ehos-
     set:
       dataResources.postgres:
@@ -288,9 +289,9 @@ tests:
           storageSize: 5Gi
           storageClass: fast
     asserts:
-      # The namespace, its Role and RoleBinding, six rules, and a Cluster and its rule each.
+      # The namespace, its Role and RoleBinding, five rules, and a Cluster and its rule each.
       - hasDocuments:
-          count: 13
+          count: 12
       - equal:
           path: spec.storage.storageClass
           value: fast
@@ -731,36 +732,8 @@ tests:
               - port: 6443
                 protocol: TCP
 
-  # D-116: OpenBao reaches every instance's PostgreSQL, to make and drop people's sessions' roles.
-  - it: admits OpenBao to every instance on 5432
-    documentSelector:
-      path: metadata.name
-      value: ehos-data-from-openbao
-    asserts:
-      - equal:
-          path: spec.podSelector
-          value:
-            matchLabels:
-              cnpg.io/podRole: instance
-      - equal:
-          path: spec.ingress
-          value:
-            - from:
-                - namespaceSelector:
-                    matchLabels:
-                      kubernetes.io/metadata.name: ehos-system
-                  podSelector:
-                    matchLabels:
-                      app.kubernetes.io/name: ehos
-                      app.kubernetes.io/instance: ehos
-                      app.kubernetes.io/component: openbao
-              ports:
-                - port: 5432
-                  protocol: TCP
-
-  - it: admits no OpenBao when the installation runs none
-    set:
-      secrets.enabled: false
+  # D-171: nothing in EHOS's namespace reaches the instances for people's sessions (#1558).
+  - it: admits nothing from OpenBao to the instances
     asserts:
       - containsDocument:
           kind: NetworkPolicy
@@ -768,3 +741,6 @@ tests:
           name: ehos-data-from-openbao
           namespace: ehos-data
         not: true
+      - notMatchRegex:
+          path: spec.ingress[*].from[*].podSelector.matchLabels["app.kubernetes.io/component"]
+          pattern: ^openbao$
