@@ -16,6 +16,11 @@ defmodule Ehos.Applications.EhosYamlTest do
     example
   end
 
+  # v8's schema as an editor or CI holds it: the file alone, with none of EHOS's code beside it.
+  defp schema_alone do
+    "priv/schemas/ehos.yaml/v8.json" |> File.read!() |> Jason.decode!() |> JSV.build!()
+  end
+
   defp refused(text) do
     assert {:error, errors} = EhosYaml.validate(text)
     errors
@@ -445,13 +450,10 @@ defmodule Ehos.Applications.EhosYamlTest do
          "reach it, each with a service agreement"}
     ]
 
-    # The schema as an editor or CI holds it: the file alone, with none of EHOS's code beside it.
-    defp schema_alone do
-      "priv/schemas/ehos.yaml/v8.json" |> File.read!() |> Jason.decode!() |> JSV.build!()
-    end
-
     test "a file without kind is an application's, which may ask for utility services by name" do
-      assert {:ok, %EhosYaml{kind: :application, services: []} = plain} = EhosYaml.read(@v8)
+      health = %Health{port: 4001, ready: "/r", live: "/l"}
+      assert {:ok, plain} = EhosYaml.read(@v8)
+      assert plain == %EhosYaml{version: "ehos.yaml/v8", kind: :application, health: health}
       assert EhosYaml.to_map(plain)["kind"] == "application"
       assert EhosYaml.to_map(plain)["needs"]["services"] == []
 
@@ -461,8 +463,12 @@ defmodule Ehos.Applications.EhosYamlTest do
           "needs" => %{"services" => [%{"name" => "invoice-pdf"}, %{"name" => "stamps"}]}
         })
 
-      assert {:ok, %EhosYaml{kind: :application} = model} = EhosYaml.read(asks)
-      assert model.services == [%Service{name: "invoice-pdf"}, %Service{name: "stamps"}]
+      assert {:ok, model} = EhosYaml.read(asks)
+
+      assert model == %{
+               plain
+               | services: [%Service{name: "invoice-pdf"}, %Service{name: "stamps"}]
+             }
 
       assert EhosYaml.to_map(model)["needs"]["services"] == [
                %{"name" => "invoice-pdf"},
@@ -473,13 +479,19 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     test "a utility service names itself and gives health, serves, compute, secrets and hosts" do
-      assert {:ok, %EhosYaml{kind: :service, application: "invoice-pdf"} = model} =
-               EhosYaml.read(@service)
+      assert {:ok, model} = EhosYaml.read(@service)
 
-      assert model.egress == [%EhosYaml.Egress{host: "convert.office.example.org", port: 443}]
-      assert model.secrets == [%EhosYaml.Secret{name: "office_token", version: nil}]
-      assert model.compute == %EhosYaml.Compute{cpu: nil, memory: "512Mi"}
-      assert model.serves == [%Serve{name: "http", port: 8080, public: false}]
+      assert model == %EhosYaml{
+               version: "ehos.yaml/v8",
+               kind: :service,
+               application: "invoice-pdf",
+               health: %Health{port: 4001, ready: "/r", live: "/l"},
+               egress: [%EhosYaml.Egress{host: "convert.office.example.org", port: 443}],
+               secrets: [%EhosYaml.Secret{name: "office_token", version: nil}],
+               compute: %EhosYaml.Compute{cpu: nil, memory: "512Mi"},
+               serves: [%Serve{name: "http", port: 8080, public: false}]
+             }
+
       assert EhosYaml.to_map(model)["kind"] == "service"
 
       assert {:ok, _valid} = JSV.validate(@service, schema_alone())
@@ -535,12 +547,77 @@ defmodule Ehos.Applications.EhosYamlTest do
         live: /l
       """
 
-      assert EhosYaml.validate(file) |> elem(1) |> Enum.map(&{&1.line, &1.path}) == [
-               {1, "application"},
-               {4, "needs.database"},
-               {6, "needs.people"},
-               {7, "sign_in"}
-             ]
+      assert EhosYaml.validate(file) ==
+               {:error,
+                [
+                  %{
+                    line: 1,
+                    path: "application",
+                    message:
+                      "is required for a utility service, which has no contract to take its " <>
+                        "name from: name the service here"
+                  },
+                  %{
+                    line: 4,
+                    path: "needs.database",
+                    message:
+                      "is not for a utility service, which keeps no data of its own: remove it"
+                  },
+                  %{
+                    line: 6,
+                    path: "needs.people",
+                    message:
+                      "is not for a utility service, which does not read the people directory: " <>
+                        "remove it"
+                  },
+                  %{
+                    line: 7,
+                    path: "sign_in",
+                    message: "is not for a utility service, which signs nobody in: remove it"
+                  }
+                ]}
+    end
+
+    test "a utility service's entry whose public is no boolean is told its type, and nothing of true" do
+      for public <- ["yes", nil, 1] do
+        file =
+          Map.put(@service, "serves", [%{"name" => "http", "port" => 8080, "public" => public}])
+
+        assert EhosYaml.read(file) ==
+                 {:error,
+                  [%{path: "serves[0].public", line: nil, message: "must be true or false"}]}
+      end
+    end
+
+    # A validator in strict mode refuses a schema that names properties or items of a value whose
+    # type it does not say, so an editor or CI that is strict would not load the schema at all.
+    test "the schema's rules for a utility service say the type of each value they look into" do
+      {:ok, schema} = EhosYaml.schema("ehos.yaml/v8")
+
+      untyped = fn untyped, node, path ->
+        here =
+          if (Map.has_key?(node, "properties") or Map.has_key?(node, "items")) and
+               not Map.has_key?(node, "type"),
+             do: [path],
+             else: []
+
+        children =
+          for {key, child} <- Map.get(node, "properties", %{}), is_map(child) do
+            untyped.(untyped, child, path <> "/properties/" <> key)
+          end
+
+        items =
+          case node do
+            %{"items" => %{} = items} -> untyped.(untyped, items, path <> "/items")
+            _none -> []
+          end
+
+        here ++ List.flatten(children) ++ items
+      end
+
+      # The `then` is of the file itself, whose type the schema's root says.
+      assert schema["type"] == "object"
+      assert untyped.(untyped, Map.put(schema["then"], "type", "object"), "#/then") == []
     end
 
     test "kind is application or service, and no older version has it" do

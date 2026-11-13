@@ -34,7 +34,7 @@ defmodule Ehos.Applications.EhosYaml.V8 do
       "is not for a utility service, which calls no other utility service: remove it",
     "#/then/properties/sign_in" =>
       "is not for a utility service, which signs nobody in: remove it",
-    "#/then/properties/serves/items/properties/public" =>
+    "#/then/properties/serves/items/properties/public/not" =>
       "must not be true for a utility service: only the applications of its environment " <>
         "reach it, each with a service agreement"
   }

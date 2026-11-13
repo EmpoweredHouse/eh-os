@@ -147,7 +147,7 @@
           }
         },
         "services": {
-          "description": "The utility services the workload calls, by name (D-175). The calling waits, in each environment, until a person who may deploy the service there gives a service agreement. Each service once, and never the application this file names.",
+          "description": "The utility services the workload calls, by name (D-175). The calling waits, in each environment, until a service agreement for that service holds there. Each service once, and never the application this file names.",
           "type": "array",
           "maxItems": 16,
           "items": {
@@ -222,6 +222,7 @@
     ],
     "properties": {
       "needs": {
+        "type": "object",
         "properties": {
           "database": false,
           "people": false,
@@ -230,10 +231,14 @@
         }
       },
       "serves": {
+        "type": "array",
         "items": {
+          "type": "object",
           "properties": {
             "public": {
-              "const": false
+              "not": {
+                "const": true
+              }
             }
           }
         }

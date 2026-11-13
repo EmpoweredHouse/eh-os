@@ -337,8 +337,8 @@ defmodule EhosWeb.EhosYamlLive do
   defp services([]), do: "None. The workload calls no utility service."
 
   defp services(services) do
-    "Asks to call #{Service.asked(services)}. In each environment, each call waits for a " <>
-      "service agreement from a person who may deploy that utility service. " <>
+    "Asks to call #{Service.asked(services)}. In each environment, each call waits until a " <>
+      "service agreement for that utility service holds. " <>
       "EHOS does not give service agreements yet."
   end
 

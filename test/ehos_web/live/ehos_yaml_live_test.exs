@@ -310,7 +310,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
     services = "needs:\n  services:\n    - name: stamps\n    - name: invoice-pdf\n"
     shown = conn |> open() |> paste(file <> services) |> text("#check-services")
     assert shown =~ "Asks to call invoice-pdf, stamps."
-    assert shown =~ "waits for a service agreement"
+    assert shown =~ "waits until a service agreement for that utility service holds"
 
     service = file <> "kind: service\napplication: invoice-pdf\n"
     view = conn |> open() |> paste(service)

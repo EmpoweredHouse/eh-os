@@ -94,7 +94,9 @@ needs:
 - `needs.services` lists each utility service once, by the name in the `application` key of the
   service's own file. An entry is a mapping, so that a later version can add a key to it.
 - A request for a service gives the application no access. In each environment, the call waits
-  for a service agreement from a person who may deploy the service there.
+  until a service agreement for that service holds. A person who may deploy the service gives
+  it. If the service names a host outside the installation, a person who approves releases of
+  the application there must agree too.
 - `needs.services` is not part of the authority of the application. A deployment that changes
   the list needs only the right to deploy.
 
@@ -143,7 +145,7 @@ agreement.
 | `needs.compute` | a mapping | Optional | How much CPU and memory the workload's containers ask for (D-143): its serving container, and its migration and seed with the same values. A key left out takes the environment's default for every container, as a file without `compute` does. |
 | `needs.compute.cpu` | a string of at most 20 characters | Optional | The CPU the workload asks for, as a request: `250m` for a quarter of a core, `1` or `1.5` for whole cores. EHOS sets no CPU limit, so the workload may use more when the node has it, and is slowed down, never stopped, when it does not; an environment whose limits give containers a CPU limit holds it to that. |
 | `needs.compute.memory` | a string of at most 20 characters | Optional | The memory the workload asks for, which is also the most it may use: a whole number of bytes with a suffix, `512Mi` or `1Gi`, of at least 16Mi. Its own limit never stops it below what it asked for; above it, the container is stopped and started again. |
-| `needs.services` | a list of entries, at most 16 | Optional | The utility services the workload calls, by name (D-175). The calling waits, in each environment, until a person who may deploy the service there gives a service agreement. Each service once, and never the application this file names. |
+| `needs.services` | a list of entries, at most 16 | Optional | The utility services the workload calls, by name (D-175). The calling waits, in each environment, until a service agreement for that service holds there. Each service once, and never the application this file names. |
 | `needs.services[].name` | a string of at most 63 characters | Required in each entry of `needs.services` | The utility service's name, as its own file's `application` gives it. |
 | `serves` | a list of entries, at most 16 | Optional | Each endpoint that listens, public or not. A workload may listen on nothing but its health port. Names and ports are unique, and no port is the health port: EHOS checks these beside the schema. A utility service has no public entry. |
 | `serves[].name` | a string of at most 15 characters | Required in each entry of `serves` | The endpoint's name, which is also a Kubernetes port name: lowercase letters, digits and single dashes, starting with a letter, at most 15 characters. `web` gets the application's own host; any other public one gets `<application>-<name>` (D-55). |
