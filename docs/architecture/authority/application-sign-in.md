@@ -75,19 +75,33 @@ described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
 
 With no EHOS, an application signs a person in on a developer's computer, as the actors of its
 domain the developer chooses ([D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)). The application makes a key at start and trusts it
-alone. `eh_os_contract_auth` refuses to start that mode where the application runs from a built
-release (`mix release`), and wherever EHOS configured the workload. The sign-in page and the
-terminal's endpoint are `eh_os_contract_auth`'s, and an application mounts them in its development
-routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). The page answers only on the loopback address, to a token the application prints at
-start.
+beside the keys of EHOS it already holds or fetches from the issuer it is configured with. No other
+application trusts that key.
+
+`eh_os_contract_auth` refuses to start the mode, and to trust its key, in these cases:
+
+- the application runs from a Mix release (`mix release`);
+- `EHOS_ISSUER` or `EHOS_AUDIENCE` is set, as EHOS sets them in each container it starts for an
+  application;
+- the configuration has `sign_in:`, `workload:` or `people:`.
+
+The sign-in page and the terminal's endpoint are `eh_os_contract_auth`'s, and an application
+mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from a loopback
+address with a `Host` of `localhost`, `127.0.0.1` or `[::1]`, whatever address the application
+listens on. The request also carries the token that the application prints at start. A browser
+that opened the printed link one time keeps the token's hash in its session until the application
+restarts.
 
 The mode is in eh-os-contract
-[v0.14.2](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2), and `ehos_app`
+[v0.14.2](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2). `ehos_app`
 [0.34.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.34.0) writes it
-into an application. eh-os-contract's tests hold the refusal: each of its conditions alone, in a
-process of its own (`test/development_refusal_test.exs`), and a release with Mix added
-(`test/development_release_test.exs`). What the mode does not check, such as the role bindings
-of an environment, still needs EHOS.
+into an application when its installer runs. `ehosctl init` still creates a project from an
+earlier `ehos_app`, until a release of `ehosctl` takes 0.34.0. eh-os-contract's tests hold the
+refusal: each of its conditions alone, in a process of its own
+([`development_refusal_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_refusal_test.exs)),
+and a Mix release with Mix added
+([`development_release_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_release_test.exs)).
+What the mode does not check, such as the role bindings of an environment, still needs EHOS.
 
 ## How it is proven
 
