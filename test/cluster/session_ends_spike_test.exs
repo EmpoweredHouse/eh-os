@@ -217,8 +217,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   test "2 · what a connection keeps after D-171's end of its role, and after its drop", spike do
     Process.flag(:trap_exit, true)
-    # Five connections of one session, each after a sign-in that probes it, so its limit is 8
-    # here, not D-171's 3.
+    # Five connections of one session, so its limit is 8 here, not D-171's 3.
     session = open_session(spike, spike.write, in_minutes(30), "end", 8)
 
     report(
@@ -1343,13 +1342,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       seen =
         case answer do
           "ok: " <> row when row != "" ->
-            [login, expired, members] = String.split(row, "|")
-
-            seen
-            |> mark(:no_login, login == "f", at - started)
-            |> mark(:valid_until_past, expired == "t", at - started)
-            |> mark(:no_group, members == "0", at - started)
-            |> Map.put(:last, "login=#{login} valid_until_past=#{expired} memberships=#{members}")
+            role_state(seen, String.split(row, "|"), at - started)
 
           "ok: " ->
             mark(seen, :gone, true, at - started)
@@ -1369,6 +1362,16 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
     end)
     |> inspect()
   end
+
+  defp role_state(seen, [login, expired, members], ms) do
+    seen
+    |> mark(:no_login, login == "f", ms)
+    |> mark(:valid_until_past, expired == "t", ms)
+    |> mark(:no_group, members == "0", ms)
+    |> Map.put(:last, "login=#{login} valid_until_past=#{expired} memberships=#{members}")
+  end
+
+  defp role_state(seen, other, _ms), do: Map.put(seen, :error, Enum.join(other, "|"))
 
   defp mark(seen, key, true, ms), do: Map.put_new(seen, key, ms)
   defp mark(seen, _key, _false, _ms), do: seen
@@ -1486,7 +1489,10 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       {^port, {:exit_status, status}} ->
         "exit #{status}: " <> short(error_line(seen))
     after
-      30_000 -> "timeout: " <> short(seen)
+      # The statement still runs, and its answer would join the next one: the session ends here.
+      30_000 ->
+        disconnect(port)
+        "timeout, the session closed: " <> short(seen)
     end
   end
 
