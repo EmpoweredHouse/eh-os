@@ -95,6 +95,13 @@ GitHub (`docs/releases.md`).
 - The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
   cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
   each egress proxy's.
+- EHOS signs people in with version 2.19.0 of attesto, its OpenID Connect library, in place of
+  2.1.0. The author of attesto withdrew 2.1.0 for a security fix in SD-JWT key binding, a part
+  that EHOS does not use. The token endpoint now also refuses a client assertion whose `typ` is
+  not `JWT` or `client-authentication+jwt`. It also refuses one that carries a parameter of an
+  authorization request, such as `redirect_uri`. It refuses an assertion larger than 16 KiB, one
+  whose `nbf` is more than 60 seconds in the future, and one whose `exp` is before its `iat`. An
+  application that signs in through `eh_os_contract_auth` sends none of these.
 
 ## [0.28.0] - 2026-11-10
 
