@@ -51,8 +51,8 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert rows() == before
   end
 
-  @tag evidence: "D-175"
   # D-175: JSON may escape the slash of the schema's value; the document is still a manifest.
+  @tag evidence: "D-175"
   test "a manifest whose schema escapes a character is checked as a manifest",
        %{conn: conn, token: token} do
     manifest =
@@ -63,6 +63,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
              conn |> check(token, manifest) |> json_response(200)
   end
 
+  @tag evidence: "D-175"
   test "a v8 file: the kind, the utility services asked for, and the keys its manifest adds",
        %{conn: conn, token: token} do
     file = """

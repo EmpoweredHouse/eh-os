@@ -72,8 +72,9 @@ defmodule Ehos.Applications do
   into its internal model, or an application manifest, with what EHOS would act on. It decides
   nothing, so it needs no capability, and the console's checking page and the API call it alike.
 
-  A document is a manifest when it is a JSON object that names one, `"schema": "ehos.manifest/…"`; anything
-  else is read as `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons
+  A document is a manifest when it is a JSON object that names one, `"schema": "ehos.manifest/…"`,
+  as its text or, within a manifest's size, its decoded value shows; anything else is read as
+  `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons
   are those `submit_manifest/2` would give, each about the document as a whole. It takes no scope:
   what it answers is the same for anyone.
   """
@@ -164,13 +165,13 @@ defmodule Ehos.Applications do
   end
 
   defp submit_read(scope, document) do
-    if manifest?(document) do
-      submit_manifest(scope, document)
-    else
-      with {:ok, manifest} <- written(scope, document),
-           {:ok, parsed} <- parse(scope, manifest),
-           do: decide_submission(scope, parsed)
-    end
+    with {:ok, manifest} <- manifest_of(scope, document),
+         {:ok, parsed} <- parse(scope, manifest),
+         do: decide_submission(scope, parsed)
+  end
+
+  defp manifest_of(scope, document) do
+    if manifest?(document), do: {:ok, document}, else: written(scope, document)
   end
 
   defp written(scope, document) do

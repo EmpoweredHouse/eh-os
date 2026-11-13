@@ -10,7 +10,7 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.{Application, Manifest}
+  alias Ehos.Applications.{Application, EhosYaml, Manifest}
   alias Ehos.Audit.Event
   alias Ehos.Deployments
 
@@ -152,6 +152,22 @@ defmodule Ehos.UtilityServiceRegistrationTest do
     assert {:error, [%{path: "", line: nil, message: message}]} =
              Applications.check_document(document)
 
-    assert message == "the file is #{byte_size(document)} bytes; at most 65536 are read"
+    assert message ==
+             "the file is #{byte_size(document)} bytes; at most #{EhosYaml.max_bytes()} are read"
+  end
+
+  # D-50: a person who may register nothing is refused before the file is read, even to tell a
+  # manifest from an ehos.yaml, and the refusal is recorded once.
+  test "an upload by a person who may register nothing is refused and recorded once", c do
+    person = person_fixture()
+    file = "schema: ehos.yaml/v8\nkind: service\napplication: #{c.name}\n"
+
+    assert Applications.submit_file(Scope.for_person(person), file) == {:error, :forbidden}
+
+    assert Repo.all(
+             from e in Event,
+               where: e.action == "manifest.submit" and e.actor_id == ^person.id,
+               select: {e.outcome, e.reason}
+           ) == [{:refused, "forbidden"}]
   end
 end
