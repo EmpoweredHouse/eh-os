@@ -40,8 +40,9 @@ The file is public. Anyone who reads the repository may read it, because it hold
 EHOS reads the file inside the application manifest, which keeps every key and its value
 ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). For an
 application, eh-os-contract's generator extends the file into the manifest at deploy, and the
-deployment carries the two together. A utility service's manifest is the file with nothing added,
-so the console also takes the file itself and writes the manifest from it
+deployment carries the two together. A utility service's manifest adds to the file only the
+versions of the two formats, and offers nothing, so the console also takes the file itself and
+writes the manifest from it
 ([the manifest](../../manifest.md#ehosmanifestv9)). EHOS decides each deployment from what the
 manifest's copy says.
 
