@@ -1431,14 +1431,20 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   : > "$dir/out"
   setsid sleep infinity 3<>"$dir/in" </dev/null >/dev/null 2>&1 &
   echo $! > "$dir/holder"
-  PGCONNECT_TIMEOUT=5 setsid stdbuf -oL -eL psql -X -w -t -A "$conninfo" \
-    < "$dir/in" > "$dir/out" 2>&1 &
-  echo $! > "$dir/pid"
+  # The pod's PID 1 is `sleep`, which reaps no child: a subshell waits for psql and writes its
+  # exit status, which is how a statement learns that psql ended.
+  (
+    PGCONNECT_TIMEOUT=5 setsid stdbuf -oL -eL psql -X -w -t -A "$conninfo" \
+      < "$dir/in" > "$dir/out" 2>&1 &
+    echo $! > "$dir/pid"
+    wait $!
+    echo $? > "$dir/exit"
+  ) </dev/null >/dev/null 2>&1 &
   """
 
   # Writes one statement, from stdin's second line, to the session in the first line's directory,
   # and prints its answer: the output after the statement until a marker that psql echoes. Exit
-  # 3 when psql ended first, 4 after 30 s.
+  # 3 when psql ended first (or the session is gone), 4 after 30 s.
   @statement_script ~S"""
   read -r dir
   read -r sql
@@ -1450,7 +1456,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
       tail -c +"$start" "$dir/out" | sed "/^$marker\$/,\$d"
       exit 0
     fi
-    if ! kill -0 "$(cat "$dir/pid")" 2>/dev/null; then
+    if [ -e "$dir/exit" ] || [ ! -d "$dir" ]; then
       tail -c +"$start" "$dir/out"
       exit 3
     fi
@@ -1469,6 +1475,9 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
     {output, status} =
       in_pod(pod, @start_session_script, Enum.join([password, conn.dir, conninfo], "\n") <> "\n")
+
+    # A test that fails leaves no session open for the next one.
+    on_exit(fn -> disconnect(conn) end)
 
     case {status, q(conn, "SELECT 'ready'")} do
       {0, "ok: ready"} ->
@@ -1514,7 +1523,7 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
   # error PostgreSQL gave, or how psql ended. A session whose statement times out is ended, so
   # its answer cannot join the next one.
   defp q(%{pod: pod, dir: dir} = conn, statement) do
-    {output, status} = in_pod(pod, @statement_script, "#{dir}\n#{statement}\n")
+    {output, status} = in_pod(pod, @statement_script, "#{dir}\n#{statement}\n", 60)
 
     case status do
       0 ->
@@ -1759,11 +1768,12 @@ defmodule Ehos.Cluster.SessionEndsSpikeTest do
 
   ## kubectl, psql and the instance's superuser
 
-  # Runs `script` with bash in `pod` in ehos-data, its stdin `input`.
-  defp in_pod(pod, script, input) do
+  # Runs `script` with bash in `pod` in ehos-data, its stdin `input`; kubectl is ended after
+  # `seconds`, so a stalled exec does not hold the test.
+  defp in_pod(pod, script, input, seconds \\ 600) do
     local =
-      ~s|printf '%s' "$INPUT" \| kubectl --context #{Cluster.context(cluster())} -n #{@data} | <>
-        ~s|exec -i #{pod} -- bash -c "$SCRIPT"|
+      ~s|printf '%s' "$INPUT" \| timeout #{seconds} kubectl --context #{Cluster.context(cluster())} | <>
+        ~s|-n #{@data} exec -i #{pod} -- bash -c "$SCRIPT"|
 
     System.cmd("sh", ["-c", local],
       env: [{"INPUT", input}, {"SCRIPT", script}],
