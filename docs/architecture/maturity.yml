@@ -104,7 +104,7 @@ concepts:
     area: application
     title: Kinds of workload
     badge: decided
-    records: [D-19, D-22, D-64]
+    records: [D-19, D-22, D-64, D-175]
   ownership-and-schema:
     area: application
     title: What a workload owns, and its schema
