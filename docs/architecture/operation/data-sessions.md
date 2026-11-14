@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/stage-14-reaching-an-applications-data-through-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)
 
 <!-- /generated -->
 
@@ -76,6 +76,9 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 - **Opening a session, and ending one early,** need the operator and CloudNativePG's operator
   running. A session ended early keeps its role until they have acted, and its tunnel closes
   first.
+- **A session waits for CloudNativePG to make its role.** One opened alone signs in within 2
+  seconds, and each of 50 opened together within 30 seconds
+  ([D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)).
 - **A connection that took its group on, an open cursor and an open transaction** keep what they
   had after a session's end, until the keeper ends the connection. With the keeper stopped, a
   connection made from an environment's pod, which passes no gateway, stays open.

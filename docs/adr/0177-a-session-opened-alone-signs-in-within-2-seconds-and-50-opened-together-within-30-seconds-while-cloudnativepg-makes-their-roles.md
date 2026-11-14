@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-14
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-171, "#1538", "#1573", "#1590", "Cluster run 43514214654", CloudNativePG 1.30.1's DatabaseRole]
 ---
 
