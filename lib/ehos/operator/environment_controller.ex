@@ -75,7 +75,8 @@ defmodule Ehos.Operator.EnvironmentController do
              Environment.resources(axn.resource["spec"] || %{}, settings),
            :ok <- make_namespace(axn.conn, name, axn.resource),
            :ok <- make_role_binding(axn.conn, name, settings),
-           :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)) do
+           :ok <- apply_contents(axn.conn, Environment.contents(name, settings, quota, limits)),
+           :ok <- retired(axn.conn, name) do
         # The quota is in place from here, whatever the pull credential does (#1013's review).
         realised(axn, applied, pull_credential(axn.conn, name, settings))
       else
@@ -185,6 +186,22 @@ defmodule Ehos.Operator.EnvironmentController do
       true ->
         :ok
     end
+  end
+
+  # A rule an earlier release wrote and this one does not: deleted after the rules that replace it
+  # are in place, and not found on every pass after that.
+  defp retired(conn, name) do
+    namespace = Environment.namespace_name(name)
+
+    Enum.reduce_while(Environment.retired_policies(), :ok, fn policy, :ok ->
+      case Kube.current().delete(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, policy) do
+        result when result in [:ok, {:error, :not_found}] ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          {:halt, {:error, "NotApplied", "NetworkPolicy #{policy}: #{describe(reason)}"}}
+      end
+    end)
   end
 
   defp make_role_binding(conn, name, settings) do

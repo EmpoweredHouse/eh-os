@@ -545,6 +545,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       {"apps/v1", "Deployment", names.application},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.egress_policy_name(names)},
+      {"networking.k8s.io/v1", "NetworkPolicy", Workload.callers_policy_name(names)},
       {"v1", "Secret", Workload.secret_key_base_name(names)},
       {"v1", "Secret", Workload.sign_in_key_name(names)}
     ]

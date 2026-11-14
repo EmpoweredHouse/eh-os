@@ -154,6 +154,22 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                   "A utility service has no spec.data, spec.signIn, spec.people or spec.mail, " <>
                     "and no public entry."
               },
+              # D-175: an application calls utility services it asks for, and a utility service
+              # has callers; neither the other.
+              %{
+                rule:
+                  "!has(self.calls) || (!(has(self.kind) && self.kind == 'service') && " <>
+                    "has(self.services) && self.calls.all(c, c.service in self.services))",
+                message: "spec.calls names only services an application's spec.services asks for."
+              },
+              %{
+                rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')",
+                message: "Only a utility service has spec.callers."
+              },
+              %{
+                rule: "!has(self.services) || !(self.application in self.services)",
+                message: "spec.services names other workloads, not its own."
+              },
               %{
                 rule: "!has(self.migrate) || has(self.data)",
                 message: "spec.migrate runs as the schema's owner, so it needs spec.data."
@@ -481,6 +497,45 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             port: %{type: :integer, minimum: 1, maximum: 65_535}
           }
         }
+      },
+      # D-175: each name once, kept by the lists' own types.
+      services: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :set,
+        description:
+          "The utility services the manifest asks to call (D-175), by name. The workload is " <>
+            "given the address only of those spec.calls names.",
+        items: %{type: :string, pattern: @application}
+      },
+      calls: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["service"],
+        description:
+          "The utility services whose service agreement holds there, which the governance " <>
+            "plane writes from its record (D-175), each with the entry it is called on and its " <>
+            "port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL.",
+        items: %{
+          type: :object,
+          required: ["service", "entry", "port"],
+          properties: %{
+            service: %{type: :string, pattern: @application},
+            entry: %{type: :string, maxLength: 15, pattern: @serve_name},
+            port: @port
+          }
+        }
+      },
+      callers: %{
+        type: :array,
+        maxItems: 128,
+        "x-kubernetes-list-type": :set,
+        description:
+          "On a utility service, the applications whose service agreement holds there, which " <>
+            "the governance plane writes from its record (D-175): the operator admits their " <>
+            "pods to the service's on the ports it serves, and no other pod.",
+        items: %{type: :string, pattern: @application}
       },
       # D-155 (#1250): each entry once, kept by the list's own type; each domain once, by a rule on
       # the spec. A domain as the governance plane keeps it: lowercase A-labels, no trailing dot,

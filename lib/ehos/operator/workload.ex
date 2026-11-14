@@ -86,7 +86,9 @@ defmodule Ehos.Operator.Workload do
                 egress: [],
                 domains: [],
                 environment_type: nil,
-                kind: :application
+                kind: :application,
+                calls: [],
+                callers: []
               ]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
@@ -135,6 +137,12 @@ defmodule Ehos.Operator.Workload do
           removing: boolean()
         }
 
+  @typedoc """
+  A utility service the workload may call, its service agreement holding (D-175): the service, and
+  the entry and port it is called on.
+  """
+  @type call :: %{service: String.t(), entry: String.t(), port: 1024..65_535}
+
   @typedoc "A host outside the installation the workload reaches, on its port (D-135)."
   @type egress :: {String.t(), 1..65_535}
 
@@ -145,7 +153,8 @@ defmodule Ehos.Operator.Workload do
   (D-98), the secrets it is given, sorted by name (D-99), the hosts outside the installation it
   reaches through its proxy, sorted (D-135), the CPU and memory it asks for (D-143), and the
   domains mapped to its entries, from the spec the governance plane last wrote (D-155), whether
-  it is an application or a utility service (D-175); and its
+  it is an application or a utility service, the utility services it may call, and, for a utility
+  service, the applications that may call it (D-175); and its
   environment's type, which the operator reads from the `EhosEnvironment`, never the deployment's
   spec, and its pods' `PriorityClass` follows (D-143).
   """
@@ -166,7 +175,9 @@ defmodule Ehos.Operator.Workload do
           egress: [egress()],
           domains: [mapping()],
           environment_type: :production | :ephemeral | nil,
-          kind: :application | :service
+          kind: :application | :service,
+          calls: [call()],
+          callers: [String.t()]
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -224,6 +235,8 @@ defmodule Ehos.Operator.Workload do
          {:ok, egress} <- egress(spec["egress"]),
          {:ok, domains} <- domains(spec["domains"], serves),
          {:ok, kind} <- kind(spec["kind"]),
+         {:ok, calls} <- calls(spec["calls"], kind),
+         {:ok, callers} <- callers(spec["callers"], kind, application),
          :ok <- proxied_apart(secrets, egress) do
       {:ok,
        %__MODULE__{
@@ -242,7 +255,9 @@ defmodule Ehos.Operator.Workload do
          secrets: secrets,
          egress: egress,
          domains: domains,
-         kind: kind
+         kind: kind,
+         calls: calls,
+         callers: callers
        }}
     end
   end
@@ -387,6 +402,42 @@ defmodule Ehos.Operator.Workload do
   defp kind("application"), do: {:ok, :application}
   defp kind("service"), do: {:ok, :service}
   defp kind(_other), do: invalid("The deployment's kind is neither application nor service.")
+
+  # D-175: an application calls each utility service once, on an entry and a port it serves; only
+  # a utility service has callers, each another application, once.
+  defp calls(nil, _kind), do: {:ok, []}
+
+  defp calls(calls, :application) when is_list(calls) and length(calls) <= 16 do
+    parsed = Enum.map(calls, &call/1)
+
+    if :error in parsed or not unique?(parsed, & &1.service),
+      do: invalid("The deployment's calls are not each a utility service once, with its entry."),
+      else: {:ok, Enum.sort_by(parsed, & &1.service)}
+  end
+
+  defp calls(_calls, _kind),
+    do: invalid("The deployment's calls are not a list of at most 16, on an application.")
+
+  defp call(%{"service" => service, "entry" => entry, "port" => port}) do
+    if Ehos.Cluster.application_name?(service) and matches?(entry, @serve_pattern) and
+         byte_size(entry) <= 15 and port?(port),
+       do: %{service: service, entry: entry, port: port},
+       else: :error
+  end
+
+  defp call(_call), do: :error
+
+  defp callers(nil, _kind, _application), do: {:ok, []}
+
+  defp callers(callers, :service, application) when is_list(callers) and length(callers) <= 128 do
+    if Enum.all?(callers, &Ehos.Cluster.application_name?/1) and unique?(callers, & &1) and
+         application not in callers,
+       do: {:ok, Enum.sort(callers)},
+       else: invalid("The deployment's callers are not other applications, each once.")
+  end
+
+  defp callers(_callers, _kind, _application),
+    do: invalid("The deployment's callers are not a list of at most 128, on a utility service.")
 
   # D-81: the one way to need the people.
   defp people(nil), do: {:ok, nil}
@@ -1025,8 +1076,47 @@ defmodule Ehos.Operator.Workload do
       database(workload, settings, role) ++
       sign_in_limits(settings) ++
       client(workload, settings, role) ++
-      telemetry(settings) ++ proxied(workload, settings) ++ given_secrets(workload, role)
+      telemetry(settings) ++
+      proxied(workload, settings) ++
+      service_addresses(workload, role) ++ given_secrets(workload, role)
   end
+
+  # D-175: each utility service a service agreement lets the serving container call, at its entry's
+  # Service in the environment's namespace. Its pod's template changes with the list, so the pods
+  # that start after a service agreement is given have the address, and those after it is withdrawn
+  # do not.
+  defp service_addresses(%__MODULE__{calls: calls} = workload, :app) do
+    for call <- calls do
+      value(service_variable(call.service), service_address(call, namespace(workload)))
+    end
+  end
+
+  defp service_addresses(_workload, _role), do: []
+
+  @doc """
+  The variable a workload is given a utility service's address in (D-175):
+  `EHOS_SERVICE_<NAME>_URL`, the service's name in upper case with `-` as `_`.
+
+      iex> Ehos.Operator.Workload.service_variable("invoice-pdf")
+      "EHOS_SERVICE_INVOICE_PDF_URL"
+  """
+  @spec service_variable(String.t()) :: String.t()
+  def service_variable(service),
+    do: "EHOS_SERVICE_" <> String.upcase(String.replace(service, "-", "_")) <> "_URL"
+
+  @doc """
+  A utility service's address in its environment (D-175): its entry's `Service`, by the name the
+  cluster's DNS gives it in `namespace`, over HTTP.
+
+      iex> Ehos.Operator.Workload.service_address(
+      ...>   %{service: "invoice-pdf", entry: "http", port: 8080},
+      ...>   "ehos-env-production"
+      ...> )
+      "http://invoice-pdf-http.ehos-env-production.svc:8080"
+  """
+  @spec service_address(call(), String.t()) :: String.t()
+  def service_address(%{service: service, entry: entry, port: port}, namespace),
+    do: "http://#{Ehos.Cluster.entry_name(service, entry)}.#{namespace}.svc:#{port}"
 
   # D-135: the workload's proxy, as `host:port` for a client EHOS's template configures, and in the
   # variables most HTTP clients read, in both cases; EHOS's own address, the cluster's names and
@@ -1645,6 +1735,52 @@ defmodule Ehos.Operator.Workload do
         }
     end
   end
+
+  @doc "The name of the rule admitting a utility service's callers (D-175)."
+  @spec callers_policy_name(names()) :: String.t()
+  def callers_policy_name(%{application: application}), do: "ehos-callers-" <> application
+
+  @doc """
+  The rule that admits, on each port a utility service serves, the workload pods of each
+  application whose service agreement holds there, and no other pod (D-175), or nil for an
+  application, a service with no callers or one that serves nothing. It names no namespace, so
+  only pods of the service's own environment match, by the application's label and the workload's,
+  which admission lets only the operator and the controllers that copy them set (D-136).
+  """
+  @spec callers_policy(t()) :: map() | nil
+  def callers_policy(%__MODULE__{kind: :service, callers: [_ | _], serves: [_ | _]} = workload) do
+    %{
+      "apiVersion" => "networking.k8s.io/v1",
+      "kind" => "NetworkPolicy",
+      "metadata" => metadata(callers_policy_name(workload), workload),
+      "spec" => %{
+        "podSelector" => %{"matchLabels" => selector(workload)},
+        "policyTypes" => ["Ingress"],
+        "ingress" => [
+          %{
+            "from" => [
+              %{
+                "podSelector" => %{
+                  "matchLabels" => %{@component => "workload"},
+                  "matchExpressions" => [
+                    %{
+                      "key" => Binding.application_label(),
+                      "operator" => "In",
+                      "values" => workload.callers
+                    }
+                  ]
+                }
+              }
+            ],
+            "ports" =>
+              for(serve <- workload.serves, do: %{"port" => serve.port, "protocol" => "TCP"})
+          }
+        ]
+      }
+    }
+  end
+
+  def callers_policy(%__MODULE__{}), do: nil
 
   defp metadata(name, workload),
     do: %{"name" => name, "namespace" => namespace(workload), "labels" => labels(workload)}

@@ -95,8 +95,8 @@ defmodule Ehos.Deployments.Preview do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
-      # D-175: the utility services it asks for, by name; nothing reaches one before step 5's
-      # service agreement does.
+      # D-175: the utility services it asks for, by name; it reaches one only while a service
+      # agreement for it holds there.
       services: Enum.map(runtime.services, & &1.name),
       room: %{fits: room == [], whose: whose},
       refusals:
@@ -134,6 +134,7 @@ defmodule Ehos.Deployments.Preview do
           do: Refusal.sentence(reason, details, about)
 
     kind(application, parsed) ++
+      services(environment, runtime) ++
       for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
       naming ++
       Checks.unresolved_secrets(application, environment, runtime) ++ room
@@ -146,6 +147,14 @@ defmodule Ehos.Deployments.Preview do
         {:error, reasons} <- [check],
         reason <- reasons,
         do: reason
+  end
+
+  # D-175: a utility service it asks for that is not deployed in its production environment.
+  defp services(environment, runtime) do
+    case Checks.services_deployed(environment, runtime) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
   end
 
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]

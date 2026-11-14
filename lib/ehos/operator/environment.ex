@@ -11,8 +11,8 @@ defmodule Ehos.Operator.Environment do
        chart names for it, so it reads Secrets there and nowhere else;
     3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
        `ResourceQuota` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
-       allow traffic inside the namespace, which a utility service's pods are reached by and open
-       nothing through (D-175), DNS, and the ingress controller's TLS port, which is how a workload
+       allow traffic inside the namespace, except to and from a utility service's pods, which the
+       callers their service agreements name reach (D-175), DNS, and the ingress controller's TLS port, which is how a workload
        fetches EHOS's keys; and, when the installation has one, the pull credential for
        its private registry, copied from the file the chart mounts into the operator (D-55).
 
@@ -623,8 +623,9 @@ defmodule Ehos.Operator.Environment do
       network_policy(name, "ehos-default-deny", %{
         "policyTypes" => ["Ingress", "Egress"]
       }),
-      # D-175 (#1599): every pod but a utility service's reaches, and admits, the others; a
-      # utility service's pods open no connection to them, and are still reached by them.
+      # D-175: every pod but a utility service's reaches, and admits, the others; a utility
+      # service's pods open no connection to them, and admit only the applications whose service
+      # agreement holds (`Ehos.Operator.Workload.callers_policy/1`).
       network_policy(
         name,
         "ehos-allow-same-namespace",
@@ -634,18 +635,6 @@ defmodule Ehos.Operator.Environment do
           "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
         },
         not_services()
-      ),
-      # D-175: until service agreements admit only their callers (step 5 of
-      # docs/plans/utility-services.md), a utility service's pods admit every pod of the
-      # environment, and send them nothing.
-      network_policy(
-        name,
-        "ehos-admit-same-namespace-to-services",
-        %{
-          "policyTypes" => ["Ingress"],
-          "ingress" => [%{"from" => [%{"podSelector" => %{}}]}]
-        },
-        services()
       ),
       network_policy(name, "ehos-allow-dns", %{
         "policyTypes" => ["Egress"],
@@ -659,6 +648,14 @@ defmodule Ehos.Operator.Environment do
       })
     ] ++ telemetry_policy(name, settings)
   end
+
+  @doc """
+  The rules an earlier release wrote in every environment and this one does not, which the
+  operator deletes where it finds them: `ehos-admit-same-namespace-to-services`, which admitted
+  every pod of an environment to its utility services' pods before service agreements did (D-175).
+  """
+  @spec retired_policies() :: [String.t()]
+  def retired_policies, do: ["ehos-admit-same-namespace-to-services"]
 
   # D-93: a workload sends its traces and logs to the collector, which its Service keeps on the
   # workload's own node, and to nothing else in ehos-system. An installation that stops collecting
@@ -747,8 +744,6 @@ defmodule Ehos.Operator.Environment do
     do: %{
       "matchExpressions" => [%{"key" => @kind, "operator" => "NotIn", "values" => [@service]}]
     }
-
-  defp services, do: %{"matchLabels" => %{@kind => @service}}
 
   defp egress_to(%{"namespace" => namespace, "podLabels" => labels, "ports" => ports}) do
     %{
