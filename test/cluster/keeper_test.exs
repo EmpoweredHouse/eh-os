@@ -982,7 +982,8 @@ defmodule Ehos.Cluster.KeeperTest do
     now = System.monotonic_time(:millisecond) - since
     {gone, open} = Map.split_with(open, fn {_kind, conn} -> conn.backend not in present end)
 
-    assert open == %{} or now <= :timer.seconds(@within),
+    # Every time recorded passed this bound: one seen gone after it fails too.
+    assert now <= :timer.seconds(@within),
            "not ended within #{@within} s: #{inspect(Map.keys(open))}, after #{now} ms"
 
     if gone == %{}, do: Process.sleep(500)
