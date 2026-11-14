@@ -399,7 +399,7 @@ spec:
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
          object.spec.?disablePassword.orValue(false) && !has(object.spec.passwordSecret) &&
-         object.spec.?clientCertificate.?enabled.orValue(false) &&
+         object.spec.?clientCertificate.orValue({}) == {'enabled': true} &&
          !has(object.spec.validUntil) &&
          object.spec.?connectionLimit.orValue(-1) == 3 &&
          object.spec.?ensure.orValue('present') == 'present' &&
