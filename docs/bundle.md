@@ -39,8 +39,9 @@ bundle/
 - **EHOS**, when a pipeline or a person registers a build: the bundle is what a build holds
   ([builds-api.md](builds-api.md)). EHOS serves the schema at `/schemas/ehos.bundle/v1.json`.
 - **`ehosctl`**, which registers a build from a bundle and deploys one in place of `--manifest` and
-  `--graph`. `ehosctl verify` writes the bundle of a utility service, which has no contract and no
-  Elixir project.
+  `--graph`. Writing the bundle of a utility service, which has no contract and no Elixir project,
+  is to come in `ehosctl verify`
+  ([EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917)).
 
 Whoever reads a bundle checks each file against the size and digest its index gives before using
 it, and reads no file the index does not name.
