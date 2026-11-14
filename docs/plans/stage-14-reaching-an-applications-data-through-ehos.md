@@ -366,8 +366,10 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
   `inRoles`; the keeper runs `DROP OWNED BY`; the operator takes the name out again before the
   role is dropped and before it adds another. One that fails is said in the session's status,
   and does not hold the others for good.
-- **The network**: the keeper's pods to the instances' pods on 5432, and what the keeper needs
-  to find every pod, which the step shows.
+- **The network**: the keeper's pods to the instances' pods on 5432, and a headless Service per
+  instance that gives the keeper every pod's address
+  ([D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md),
+  proposed). Whether sessions get reserved connections is step 4's (#1600).
 - **The threat model** gains the keeper's crossing to the instances, and the operator's writing
   of sessions' roles, in this step's and step 3c's pull requests.
 - To show, which the record lists as not checked: `pg_hba` by `podSelectorRefs`; the certificate

@@ -96,7 +96,7 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 ## What runs today
 
 No person reaches an application's database through EHOS yet: nothing asks for a session, and
-the keeper and the data gateway are not built.
+the data gateway is not built.
 
 A session's role is made from an object. The governance plane will write the session; until it
 may, only the cluster's own access can, and the governance plane's account is refused
@@ -112,8 +112,22 @@ applied ends its session and is never made again. Admission admits a session's
 role only in that shape and that end, its lifetime bounded by the installation's ceiling from its
 creation, and its deletion only once ended (`deploy/charts/ehos/templates/operator-admission.yaml`,
 `test/cluster/session_role_test.exs`). After the end a new sign-in is refused, and a new statement
-over a connection still open has no privilege through the group; the connection itself stays
-until the keeper is built.
+over a connection still open has no privilege through the group.
+
+The keeper runs in the data's namespace, with no access to the cluster's API and no port
+(`deploy/charts/ehos/templates/keeper.yaml`). It reaches every pod of each instance through a
+headless Service the chart writes beside the instance, a mechanism its record still proposes
+([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)). Every few seconds, on the primary and on each standby, it ends each connection
+of a session's role past its end or without its sign-in, and each connection whose role is gone,
+also with the governance plane, the operator and OpenBao stopped
+(`test/cluster/keeper_test.exs`). It signs in as its own database role, with a client certificate
+CloudNativePG issues and no password; the instance admits that role from the keeper's pods alone,
+and admission admits the role only in that shape, with its two predefined roles and nothing on a
+schema ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). When an ended session's role owns something, so CloudNativePG cannot drop
+it, the operator lends that role to the keeper's role, one at a time, and the keeper drops what it
+owns; then CloudNativePG drops it. With the keeper stopped, a connection that took its group on,
+an open cursor and an open transaction keep what they had, also after the role is dropped, until
+the keeper runs again.
 
 Each resource binding has its two group roles, the read group and the write group, with their
 rights on its schema ([resources and schemas](resources-and-schemas.md)). The operator writes them

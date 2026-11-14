@@ -43,6 +43,14 @@ GitHub (`docs/releases.md`).
   second can also insert, update and delete rows. A later database session will use one of them.
   After the upgrade, the operator makes them for each application and runs the grants job of each
   application one time again.
+- The chart runs a new part of EHOS, the keeper, in the namespace `ehos-data`. At the end of a
+  person's database session, the keeper ends the connections of that session on each pod of the
+  instance, also on a standby, and also when the governance plane and the operator are stopped.
+  The keeper has no access to the cluster's API and opens no port. Each instance gets a database
+  role `ehos_keeper`, which signs in with a certificate from the keeper's pods only, and a Service
+  `ehos-pods-<instance>` that gives the keeper the address of each pod. The chart changes the
+  `pg_hba` of each instance for this; PostgreSQL reloads it without a restart. The keeper uses 3
+  of the connections that each instance reserves.
 
 ### Changed
 
