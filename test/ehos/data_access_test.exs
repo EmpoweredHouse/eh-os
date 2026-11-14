@@ -252,13 +252,36 @@ defmodule Ehos.DataAccessTest do
     end
 
     @tag capture_log: true
-    test "keeps nothing when the cluster does not take the object", c do
+    test "ends a session whose object the cluster does not take, and records why", c do
       person = reader(c)
       Hammox.expect(ClusterMock, :create_session, fn _name, _spec -> {:error, :timeout} end)
 
       assert open(c, person, c.staging) == {:error, :cluster_refused}
-      assert Repo.aggregate(Session, :count) == 0
-      assert [%Event{outcome: :refused, reason: "cluster_refused"}] = events("data.session.open")
+      assert [%Session{end_reason: :refused, verifier: nil}] = Repo.all(Session)
+      assert [%Event{outcome: :allowed}] = events("data.session.open")
+      assert [%Event{outcome: :allowed} = ended] = events("data.session.end")
+      assert ended.details["cluster"] =~ "in time"
+    end
+
+    test "moves the end of an object written after its session was ended", c do
+      person = reader(c)
+      test = self()
+
+      Hammox.stub(ClusterMock, :create_session, fn _name, _spec ->
+        Repo.update_all(Session,
+          set: [ended_at: DateTime.utc_now(), end_reason: :deployment, verifier: nil]
+        )
+
+        :ok
+      end)
+
+      Hammox.expect(ClusterMock, :end_session, fn name, _at ->
+        send(test, {:ended, name})
+        :ok
+      end)
+
+      _refused = open(c, person, c.staging)
+      assert_received {:ended, _name}
     end
 
     test "ends a session whose role is not applied in time, and records why", c do

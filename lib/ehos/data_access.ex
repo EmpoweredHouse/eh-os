@@ -8,8 +8,8 @@ defmodule Ehos.DataAccess do
   environment from a binding there by name (D-149); they have no other session open there; they
   opened fewer than 10 in the last hour; and the instance's sessions, with this one, take no
   more than its sessions' share of connections, each counted at its role's limit of 3 (D-149).
-  It keeps the session, records it as `data.session.open`, and writes its `EhosSession`, all
-  under one lock, then waits outside it for the operator to say the role is applied. Past a bound
+  It keeps the session and records it as `data.session.open` under one lock, then, outside it,
+  writes its `EhosSession` and waits for the operator to say the role is applied. Past a bound
   longer than CloudNativePG's 30 seconds, the session is ended, recorded so, and refused
   (D-177). The request carries the verifier of a password the person's client made, never a
   password; EHOS keeps it until the session ends, and asks OpenBao nothing.
@@ -169,6 +169,7 @@ defmodule Ehos.DataAccess do
       end)
       |> admitted()
       |> told_forbidden()
+      |> written(app, env)
       |> waited(watch)
     end
   end
@@ -186,8 +187,7 @@ defmodule Ehos.DataAccess do
          :ok <- none_open(person, app, env),
          :ok <- within_hour(person),
          :ok <- room(resource),
-         session = inserted(person, app, env, resource, asked),
-         :ok <- written(session, app, env) do
+         session = inserted(person, app, env, resource, asked) do
       {:ok, session,
        details: %{
          "role" => session.role,
@@ -432,9 +432,32 @@ defmodule Ehos.DataAccess do
     "ehos_s_" <> suffix
   end
 
-  # The object is written inside the decision, so a deployment that waits for its lock sees it,
-  # and a write the API server refuses refuses the session with nothing kept.
-  defp written(session, app, env) do
+  # The object is written once the decision has committed, outside its locks, so openings on one
+  # instance write theirs at once and CloudNativePG takes them together (D-177). One the API
+  # server refuses ends the session, recorded so. A session ended while its object was written,
+  # as by a deployment, has its object's end moved then.
+  defp written({:ok, %Session{} = session}, app, env) do
+    case create(session, app, env) do
+      :ok ->
+        _moved = moved_if_ended(session)
+        {:ok, session}
+
+      {:error, describe} ->
+        _ended = finish(session, :refused, Scope.governance(), %{"cluster" => describe})
+        {:error, :cluster_refused}
+    end
+  end
+
+  defp written(refused, _app, _env), do: refused
+
+  defp moved_if_ended(%Session{id: id}) do
+    case Repo.get(Session, id) do
+      %Session{ended_at: %DateTime{}} = ended -> end_object(ended)
+      _open -> :ok
+    end
+  end
+
+  defp create(session, app, env) do
     spec = %{
       "application" => app.name,
       "environment" => env.name,
@@ -451,7 +474,7 @@ defmodule Ehos.DataAccess do
 
       {:error, reason} ->
         Logger.warning("Writing a session's object failed: #{Ehos.Cluster.describe(reason)}")
-        {:error, :cluster_refused}
+        {:error, Ehos.Cluster.describe(reason)}
     end
   end
 

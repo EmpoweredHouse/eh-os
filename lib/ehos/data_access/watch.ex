@@ -12,8 +12,8 @@ defmodule Ehos.DataAccess.Watch do
   started again at the next pass.
 
   It also admits the decisions that open a session on its node, `decisions` at a time, 4 unless
-  given (`admitted/2`): each holds a database connection while it writes its object, and openings
-  queued behind one instance's lock would otherwise take the pool's every connection.
+  given (`admitted/3`): each holds a database connection while it waits for its locks, and
+  openings queued behind one instance's lock would otherwise take the pool's every connection.
 
   It keeps of each object its name and its conditions, never its spec, so no verifier is in its
   state or its reports.
