@@ -1,4 +1,5 @@
-# :cluster tests need a running local cluster and run with `mix test --only cluster`.
+# :cluster tests need a running local cluster and run with
+# `mix test --only cluster --timeout 600000`, which gives a module's restore in setup_all its time.
 # :public_certificates tests (#1195) need one too, and switch its installation to public
 # certificates for as long as they run, so they run after the others, with
 # `mix test --only public_certificates --timeout 1200000`, which gives each module's restore the

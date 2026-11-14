@@ -166,7 +166,7 @@ defmodule Ehos.Cluster.SessionsRoleTest do
     spec =
       shared["spec"]
       |> Map.take(
-        ~w(imageName priorityClassName enableSuperuserAccess bootstrap postgresql resources)
+        ~w(imageName priorityClassName enableSuperuserAccess podSelectorRefs bootstrap postgresql resources)
       )
       |> Map.merge(%{"instances" => 1, "storage" => %{"size" => "1Gi"}})
       |> update_in(["bootstrap", "initdb", "postInitApplicationSQL"], &((&1 || []) ++ @released))

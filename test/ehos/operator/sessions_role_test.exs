@@ -311,6 +311,7 @@ defmodule Ehos.Operator.SessionsRoleTest do
     with_schemas(cluster, [])
     controller(:add)
     assert role(cluster)
+    assert fetch(cluster, "DatabaseRole", "shared-ehos-keeper")
 
     update(cluster, "DatabaseRole", "shared-ehos-sessions", &put_in(&1, ["spec", "login"], true))
     controller(:reconcile)
@@ -408,15 +409,16 @@ defmodule Ehos.Operator.SessionsRoleTest do
       Agent.update(cluster, &Map.delete(&1, {kind, name}))
     end)
 
-    stub(KubeMock, :list, fn _conn, _api, "EhosDeployment", "ehos-system", labels ->
-      [{label, value}] = Map.to_list(labels)
-
+    # The keeper's role (Ehos.Operator.KeeperRole), which the instances' controller also writes,
+    # lists the sessions' roles by the operator's label.
+    stub(KubeMock, :list, fn _conn, _api, kind, _namespace, labels ->
       {:ok,
        cluster
        |> Agent.get(&Map.values/1)
-       |> Enum.filter(
-         &(&1["kind"] == "EhosDeployment" and &1["metadata"]["labels"][label] == value)
-       )}
+       |> Enum.filter(fn object ->
+         object["kind"] == kind and
+           Enum.all?(labels, fn {label, value} -> object["metadata"]["labels"][label] == value end)
+       end)}
     end)
   end
 end

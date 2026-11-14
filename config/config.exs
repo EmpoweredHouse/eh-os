@@ -75,6 +75,9 @@ config :ehos, Ehos.Version.History, impl: Ehos.Version.HistoryImpl
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsImpl
 config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsImpl
 config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsImpl
+# D-171, D-178: how the keeper finds an instance's pods and connects to each.
+config :ehos, Ehos.Keeper.Pods, impl: Ehos.Keeper.PodsImpl
+config :ehos, Ehos.Keeper.Postgres, impl: Ehos.Keeper.PostgresImpl
 config :ehos, Ehos.Authority.LockScope, impl: Ehos.Authority.LockScopeImpl
 config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsImpl
 

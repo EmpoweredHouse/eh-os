@@ -1,0 +1,117 @@
+{{- /*
+The keeper (D-171): in ehos-data, it ends database sessions' connections past their end on every
+pod of each instance, and drops what an ended session's role owns. It opens no port, has no
+Service, and holds no service account's token: it reaches each pod through the instance's headless
+Service (D-178, data.yaml), and signs in as ehos_keeper with the client certificate CloudNativePG
+issues for the DatabaseRole the operator writes. pg_hba admits that role from these pods alone.
+*/ -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- if $instances }}
+{{- $name := include "ehos.name" (dict "context" . "component" "keeper") -}}
+{{- $names := list -}}
+{{- range $instances }}{{ $names = append $names .name }}{{ end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "ehos.dataNamespace" . }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keeper
+spec:
+  # One: each pod holds a connection to every instance's pod, within ehos_keeper's limit of 3; a
+  # rolling update runs two for a moment.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "keeper") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: keeper
+    spec:
+      # No access to the cluster's API (D-171).
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        # No ports and no probes: nothing listens, and a supervisor that gives up stops the BEAM, so
+        # the pod restarts without a liveness check.
+        - name: keeper
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: keeper
+            - name: EHOS_KEEPER_INSTANCES
+              value: {{ join "," $names | quote }}
+            - name: EHOS_KEEPER_CERTIFICATES
+              value: /etc/ehos/keeper
+          resources:
+            {{- toYaml .Values.keeper.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: certificates
+              mountPath: /etc/ehos/keeper
+              readOnly: true
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.keeper.resources "default" "64Mi") | nindent 8 }}
+        # For each instance: the client certificate CloudNativePG issues ehos_keeper, which is there
+        # once the operator has written the role, and the CA of the instance's server certificate
+        # (D-59), without the server's key.
+        - name: certificates
+          projected:
+            defaultMode: 0440
+            sources:
+              {{- range $instances }}
+              - secret:
+                  name: {{ .name }}-ehos-keeper-client-cert
+                  optional: true
+                  items:
+                    - key: tls.crt
+                      path: {{ .name }}/tls.crt
+                    - key: tls.key
+                      path: {{ .name }}/tls.key
+              - secret:
+                  name: {{ .name }}-server
+                  items:
+                    - key: ca.crt
+                      path: {{ .name }}/ca.crt
+              {{- end }}
+---
+# D-171: the keeper reaches every instance's PostgreSQL. data.yaml's rules add DNS and the API
+# server, which it holds no token for, and the other pods of ehos-data that are no instance's,
+# both ways; it listens on no port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-keeper
+  namespace: {{ include "ehos.dataNamespace" . }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keeper
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "keeper") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/podRole: instance
+      ports:
+        - port: 5432
+          protocol: TCP
+{{- end }}
