@@ -189,4 +189,28 @@ defmodule EhosWeb.BuildOpenapiTest do
     assert json_response(register(c.administrator, c.name, parts), 422)["message"] =~
              "ends with its part openapi"
   end
+
+  # Both or neither: a file with no name, or a name with no file, is refused by the database too.
+  test "the database keeps an OpenAPI file and its name together", c do
+    application = Applications.get_application_by_name(c.name)
+
+    for {bytes, path} <- [{nil, "openapi.yaml"}, {@openapi, nil}] do
+      build = %Build{
+        application_id: application.id,
+        image: @image,
+        image_digest: "sha256:" <> String.duplicate("a", 64),
+        manifest: c.manifest,
+        manifest_digest: "sha256:" <> String.duplicate("d", 64),
+        bundle_digest: String.duplicate("e", 64),
+        openapi: bytes,
+        openapi_path: path,
+        registered_by_id: c.administrator.id,
+        registered_at: DateTime.utc_now()
+      }
+
+      assert_raise Ecto.ConstraintError, ~r/application_builds_openapi/, fn ->
+        Ehos.Repo.insert!(build)
+      end
+    end
+  end
 end

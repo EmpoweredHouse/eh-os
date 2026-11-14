@@ -13,7 +13,8 @@ defmodule Ehos.Repo.Migrations.AddOpenapiToApplicationBuilds do
     create constraint(:application_builds, :application_builds_openapi,
              check:
                "(openapi IS NULL AND openapi_path IS NULL) OR " <>
-                 "(openapi_path IN ('openapi.json', 'openapi.yaml', 'openapi.yml') AND " <>
+                 "(openapi IS NOT NULL AND openapi_path IS NOT NULL AND " <>
+                 "openapi_path IN ('openapi.json', 'openapi.yaml', 'openapi.yml') AND " <>
                  "octet_length(openapi) BETWEEN 1 AND 1048576)"
            )
   end
