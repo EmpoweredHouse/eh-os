@@ -259,7 +259,9 @@ defmodule Ehos.Cluster.DataSessionTest do
 
   # PostgreSQL refused the role itself: without its sign-in, or once it is dropped.
   defp refused_sign_in?({:timeout, _at, _attempts, error}),
-    do: error =~ ~r/not permitted to log in|password authentication failed|does not exist/
+    do:
+      error =~
+        ~r/not permitted to log in|password authentication failed|role "ehos_s_[a-z0-9]{20}" does not exist/
 
   defp refused_sign_in?(_result), do: false
 
