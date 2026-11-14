@@ -1126,6 +1126,7 @@ jobs:
           kubectl --context k3d-ehos -n ehos-system describe pods || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
+          kubectl --context k3d-ehos -n ehos-data logs deploy/ehos-keeper --tail=500 || true
           kubectl --context k3d-ehos -n ledger-staging describe pods || true
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
           kubectl --context k3d-ehos -n ehos-env-production describe pods || true
