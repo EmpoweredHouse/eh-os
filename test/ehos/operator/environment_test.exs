@@ -241,7 +241,7 @@ defmodule Ehos.Operator.EnvironmentTest do
 
       from_the_namespace =
         for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
-            rule <- Map.get(spec, "ingress", []),
+            _rule <- Map.get(spec, "ingress", []),
             do: spec["podSelector"]
 
       assert from_the_namespace == [same_namespace_selector()]
