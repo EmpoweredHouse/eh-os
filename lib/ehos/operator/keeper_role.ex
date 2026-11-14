@@ -168,7 +168,7 @@ defmodule Ehos.Operator.KeeperRole do
   # lent, in one change; any field someone changed is put back with it.
   defp written_again(conn, keeper, wanted) do
     case Kube.current().merge(conn, keeper, %{"spec" => wanted["spec"]}) do
-      :ok -> {:waits, "CloudNativePG to apply #{@role}'s memberships"}
+      :ok -> {:waits, "CloudNativePG to apply #{@role} as the operator wrote it again"}
       {:error, reason} -> {:error, "writing #{@role}: #{Ehos.Cluster.describe(reason)}"}
     end
   end

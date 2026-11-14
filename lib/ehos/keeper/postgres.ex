@@ -111,6 +111,9 @@ defmodule Ehos.Keeper.PostgresImpl do
       backoff_type: :exp,
       backoff_min: 1_000,
       backoff_max: 5_000,
+      # Closed by ending the process: a cancel request to a pod that is gone would hold
+      # DBConnection's watcher, which every new connection waits for.
+      shutdown: :brutal_kill,
       parameters: [application_name: "ehos-keeper"],
       ssl: [
         verify: :verify_peer,

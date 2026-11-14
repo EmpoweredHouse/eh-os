@@ -71,7 +71,7 @@ defmodule Ehos.Operator.KeeperRoleTest do
       session_role("ehos_s_bbbbbbbbbbbbbbbbbbbb", "shared", deleting: true, owns: true)
     )
 
-    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper's memberships"}
+    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper as the operator wrote it again"}
 
     assert keeper(cluster)["spec"]["inRoles"] ==
              ["pg_signal_backend", "pg_use_reserved_connections", "ehos_s_bbbbbbbbbbbbbbbbbbbb"]
@@ -85,7 +85,7 @@ defmodule Ehos.Operator.KeeperRoleTest do
 
     Agent.update(cluster, &Map.delete(&1, "ehos-s-bbbbbbbbbbbbbbbbbbbb"))
 
-    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper's memberships"}
+    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper as the operator wrote it again"}
 
     assert keeper(cluster)["spec"]["inRoles"] == [
              "pg_signal_backend",
@@ -151,7 +151,7 @@ defmodule Ehos.Operator.KeeperRoleTest do
     put(cluster, changed)
     applied(cluster)
 
-    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper's memberships"}
+    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper as the operator wrote it again"}
     assert keeper(cluster)["spec"] == KeeperRole.database_role("shared")["spec"]
   end
 
