@@ -47,6 +47,10 @@ defmodule Ehos.Dev.Cluster do
   # installation keeps the chart's numbers.
   @shared_parameters %{"max_connections" => "160"}
   @shared_memory "1Gi"
+  # #1609: CI's one node has no CPU to spare (#919); since the keeper's 20m joined it, a grants
+  # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
+  # amount; its limit, and an installation's request, stay the chart's.
+  @keeper_cpu "1m"
   @secret_dir "_build/ehos-build"
   @host "ehos.localhost"
   @namespace "ehos-system"
@@ -636,7 +640,7 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
-  # cluster tests. Helm replaces a list whole, so the file repeats every instance, read from the
+  # cluster tests, and the keeper's CPU request. Helm replaces a list whole, so the file repeats every instance, read from the
   # checkout's chart, whose images Renovate keeps; it is JSON, which Helm reads as YAML. The path
   # is `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input
   # from a request.
@@ -649,7 +653,13 @@ defmodule Ehos.Dev.Cluster do
       |> Enum.map(&sized_for_tests/1)
 
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, Jason.encode!(%{"dataResources" => %{"postgres" => instances}}))
+
+    values = %{
+      "dataResources" => %{"postgres" => instances},
+      "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}}
+    }
+
+    File.write!(path, Jason.encode!(values))
   end
 
   defp sized_for_tests(%{"name" => "shared"} = instance) do
