@@ -96,7 +96,7 @@ works for every session, and states what a person waits for in each case, which 
 ### Two bounds
 
 - Good, because it is what the built mechanism does, measured.
-- Good, because the single-session case, which a person meets most, keeps D-171's 2 seconds.
+- Good, because a session opened alone keeps D-171's 2 seconds.
 - Bad, because the bound for a burst is not tight, and a person can see the opening state for
   tens of seconds.
 
