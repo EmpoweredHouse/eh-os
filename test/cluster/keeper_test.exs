@@ -696,6 +696,21 @@ defmodule Ehos.Cluster.KeeperTest do
     |> Enum.find(&(&1 != primary))
   end
 
+  # Every pod of the instance, the primary among them, whichever it is.
+  defp instance_pods do
+    kubectl!([
+      "-n",
+      @data,
+      "get",
+      "cluster",
+      @instance,
+      "-o",
+      "jsonpath={.status.instanceNames[*]}"
+    ])
+    |> last_line()
+    |> String.split(" ", trim: true)
+  end
+
   # The keeper's pod ready, its role applied with its certificate issued, and a connection from
   # its pod on every pod of the instance: then it sweeps. A new pod's address reaches pg_hba only
   # once CloudNativePG writes it there, so the wait is reported. Answers when the pod was found
@@ -717,8 +732,9 @@ defmodule Ehos.Cluster.KeeperTest do
       |> last_line() == "true"
     end)
 
+    # A pod being stopped is still Running: only the pods that stay count.
     addresses =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         @data,
         "get",
@@ -727,18 +743,21 @@ defmodule Ehos.Cluster.KeeperTest do
         "app.kubernetes.io/component=keeper",
         "--field-selector=status.phase=Running",
         "-o",
-        "jsonpath={.items[*].status.podIP}"
+        "json"
       ])
-      |> last_line()
-      |> String.split(" ", trim: true)
-      |> Enum.map_join(", ", &sql_literal/1)
+      |> Jason.decode!()
+      |> Map.fetch!("items")
+      |> Enum.reject(&get_in(&1, ["metadata", "deletionTimestamp"]))
+      |> Enum.map(&get_in(&1, ["status", "podIP"]))
 
-    for pod <- ["#{@instance}-1", standby!()] do
+    assert addresses != [], "no keeper pod is running"
+
+    for pod <- instance_pods() do
       await("the keeper holds no connection to #{pod}", 180, fn ->
         superuser!(
           pod,
           "SELECT count(*) FROM pg_stat_activity WHERE usename = 'ehos_keeper' " <>
-            "AND host(client_addr) IN (#{addresses})"
+            "AND host(client_addr) IN (#{Enum.map_join(addresses, ", ", &sql_literal/1)})"
         ) != "0"
       end)
 
@@ -940,7 +959,7 @@ defmodule Ehos.Cluster.KeeperTest do
   # waited.
   defp await_ended!(conn, what, seconds) do
     started = os_now()
-    pods = ["#{@instance}-1", standby!()]
+    pods = instance_pods()
 
     gone =
       "SELECT count(*) FROM pg_stat_activity " <>
@@ -948,6 +967,8 @@ defmodule Ehos.Cluster.KeeperTest do
 
     await(what, seconds, fn -> Enum.all?(pods, &(superuser!(&1, gone) == "0")) end)
     waited = os_now() - started
+    # await/3 counts attempts, each slower than a second here: the time itself is the bound.
+    assert waited <= :timer.seconds(seconds), "#{what} within #{seconds} s: #{waited} ms"
 
     answer = q(conn, "SELECT 1")
     refute answer =~ ~r/^ok:/, "#{what}: its psql still answers: #{answer}"
