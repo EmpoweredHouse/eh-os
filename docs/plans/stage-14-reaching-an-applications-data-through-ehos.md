@@ -20,7 +20,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3a · OpenBao's part out, and the managing role disarmed and dropped | ☑ merged on 13 November 2026 (`66def778`, `76a2f321`), before CI's Cluster job on them ended; Cluster run on `main` by hand | [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558); PR #1559, PR #1561 |
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
-| 3d · The keeper | ☐ | |
+| 3d · The keeper | ◐ started on 14 November 2026; [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) proposed | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600) |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
