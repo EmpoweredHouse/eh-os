@@ -17,10 +17,12 @@ defmodule Ehos.UtilityServicePromotionTest do
   alias Ehos.Deployments.{Deployment, Promotion}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
+  alias Ehos.Promotions.ReaderCheck
 
   @moduletag evidence: "D-175"
   @moduletag :capture_log
 
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
   @image "ghcr.io/acme/invoice-pdf@sha256:" <> String.duplicate("a", 64)
 
   setup :verify_on_exit!
@@ -144,5 +146,38 @@ defmodule Ehos.UtilityServicePromotionTest do
     assert {:ok, promotion} = request(c, operator)
     assert Promotions.approve(operator, promotion.id) == {:error, :forbidden}
     assert Repo.reload!(promotion).state == :requested
+  end
+
+  # A utility service carries no graph document and reads no name: no promotion of it breaks a
+  # reader, and none of an application lists it as a reader EHOS could not check.
+  describe "the readers a promotion affects (D-132)" do
+    @describetag evidence: "D-132"
+
+    setup c do
+      bind_role(c.owner, "ehos.registrar", {:application, c.service.id, c.production.id})
+      {:ok, promotion} = request(c, c.developer)
+
+      {:ok, %Promotion{deployment: running}} =
+        Promotions.approve(Scope.for_person(c.owner), promotion.id)
+
+      assert_received {:written, _spec}
+      %{running: activated(running)}
+    end
+
+    test "of a utility service's own are none", c do
+      assert ReaderCheck.check(c.production.id, c.service, c.candidate) == ReaderCheck.none()
+    end
+
+    test "of an application beside a utility service do not list the service as unchecked", c do
+      name = "office-client-#{System.unique_integer([:positive])}"
+
+      manifest =
+        @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name) |> Jason.encode!()
+
+      {:ok, version, :created} = Applications.submit_manifest(c.admin, manifest)
+      application = Repo.get!(Applications.Application, version.application_id)
+
+      assert %{unchecked: []} = ReaderCheck.check(c.production.id, application, c.candidate)
+    end
   end
 end
