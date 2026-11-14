@@ -321,7 +321,7 @@ concepts:
     area: operation
     title: Reaching an application's data
     badge: building
-    records: [D-116, D-149, D-171, D-177]
+    records: [D-116, D-149, D-171, D-177, D-178]
     plans: [stage-14-reaching-an-applications-data-through-ehos.md]
   certificates:
     area: operation

@@ -99,6 +99,18 @@ defmodule Ehos.DataAccess.WatchTest do
     :erlang.resume_process(worker)
   end
 
+  test "forgets an object deleted, so a request for it waits again" do
+    object = object("ehos-s-hhhhhhhhhhhhhhhhhhhh", [condition("RoleApplied", "True")])
+    mock_list_sessions([])
+    watch = start_watch(wait: 100)
+
+    send(watch, {:ehos_session, "MODIFIED", object})
+    assert Watch.await(watch, name(object)) == :applied
+
+    send(watch, {:ehos_session, "DELETED", object})
+    assert Watch.await(watch, name(object)) == :timeout
+  end
+
   test "answers that no watch runs when there is none" do
     assert Watch.await(:"no_watch_#{System.unique_integer([:positive])}", "ehos-s-x") ==
              :unavailable

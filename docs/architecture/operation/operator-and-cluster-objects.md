@@ -20,6 +20,9 @@ EHOS is one image that runs in two roles that decide and act, each under a servi
 The same image's third role, the egress proxy, decides nothing and holds no account's token: it is
 Squid, through which the governance plane reaches the hosts it names on the internet
 ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+Its fourth role, the keeper, decides nothing and holds no account's token either: in the data's
+namespace, it ends a database session's connections on each instance at the session's end
+([reaching an application's data](data-sessions.md)).
 
 Neither calls the other. What crosses between them is the objects, in EHOS's namespace, and
 secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
@@ -51,9 +54,9 @@ open part ([G-20](../../ADR.md#g-20)).
 The operator also watches the data instances themselves, to disarm and drop an earlier design's
 role on each, bound or not, and the roles it makes for sessions there, so what CloudNativePG
 says of one reaches its session at once and a role whose session is gone is ended
-([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). Who writes a session, and the image's
-fourth role, the keeper, which ends a session's connections in the data's namespace, are decided
-and not built ([reaching an application's data](data-sessions.md)).
+([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). On each instance it also writes the keeper's
+role, and lends it an ended session's role that cannot be dropped because it owns something. Who
+writes a session is decided and not built ([reaching an application's data](data-sessions.md)).
 
 ## What each may do in the cluster
 

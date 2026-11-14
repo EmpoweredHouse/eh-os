@@ -234,13 +234,16 @@ defmodule Ehos.Cluster.SessionRoleTest do
     report("one", "#{session.role}: its end applied #{os_now() - ended_at} ms after it was asked")
 
     # A new sign-in is refused, and a new statement over the connection still open has no
-    # privilege through the group (D-171), before anything ends the connection itself.
+    # privilege through the group (D-171). The keeper ends the connection itself within its
+    # interval (test/cluster/keeper_test.exs), which may come first.
     assert {output, status} = sql(context, session.login, "SELECT 1")
     assert status != 0, "#{session.role} signed in after its end: #{output}"
 
     answer = q(held, "SELECT count(*) FROM #{context.table}")
     report("one", "a statement over a connection opened before the end: #{answer}")
-    assert answer =~ "permission denied", "the held connection read after its end: #{answer}"
+
+    assert answer =~ ~r/permission denied|terminating connection|psql ended/,
+           "the held connection read after its end: #{answer}"
 
     await("#{session.role} was not dropped", 120, fn ->
       condition(session.name, "RoleDropped") == "True"

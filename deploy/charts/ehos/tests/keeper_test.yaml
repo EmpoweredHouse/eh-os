@@ -1,0 +1,115 @@
+suite: keeper
+templates:
+  - templates/keeper.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-171: the keeper runs EHOS's image in ehos-data, with no token for the cluster's API.
+  - it: runs the image as the keeper in ehos-data, with no service account's token and no port
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - notExists:
+          path: spec.template.spec.serviceAccountName
+      - notExists:
+          path: spec.template.spec.containers[0].ports
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/empoweredhouse/ehos@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: EHOS_ROLE
+              value: keeper
+            - name: EHOS_KEEPER_INSTANCES
+              value: shared,trial
+            - name: EHOS_KEEPER_CERTIFICATES
+              value: /etc/ehos/keeper
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: keeper
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  # Each instance's client certificate, which CloudNativePG issues once the operator wrote the
+  # role, and its server's CA, never the server's key.
+  - it: mounts each instance's client certificate and server CA, and no server key
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[1].projected.sources
+          value:
+            - secret:
+                name: shared-ehos-keeper-client-cert
+                optional: true
+                items:
+                  - key: tls.crt
+                    path: shared/tls.crt
+                  - key: tls.key
+                    path: shared/tls.key
+            - secret:
+                name: shared-server
+                items:
+                  - key: ca.crt
+                    path: shared/ca.crt
+            - secret:
+                name: trial-ehos-keeper-client-cert
+                optional: true
+                items:
+                  - key: tls.crt
+                    path: trial/tls.crt
+                  - key: tls.key
+                    path: trial/tls.key
+            - secret:
+                name: trial-server
+                items:
+                  - key: ca.crt
+                    path: trial/ca.crt
+
+  - it: lets the keeper reach the instances' PostgreSQL and nothing reach it
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-keeper
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - notExists:
+          path: spec.ingress
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - podSelector:
+                    matchLabels:
+                      cnpg.io/podRole: instance
+              ports:
+                - port: 5432
+                  protocol: TCP
+
+  - it: runs no keeper where EHOS manages no instance
+    set:
+      dataResources.postgres: []
+    asserts:
+      - hasDocuments:
+          count: 0

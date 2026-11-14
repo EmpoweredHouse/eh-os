@@ -273,8 +273,65 @@ tests:
           path: spec.postgresql.pg_hba
           value:
             - host all apps_owner all reject
+            - hostssl apps ehos_keeper ${podselector:keeper} cert
+            - host all ehos_keeper all reject
             - hostssl apps all all scram-sha-256
             - host all all all reject
+      # D-171: the keeper's pods, by their labels, for the podselector line above.
+      - equal:
+          path: spec.podSelectorRefs
+          value:
+            - name: keeper
+              selector:
+                matchLabels:
+                  app.kubernetes.io/name: ehos
+                  app.kubernetes.io/instance: ehos
+                  app.kubernetes.io/component: keeper
+
+  # D-178: the keeper finds every pod of an instance, ready or not, through DNS alone.
+  - it: gives the keeper a headless Service per instance that answers every pod, kept with it
+    documentSelector:
+      path: metadata.name
+      value: ehos-pods-shared
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.clusterIP
+          value: None
+      - equal:
+          path: spec.publishNotReadyAddresses
+          value: true
+      - equal:
+          path: spec.selector
+          value:
+            cnpg.io/cluster: shared
+            cnpg.io/podRole: instance
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: lets the keeper's pods alone reach the instances' PostgreSQL besides their other clients
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-from-keeper
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            cnpg.io/podRole: instance
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: keeper
+              ports:
+                - port: 5432
+                  protocol: TCP
 
   - it: makes a Cluster for every instance listed
     set:
@@ -289,9 +346,10 @@ tests:
           storageSize: 5Gi
           storageClass: fast
     asserts:
-      # The namespace, its Role and RoleBinding, five rules, and a Cluster and its rule each.
+      # The namespace, its Role and RoleBinding, six rules, and a Cluster, its rule and its
+      # keeper's Service each.
       - hasDocuments:
-          count: 12
+          count: 15
       - equal:
           path: spec.storage.storageClass
           value: fast

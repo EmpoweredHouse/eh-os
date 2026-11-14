@@ -2,7 +2,8 @@ defmodule Ehos.ClusterCase do
   @moduledoc """
   Tests that run against the local cluster `mix ehos.cluster up` creates, with EHOS installed from
   its chart. They are tagged `:cluster`, excluded by default, and run with
-  `mix test --only cluster` (CI's `Cluster` job does so after `mix ehos.cluster up`).
+  `mix test --only cluster --timeout 600000` (CI's `Cluster` job does so after
+  `mix ehos.cluster up`); the run's timeout bounds a module's restore in `setup_all`.
 
   They talk to the cluster through `kubectl`, always naming its context, so they never touch
   another cluster. Authorization is tested with real requests made as a service account
@@ -660,13 +661,13 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   Removes, as PostgreSQL's own superuser and with `kubectl`, what the operator keeps on purpose
-  for a binding to the chart's instance `shared` (D-54): the schema `schema`, its two roles and its
+  for a binding to the chart's instance `instance`, `shared` unless named (D-54): the schema `schema`, its two roles and its
   two groups (D-171), their entries in CloudNativePG's objects, which it would otherwise keep
   failing on without the roles, holding the `apps` `Database`'s status back, and the roles'
   passwords in `ehos-data`.
   """
-  @spec drop_binding_data(String.t()) :: :ok
-  def drop_binding_data(schema) do
+  @spec drop_binding_data(String.t(), String.t()) :: :ok
+  def drop_binding_data(schema, instance \\ "shared") do
     data = @data
 
     # Each is best effort: what is already gone is left as it is.
@@ -685,7 +686,7 @@ defmodule Ehos.ClusterCase do
           "-n",
           data,
           "exec",
-          "shared-1",
+          "#{instance}-1",
           "-c",
           "postgres",
           "--",
@@ -698,7 +699,8 @@ defmodule Ehos.ClusterCase do
       end
 
     _patched =
-      with {output, 0} <- kubectl(["-n", data, "get", "database", "shared-apps", "-o", "json"]),
+      with {output, 0} <-
+             kubectl(["-n", data, "get", "database", "#{instance}-apps", "-o", "json"]),
            {start, _length} <- :binary.match(output, "{") do
         database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
         schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == schema))
@@ -708,7 +710,7 @@ defmodule Ehos.ClusterCase do
           data,
           "patch",
           "database",
-          "shared-apps",
+          "#{instance}-apps",
           "--type=merge",
           "-p",
           Jason.encode!(%{"spec" => %{"schemas" => schemas}})

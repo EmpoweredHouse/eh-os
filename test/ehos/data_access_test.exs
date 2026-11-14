@@ -411,6 +411,40 @@ defmodule Ehos.DataAccessTest do
     end
   end
 
+  describe "reading a session" do
+    test "shows it to its person and to whoever manages role bindings there, and to no one else",
+         c do
+      person = reader(c)
+      session = insert_session(c, person)
+      manager = person_fixture()
+      bind_role(manager, "ehos.application_administrator", {:application, c.application.id})
+
+      assert {:ok, %Session{id: id}} = DataAccess.get(Scope.api(person), session.id)
+      assert id == session.id
+      assert {:ok, %Session{}} = DataAccess.get(Scope.api(manager), session.id)
+      assert DataAccess.get(Scope.api(reader(c)), session.id) == {:error, :forbidden}
+      assert DataAccess.get(Scope.api(person), Ecto.UUID.generate()) == {:error, :not_found}
+      assert DataAccess.get(Scope.api(person), 42) == {:error, :not_found}
+
+      assert [%Session{id: ^id}] = DataAccess.mine(Scope.api(person))
+      assert DataAccess.mine(nil) == []
+
+      assert {:ok, [%Session{id: ^id}]} =
+               DataAccess.list(Scope.api(manager), c.application.name, c.staging.name)
+    end
+
+    test "reads the chart's ceiling, eight hours unless it sets less, and refuses another" do
+      assert DataAccess.from_env!(%{}) == [max_session_ttl: 28_800]
+
+      assert DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":7200})}) ==
+               [max_session_ttl: 7_200]
+
+      assert_raise ArgumentError, fn ->
+        DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":60})})
+      end
+    end
+  end
+
   describe "the operator's end of an open session" do
     test "is recorded as its role gone when the same report says it was applied", c do
       session = insert_session(c, reader(c), applied_at: nil)

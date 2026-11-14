@@ -75,6 +75,11 @@ defmodule Ehos.ApplicationTest do
     test "the operator starts only its own tree: no database, no endpoint" do
       assert modules(Application.children(release(:operator))) == [Ehos.Operator]
     end
+
+    test "the keeper starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:keeper))) == [Ehos.Keeper]
+      assert Application.preflight(:keeper, []) == :ok
+    end
   end
 
   test "the test suite runs the governance role" do
