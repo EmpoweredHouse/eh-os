@@ -85,7 +85,8 @@ defmodule Ehos.Operator.Workload do
                 secrets: [],
                 egress: [],
                 domains: [],
-                environment_type: nil
+                environment_type: nil,
+                kind: :application
               ]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
@@ -143,7 +144,8 @@ defmodule Ehos.Operator.Workload do
   whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
   (D-98), the secrets it is given, sorted by name (D-99), the hosts outside the installation it
   reaches through its proxy, sorted (D-135), the CPU and memory it asks for (D-143), and the
-  domains mapped to its entries, from the spec the governance plane last wrote (D-155); and its
+  domains mapped to its entries, from the spec the governance plane last wrote (D-155), whether
+  it is an application or a utility service (D-175); and its
   environment's type, which the operator reads from the `EhosEnvironment`, never the deployment's
   spec, and its pods' `PriorityClass` follows (D-143).
   """
@@ -163,7 +165,8 @@ defmodule Ehos.Operator.Workload do
           secrets: [secret()],
           egress: [egress()],
           domains: [mapping()],
-          environment_type: :production | :ephemeral | nil
+          environment_type: :production | :ephemeral | nil,
+          kind: :application | :service
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -220,6 +223,7 @@ defmodule Ehos.Operator.Workload do
          {:ok, secrets} <- secrets(spec["secrets"], application, environment),
          {:ok, egress} <- egress(spec["egress"]),
          {:ok, domains} <- domains(spec["domains"], serves),
+         {:ok, kind} <- kind(spec["kind"]),
          :ok <- proxied_apart(secrets, egress) do
       {:ok,
        %__MODULE__{
@@ -237,7 +241,8 @@ defmodule Ehos.Operator.Workload do
          seed: seed,
          secrets: secrets,
          egress: egress,
-         domains: domains
+         domains: domains,
+         kind: kind
        }}
     end
   end
@@ -378,6 +383,11 @@ defmodule Ehos.Operator.Workload do
   defp declared(_secret, _application, _environment), do: :error
 
   # D-81: the one way to need the people.
+  defp kind(nil), do: {:ok, :application}
+  defp kind("application"), do: {:ok, :application}
+  defp kind("service"), do: {:ok, :service}
+  defp kind(_other), do: invalid("The deployment's kind is neither application nor service.")
+
   defp people(nil), do: {:ok, nil}
   defp people("read"), do: {:ok, :read}
   defp people(_other), do: invalid("The deployment's people is not read.")
@@ -844,6 +854,7 @@ defmodule Ehos.Operator.Workload do
       |> labels()
       |> Map.merge(selector(workload))
       |> Map.merge(image_label(workload))
+      |> Map.merge(kind_label(workload))
 
     %{
       "apiVersion" => "apps/v1",
@@ -968,6 +979,16 @@ defmodule Ehos.Operator.Workload do
       "capabilities" => %{"drop" => ["ALL"]}
     }
   end
+
+  # D-175 (#1599): on a utility service's pods, the label the environment's rules tell them by, so
+  # they open no connection to its other pods; admission lets only the operator, and the
+  # controllers that copy it to the pods, set it. An application's pods carry none, so a release
+  # that adds it rolls no application's pods. On the pods only, not in the selector, which never
+  # changes: a workload never changes its kind.
+  defp kind_label(%__MODULE__{kind: :service}),
+    do: %{Environment.kind_label() => Environment.service_kind()}
+
+  defp kind_label(%__MODULE__{kind: :application}), do: %{}
 
   # D-93, #454: on a workload's pods, the image they run, by the first 32 hex digits of its digest,
   # which a label holds; the log collector attributes every line and span to it. It changes only

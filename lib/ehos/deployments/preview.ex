@@ -140,9 +140,9 @@ defmodule Ehos.Deployments.Preview do
   end
 
   # D-175: a manifest of the other kind than the one its name was registered as, or a utility
-  # service's, which is not deployed yet.
+  # service's that names a host outside, which is not deployed yet.
   defp kind(application, parsed) do
-    for check <- [Applications.same_kind(application, parsed), Checks.deployable_kind(parsed)],
+    for check <- [Applications.same_kind(application, parsed), Checks.service_hosts(parsed)],
         {:error, reasons} <- [check],
         reason <- reasons,
         do: reason

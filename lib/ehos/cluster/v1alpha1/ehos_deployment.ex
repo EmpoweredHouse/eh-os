@@ -137,6 +137,23 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "self.environment == oldSelf.environment",
                 message: "A deployment's application and environment do not change."
               },
+              # D-175: a registered workload never changes its kind, and a utility service keeps
+              # no data, signs no one in and reads no people or mail.
+              %{
+                rule:
+                  "(has(self.kind) ? self.kind : 'application') == " <>
+                    "(has(oldSelf.kind) ? oldSelf.kind : 'application')",
+                message: "A deployment's kind does not change."
+              },
+              %{
+                rule:
+                  "!has(self.kind) || self.kind != 'service' || " <>
+                    "(!has(self.data) && !has(self.signIn) && !has(self.people) && " <>
+                    "!has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))",
+                message:
+                  "A utility service has no spec.data, spec.signIn, spec.people or spec.mail, " <>
+                    "and no public entry."
+              },
               %{
                 rule: "!has(self.migrate) || has(self.data)",
                 message: "spec.migrate runs as the schema's owner, so it needs spec.data."
@@ -305,6 +322,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         description:
           "The governance plane's id for the decision this spec carries (D-65). The " <>
             "workload is built without it."
+      },
+      kind: %{
+        type: :string,
+        enum: ["application", "service"],
+        description:
+          "What the workload is, an application's when absent (D-175). A utility service's " <>
+            "pods carry a label of their own and open no connection to the other pods of " <>
+            "their environment."
       },
       image: %{
         type: :string,

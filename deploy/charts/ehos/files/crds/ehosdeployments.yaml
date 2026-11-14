@@ -163,6 +163,12 @@ spec:
                   maxLength: 255
                   pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                   type: string
+                kind:
+                  description: "What the workload is, an application's when absent (D-175). A utility service's pods carry a label of their own and open no connection to the other pods of their environment."
+                  enum:
+                    - application
+                    - service
+                  type: string
                 mail:
                   description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
                   properties:
@@ -303,6 +309,10 @@ spec:
                   rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
                 - message: A deployment's application and environment do not change.
                   rule: self.application == oldSelf.application && self.environment == oldSelf.environment
+                - message: A deployment's kind does not change.
+                  rule: "(has(self.kind) ? self.kind : 'application') == (has(oldSelf.kind) ? oldSelf.kind : 'application')"
+                - message: A utility service has no spec.data, spec.signIn, spec.people or spec.mail, and no public entry.
+                  rule: "!has(self.kind) || self.kind != 'service' || (!has(self.data) && !has(self.signIn) && !has(self.people) && !has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))"
                 - message: spec.migrate runs as the schema's owner, so it needs spec.data.
                   rule: '!has(self.migrate) || has(self.data)'
                 - message: spec.seed runs as the schema's owner, so it needs spec.data.
@@ -574,6 +584,12 @@ spec:
                       description: 'The image, pinned by digest: <registry>[:<port>]/<repository>@sha256:<digest>.'
                       maxLength: 255
                       pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
+                      type: string
+                    kind:
+                      description: "What the workload is, an application's when absent (D-175). A utility service's pods carry a label of their own and open no connection to the other pods of their environment."
+                      enum:
+                        - application
+                        - service
                       type: string
                     mail:
                       description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."

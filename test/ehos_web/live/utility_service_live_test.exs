@@ -118,7 +118,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=roles")
     assert view |> element("#application-kind") |> render() =~ "Utility service"
     assert view |> element("#tab-versions") |> render() =~ "Versions"
-    assert has_element?(view, "#roles-explained", "EHOS does not deploy a utility service yet.")
+    assert has_element?(view, "#roles-explained", "no person gets a role of it")
     assert has_element?(view, "#roles-in-force", "Versions in force in each environment")
     assert has_element?(view, "#versions-#{version.id}", "0 roles")
   end

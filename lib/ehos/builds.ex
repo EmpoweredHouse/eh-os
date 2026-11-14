@@ -14,10 +14,13 @@ defmodule Ehos.Builds do
 
   `register/4` takes the parts of the request, each as its bytes: `build`, JSON with `image`,
   pinned by digest, and `stated`, the fields the run or the person stated
-  (`Ehos.Builds.Stated`); `bundle`, its `bundle.json`; `manifest`; and `graph`, each graph
-  document in the order `bundle.json` lists them. Each file is checked against the index's size
-  and SHA-256, the index against its schema (`Ehos.Bundle`), the manifest as a deployment's is
-  and for this application, and the graph documents as `Ehos.Landscape.read/2` reads them.
+  (`Ehos.Builds.Stated`); `bundle`, its `bundle.json`; `manifest`; `graph`, each graph
+  document in the order `bundle.json` lists them; and `openapi`, a utility service's OpenAPI file,
+  when the index names one (D-175). Each file is checked against the index's size and SHA-256,
+  the index against its schema (`Ehos.Bundle`), the manifest as a deployment's is and for this
+  application, and the graph documents as `Ehos.Landscape.read/2` reads them. The OpenAPI file is
+  kept as it came, never read, and only a utility service's build may carry one; `openapi/3`
+  gives it back.
 
   A pipeline's build takes GitHub's token's fields from the exchange that issued its credential
   (`Ehos.Builds.Source.token/2`), never from the request: the repository, by id and name,
@@ -81,10 +84,11 @@ defmodule Ehos.Builds do
 
   @typedoc "The parts of a registration, each as its bytes."
   @type parts :: %{
-          build: binary(),
-          bundle: binary(),
-          manifest: binary(),
-          graph: [binary()]
+          optional(:openapi) => binary() | nil,
+          required(:build) => binary(),
+          required(:bundle) => binary(),
+          required(:manifest) => binary(),
+          required(:graph) => [binary()]
         }
 
   @type refusal ::
@@ -188,7 +192,9 @@ defmodule Ehos.Builds do
          {:ok, token} <- token(by, scope, Keyword.get(opts, :credential_jti)),
          {:ok, index} <- index(parts.bundle),
          :ok <- files(index, parts.manifest, parts.graph),
+         {:ok, openapi} <- openapi_part(index, Map.get(parts, :openapi)),
          {:ok, parsed} <- manifest(application, parts.manifest),
+         :ok <- described(parsed, openapi),
          {:ok, graph} <- Landscape.read(application.name, parts.graph) do
       build = %{
         application_id: application.id,
@@ -197,6 +203,8 @@ defmodule Ehos.Builds do
         manifest: parts.manifest,
         manifest_digest: parsed.digest,
         bundle_digest: sha256(parts.bundle),
+        openapi: openapi && openapi.bytes,
+        openapi_path: openapi && openapi.path,
         graph_skipped_versions: graph.skipped,
         stated: stated,
         registered_by_id: Scope.acting_person(scope).id,
@@ -312,6 +320,39 @@ defmodule Ehos.Builds do
          [
            "graph document #{index + 1}: is not #{Enum.at(graph, index)["path"]}, which " <>
              "bundle.json names there, by its size and SHA-256"
+         ]}
+    end
+  end
+
+  # D-175: the OpenAPI file the index names, sent after the graph documents, or none on either side.
+  defp openapi_part(%{"openapi" => file}, bytes) when is_binary(bytes) do
+    if same?(file, bytes),
+      do: {:ok, %{path: file["path"], bytes: bytes}},
+      else: {:error, ["openapi: is not the one bundle.json names, by its size and SHA-256"]}
+  end
+
+  defp openapi_part(%{"openapi" => file}, nil),
+    do: {:error, ["openapi: bundle.json names #{file["path"]}, and none was sent"]}
+
+  defp openapi_part(_index, nil), do: {:ok, nil}
+
+  defp openapi_part(_index, _bytes),
+    do: {:error, ["openapi: was sent, and bundle.json names no OpenAPI file"]}
+
+  # D-175: an application's description is computed from its contract; only a utility service's
+  # build carries one of its own.
+  defp described(_parsed, nil), do: :ok
+
+  defp described(parsed, _openapi) do
+    case Manifest.kind(parsed.manifest) do
+      :service ->
+        :ok
+
+      :application ->
+        {:error,
+         [
+           "openapi: an application's build carries no OpenAPI file; its description comes " <>
+             "from its contract"
          ]}
     end
   end
@@ -497,6 +538,37 @@ defmodule Ehos.Builds do
     with {:ok, application} <- application(name),
          :ok <- readable(scope, application) do
       build_by_id(application, id)
+    end
+  end
+
+  @doc """
+  The OpenAPI file a utility service's build `id` carries, as it came, with the name the bundle
+  gave it (D-175), for a reader `list/3` admits: `:not_found` for no such build of the application
+  `name`, or one that carries none, and a refusal recorded as `build.read`.
+  """
+  @spec openapi(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, %{path: String.t(), bytes: binary()}} | {:error, :not_found | :forbidden}
+  def openapi(scope, name, id) when is_binary(name) and is_binary(id) do
+    with {:ok, application} <- application(name),
+         :ok <- readable(scope, application),
+         {:ok, id} <- uuid(id) do
+      Repo.one(
+        from b in Build,
+          where:
+            b.application_id == ^application.id and b.id == ^id and not is_nil(b.openapi_path),
+          select: %{path: b.openapi_path, bytes: b.openapi}
+      )
+      |> case do
+        nil -> {:error, :not_found}
+        file -> {:ok, file}
+      end
+    end
+  end
+
+  defp uuid(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> {:ok, id}
+      :error -> {:error, :not_found}
     end
   end
 

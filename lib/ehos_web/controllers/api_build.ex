@@ -17,6 +17,8 @@ defmodule EhosWeb.APIBuild do
       image_digest: build.image_digest,
       manifest_digest: build.manifest_digest,
       bundle_digest: build.bundle_digest,
+      # D-175: the name of a utility service's OpenAPI file, which its own route gives, or null.
+      openapi: build.openapi_path,
       # GitHub's token's alone; what a person stated stays under `stated`.
       ref: build.ref,
       source: source(build),

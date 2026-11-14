@@ -85,6 +85,10 @@ defmodule Ehos.Promotions.ReaderCheck do
   would do to the other applications there. Reads; decides and records nothing.
   """
   @spec check(Ecto.UUID.t(), Application.t(), Deployment.t()) :: outcome()
+  # D-175 (#1599): a utility service has no contract, so it publishes and reads no name, and no
+  # promotion of it changes what another application reads.
+  def check(_environment_id, %Application{kind: :service}, %Deployment{}), do: none()
+
   def check(environment_id, %Application{} = application, %Deployment{} = candidate) do
     now = latest_active(environment_id, application.id)
     others = reading(environment_id, application.id)
@@ -132,13 +136,16 @@ defmodule Ehos.Promotions.ReaderCheck do
     )
   end
 
+  # D-175 (#1599): a utility service carries no graph document and reads no name, so it is no
+  # reader, and never one EHOS could not check.
   defp reading(environment_id, application_id) do
     Repo.all(
       from d in Deployment,
+        join: a in assoc(d, :application),
         where:
           d.environment_id == ^environment_id and d.application_id != ^application_id and
-            d.state in ^@reading,
-        preload: :application
+            d.state in ^@reading and a.kind != :service,
+        preload: [application: a]
     )
   end
 

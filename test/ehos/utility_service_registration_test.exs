@@ -6,6 +6,7 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -93,17 +94,48 @@ defmodule Ehos.UtilityServiceRegistrationTest do
               ]}
   end
 
-  test "a utility service is not deployed yet, and an application's manifest under its name is refused",
-       c do
-    not_yet =
-      "kind: EHOS does not deploy a utility service yet. Register it with its manifest, and " <>
-        "deploy it once EHOS keeps its pods apart from the other pods of its environment"
+  # D-175 (#1599): deployed as an application is, and the operator told what it is.
+  test "a utility service is deployed, its spec saying its kind and asking for no data", c do
+    mock_apply_application_ok()
+    test = self()
+
+    expect(Ehos.Deployments.ClusterMock, :apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
 
     service = Jason.encode!(service(c.name))
-    assert Deployments.deploy(c.admin, c.environment, @image, service) == {:error, [not_yet]}
-    assert {:ok, %{refusals: [^not_yet]}} = Deployments.preview(c.admin, c.environment, service)
-    assert Applications.get_application_by_name(c.name) == nil
+    assert {:ok, %{refusals: []}} = Deployments.preview(c.admin, c.environment, service)
+    assert {:ok, _deployment} = Deployments.deploy(c.admin, c.environment, @image, service)
 
+    assert_receive {:written, spec}
+    assert spec["kind"] == "service"
+    refute Map.has_key?(spec, "data")
+    assert %Application{kind: :service} = Applications.get_application_by_name(c.name)
+  end
+
+  # Until step 6 of docs/plans/utility-services.md: no service has hosts before both sides can
+  # agree to them.
+  test "a utility service that names a host outside is refused, in a deployment and its preview",
+       c do
+    hosts =
+      c.name
+      |> service()
+      |> Map.put("needs", %{"egress" => [%{"host" => "convert.example.org", "port" => 443}]})
+      |> Jason.encode!()
+
+    reason =
+      "needs.egress: EHOS does not deploy a utility service that reaches a host outside the " <>
+        "installation yet. The applications that call it cannot agree to its hosts before EHOS " <>
+        "gives service agreements"
+
+    assert Deployments.deploy(c.admin, c.environment, @image, hosts) == {:error, [reason]}
+    assert {:ok, %{refusals: refusals}} = Deployments.preview(c.admin, c.environment, hosts)
+    assert reason in refusals
+    assert Applications.get_application_by_name(c.name) == nil
+  end
+
+  test "an application's manifest under a utility service's name is refused by a deployment", c do
     {:ok, _version, :created} = submit(c.admin, service(c.name))
 
     refused = Jason.encode!(application_v2(c.name))

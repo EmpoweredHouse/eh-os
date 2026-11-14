@@ -107,6 +107,7 @@ defmodule Ehos.Deployments.Cluster do
         "live" => runtime.health.live
       }
     }
+    |> put_kind(runtime.kind)
     |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
@@ -138,6 +139,11 @@ defmodule Ehos.Deployments.Cluster do
       end
     )
   end
+
+  # D-175 (#1599): a utility service's pods carry a label of their own and reach no other pod of
+  # their environment. An application's spec says nothing, as before the kind was known.
+  defp put_kind(spec, :service), do: Map.put(spec, "kind", "service")
+  defp put_kind(spec, :application), do: spec
 
   # D-135: the hosts the workload reaches, through the proxy the operator gives it.
   defp put_egress(spec, []), do: spec

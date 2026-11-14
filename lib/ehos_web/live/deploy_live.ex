@@ -263,8 +263,7 @@ defmodule EhosWeb.DeployLive do
         :if={@pending.preview.register.needed and @pending.preview.register.held}
         id="deploy-register-needed"
       >
-        This deployment changes the roles in force in {@pending.preview.environment.name}. For
-        this, you also need ehos.application.register there. You hold it.
+        This deployment puts another authority of {@pending.preview.application} in force in {@pending.preview.environment.name}. For this, you also need ehos.application.register there. You hold it.
       </.notice>
 
       <.notice :if={@pending.preview.described.grants_changed != []} id="deploy-grants-changed">

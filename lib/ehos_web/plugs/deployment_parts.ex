@@ -18,6 +18,10 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   document more than `:most`, which `Ehos.Deployments.deploy/5` then refuses, recorded; with
   `documents: false`, as for a preview, which reads none, they stop after the manifest.
 
+  With `trailing: {name, limit}`, one part of that name may follow the documents, and nothing after
+  it: a build's `openapi` (D-175), kept as `conn.private[:ehos_trailing_part]`, nil when the body
+  holds none.
+
       plug EhosWeb.Plugs.DeploymentParts,
         manifest: 1_048_576, document: 1_048_576, total: 33_554_432, most: 512
 
@@ -48,6 +52,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
       |> Keyword.put_new(:documents, true)
       |> Keyword.put_new(:leading, [])
       |> Keyword.put_new(:body, "deployment")
+      |> Keyword.put_new(:trailing, nil)
       |> Map.new()
 
   @impl true
@@ -61,16 +66,17 @@ defmodule EhosWeb.Plugs.DeploymentParts do
     result =
       with {:ok, leading, conn} <- leading(conn, opts, opts.leading, %{}),
            {:ok, manifest, conn} <- first(conn, opts),
-           {:ok, graph, conn} <- documents(conn, opts, []) do
-        {:ok, leading, manifest, graph, conn}
+           {:ok, graph, trailing, conn} <- documents(conn, opts, []) do
+        {:ok, leading, manifest, graph, trailing, conn}
       end
 
     case result do
-      {:ok, leading, manifest, graph, conn} ->
+      {:ok, leading, manifest, graph, trailing, conn} ->
         conn
         |> Conn.put_private(:ehos_leading_parts, leading)
         |> Conn.put_private(:ehos_raw_body, manifest)
         |> Conn.put_private(:ehos_graph_documents, graph)
+        |> Conn.put_private(:ehos_trailing_part, trailing)
         |> Conn.delete_req_header("content-type")
 
       {:error, conn, status, code, message} ->
@@ -126,12 +132,12 @@ defmodule EhosWeb.Plugs.DeploymentParts do
     end
   end
 
-  defp documents(conn, %{documents: false}, _graph), do: {:ok, [], conn}
+  defp documents(conn, %{documents: false}, _graph), do: {:ok, [], nil, conn}
   defp documents(conn, opts, []), do: documents(conn, opts, [], 0, 0)
 
   # The documents read so far are counted, and their bytes summed, as they are read.
   defp documents(conn, %{most: most}, graph, count, _bytes) when count > most,
-    do: {:ok, Enum.reverse(graph), conn}
+    do: {:ok, Enum.reverse(graph), nil, conn}
 
   defp documents(conn, opts, graph, count, bytes) do
     case headers(conn) do
@@ -141,16 +147,42 @@ defmodule EhosWeb.Plugs.DeploymentParts do
       {:ok, "manifest", conn} ->
         invalid(conn, "A #{opts.body}'s body holds one manifest.")
 
+      {:ok, name, conn} when is_tuple(opts.trailing) and elem(opts.trailing, 0) == name ->
+        trailing(conn, opts, Enum.reverse(graph))
+
       {:ok, _name, conn} ->
-        invalid(conn, "After its manifest, a #{opts.body}'s body holds parts named graph alone.")
+        invalid(conn, after_manifest(opts))
 
       {:done, conn} ->
-        {:ok, Enum.reverse(graph), Conn.put_private(conn, :ehos_multipart_read, true)}
+        {:ok, Enum.reverse(graph), nil, Conn.put_private(conn, :ehos_multipart_read, true)}
 
       error ->
         error
     end
   end
+
+  # D-175: the one part after the documents, and then the body's end.
+  defp trailing(conn, %{trailing: {name, limit}} = opts, graph) do
+    with {:ok, bytes, conn} <-
+           body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
+      case headers(conn) do
+        {:done, conn} ->
+          {:ok, graph, bytes, Conn.put_private(conn, :ehos_multipart_read, true)}
+
+        {:ok, _name, conn} ->
+          invalid(conn, "A #{opts.body}'s body ends with its part #{name}.")
+
+        error ->
+          error
+      end
+    end
+  end
+
+  defp after_manifest(%{trailing: {name, _limit}} = opts),
+    do: "After its manifest, a #{opts.body}'s body holds parts named graph, then #{name}."
+
+  defp after_manifest(opts),
+    do: "After its manifest, a #{opts.body}'s body holds parts named graph alone."
 
   defp graph_document(conn, opts, graph, count, bytes) do
     # D-134: what the documents read so far take counts against what they may be in all.

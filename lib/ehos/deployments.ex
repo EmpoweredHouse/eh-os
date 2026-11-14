@@ -602,11 +602,11 @@ defmodule Ehos.Deployments do
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- Checks.its_own(environment, known),
-         # D-175: a registered workload never changes its kind, and a utility service is not
-         # deployed yet. After the capability, so the refusal tells only a person who may deploy
-         # the application there what it was registered as.
+         # D-175: a registered workload never changes its kind, and a utility service names no
+         # host outside yet. After the capability, so the refusal tells only a person who may
+         # deploy the application there what it was registered as.
          :ok <- Applications.same_kind(known, parsed),
-         :ok <- Checks.deployable_kind(parsed),
+         :ok <- Checks.service_hosts(parsed),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
