@@ -60,24 +60,30 @@ defmodule Ehos.Keeper.PostgresImpl do
   # A session's role, whole (D-171): the admission policy holds every session's role to it.
   @session "^ehos_s_[a-z0-9]{20}$"
 
-  # Client backends only: a walsender's or a background worker's are never a session's. A role
-  # that is gone has no row in pg_roles; a superuser's backend is never selected, since no
-  # session's role is one and a role that is gone is no longer one.
+  # ehos_keeper reads pg_stat_activity as any role does without pg_read_all_stats: of another
+  # role's backend it sees the pid and the role's oid, and no backend_type, start or state. A
+  # walsender or a worker runs as a role that is no session's: it is ended only once its role is
+  # gone, as a client's backend is.
   #
-  # pg_roles is read as of the statement's start, and pg_stat_activity after it: a role made since
-  # has no row yet, and a backend that signed in as it would look like one whose role is gone. A
-  # sign-in takes at most the instance's authentication_timeout, 5 seconds, from the backend's
-  # start; one older than twice that signed in before the statement began.
+  # The backends first, the roles in a later statement: a role whose backend the first saw has
+  # a row in the second's pg_roles unless it is gone, so a role made between the two is never
+  # taken for one that is gone. The second ends a backend only while it still runs as the role
+  # the first saw, so a pid that a new backend took meanwhile is left.
+  @backends """
+  SELECT pid, usesysid
+  FROM pg_stat_activity
+  WHERE usesysid IS NOT NULL AND pid <> pg_backend_pid()
+  """
+
+  # A superuser's backend is never selected: no session's role is one, and a role that is gone is
+  # no longer one.
   @ended """
   SELECT a.pid, r.rolname, pg_terminate_backend(a.pid)
-  FROM pg_stat_activity a
+  FROM unnest($1::int[], $2::oid[]) AS seen(pid, usesysid)
+  JOIN pg_stat_activity a ON a.pid = seen.pid AND a.usesysid = seen.usesysid
   LEFT JOIN pg_roles r ON r.oid = a.usesysid
-  WHERE a.backend_type = 'client backend'
-    AND a.usesysid IS NOT NULL
-    AND a.pid <> pg_backend_pid()
-    AND ((r.oid IS NULL AND a.backend_start < statement_timestamp() - interval '10 seconds')
-         OR (r.rolname ~ '#{@session}'
-             AND (NOT r.rolcanlogin OR r.rolvaliduntil <= now())))
+  WHERE r.oid IS NULL
+     OR (r.rolname ~ '#{@session}' AND (NOT r.rolcanlogin OR r.rolvaliduntil <= now()))
   """
 
   # The sessions' roles the operator made ehos_keeper a member of, on the primary alone, each
@@ -135,8 +141,9 @@ defmodule Ehos.Keeper.PostgresImpl do
 
   @impl true
   def sweep(conn, timeout) do
-    with {:ok, ended} <- rows(conn, @ended, timeout),
-         {:ok, lent} <- rows(conn, @lent, timeout),
+    with {:ok, backends} <- rows(conn, @backends, [], timeout),
+         {:ok, ended} <- rows(conn, @ended, columns(backends), timeout),
+         {:ok, lent} <- rows(conn, @lent, [], timeout),
          {:ok, dropped} <- dropped(conn, lent, timeout) do
       {:ok,
        %{
@@ -149,15 +156,19 @@ defmodule Ehos.Keeper.PostgresImpl do
   defp dropped(conn, lent, timeout) do
     Enum.reduce_while(lent, {:ok, []}, fn [role], {:ok, dropped} ->
       # The name matched the session's pattern above, so it needs no quoting beyond this.
-      case rows(conn, ~s|DROP OWNED BY "#{role}"|, timeout) do
+      case rows(conn, ~s|DROP OWNED BY "#{role}"|, [], timeout) do
         {:ok, _rows} -> {:cont, {:ok, dropped ++ [role]}}
         {:error, message} -> {:halt, {:error, "DROP OWNED BY #{role}: #{message}"}}
       end
     end)
   end
 
-  defp rows(conn, statement, timeout) do
-    case Postgrex.query(conn, statement, [], timeout: timeout) do
+  # The rows' pids and roles' oids, as the two arrays @ended takes.
+  defp columns([]), do: [[], []]
+  defp columns(rows), do: Enum.zip_with(rows, & &1)
+
+  defp rows(conn, statement, params, timeout) do
+    case Postgrex.query(conn, statement, params, timeout: timeout) do
       {:ok, %Postgrex.Result{rows: rows}} -> {:ok, rows || []}
       {:error, reason} -> {:error, described(reason)}
     end

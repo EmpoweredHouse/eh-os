@@ -1,8 +1,8 @@
 defmodule Ehos.Keeper.PostgresImplTest do
-  # D-171: the keeper's sweep, run against the test's own PostgreSQL. The sweep connects as the
-  # test database's user, a superuser here, where on an instance it is ehos_keeper with
-  # pg_signal_backend; what it selects is the same. Roles are the server's, not the database's,
-  # so each test names its own, and the module is not async.
+  # D-171: the keeper's sweep, run against the test's own PostgreSQL, as a role made for the
+  # module the way ehos_keeper is on an instance: no superuser, a member of pg_signal_backend
+  # alone, so PostgreSQL hides from it what it hides from ehos_keeper in pg_stat_activity. Roles
+  # are the server's, not the database's, so each test names its own, and the module is not async.
   #
   # The keeper's TLS and its certificate are the cluster test's (test/cluster/keeper_test.exs).
   use ExUnit.Case, async: false
@@ -13,8 +13,21 @@ defmodule Ehos.Keeper.PostgresImplTest do
   # A connection the sweep ends logs that it could not sign in again.
   @moduletag :capture_log
 
+  @keeper "ehos_keeper_test"
+
+  setup_all do
+    sql!(~s|DROP ROLE IF EXISTS "#{@keeper}"|)
+    sql!(~s|CREATE ROLE "#{@keeper}" LOGIN PASSWORD 'keeper-test' IN ROLE pg_signal_backend|)
+    on_exit(fn -> sql!(~s|DROP ROLE IF EXISTS "#{@keeper}"|) end)
+  end
+
   setup do
-    keeper = start_supervised!({Postgrex, connection()}, id: :keeper)
+    keeper =
+      start_supervised!(
+        {Postgrex, Keyword.merge(connection(), username: @keeper, password: "keeper-test")},
+        id: :keeper
+      )
+
     %{keeper: keeper}
   end
 
@@ -38,10 +51,7 @@ defmodule Ehos.Keeper.PostgresImplTest do
     assert {:ok, _result} = Postgrex.query(live_conn, "SELECT 1", [])
   end
 
-  # A backend whose role was made after the sweep's snapshot of pg_roles looks the same as one
-  # whose role is gone: a backend that young is never ended as one whose role is gone.
-  test "leaves a backend whose role it cannot see yet, when it is younger than a sign-in may take",
-       %{keeper: keeper} do
+  test "ends the backend of a role that is gone", %{keeper: keeper} do
     name = role!()
     conn = sign_in!(name)
     pid = backend_pid(conn)
@@ -49,8 +59,8 @@ defmodule Ehos.Keeper.PostgresImplTest do
 
     {:ok, swept} = PostgresImpl.sweep(keeper, 3_000)
 
-    refute Enum.any?(swept.ended, &(&1.pid == pid))
-    assert {:ok, _result} = Postgrex.query(conn, "SELECT 1", [])
+    assert %{pid: pid, role: nil} in swept.ended
+    assert gone?(conn)
   end
 
   defp role! do
