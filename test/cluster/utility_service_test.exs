@@ -76,7 +76,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     tmp_dir: dir
   } do
     service = service_ip!(ns)
-    marker = "convert-#{System.unique_integer([:positive])}"
+    # Random and of one length, so no line of an earlier run holds it, even as a prefix.
+    marker = "convert-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
 
     # A pod of the environment calls it, as an application would: reached until step 5.
     output =

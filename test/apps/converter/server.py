@@ -8,6 +8,7 @@ under the service's name. It holds nothing between two requests.
 """
 
 import http.server
+import re
 import sys
 import threading
 
@@ -25,7 +26,7 @@ class Converter(http.server.BaseHTTPRequestHandler):
 
         converted = self.rfile.read(length).upper()
         # The caller's x-request-id, which a test finds its own line by; never the body.
-        request = self.headers.get("x-request-id", "-")[:64]
+        request = re.sub(r"[^\x21-\x7e]", "?", self.headers.get("x-request-id", "-"))[:64]
         print(f"converter: converted {len(converted)} bytes for request {request}", flush=True)
         self.send_response(200)
         self.send_header("content-type", "text/plain")
