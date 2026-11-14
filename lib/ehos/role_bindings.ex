@@ -391,24 +391,8 @@ defmodule Ehos.RoleBindings do
 
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
     case Map.fetch(Authority.roles(), role) do
-      {:ok, capabilities} ->
-        cond do
-          binding_scope != :platform and Authority.platform_only?(role) ->
-            {:error, :platform_only}
-
-          outside_production?(binding_scope) and Authority.production_only?(role) ->
-            {:error, :production_only}
-
-          not match?({:application, _application, _environment}, binding_scope) and
-              Authority.environment_only?(role) ->
-            {:error, :environment_only}
-
-          true ->
-            {:ok, :platform, capabilities, nil}
-        end
-
-      :error ->
-        {:error, :unknown_role}
+      {:ok, capabilities} -> placed(role, binding_scope, capabilities)
+      :error -> {:error, :unknown_role}
     end
   end
 
@@ -433,6 +417,24 @@ defmodule Ehos.RoleBindings do
           {:ok, capabilities} -> {:ok, :application, capabilities, in_force}
           :error -> {:error, :not_in_force}
         end
+    end
+  end
+
+  # A platform role is refused where it holds nothing, or more than it may.
+  defp placed(role, binding_scope, capabilities) do
+    cond do
+      binding_scope != :platform and Authority.platform_only?(role) ->
+        {:error, :platform_only}
+
+      outside_production?(binding_scope) and Authority.production_only?(role) ->
+        {:error, :production_only}
+
+      not match?({:application, _application, _environment}, binding_scope) and
+          Authority.environment_only?(role) ->
+        {:error, :environment_only}
+
+      true ->
+        {:ok, :platform, capabilities, nil}
     end
   end
 

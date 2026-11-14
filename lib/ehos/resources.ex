@@ -330,25 +330,22 @@ defmodule Ehos.Resources do
       not (is_integer(version) and version in 1..999) ->
         {:error, "has a version that is not a PostgreSQL major version"}
 
-      not session_connections?(item) ->
-        {:error, "has sessionConnections that is not a whole number from 0 to 999999"}
-
       true ->
-        {:ok,
-         %{
-           name: name,
-           kind: kind,
-           provider: provider,
-           version: version,
-           session_connections: Map.get(item, "sessionConnections", @session_connections)
-         }}
+        with_sessions(%{name: name, kind: kind, provider: provider, version: version}, item)
     end
   end
 
   defp entry(_item, _entries), do: {:error, "lacks a name, a kind, a provider or a version"}
 
-  defp session_connections?(%{"sessionConnections" => n}), do: is_integer(n) and n in 0..999_999
-  defp session_connections?(_item), do: true
+  # D-149: how many connections people's data sessions may take on the instance.
+  defp with_sessions(entry, %{"sessionConnections" => n}) when is_integer(n) and n in 0..999_999,
+    do: {:ok, Map.put(entry, :session_connections, n)}
+
+  defp with_sessions(_entry, %{"sessionConnections" => _n}),
+    do: {:error, "has sessionConnections that is not a whole number from 0 to 999999"}
+
+  defp with_sessions(entry, _item),
+    do: {:ok, Map.put(entry, :session_connections, @session_connections)}
 
   @doc """
   Registers each resource the chart lists, as the installation (`Scope.release/0`): a new one is
