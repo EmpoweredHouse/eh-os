@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/stage-14-reaching-an-applications-data-through-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)
 
 <!-- /generated -->
 
@@ -116,7 +116,7 @@ over a connection still open has no privilege through the group.
 
 The keeper runs in the data's namespace, with no access to the cluster's API and no port
 (`deploy/charts/ehos/templates/keeper.yaml`). It reaches every pod of each instance through a
-headless Service the chart writes beside the instance, a mechanism its record still proposes
+headless Service the chart writes beside the instance
 ([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)). Every few seconds, on the primary and on each standby, it ends each connection
 of a session's role past its end or without its sign-in, and each connection whose role is gone,
 also with the governance plane, the operator and OpenBao stopped

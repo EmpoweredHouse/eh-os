@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-14
 decision-makers: [Emil]
 consulted: [D-171, D-59, "#1538", "#1573", "#1600", CloudNativePG 1.30.1's Services, Kubernetes headless Services]
