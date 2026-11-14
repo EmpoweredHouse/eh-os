@@ -202,9 +202,13 @@ defmodule Ehos.Cluster.KeeperTest do
     assert DateTime.compare(DateTime.utc_now(), ends) == :lt,
            "the governance plane, the operator and OpenBao took until after the session's end to stop"
 
+    # One clock from the end for every connection, on the monotonic clock, taken before the
+    # wait so that a late wake-up counts against the bound.
+    since =
+      System.monotonic_time(:millisecond) +
+        DateTime.diff(ends, DateTime.utc_now(), :millisecond)
+
     wait_until(ends)
-    # One clock from the end for every connection.
-    since = System.monotonic_time(:millisecond)
 
     for {where, waited} <- await_ended!(%{primary: primary, standby: standby}, since) do
       report("at its time", "#{session.role} on the #{where}: ended #{waited} ms after its end")
