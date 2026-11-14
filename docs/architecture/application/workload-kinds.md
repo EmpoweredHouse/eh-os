@@ -60,17 +60,29 @@ manifest that offers nothing, which the console writes from the service's `ehos.
 the kind of each application from its first manifest: a manifest of the other kind under that name
 is refused wherever EHOS takes one
 ([`Ehos.Applications.same_kind/2`](../../../lib/ehos/applications.ex),
-[the manifest](../../manifest.md#ehosmanifestv9)). EHOS refuses to deploy a utility service, so it
-deploys only business applications. A workload with no contract can still be deployed by
-writing an application's manifest for it by hand, with a capability and a role, and EHOS cannot
-tell it from an application.
+[the manifest](../../manifest.md#ehosmanifestv9)). EHOS deploys a utility service to an ephemeral
+environment of its own and promotes it as an application, approved by the same people
+([`Ehos.Deployments`](../../../lib/ehos/deployments.ex),
+[`test/ehos/utility_service_promotion_test.exs`](../../../test/ehos/utility_service_promotion_test.exs)).
+It refuses one that names a host outside the installation, since nothing yet lets the
+applications that call it agree to those hosts
+([`Ehos.Deployments.Checks.service_hosts/1`](../../../lib/ehos/deployments/checks.ex)). The operator
+marks a utility service's pods, and they open no connection to the other pods of their
+environment; every pod of the environment still reaches them, since no service agreement admits
+only its callers yet ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
+[`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). A build
+may carry the service's OpenAPI file, which EHOS keeps as it came and gives as a download
+([the bundle](../../bundle.md)). A workload with no contract can still be deployed by writing an
+application's manifest for it by hand, with a capability and a role, and EHOS cannot tell it from
+an application.
 
 ## What is not built
 
-- **A utility service that runs.** EHOS registers one and records its kind, and refuses to
-  deploy it: the operator does not yet hold its pods apart from the other pods of its environment.
-  `ehosctl` writes no manifest for one, and nothing is a service agreement. Inside an environment
-  every workload reaches every other.
+- **A utility service that only its callers reach.** Nothing is a service agreement yet, so every
+  pod of a utility service's environment reaches it, and no application is given its address.
+  `ehosctl` writes no manifest or bundle for one yet.
+- **A utility service with hosts outside.** EHOS refuses to deploy one until both sides can agree
+  to its hosts.
 - **A utility service in another application's ephemeral environment.** Not designed: only the
   application that owns an ephemeral environment is deployed there, so a pull request preview is
   to run without the services it asks for.

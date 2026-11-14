@@ -74,7 +74,8 @@ verified", "partly verified" or "no guard" marks a group where a row says so.
 4. An application's pipeline, in its repository on GitHub, exchanges GitHub's token for the
    credential of a deployment identity. That credential reaches only ephemeral environments. A ref
    that the trust accepts can register any digest as its build.
-5. In one environment, nothing stops a workload when it connects to another application. In the
+5. In one environment, nothing stops a workload when it connects to another application, or to a
+   utility service. A utility service's pods connect to no other pod there. In the
    browser, one application's pages can set cookies for another's. Another environment and another
    application's schema each have a guard and a test.
 6. A network rule guards EHOS's database, OpenBao and the log store. A workload has no service
@@ -123,6 +124,8 @@ Security, can reach them too.
 | Boundary | What crosses | Guard | Shown by | Open |
 | --- | --- | --- | --- | --- |
 | A workload to another application in its environment | Any connection | None: the namespace admits itself ([reachability](../application/reachability.md)) | Nothing to test | [G-2](../../ADR.md#g-2), [G-19](../../ADR.md#g-19) |
+| A utility service to another workload in its environment | Nothing intended | The environment's rules give a utility service's pods no way to the other pods there, told by a label that admission lets only the operator and its workloads' controllers set or remove ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network)) | `test/cluster/utility_service_test.exs` | [G-23](../../ADR.md#g-23). DNS, the log collector and the ingress controller stay open ([G-1](../../ADR.md#g-1)) |
+| A workload to a utility service in its environment | Any connection, with no credential | None yet: every pod of the environment reaches it, until a service agreement admits only its callers ([kinds of workload](../application/workload-kinds.md)) | Nothing to test | The service agreement is not built ([the plan](../../plans/utility-services.md)) |
 | A workload to another environment | Only public addresses, through the ingress controller | Deny by default; the credential's audience names its environment | `test/cluster/environment_test.exs`, `isolation_test.exs` | [G-23](../../ADR.md#g-23), [#916](https://github.com/EmpoweredHouse/eh-os/issues/916) |
 | A workload to another application's schema | SQL to a shared instance | A role per schema; egress only to its bound instance | `test/cluster/binding_test.exs`, `data_test.exs` | [#577](https://github.com/EmpoweredHouse/eh-os/issues/577) |
 | A workload to EHOS's database, OpenBao and the log store | Nothing intended | A network rule on each, in EHOS's namespace | Not verified from a workload ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)) | [G-23](../../ADR.md#g-23) |
@@ -178,8 +181,8 @@ drafted, three such paths were found:
   ([event delivery](../system/event-delivery.md)).
 - **A person's data session** through the data gateway, which is decided and not built
   ([data sessions](../operation/data-sessions.md)).
-- **A utility service and its service agreements**, which are decided and not built
-  ([kinds of workload](../application/workload-kinds.md)).
+- **Service agreements**, and a utility service's hosts outside the installation, which are
+  decided and not built ([kinds of workload](../application/workload-kinds.md)).
 - **Repository and organization settings** that only an organization's administrator can read,
   such as the CI App's permissions.
 

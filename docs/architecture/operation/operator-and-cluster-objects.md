@@ -114,7 +114,17 @@ What reaches the server from the internet, and what leaves it, is on
   installation it must reach, as authority, and reaches them only through a proxy of its own in
   `ehos-egress`, which the chart makes and the operator fills; only a deployment changes the hosts
   it admits ([reaching a host outside the installation](hosts-outside.md)).
-- **Not by application.** Inside one environment every workload reaches every other.
+- **Not by application, but for a utility service.** Inside one environment every application's
+  workload reaches every other. A utility service's pods open no connection to the other pods of
+  their environment; they still reach DNS, the log collector and the ingress controller, as every
+  pod there does. Every pod of the environment still reaches a utility service's pods, until a
+  service agreement admits only its callers ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+  [`environment.ex`](../../../lib/ehos/operator/environment.ex),
+  `test/cluster/utility_service_test.exs`). The rules tell those pods by a label that only the
+  operator, and the controllers that copy it to a workload's pods, may set or remove in an
+  environment ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
+  Whoever may impersonate those controllers is the cluster's administrator, whom nothing here
+  bounds.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
