@@ -55,85 +55,89 @@ bound = fn admin, person, role, where ->
   end
 end
 
+# The template a candidate's ephemeral environment is made from (environment.exs).
+template_made = fn admin ->
+  case Templates.create(admin, %{"name" => "candidates"}) do
+    {:ok, template} -> template
+    {:error, reason} -> raise "the template candidates was refused: #{inspect(reason)}"
+  end
+end
+
+ephemeral_made = fn admin, service, template ->
+  case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
+         "name" => given.ephemeral,
+         "application" => service.name,
+         "template" => template.name
+       }) do
+    {:ok, made} -> made
+    {:error, reason} -> raise "#{given.ephemeral} was refused: #{inspect(reason)}"
+  end
+end
+
+deployed_in = fn admin, environment, manifest ->
+  case Deployments.deploy(admin, environment, given.image, manifest) do
+    {:ok, made} -> active.(made)
+    {:error, reason} -> raise "the service was refused there: #{inspect(reason)}"
+  end
+end
+
+promoted = fn admin ->
+  {:ok, manifest} = EhosYaml.service_manifest(given.ehos_yaml)
+  {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
+  service = Repo.get!(Applications.Application, version.application_id)
+
+  template = Templates.get_template_by_name("candidates") || template_made.(admin)
+  {:ok, _binding} = Ehos.Resources.bind_template(admin, template, classified_trial.(admin))
+
+  # One an interrupted run left is used again.
+  ephemeral =
+    Environments.get_environment_by_name(given.ephemeral) ||
+      ephemeral_made.(admin, service, template)
+
+  candidate = deployed_in.(admin, ephemeral, manifest)
+  production = served_by_shared.(admin, given.production)
+
+  email = "service-owner@ehos.test"
+  owner = Accounts.get_person_by_email(email) || invite.(email)
+  bound.(admin, owner, "ehos.process_owner", {:application, service.id})
+  bound.(admin, owner, "ehos.registrar", {:application, service.id, production.id})
+
+  {:ok, promotion} = Promotions.request(admin, service.name, candidate.id, production.name)
+  {:ok, approved} = Promotions.approve(Scope.for_person(owner), promotion.id)
+
+  reader = invite.("service-reader-#{System.system_time(:microsecond)}@ehos.test")
+  bound.(admin, reader, "ehos.log_reader", {:application, service.id, production.id})
+  {:ok, issued} = Credentials.issue(Scope.for_person(reader), :ehos)
+
+  %{
+    application: service.name,
+    kind: service.kind,
+    candidate: deployment.(candidate),
+    production: deployment.(approved.deployment),
+    promotion: %{id: approved.id, state: approved.state},
+    token: issued.token
+  }
+end
+
+removed = fn
+  _admin, nil ->
+    %{removed: false}
+
+  admin, environment ->
+    case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
+      {:ok, _removed} -> %{removed: true}
+      {:error, reason} -> %{refused: inspect(reason)}
+    end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
 
     result =
       case given.action do
-        "promote" ->
-          {:ok, manifest} = EhosYaml.service_manifest(given.ehos_yaml)
-          {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
-          service = Repo.get!(Applications.Application, version.application_id)
-
-          # The template a candidate's ephemeral environment is made from (environment.exs).
-          template =
-            Templates.get_template_by_name("candidates") ||
-              case Templates.create(admin, %{"name" => "candidates"}) do
-                {:ok, template} ->
-                  template
-
-                {:error, reason} ->
-                  raise "the template candidates was refused: #{inspect(reason)}"
-              end
-
-          {:ok, _binding} =
-            Ehos.Resources.bind_template(admin, template, classified_trial.(admin))
-
-          # One an interrupted run left is used again.
-          ephemeral =
-            Environments.get_environment_by_name(given.ephemeral) ||
-              case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
-                     "name" => given.ephemeral,
-                     "application" => service.name,
-                     "template" => template.name
-                   }) do
-                {:ok, made} -> made
-                {:error, reason} -> raise "#{given.ephemeral} was refused: #{inspect(reason)}"
-              end
-
-          candidate =
-            case Deployments.deploy(admin, ephemeral, given.image, manifest) do
-              {:ok, made} -> active.(made)
-              {:error, reason} -> raise "the service was refused there: #{inspect(reason)}"
-            end
-
-          production = served_by_shared.(admin, given.production)
-
-          email = "service-owner@ehos.test"
-          owner = Accounts.get_person_by_email(email) || invite.(email)
-          bound.(admin, owner, "ehos.process_owner", {:application, service.id})
-          bound.(admin, owner, "ehos.registrar", {:application, service.id, production.id})
-
-          {:ok, promotion} =
-            Promotions.request(admin, service.name, candidate.id, production.name)
-
-          {:ok, approved} = Promotions.approve(Scope.for_person(owner), promotion.id)
-
-          reader = invite.("service-reader-#{System.system_time(:microsecond)}@ehos.test")
-          bound.(admin, reader, "ehos.log_reader", {:application, service.id, production.id})
-          {:ok, issued} = Credentials.issue(Scope.for_person(reader), :ehos)
-
-          %{
-            application: service.name,
-            kind: service.kind,
-            candidate: deployment.(candidate),
-            production: deployment.(approved.deployment),
-            promotion: %{id: approved.id, state: approved.state},
-            token: issued.token
-          }
-
-        "remove" ->
-          case Environments.get_environment_by_name(given.ephemeral) do
-            nil ->
-              %{removed: false}
-
-            environment ->
-              case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
-                {:ok, _removed} -> %{removed: true}
-                {:error, reason} -> %{refused: inspect(reason)}
-              end
-          end
+        "promote" -> promoted.(admin)
+        "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
 
     Jason.encode!(result)

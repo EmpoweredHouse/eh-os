@@ -552,16 +552,19 @@ defmodule Ehos.Builds do
     with {:ok, application} <- application(name),
          :ok <- readable(scope, application),
          {:ok, id} <- uuid(id) do
-      Repo.one(
-        from b in Build,
-          where:
-            b.application_id == ^application.id and b.id == ^id and not is_nil(b.openapi_path),
-          select: %{path: b.openapi_path, bytes: b.openapi}
-      )
-      |> case do
-        nil -> {:error, :not_found}
-        file -> {:ok, file}
-      end
+      openapi_of(application, id)
+    end
+  end
+
+  defp openapi_of(application, id) do
+    Repo.one(
+      from b in Build,
+        where: b.application_id == ^application.id and b.id == ^id and not is_nil(b.openapi_path),
+        select: %{path: b.openapi_path, bytes: b.openapi}
+    )
+    |> case do
+      nil -> {:error, :not_found}
+      file -> {:ok, file}
     end
   end
 

@@ -164,17 +164,17 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   # D-175: the one part after the documents, and then the body's end.
   defp trailing(conn, %{trailing: {name, limit}} = opts, graph) do
     with {:ok, bytes, conn} <-
-           body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
-      case headers(conn) do
-        {:done, conn} ->
-          {:ok, graph, bytes, Conn.put_private(conn, :ehos_multipart_read, true)}
+           body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]),
+         {:ok, conn} <- ended(conn, opts, name) do
+      {:ok, graph, bytes, Conn.put_private(conn, :ehos_multipart_read, true)}
+    end
+  end
 
-        {:ok, _name, conn} ->
-          invalid(conn, "A #{opts.body}'s body ends with its part #{name}.")
-
-        error ->
-          error
-      end
+  defp ended(conn, opts, name) do
+    case headers(conn) do
+      {:done, conn} -> {:ok, conn}
+      {:ok, _name, conn} -> invalid(conn, "A #{opts.body}'s body ends with its part #{name}.")
+      error -> error
     end
   end
 

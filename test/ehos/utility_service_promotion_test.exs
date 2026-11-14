@@ -135,7 +135,8 @@ defmodule Ehos.UtilityServicePromotionTest do
     assert deployment.image_digest == c.candidate.image_digest
   end
 
-  test "is deployed and its promotion asked for by a platform operator, who never approves it", c do
+  test "is deployed and its promotion asked for by a platform operator, who never approves it",
+       c do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
     operator = Scope.for_person(operator)
