@@ -19,7 +19,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 1c · The record after the audit: a session's role is made as its binding's roles are | ☑ merged on 12 November 2026 (`57526060`); [D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) accepted by the user on 12 November 2026, superseding D-150 and D-167 | [#1541](https://github.com/EmpoweredHouse/eh-os/issues/1541); PR #1549, PR #1555 (the acceptance), PR #1542 (the measurement, closed) |
 | 3a · OpenBao's part out, and the managing role disarmed and dropped | ☑ merged on 13 November 2026 (`66def778`, `76a2f321`), before CI's Cluster job on them ended; Cluster run on `main` by hand | [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558); PR #1559, PR #1561 |
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
-| 3c · A session's role, from an object | ◐ started on 13 November 2026 | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590) |
+| 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
 | 3d · The keeper | ☐ | |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |
@@ -28,19 +28,21 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 3b is merged: every binding has a read and a write group role on its schema,
-granted by its grants Job, which runs again for an instance made again under its name
-([#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565)). Step 3a before it: OpenBao keeps
-secrets' values and nothing else, and the operator disarms the managing role `ehos_sessions`, which
-0.24.0 to 0.28.0 made, on every instance and drops it once nothing holds it ([D-171](../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558)). 0.29.0 may be released
-once CI's Cluster job passes on `main`. Steps 3b to 3d build the new design's instances' side;
-steps 4 to 9 stand, changed where they named OpenBao. A database outside the installation
-(D-170) waits for this stage to close ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
+**Current:** step 3c is merged: the kind `EhosSession`, from which the operator makes a session's
+role through CloudNativePG, a member of one group of its schema, and ends and drops it
+([#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590)). The governance plane cannot write
+an `EhosSession` yet. [D-177](../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)
+amends D-171's bound: a session alone signs in within 2 seconds, 50 together each within 30.
+Step 3c was merged before its Cluster job ended; CI's Cluster job on `main` is its check. Steps
+3a and 3b before it: OpenBao keeps secrets' values only, the managing role `ehos_sessions` is
+disarmed and dropped, and every binding has a read and a write group role. Steps 4 to 9 stand. A
+database outside the installation (D-170) waits for this stage to close
+([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
 
 **Next:**
 
-1. Steps 3c and 3d, in that order. Step 3c's admission rule for a session's role must not overlap
-   the groups' name pattern, which also matches a name that starts `ehos_s_` (#1565).
+1. Step 3d, the keeper. Then step 4, which lets the governance plane write an `EhosSession` and
+   asserts D-177's two bounds; #1594 and #1595 are step 3c's follow-ups.
 2. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 
@@ -545,7 +547,7 @@ milestone closed.
   on its instance but a superuser's, the applications' and replication's too. It holds no
   privilege on a schema, has no password, and signs in from the keeper's pods alone (D-171).
 - **A wait nobody has explained.** One session in four waited 30 seconds for its role in #1542.
-  Step 3c finds the cause; D-171 is revisited if a session cannot be opened within 2 seconds.
+  Step 3c built the touch that ends it; D-177 sets how long a session may wait.
 - **What an open connection keeps.** After a session's end, a connection that took its group
   on, an open cursor and an open transaction keep what they had until the keeper ends them.
 - **An early end is slower than a tunnel's close.** Ending a session, or a person losing the
