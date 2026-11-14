@@ -93,9 +93,11 @@ defmodule EhosWeb.BuildOpenapiTest do
     |> post("/api/v1/applications/#{name}/builds", body)
   end
 
+  # As a client that names no type asks: refusals are JSON, as on every route of the API.
   defp download(person, name, id) do
     build_conn()
     |> put_req_header("authorization", "Bearer #{credential(person)}")
+    |> put_req_header("accept", "*/*")
     |> get("/api/v1/applications/#{name}/builds/#{id}/openapi")
   end
 
