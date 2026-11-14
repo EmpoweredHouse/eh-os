@@ -150,21 +150,21 @@ defmodule Ehos.Deployments.Checks do
 
   def not_production(_scope, _environment, _about, _action), do: :ok
 
-  # D-175: a utility service is registered, and not deployed until the operator holds its pods
-  # apart from the other pods of its environment, as the record decides: step 4 of
-  # docs/plans/utility-services.md lifts this.
-  @spec deployable_kind(Manifest.parsed()) :: :ok | {:error, [String.t()]}
-  def deployable_kind(parsed) do
-    case Manifest.kind(parsed.manifest) do
-      :application ->
-        :ok
-
-      :service ->
+  # D-175 (#1599): a utility service's hosts outside reach whatever its callers send, so they wait
+  # until both sides can agree to them: step 6 of docs/plans/utility-services.md lifts this.
+  @spec service_hosts(Manifest.parsed()) :: :ok | {:error, [String.t()]}
+  def service_hosts(parsed) do
+    case {Manifest.kind(parsed.manifest), parsed.manifest.runtime.egress} do
+      {:service, [_ | _]} ->
         {:error,
          [
-           "kind: EHOS does not deploy a utility service yet. Register it with its manifest, " <>
-             "and deploy it once EHOS keeps its pods apart from the other pods of its environment"
+           "needs.egress: EHOS does not deploy a utility service that reaches a host outside " <>
+             "the installation yet. The applications that call it cannot agree to its hosts " <>
+             "before EHOS gives service agreements"
          ]}
+
+      _application_or_none ->
+        :ok
     end
   end
 

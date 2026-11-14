@@ -104,7 +104,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                {"ResourceQuota", "ehos-environment"} | policies
              ] = made()
 
-      assert length(policies) == 4
+      assert length(policies) == 5
 
       assert %{"status" => "True", "reason" => "Realised", "observedGeneration" => 3} =
                ready(result)
@@ -262,7 +262,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     # #1013's second review: a failure after the quota is applied keeps saying it is clamped.
     test "a clamp is still said when the pull credential fails after the quota is applied" do
       mock_create(2, :ok)
-      mock_apply(6, :ok)
+      mock_apply(7, :ok)
       mock_pull_credential({:error, :timeout})
 
       result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "30"}}))
@@ -399,7 +399,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   test "periodic reconciliation finds everything in place, and publishes no event" do
     mock_create(2, {:error, :already_exists})
     mock_namespace({:ok, our_namespace()})
-    mock_apply(6, :ok)
+    mock_apply(7, :ok)
     mock_no_pull_credential()
 
     result =
@@ -415,7 +415,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   describe "without a pull credential" do
     test "a copy the operator made before is removed, so a credential taken away is not kept" do
       mock_create(2, :ok)
-      mock_apply(6, :ok)
+      mock_apply(7, :ok)
       mock_pull_credential({:ok, Environment.pull_secret("production", "{}")})
       mock_delete("Secret", "ehos-env-production", "ehos-pull", :ok)
 
@@ -424,7 +424,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     test "a Secret of that name the operator did not make is left alone" do
       mock_create(2, :ok)
-      mock_apply(6, :ok)
+      mock_apply(7, :ok)
       mock_pull_credential({:ok, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}})
 
       assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
@@ -465,7 +465,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     )
 
     mock_create(:ok)
-    mock_apply(6, :ok)
+    mock_apply(7, :ok)
     mock_no_pull_credential()
 
     assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
@@ -789,7 +789,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
       :ok
     end)
-    |> expect(:apply, 6, fn _conn, manifest ->
+    |> expect(:apply, 7, fn _conn, manifest ->
       send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
       :ok
     end)
@@ -801,7 +801,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   defp mock_resources(test) do
     mock_create(2, :ok)
 
-    expect(KubeMock, :apply, 6, fn _conn, manifest ->
+    expect(KubeMock, :apply, 7, fn _conn, manifest ->
       if manifest["kind"] in ["ResourceQuota", "LimitRange"],
         do: send(test, {manifest["kind"], manifest["spec"]})
 

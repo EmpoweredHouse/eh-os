@@ -118,8 +118,43 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=roles")
     assert view |> element("#application-kind") |> render() =~ "Utility service"
     assert view |> element("#tab-versions") |> render() =~ "Versions"
-    assert has_element?(view, "#roles-explained", "EHOS does not deploy a utility service yet.")
+    assert has_element?(view, "#roles-explained", "no person gets a role of it")
     assert has_element?(view, "#roles-in-force", "Versions in force in each environment")
     assert has_element?(view, "#versions-#{version.id}", "0 roles")
+  end
+
+  # #1599: a build's OpenAPI file is offered as a download, never rendered.
+  test "the builds tab offers a build's OpenAPI file, which the console gives as it came", %{
+    conn: conn,
+    scope: scope,
+    name: name
+  } do
+    {:ok, version, :created} = Applications.submit_file(scope, ehos_yaml(name))
+    openapi = "openapi: 3.1.0\ninfo: {title: x, version: '1'}\npaths: {}\n"
+
+    build =
+      Ehos.Repo.insert!(%Ehos.Builds.Build{
+        application_id: version.application_id,
+        image: "ghcr.io/acme/invoice-pdf@sha256:" <> String.duplicate("a", 64),
+        image_digest: "sha256:" <> String.duplicate("a", 64),
+        manifest: "{}",
+        manifest_digest: "sha256:" <> String.duplicate("d", 64),
+        bundle_digest: String.duplicate("e", 64),
+        openapi: openapi,
+        openapi_path: "openapi.yaml",
+        registered_by_id: scope.person.id,
+        registered_at: DateTime.utc_now()
+      })
+
+    {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=builds")
+
+    assert has_element?(
+             view,
+             ~s(#build-openapi-#{build.id}[href="/applications/#{name}/builds/#{build.id}/openapi"])
+           )
+
+    downloaded = get(conn, ~p"/applications/#{name}/builds/#{build.id}/openapi")
+    assert downloaded.resp_body == openapi
+    assert get_resp_header(downloaded, "content-type") == ["application/octet-stream"]
   end
 end

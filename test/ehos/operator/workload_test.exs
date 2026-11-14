@@ -58,6 +58,74 @@ defmodule Ehos.Operator.WorkloadTest do
 
   setup {Ehos.SettingsStubs, :real}
 
+  describe "a utility service (D-175, #1599)" do
+    @describetag evidence: "D-175"
+
+    defp service(changes \\ %{}) do
+      Map.merge(
+        %{
+          "kind" => "service",
+          "application" => "invoice-pdf",
+          "serves" => [%{"name" => "http", "port" => 8080, "public" => false}],
+          "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"},
+          "migrate" => nil,
+          "data" => nil
+        },
+        changes
+      )
+    end
+
+    defp spec_of(changes), do: changes |> spec() |> Map.reject(fn {_k, v} -> is_nil(v) end)
+
+    test "has its pods marked as a utility service's, outside the selector" do
+      {:ok, workload} = Workload.from_deployment(%{"spec" => spec_of(service())})
+      assert workload.kind == :service
+
+      deployment = Workload.deployment(workload, settings())
+      labels = deployment["spec"]["template"]["metadata"]["labels"]
+
+      assert labels["ehos.empowered.house/kind"] == "service"
+
+      refute Map.has_key?(
+               deployment["spec"]["selector"]["matchLabels"],
+               "ehos.empowered.house/kind"
+             )
+    end
+
+    # An application's pods are as they were, so a release that adds the label rolls none.
+    test "leaves an application's pods without the label" do
+      assert workload!().kind == :application
+
+      refute Map.has_key?(
+               deployment()["spec"]["template"]["metadata"]["labels"],
+               "ehos.empowered.house/kind"
+             )
+
+      assert workload!(%{"kind" => "application"}).kind == :application
+    end
+
+    test "is given the collector's endpoint, as any workload is" do
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{},
+        "ports" => [],
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
+        "traces" => true
+      }
+
+      {:ok, workload} = Workload.from_deployment(%{"spec" => spec_of(service())})
+      deployment = Workload.deployment(workload, settings(%{telemetry: collector}))
+
+      assert variables(container(deployment))["OTEL_EXPORTER_OTLP_ENDPOINT"] ==
+               collector["endpoint"]
+    end
+
+    test "refuses a kind it does not know" do
+      assert {:error, "InvalidSpec", _message} =
+               Workload.from_deployment(%{"spec" => spec(%{"kind" => "job"})})
+    end
+  end
+
   describe "the log collector (D-93)" do
     test "is where every container sends logs over OTLP/HTTP, and traces only when they go on" do
       collector = %{

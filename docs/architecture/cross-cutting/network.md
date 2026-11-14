@@ -71,8 +71,9 @@ short:
 
 - **An environment denies by default.** A workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the resource it is bound to. Inside one environment, every
-  workload reaches every other. A utility service's pods are to admit only the pods of the
-  applications that have a service agreement, which is decided and not built
+  application's workload reaches every other. A utility service's pods open no connection to the
+  other pods of their environment, but every pod there reaches them: admitting only the pods of the
+  applications that have a service agreement is decided and not built
   ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)). Whether a workload reaches the node, and the cloud's metadata
   service, no test has tried ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
 - **The database.** The resources are PostgreSQL instances that CloudNativePG runs in the data's
@@ -170,6 +171,8 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 | Port 53, to acme-dns | The provider's firewall | [`acme_dns_on_a_node_test.exs`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_platform/test/node/acme_dns_on_a_node_test.exs) in ehos-tools, for the address it answers on |
 | The API of acme-dns | The rule of acme-dns admits a pod with the controller's labels in cert-manager's namespace. The node, and a pod on its network, still reach it | The same test in ehos-tools. Of the pods that the test tries, only the one with those labels in cert-manager's namespace reaches the API. The API does not answer on the node's address |
 | A workload to its environment and its resource | The deny by default of the environment | `test/cluster/environment_test.exs`, `binding_test.exs`, `data_test.exs` |
+| A utility service to the other pods of its environment | The environment's rules, by a label admission holds | `test/cluster/utility_service_test.exs` |
+| A pod of an environment to a utility service there | Nothing yet: every pod there reaches it | — |
 | One application to another | The credential, not the network | `test/cluster/closing_test.exs`, for a credential of another audience |
 | A workload to a host outside | Its own proxy | `test/cluster/application_egress_test.exs` |
 | The governance plane, out | Its network rule and its proxy | `test/cluster/governance_egress_test.exs` |

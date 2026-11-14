@@ -212,9 +212,46 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert deny == %{"podSelector" => %{}, "policyTypes" => ["Ingress", "Egress"]}
 
       same = by_name[{"NetworkPolicy", "ehos-allow-same-namespace"}]["spec"]
-      assert same["podSelector"] == %{}
-      assert same["ingress"] == [%{"from" => [%{"podSelector" => %{}}]}]
-      assert same["egress"] == [%{"to" => [%{"podSelector" => %{}}]}]
+
+      assert same == %{
+               "podSelector" => %{
+                 "matchExpressions" => [
+                   %{
+                     "key" => "ehos.empowered.house/kind",
+                     "operator" => "NotIn",
+                     "values" => ["service"]
+                   }
+                 ]
+               },
+               "policyTypes" => ["Ingress", "Egress"],
+               "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
+               "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
+             }
+    end
+
+    # D-175 (#1599): a utility service's pods are reached by the environment's pods, and open no
+    # connection to them: no rule that selects them admits anything out but DNS, the ingress
+    # controller and the collector, which select every pod.
+    test "let a utility service's pods be reached by the namespace, and send it nothing", %{
+      contents: contents,
+      by_name: by_name
+    } do
+      services = by_name[{"NetworkPolicy", "ehos-admit-same-namespace-to-services"}]["spec"]
+
+      assert services == %{
+               "podSelector" => %{"matchLabels" => %{"ehos.empowered.house/kind" => "service"}},
+               "policyTypes" => ["Ingress"],
+               "ingress" => [%{"from" => [%{"podSelector" => %{}}]}]
+             }
+
+      to_the_namespace =
+        for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
+            rule <- Map.get(spec, "egress", []),
+            peer <- rule["to"],
+            not Map.has_key?(peer, "namespaceSelector"),
+            do: spec["podSelector"]
+
+      assert to_the_namespace == [same_namespace_selector()]
     end
 
     test "allow egress to DNS and to the ingress controller's TLS port, and nowhere else", %{
@@ -244,7 +281,7 @@ defmodule Ehos.Operator.EnvironmentTest do
       refute Map.has_key?(ingress, "ingress")
 
       policies = for %{"kind" => "NetworkPolicy"} = policy <- contents, do: policy
-      assert length(policies) == 4
+      assert length(policies) == 5
     end
 
     # D-93: a workload reaches the log collector's OTLP port, and nothing else in ehos-system.
@@ -557,5 +594,13 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert labels(secret)["app.kubernetes.io/managed-by"] == "ehos-operator"
       assert Base.decode64!(secret["data"][".dockerconfigjson"]) == document
     end
+  end
+
+  defp same_namespace_selector do
+    %{
+      "matchExpressions" => [
+        %{"key" => "ehos.empowered.house/kind", "operator" => "NotIn", "values" => ["service"]}
+      ]
+    }
   end
 end

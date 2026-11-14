@@ -21,6 +21,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest |
 | POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
 | GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
+| GET | /api/v1/applications/:name/builds/:id/openapi | EmpoweredHouse/ehos-tools#917: a command that downloads a utility service's OpenAPI file |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
@@ -143,7 +144,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | build.expire | None: the governance plane's own decision, removing a build no deployment names after 30 days or past its ref's 50 newest ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
-| build.read | `GET /api/v1/applications/:name/builds`, recorded only when refused; the application's Builds tab and the deploy page of a build read the same and record a refusal the same way |
+| build.read | `GET /api/v1/applications/:name/builds` and `GET /api/v1/applications/:name/builds/:id/openapi`, recorded only when refused; the application's Builds tab and the deploy page of a build read the same and record a refusal the same way |
 | build.register | `POST /api/v1/applications/:name/builds` ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
 | deployment.deploy | `POST /api/v1/deployments`; a build deployed from the deploy page, opened from the application's Builds tab, with `build=<id>` (D-146) |
 | deployment.preview | `POST /api/v1/deployments/preview` |

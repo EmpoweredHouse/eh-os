@@ -11,8 +11,9 @@ defmodule Ehos.Operator.Environment do
        chart names for it, so it reads Secrets there and nowhere else;
     3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
        `ResourceQuota` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
-       allow traffic inside the namespace, DNS, and the ingress controller's TLS port, which is how
-       a workload fetches EHOS's keys; and, when the installation has one, the pull credential for
+       allow traffic inside the namespace, which a utility service's pods are reached by and open
+       nothing through (D-175), DNS, and the ingress controller's TLS port, which is how a workload
+       fetches EHOS's keys; and, when the installation has one, the pull credential for
        its private registry, copied from the file the chart mounts into the operator (D-55).
 
   Everything is labelled managed-by `ehos-operator` and with the environment's name, which is how
@@ -132,6 +133,8 @@ defmodule Ehos.Operator.Environment do
   @environment Ehos.Cluster.environment_label()
   @environment_uid "ehos.empowered.house/environment-uid"
   @environment_type "ehos.empowered.house/environment-type"
+  @kind "ehos.empowered.house/kind"
+  @service "service"
 
   @doc "The label every object the operator makes carries, with its value."
   @spec managed_by() :: {String.t(), String.t()}
@@ -151,6 +154,18 @@ defmodule Ehos.Operator.Environment do
   """
   @spec environment_type_label() :: String.t()
   def environment_type_label, do: @environment_type
+
+  @doc """
+  The label that marks a utility service's pods, `kind_label() => service_kind()` (D-175). An
+  application's pods carry none. Admission lets only the operator, and the controllers that copy
+  it to a workload's pods, set it in an environment.
+  """
+  @spec kind_label() :: String.t()
+  def kind_label, do: @kind
+
+  @doc "The value of `kind_label/0` on a utility service's pods."
+  @spec service_kind() :: String.t()
+  def service_kind, do: @service
 
   @doc "The namespace of the environment `name` (`Ehos.Cluster.environment_namespace/1`)."
   @spec namespace_name(String.t()) :: String.t()
@@ -608,11 +623,30 @@ defmodule Ehos.Operator.Environment do
       network_policy(name, "ehos-default-deny", %{
         "policyTypes" => ["Ingress", "Egress"]
       }),
-      network_policy(name, "ehos-allow-same-namespace", %{
-        "policyTypes" => ["Ingress", "Egress"],
-        "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
-        "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
-      }),
+      # D-175 (#1599): every pod but a utility service's reaches, and admits, the others; a
+      # utility service's pods open no connection to them, and are still reached by them.
+      network_policy(
+        name,
+        "ehos-allow-same-namespace",
+        %{
+          "policyTypes" => ["Ingress", "Egress"],
+          "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
+          "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
+        },
+        not_services()
+      ),
+      # D-175: until service agreements admit only their callers (step 5 of
+      # docs/plans/utility-services.md), a utility service's pods admit every pod of the
+      # environment, and send them nothing.
+      network_policy(
+        name,
+        "ehos-admit-same-namespace-to-services",
+        %{
+          "policyTypes" => ["Ingress"],
+          "ingress" => [%{"from" => [%{"podSelector" => %{}}]}]
+        },
+        services()
+      ),
       network_policy(name, "ehos-allow-dns", %{
         "policyTypes" => ["Egress"],
         "egress" => [egress_to(settings.dns)]
@@ -697,15 +731,24 @@ defmodule Ehos.Operator.Environment do
     }
   end
 
-  defp network_policy(name, policy, spec) do
+  # Every pod in the namespace, unless `pods` selects some of them.
+  defp network_policy(name, policy, spec, pods \\ %{}) do
     %{
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "NetworkPolicy",
       "metadata" => metadata(policy, name),
-      # Every pod in the namespace.
-      "spec" => Map.put(spec, "podSelector", %{})
+      "spec" => Map.put(spec, "podSelector", pods)
     }
   end
+
+  # A pod with no kind label is an application's, or another pod the operator makes there, such as
+  # a grants Job's: the rule they had before a utility service was deployed.
+  defp not_services,
+    do: %{
+      "matchExpressions" => [%{"key" => @kind, "operator" => "NotIn", "values" => [@service]}]
+    }
+
+  defp services, do: %{"matchLabels" => %{@kind => @service}}
 
   defp egress_to(%{"namespace" => namespace, "podLabels" => labels, "ports" => ports}) do
     %{

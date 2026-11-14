@@ -132,13 +132,16 @@ defmodule Ehos.Promotions.ReaderCheck do
     )
   end
 
+  # D-175 (#1599): a utility service carries no graph document and reads no name, so it is no
+  # reader, and never one EHOS could not check.
   defp reading(environment_id, application_id) do
     Repo.all(
       from d in Deployment,
+        join: a in assoc(d, :application),
         where:
           d.environment_id == ^environment_id and d.application_id != ^application_id and
-            d.state in ^@reading,
-        preload: :application
+            d.state in ^@reading and a.kind != :service,
+        preload: [application: a]
     )
   end
 

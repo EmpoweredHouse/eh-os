@@ -42,11 +42,13 @@ The body is `multipart/form-data`, its parts in this order:
 | `bundle` | The bundle's `bundle.json`, as written | 256 KiB |
 | `manifest` | `ehos.manifest.json`, as written | 1 MiB |
 | `graph` | One graph document per part, in the order `bundle.json` lists them | 1 MiB each, 512 documents, 32 MiB in all |
+| `openapi` | A utility service's OpenAPI file, only when `bundle.json` names one ([bundle.md](bundle.md#ehosbundlev2-a-utility-services-openapi-file)) | 1 MiB |
 
 EHOS checks each file against the size and SHA-256 `bundle.json` gives it, `bundle.json` against
 its schema, the manifest as a deployment's is (an `ehos.manifest/v2` or later, of this application),
 and the graph documents as a deployment's are (D-123). A build keeps the manifest's bytes and its
-graph documents, once per application, so a deployment can be made from it later.
+graph documents, once per application, so a deployment can be made from it later. It keeps a
+utility service's OpenAPI file as it came, and refuses one in an application's build.
 
 ### What GitHub's token names
 
@@ -107,6 +109,7 @@ A build is:
   "image_digest": "sha256:…",
   "manifest_digest": "sha256:…",
   "bundle_digest": "…",
+  "openapi": null,
   "ref": "refs/heads/main",
   "source": {
     "kind": "github_run",
@@ -125,9 +128,26 @@ A build is:
 }
 ```
 
+`openapi` is the name of the OpenAPI file that a utility service's build holds, or null.
 `ref` and `source` are GitHub's token's alone, and null for a person's build: a ref they stated is
 under `stated`, and `?ref=` never finds it. `registered_by` is the person a pipeline acts for, or
 who registered it, and null for an agent.
+
+## Downloading a utility service's OpenAPI file
+
+`GET /api/v1/applications/:name/builds/:id/openapi` gives the OpenAPI file of a utility service's
+build, as the bundle held it, to a person who may read the service's builds. The answer is
+`application/octet-stream`, with `content-disposition: attachment` and the file name
+`<name>-<path>`, so a browser saves it and does not show it. A command of `ehosctl` that
+downloads it is to come ([ehosctl.md](ehosctl.md)).
+
+| Status | When |
+| --- | --- |
+| 200 | The file, as it came |
+| 403 | `forbidden`: the caller may not read the service's builds |
+| 404 | `not_found`: no such application, no such build of it, or a build that holds no OpenAPI file |
+
+The console's **Builds** tab links the same file at `/applications/:name/builds/:id/openapi`.
 
 ## How long a build is kept
 

@@ -21,14 +21,28 @@ GitHub (`docs/releases.md`).
   utility service: it offers no capability and no role, and names no contract. EHOS refuses a
   manifest with no capability or no role that does not say `kind: service`, as before. Register a
   utility service with `POST /api/v1/applications/manifests`, or upload its `ehos.yaml` at
-  **Applications** in the console, which writes the manifest from the file. EHOS does not deploy
-  a utility service yet.
+  **Applications** in the console, which writes the manifest from the file.
 - EHOS records the kind of each application when its first manifest registers it, and refuses a
   manifest of the other kind under that name. Every application registered before has the kind
   `application`. The applications list, the page of an application,
   `GET /api/v1/applications/:name/versions` and the check of a manifest show the kind.
 - The review of a deployment, in the console and in `POST /api/v1/deployments/preview`, shows the
   utility services that the deployment asks to call, and the kind of the workload.
+- EHOS deploys a utility service to an ephemeral environment of its own and promotes it to a
+  production environment, as it does an application. The same people approve the promotion. EHOS
+  refuses a utility service that names a host outside the installation in `needs.egress`, because
+  the applications that call it cannot agree to its hosts yet.
+- The pods of a utility service carry the label `ehos.empowered.house/kind: service`. Only the
+  operator, and the controllers that make its pods, can set or remove that label. These pods open
+  no connection to the other pods of their environment. They still reach DNS, the log collector
+  and the ingress controller, and every pod of their environment can reach them. Each environment
+  has one more network rule, `ehos-admit-same-namespace-to-services`, for this.
+- `ehos.bundle/v2` lets the bundle of a utility service hold one OpenAPI file of at most 1 MiB.
+  EHOS keeps it with the build as it came. A person who may read the builds of the service
+  downloads it from the **Builds** tab, or with
+  `GET /api/v1/applications/:name/builds/:id/openapi`. `POST /api/v1/applications/:name/builds`
+  takes it as the part `openapi`, after the graph documents. EHOS refuses an OpenAPI file in the
+  build of an application. `ehos.bundle/v1` is unchanged.
 - The chart installs a fourth kind of object, `EhosSession`: a person's database session on one
   application. From it, the operator makes a database role on the instance of the application. The
   role is a member of the read group or the write group of the schema, and signs in until the end

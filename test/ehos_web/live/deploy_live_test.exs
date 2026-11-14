@@ -253,7 +253,7 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   # D-175: the review shows the utility services a deployment asks for, and a utility service's
-  # own manifest, which offers nothing, is previewed and refused until EHOS deploys one.
+  # own manifest, which offers nothing, is previewed and may be deployed (#1599).
   @tag evidence: "D-175"
   test "shows the utility services asked for, and previews a utility service", c do
     asking =
@@ -288,7 +288,8 @@ defmodule EhosWeb.DeployLiveTest do
 
     assert has_element?(view, "#deploy-utility-service", "#{name} is a utility service")
     refute has_element?(view, "#deploy-services")
-    assert has_element?(view, "#deploy-refusals", "EHOS does not deploy a utility service yet")
+    refute has_element?(view, "#deploy-refusals")
+    assert has_element?(view, "#deploy-register-needed", "another authority of #{name}")
   end
 
   # D-140: the review says what the deployment changes of mail against the deployment in force,

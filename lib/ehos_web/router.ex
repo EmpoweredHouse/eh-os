@@ -213,6 +213,7 @@ defmodule EhosWeb.Router do
       pipe_through [:api, :platform_api]
 
       get "/applications/:name/builds", BuildController, :index
+      get "/applications/:name/builds/:id/openapi", BuildController, :openapi
 
       # D-123 (#791): an environment's landscape, for what the caller may see there; and the
       # environments whose landscape the caller may read (ehos-tools#546).
@@ -540,6 +541,10 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+
+    # D-175 (#1599): the console's link to a utility service's OpenAPI file, a download the
+    # builds tab offers; who may read it is `Ehos.Builds.openapi/3`'s, as on the API's route.
+    get "/applications/:name/builds/:id/openapi", BuildController, :openapi
   end
 
   scope "/", EhosWeb do

@@ -61,6 +61,16 @@ defmodule EhosWeb.ApplicationLive.Builds do
         <:col :let={build} label="Build">
           <.build id={"build-source-#{build.id}"} build={build} />
           <span class="block font-mono text-xs text-fg-tertiary">{short_image(build.image)}</span>
+          <%!-- D-175: a utility service's description of its API, as it came, never rendered. --%>
+          <a
+            :if={build.openapi_path}
+            id={"build-openapi-#{build.id}"}
+            href={~p"/applications/#{@application.name}/builds/#{build.id}/openapi"}
+            download
+            class="block text-xs underline"
+          >
+            Download {build.openapi_path}
+          </a>
         </:col>
         <%!-- D-156: where it runs, so a person sees what holds each ephemeral environment. --%>
         <:col :let={build} label="Runs in">

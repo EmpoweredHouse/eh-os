@@ -35,7 +35,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
       <p :if={@application.kind == :service} id="roles-explained" class="text-sm">
         {@application.name} is a utility service. It has no contract, so its manifest offers no
         role and no capability, and no person gets a role of it. EHOS keeps each version of its
-        manifest. EHOS does not deploy a utility service yet.
+        manifest. A deployment puts its manifest in force in its environment.
       </p>
 
       <.section
