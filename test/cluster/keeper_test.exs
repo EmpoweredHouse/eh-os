@@ -209,7 +209,7 @@ defmodule Ehos.Cluster.KeeperTest do
       report("at its time", "#{session.role} on the #{where}: ended #{waited} ms after its end")
     end
 
-    for pod <- ["#{@instance}-1", context.standby] do
+    for pod <- instance_pods() do
       assert superuser!(pod, backends_of(session.role)) == "0"
     end
 
@@ -698,17 +698,21 @@ defmodule Ehos.Cluster.KeeperTest do
 
   # Every pod of the instance, the primary among them, whichever it is.
   defp instance_pods do
-    kubectl!([
-      "-n",
-      @data,
-      "get",
-      "cluster",
-      @instance,
-      "-o",
-      "jsonpath={.status.instanceNames[*]}"
-    ])
-    |> last_line()
-    |> String.split(" ", trim: true)
+    pods =
+      kubectl!([
+        "-n",
+        @data,
+        "get",
+        "cluster",
+        @instance,
+        "-o",
+        "jsonpath={.status.instanceNames[*]}"
+      ])
+      |> last_line()
+      |> String.split(" ", trim: true)
+
+    assert pods != [], "#{@instance} names no pod"
+    pods
   end
 
   # The keeper's pod ready, its role applied with its certificate issued, and a connection from
@@ -958,7 +962,7 @@ defmodule Ehos.Cluster.KeeperTest do
   # ended it. Then its psql, asked a statement, no longer answers one. Answers the milliseconds
   # waited.
   defp await_ended!(conn, what, seconds) do
-    started = os_now()
+    started = System.monotonic_time(:millisecond)
     pods = instance_pods()
 
     gone =
@@ -966,7 +970,7 @@ defmodule Ehos.Cluster.KeeperTest do
         "WHERE pid || ' ' || extract(epoch FROM backend_start) = #{sql_literal(conn.backend)}"
 
     await(what, seconds, fn -> Enum.all?(pods, &(superuser!(&1, gone) == "0")) end)
-    waited = os_now() - started
+    waited = System.monotonic_time(:millisecond) - started
     # await/3 counts attempts, each slower than a second here: the time itself is the bound.
     assert waited <= :timer.seconds(seconds), "#{what} within #{seconds} s: #{waited} ms"
 
