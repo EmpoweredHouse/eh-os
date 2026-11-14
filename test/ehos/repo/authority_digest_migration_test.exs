@@ -36,17 +36,22 @@ defmodule Ehos.Repo.AuthorityDigestMigrationTest do
     migrate(:down)
 
     for {parsed, name} <- Enum.zip(parsed ++ [with_engine], ~w(ledger office ledger)) do
-      application =
-        Repo.insert!(%Application{name: name}, on_conflict: :nothing, conflict_target: :name)
+      # Written as the table was before the migrations above, which the schema is not.
+      Repo.query!(
+        "INSERT INTO applications (id, name, inserted_at) VALUES ($1, $2, now()) " <>
+          "ON CONFLICT (name) DO NOTHING",
+        [Ecto.UUID.dump!(Ecto.UUID.generate()), name]
+      )
 
-      application = Repo.get_by!(Application, name: application.name)
+      %{rows: [[application_id]]} =
+        Repo.query!("SELECT id FROM applications WHERE name = $1", [name])
 
       Repo.query!(
         "INSERT INTO manifest_versions (id, application_id, digest, canonical, submitted_by_id, inserted_at) " <>
           "VALUES ($1, $2, $3, $4, $5, now())",
         [
           Ecto.UUID.dump!(Ecto.UUID.generate()),
-          Ecto.UUID.dump!(application.id),
+          application_id,
           parsed.digest,
           parsed.canonical,
           Ecto.UUID.dump!(person.id)

@@ -1,7 +1,7 @@
 defmodule Ehos.Applications.EhosYamlTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.{EhosYaml, Manifest}
   alias Ehos.Applications.EhosYaml.{Database, Health, Serve, Service, SignIn, V7}
 
   @moduletag evidence: "D-51"
@@ -695,9 +695,78 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:ok, _model} = EhosYaml.read(services.(for i <- 1..16, do: %{"name" => "s#{i}"}))
     end
 
-    test "no version of the manifest takes a v8 file, so the generator adds nothing to one" do
+    # A version no manifest takes registers nothing, and its manifest would name no schema: one
+    # that comes before its manifest brings back a notice on the check page that says so.
+    test "every version of ehos.yaml is taken by a version of the manifest" do
+      taken = Enum.flat_map(Manifest.V2.schemas(), &Manifest.V2.ehos_yamls/1)
+      assert EhosYaml.versions() -- taken == []
+    end
+
+    test "ehos.manifest/v9 takes a v8 file, and a utility service's manifest adds no offers" do
       {:ok, model} = EhosYaml.read(@v8)
-      assert EhosYaml.manifest_additions(model) == []
+
+      assert [
+               {"schema", "ehos.manifest/v9, in place of ehos.yaml/v8"},
+               {"ehos_yaml", "ehos.yaml/v8"} | _
+             ] =
+               EhosYaml.manifest_additions(model)
+
+      {:ok, service} =
+        EhosYaml.read(Map.merge(@v8, %{"kind" => "service", "application" => "invoice-pdf"}))
+
+      assert EhosYaml.manifest_additions(service) == [
+               {"schema", "ehos.manifest/v9, in place of ehos.yaml/v8"},
+               {"ehos_yaml", "ehos.yaml/v8"}
+             ]
+    end
+
+    test "a utility service's manifest is its file, with schema and ehos_yaml, and EHOS accepts it" do
+      file = """
+      # The converter.
+      schema: ehos.yaml/v8
+      kind: service
+      application: invoice-pdf
+      needs:
+        egress:
+          - host: convert.office.example.org
+      serves:
+        - name: http
+          port: 8080
+      health:
+        port: 8081
+        ready: /ready
+        live: /live
+      """
+
+      assert {:ok, manifest} = EhosYaml.service_manifest(file)
+
+      assert Jason.decode!(manifest) == %{
+               "schema" => "ehos.manifest/v9",
+               "ehos_yaml" => "ehos.yaml/v8",
+               "kind" => "service",
+               "application" => "invoice-pdf",
+               "needs" => %{"egress" => [%{"host" => "convert.office.example.org"}]},
+               "serves" => [%{"name" => "http", "port" => 8080}],
+               "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+             }
+
+      assert {:ok, %{authority: %{"needs" => %{"egress" => [_host]}}}} =
+               Manifest.parse(manifest)
+    end
+
+    test "no manifest is written from an application's file, or from a file EHOS refuses" do
+      application = "schema: ehos.yaml/v8\nhealth:\n  port: 4001\n  ready: /r\n  live: /l\n"
+
+      assert {:error, ["the file is an application's" <> _]} =
+               EhosYaml.service_manifest(application)
+
+      assert EhosYaml.service_manifest(application <> "kind: service\nsign_in: {}\n") ==
+               {:error,
+                [
+                  "line 1, application: is required for a utility service, which has no " <>
+                    "contract to take its name from: name the service here",
+                  "line 7, sign_in: is not for a utility service, which signs nobody in: remove it"
+                ]}
     end
   end
 

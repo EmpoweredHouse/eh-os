@@ -285,7 +285,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
   # D-175: what the workload is and the utility services it asks to call.
   @tag evidence: "D-175"
-  test "a v8 file shows its kind and the utility services it asks for, and v7 has no such rows",
+  test "a v8 file shows its kind, the utility services it asks for and its manifest's keys, and v7 has no such rows",
        %{conn: conn} do
     file = """
     schema: ehos.yaml/v8
@@ -298,13 +298,11 @@ defmodule EhosWeb.EhosYamlLiveTest do
     view = conn |> open() |> paste(file)
     assert text(view, "#check-kind") =~ "Application. The workload has a contract."
     assert text(view, "#check-services") =~ "None. The workload calls no utility service."
-    assert has_element?(view, "#check-no-manifest")
-    refute has_element?(view, "#check-manifest-adds")
+    assert has_element?(view, "#check-adds-offers")
 
     v7 = conn |> open() |> paste(String.replace(file, "ehos.yaml/v8", "ehos.yaml/v7"))
     refute has_element?(v7, "#check-kind")
     refute has_element?(v7, "#check-services")
-    refute has_element?(v7, "#check-no-manifest")
     assert has_element?(v7, "#check-manifest-adds")
 
     services = "needs:\n  services:\n    - name: stamps\n    - name: invoice-pdf\n"
@@ -316,6 +314,8 @@ defmodule EhosWeb.EhosYamlLiveTest do
     view = conn |> open() |> paste(service)
     assert text(view, "#check-kind") =~ "Utility service. The workload has no contract."
     assert text(view, "#check-application") =~ "invoice-pdf"
+    assert has_element?(view, "#check-adds-schema", "ehos.manifest/v9")
+    refute has_element?(view, "#check-adds-offers")
 
     refused = conn |> open() |> paste(service <> "sign_in: {}\n")
     assert text(refused, "#check-errors") =~ "is not for a utility service, which signs nobody in"

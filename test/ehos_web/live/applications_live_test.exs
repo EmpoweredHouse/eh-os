@@ -96,17 +96,9 @@ defmodule EhosWeb.ApplicationsLiveTest do
     assert details == %{"refusals" => [reason]}
   end
 
-  test "a file that is not JSON, or is too large, is refused before it is read", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/applications?new")
-
-    view
-    |> file_input("#manifest-upload", :manifest, [
-      %{name: "manifest.txt", content: "{}", type: "text/plain"}
-    ])
-    |> render_upload("manifest.txt")
-
-    assert render(view) =~ "A manifest is a .json file."
-
+  # D-175: the upload takes a manifest or an ehos.yaml, of any name and type, and reads what it
+  # holds; only its size refuses it before it is read.
+  test "a file that is too large is refused before it is read", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/applications?new")
 
     view
@@ -119,7 +111,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     ])
     |> render_upload("manifest.json")
 
-    assert render(view) =~ "The manifest is larger than 1 MiB."
+    assert render(view) =~ "The file is larger than 1 MiB."
   end
 
   test "a file chosen and left is chosen no more when the form opens again", %{conn: conn} do
@@ -127,18 +119,27 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     view
     |> file_input("#manifest-upload", :manifest, [
-      %{name: "manifest.txt", content: "{}", type: "text/plain"}
+      %{
+        name: "manifest.json",
+        content: String.duplicate(" ", Applications.max_manifest_bytes() + 1),
+        type: "application/json"
+      }
     ])
-    |> render_upload("manifest.txt")
+    |> render_upload("manifest.json")
 
-    assert render(view) =~ "A manifest is a .json file."
+    assert render(view) =~ "The file is larger than 1 MiB."
 
     view |> element("#back-to-applications") |> render_click()
     view |> element("#new-manifest") |> render_click()
 
-    refute render(view) =~ "A manifest is a .json file."
+    refute render(view) =~ "The file is larger than 1 MiB."
     view |> form("#manifest-upload") |> render_submit()
-    assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+
+    assert has_element?(
+             view,
+             "#manifest-refusals li",
+             "Choose a manifest or an ehos.yaml to upload."
+           )
   end
 
   # D-39: a browser holds back a submit while a file waits, but a crafted one is answered.
@@ -147,13 +148,21 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     view
     |> file_input("#manifest-upload", :manifest, [
-      %{name: "manifest.txt", content: "{}", type: "text/plain"}
+      %{
+        name: "manifest.json",
+        content: String.duplicate(" ", Applications.max_manifest_bytes() + 1),
+        type: "application/json"
+      }
     ])
-    |> render_upload("manifest.txt")
+    |> render_upload("manifest.json")
 
     render_submit(view, "upload", %{})
 
-    assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+    assert has_element?(
+             view,
+             "#manifest-refusals li",
+             "Choose a manifest or an ehos.yaml to upload."
+           )
   end
 
   test "submitting without a file asks for one", %{conn: conn} do
@@ -161,7 +170,11 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     view |> form("#manifest-upload") |> render_submit()
 
-    assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+    assert has_element?(
+             view,
+             "#manifest-refusals li",
+             "Choose a manifest or an ehos.yaml to upload."
+           )
   end
 
   # The list is not rendered while the form is open, so what was streamed to it then is gone.

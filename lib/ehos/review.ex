@@ -41,6 +41,7 @@ defmodule Ehos.Review do
   @type preview :: %{
           application: String.t(),
           known: boolean(),
+          kind: :application | :service,
           environment: Environment.t(),
           digest: String.t(),
           authority_digest: String.t(),
@@ -61,6 +62,7 @@ defmodule Ehos.Review do
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          services: [String.t()],
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }

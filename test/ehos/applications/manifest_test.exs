@@ -277,7 +277,9 @@ defmodule Ehos.Applications.ManifestTest do
     test "the schema version, required fields and types are checked" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
                 "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
-                "ehos.manifest/v8") in refused(Map.put(fixture(), "schema", "ehos.manifest/v9"))
+                "ehos.manifest/v8 or ehos.manifest/v9") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v10")
+             )
 
       assert "capabilities[0].label: can't be blank" in refused(
                update_in(fixture(), ["capabilities", Access.at(0)], &Map.delete(&1, "label"))
@@ -425,7 +427,13 @@ defmodule Ehos.Applications.ManifestTest do
 
   test "the examples in docs/manifest.md are the fixtures, and are valid" do
     page = File.read!("docs/manifest.md")
-    [[_, v1], [_, v2]] = Regex.scan(~r/```json\n(.*?)\n```/s, page)
+    [[_, service], [_, v1], [_, v2]] = Regex.scan(~r/```json\n(.*?)\n```/s, page)
+
+    # D-175: the utility service's manifest that the v9 section shows, with the authority form it
+    # says it has.
+    assert {:ok, parsed} = Manifest.parse(service)
+
+    assert page =~ "`#{Jcs.encode(parsed.authority)}`"
 
     assert Jason.decode!(v1) == fixture()
     assert {:ok, parsed} = Manifest.parse(v1)

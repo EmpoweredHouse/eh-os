@@ -148,7 +148,12 @@ defmodule Ehos.Applications.EhosYaml do
   256 code points.
   """
   @spec validate(binary()) :: {:ok, t()} | {:error, [error()]}
-  def validate(text) when byte_size(text) > @max_bytes do
+  def validate(text) when is_binary(text) do
+    with {:ok, model, _data} <- validate_decoded(text), do: {:ok, model}
+  end
+
+  # The model, with the file as decoded, as it is written.
+  defp validate_decoded(text) when byte_size(text) > @max_bytes do
     {:error,
      finish(
        [error([], "the file is #{byte_size(text)} bytes; at most #{@max_bytes} are read")],
@@ -156,7 +161,7 @@ defmodule Ehos.Applications.EhosYaml do
      )}
   end
 
-  def validate(text) when is_binary(text) do
+  defp validate_decoded(text) do
     case Yaml.decode(text) do
       {:ok, data, lines} -> read_decoded(data, lines)
       {:error, errors} -> {:error, finish(errors, %{})}
@@ -164,7 +169,10 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   defp read_decoded(data, lines) do
-    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, lines)}
+    case dispatch(data) do
+      {:ok, model} -> {:ok, model, data}
+      {:error, errors} -> {:error, finish(errors, lines)}
+    end
   end
 
   @doc """
@@ -308,26 +316,30 @@ defmodule Ehos.Applications.EhosYaml do
   defp stringify(value), do: value
 
   @doc """
-  The keys `eh-os-contract`'s generator adds when it extends this file into an application
-  manifest, and where each value comes from (D-52). It changes none of the file's keys but
-  `schema`, whose value it keeps as `ehos_yaml`; an `application` the file names is kept as well.
-  None for a file of a version that no version of the manifest takes.
+  The keys added when this file is extended into an application manifest, and where each value
+  comes from (D-52): by `eh-os-contract`'s generator for an application, and by the console's
+  upload for a utility service, which adds `schema` and `ehos_yaml` alone (D-175). Neither changes
+  a key of the file but `schema`, whose value it keeps as `ehos_yaml`; an `application` the file
+  names is kept as well.
   """
   @spec manifest_additions(t()) :: [{String.t(), String.t()}]
-  def manifest_additions(%__MODULE__{} = model),
-    do: additions(model, manifest_version(model.version))
+  def manifest_additions(%__MODULE__{} = model) do
+    manifest_version = manifest_version(model.version)
 
-  defp additions(_model, nil), do: []
-
-  defp additions(model, manifest_version) do
     [
       {"schema", "#{manifest_version}, in place of #{model.version}"},
       {"ehos_yaml", model.version}
-    ] ++
-      if(model.application,
-        do: [],
-        else: [{"application", "from the contract, when the manifest is generated"}]
-      ) ++
+    ] ++ offered(model)
+  end
+
+  # D-175: a utility service offers nothing and has no contract, so nothing comes from one.
+  defp offered(%__MODULE__{kind: :service}), do: []
+
+  defp offered(model) do
+    if(model.application,
+      do: [],
+      else: [{"application", "from the contract, when the manifest is generated"}]
+    ) ++
       [
         {"engine", "from the contracts: the library and version that run them"},
         {"contracts",
@@ -335,6 +347,50 @@ defmodule Ehos.Applications.EhosYaml do
         {"offers", "from the contracts: the capabilities and roles they declare"}
       ]
   end
+
+  @doc """
+  The application manifest of a utility service, written from its `ehos.yaml` alone, as D-175 has
+  `ehosctl` write it too: every key of the file as the file has it, `schema` named by the first
+  manifest version that takes the file's version, and the file's version kept as `ehos_yaml`.
+  Nothing is added for offers: a utility service offers nothing.
+
+  Returns the manifest as JSON, or each reason the file is refused, `line N, path: reason`: the
+  reasons `validate/1` gives, or that the file is an application's, whose manifest the generator
+  writes from its contracts.
+  """
+  @spec service_manifest(binary()) :: {:ok, binary()} | {:error, [String.t()]}
+  def service_manifest(text) when is_binary(text) do
+    with {:ok, model, data} <- validated(text),
+         :ok <- a_service(model) do
+      {:ok,
+       data
+       |> Map.put("schema", manifest_version(model.version))
+       |> Map.put("ehos_yaml", model.version)
+       |> Jason.encode!()}
+    end
+  end
+
+  defp validated(text) do
+    case validate_decoded(text) do
+      {:ok, model, data} -> {:ok, model, data}
+      {:error, errors} -> {:error, Enum.map(errors, &said/1)}
+    end
+  end
+
+  defp said(%{line: nil, path: "", message: message}), do: message
+  defp said(%{line: nil, path: path, message: message}), do: "#{path}: #{message}"
+  defp said(%{line: line, path: "", message: message}), do: "line #{line}: #{message}"
+  defp said(%{line: line, path: path, message: message}), do: "line #{line}, #{path}: #{message}"
+
+  defp a_service(%__MODULE__{kind: :service}), do: :ok
+
+  defp a_service(%__MODULE__{}),
+    do:
+      {:error,
+       [
+         "the file is an application's, whose manifest eh-os-contract writes from its " <>
+           "contracts: upload that manifest, or say kind: service in a utility service's file"
+       ]}
 
   # D-81: the oldest manifest version that takes the file's version, so an older file's stays v2.
   defp manifest_version(version),
