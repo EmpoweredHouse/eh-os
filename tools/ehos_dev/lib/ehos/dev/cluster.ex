@@ -44,9 +44,11 @@ defmodule Ehos.Dev.Cluster do
   # pool, and the chart's defaults leave 57 slots to a role that may not take the reserved ones
   # (D-149), so a person's session role found none late in the suite. The local cluster alone
   # gives `shared` more connections, and the memory the filler test needs to take them all; an
-  # installation keeps the chart's numbers.
-  @shared_parameters %{"max_connections" => "160"}
-  @shared_memory "1Gi"
+  # installation keeps the chart's numbers. D-177 (#1606): its sessions' share holds the 50 data
+  # sessions the cluster test opens together, each counted at its role's 3 connections.
+  @shared_parameters %{"max_connections" => "230"}
+  @shared_sessions 160
+  @shared_memory "1536Mi"
   @secret_dir "_build/ehos-build"
   @host "ehos.localhost"
   @namespace "ehos-system"
@@ -655,6 +657,7 @@ defmodule Ehos.Dev.Cluster do
   defp sized_for_tests(%{"name" => "shared"} = instance) do
     instance
     |> Map.update("parameters", @shared_parameters, &Map.merge(&1, @shared_parameters))
+    |> Map.put("sessionConnections", @shared_sessions)
     |> put_in([Access.key("resources", %{}), Access.key("limits", %{}), "memory"], @shared_memory)
   end
 

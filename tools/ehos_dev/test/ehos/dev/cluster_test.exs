@@ -294,10 +294,11 @@ defmodule Ehos.Dev.ClusterTest do
           instance
           |> Map.update(
             "parameters",
-            %{"max_connections" => "160"},
-            &Map.put(&1, "max_connections", "160")
+            %{"max_connections" => "230"},
+            &Map.put(&1, "max_connections", "230")
           )
-          |> put_in(["resources", "limits", "memory"], "1Gi")
+          |> Map.put("sessionConnections", 160)
+          |> put_in(["resources", "limits", "memory"], "1536Mi")
 
         instance ->
           instance

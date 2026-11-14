@@ -45,7 +45,9 @@ defmodule Ehos.ApplicationTest do
             Ehos.Installation.Domain.Checker,
             Ehos.Domains.Checker,
             Ehos.SignIn.Pruner,
-            Ehos.DeploymentIdentities.Trusted
+            Ehos.DeploymentIdentities.Trusted,
+            # D-171: the watch of the data sessions, which waiting requests share.
+            Ehos.DataAccess.Watch
           ],
           do: assert(process in modules, inspect(process))
 
