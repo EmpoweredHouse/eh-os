@@ -142,7 +142,7 @@ defmodule Ehos.Services.Agreements do
           do: caller_id
 
     Map.new(
-      Repo.all(from a in Application, where: a.id in ^callers),
+      Applications.get_applications(callers),
       &{{service.name, &1.id}, {service.id, &1}}
     )
   end
@@ -155,7 +155,7 @@ defmodule Ehos.Services.Agreements do
 
     services =
       Map.new(
-        Repo.all(from a in Application, where: a.name in ^names and a.kind == :service),
+        Applications.get_services_by_name(names),
         &{&1.name, &1.id}
       )
 
