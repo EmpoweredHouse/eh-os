@@ -61,6 +61,8 @@ config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentMo
 # D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
 # (Ehos.SettingsStubs).
 config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsMock
+config :ehos, Ehos.Keeper.Pods, impl: Ehos.Keeper.PodsMock
+config :ehos, Ehos.Keeper.Postgres, impl: Ehos.Keeper.PostgresMock
 
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock

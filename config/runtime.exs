@@ -53,6 +53,15 @@ if config_env() != :test and role == :operator do
   end
 end
 
+# D-171, D-178: the instances the keeper keeps and where their certificates are, from the chart. A
+# keeper given none, or a value it cannot read, refuses to start and says why (Ehos.Keeper.children/1).
+if config_env() != :test and role == :keeper do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Keeper.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.Keeper, settings: settings
+    {:error, message} -> config :ehos, Ehos.Keeper, settings_error: message
+  end
+end
+
 # D-99: OpenBao, which the chart mounts a token for in the governance plane's server and in the
 # operator, each with the role it logs in as; without it, secrets are neither set nor given.
 if config_env() == :prod do
