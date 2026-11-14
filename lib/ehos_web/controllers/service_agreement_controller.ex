@@ -17,9 +17,9 @@ defmodule EhosWeb.ServiceAgreementController do
   A refusal answers `{"error", "message"}` with `docs/refusals.md`'s code and the console's own
   sentence: 403 `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment of the
   application in force there asks to call the service, and 409 `too_many_callers` when the
-  service has as many service agreements there as EHOS gives. Nothing is looked up before the caller is
-  checked: a decision is the context's from the first step, and a name that is none is given to it
-  as it was sent, which names nothing and is kept in the record.
+  service has as many service agreements there as EHOS gives. A name is looked up only to be given to the
+  context, which authorizes, decides and records before any answer depends on it; a name that is
+  none is given as it was sent, which names nothing and is kept in the record.
   """
 
   use EhosWeb, :controller

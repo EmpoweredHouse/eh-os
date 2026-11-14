@@ -9,8 +9,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # through EHOS's API under its name.
   #
   # Production is `services`, an environment of its own, so that the other tests keep theirs. The
-  # two ephemeral environments count against the installation's six (D-98) while the module runs,
-  # and are removed when it ends.
+  # service's ephemeral environment counts against the installation's six (D-98) while the module
+  # runs, and is removed when it ends; the caller's is removed once the caller is promoted.
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.Cluster
@@ -63,6 +63,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       governance_eval!(@script, @marker,
         action: "caller",
         manifest: caller_manifest(),
+        caller_name: @caller,
         image: image,
         production: @production
       )
