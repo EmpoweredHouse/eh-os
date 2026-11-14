@@ -21,7 +21,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
 | 3d · The keeper | ☐ | |
-| 4 · A session: decided, recorded, ended | ☐ | |
+| 4 · A session: decided, recorded, ended | ◐ | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606) |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
 | 7 · The console's sessions | ☐ | |
