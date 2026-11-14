@@ -11,7 +11,14 @@ defmodule Ehos.DataAccess.Watch do
   second while a request waits, so a change the watch missed is seen too. A watch that ends is
   started again at the next pass.
 
-  Start options: `name`, `wait` and `interval`, in milliseconds.
+  It also admits the decisions that open a session on its node, `decisions` at a time, 4 unless
+  given (`admitted/2`): each holds a database connection while it writes its object, and openings
+  queued behind one instance's lock would otherwise take the pool's every connection.
+
+  It keeps of each object its name and its conditions, never its spec, so no verifier is in its
+  state or its reports.
+
+  Start options: `name`, `wait` and `interval`, in milliseconds, and `decisions`.
   """
 
   use GenServer
@@ -24,10 +31,12 @@ defmodule Ehos.DataAccess.Watch do
   @wait 45_000
   @interval 10_000
   @waiting_interval 1_000
+  @decisions 4
+  # How long a decision waits for its turn, beyond which it is refused.
+  @admission_wait 60_000
 
   @typedoc "What a waiting request is answered."
-  @type outcome ::
-          {:applied, map()} | {:ended, reason :: String.t(), message :: String.t()} | :timeout
+  @type outcome :: :applied | {:ended, reason :: String.t(), message :: String.t()} | :timeout
 
   @doc false
   @spec child_spec(keyword()) :: Supervisor.child_spec()
@@ -37,12 +46,45 @@ defmodule Ehos.DataAccess.Watch do
   @doc "Starts the watch, named `name` (`#{inspect(__MODULE__)}` unless given)."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
-    opts = Keyword.validate!(opts, name: __MODULE__, wait: @wait, interval: @interval)
+    opts =
+      Keyword.validate!(opts,
+        name: __MODULE__,
+        wait: @wait,
+        interval: @interval,
+        decisions: @decisions
+      )
+
     GenServer.start_link(__MODULE__, opts, name: opts[:name])
   end
 
   @doc """
-  Waits for the session whose object is named `name`: `{:applied, object}` once its role is
+  Runs `decide`, a decision that opens a session, once it is one of the watch's `decisions` at a
+  time on this node, and answers what it answers; `:unavailable` when no watch runs or the turn
+  does not come within a minute.
+  """
+  @spec admitted(GenServer.server(), (-> result)) :: result | :unavailable when result: term()
+  def admitted(server, decide) when is_function(decide, 0) do
+    case admit(server) do
+      {:ok, ref} ->
+        try do
+          decide.()
+        after
+          GenServer.cast(server, {:release, ref})
+        end
+
+      :unavailable ->
+        :unavailable
+    end
+  end
+
+  defp admit(server) do
+    GenServer.call(server, :admit, @admission_wait)
+  catch
+    :exit, _reason -> :unavailable
+  end
+
+  @doc """
+  Waits for the session whose object is named `name`: `:applied` once its role is
   applied, `{:ended, reason, message}` once the operator ends it first, with the reason and the
   message of its `Ended` condition, `:timeout` past the watch's wait, and `:unavailable` when no
   watch runs.
@@ -63,6 +105,9 @@ defmodule Ehos.DataAccess.Watch do
       interval: opts[:interval],
       waiters: %{},
       seen: %{},
+      decisions: opts[:decisions],
+      admitted: %{},
+      queue: :queue.new(),
       watcher: nil,
       timer: nil
     }
@@ -86,16 +131,35 @@ defmodule Ehos.DataAccess.Watch do
     end
   end
 
+  def handle_call(:admit, {pid, _tag} = from, state) do
+    if map_size(state.admitted) < state.decisions do
+      ref = Process.monitor(pid)
+      {:reply, {:ok, ref}, %{state | admitted: Map.put(state.admitted, ref, pid)}}
+    else
+      {:noreply, %{state | queue: :queue.in(from, state.queue)}}
+    end
+  end
+
+  @impl true
+  def handle_cast({:release, ref}, state), do: {:noreply, released(state, ref)}
+
   @impl true
   def handle_info({:ehos_session, "DELETED", object}, state) do
-    _gone = role_of(object) && DataAccess.gone(role_of(object))
+    _gone =
+      safely("a gone session", fn -> role_of(object) && DataAccess.gone(role_of(object)) end)
+
     {:noreply, %{state | seen: Map.delete(state.seen, name_of(object))}}
   end
 
   def handle_info({:ehos_session, _type, object}, state) do
-    :ok = DataAccess.observed(object)
+    _observed = safely("a session's status", fn -> DataAccess.observed(object) end)
     {:noreply, seen(state, object)}
   end
+
+  # A decision's caller that dies releases its turn; its monitor is its turn's ref.
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, state)
+      when is_map_key(state.admitted, ref),
+      do: {:noreply, released(state, ref)}
 
   def handle_info(:pass, state), do: {:noreply, pass(%{state | timer: nil})}
 
@@ -119,6 +183,42 @@ defmodule Ehos.DataAccess.Watch do
   end
 
   def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
+  def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}
+
+  # A crash report prints the state: the objects' names and conditions, never a verifier, are in
+  # it, and the waiting requests' references.
+  @impl true
+  def format_status(status), do: Map.update(status, :state, nil, &Map.delete(&1, :seen))
+
+  defp released(state, ref) do
+    _flushed = Process.demonitor(ref, [:flush])
+    next(%{state | admitted: Map.delete(state.admitted, ref)})
+  end
+
+  defp next(state) do
+    case :queue.out(state.queue) do
+      {{:value, {pid, _tag} = from}, queue} ->
+        if Process.alive?(pid) do
+          ref = Process.monitor(pid)
+          GenServer.reply(from, {:ok, ref})
+          %{state | queue: queue, admitted: Map.put(state.admitted, ref, pid)}
+        else
+          next(%{state | queue: queue})
+        end
+
+      {:empty, _queue} ->
+        state
+    end
+  end
+
+  # One failure to read or write the database, as when its pool is busy, ends no request's wait.
+  defp safely(what, fun) do
+    fun.()
+  rescue
+    exception ->
+      Logger.warning("Taking in #{what} failed: #{inspect(exception.__struct__)}")
+      :error
+  end
 
   # A list of every object, which also catches what the watch missed, and the watch started when
   # it is not running.
@@ -126,7 +226,7 @@ defmodule Ehos.DataAccess.Watch do
     state =
       case Cluster.current().list_sessions() do
         {:ok, objects} ->
-          :ok = DataAccess.reconcile(objects)
+          _reconciled = safely("the sessions' objects", fn -> DataAccess.reconcile(objects) end)
           names = MapSet.new(objects, &name_of/1)
 
           objects
@@ -173,9 +273,10 @@ defmodule Ehos.DataAccess.Watch do
 
   defp seen(state, object) do
     name = name_of(object)
-    state = %{state | seen: Map.put(state.seen, name, object)}
+    conditions = get_in(object, ["status", "conditions"]) || []
+    state = %{state | seen: Map.put(state.seen, name, conditions)}
 
-    case outcome(object) do
+    case outcome(conditions) do
       nil -> state
       outcome -> answered(state, name, outcome)
     end
@@ -194,15 +295,13 @@ defmodule Ehos.DataAccess.Watch do
   # applying its role: `Ended` is set before `RoleApplied` is ever `True` then.
   defp outcome(nil), do: nil
 
-  defp outcome(object) do
-    conditions = get_in(object, ["status", "conditions"]) || []
-
+  defp outcome(conditions) do
     cond do
       ended = Enum.find(conditions, &(&1["type"] == "Ended")) ->
         {:ended, ended["reason"] || "Ended", ended["message"] || "The session ended."}
 
       Enum.any?(conditions, &(&1["type"] == "RoleApplied" and &1["status"] == "True")) ->
-        {:applied, object}
+        :applied
 
       true ->
         nil

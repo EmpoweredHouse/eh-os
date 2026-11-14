@@ -420,6 +420,9 @@ defmodule Ehos.RoleBindings do
     end
   end
 
+  # P-6: an application role is bound in one environment, never at a wider scope.
+  defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
+
   # A platform role is refused where it holds nothing, or more than it may.
   defp placed(role, binding_scope, capabilities) do
     cond do
@@ -437,9 +440,6 @@ defmodule Ehos.RoleBindings do
         {:ok, :platform, capabilities, nil}
     end
   end
-
-  # P-6: an application role is bound in one environment, never at a wider scope.
-  defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
 
   # D-105: one environment that is not production, where approving a promotion holds nothing.
   defp outside_production?({:application, _application, %Environment{type: type}}),

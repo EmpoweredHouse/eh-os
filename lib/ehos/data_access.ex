@@ -155,12 +155,19 @@ defmodule Ehos.DataAccess do
          {:ok, asked} <- valid(scope, entry, request, level) do
       decided = fn -> open_decided(person, app, env, capability, asked) end
 
-      scope
-      |> Audit.decide("data.session.open", entry, decided)
+      # D-145: a person looping on a refusal is refused all the same, unrecorded past its bound.
+      watch
+      |> Watch.admitted(fn ->
+        Audit.decide(scope, "data.session.open", entry, decided, bounded: true)
+      end)
+      |> admitted()
       |> told_forbidden()
       |> waited(watch)
     end
   end
+
+  defp admitted(:unavailable), do: {:error, :ehos_unavailable}
+  defp admitted(result), do: result
 
   defp open_decided(person, app, env, capability, asked) do
     at = {:application, app.id, env.id}
@@ -329,9 +336,9 @@ defmodule Ehos.DataAccess do
     do: Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@lock, key])
 
   @doc """
-  Takes the lock opening a session on `application_id` × `environment_id` takes, in the caller's
-  transaction: what a deployment there holds while it refuses new sessions and ends the open
-  ones (D-149).
+  Takes the lock opening and ending a session on `application_id` × `environment_id` take, in
+  the caller's transaction. A caller takes `Ehos.Authority.lock_bindings/1` first, as they do,
+  so neither waits for the other while holding what it needs.
   """
   @spec lock_application_environment(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
   def lock_application_environment(application_id, environment_id) do
@@ -437,7 +444,7 @@ defmodule Ehos.DataAccess do
   # Outside the lock and the transaction (D-171): one watch serves every request that waits.
   defp waited({:ok, %Session{} = session}, watch) do
     case Watch.await(watch, Session.object_name(session)) do
-      {:applied, _object} ->
+      :applied ->
         {:ok, applied(session)}
 
       {:ended, reason, message} ->
@@ -565,7 +572,9 @@ defmodule Ehos.DataAccess do
       entry = [capability: @manage, scope: at, subject_id: session.person_id, details: %{}]
 
       scope
-      |> Audit.decide("data.session.end", entry, fn -> end_decided(scope, session) end)
+      |> Audit.decide("data.session.end", entry, fn -> end_decided(scope, session) end,
+        bounded: true
+      )
       |> told_forbidden()
       |> tap(&ended_object/1)
     end

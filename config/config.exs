@@ -169,7 +169,16 @@ config :phoenix, :json_library, Jason
 # sign-in's refresh and access tokens and its id_token_hint, and the console's sign-in link; "code"
 # its authorization code and PKCE verifier; "assertion" a client's assertion (D-64).
 # D-99: a secret's value travels as `value` in a request's body (#503).
-config :phoenix, :filter_parameters, ["password", "secret", "token", "code", "assertion", "value"]
+config :phoenix, :filter_parameters, [
+  "password",
+  "secret",
+  "token",
+  "code",
+  "assertion",
+  "value",
+  # D-171: what verifies a data session's password, never logged either.
+  "verifier"
+]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
