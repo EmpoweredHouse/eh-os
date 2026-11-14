@@ -16,19 +16,22 @@ accepted that day.
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-175 in [#1575](https://github.com/EmpoweredHouse/eh-os/pull/1575) and [#1577](https://github.com/EmpoweredHouse/eh-os/pull/1577) |
 | 1 · `ehos.yaml/v8` says the kind and asks for services | ☑ | [#1578](https://github.com/EmpoweredHouse/eh-os/issues/1578), [#1588](https://github.com/EmpoweredHouse/eh-os/pull/1588) |
-| 2 · A manifest that offers nothing registers a utility service | ◐ | [#1589](https://github.com/EmpoweredHouse/eh-os/issues/1589) |
+| 2 · A manifest that offers nothing registers a utility service | ☑ | [#1589](https://github.com/EmpoweredHouse/eh-os/issues/1589), [#1592](https://github.com/EmpoweredHouse/eh-os/pull/1592) |
 | 3 · `ehosctl` makes and checks a utility service's repository | ☐ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) |
 | 4 · A utility service is deployed and promoted | ☐ | |
 | 5 · A service agreement, and the network holds to it | ☐ | |
 | 6 · Hosts outside, shown and agreed by both sides | ☐ | |
 | 7 · On a server: one converter, two applications | ☐ | |
 
-**Current:** step 1 is on `main`: EHOS reads and checks `ehos.yaml/v8`, with `kind` and
-`needs.services`. No application manifest carries it yet, and `eh_os_contract_auth` carries its
-schema once EHOS releases it
-([EmpoweredHouse/eh-os-contract#634](https://github.com/EmpoweredHouse/eh-os-contract/issues/634)).
+**Current:** steps 1 and 2 are on `main`. EHOS reads `ehos.yaml/v8`, and `ehos.manifest/v9`
+registers a utility service from a manifest that offers nothing; each application keeps the kind
+its first manifest gave it. EHOS refuses to deploy a utility service until step 4. `ehosctl` and
+eh-os-contract's generator have the manifest's format on
+[EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) and
+[EmpoweredHouse/eh-os-contract#634](https://github.com/EmpoweredHouse/eh-os-contract/issues/634).
 
-**Next:** step 2. Its issue is opened when it starts.
+**Next:** steps 3 and 4, which may run side by side. Step 4 removes the refusal to deploy a
+utility service. Their issues are opened when they start.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
