@@ -49,8 +49,7 @@ defmodule Ehos.Cluster.KeeperTest do
   # as ehos_keeper with them: pg_hba must refuse it from any pod but the keeper's.
   @keeper_sign_in_script ~S"""
   dir=$(mktemp -d)
-  sed -n '1,/END CERTIFICATE/p' > "$dir/tls.crt"
-  cat > "$dir/tls.key"
+  awk -v d="$dir" '/BEGIN .*PRIVATE KEY/ { k = 1 } { print > (k ? d "/tls.key" : d "/tls.crt") }'
   chmod 600 "$dir/tls.key"
   PGCONNECT_TIMEOUT=5 psql -X -w \
     "host=trial-rw user=ehos_keeper dbname=apps sslmode=require sslcert=$dir/tls.crt sslkey=$dir/tls.key" \

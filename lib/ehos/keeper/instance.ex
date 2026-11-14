@@ -24,12 +24,6 @@ defmodule Ehos.Keeper.Instance do
           conns: %{:inet.ip4_address() => pid()}
         }
 
-  @doc "The name an instance's process is registered under."
-  @spec name(String.t()) :: atom()
-  # An instance's name comes from the chart's own list, checked by Ehos.Keeper.Settings, and the
-  # count of them is bounded by it.
-  def name(instance), do: :"Ehos.Keeper.Instance.#{instance}"
-
   @doc """
   Starts the process for `:instance`, with `:settings` (`Ehos.Keeper.Settings`), and `:name`.
   `:pods` and `:postgres` are the collaborators, each defaulting to its compiled implementation.

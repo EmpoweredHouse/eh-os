@@ -143,7 +143,9 @@ defmodule Ehos.Operator.KeeperRole do
   end
 
   defp owns?(%{"status" => %{"message" => message}}) when is_binary(message),
-    do: String.contains?(message, "2BP01")
+    do:
+      String.contains?(message, "2BP01") or
+        String.contains?(message, "cannot be dropped because some objects depend on it")
 
   defp owns?(_role), do: false
 

@@ -36,7 +36,7 @@ defmodule Ehos.Keeper do
 
   @doc """
   The processes the tree starts for `config`, the keyword list described above: one
-  `Ehos.Keeper.Instance` per instance, each with its own name. A node whose settings were refused
+  `Ehos.Keeper.Instance` per instance. A node whose settings were refused
   when the configuration was read does not start, and says why.
   """
   @spec children(keyword()) :: [Supervisor.child_spec()]
@@ -48,7 +48,7 @@ defmodule Ehos.Keeper do
 
       for instance <- settings.instances do
         Supervisor.child_spec(
-          {Instance, instance: instance, settings: settings, name: Instance.name(instance)},
+          {Instance, instance: instance, settings: settings},
           id: {Instance, instance}
         )
       end
