@@ -77,6 +77,28 @@ defmodule Ehos.DataAccess.WatchTest do
     assert elapsed < 1_000_000
   end
 
+  test "compares one list at a time, whatever passes come meanwhile" do
+    test = self()
+
+    Hammox.stub(ClusterMock, :list_sessions, fn ->
+      send(test, :listed)
+      {:ok, []}
+    end)
+
+    watch = start_watch(interval: 20)
+    assert_receive :listed
+    assert %{reconciling: _flag} = :sys.get_state(watch)
+
+    # The worker is held, so the comparison of the first list never ends.
+    %{worker: worker} = :sys.get_state(watch)
+    :erlang.suspend_process(worker)
+    for _n <- 1..3, do: assert_receive(:listed, 1_000)
+
+    assert {:messages, queued} = Process.info(worker, :messages)
+    assert length(queued) <= 1
+    :erlang.resume_process(worker)
+  end
+
   test "answers that no watch runs when there is none" do
     assert Watch.await(:"no_watch_#{System.unique_integer([:positive])}", "ehos-s-x") ==
              :unavailable

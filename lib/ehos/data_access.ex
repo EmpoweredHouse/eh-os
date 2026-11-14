@@ -789,13 +789,14 @@ defmodule Ehos.DataAccess do
   @doc """
   Compares every `EhosSession` with the sessions EHOS keeps, as `objects` lists them: each object
   is `observed/1`; a session whose object is gone is `gone/1`; an object no session names is
-  deleted, so the operator ends its role. A row or an object younger than a minute is left for
-  the next pass, since an object is written before its row commits. Each of the watch's passes
-  calls it.
+  deleted, so the operator ends its role. A row or an object younger than a minute, at
+  `listed_at`, when the list was taken, is left for the next pass, since an object is written
+  before its row commits. Each of the watch's passes calls it.
   """
-  @spec reconcile([map()]) :: :ok
-  def reconcile(objects) when is_list(objects) do
-    settled = DateTime.add(DateTime.utc_now(), -@settle_seconds, :second)
+  @spec reconcile([map()], DateTime.t()) :: :ok
+  def reconcile(objects, listed_at \\ DateTime.utc_now()) when is_list(objects) do
+    # From when the list was taken: a session opened after it is never missing from it.
+    settled = DateTime.add(listed_at, -@settle_seconds, :second)
 
     roles =
       for %{"spec" => %{"role" => role}} <- objects, is_binary(role), into: MapSet.new(), do: role

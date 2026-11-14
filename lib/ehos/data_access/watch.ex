@@ -119,6 +119,7 @@ defmodule Ehos.DataAccess.Watch do
       queue: :queue.new(),
       watcher: nil,
       worker: start_worker(),
+      reconciling: false,
       timer: nil
     }
 
@@ -194,8 +195,13 @@ defmodule Ehos.DataAccess.Watch do
     {:noreply, %{state | watcher: nil}}
   end
 
-  def handle_info({:EXIT, pid, _reason}, %{worker: pid} = state),
-    do: {:noreply, %{state | worker: start_worker()}}
+  # Its reason can carry a call's arguments, so it is not printed.
+  def handle_info({:EXIT, pid, _reason}, %{worker: pid} = state) do
+    Logger.warning("The sessions' worker stopped; it starts again")
+    {:noreply, %{state | worker: start_worker(), reconciling: false}}
+  end
+
+  def handle_info(:reconciled, state), do: {:noreply, %{state | reconciling: false}}
 
   def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
 
@@ -262,6 +268,27 @@ defmodule Ehos.DataAccess.Watch do
   # answering waiters and admitting decisions meanwhile.
   defp work(%{worker: worker}, fun), do: send(worker, {:work, fun})
 
+  # One comparison at a time, from the list as it was when taken: a later pass brings a newer list,
+  # so none waits behind another.
+  defp reconciled(%{reconciling: true} = state, _objects, _listed_at), do: state
+
+  defp reconciled(state, objects, listed_at) do
+    watch = self()
+
+    _queued =
+      work(state, fn ->
+        try do
+          DataAccess.reconcile(objects, listed_at)
+        after
+          send(watch, :reconciled)
+        end
+      end)
+
+    %{state | reconciling: true}
+  end
+
+  # A plain process, not a Task: its crash would not be reported with the closure it ran, which
+  # holds objects with their verifiers.
   defp start_worker, do: spawn_link(&worked/0)
 
   defp worked do
@@ -279,6 +306,10 @@ defmodule Ehos.DataAccess.Watch do
     exception ->
       Logger.warning("Taking in the sessions' state failed: #{inspect(exception.__struct__)}")
       :error
+  catch
+    :exit, _reason ->
+      Logger.warning("Taking in the sessions' state failed: a call it made exited")
+      :error
   end
 
   # A list of every object, which also catches what the watch missed, and the watch started when
@@ -287,11 +318,11 @@ defmodule Ehos.DataAccess.Watch do
     state =
       case Cluster.current().list_sessions() do
         {:ok, objects} ->
-          _reconciled = work(state, fn -> DataAccess.reconcile(objects) end)
           names = MapSet.new(objects, &name_of/1)
 
-          objects
-          |> Enum.reduce(state, &seen(&2, &1))
+          state
+          |> reconciled(objects, DateTime.utc_now())
+          |> then(&Enum.reduce(objects, &1, fn object, acc -> seen(acc, object) end))
           |> Map.update!(:seen, &Map.filter(&1, fn {name, _o} -> MapSet.member?(names, name) end))
 
         {:error, reason} ->
