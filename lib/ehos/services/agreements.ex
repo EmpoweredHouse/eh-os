@@ -202,8 +202,10 @@ defmodule Ehos.Services.Agreements do
     |> MapSet.new()
   end
 
-  # The newest deployment in force of each utility service in each environment not removed, as
-  # the entry and port of its first entry, or nil when it serves none.
+  # The deployment in force of each utility service in each environment not removed, as the entry
+  # and port of its first entry, or nil when it serves none: the active one, whose pods serve now,
+  # or else the newest. A deployment on its way moves no caller's address before it is active, and
+  # one that fails moves none at all.
   defp deployed(where) do
     from(d in "deployments",
       join: a in Application,
@@ -211,7 +213,7 @@ defmodule Ehos.Services.Agreements do
       join: e in Environment,
       on: e.id == d.environment_id,
       where: d.state in @in_force and is_nil(e.removed_at) and a.kind == :service,
-      order_by: [desc: d.inserted_at],
+      order_by: [desc: fragment("? = 'active'", d.state), desc: d.inserted_at],
       select:
         {type(d.application_id, :binary_id), type(d.environment_id, :binary_id),
          fragment("?->'serves'->0", d.spec)}

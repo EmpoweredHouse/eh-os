@@ -329,6 +329,22 @@ defmodule Ehos.Services.AgreementsTest do
                Agreements.requests(c.admin, c.service, c.target)
     end
 
+    test "with the address its active deployment serves, while a later one rolls out", c do
+      {:ok, _agreement} = agree(c)
+      reconciled(c.service_deployment)
+
+      moved =
+        c.service.name
+        |> service_manifest()
+        |> Jason.decode!()
+        |> Map.put("serves", [%{"name" => "api", "port" => 9090}])
+        |> Jason.encode!()
+
+      deploy(c.admin, c.target, moved, @later)
+
+      assert [%{address: %{entry: "http", port: 8080}}] = holding(c)
+    end
+
     test "with no address while the service has no deployment in force there", c do
       {:ok, _agreement} = agree(c)
 
