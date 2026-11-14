@@ -1093,16 +1093,9 @@ defmodule Ehos.Operator.Workload do
 
   defp service_addresses(_workload, _role), do: []
 
-  @doc """
-  The variable a workload is given a utility service's address in (D-175):
-  `EHOS_SERVICE_<NAME>_URL`, the service's name in upper case with `-` as `_`.
-
-      iex> Ehos.Operator.Workload.service_variable("invoice-pdf")
-      "EHOS_SERVICE_INVOICE_PDF_URL"
-  """
+  @doc "The variable a workload is given a utility service's address in, as `Ehos.Cluster` names it."
   @spec service_variable(String.t()) :: String.t()
-  def service_variable(service),
-    do: "EHOS_SERVICE_" <> String.upcase(String.replace(service, "-", "_")) <> "_URL"
+  defdelegate service_variable(service), to: Ehos.Cluster
 
   @doc """
   A utility service's address in its environment (D-175): its entry's `Service`, by the name the

@@ -160,7 +160,7 @@ defmodule Ehos.Deployments.Checks do
          [
            "needs.egress: EHOS does not deploy a utility service that reaches a host outside " <>
              "the installation yet. The applications that call it cannot agree to its hosts " <>
-             "before EHOS gives service agreements"
+             "yet"
          ]}
 
       _application_or_none ->
