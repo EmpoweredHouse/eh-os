@@ -27,8 +27,4 @@ defmodule Ehos.KeeperTest do
                    Ehos.Keeper.children(settings_error: "EHOS_KEEPER_INSTANCES is not set")
                  end
   end
-
-  test "starts nothing when told so, as a test of the tree is" do
-    assert Ehos.Keeper.children(instances: false) == []
-  end
 end

@@ -11,8 +11,7 @@ defmodule Ehos.Keeper do
   The tree runs one `Ehos.Keeper.Instance` per instance that `config :ehos, Ehos.Keeper` names:
 
     * `settings:` — what `Ehos.Keeper.Settings.from_env/1` read from the chart's variables;
-    * `settings_error:` — why those variables were refused, which stops the keeper from starting;
-    * `instances: false` — no instance at all, in tests that only need the tree.
+    * `settings_error:` — why those variables were refused, which stops the keeper from starting.
   """
 
   use Boundary, top_level?: true, deps: [], exports: [Settings, Instance, Pods, Postgres]
@@ -41,19 +40,14 @@ defmodule Ehos.Keeper do
   """
   @spec children(keyword()) :: [Supervisor.child_spec()]
   def children(config) do
-    if Keyword.get(config, :instances, true) do
-      if message = config[:settings_error], do: raise("cannot start the keeper: #{message}")
+    if message = config[:settings_error], do: raise("cannot start the keeper: #{message}")
 
-      %Settings{} = settings = Keyword.fetch!(config, :settings)
+    %Settings{} = settings = Keyword.fetch!(config, :settings)
 
-      for instance <- settings.instances do
-        Supervisor.child_spec(
-          {Instance, instance: instance, settings: settings},
-          id: {Instance, instance}
-        )
-      end
-    else
-      []
+    for instance <- settings.instances do
+      Supervisor.child_spec({Instance, instance: instance, settings: settings},
+        id: {Instance, instance}
+      )
     end
   end
 end
