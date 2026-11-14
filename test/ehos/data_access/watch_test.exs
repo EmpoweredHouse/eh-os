@@ -82,7 +82,7 @@ defmodule Ehos.DataAccess.WatchTest do
     held =
       for n <- 1..3 do
         Task.async(fn ->
-          Watch.admitted(watch, fn ->
+          Watch.admitted(watch, n, fn ->
             send(test, {:admitted, n, self()})
             receive do: (:go -> n)
           end)
@@ -101,6 +101,75 @@ defmodule Ehos.DataAccess.WatchTest do
     assert Enum.sort(Task.await_many(held)) == [1, 2, 3]
   end
 
+  test "admits one decision of a person at a time" do
+    mock_list_sessions([])
+    watch = start_watch(decisions: 2)
+    test = self()
+
+    decide = fn n ->
+      Task.async(fn ->
+        Watch.admitted(watch, :ana, fn ->
+          send(test, {:admitted, n, self()})
+          receive do: (:go -> n)
+        end)
+      end)
+    end
+
+    first = decide.(1)
+    assert_receive {:admitted, 1, holder}
+    second = decide.(2)
+    refute_receive {:admitted, 2, _pid}, 100
+
+    send(holder, :go)
+    assert Task.await(first) == 1
+    assert_receive {:admitted, 2, holder}, 1_000
+    send(holder, :go)
+    assert Task.await(second) == 2
+
+    assert %{admitted: admitted, queue: queue} = :sys.get_state(watch)
+    assert admitted == %{} and :queue.is_empty(queue)
+  end
+
+  test "gives no turn to a caller that gave up, nor one more for a release it does not hold" do
+    mock_list_sessions([])
+    watch = start_watch(decisions: 1)
+    test = self()
+
+    held =
+      Task.async(fn ->
+        Watch.admitted(watch, :ana, fn ->
+          send(test, {:holding, self()})
+          receive do: (:go -> :done)
+        end)
+      end)
+
+    assert_receive {:holding, holder}
+
+    # A caller that waits less than its turn takes, as one past the minute does, and withdraws.
+    turn = make_ref()
+
+    waiting =
+      Task.async(fn ->
+        try do
+          GenServer.call(watch, {:admit, turn, :bo}, 50)
+        catch
+          :exit, _timeout -> GenServer.cast(watch, {:release, turn})
+        end
+
+        Process.sleep(:infinity)
+      end)
+
+    Process.sleep(150)
+    GenServer.cast(watch, {:release, make_ref()})
+    assert map_size(:sys.get_state(watch).admitted) == 1
+
+    send(holder, :go)
+    assert Task.await(held) == :done
+    assert %{admitted: admitted, queue: queue} = :sys.get_state(watch)
+    assert admitted == %{} and :queue.is_empty(queue)
+    Task.shutdown(waiting, :brutal_kill)
+  end
+
   test "keeps no session's spec, so its state shows no verifier" do
     object = object("ehos-s-eeeeeeeeeeeeeeeeeeee", [condition("RoleApplied", "True")])
     object = put_in(object, ["spec", "verifier"], "SCRAM-SHA-256$4096:c2FsdA==$a:b")
@@ -110,6 +179,12 @@ defmodule Ehos.DataAccess.WatchTest do
     assert Watch.await(watch, name(object)) == :applied
     refute inspect(:sys.get_state(watch)) =~ "SCRAM"
     refute inspect(:sys.get_status(watch)) =~ "SCRAM"
+
+    # A crash report prints the last message, which carries the object: shown without its spec.
+    %{message: message} =
+      Watch.format_status(%{state: %{seen: %{}}, message: {:ehos_session, "ADDED", object}})
+
+    refute inspect(message) =~ "SCRAM"
   end
 
   defp start_watch(opts) do

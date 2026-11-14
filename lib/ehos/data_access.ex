@@ -163,7 +163,7 @@ defmodule Ehos.DataAccess do
 
       # D-145: a person looping on a refusal is refused all the same, unrecorded past its bound.
       watch
-      |> Watch.admitted(fn ->
+      |> Watch.admitted(person.id, fn ->
         Audit.decide(scope, "data.session.open", entry, decided, bounded: true)
       end)
       |> admitted()

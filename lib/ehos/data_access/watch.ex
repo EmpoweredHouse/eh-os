@@ -58,18 +58,23 @@ defmodule Ehos.DataAccess.Watch do
   end
 
   @doc """
-  Runs `decide`, a decision that opens a session, once it is one of the watch's `decisions` at a
-  time on this node, and answers what it answers; `:unavailable` when no watch runs or the turn
-  does not come within a minute.
+  Runs `decide`, a decision that opens a session for the person `who`, once it is one of the
+  watch's `decisions` at a time on this node and the only one of that person's, and answers what
+  it answers; `:unavailable` when no watch runs or the turn does not come within a minute. A
+  person's decisions wait for one another under a lock of theirs, so one person never holds more
+  than one turn.
   """
-  @spec admitted(GenServer.server(), (-> result)) :: result | :unavailable when result: term()
-  def admitted(server, decide) when is_function(decide, 0) do
-    case admit(server) do
-      {:ok, ref} ->
+  @spec admitted(GenServer.server(), term(), (-> result)) :: result | :unavailable
+        when result: term()
+  def admitted(server, who, decide) when is_function(decide, 0) do
+    turn = make_ref()
+
+    case admit(server, turn, who) do
+      :ok ->
         try do
           decide.()
         after
-          GenServer.cast(server, {:release, ref})
+          GenServer.cast(server, {:release, turn})
         end
 
       :unavailable ->
@@ -77,10 +82,14 @@ defmodule Ehos.DataAccess.Watch do
     end
   end
 
-  defp admit(server) do
-    GenServer.call(server, :admit, @admission_wait)
+  # A caller that gives up withdraws its turn, so one granted after it stopped waiting, to a
+  # process that lives on, as a kept-alive connection's does, is freed again.
+  defp admit(server, turn, who) do
+    GenServer.call(server, {:admit, turn, who}, @admission_wait)
   catch
-    :exit, _reason -> :unavailable
+    :exit, _reason ->
+      GenServer.cast(server, {:release, turn})
+      :unavailable
   end
 
   @doc """
@@ -131,17 +140,16 @@ defmodule Ehos.DataAccess.Watch do
     end
   end
 
-  def handle_call(:admit, {pid, _tag} = from, state) do
-    if map_size(state.admitted) < state.decisions do
-      ref = Process.monitor(pid)
-      {:reply, {:ok, ref}, %{state | admitted: Map.put(state.admitted, ref, pid)}}
+  def handle_call({:admit, turn, who}, {pid, _tag} = from, state) do
+    if map_size(state.admitted) < state.decisions and not holding?(state, who) do
+      {:reply, :ok, grant(state, turn, pid, who)}
     else
-      {:noreply, %{state | queue: :queue.in(from, state.queue)}}
+      {:noreply, %{state | queue: :queue.in({from, turn, who}, state.queue)}}
     end
   end
 
   @impl true
-  def handle_cast({:release, ref}, state), do: {:noreply, released(state, ref)}
+  def handle_cast({:release, turn}, state), do: {:noreply, released(state, turn)}
 
   @impl true
   def handle_info({:ehos_session, "DELETED", object}, state) do
@@ -156,10 +164,13 @@ defmodule Ehos.DataAccess.Watch do
     {:noreply, seen(state, object)}
   end
 
-  # A decision's caller that dies releases its turn; its monitor is its turn's ref.
-  def handle_info({:DOWN, ref, :process, _pid, _reason}, state)
-      when is_map_key(state.admitted, ref),
-      do: {:noreply, released(state, ref)}
+  # A decision's caller that dies releases its turn.
+  def handle_info({:DOWN, monitor, :process, _pid, _reason}, state) do
+    case Enum.find(state.admitted, fn {_turn, {held, _pid, _who}} -> held == monitor end) do
+      {turn, _held} -> {:noreply, released(state, turn)}
+      nil -> {:noreply, state}
+    end
+  end
 
   def handle_info(:pass, state), do: {:noreply, pass(%{state | timer: nil})}
 
@@ -183,33 +194,64 @@ defmodule Ehos.DataAccess.Watch do
   end
 
   def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
-  def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}
 
-  # A crash report prints the state: the objects' names and conditions, never a verifier, are in
-  # it, and the waiting requests' references.
+  # A crash report prints the state and the last message: neither shows an object's spec, so no
+  # verifier, only names and conditions.
   @impl true
-  def format_status(status), do: Map.update(status, :state, nil, &Map.delete(&1, :seen))
-
-  defp released(state, ref) do
-    _flushed = Process.demonitor(ref, [:flush])
-    next(%{state | admitted: Map.delete(state.admitted, ref)})
+  def format_status(status) do
+    status
+    |> Map.update(:state, nil, &Map.delete(&1, :seen))
+    |> Map.update(:message, nil, &without_spec/1)
   end
 
-  defp next(state) do
-    case :queue.out(state.queue) do
-      {{:value, {pid, _tag} = from}, queue} ->
-        if Process.alive?(pid) do
-          ref = Process.monitor(pid)
-          GenServer.reply(from, {:ok, ref})
-          %{state | queue: queue, admitted: Map.put(state.admitted, ref, pid)}
-        else
-          next(%{state | queue: queue})
-        end
+  defp without_spec({:ehos_session, type, %{} = object}),
+    do: {:ehos_session, type, Map.delete(object, "spec")}
 
-      {:empty, _queue} ->
-        state
+  defp without_spec(message), do: message
+
+  defp grant(state, turn, pid, who),
+    do: %{state | admitted: Map.put(state.admitted, turn, {Process.monitor(pid), pid, who})}
+
+  defp holding?(state, who),
+    do: Enum.any?(state.admitted, fn {_turn, {_m, _p, w}} -> w == who end)
+
+  # A turn held is freed and the next caller admitted; a turn still queued leaves the queue; any
+  # other, as one from before the watch started again, changes nothing.
+  defp released(state, turn) do
+    case Map.pop(state.admitted, turn) do
+      {{monitor, _pid, _who}, admitted} ->
+        _flushed = Process.demonitor(monitor, [:flush])
+        next(%{state | admitted: admitted})
+
+      {nil, _admitted} ->
+        %{
+          state
+          | queue: :queue.filter(fn {_from, queued, _who} -> queued != turn end, state.queue)
+        }
     end
   end
+
+  defp next(%{decisions: decisions, admitted: admitted} = state)
+       when map_size(admitted) >= decisions,
+       do: state
+
+  # The first caller queued that is alive and whose person holds no turn; those it passes over
+  # keep their place.
+  defp next(state) do
+    {dead, live} = Enum.split_with(:queue.to_list(state.queue), &gone?/1)
+    _dead = dead
+
+    case Enum.split_while(live, fn {_from, _turn, who} -> holding?(state, who) end) do
+      {passed, [{{pid, _tag} = from, turn, who} | rest]} ->
+        GenServer.reply(from, :ok)
+        grant(%{state | queue: :queue.from_list(passed ++ rest)}, turn, pid, who)
+
+      {_all, []} ->
+        %{state | queue: :queue.from_list(live)}
+    end
+  end
+
+  defp gone?({{pid, _tag}, _turn, _who}), do: not Process.alive?(pid)
 
   # One failure to read or write the database, as when its pool is busy, ends no request's wait.
   defp safely(what, fun) do
