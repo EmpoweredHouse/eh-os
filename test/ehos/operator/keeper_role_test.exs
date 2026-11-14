@@ -139,6 +139,22 @@ defmodule Ehos.Operator.KeeperRoleTest do
            ]
   end
 
+  test "puts back its sign-in, its certificate and its limit where someone changed them", %{
+    cluster: cluster
+  } do
+    changed =
+      KeeperRole.database_role("shared")
+      |> put_in(["spec", "login"], false)
+      |> put_in(["spec", "connectionLimit"], 0)
+      |> put_in(["spec", "clientCertificate"], %{"enabled" => false})
+
+    put(cluster, changed)
+    applied(cluster)
+
+    assert keep() == {:waits, "CloudNativePG to apply ehos_keeper's memberships"}
+    assert keeper(cluster)["spec"] == KeeperRole.database_role("shared")["spec"]
+  end
+
   test "writes nothing for a Cluster being deleted", %{cluster: cluster} do
     deleting = put_in(instance(), ["metadata", "deletionTimestamp"], "2026-11-14T10:00:00Z")
 

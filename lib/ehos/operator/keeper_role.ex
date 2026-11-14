@@ -93,26 +93,31 @@ defmodule Ehos.Operator.KeeperRole do
     with {:ok, keeper} <- keeper_object(conn, instance),
          {:ok, owning} <- owning(conn, instance) do
       lent = lent(keeper, owning)
-      wanted = database_role(instance, lent)
-
-      cond do
-        keeper == nil ->
-          created(conn, wanted)
-
-        keeper["spec"]["inRoles"] != wanted["spec"]["inRoles"] ->
-          lent_changed(conn, keeper, wanted)
-
-        not applied?(keeper) ->
-          {:waits, "CloudNativePG to apply #{@role}#{refusal(keeper)}"}
-
-        lent == nil ->
-          {:kept, nil}
-
-        true ->
-          retried(conn, Enum.find(owning, &(role_name(&1) == lent)), lent)
-      end
+      step(conn, keeper, database_role(instance, lent), {lent, owning})
     end
   end
+
+  defp step(conn, nil, wanted, _lending), do: created(conn, wanted)
+
+  defp step(conn, keeper, wanted, {lent, owning}) do
+    cond do
+      changed?(keeper, wanted) ->
+        written_again(conn, keeper, wanted)
+
+      not Session.applied?(keeper) ->
+        {:waits, "CloudNativePG to apply #{@role}#{refusal(keeper)}"}
+
+      lent == nil ->
+        {:kept, nil}
+
+      true ->
+        retried(conn, Enum.find(owning, &(role_name(&1) == lent)), lent)
+    end
+  end
+
+  # Each field the operator writes, as it writes it: CloudNativePG may default others.
+  defp changed?(keeper, wanted),
+    do: Map.take(keeper["spec"], Map.keys(wanted["spec"])) != wanted["spec"]
 
   # The role lent already, while CloudNativePG still cannot drop it; else the first by name.
   defp lent(keeper, owning) do
@@ -160,8 +165,8 @@ defmodule Ehos.Operator.KeeperRole do
   end
 
   # D-171: a merge patch replaces the whole list, so the role it lent is taken out, and another
-  # lent, in one change.
-  defp lent_changed(conn, keeper, wanted) do
+  # lent, in one change; any field someone changed is put back with it.
+  defp written_again(conn, keeper, wanted) do
     case Kube.current().merge(conn, keeper, %{"spec" => wanted["spec"]}) do
       :ok -> {:waits, "CloudNativePG to apply #{@role}'s memberships"}
       {:error, reason} -> {:error, "writing #{@role}: #{Ehos.Cluster.describe(reason)}"}
@@ -191,11 +196,6 @@ defmodule Ehos.Operator.KeeperRole do
       {:error, reason} -> {:error, "reading #{name}: #{Ehos.Cluster.describe(reason)}"}
     end
   end
-
-  defp applied?(%{"metadata" => metadata, "status" => %{"applied" => true} = status}),
-    do: status["observedGeneration"] == metadata["generation"]
-
-  defp applied?(_role), do: false
 
   defp refusal(%{"status" => %{"message" => message}}) when is_binary(message) and message != "",
     do: ", which says: #{message}"
