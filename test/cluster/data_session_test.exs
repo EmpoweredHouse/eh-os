@@ -99,6 +99,9 @@ defmodule Ehos.Cluster.DataSessionTest do
     [token | _others] = context.readers
     password = random(32)
 
+    # Alone: the burst of the other test, if it ran first, is ended and its objects gone.
+    await("the other test's sessions were not all gone", 300, fn -> ledger_sessions() == [] end)
+
     started = os_now()
     assert {201, %{"session" => session}} = open(context, token, password)
     answered = os_now()
@@ -112,8 +115,13 @@ defmodule Ehos.Cluster.DataSessionTest do
         "request (#{attempts} attempts)"
     )
 
-    assert signed_at - started <= @alone_ms,
-           "the session signed in #{signed_at - started} ms after its request, past #{@alone_ms}"
+    # The role is ready when EHOS answers: the first sign-in after the answer succeeds. What the
+    # sign-in adds after that is the test's client, a kubectl exec into a pod, which no person's
+    # client has; it is reported, not bounded.
+    assert answered - started <= @alone_ms,
+           "EHOS answered #{answered - started} ms after the request, past #{@alone_ms}"
+
+    assert attempts == 1, "the first sign-in after EHOS answered was refused"
 
     assert {200, %{"session" => %{"state" => "ended"}}} =
              api(token, :delete, "/api/v1/sessions/#{session["id"]}")
@@ -178,6 +186,10 @@ defmodule Ehos.Cluster.DataSessionTest do
 
     assert Enum.all?(signed, &(&1 <= @together_ms)),
            "sessions signed in past #{@together_ms} ms: #{inspect(Enum.filter(signed, &(&1 > @together_ms)))}"
+
+    # Ended, so a session opened alone after this one is measured alone.
+    for {token, id} <- Agent.get(context.opened, & &1),
+        do: api(token, :delete, "/api/v1/sessions/#{id}")
   end
 
   test "a request refused writes no EhosSession", context do
