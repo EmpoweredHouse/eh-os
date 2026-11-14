@@ -22,7 +22,8 @@ This page states both halves, and what would contain it, which is only an idea.
 
 ## What it holds
 
-- **In the cluster**, it writes EHOS's three kinds of object, in its own namespace, and lists the
+- **In the cluster**, it writes three of EHOS's four kinds of object, in its own namespace, but
+  not a session yet (`templates/governance.yaml`), and lists the
   nodes, the quotas and the metrics
   ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)),
   and the addresses' certificates in their namespace, on every installation

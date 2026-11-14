@@ -1729,6 +1729,84 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
+
+    # D-171, #1187: its binding's sessions end first, and a role that stays being deleted, because
+    # it owns something, does not hold the removal.
+    @tag evidence: "D-171"
+    test "ends its binding's sessions first, and is let go once each end is applied and deleted",
+         %{cluster: cluster} do
+      granted(cluster)
+      session_role(cluster, "ehos-s-aaaaaaaaaaaaaaaaaaaa")
+
+      run(:modify, deployment(deleting: true))
+
+      refute_received {:finalizers, []}
+      role = fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-aaaaaaaaaaaaaaaaaaaa")
+      assert role["spec"]["login"] == false
+      assert role["spec"]["inRoles"] == []
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      update(cluster, "DatabaseRole", "ehos-data", "ehos-s-aaaaaaaaaaaaaaaaaaaa", fn role ->
+        Map.put(role, "status", %{
+          "applied" => true,
+          "observedGeneration" => role["metadata"]["generation"]
+        })
+      end)
+
+      run(:modify, deployment(deleting: true))
+
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-aaaaaaaaaaaaaaaaaaaa")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-s-aaaaaaaaaaaaaaaaaaaa")
+      assert_received {:finalizers, []}
+    end
+
+    @tag evidence: "D-171"
+    test "is let go while an ended session's role stays being deleted", %{cluster: cluster} do
+      granted(cluster)
+
+      session_role(cluster, "ehos-s-bbbbbbbbbbbbbbbbbbbb", %{
+        "login" => false,
+        "inRoles" => [],
+        "deletionTimestamp" => "2026-11-13T10:00:00Z"
+      })
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+    end
+  end
+
+  # A session's role on the binding's schema, as the operator wrote it (D-171).
+  defp session_role(cluster, name, changes \\ %{}) do
+    {deleting, spec} = Map.pop(changes, "deletionTimestamp")
+
+    metadata = %{
+      "name" => name,
+      "namespace" => "ehos-data",
+      "labels" => %{
+        "app.kubernetes.io/managed-by" => "ehos-operator",
+        "ehos.empowered.house/session" => name,
+        "ehos.empowered.house/schema" => "ehos_ledger_production"
+      }
+    }
+
+    metadata = if deleting, do: Map.put(metadata, "deletionTimestamp", deleting), else: metadata
+
+    put(cluster, %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => metadata,
+      "spec" =>
+        Map.merge(
+          %{
+            "name" => String.replace(name, "-", "_"),
+            "login" => true,
+            "inRoles" => ["ehos_ledger_production_read"],
+            "validUntil" => "2099-01-01T00:00:00Z"
+          },
+          spec
+        )
+    })
   end
 
   # D-100: a deployment whose spec asks its data dropped.
@@ -3175,8 +3253,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end)
   end
 
-  defp mock_every_list(answer),
-    do: stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> answer end)
+  # Every list but that of the sessions' roles, which a removal reads first (D-171) and finds none.
+  defp mock_every_list(answer) do
+    stub(KubeMock, :list, fn
+      _conn, _api, "DatabaseRole", "ehos-data", _labels -> {:ok, []}
+      _conn, _api, _kind, _ns, _labels -> answer
+    end)
+  end
 
   # Pods cannot be listed, and nothing else is listed.
   defp mock_only_pods_unlisted do

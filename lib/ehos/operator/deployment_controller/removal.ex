@@ -19,7 +19,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       certificate_removed: 5
     ]
 
-  alias Ehos.Operator.{Binding, Kube, Workload}
+  alias Ehos.Operator.{Binding, Kube, SessionRole, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
 
   @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
@@ -38,6 +38,19 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     {"batch/v1", "Job"},
     {"v1", "Secret"}
   ]
+
+  @doc """
+  Ends every database session on `resource`'s binding (D-171): `:ok` once each one's role has
+  lost its sign-in and its group and its object is deleted, before anything else of the removal.
+  A role whose object stays being deleted, because it owns something, does not hold it.
+  """
+  @spec sessions_ended(K8s.Conn.t(), map()) :: Objects.result()
+  def sessions_ended(conn, resource) do
+    case valid_binding(resource) do
+      %Binding{schema: schema} -> SessionRole.ended_on_schema(conn, schema, DateTime.utc_now())
+      nil -> :ok
+    end
+  end
 
   @doc """
   Drops `resource`'s data, where its spec asks it and its environment is ephemeral.

@@ -2,7 +2,7 @@
 
 <!-- generated: concept data-sessions -->
 
-**Maturity:** [Decided](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/stage-14-reaching-an-applications-data-through-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
 
@@ -93,13 +93,30 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 ## What runs today
 
 No person reaches an application's database through EHOS yet: nothing asks for a session, and
-the session's role, the keeper and the data gateway are not built.
+the keeper and the data gateway are not built.
+
+A session's role is made from an object. The governance plane will write the session; until it
+may, only the cluster's own access can, and the governance plane's account is refused
+(`test/cluster/session_role_test.exs`). The object's schema refuses a value that is not, whole,
+a verifier, and any change but an earlier end. From it the operator writes, on the instance its
+deployment's binding names, the role's verifier and then the role: it signs in until the
+session's end, within three connections, as a member of one group of the schema, and is dropped
+with its object. At the end, when the object is deleted, when the deployment goes, or when the
+verifier's copy in the cluster changes after CloudNativePG first applied the role, the operator
+takes the role's sign-in and group first, then drops it; a copy replaced before that is not
+seen; a role whose session is gone is ended the same way, and a role deleted after it was
+applied ends its session and is never made again. Admission admits a session's
+role only in that shape and that end, its lifetime bounded by the installation's ceiling from its
+creation, and its deletion only once ended (`deploy/charts/ehos/templates/operator-admission.yaml`,
+`test/cluster/session_role_test.exs`). After the end a new sign-in is refused, and a new statement
+over a connection still open has no privilege through the group; the connection itself stays
+until the keeper is built.
 
 Each resource binding has its two group roles, the read group and the write group, with their
 rights on its schema ([resources and schemas](resources-and-schemas.md)). The operator writes them
 with no sign-in, no password and no membership, and the cluster's admission policy refuses it any
-other shape. No role is a member of a group yet, and the policy refuses the operator a membership
-in one (`test/cluster/operator_data_access_test.exs`). A role made a member reads the schema, and
+other shape; no role but a session's is a member of a group
+(`test/cluster/operator_data_access_test.exs`). A role made a member reads the schema, and
 through the write group writes its rows. It cannot make a table or a temporary table, read another
 application's schema, or call a routine the migrations made (`test/cluster/binding_test.exs`).
 The write group cannot call a routine either, so a write session cannot insert where a default

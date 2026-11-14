@@ -81,7 +81,7 @@ tests:
           value: ["get", "list", "watch", "patch"]
       - equal:
           path: rules[1].resources
-          value: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status"]
+          value: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status"]
 
   - it: holds no permission over pods, secrets, network policies or namespaces
     documentSelector:

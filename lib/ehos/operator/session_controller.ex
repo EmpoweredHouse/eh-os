@@ -1,0 +1,346 @@
+defmodule Ehos.Operator.SessionController do
+  @moduledoc """
+  Realises `EhosSession` objects (D-171): makes each session's role on its binding's instance,
+  and ends and drops it at the session's end, when its object is deleted, when its deployment
+  goes, or when its Secret is replaced (`Ehos.Operator.SessionRole`).
+
+  A session's instance and schema are its application × environment's binding, read from that
+  `EhosDeployment`, never from the session. A session whose deployment is missing, being removed
+  or without a database, or whose end lies past the installation's ceiling from its creation, is
+  ended without its role being made.
+
+  It reports three conditions:
+
+    * `RoleApplied`: `True` once CloudNativePG has applied the role as the session wants it;
+    * `Ended`: `True` once the role's end (no sign-in, no group) is applied, with why it ended;
+      an ended session stays ended;
+    * `RoleDropped`: `True` once the role's object is gone.
+
+  It keeps in `status.secretResourceVersion` the version of the role's Secret CloudNativePG first
+  applied. An `EhosSession` carries the operator's finalizer, so one deleted before its end is
+  ended and its role's object deleted before it goes.
+  """
+
+  use Bonny.ControllerV2
+
+  require Logger
+
+  alias Bonny.Axn
+  alias Ehos.Operator.{Binding, Condition, Kube, Session, SessionRole, Settings}
+
+  @finalizer "ehos.empowered.house/session"
+
+  step(:finalize)
+  step(:handle_event)
+
+  @doc "The finalizer every `EhosSession` carries while its role may exist."
+  @spec finalizer() :: String.t()
+  def finalizer, do: @finalizer
+
+  @doc "The watch this controller is given: every `EhosSession` in EHOS's namespace."
+  @spec query() :: K8s.Operation.t()
+  def query,
+    do:
+      K8s.Client.watch("#{Ehos.Cluster.group()}/v1alpha1", "EhosSession",
+        namespace: Ehos.Cluster.namespace()
+      )
+
+  @doc false
+  @spec finalize(Axn.t(), keyword()) :: Axn.t()
+  def finalize(%Axn{action: action, resource: %{"metadata" => metadata}} = axn, _opts)
+      when action in [:add, :modify, :reconcile] and is_map_key(metadata, "deletionTimestamp") do
+    if @finalizer in List.wrap(metadata["finalizers"]) do
+      axn |> removed() |> Pluggable.Token.halt()
+    else
+      Pluggable.Token.halt(axn)
+    end
+  end
+
+  def finalize(axn, _opts), do: axn
+
+  @doc false
+  @spec handle_event(Axn.t(), keyword()) :: Axn.t()
+  def handle_event(%Axn{action: action} = axn, _opts)
+      when action in [:add, :modify, :reconcile] do
+    case hold(axn) do
+      {:ok, axn} -> realised(axn)
+      {:error, message} -> condition(axn, "RoleApplied", "False", "FinalizerNotAdded", message)
+    end
+  end
+
+  # Gone without its finalizer: its role, if any, is ended as one whose session is gone.
+  def handle_event(%Axn{action: :delete, resource: %{"metadata" => %{"name" => name}}} = axn, _o) do
+    _result = SessionRole.finish(axn.conn, name, DateTime.utc_now())
+    axn
+  end
+
+  def handle_event(axn, _opts), do: axn
+
+  defp realised(%Axn{resource: resource} = axn) do
+    with false <- ended?(resource),
+         {:ok, session} <- Session.from_object(resource),
+         {:ok, ceiling} <- ceiling(),
+         :ok <- within(session, ceiling),
+         :ok <- not_past(session),
+         {:ok, binding} <- binding(axn.conn, session) do
+      made(axn, session, binding)
+    else
+      true -> finished(axn, nil, nil)
+      {:error, message} -> finished(axn, "NotValid", message)
+      {:refused, reason, message} -> finished(axn, reason, message)
+      {:error, reason, message} -> condition(axn, "RoleApplied", "False", reason, message)
+    end
+  end
+
+  defp made(axn, session, binding) do
+    case SessionRole.realise(axn.conn, session, binding, recorded(axn.resource)) do
+      {:applied, version} ->
+        axn
+        |> Axn.update_status(&maybe_put(&1, "secretResourceVersion", version))
+        |> condition(
+          "RoleApplied",
+          "True",
+          "Applied",
+          "The session's role signs in until its end."
+        )
+
+      :ended ->
+        finished(axn, "Ended", "The session's role was found ended.")
+
+      :gone ->
+        finished(axn, "RoleDeleted", "The session's role was deleted after it was applied.")
+
+      {:replaced, message} ->
+        finished(axn, "SecretReplaced", message)
+
+      {:waits, what} ->
+        condition(axn, "RoleApplied", "False", "Waiting", "The session's role waits for #{what}.")
+
+      {:error, message} ->
+        condition(axn, "RoleApplied", "False", "NotApplied", message)
+    end
+  end
+
+  # An ended session's role is ended and dropped, and the session stays ended: `reason` is why,
+  # the first time, and nil when it ended already.
+  defp finished(axn, reason, message) do
+    if condition_of(axn.resource["status"], "RoleDropped")["status"] == "True" do
+      axn
+    else
+      axn = if reason, do: condition(axn, "Ended", "False", reason, message), else: axn
+      result = SessionRole.finish(axn.conn, axn.resource["metadata"]["name"], DateTime.utc_now())
+      reported(axn, result)
+    end
+  end
+
+  defp reported(axn, :dropped) do
+    axn
+    |> ended_applied()
+    |> condition("RoleDropped", "True", "Dropped", "The session's role is dropped.")
+  end
+
+  defp reported(axn, {:dropping, what}) do
+    axn
+    |> ended_applied()
+    |> condition("RoleDropped", "False", "Dropping", "The session's role waits for #{what}.")
+  end
+
+  defp reported(axn, {:waits, what}),
+    do: role_ending(axn, "The session's role is ending: it waits for #{what}.")
+
+  defp reported(axn, {:error, message}), do: role_ending(axn, message)
+
+  defp role_ending(axn, message) do
+    axn
+    |> condition("RoleApplied", "False", "Ending", message)
+    |> condition("RoleDropped", "False", "Ending", message)
+  end
+
+  # The end is applied: Ended keeps the reason it was given when the session began to end.
+  defp ended_applied(axn) do
+    {reason, message} =
+      case condition_of(axn.status || axn.resource["status"], "Ended") do
+        %{"reason" => reason, "message" => message} -> {reason, message}
+        _none -> {"Ended", "The session ended."}
+      end
+
+    axn
+    |> condition("RoleApplied", "False", "Ended", "The session's role signs in no more.")
+    |> condition("Ended", "True", reason, message)
+  end
+
+  # Ended once: a session whose end began is never made to sign in again.
+  defp ended?(resource), do: condition_of(resource["status"], "Ended") != nil
+
+  defp ceiling do
+    case Settings.current().environment() do
+      %{data_session_max_ttl: ceiling} ->
+        {:ok, ceiling}
+
+      nil ->
+        {:error, "NotConfigured",
+         "The operator was given no settings, which hold the longest a session lasts."}
+    end
+  end
+
+  defp within(session, ceiling) do
+    if Session.within?(session, ceiling),
+      do: :ok,
+      else:
+        {:refused, "PastCeiling",
+         "The session's end lies more than #{ceiling} seconds after it was written, past " <>
+           "dataAccess.maxSessionTtl."}
+  end
+
+  defp not_past(session) do
+    if DateTime.compare(DateTime.utc_now(), session.end) == :lt,
+      do: :ok,
+      else: {:refused, "Expired", "The session reached its end."}
+  end
+
+  # The binding its application × environment's deployment names. Missing, being removed or
+  # without a database, the session is refused for good; an answer the API did not give, retried.
+  defp binding(conn, session) do
+    name = session.application <> "-" <> session.environment
+
+    case Kube.current().get(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosDeployment",
+           Ehos.Cluster.namespace(),
+           name
+         ) do
+      {:ok, %{"metadata" => %{"deletionTimestamp" => _at}}} ->
+        {:refused, "DeploymentRemoved", "The deployment #{name} is being removed."}
+
+      {:ok, deployment} ->
+        bound(deployment, session, name)
+
+      {:error, :not_found} ->
+        {:refused, "NoDeployment", "There is no deployment #{name}."}
+
+      {:error, reason} ->
+        {:error, "NotApplied", "Reading the deployment #{name}: #{Ehos.Cluster.describe(reason)}"}
+    end
+  end
+
+  # The deployment found by name is the session's application × environment's: `a` in `b-c` and
+  # `a-b` in `c` share the name.
+  defp bound(deployment, session, name) do
+    case Binding.from_deployment(deployment) do
+      {:ok, %Binding{application: application, environment: environment} = binding}
+      when application == session.application and environment == session.environment ->
+        {:ok, binding}
+
+      {:ok, _other} ->
+        {:refused, "NoDeployment", "The deployment #{name} is another application's."}
+
+      :none ->
+        {:refused, "NoDatabase", "The deployment #{name} has no database."}
+
+      {:error, message} ->
+        {:refused, "NoDatabase", message}
+    end
+  end
+
+  # The version CloudNativePG first applied, or that it applied the role with none reported.
+  defp recorded(resource) do
+    applied = condition_of(resource["status"], "RoleApplied")
+
+    cond do
+      version = get_in(resource, ["status", "secretResourceVersion"]) -> version
+      applied && applied["status"] == "True" -> :applied
+      true -> nil
+    end
+  end
+
+  defp hold(%Axn{resource: resource} = axn) do
+    finalizers = List.wrap(resource["metadata"]["finalizers"])
+
+    if @finalizer in finalizers do
+      {:ok, axn}
+    else
+      case Kube.current().put_finalizers(axn.conn, resource, [@finalizer | finalizers]) do
+        :ok -> {:ok, put_in(axn.resource["metadata"]["finalizers"], [@finalizer | finalizers])}
+        {:error, reason} -> {:error, Ehos.Cluster.describe(reason)}
+      end
+    end
+  end
+
+  # Deleted: the role is ended and its object deleted before the finalizer goes. One whose object
+  # stays being deleted, because it owns something, does not hold it: the keeper drops it.
+  defp removed(%Axn{resource: resource, conn: conn} = axn) do
+    name = resource["metadata"]["name"]
+
+    case SessionRole.finish(conn, name, DateTime.utc_now()) do
+      :dropped -> released(axn)
+      {:dropping, _what} -> released(axn)
+      {:waits, what} -> held(axn, name, "The session's role is ending: it waits for #{what}.")
+      {:error, message} -> held(axn, name, message)
+    end
+  end
+
+  defp held(axn, name, message) do
+    Logger.info("Session #{name}: removing: #{message}")
+    axn |> role_ending(message) |> written_hold()
+  end
+
+  defp released(%Axn{resource: resource} = axn) do
+    finalizers = List.delete(List.wrap(resource["metadata"]["finalizers"]), @finalizer)
+
+    case Kube.current().put_finalizers(axn.conn, resource, finalizers) do
+      result when result in [:ok, {:error, :not_found}] ->
+        axn
+
+      {:error, reason} ->
+        Logger.warning(
+          "Cannot remove the finalizer of the session #{resource["metadata"]["name"]}: " <>
+            Ehos.Cluster.describe(reason)
+        )
+
+        axn
+    end
+  end
+
+  # The pipeline is halted (`finalize/2`), so bonny's status step does not run after it.
+  defp written_hold(%Axn{resource: resource} = axn) do
+    case Kube.current().apply_status(axn.conn, put_in(resource["status"], axn.status)) do
+      :ok ->
+        axn
+
+      {:error, reason} ->
+        Logger.warning(
+          "Writing the session #{resource["metadata"]["name"]}'s status: " <>
+            Ehos.Cluster.describe(reason)
+        )
+
+        axn
+    end
+  end
+
+  defp condition_of(status, type),
+    do: Enum.find((status || %{})["conditions"] || [], &(&1["type"] == type))
+
+  defp condition(axn, type, status, reason, message) do
+    condition = %{
+      "type" => type,
+      "status" => status,
+      "reason" => reason,
+      "message" => message,
+      "observedGeneration" => get_in(axn.resource, ["metadata", "generation"])
+    }
+
+    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+
+    Axn.update_status(axn, fn status ->
+      Map.put(
+        status,
+        "conditions",
+        Condition.put(Map.get(status, "conditions", []), condition, now)
+      )
+    end)
+  end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+end

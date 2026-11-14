@@ -47,7 +47,8 @@ defmodule Ehos.Operator.DeploymentController do
   passwords' copies, which is the one cause the operator can remove, since it cannot read the
   passwords in `ehos-data`: the next pass writes new ones in both places and runs it again.
 
-  A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
+  A deployment carries the operator's finalizer. When it is deleted, the operator first ends the
+  database sessions on its binding (`Ehos.Operator.SessionRole`, D-171), then removes what it
   made in the environment's namespace, the workload, its Services, routes and keys, the network
   rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
   their names, and those it names, whatever their labels. It keeps what holds data in
@@ -288,12 +289,14 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp granted(axn, job), do: Axn.update_status(axn, &Map.put(&1, "grantsJob", job))
 
-  # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54),
-  # unless the spec asks it dropped, which it is first (D-100). A deployment whose names are not
+  # The sessions on its binding end first (D-171). What it made in the environment's namespace
+  # goes; what holds data in ehos-data stays (D-54), unless the spec asks it dropped, which it is
+  # first (D-100). A deployment whose names are not
   # ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      with :ok <- Removal.reclaimed(conn, resource) do
+      with :ok <- Removal.sessions_ended(conn, resource),
+           :ok <- Removal.reclaimed(conn, resource) do
         removed_workload(conn, resource)
       end
 

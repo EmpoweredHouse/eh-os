@@ -65,9 +65,13 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
             ],
             do: check
 
+      # D-171: it cannot write an EhosSession yet; Ehos.Cluster.SessionRoleTest shows it.
+      session = "ehossessions.#{Ehos.Cluster.group()}"
+
       for {{verb, resource, _namespace, opts}, allowed} <- can_i_each(governance, checks, dir) do
         if opts == [] do
-          assert allowed, "the governance plane may not #{verb} #{resource}"
+          assert allowed == (resource != session),
+                 "the governance plane may#{if allowed, do: "", else: " not"} #{verb} #{resource}"
         else
           refute allowed, "the governance plane may #{verb} #{resource}/status"
         end
