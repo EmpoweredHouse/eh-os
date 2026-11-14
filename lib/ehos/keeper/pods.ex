@@ -22,7 +22,7 @@ end
 
 defmodule Ehos.Keeper.PodsImpl do
   @moduledoc """
-  Resolves through `:inet.getaddrs/3`, as the pod's resolver and `/etc/resolv.conf` say, with no
+  Resolves through `inet`'s `getaddrs`, bounded to 2 seconds, as the pod's resolver and `/etc/resolv.conf` say, with no
   cache of its own.
   """
 
