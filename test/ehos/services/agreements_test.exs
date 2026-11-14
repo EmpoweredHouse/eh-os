@@ -246,6 +246,13 @@ defmodule Ehos.Services.AgreementsTest do
       assert agree(c) == {:error, :too_many_callers}
       assert events("service.agree") == [{:refused, "too_many_callers"}]
 
+      # The caller among the 128 asks again: given again, as it already holds.
+      Repo.update_all(from(g in Agreement, where: g.application_id == ^hd(others).id),
+        set: [application_id: c.caller.id]
+      )
+
+      assert {:ok, %Agreement{}} = agree(c)
+
       Repo.update_all(from(g in Agreement, where: g.application_id == ^hd(others).id),
         set: [withdrawn_at: DateTime.utc_now()]
       )
@@ -366,7 +373,9 @@ defmodule Ehos.Services.AgreementsTest do
                Agreements.requests(c.admin, c.service, c.target)
     end
 
-    test "with the address its active deployment serves, while a later one rolls out", c do
+    # The address the service's object carries, whose Service and callers' rule the operator
+    # writes from the same spec.
+    test "with the address its newest deployment serves, as its object does", c do
       {:ok, _agreement} = agree(c)
       reconciled(c.service_deployment)
 
@@ -379,7 +388,7 @@ defmodule Ehos.Services.AgreementsTest do
 
       deploy(c.admin, c.target, moved, @later)
 
-      assert [%{address: %{entry: "http", port: 8080}}] = holding(c)
+      assert [%{address: %{entry: "api", port: 9090}}] = holding(c)
     end
 
     test "with no address while the service has no deployment in force there", c do

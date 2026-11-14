@@ -203,10 +203,11 @@ defmodule Ehos.Services.Agreements do
     |> MapSet.new()
   end
 
-  # The deployment in force of each utility service in each environment not removed, as the entry
-  # and port of its first entry, or nil when it serves none: the active one, whose pods serve now,
-  # or else the newest. A deployment on its way moves no caller's address before it is active, and
-  # one that fails moves none at all.
+  # The newest deployment in force of each utility service in each environment not removed, as the
+  # entry and port of its first entry, or nil when it serves none: the spec its object carries, from
+  # which the operator writes the entry's Service and the callers' rule. While a deployment that
+  # moves the entry's port rolls out, the service's older pods serve the old port, which the rule
+  # no longer admits, until the newer ones are ready.
   defp deployed(where) do
     from(d in "deployments",
       join: a in Application,
@@ -214,7 +215,7 @@ defmodule Ehos.Services.Agreements do
       join: e in Environment,
       on: e.id == d.environment_id,
       where: d.state in @in_force and is_nil(e.removed_at) and a.kind == :service,
-      order_by: [desc: fragment("? = 'active'", d.state), desc: d.inserted_at],
+      order_by: [desc: d.inserted_at],
       select:
         {type(d.application_id, :binary_id), type(d.environment_id, :binary_id),
          fragment("?->'serves'->0", d.spec)}
