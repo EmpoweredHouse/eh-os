@@ -8,10 +8,11 @@
 # D-175 (#1599): a utility service is deployed and promoted by the paths an application takes,
 # through the functions the console calls, so each is decided and recorded as it is there:
 #
-# - `"promote"`, with `ehos_yaml` (the service's file), `image`, `ephemeral` and `production`:
-#   writes the service's manifest from its file as the console's upload does; makes `ephemeral`,
-#   an ephemeral environment of the service's from the template `candidates` (environment.exs),
-#   deploys the image there as the platform's administrator and waits until it is active; asks to
+# - `"promote"`, with `ehos_yaml` (the service's file), `image` and `production`: writes the
+#   service's manifest from its file as the console's upload does; deploys the image as the
+#   platform's administrator to `<service>-candidate`, an ephemeral environment of the service's
+#   made from the template `candidates`, and waits until it is active (`candidate_in`,
+#   environment.exs); asks to
 #   promote it to `production`, served by `shared`, and approves it as the service's process
 #   owner, `service-owner@ehos.test`, invited on the first run and bound `ehos.process_owner` on
 #   the service and `ehos.registrar` on it in `production` (D-105, D-119). Prints the candidate's
@@ -26,9 +27,7 @@ alias Ehos.Applications
 alias Ehos.Applications.EhosYaml
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
-alias Ehos.Deployments
 alias Ehos.Environments
-alias Ehos.Environments.Templates
 alias Ehos.Promotions
 alias Ehos.Repo
 alias Ehos.RoleBindings
@@ -55,46 +54,13 @@ bound = fn admin, person, role, where ->
   end
 end
 
-# The template a candidate's ephemeral environment is made from (environment.exs).
-template_made = fn admin ->
-  case Templates.create(admin, %{"name" => "candidates"}) do
-    {:ok, template} -> template
-    {:error, reason} -> raise "the template candidates was refused: #{inspect(reason)}"
-  end
-end
-
-ephemeral_made = fn admin, service, template ->
-  case Ehos.EnvironmentLifecycle.create_ephemeral(admin, %{
-         "name" => given.ephemeral,
-         "application" => service.name,
-         "template" => template.name
-       }) do
-    {:ok, made} -> made
-    {:error, reason} -> raise "#{given.ephemeral} was refused: #{inspect(reason)}"
-  end
-end
-
-deployed_in = fn admin, environment, manifest ->
-  case Deployments.deploy(admin, environment, given.image, manifest) do
-    {:ok, made} -> active.(made)
-    {:error, reason} -> raise "the service was refused there: #{inspect(reason)}"
-  end
-end
-
 promoted = fn admin ->
   {:ok, manifest} = EhosYaml.service_manifest(given.ehos_yaml)
-  {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
-  service = Repo.get!(Applications.Application, version.application_id)
 
-  template = Templates.get_template_by_name("candidates") || template_made.(admin)
-  {:ok, _binding} = Ehos.Resources.bind_template(admin, template, classified_trial.(admin))
-
-  # One an interrupted run left is used again.
-  ephemeral =
-    Environments.get_environment_by_name(given.ephemeral) ||
-      ephemeral_made.(admin, service, template)
-
-  candidate = deployed_in.(admin, ephemeral, manifest)
+  # In `converter-candidate`, made from the template `candidates`, as an application's candidate
+  # is (environment.exs): one an earlier run left runs again, or is waited for while it goes.
+  candidate = candidate_in.(admin, manifest, given.image, "candidate")
+  service = Repo.get!(Applications.Application, candidate.application_id)
   production = served_by_shared.(admin, given.production)
 
   email = "service-owner@ehos.test"

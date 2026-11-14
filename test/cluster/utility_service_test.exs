@@ -20,6 +20,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   @script "test/support/cluster/utility_service.exs"
   @marker "UTILITY_SERVICE"
   @source "test/apps/converter"
+  # The ephemeral environment `candidate_in` (test/support/cluster/environment.exs) deploys to.
   @ephemeral "converter-candidate"
   @production "services"
   @label "ehos.empowered.house/kind"
@@ -44,7 +45,6 @@ defmodule Ehos.Cluster.UtilityServiceTest do
         action: "promote",
         ehos_yaml: File.read!(Path.join(@source, "ehos.yaml")),
         image: image,
-        ephemeral: @ephemeral,
         production: @production
       )
 
