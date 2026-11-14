@@ -92,7 +92,7 @@ an application.
 - **Service agreements from a terminal.** `ehosctl` gives none yet
   ([ehos-tools#923](https://github.com/EmpoweredHouse/ehos-tools/issues/923)).
 - **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
-  address and the rule, and is not told.
+  address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
 - **A utility service in another application's ephemeral environment.** Not designed: only the
   application that owns an ephemeral environment is deployed there, so a pull request preview is
   to run without the services it asks for.
