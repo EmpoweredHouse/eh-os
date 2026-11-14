@@ -110,6 +110,7 @@ defmodule EhosWeb.BuildOpenapiTest do
     assert conn.status == 200
     assert conn.resp_body == @openapi
     assert get_resp_header(conn, "content-type") == ["application/octet-stream"]
+    assert get_resp_header(conn, "x-content-type-options") == ["nosniff"]
 
     assert get_resp_header(conn, "content-disposition") ==
              [~s(attachment; filename="#{c.name}-openapi.yaml")]

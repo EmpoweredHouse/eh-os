@@ -148,8 +148,8 @@ defmodule Ehos.UtilityServicePromotionTest do
     assert Repo.reload!(promotion).state == :requested
   end
 
-  # A utility service carries no graph document and reads no name: no promotion of it breaks a
-  # reader, and none of an application lists it as a reader EHOS could not check.
+  # A utility service carries no graph document and reads no name, so no promotion of an
+  # application lists it as a reader EHOS could not check.
   describe "the readers a promotion affects (D-132)" do
     @describetag evidence: "D-132"
 
@@ -164,10 +164,6 @@ defmodule Ehos.UtilityServicePromotionTest do
       %{running: activated(running)}
     end
 
-    test "of a utility service's own are none", c do
-      assert ReaderCheck.check(c.production.id, c.service, c.candidate) == ReaderCheck.none()
-    end
-
     test "of an application beside a utility service do not list the service as unchecked", c do
       name = "office-client-#{System.unique_integer([:positive])}"
 
@@ -177,6 +173,8 @@ defmodule Ehos.UtilityServicePromotionTest do
       {:ok, version, :created} = Applications.submit_manifest(c.admin, manifest)
       application = Repo.get!(Applications.Application, version.application_id)
 
+      # The candidate's own names are what the check compares; the service's candidate carries
+      # none, as a candidate of an application with no graph document does.
       assert %{unchecked: []} = ReaderCheck.check(c.production.id, application, c.candidate)
     end
   end

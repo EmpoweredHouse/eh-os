@@ -85,10 +85,6 @@ defmodule Ehos.Promotions.ReaderCheck do
   would do to the other applications there. Reads; decides and records nothing.
   """
   @spec check(Ecto.UUID.t(), Application.t(), Deployment.t()) :: outcome()
-  # D-175 (#1599): a utility service has no contract, so it publishes and reads no name, and no
-  # promotion of it changes what another application reads.
-  def check(_environment_id, %Application{kind: :service}, %Deployment{}), do: none()
-
   def check(environment_id, %Application{} = application, %Deployment{} = candidate) do
     now = latest_active(environment_id, application.id)
     others = reading(environment_id, application.id)

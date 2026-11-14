@@ -389,7 +389,6 @@ defmodule Ehos.Operator.Workload do
   defp kind(_other), do: invalid("The deployment's kind is neither application nor service.")
 
   # D-81: the one way to need the people.
-
   defp people(nil), do: {:ok, nil}
   defp people("read"), do: {:ok, :read}
   defp people(_other), do: invalid("The deployment's people is not read.")
