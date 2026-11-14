@@ -186,8 +186,9 @@ defmodule Ehos.DataAccess do
          :ok <- locked_instance(resource),
          :ok <- none_open(person, app, env),
          :ok <- within_hour(person),
-         :ok <- room(resource),
-         session = inserted(person, app, env, resource, asked) do
+         :ok <- room(resource) do
+      session = inserted(person, app, env, resource, asked)
+
       {:ok, session,
        details: %{
          "role" => session.role,
