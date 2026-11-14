@@ -119,7 +119,10 @@ defmodule Ehos.Cluster.DataSessionTest do
              api(token, :delete, "/api/v1/sessions/#{session["id"]}")
 
     await("#{session["role"]} still signs in after its end", 120, fn ->
-      refused_sign_in?(sign_in(context, session["role"], password, 1))
+      case sign_in(context, session["role"], password, 1) do
+        {:failed, output} -> flunk("the client pod could not try a sign-in: #{output}")
+        result -> refused_sign_in?(result)
+      end
     end)
 
     assert {200, %{"session" => %{"state" => "ended", "end_reason" => "ended"}}} =
