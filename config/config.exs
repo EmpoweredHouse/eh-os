@@ -50,12 +50,15 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
 # its connection.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, conn: nil
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
+config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
 config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientImpl
 config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
 # D-54: no data resource unless config/dev.exs or the chart (config/runtime.exs) names one.
 config :ehos, Ehos.Resources, entries: []
+# D-116: the longest a person's database session lasts, the chart's default.
+config :ehos, Ehos.DataAccess, max_session_ttl: 28_800
 
 # D-99: no OpenBao unless config/runtime.exs names it.
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl, openbao: nil

@@ -55,7 +55,8 @@ config :ehos, Ehos.Application,
     environment_expirer: false,
     build_expirer: false,
     domain_checker: false,
-    mapping_checker: false
+    mapping_checker: false,
+    data_sessions: false
   ]
 
 config :logger, :default_formatter, format: "[$level] $message\n"

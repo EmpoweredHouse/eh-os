@@ -65,6 +65,7 @@ defmodule Ehos.RoleBindings do
           | :already_bound
           | :platform_only
           | :production_only
+          | :environment_only
           | :not_its_environment
           | :not_found
 
@@ -397,6 +398,10 @@ defmodule Ehos.RoleBindings do
 
           outside_production?(binding_scope) and Authority.production_only?(role) ->
             {:error, :production_only}
+
+          not match?({:application, _application, _environment}, binding_scope) and
+              Authority.environment_only?(role) ->
+            {:error, :environment_only}
 
           true ->
             {:ok, :platform, capabilities, nil}

@@ -80,6 +80,8 @@ end
 Ehos.ProcessEnvironment.read!(fn ->
   # D-54: the data resources the chart installs, which bin/migrate registers.
   config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
+  # D-116: the longest a person's database session lasts, as the chart's dataAccess says.
+  config :ehos, Ehos.DataAccess, Ehos.DataAccess.from_env!(env)
   # D-143: production's quota and limits, which a deployment is counted against.
   quotas = Ehos.Environments.Quotas.from_env!(env)
   config :ehos, Ehos.Environments.Quotas, quotas

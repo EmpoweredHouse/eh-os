@@ -1,0 +1,64 @@
+{{- /*
+D-171: what the governance plane may write in a person's data session, whatever its code does. Its
+Role lets it create, patch and delete EhosSession objects in its own namespace (governance.yaml);
+the kind's schema holds every field but the end unchanged, and the end only earlier
+(Ehos.Cluster.V1Alpha1.EhosSession). This policy adds what the schema cannot see: a session it
+creates ends within dataAccess.maxSessionTtl of the object's creation, carries no finalizer, label
+or annotation the operator acts on, and keeps the operator's finalizer, so a session is never let
+go before the operator has ended its role.
+*/ -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $governance := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $user := printf "system:serviceaccount:%s:%s" $namespace $governance -}}
+{{- $policy := printf "%s-sessions" $governance -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $policy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["ehos.empowered.house"]
+        apiVersions: ["*"]
+        resources: ["ehossessions", "ehossessions/*"]
+        operations: ["CREATE", "UPDATE"]
+  matchConditions:
+    - name: from-the-governance-plane
+      expression: request.userInfo.username == {{ $user | squote }}
+  validations:
+    # A session created ends within the installation's ceiling from its creation, with nothing in
+    # its metadata but its name and namespace: no finalizer the operator does not know, no label or
+    # annotation, so the operator's own marks are its own.
+    - expression: >-
+        request.operation != 'CREATE' ||
+        (timestamp(object.spec.end) <=
+           timestamp(object.metadata.creationTimestamp) + duration({{ printf "%ss" (include "ehos.dataSessionMaxTtl" .) | squote }}) &&
+         object.metadata.?finalizers.orValue([]).size() == 0 &&
+         object.metadata.?labels.orValue({}).size() == 0 &&
+         object.metadata.?annotations.orValue({}).size() == 0)
+      message: "A data session the governance plane writes ends within dataAccess.maxSessionTtl of its creation, with no finalizer, label or annotation (D-171)."
+      reason: Forbidden
+    # A change moves the end alone: its finalizers, labels and annotations stay as they were, so
+    # the operator's finalizer holds the object until its role is ended.
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        (object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+         object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) &&
+         object.metadata.?annotations.orValue({}) == oldObject.metadata.?annotations.orValue({}))
+      message: "The governance plane changes only a data session's end (D-171)."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $policy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  policyName: {{ $policy }}
+  validationActions: ["Deny"]
