@@ -203,9 +203,11 @@ defmodule Ehos.Cluster.KeeperTest do
            "the governance plane, the operator and OpenBao took until after the session's end to stop"
 
     wait_until(ends)
+    # One clock from the end for every connection.
+    since = System.monotonic_time(:millisecond)
 
     for {where, conn} <- [primary: primary, standby: standby] do
-      waited = await_ended!(conn, "the #{where}'s connection was not ended", @within)
+      waited = await_ended!(conn, "the #{where}'s connection was not ended", since)
       report("at its time", "#{session.role} on the #{where}: ended #{waited} ms after its end")
     end
 
@@ -283,13 +285,15 @@ defmodule Ehos.Cluster.KeeperTest do
 
     scale!(@keeper, keepers)
     started = await_keeper!()
+    # One clock, from the keeper's connection to every pod, for every connection.
+    since = System.monotonic_time(:millisecond)
 
     for {kind, conn} <- conns do
-      waited = await_ended!(conn, "the #{kind} connection was not ended", @within)
+      waited = await_ended!(conn, "the #{kind} connection was not ended", since)
 
       report(
         "keeper started",
-        "#{kind}: ended #{waited} ms after the wait began, #{os_now() - started} ms after the keeper's pod was ready"
+        "#{kind}: ended #{waited} ms after the keeper connected, #{os_now() - started} ms after the keeper's pod was ready"
       )
     end
 
@@ -959,20 +963,20 @@ defmodule Ehos.Cluster.KeeperTest do
   end
 
   # Waits until the held connection's backend is gone from every pod of the instance: the keeper
-  # ended it. Then its psql, asked a statement, no longer answers one. Answers the milliseconds
-  # waited.
-  defp await_ended!(conn, what, seconds) do
-    started = System.monotonic_time(:millisecond)
+  # ended it. Then its psql, asked a statement, no longer answers one. `since` is the monotonic
+  # moment the test's clock started, shared by every connection it checks: each must be gone
+  # within @within seconds of it. Answers the milliseconds since then.
+  defp await_ended!(conn, what, since) do
     pods = instance_pods()
 
     gone =
       "SELECT count(*) FROM pg_stat_activity " <>
         "WHERE pid || ' ' || extract(epoch FROM backend_start) = #{sql_literal(conn.backend)}"
 
-    await(what, seconds, fn -> Enum.all?(pods, &(superuser!(&1, gone) == "0")) end)
-    waited = System.monotonic_time(:millisecond) - started
+    await(what, @within, fn -> Enum.all?(pods, &(superuser!(&1, gone) == "0")) end)
+    waited = System.monotonic_time(:millisecond) - since
     # await/3 counts attempts, each slower than a second here: the time itself is the bound.
-    assert waited <= :timer.seconds(seconds), "#{what} within #{seconds} s: #{waited} ms"
+    assert waited <= :timer.seconds(@within), "#{what} within #{@within} s: #{waited} ms"
 
     answer = q(conn, "SELECT 1")
     refute answer =~ ~r/^ok:/, "#{what}: its psql still answers: #{answer}"

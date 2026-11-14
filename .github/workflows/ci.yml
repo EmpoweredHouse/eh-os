@@ -1099,7 +1099,10 @@ jobs:
         env:
           EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
           EHOS_CLUSTER_FROM_RELEASE: "1"
-        run: mix test --only cluster
+        # ExUnit bounds a module's on_exit in setup_all by the run's --timeout, not the module's
+        # tag: Ehos.Cluster.KeeperTest scales `trial` back and waits for it to be healthy, which
+        # takes more than the default 60 s on a loaded runner (#1600).
+        run: mix test --only cluster --timeout 600000
 
       # D-158, D-155 (#1195): the installation with public certificates, against Pebble and
       # acme-dns in the cluster, and the admission of a domain mapped to an application (D-155,
