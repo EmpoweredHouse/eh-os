@@ -58,6 +58,25 @@ defmodule Ehos.DataAccess.WatchTest do
     assert Watch.await(watch, "ehos-s-dddddddddddddddddddd") == :timeout
   end
 
+  test "answers a waiter in time while a slow delete of the cluster is taken in" do
+    stray = %{
+      "metadata" => %{
+        "name" => "ehos-s-ffffffffffffffffffff",
+        "creationTimestamp" => "2026-01-01T00:00:00Z"
+      },
+      "spec" => %{"role" => "ehos_s_ffffffffffffffffffff"}
+    }
+
+    mock_list_sessions([stray])
+    Hammox.stub(ClusterMock, :delete_session, fn _name -> Process.sleep(2_000) && :ok end)
+    watch = start_watch(wait: 100)
+
+    {elapsed, outcome} = :timer.tc(fn -> Watch.await(watch, "ehos-s-gggggggggggggggggggg") end)
+
+    assert outcome == :timeout
+    assert elapsed < 1_000_000
+  end
+
   test "answers that no watch runs when there is none" do
     assert Watch.await(:"no_watch_#{System.unique_integer([:positive])}", "ehos-s-x") ==
              :unavailable

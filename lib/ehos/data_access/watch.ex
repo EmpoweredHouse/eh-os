@@ -118,6 +118,7 @@ defmodule Ehos.DataAccess.Watch do
       admitted: %{},
       queue: :queue.new(),
       watcher: nil,
+      worker: start_worker(),
       timer: nil
     }
 
@@ -154,13 +155,13 @@ defmodule Ehos.DataAccess.Watch do
   @impl true
   def handle_info({:ehos_session, "DELETED", object}, state) do
     _gone =
-      safely("a gone session", fn -> role_of(object) && DataAccess.gone(role_of(object)) end)
+      work(state, fn -> role_of(object) && DataAccess.gone(role_of(object)) end)
 
     {:noreply, %{state | seen: Map.delete(state.seen, name_of(object))}}
   end
 
   def handle_info({:ehos_session, _type, object}, state) do
-    _observed = safely("a session's status", fn -> DataAccess.observed(object) end)
+    _observed = work(state, fn -> DataAccess.observed(object) end)
     {:noreply, seen(state, object)}
   end
 
@@ -192,6 +193,9 @@ defmodule Ehos.DataAccess.Watch do
     Logger.info("The sessions' watch ended (#{inspect(reason, limit: 5)}); it starts again")
     {:noreply, %{state | watcher: nil}}
   end
+
+  def handle_info({:EXIT, pid, _reason}, %{worker: pid} = state),
+    do: {:noreply, %{state | worker: start_worker()}}
 
   def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
 
@@ -253,12 +257,27 @@ defmodule Ehos.DataAccess.Watch do
 
   defp gone?({{pid, _tag}, _turn, _who}), do: not Process.alive?(pid)
 
-  # One failure to read or write the database, as when its pool is busy, ends no request's wait.
-  defp safely(what, fun) do
+  # What the operator reports is taken in by a worker of the watch's, one piece at a time, in the
+  # order it came: the database and the cluster's deletes can be slow, and the watch keeps
+  # answering waiters and admitting decisions meanwhile.
+  defp work(%{worker: worker}, fun), do: send(worker, {:work, fun})
+
+  defp start_worker, do: spawn_link(&worked/0)
+
+  defp worked do
+    receive do
+      {:work, fun} ->
+        _done = safely(fun)
+        worked()
+    end
+  end
+
+  # One failure to read or write the database, as when its pool is busy, stops nothing.
+  defp safely(fun) do
     fun.()
   rescue
     exception ->
-      Logger.warning("Taking in #{what} failed: #{inspect(exception.__struct__)}")
+      Logger.warning("Taking in the sessions' state failed: #{inspect(exception.__struct__)}")
       :error
   end
 
@@ -268,7 +287,7 @@ defmodule Ehos.DataAccess.Watch do
     state =
       case Cluster.current().list_sessions() do
         {:ok, objects} ->
-          _reconciled = safely("the sessions' objects", fn -> DataAccess.reconcile(objects) end)
+          _reconciled = work(state, fn -> DataAccess.reconcile(objects) end)
           names = MapSet.new(objects, &name_of/1)
 
           objects

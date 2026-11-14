@@ -123,6 +123,18 @@ defmodule Ehos.Cluster.DataSessionTest do
 
     assert attempts == 1, "the first sign-in after EHOS answered was refused"
 
+    # The sign-in itself, less what the test's client costs: a second sign-in of the same role,
+    # which exists by then, timed the same way.
+    client_started = os_now()
+    assert {:ok, again_at, 1} = sign_in(context, session["role"], password, 30)
+    client = again_at - client_started
+
+    report("alone", "the test's client takes #{client} ms to sign in a role that exists")
+
+    assert signed_at - started - client <= @alone_ms,
+           "the session signed in #{signed_at - started - client} ms after its request, less " <>
+             "#{client} ms of the test's client, past #{@alone_ms}"
+
     assert {200, %{"session" => %{"state" => "ended"}}} =
              api(token, :delete, "/api/v1/sessions/#{session["id"]}")
 

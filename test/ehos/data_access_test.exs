@@ -190,6 +190,21 @@ defmodule Ehos.DataAccessTest do
       assert Repo.aggregate(Session, :count) == 0
     end
 
+    test "tells a level that is not one only to whoever may open there", c do
+      stranger = person_fixture()
+      bind_role(stranger, "ehos.member", :platform)
+
+      assert open(c, stranger, c.staging, %{"level" => "ddl"}) == {:error, :forbidden}
+
+      assert {:error, {:invalid, "level", _rule}} =
+               open(c, reader(c), c.staging, %{"level" => "ddl"})
+    end
+
+    test "records a name that is not, for whoever may open somewhere", c do
+      assert open(c, reader(c), %{name: "nowhere"}) == {:error, :not_found}
+      assert [%Event{outcome: :refused, reason: "not_found"}] = events("data.session.open")
+    end
+
     test "keeps one open session per person on an application × environment", c do
       person = reader(c)
       mock_create_session(c.watch, :applied, self())

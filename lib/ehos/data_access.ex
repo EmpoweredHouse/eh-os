@@ -154,9 +154,10 @@ defmodule Ehos.DataAccess do
 
     with {:ok, app, env} <- found(scope, application, environment, "data.session.open", given),
          {:ok, person} <- person(scope, "data.session.open", given),
-         {:ok, level, capability} <- level(scope, request, given),
          at = {:application, app.id, env.id},
-         :ok <- may(scope, person, capability, env, at, given),
+         # The capability first: a level that is not one is told only to whoever may open there.
+         :ok <- may(scope, person, asked_capability(request), env, at, given),
+         {:ok, level, capability} <- level(scope, request, given),
          entry = [capability: capability, scope: at, subject_id: person.id, details: given],
          {:ok, asked} <- valid(scope, entry, request, level) do
       decided = fn -> open_decided(person, app, env, capability, asked) end
@@ -221,6 +222,10 @@ defmodule Ehos.DataAccess do
     principal = principal(scope)
 
     if Enum.any?([@read, @manage], &(Authority.scopes(principal, &1) != [])) do
+      _recorded =
+        Audit.recordable_refusal?(scope, action, :decision) and
+          Audit.refused(scope, action, :not_found, details: given)
+
       {:error, :not_found}
     else
       refused(scope, action, capability: @read, details: given)
@@ -239,6 +244,9 @@ defmodule Ehos.DataAccess do
   end
 
   defp person(scope, action, given), do: refused(scope, action, capability: @read, details: given)
+
+  defp asked_capability(%{"level" => "write"}), do: @write
+  defp asked_capability(_request), do: @read
 
   defp level(_scope, %{"level" => "read"}, _given), do: {:ok, :read, @read}
   defp level(_scope, %{"level" => "write"}, _given), do: {:ok, :write, @write}
