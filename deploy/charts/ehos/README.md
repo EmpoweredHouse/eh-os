@@ -376,6 +376,7 @@ Kubernetes: `>=1.33.0-0`
 | installation.provider | string | `""` | Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster. |
 | installation.region | string | `""` | The provider's region, in its own words (`eu-frankfurt-1`). |
 | installation.size | string | `""` | The server's size, in the provider's own words (`t4g.large`, `4 OCPUs, 24 GB`). |
+| keeper.resources | object | `{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"256Mi"},"requests":{"cpu":"20m","ephemeral-storage":"32Mi","memory":"128Mi"}}` | Requests and limits of the keeper container, which ends database sessions' connections on every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |
 | operator.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"256Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"64Mi","memory":"128Mi"}}` | Requests and limits of the operator container. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | publicCertificates.addresses.accountKeySecret | string | `"ehos-acme-addresses"` | The Secret in cert-manager's namespace with the key of the ACME account for the addresses' certificates. The installer makes it, and the ClusterIssuer makes no key of its own. |

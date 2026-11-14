@@ -264,6 +264,20 @@ operator:
       memory: 256Mi
       ephemeral-storage: 256Mi
 
+keeper:
+  # -- Requests and limits of the keeper container, which ends database sessions' connections on
+  # every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its
+  # `/tmp` (#586).
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+      ephemeral-storage: 32Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+      ephemeral-storage: 64Mi
+
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
 # their own clients (D-54, D-60).
