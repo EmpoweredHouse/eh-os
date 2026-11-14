@@ -226,8 +226,6 @@ defmodule Ehos.Services.Agreements do
     end)
   end
 
-  defp filtered(query, []), do: query
-
   defp filtered(query, environment_id: id),
     do: from([d] in query, where: d.environment_id == type(^id, :binary_id))
 
