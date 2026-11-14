@@ -640,8 +640,9 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
-  # cluster tests, and the keeper's CPU request. Helm replaces a list whole, so the file repeats every instance, read from the
-  # checkout's chart, whose images Renovate keeps; it is JSON, which Helm reads as YAML. The path
+  # cluster tests, and the keeper's CPU request. Helm replaces a list whole, so the file repeats
+  # every instance, read from the checkout's chart, whose images Renovate keeps; it merges a map,
+  # so the keeper's other resources stay the chart's. It is JSON, which Helm reads as YAML. The path
   # is `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input
   # from a request.
   # sobelow_skip ["Traversal.FileModule"]
