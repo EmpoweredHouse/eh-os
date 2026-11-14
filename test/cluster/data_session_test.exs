@@ -31,7 +31,8 @@ defmodule Ehos.Cluster.DataSessionTest do
 
   # Signs in as the role on stdin's third line, with the password on its fourth, through the host
   # on its first, until it succeeds or the seconds on its second pass, and prints
-  # `ok <epoch ms> <attempts>` or `timeout <epoch ms> <attempts> <last error>`.
+  # `ok <epoch ms> <attempts>` or `timeout <epoch ms> <attempts> <last error>`. The seconds count
+  # from when the role arrives, so a client may be started before it.
   @sign_in_script """
   read -r host
   read -r seconds
@@ -105,12 +106,15 @@ defmodule Ehos.Cluster.DataSessionTest do
 
     await("the other test's sessions were not all gone", 300, fn -> ledger_sessions() == [] end)
 
+    # The client is started before the request, waiting on its stdin for the role EHOS makes, so
+    # what starting it costs is not counted.
+    client = ready_client(context, 30)
     started = os_now()
     assert {201, %{"session" => session}} = open(context, token, password)
     answered = os_now()
 
     assert %{"state" => "open", "level" => "read", "application" => "ledger"} = session
-    assert {:ok, signed_at, attempts} = sign_in(context, session["role"], password, 30)
+    assert {:ok, signed_at, attempts} = signed_in(client, session["role"], password)
 
     report(
       "alone",
@@ -118,23 +122,10 @@ defmodule Ehos.Cluster.DataSessionTest do
         "request (#{attempts} attempts)"
     )
 
-    # The role is ready when EHOS answers: the first sign-in after the answer succeeds. What the
-    # sign-in adds after that is the test's client, a kubectl exec into a pod, which no person's
-    # client has; it is reported, not bounded.
-    assert answered - started <= @alone_ms,
-           "EHOS answered #{answered - started} ms after the request, past #{@alone_ms}"
+    assert signed_at - started <= @alone_ms,
+           "the session signed in #{signed_at - started} ms after its request, past #{@alone_ms}"
 
-    # The sign-in itself, less what the test's client costs: a second sign-in of the same role,
-    # which exists by then, timed the same way.
-    client_started = os_now()
-    assert {:ok, again_at, 1} = sign_in(context, session["role"], password, 30)
-    client = again_at - client_started
-
-    report("alone", "the test's client takes #{client} ms to sign in a role that exists")
-
-    assert signed_at - started - client <= @alone_ms,
-           "the session signed in #{signed_at - started - client} ms after its request, less " <>
-             "#{client} ms of the test's client, past #{@alone_ms}"
+    assert attempts == 1, "the first sign-in after EHOS answered was refused"
 
     assert {200, %{"session" => %{"state" => "ended"}}} =
              api(token, :delete, "/api/v1/sessions/#{session["id"]}")
@@ -292,6 +283,60 @@ defmodule Ehos.Cluster.DataSessionTest do
   end
 
   defp result_line?(line), do: String.starts_with?(line, ["ok ", "timeout "])
+
+  # A client in the pod, its kubectl exec started and waiting for the role on its stdin.
+  defp ready_client(context, seconds) do
+    kubectl = System.find_executable("kubectl")
+
+    port =
+      Port.open({:spawn_executable, kubectl}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: [
+          "--context",
+          Cluster.context(cluster()),
+          "-n",
+          @data,
+          "exec",
+          "-i",
+          context.client,
+          "--",
+          "bash",
+          "-c",
+          @sign_in_script
+        ]
+      ])
+
+    Port.command(port, "#{@instance}-rw\n#{seconds}\n")
+    # kubectl's exec is open, and the script waits for the role, once it has had this long.
+    Process.sleep(3_000)
+    %{port: port, seconds: seconds}
+  end
+
+  defp signed_in(%{port: port, seconds: seconds}, role, password) do
+    Port.command(port, "#{role}\n#{password}\n")
+    output = collected(port, "", seconds + 30)
+
+    case output
+         |> String.split("\n", trim: true)
+         |> Enum.find("", &result_line?/1)
+         |> String.split(" ") do
+      ["ok", at, attempts] -> {:ok, String.to_integer(at), String.to_integer(attempts)}
+      _other -> {:failed, output}
+    end
+  end
+
+  defp collected(port, output, seconds) do
+    receive do
+      {^port, {:data, data}} -> collected(port, output <> data, seconds)
+      {^port, {:exit_status, _status}} -> output
+    after
+      :timer.seconds(seconds) ->
+        Port.close(port)
+        output
+    end
+  end
 
   # PostgreSQL refused the role itself: without its sign-in, or once it is dropped.
   defp refused_sign_in?({:timeout, _at, _attempts, error}),
