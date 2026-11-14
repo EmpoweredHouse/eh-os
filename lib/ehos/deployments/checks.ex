@@ -172,7 +172,10 @@ defmodule Ehos.Deployments.Checks do
   # runs, so one it asks for has a deployment in force there. An ephemeral environment of the
   # application holds no service, and its deployment runs without the address (D-98).
   @spec services_deployed(Environment.t(), EhosYaml.t()) :: :ok | {:error, [String.t()]}
-  def services_deployed(%Environment{type: :production} = environment, %EhosYaml{services: [_ | _]} = runtime) do
+  def services_deployed(
+        %Environment{type: :production} = environment,
+        %EhosYaml{services: [_ | _]} = runtime
+      ) do
     asked = Enum.map(runtime.services, & &1.name)
 
     deployed =

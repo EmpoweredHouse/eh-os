@@ -1,0 +1,367 @@
+defmodule Ehos.Services.AgreementsTest do
+  # D-175: a person who may deploy a utility service in an environment agrees that one application
+  # there may call it, only while a deployment of the application in force there asks for it; the
+  # service agreement holds while one still asks, until it is withdrawn. Each one given and
+  # withdrawn is recorded, and the deployments' objects carry it without a new deployment.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Services.{Agreement, Agreements}
+
+  @moduletag evidence: "D-175"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/acme/office@sha256:" <> String.duplicate("a", 64)
+  @later "ghcr.io/acme/office@sha256:" <> String.duplicate("b", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    # An environment of no application, where both are deployed.
+    target = environment_fixture()
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    service_name = "invoice-pdf-#{System.unique_integer([:positive])}"
+    caller_name = "office-#{System.unique_integer([:positive])}"
+
+    service = deploy(admin, target, service_manifest(service_name))
+    caller = deploy(admin, target, caller_manifest(caller_name, [service_name]))
+
+    %{
+      admin: admin,
+      target: target,
+      service: Applications.get_application_by_name(service_name),
+      caller: Applications.get_application_by_name(caller_name),
+      service_deployment: service,
+      caller_deployment: caller
+    }
+  end
+
+  defp service_manifest(name) do
+    Jason.encode!(%{
+      "schema" => "ehos.manifest/v9",
+      "ehos_yaml" => "ehos.yaml/v8",
+      "kind" => "service",
+      "application" => name,
+      "serves" => [%{"name" => "http", "port" => 8080}],
+      "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+    })
+  end
+
+  # An application of no database, asking for the utility services `services`.
+  defp caller_manifest(name, services) do
+    manifest =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> rename_manifest_v2(name)
+      |> Map.merge(%{"schema" => "ehos.manifest/v9", "ehos_yaml" => "ehos.yaml/v8"})
+      |> Map.put("needs", %{})
+
+    manifest =
+      if services == [],
+        do: manifest,
+        else: put_in(manifest, ["needs", "services"], Enum.map(services, &%{"name" => &1}))
+
+    Jason.encode!(manifest)
+  end
+
+  defp deploy(scope, environment, manifest, image \\ @image) do
+    {:ok, deployment} = Deployments.deploy(scope, environment, image, manifest)
+    deployment
+  end
+
+  # The operator's status for a deployment, available and running its digest, with `spec` as its
+  # object carries it: the poller makes it active, and the one before it superseded.
+  defp reconciled(deployment, spec \\ nil) do
+    Deployments.reconcile(
+      %{
+        deployment.object => %{
+          "metadata" => %{"name" => deployment.object, "generation" => 1},
+          "spec" => spec || deployment.spec,
+          "status" => %{
+            "deployment" => deployment.id,
+            "image" => deployment.image_digest,
+            "conditions" => [
+              %{"type" => "Available", "status" => "True", "reason" => "Available"},
+              %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
+            ]
+          }
+        }
+      },
+      pending_after: 30_000
+    )
+  end
+
+  defp agree(c, scope \\ nil),
+    do: Agreements.agree(scope || c.admin, c.service.id, c.caller.id, c.target.id)
+
+  defp withdraw(c, scope \\ nil),
+    do: Agreements.withdraw(scope || c.admin, c.service.id, c.caller.id, c.target.id)
+
+  defp events(action),
+    do:
+      Repo.all(
+        from e in Event,
+          where: e.action == ^action,
+          order_by: e.occurred_at,
+          select: {e.outcome, e.reason}
+      )
+
+  defp holding(c),
+    do: Enum.filter(Agreements.holding(), &(&1.environment_id == c.target.id))
+
+  describe "a service agreement given" do
+    test "by a person who may deploy the service there holds, with the service's address", c do
+      assert {:ok, %Agreement{withdrawn_at: nil} = agreement} = agree(c)
+      assert agreement.agreed_by_id == c.admin.person.id
+
+      assert holding(c) == [
+               %{
+                 service_id: c.service.id,
+                 service: c.service.name,
+                 application_id: c.caller.id,
+                 application: c.caller.name,
+                 environment_id: c.target.id,
+                 address: %{entry: "http", port: 8080}
+               }
+             ]
+
+      assert events("service.agree") == [{:allowed, nil}]
+    end
+
+    test "again changes nothing, and is recorded", c do
+      {:ok, first} = agree(c)
+      assert {:ok, again} = agree(c)
+      assert again.id == first.id
+      assert again.inserted_at == first.inserted_at
+      assert events("service.agree") == [{:allowed, nil}, {:allowed, nil}]
+    end
+
+    test "is shown on both sides' environment tabs", c do
+      {:ok, agreement} = agree(c)
+
+      assert {:ok, [from_service]} = Agreements.requests(c.admin, c.service, c.target)
+      assert {:ok, [from_caller]} = Agreements.requests(c.admin, c.caller, c.target)
+      assert from_service == from_caller
+
+      assert %{
+               service: service,
+               application: caller,
+               asks: true,
+               deployed: true,
+               holds: true,
+               agreement: ^agreement
+             } = from_service
+
+      assert {service, caller} == {c.service.name, c.caller.name}
+    end
+
+    test "is asked for before it is given, and the service's tab lists the application", c do
+      assert {:ok, [request]} = Agreements.requests(c.admin, c.service, c.target)
+
+      assert %{application: caller, asks: true, agreement: nil, holds: false, deployed: true} =
+               request
+
+      assert caller == c.caller.name
+    end
+  end
+
+  describe "a service agreement is refused, and recorded," do
+    test "to a person who may not deploy the service there", c do
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.caller.id})
+
+      assert agree(c, Scope.for_person(developer)) == {:error, :forbidden}
+      assert agree(c, Scope.for_person(person_fixture())) == {:error, :forbidden}
+
+      assert events("service.agree") == [{:refused, "forbidden"}, {:refused, "forbidden"}]
+      assert holding(c) == []
+    end
+
+    test "for an application that does not ask for the service", c do
+      other = "office-#{System.unique_integer([:positive])}"
+      deploy(c.admin, c.target, caller_manifest(other, []))
+      other = Applications.get_application_by_name(other)
+
+      assert Agreements.agree(c.admin, c.service.id, other.id, c.target.id) ==
+               {:error, :not_requested}
+
+      assert events("service.agree") == [{:refused, "not_requested"}]
+    end
+
+    test "when the service is not a utility service, or the caller is one", c do
+      assert Agreements.agree(c.admin, c.caller.id, c.caller.id, c.target.id) ==
+               {:error, :not_found}
+
+      assert Agreements.agree(c.admin, c.service.id, c.service.id, c.target.id) ==
+               {:error, :not_found}
+
+      assert Agreements.agree(c.admin, c.caller.id, c.service.id, c.target.id) ==
+               {:error, :not_found}
+    end
+
+    test "in an ephemeral environment of one of the two", c do
+      owned = environment_fixture()
+
+      {:ok, template} =
+        Templates.create(c.admin, %{"name" => "try-#{System.unique_integer([:positive])}"})
+
+      expires_at = DateTime.add(DateTime.utc_now(:second), 3600)
+
+      Repo.update_all(from(e in Environment, where: e.id == ^owned.id),
+        set: [application_id: c.caller.id, template_id: template.id, expires_at: expires_at]
+      )
+
+      assert Agreements.agree(c.admin, c.service.id, c.caller.id, owned.id) ==
+               {:error, :not_found}
+    end
+
+    test "in an environment that was removed, or with ids that are none", c do
+      Repo.update_all(from(e in Environment, where: e.id == ^c.target.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      assert agree(c) == {:error, :not_found}
+      assert Agreements.agree(c.admin, "x", c.caller.id, c.target.id) == {:error, :not_found}
+
+      assert [{:refused, "not_found"}, {:refused, "not_found"}] = events("service.agree")
+    end
+  end
+
+  describe "a service agreement withdrawn" do
+    test "no longer holds, and is kept marked withdrawn", c do
+      {:ok, _agreement} = agree(c)
+      assert {:ok, %Agreement{withdrawn_at: %DateTime{}}} = withdraw(c)
+
+      assert holding(c) == []
+
+      assert {:ok, [%{agreement: nil, asks: true}]} =
+               Agreements.requests(c.admin, c.service, c.target)
+
+      assert Repo.aggregate(Agreement, :count) >= 1
+    end
+
+    test "again, or never given, is refused as not found", c do
+      assert withdraw(c) == {:error, :not_found}
+      {:ok, _agreement} = agree(c)
+      {:ok, _withdrawn} = withdraw(c)
+      assert withdraw(c) == {:error, :not_found}
+
+      assert events("service.withdraw") == [
+               {:refused, "not_found"},
+               {:allowed, nil},
+               {:refused, "not_found"}
+             ]
+    end
+
+    test "is given again by the next person who agrees", c do
+      {:ok, first} = agree(c)
+      {:ok, _withdrawn} = withdraw(c)
+
+      owner = person_fixture()
+      bind_role(owner, "ehos.platform_operator")
+      assert {:ok, again} = agree(c, Scope.for_person(owner))
+
+      assert again.id == first.id
+      assert again.withdrawn_at == nil
+      assert again.agreed_by_id == owner.id
+      assert [_held] = holding(c)
+    end
+
+    test "by a person who may not deploy the service there is refused", c do
+      {:ok, _agreement} = agree(c)
+      assert withdraw(c, Scope.for_person(person_fixture())) == {:error, :forbidden}
+      assert [_held] = holding(c)
+    end
+  end
+
+  describe "a service agreement holds only" do
+    test "while a deployment of the application in force there asks for the service", c do
+      {:ok, _agreement} = agree(c)
+      reconciled(c.caller_deployment)
+
+      later = deploy(c.admin, c.target, caller_manifest(c.caller.name, []), @later)
+      # The deployment that asks is still in force while the later one rolls out.
+      assert [_held] = holding(c)
+
+      reconciled(later)
+      assert holding(c) == []
+
+      assert {:ok, [%{asks: false, holds: false, agreement: %Agreement{}}]} =
+               Agreements.requests(c.admin, c.service, c.target)
+    end
+
+    test "with no address while the service has no deployment in force there", c do
+      {:ok, _agreement} = agree(c)
+
+      Repo.update_all(
+        from(d in Ehos.Deployments.Deployment, where: d.id == ^c.service_deployment.id),
+        set: [state: :failed]
+      )
+
+      assert [%{address: nil}] = holding(c)
+    end
+  end
+
+  # The deployments' objects carry what holds, written again by the poller: neither side is
+  # deployed again.
+  describe "the cluster" do
+    test "is told of a service agreement given and withdrawn, on the poller's next pass", c do
+      test = self()
+      service = reconciled(c.service_deployment) |> Enum.find(&(&1.id == c.service_deployment.id))
+      caller = reconciled(c.caller_deployment) |> Enum.find(&(&1.id == c.caller_deployment.id))
+
+      expect(ClusterMock, :apply_deployment, 2, fn spec ->
+        send(test, {:written, spec})
+        :ok
+      end)
+
+      {:ok, _agreement} = agree(c)
+      reconciled(service)
+      reconciled(caller)
+
+      assert_received {:written, %{"kind" => "service", "callers" => [callers]}}
+      assert callers == c.caller.name
+
+      assert_received {:written, %{"calls" => [call], "services" => [asked]}}
+      assert call == %{"service" => c.service.name, "entry" => "http", "port" => 8080}
+      assert asked == c.service.name
+
+      expect(ClusterMock, :apply_deployment, fn spec ->
+        send(test, {:written, spec})
+        :ok
+      end)
+
+      {:ok, _withdrawn} = withdraw(c)
+      with_callers = Map.put(service.spec, "callers", [c.caller.name])
+      reconciled(service, with_callers)
+
+      assert_received {:written, %{"kind" => "service"} = written}
+      refute Map.has_key?(written, "callers")
+    end
+
+    test "is not written again while its objects carry what holds", c do
+      service = reconciled(c.service_deployment) |> Enum.find(&(&1.id == c.service_deployment.id))
+      {:ok, _agreement} = agree(c)
+
+      expect(ClusterMock, :apply_deployment, 0, fn _spec -> :ok end)
+      reconciled(service, Map.put(service.spec, "callers", [c.caller.name]))
+    end
+  end
+end

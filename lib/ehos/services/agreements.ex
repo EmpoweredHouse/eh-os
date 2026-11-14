@@ -190,8 +190,9 @@ defmodule Ehos.Services.Agreements do
       where:
         d.state in @in_force and is_nil(e.removed_at) and
           fragment("jsonb_typeof(?->'services') = 'array'", d.spec),
-      select: {type(d.application_id, :binary_id), type(d.environment_id, :binary_id),
-       fragment("?->'services'", d.spec)}
+      select:
+        {type(d.application_id, :binary_id), type(d.environment_id, :binary_id),
+         fragment("?->'services'", d.spec)}
     )
     |> filtered(where)
     |> Repo.all()
@@ -211,8 +212,9 @@ defmodule Ehos.Services.Agreements do
       on: e.id == d.environment_id,
       where: d.state in @in_force and is_nil(e.removed_at) and a.kind == :service,
       order_by: [desc: d.inserted_at],
-      select: {type(d.application_id, :binary_id), type(d.environment_id, :binary_id),
-       fragment("?->'serves'->0", d.spec)}
+      select:
+        {type(d.application_id, :binary_id), type(d.environment_id, :binary_id),
+         fragment("?->'serves'->0", d.spec)}
     )
     |> filtered(where)
     |> Repo.all()

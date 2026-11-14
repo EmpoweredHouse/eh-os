@@ -219,6 +219,7 @@ defmodule Ehos.Deployments.Realisation do
     # Once one has moved, the one in force may be another: it is put right on the next pass.
     _put_right =
       if moved == [], do: guarded(latest, fn -> put_right(latest, object, {served, links}) end)
+
     _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
     _observed = guarded(latest, fn -> observed(deployments, object, served) end)
 

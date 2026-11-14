@@ -1090,6 +1090,30 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Service", "ehos-env-production", "ledger")
     end
 
+    # D-175: the rule admitting a utility service's callers follows the callers its spec names.
+    @tag evidence: "D-175"
+    test "of a utility service gets the rule admitting its callers, and loses it with the last one",
+         %{cluster: cluster} do
+      service =
+        deployment(data: false)
+        |> put_in(["spec", "kind"], "service")
+        |> put_in(["spec", "serves"], [%{"name" => "http", "port" => 8080, "public" => false}])
+
+      run(:add, put_in(service, ["spec", "callers"], ["office"]))
+
+      rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
+
+      assert [%{"from" => [%{"podSelector" => %{"matchExpressions" => [office]}}]}] =
+               rule["spec"]["ingress"]
+
+      assert office["values"] == ["office"]
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
+
+      run(:modify, service)
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
+    end
+
     test "of a spec the operator makes nothing from is refused, and nothing is written", %{
       cluster: cluster
     } do
