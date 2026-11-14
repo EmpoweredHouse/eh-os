@@ -231,6 +231,9 @@ defmodule Ehos.Services.Agreements do
   defp filtered(query, environment_id: id),
     do: from([d] in query, where: d.environment_id == type(^id, :binary_id))
 
+  defp filtered(query, environment_ids: ids),
+    do: from([d] in query, where: d.environment_id in type(^ids, {:array, :binary_id}))
+
   defp address(%{"name" => entry, "port" => port}) when is_binary(entry) and is_integer(port),
     do: %{entry: entry, port: port}
 
@@ -245,17 +248,32 @@ defmodule Ehos.Services.Agreements do
   """
   @spec holding() :: [holding()]
   def holding do
-    asked = asked([])
-    deployed = deployed([])
+    given =
+      Repo.all(
+        from g in Agreement,
+          join: s in assoc(g, :service),
+          join: a in assoc(g, :application),
+          join: e in assoc(g, :environment),
+          where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
+          select: {g, s.name, a.name}
+      )
 
-    Repo.all(
-      from g in Agreement,
-        join: s in assoc(g, :service),
-        join: a in assoc(g, :application),
-        join: e in assoc(g, :environment),
-        where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
-        select: {g, s.name, a.name}
-    )
+    holding(given)
+  end
+
+  # The poller asks each pass: where no service agreement is given, nothing else is read, and the
+  # deployments read are those of the environments where one is.
+  defp holding([]), do: []
+
+  defp holding(given) do
+    where = [
+      environment_ids: given |> Enum.map(fn {g, _s, _a} -> g.environment_id end) |> Enum.uniq()
+    ]
+
+    asked = asked(where)
+    deployed = deployed(where)
+
+    given
     |> Enum.filter(fn {g, service, _caller} ->
       MapSet.member?(asked, {g.application_id, g.environment_id, service})
     end)

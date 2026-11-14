@@ -144,12 +144,12 @@ defmodule Ehos.Deployments.Realisation do
   # A write that timed out may have been made all the same: the object says whether it was. The
   # recorded spec is written with the mapped domains served there (D-155) and what the service
   # agreements that hold there add (D-175), which the decision does not hold.
-  defp written(%Deployment{} = deployment) do
+  defp written(%Deployment{} = deployment, links \\ nil) do
     %{"application" => application, "environment" => environment} =
       spec =
       deployment.spec
       |> Serving.with_domains(deployment)
-      |> Calling.with_calls(deployment)
+      |> Calling.with_calls(deployment, links || Calling.links())
 
     with :ok <- Cluster.current().apply_application(application) do
       spec
@@ -400,7 +400,8 @@ defmodule Ehos.Deployments.Realisation do
        when state in [:activating, :active] do
     with false <- carries?(object, deployment, wanted),
          false <- stalled?(object),
-         {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
+         {:ok, {:error, reason}} <-
+           Repo.transact(fn -> written_again(deployment, elem(wanted, 1)) end) do
       Logger.warning(
         "#{deployment.object} does not carry #{deployment.id}'s spec with its mapped domains " <>
           "and service agreements, " <>
@@ -432,9 +433,11 @@ defmodule Ehos.Deployments.Realisation do
     generation != nil and get_in(object, ["status", "stalled"]) == generation
   end
 
-  defp written_again(deployment) do
+  # With what the pass read of the service agreements, rather than reading them again under the
+  # object's lock.
+  defp written_again(deployment, links) do
     _locked = Locks.locked(deployment.object)
-    {:ok, if(in_force?(deployment), do: written(deployment), else: :ok)}
+    {:ok, if(in_force?(deployment), do: written(deployment, links), else: :ok)}
   end
 
   defp in_force?(%Deployment{} = deployment) do

@@ -61,6 +61,7 @@ defmodule Ehos.Deployments.Calling do
   @spec with_calls(map(), Deployment.t()) :: map()
   def with_calls(spec, %Deployment{} = deployment), do: with_calls(spec, deployment, links())
 
+  @doc "`with_calls/2` with the service agreements `links/0` read before."
   @spec with_calls(map(), Deployment.t(), links()) :: map()
   def with_calls(%{"kind" => "service"} = spec, %Deployment{} = deployment, links) do
     case Map.get(links.callers, {deployment.application_id, deployment.environment_id}, []) do
