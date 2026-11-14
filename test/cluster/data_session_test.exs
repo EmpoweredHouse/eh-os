@@ -244,7 +244,12 @@ defmodule Ehos.Cluster.DataSessionTest do
 
     {output, _status} = in_pod(context.client, @sign_in_script, input, seconds + 30)
 
-    case output |> String.split("\n", trim: true) |> List.last("") |> String.split(" ") do
+    # The script's own line, wherever kubectl puts its own after it: on the script's exit 1 it
+    # adds "command terminated with exit code 1".
+    case output
+         |> String.split("\n", trim: true)
+         |> Enum.find("", &result_line?/1)
+         |> String.split(" ") do
       ["ok", at, attempts] ->
         {:ok, String.to_integer(at), String.to_integer(attempts)}
 
@@ -256,6 +261,8 @@ defmodule Ehos.Cluster.DataSessionTest do
         {:failed, output}
     end
   end
+
+  defp result_line?(line), do: String.starts_with?(line, ["ok ", "timeout "])
 
   # PostgreSQL refused the role itself: without its sign-in, or once it is dropped.
   defp refused_sign_in?({:timeout, _at, _attempts, error}),
