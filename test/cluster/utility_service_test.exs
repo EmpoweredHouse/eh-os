@@ -83,7 +83,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       probe(ns, service, 8080, dir, %{},
         script: """
         exec 3<>/dev/tcp/#{service}/8080
-        printf 'POST /convert HTTP/1.0\\r\\ncontent-length: #{byte_size(marker)}\\r\\n\\r\\n#{marker}' >&3
+        printf 'POST /convert HTTP/1.0\\r\\nx-request-id: #{marker}\\r\\ncontent-length: #{byte_size(marker)}\\r\\n\\r\\n#{marker}' >&3
         cat <&3
         """
       )
@@ -93,7 +93,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     logs = "/api/v1/applications/converter/environments/#{@production}/logs"
 
     await("the converter's lines could not be read through EHOS", 180, fn ->
-      case request(logs <> "?since=1h&grep=converted",
+      # This run's line alone: the environment keeps the lines of earlier runs.
+      case request(logs <> "?since=1h&grep=#{marker}",
              headers: [{"authorization", "Bearer #{promoted["token"]}"}]
            ) do
         {:ok, %{status: 200, body: %{"lines" => [_ | _] = lines}}} ->

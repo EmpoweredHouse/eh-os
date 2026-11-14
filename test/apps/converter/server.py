@@ -2,7 +2,8 @@
 
 It answers on two ports, as its ehos.yaml says: 8080, where POST /convert returns the body it was
 sent in upper case, and 8081, where GET /ready and GET /live answer 200. It writes one line to its
-standard output when it starts and one for each conversion, which EHOS's log collector keeps
+standard output when it starts and one for each conversion, naming the request's x-request-id,
+which EHOS's log collector keeps
 under the service's name. It holds nothing between two requests.
 """
 
@@ -23,7 +24,9 @@ class Converter(http.server.BaseHTTPRequestHandler):
             return
 
         converted = self.rfile.read(length).upper()
-        print(f"converter: converted {len(converted)} bytes", flush=True)
+        # The caller's x-request-id, which a test finds its own line by; never the body.
+        request = self.headers.get("x-request-id", "-")[:64]
+        print(f"converter: converted {len(converted)} bytes for request {request}", flush=True)
         self.send_response(200)
         self.send_header("content-type", "text/plain")
         self.send_header("content-length", str(len(converted)))
