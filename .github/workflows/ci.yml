@@ -1101,7 +1101,8 @@ jobs:
           EHOS_CLUSTER_FROM_RELEASE: "1"
         # ExUnit bounds a module's on_exit in setup_all by the run's --timeout, not the module's
         # tag: Ehos.Cluster.KeeperTest scales `trial` back and waits for it to be healthy, which
-        # takes more than the default 60 s on a loaded runner (#1600).
+        # takes more than the default 60 s on a loaded runner (#1600). A test with no timeout of its
+        # own gets the same 10 minutes; the job's own timeout still bounds the run.
         run: mix test --only cluster --timeout 600000
 
       # D-158, D-155 (#1195): the installation with public certificates, against Pebble and

@@ -206,8 +206,7 @@ defmodule Ehos.Cluster.KeeperTest do
     # One clock from the end for every connection.
     since = System.monotonic_time(:millisecond)
 
-    for {where, conn} <- [primary: primary, standby: standby] do
-      waited = await_ended!(conn, "the #{where}'s connection was not ended", since)
+    for {where, waited} <- await_ended!(%{primary: primary, standby: standby}, since) do
       report("at its time", "#{session.role} on the #{where}: ended #{waited} ms after its end")
     end
 
@@ -288,9 +287,7 @@ defmodule Ehos.Cluster.KeeperTest do
     # One clock, from the keeper's connection to every pod, for every connection.
     since = System.monotonic_time(:millisecond)
 
-    for {kind, conn} <- conns do
-      waited = await_ended!(conn, "the #{kind} connection was not ended", since)
-
+    for {kind, waited} <- await_ended!(conns, since) do
       report(
         "keeper started",
         "#{kind}: ended #{waited} ms after the keeper connected, #{os_now() - started} ms after the keeper's pod was ready"
@@ -962,25 +959,52 @@ defmodule Ehos.Cluster.KeeperTest do
     end
   end
 
-  # Waits until the held connection's backend is gone from every pod of the instance: the keeper
-  # ended it. Then its psql, asked a statement, no longer answers one. `since` is the monotonic
-  # moment the test's clock started, shared by every connection it checks: each must be gone
-  # within @within seconds of it. Answers the milliseconds since then.
-  defp await_ended!(conn, what, since) do
-    pods = instance_pods()
+  # Waits until each held connection's backend is gone from every pod of the instance: the keeper
+  # ended it. Every pass asks each pod once for all the backends still open, so each is timed
+  # from `since`, the monotonic moment the test's clock started, and not after the checks of the
+  # others; each must be gone within @within seconds of it. Then each psql, asked a statement, no
+  # longer answers one. Answers the milliseconds from `since` to when each was seen gone.
+  defp await_ended!(conns, since) do
+    ended = ended_by(conns, instance_pods(), since, %{})
 
-    gone =
-      "SELECT count(*) FROM pg_stat_activity " <>
-        "WHERE pid || ' ' || extract(epoch FROM backend_start) = #{sql_literal(conn.backend)}"
+    for {kind, conn} <- conns do
+      answer = q(conn, "SELECT 1")
+      refute answer =~ ~r/^ok:/, "the #{kind} connection's psql still answers: #{answer}"
+    end
 
-    await(what, @within, fn -> Enum.all?(pods, &(superuser!(&1, gone) == "0")) end)
-    waited = System.monotonic_time(:millisecond) - since
-    # await/3 counts attempts, each slower than a second here: the time itself is the bound.
-    assert waited <= :timer.seconds(@within), "#{what} within #{@within} s: #{waited} ms"
+    ended
+  end
 
-    answer = q(conn, "SELECT 1")
-    refute answer =~ ~r/^ok:/, "#{what}: its psql still answers: #{answer}"
-    waited
+  defp ended_by(open, _pods, _since, ended) when map_size(open) == 0, do: ended
+
+  defp ended_by(open, pods, since, ended) do
+    present = Enum.flat_map(pods, &present_backends(&1, open))
+    now = System.monotonic_time(:millisecond) - since
+    {gone, open} = Map.split_with(open, fn {_kind, conn} -> conn.backend not in present end)
+
+    assert open == %{} or now <= :timer.seconds(@within),
+           "not ended within #{@within} s: #{inspect(Map.keys(open))}, after #{now} ms"
+
+    if gone == %{}, do: Process.sleep(500)
+
+    ended_by(
+      open,
+      pods,
+      since,
+      Map.merge(ended, Map.new(gone, fn {kind, _conn} -> {kind, now} end))
+    )
+  end
+
+  # The backends of `conns` that `pod` still runs, by pid and start.
+  defp present_backends(pod, conns) do
+    ids = Enum.map_join(conns, ", ", fn {_kind, conn} -> sql_literal(conn.backend) end)
+
+    superuser!(
+      pod,
+      "SELECT coalesce(string_agg(b, ','), '') FROM unnest(ARRAY[#{ids}]::text[]) b " <>
+        "WHERE b IN (SELECT pid || ' ' || extract(epoch FROM backend_start) FROM pg_stat_activity)"
+    )
+    |> String.split(",", trim: true)
   end
 
   # Runs `script` with bash in `pod` in ehos-data, its stdin `input`; kubectl is ended after

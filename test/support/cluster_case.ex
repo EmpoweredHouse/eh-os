@@ -2,7 +2,8 @@ defmodule Ehos.ClusterCase do
   @moduledoc """
   Tests that run against the local cluster `mix ehos.cluster up` creates, with EHOS installed from
   its chart. They are tagged `:cluster`, excluded by default, and run with
-  `mix test --only cluster` (CI's `Cluster` job does so after `mix ehos.cluster up`).
+  `mix test --only cluster --timeout 600000` (CI's `Cluster` job does so after
+  `mix ehos.cluster up`); the run's timeout bounds a module's restore in `setup_all`.
 
   They talk to the cluster through `kubectl`, always naming its context, so they never touch
   another cluster. Authorization is tested with real requests made as a service account
