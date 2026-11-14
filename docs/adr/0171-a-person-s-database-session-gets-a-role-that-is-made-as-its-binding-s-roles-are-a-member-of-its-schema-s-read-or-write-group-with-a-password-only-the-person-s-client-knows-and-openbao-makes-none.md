@@ -7,6 +7,8 @@ consulted: [D-54, D-55, D-99, D-104, D-115, D-116, D-149, D-150, D-167, D-170, "
 
 # D-171 · A person's database session gets a role that is made as its binding's roles are, a member of its schema's read or write group, with a password only the person's client knows, and OpenBao makes none
 
+*Amended by [D-177](0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md) (accepted, 14 November 2026):* a session opened alone signs in within 2 seconds, and each of 50 opened together within 30 seconds, in place of 2 seconds for 50 at once.
+
 Supersedes
 [D-150](0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)
 and
