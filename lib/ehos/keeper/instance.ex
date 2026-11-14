@@ -138,8 +138,9 @@ defmodule Ehos.Keeper.Instance do
     state.conns
     |> Task.async_stream(
       fn {_address, conn} -> state.postgres.sweep(conn, timeout) end,
-      # A statement is bounded by its own time; the task is bounded past all three of them.
-      timeout: 3 * timeout + 1_000,
+      # A statement is bounded by its own time; the task is bounded past the sweep's three
+      # statements and one DROP OWNED BY.
+      timeout: 4 * timeout + 1_000,
       on_timeout: :kill_task,
       # Every pod at once, whatever the node's schedulers.
       max_concurrency: max(map_size(state.conns), 1),

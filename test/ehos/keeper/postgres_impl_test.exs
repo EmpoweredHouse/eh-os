@@ -13,18 +13,18 @@ defmodule Ehos.Keeper.PostgresImplTest do
   # A connection the sweep ends logs that it could not sign in again.
   @moduletag :capture_log
 
-  @keeper "ehos_keeper_test"
-
+  # Its own name each run: roles are shared by every run against the server.
   setup_all do
-    sql!(~s|DROP ROLE IF EXISTS "#{@keeper}"|)
-    sql!(~s|CREATE ROLE "#{@keeper}" LOGIN PASSWORD 'keeper-test' IN ROLE pg_signal_backend|)
-    on_exit(fn -> sql!(~s|DROP ROLE IF EXISTS "#{@keeper}"|) end)
+    name = "ehos_keeper_test_" <> random()
+    sql!(~s|CREATE ROLE "#{name}" LOGIN PASSWORD 'keeper-test' IN ROLE pg_signal_backend|)
+    on_exit(fn -> sql!(~s|DROP ROLE IF EXISTS "#{name}"|) end)
+    %{keeper_role: name}
   end
 
-  setup do
+  setup %{keeper_role: name} do
     keeper =
       start_supervised!(
-        {Postgrex, Keyword.merge(connection(), username: @keeper, password: "keeper-test")},
+        {Postgrex, Keyword.merge(connection(), username: name, password: "keeper-test")},
         id: :keeper
       )
 

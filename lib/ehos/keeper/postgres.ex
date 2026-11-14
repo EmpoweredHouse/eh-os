@@ -3,7 +3,7 @@ defmodule Ehos.Keeper.Postgres do
   The keeper's connection to one pod of an instance, as `ehos_keeper` with its client certificate
   (D-171), and the sweep it runs there.
 
-  A sweep ends, with `pg_terminate_backend`, each client backend whose role is gone, and each
+  A sweep ends, with `pg_terminate_backend`, each backend whose role is gone, and each
   backend of a session's role (`ehos_s_` and 20 characters) that has no sign-in or whose
   `VALID UNTIL` has passed. On the primary it then runs `DROP OWNED BY` for each session's role
   that `ehos_keeper` is a member of, once that role has no sign-in and no group, so CloudNativePG
@@ -68,7 +68,8 @@ defmodule Ehos.Keeper.PostgresImpl do
   # The backends first, the roles in a later statement: a role whose backend the first saw has
   # a row in the second's pg_roles unless it is gone, so a role made between the two is never
   # taken for one that is gone. The second ends a backend only while it still runs as the role
-  # the first saw, so a pid that a new backend took meanwhile is left.
+  # the first saw, so a pid that a new backend took meanwhile is left. This holds while each
+  # statement is a transaction of its own, as Postgrex runs a query outside one.
   @backends """
   SELECT pid, usesysid
   FROM pg_stat_activity
