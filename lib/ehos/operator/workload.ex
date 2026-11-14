@@ -382,11 +382,13 @@ defmodule Ehos.Operator.Workload do
 
   defp declared(_secret, _application, _environment), do: :error
 
-  # D-81: the one way to need the people.
+  # D-175: an application's spec says no kind.
   defp kind(nil), do: {:ok, :application}
   defp kind("application"), do: {:ok, :application}
   defp kind("service"), do: {:ok, :service}
   defp kind(_other), do: invalid("The deployment's kind is neither application nor service.")
+
+  # D-81: the one way to need the people.
 
   defp people(nil), do: {:ok, nil}
   defp people("read"), do: {:ok, :read}

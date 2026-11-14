@@ -148,8 +148,10 @@ defmodule EhosWeb.UtilityServiceLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=builds")
 
-    assert view |> element("#build-openapi-#{build.id}") |> render() =~
-             ~s(href="/applications/#{name}/builds/#{build.id}/openapi")
+    assert has_element?(
+             view,
+             ~s(#build-openapi-#{build.id}[href="/applications/#{name}/builds/#{build.id}/openapi"])
+           )
 
     downloaded = get(conn, ~p"/applications/#{name}/builds/#{build.id}/openapi")
     assert downloaded.resp_body == openapi

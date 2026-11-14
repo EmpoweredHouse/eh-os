@@ -106,7 +106,8 @@ defmodule EhosWeb.BuildController do
 
   @doc """
   `GET /api/v1/applications/:name/builds/:id/openapi`: the OpenAPI file a utility service's build
-  carries, as it came, as a download no browser renders (D-175).
+  carries, as it came, as a download no browser renders (D-175): `EhosWeb.Endpoint.Nosniff` says
+  nosniff on it, as on every answer.
   """
   @spec openapi(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def openapi(conn, %{"name" => name, "id" => id}) do
@@ -115,7 +116,6 @@ defmodule EhosWeb.BuildController do
         conn
         |> put_resp_content_type("application/octet-stream", nil)
         |> put_resp_header("content-disposition", ~s(attachment; filename="#{name}-#{path}"))
-        |> put_resp_header("x-content-type-options", "nosniff")
         |> send_resp(:ok, bytes)
 
       {:error, :not_found} ->
