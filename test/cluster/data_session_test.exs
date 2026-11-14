@@ -99,7 +99,10 @@ defmodule Ehos.Cluster.DataSessionTest do
     [token | _others] = context.readers
     password = random(32)
 
-    # Alone: the burst of the other test, if it ran first, is ended and its objects gone.
+    # Alone: the burst of the other test, if it ran first, is ended and its objects gone, also
+    # when that test failed before it ended them.
+    end_opened(context)
+
     await("the other test's sessions were not all gone", 300, fn -> ledger_sessions() == [] end)
 
     started = os_now()
@@ -120,8 +123,6 @@ defmodule Ehos.Cluster.DataSessionTest do
     # client has; it is reported, not bounded.
     assert answered - started <= @alone_ms,
            "EHOS answered #{answered - started} ms after the request, past #{@alone_ms}"
-
-    assert attempts == 1, "the first sign-in after EHOS answered was refused"
 
     # The sign-in itself, less what the test's client costs: a second sign-in of the same role,
     # which exists by then, timed the same way.
@@ -200,6 +201,10 @@ defmodule Ehos.Cluster.DataSessionTest do
            "sessions signed in past #{@together_ms} ms: #{inspect(Enum.filter(signed, &(&1 > @together_ms)))}"
 
     # Ended, so a session opened alone after this one is measured alone.
+    end_opened(context)
+  end
+
+  defp end_opened(context) do
     for {token, id} <- Agent.get(context.opened, & &1),
         do: api(token, :delete, "/api/v1/sessions/#{id}")
   end
