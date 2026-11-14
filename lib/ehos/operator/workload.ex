@@ -69,6 +69,8 @@ defmodule Ehos.Operator.Workload do
   # D-135 (#918): each application's egress proxy, one for each environment, apart from every
   # environment, so its own rule admits only its application's pods.
   @egress "ehos-egress"
+  # D-175: the most callers a utility service's spec names.
+  @max_callers Ehos.Cluster.max_callers()
   @proxy_port 3128
   # A host outside the installation, as the definition's own pattern has it (D-135): a name, never
   # an address or a pattern.
@@ -429,7 +431,8 @@ defmodule Ehos.Operator.Workload do
 
   defp callers(nil, _kind, _application), do: {:ok, []}
 
-  defp callers(callers, :service, application) when is_list(callers) and length(callers) <= 128 do
+  defp callers(callers, :service, application)
+       when is_list(callers) and length(callers) <= @max_callers do
     if Enum.all?(callers, &Ehos.Cluster.application_name?/1) and unique?(callers, & &1) and
          application not in callers,
        do: {:ok, Enum.sort(callers)},
@@ -437,7 +440,11 @@ defmodule Ehos.Operator.Workload do
   end
 
   defp callers(_callers, _kind, _application),
-    do: invalid("The deployment's callers are not a list of at most 128, on a utility service.")
+    do:
+      invalid(
+        "The deployment's callers are not a list of at most #{@max_callers}, on a utility " <>
+          "service."
+      )
 
   # D-81: the one way to need the people.
   defp people(nil), do: {:ok, nil}

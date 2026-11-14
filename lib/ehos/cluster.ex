@@ -133,6 +133,13 @@ defmodule Ehos.Cluster do
   @spec image_by_digest() :: String.t()
   def image_by_digest, do: @image_by_digest
 
+  @doc """
+  The most applications that may call one utility service in one environment (D-175): what an
+  `EhosDeployment`'s `callers` holds, and so how many service agreements hold there at once.
+  """
+  @spec max_callers() :: pos_integer()
+  def max_callers, do: 128
+
   @doc "The longest image reference EHOS takes, which a `varchar(255)` holds."
   @spec max_image_length() :: pos_integer()
   def max_image_length, do: @max_image_length

@@ -12,6 +12,7 @@ defmodule Ehos.Services do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Cluster,
       Ehos.Environments,
       Ehos.Principals,
       Ehos.Repo,

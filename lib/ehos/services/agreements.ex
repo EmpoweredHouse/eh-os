@@ -36,6 +36,7 @@ defmodule Ehos.Services.Agreements do
   alias Ehos.Workloads
 
   @deploy "ehos.application.deploy"
+  @max_callers Ehos.Cluster.max_callers()
   @register "ehos.application.register"
 
   # `Ehos.Deployments` is a context above this one: its table is named here, not its schema. The
@@ -271,7 +272,7 @@ defmodule Ehos.Services.Agreements do
   end
 
   @typedoc "Why a service agreement or its withdrawal was refused; each is recorded."
-  @type refusal :: :forbidden | :not_found | :not_requested
+  @type refusal :: :forbidden | :not_found | :not_requested | :too_many_callers
 
   @doc """
   Agrees, as a decision of `scope`, that the application `application_id` may call the utility
@@ -281,16 +282,20 @@ defmodule Ehos.Services.Agreements do
   `:not_found` when the service is not a utility service, the application is not an application,
   the environment was removed, or it is an ephemeral environment, which belongs to one application
   (D-98); `:not_requested` unless a deployment of the application in force there asks for the
-  service. A service agreement already given is given again without a change, and recorded.
+  service; `:too_many_callers` when as many service agreements as a utility service's object can
+  name, `Ehos.Cluster.max_callers/0`, are given for it there already. A service agreement already
+  given is given again without a change, and recorded.
   """
   @spec agree(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
   def agree(scope, service_id, application_id, environment_id) do
     decide(scope, "service.agree", {service_id, application_id, environment_id}, fn
       service, caller, environment ->
-        if requested?(service, caller, environment),
-          do: {:ok, insert(scope, service, caller, environment)},
-          else: {:error, :not_requested}
+        cond do
+          not requested?(service, caller, environment) -> {:error, :not_requested}
+          full?(service, caller, environment) -> {:error, :too_many_callers}
+          true -> {:ok, insert(scope, service, caller, environment)}
+        end
     end)
   end
 
@@ -413,6 +418,19 @@ defmodule Ehos.Services.Agreements do
             fragment("jsonb_typeof(?->'services') = 'array'", d.spec) and
             fragment("jsonb_exists(?->'services', ?)", d.spec, ^service.name)
     )
+  end
+
+  # The callers a service's object names are bounded, so are the service agreements given for it
+  # there: decided under the service's row, which every agreement for it takes.
+  defp full?(service, caller, environment) do
+    Repo.aggregate(
+      from(g in Agreement,
+        where:
+          g.service_id == ^service.id and g.environment_id == ^environment.id and
+            g.application_id != ^caller.id and is_nil(g.withdrawn_at)
+      ),
+      :count
+    ) >= @max_callers
   end
 
   # One given is kept as it is; one withdrawn is given again by this person. `insert_all`, where

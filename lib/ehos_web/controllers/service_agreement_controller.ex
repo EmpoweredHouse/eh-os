@@ -15,8 +15,9 @@ defmodule EhosWeb.ServiceAgreementController do
     service there.
 
   A refusal answers `{"error", "message"}` with `docs/refusals.md`'s code and the console's own
-  sentence: 403 `forbidden`, 404 `not_found`, and 409 `not_requested` when no deployment of the
-  application in force there asks to call the service. Nothing is looked up before the caller is
+  sentence: 403 `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment of the
+  application in force there asks to call the service, and 409 `too_many_callers` when the
+  service has as many service agreements there as EHOS gives. Nothing is looked up before the caller is
   checked: a decision is the context's from the first step, and a name that is none is given to it
   as it was sent, which names nothing and is kept in the record.
   """
@@ -129,8 +130,8 @@ defmodule EhosWeb.ServiceAgreementController do
   defp refused(conn, :forbidden, message), do: refuse(conn, :forbidden, :forbidden, message)
   defp refused(conn, :not_found, message), do: refuse(conn, :not_found, :not_found, message)
 
-  defp refused(conn, :not_requested, message),
-    do: refuse(conn, :conflict, :not_requested, message)
+  defp refused(conn, reason, message) when reason in [:not_requested, :too_many_callers],
+    do: refuse(conn, :conflict, reason, message)
 
   defp request(request) do
     %{

@@ -216,6 +216,43 @@ defmodule Ehos.Services.AgreementsTest do
                {:error, :not_found}
     end
 
+    test "past the most callers one utility service has in one environment", c do
+      now = DateTime.utc_now(:second)
+      run = System.unique_integer([:positive])
+
+      {_count, others} =
+        Repo.insert_all(
+          Ehos.Applications.Application,
+          for(
+            n <- 1..Ehos.Cluster.max_callers(),
+            do: %{name: "caller-#{run}-#{n}", inserted_at: now}
+          ),
+          returning: [:id]
+        )
+
+      Repo.insert_all(
+        Agreement,
+        for other <- others do
+          %{
+            service_id: c.service.id,
+            application_id: other.id,
+            environment_id: c.target.id,
+            agreed_by_id: c.admin.person.id,
+            inserted_at: DateTime.utc_now()
+          }
+        end
+      )
+
+      assert agree(c) == {:error, :too_many_callers}
+      assert events("service.agree") == [{:refused, "too_many_callers"}]
+
+      Repo.update_all(from(g in Agreement, where: g.application_id == ^hd(others).id),
+        set: [withdrawn_at: DateTime.utc_now()]
+      )
+
+      assert {:ok, %Agreement{}} = agree(c)
+    end
+
     test "in an ephemeral environment of one of the two", c do
       owned = environment_fixture()
 

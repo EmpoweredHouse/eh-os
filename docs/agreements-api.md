@@ -127,6 +127,8 @@ Refusals:
   removed. An ephemeral environment also gives 404, because it belongs to one application. A
   withdrawal gives 404 when no service agreement is given.
 - 409 `not_requested`: no deployment of the application in force there asks to call the service.
+- 409 `too_many_callers`: the utility service has 128 service agreements there, the most that EHOS
+  gives.
 
 EHOS records each one as `service.agree` or `service.withdraw`, allowed or refused. A refused
 listing is not recorded.

@@ -529,7 +529,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
       },
       callers: %{
         type: :array,
-        maxItems: 128,
+        maxItems: Ehos.Cluster.max_callers(),
         "x-kubernetes-list-type": :set,
         description:
           "On a utility service, the applications whose service agreement holds there, which " <>

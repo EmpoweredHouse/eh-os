@@ -151,6 +151,12 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
       "No deployment of #{caller.name} in #{environment.name} asks to call #{service.name}. " <>
         "Deploy a version whose ehos.yaml names #{service.name} in needs.services, then agree."
 
+  def refusal(:too_many_callers, service, _caller, environment),
+    do:
+      "#{service.name} has #{Ehos.Cluster.max_callers()} service agreements in " <>
+        "#{environment.name}, the most that EHOS gives. Withdraw one that no application " <>
+        "needs, then agree."
+
   def refusal(:not_found, _service, _caller, _environment),
     do:
       "The utility service, the application, the environment or the service agreement does " <>
