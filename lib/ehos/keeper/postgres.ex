@@ -63,6 +63,11 @@ defmodule Ehos.Keeper.PostgresImpl do
   # Client backends only: a walsender's or a background worker's are never a session's. A role
   # that is gone has no row in pg_roles; a superuser's backend is never selected, since no
   # session's role is one and a role that is gone is no longer one.
+  #
+  # pg_roles is read as of the statement's start, and pg_stat_activity after it: a role made since
+  # has no row yet, and a backend that signed in as it would look like one whose role is gone. A
+  # sign-in takes at most the instance's authentication_timeout, 5 seconds, from the backend's
+  # start; one older than twice that signed in before the statement began.
   @ended """
   SELECT a.pid, r.rolname, pg_terminate_backend(a.pid)
   FROM pg_stat_activity a
@@ -70,7 +75,7 @@ defmodule Ehos.Keeper.PostgresImpl do
   WHERE a.backend_type = 'client backend'
     AND a.usesysid IS NOT NULL
     AND a.pid <> pg_backend_pid()
-    AND (r.oid IS NULL
+    AND ((r.oid IS NULL AND a.backend_start < statement_timestamp() - interval '10 seconds')
          OR (r.rolname ~ '#{@session}'
              AND (NOT r.rolcanlogin OR r.rolvaliduntil <= now())))
   """
@@ -119,7 +124,7 @@ defmodule Ehos.Keeper.PostgresImpl do
     )
     |> case do
       {:ok, conn} -> {:ok, conn}
-      {:error, error} -> {:error, Exception.message(error)}
+      {:error, reason} -> {:error, described(reason)}
     end
   end
 
@@ -149,9 +154,13 @@ defmodule Ehos.Keeper.PostgresImpl do
   defp rows(conn, statement, timeout) do
     case Postgrex.query(conn, statement, [], timeout: timeout) do
       {:ok, %Postgrex.Result{rows: rows}} -> {:ok, rows || []}
-      {:error, error} -> {:error, Exception.message(error)}
+      {:error, reason} -> {:error, described(reason)}
     end
   end
+
+  # A start may fail with a reason that is no exception.
+  defp described(reason) when is_exception(reason), do: Exception.message(reason)
+  defp described(reason), do: Exception.format_exit(reason)
 
   @impl true
   def close(conn) do
