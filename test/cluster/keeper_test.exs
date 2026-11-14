@@ -141,7 +141,6 @@ defmodule Ehos.Cluster.KeeperTest do
     end)
 
     await_healthy(1)
-    scale_instance(2)
 
     kubectl!(["-n", namespace(), "apply", "-f", write!(environment(environment), dir)])
 
@@ -150,12 +149,15 @@ defmodule Ehos.Cluster.KeeperTest do
     end)
 
     deploy!(context)
-    create!(network_policies(context) ++ [client_pod(context)], dir)
 
     await("#{application} was not provisioned", 240, fn ->
       data_ready(context) == "Provisioned"
     end)
 
+    # The standby and the client pod only once the grants Job has run: on CI's one node, the
+    # standby's CPU request left the Job unscheduled for minutes.
+    scale_instance(2)
+    create!(network_policies(context) ++ [client_pod(context)], dir)
     await_healthy(2)
     await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
     # kube-router programs a new pod's rules a moment after it starts (G-23).
