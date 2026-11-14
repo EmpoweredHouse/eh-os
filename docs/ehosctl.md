@@ -21,7 +21,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest |
 | POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
 | GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
-| GET | /api/v1/applications/:name/builds/:id/openapi | To come: a command that downloads a utility service's OpenAPI file (EmpoweredHouse/ehos-tools#917) |
+| GET | /api/v1/applications/:name/builds/:id/openapi | EmpoweredHouse/ehos-tools#917: a command that downloads a utility service's OpenAPI file |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
