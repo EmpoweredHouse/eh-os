@@ -166,15 +166,16 @@ defmodule Ehos.Operator.DeploymentController.Apply do
     own = [Workload.network_policy_name(workload), Workload.callers_policy_name(workload)]
 
     with :ok <- each(wanted, &applied(conn, &1, "NetworkPolicyNotApplied")) do
-      if length(wanted) == length(own),
-        do: :ok,
-        # `pruned/5` keeps what this returns true for: every rule but these two, unless wanted.
-        else:
-          pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", fn name ->
-            name not in own or name in names
-          end)
+      unwanted(conn, workload, length(wanted) == length(own), &(&1 not in own or &1 in names))
     end
   end
+
+  # `pruned/5` keeps what `keep?` returns true for: every rule but these two, unless wanted. With
+  # both wanted, there is nothing to list.
+  defp unwanted(_conn, _workload, true = _both_wanted, _keep?), do: :ok
+
+  defp unwanted(conn, workload, false, keep?),
+    do: pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", keep?)
 
   # Reads what carries the workload's labels, and removes what `keep?` does not keep: a list, not a
   # write, on a pass that finds nothing to remove.
