@@ -20,7 +20,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3a · OpenBao's part out, and the managing role disarmed and dropped | ☑ merged on 13 November 2026 (`66def778`, `76a2f321`), before CI's Cluster job on them ended; Cluster run on `main` by hand | [#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558); PR #1559, PR #1561 |
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
-| 3d · The keeper | ◐ started on 14 November 2026; [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted by the user | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600) |
+| 3d · The keeper | ☑ merged on 14 November 2026 (`f5e26bd7`); its keeper tests passed on CI's Cluster job, which failed in `RolloutTest` for want of CPU on its node ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)); [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600); PR #1602 |
 | 4 · A session: decided, recorded, ended | ☐ | |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
@@ -28,22 +28,23 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 3c is merged: the kind `EhosSession`, from which the operator makes a session's
-role through CloudNativePG, a member of one group of its schema, and ends and drops it
-([#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590)). The governance plane cannot write
-an `EhosSession` yet. [D-177](../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)
-amends D-171's bound: a session alone signs in within 2 seconds, 50 together each within 30.
-Step 3c was merged before its Cluster job ended; CI's Cluster job on `main` is its check. Steps
-3a and 3b before it: OpenBao keeps secrets' values only, the managing role `ehos_sessions` is
-disarmed and dropped, and every binding has a read and a write group role. Steps 4 to 9 stand. A
-database outside the installation (D-170) waits for this stage to close
+**Current:** step 3d is merged: the keeper, a fourth role of the image in `ehos-data`, ends a
+session's connections on every pod of an instance at its end, with the governance plane and the
+operator stopped, and drops what an ended session's role owns
+([#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600)). It finds every pod through a
+headless Service per instance ([D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md),
+amending D-171). Steps 3a to 3c before it: OpenBao keeps secrets' values only, every binding has
+a read and a write group role, and the operator makes a session's role from an `EhosSession`.
+Steps 4 to 9 stand. A database outside the installation (D-170) waits for this stage to close
 ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
 
 **Next:**
 
-1. Step 3d, the keeper. Then step 4, which lets the governance plane write an `EhosSession` and
-   asserts D-177's two bounds; #1594 and #1595 are step 3c's follow-ups.
-2. Before a write session reaches a person, the user decides #1075 (what a write session may
+1. CI's Cluster job: `RolloutTest`'s grants Job finds no CPU on the node since the keeper runs
+   ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)).
+2. Step 4, which lets the governance plane write an `EhosSession` and asserts D-177's two bounds
+   (PR #1608); #1594 and #1595 are step 3c's follow-ups, #1601 and #1604 step 3d's.
+3. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 
 ## Context
