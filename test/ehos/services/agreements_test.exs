@@ -244,6 +244,28 @@ defmodule Ehos.Services.AgreementsTest do
     end
   end
 
+  describe "a caller that is none" do
+    test "is not found to a person who may deploy the service there alone", c do
+      deployer = person_fixture()
+
+      bind_role(
+        deployer,
+        "ehos.application_administrator",
+        {:application, c.service.id, c.target.id}
+      )
+
+      scope = Scope.for_person(deployer)
+
+      assert Agreements.agree(scope, c.service.id, "office-typo", c.target.id) ==
+               {:error, :not_found}
+
+      assert Agreements.withdraw(scope, c.service.id, Ecto.UUID.generate(), c.target.id) ==
+               {:error, :not_found}
+
+      assert events("service.agree") == [{:refused, "not_found"}]
+    end
+  end
+
   describe "a service agreement withdrawn" do
     test "no longer holds, and is kept marked withdrawn", c do
       {:ok, _agreement} = agree(c)

@@ -322,15 +322,16 @@ defmodule Ehos.Services.Agreements do
   # row and then a service's, so two decisions never wait for each other.
   defp decide(scope, action, given, decided) do
     ids = ids(given)
+    at = at(given)
 
     entry = [
       capability: @deploy,
-      scope: at(ids),
+      scope: at,
       details: details(given)
     ]
 
     Audit.decide(scope, action, entry, fn ->
-      with :ok <- allowed(scope, at(ids)),
+      with :ok <- allowed(scope, at),
            {service_id, application_id, environment_id} <- ids || :not_found,
            %Environment{} = environment <-
              Environments.lock_current(environment_id, :share) || :not_found,
@@ -372,10 +373,21 @@ defmodule Ehos.Services.Agreements do
 
   defp id?(id), do: is_binary(id) and byte_size(id) == 36 and Ecto.UUID.cast(id) != :error
 
-  defp at({service_id, _application_id, environment_id}),
-    do: {:application, service_id, environment_id}
+  # Where the decision is authorized: the service in the environment, as far as their ids name
+  # them, so that a person who may deploy the service there hears that a caller who is none is not
+  # found. A caller's id takes no part: whoever may deploy the service there decides for any.
+  defp at({service_id, _application_id, environment_id}) do
+    cond do
+      id?(service_id) and id?(environment_id) ->
+        {:application, String.downcase(service_id), String.downcase(environment_id)}
 
-  defp at(nil), do: :platform
+      id?(service_id) ->
+        {:application, String.downcase(service_id)}
+
+      true ->
+        :platform
+    end
+  end
 
   defp details({service_id, application_id, environment_id}),
     do: %{
