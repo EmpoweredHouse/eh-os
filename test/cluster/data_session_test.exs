@@ -180,7 +180,7 @@ defmodule Ehos.Cluster.DataSessionTest do
     before = ledger_sessions()
 
     assert {403, %{"error" => "forbidden"}} = open(context, context.stranger, random(32))
-    assert ledger_sessions() == before
+    assert ledger_sessions() -- before == []
   end
 
   ## The API

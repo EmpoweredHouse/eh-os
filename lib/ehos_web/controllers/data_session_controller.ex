@@ -181,8 +181,7 @@ defmodule EhosWeb.DataSessionController do
   defp status(reason) when reason in [:already_open, :already_ended, :no_database],
     do: :conflict
 
-  defp status(:outside_installation), do: :unprocessable_entity
-  defp status(:too_many_sessions), do: :too_many_requests
+  defp status(reason) when reason in [:outside_installation, :too_many_sessions], do: :conflict
 
   defp status(reason)
        when reason in [:instance_full, :not_applied, :cluster_refused, :ehos_unavailable],

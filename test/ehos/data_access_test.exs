@@ -253,6 +253,25 @@ defmodule Ehos.DataAccessTest do
       assert {:error, {:session_refused, "There is no deployment."}} = open(c, person, c.staging)
       assert [%Session{end_reason: :refused}] = Repo.all(Session)
     end
+
+    test "writes an end asked at the ceiling a little inside it, for the API server's clock", c do
+      person = reader(c)
+      mock_create_session(c.watch, :applied, self())
+
+      assert {:ok, session} = open(c, person, c.staging, %{"ttl" => DataAccess.max_ttl()})
+      assert DateTime.diff(session.expires_at, session.opened_at) < DataAccess.max_ttl()
+    end
+
+    test "records a refusal a person repeats only within the record's bound", c do
+      person = reader(c)
+      mock_create_session(c.watch, :applied, self())
+      assert {:ok, %Session{}} = open(c, person, c.staging)
+
+      Hammox.stub(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, _n -> {:deny, 1_000} end)
+
+      assert open(c, person, c.staging) == {:error, :already_open}
+      assert [%Event{outcome: :allowed}] = events("data.session.open")
+    end
   end
 
   describe "ending a session" do
@@ -342,6 +361,29 @@ defmodule Ehos.DataAccessTest do
 
       assert_received {:deleted, "ehos-s-aaaaaaaaaaaaaaaaaaaa"}
       assert %Session{end_reason: :gone, gone_at: %DateTime{}} = Repo.get!(Session, session.id)
+    end
+  end
+
+  describe "listing the sessions" do
+    test "refuses someone who may open or manage none anywhere, as for a name that is not", c do
+      member = person_fixture()
+      bind_role(member, "ehos.member", :platform)
+
+      assert DataAccess.list(Scope.api(member), c.application.name, c.staging.name) ==
+               {:error, :forbidden}
+
+      assert DataAccess.list(Scope.api(reader(c)), c.application.name, c.staging.name) ==
+               {:ok, []}
+    end
+  end
+
+  describe "the operator's end of an open session" do
+    test "is recorded as its role gone, not as a refusal", c do
+      session = insert_session(c, reader(c))
+
+      DataAccess.observed(object(session, [condition("Ended", "True", "SecretReplaced")]))
+
+      assert %Session{end_reason: :gone} = Repo.get!(Session, session.id)
     end
   end
 

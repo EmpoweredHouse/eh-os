@@ -52,6 +52,8 @@ defmodule Ehos.DataAccess do
   @write Authority.capability!("ehos.data.write")
   @manage Authority.capability!("ehos.role_binding.manage")
 
+  # D-116: eight hours at most, unless the chart sets less.
+  @default_max_ttl 28_800
   # D-116: a session lasts an hour unless asked otherwise, and at least a minute.
   @default_ttl 3_600
   @min_ttl 60
@@ -62,6 +64,9 @@ defmodule Ehos.DataAccess do
   # D-149: a session's key, as the kind's schema takes it.
   @public_key ~r/\A[A-Za-z0-9+\/]+={0,2}\z/
   @max_public_key 1_024
+  # The governance plane's clock and the API server's may differ: an end at the ceiling is written
+  # this much inside it, which the admission policy measures from the object's creation.
+  @clock_margin 10
   # An object or a row the other has not caught up with yet is left alone this long: an object
   # is written inside its decision's transaction, before its row commits.
   @settle_seconds 60
@@ -117,11 +122,12 @@ defmodule Ehos.DataAccess do
   @spec from_env!(%{String.t() => String.t()}) :: [max_session_ttl: pos_integer()]
   def from_env!(env) do
     case Jason.decode(env["EHOS_DATA_ACCESS"] || "{}") do
-      {:ok, %{"maxSessionTtl" => ttl}} when is_integer(ttl) and ttl in 3_600..28_800//1 ->
+      {:ok, %{"maxSessionTtl" => ttl}}
+      when is_integer(ttl) and ttl in 3_600..@default_max_ttl//1 ->
         [max_session_ttl: ttl]
 
       {:ok, map} when map == %{} ->
-        [max_session_ttl: 28_800]
+        [max_session_ttl: @default_max_ttl]
 
       _other ->
         raise ArgumentError,
@@ -405,7 +411,7 @@ defmodule Ehos.DataAccess do
       verifier: asked.verifier,
       public_key: asked.public_key,
       opened_at: now,
-      expires_at: DateTime.add(now, asked.ttl, :second)
+      expires_at: DateTime.add(now, min(asked.ttl, max_ttl() - @clock_margin), :second)
     })
   end
 
@@ -500,7 +506,7 @@ defmodule Ehos.DataAccess do
         Authority.allowed?(principal, @manage, at) ->
           {:ok, Repo.all(query)}
 
-        match?(%Person{}, principal) ->
+        match?(%Person{}, principal) and Authority.scopes(principal, @read) != [] ->
           {:ok, Repo.all(from s in query, where: s.person_id == ^principal.id)}
 
         true ->
@@ -707,11 +713,18 @@ defmodule Ehos.DataAccess do
   end
 
   defp observed_end(%Session{ended_at: nil} = session, %{"reason" => reason}) do
-    end_reason = if reason == "Expired", do: :expired, else: :refused
-    finish(session, end_reason, Scope.governance(), %{"operator_reason" => reason})
+    finish(session, operator_end(reason, session), Scope.governance(), %{
+      "operator_reason" => reason
+    })
   end
 
   defp observed_end(_session, _ended), do: :ok
+
+  # At its time it expired; before its role was applied the operator refused it; after, its role
+  # was taken from it, as when its Secret was replaced or its role deleted.
+  defp operator_end("Expired", _session), do: :expired
+  defp operator_end(_reason, %Session{applied_at: nil}), do: :refused
+  defp operator_end(_reason, %Session{}), do: :gone
 
   # An ended row whose object still ends later: the move failed, and is made again.
   defp moved_again(%Session{ended_at: %DateTime{}} = session, %{"spec" => %{"end" => ends}}) do
