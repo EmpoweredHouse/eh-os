@@ -151,31 +151,46 @@ defmodule Ehos.Operator.DeploymentController.Apply do
     end)
   end
 
-  # The rule admitting the ingress controller, without which there is no public entry, and the
-  # rule admitting a utility service's callers (D-175), without which there is no caller: one an
-  # earlier spec had and this one does not goes. The binding's rule and the rule to the workload's
-  # egress proxy, which carry the same labels, stay.
   defp network_rules(conn, workload, settings) do
-    wanted =
-      Enum.reject(
-        [Workload.network_policy(workload, settings), Workload.callers_policy(workload)],
-        &is_nil/1
-      )
+    with :ok <- ingress_rule(conn, workload, settings), do: callers_rule(conn, workload)
+  end
 
-    names = object_names(wanted)
-    own = [Workload.network_policy_name(workload), Workload.callers_policy_name(workload)]
+  # Without a public entry there is no rule, and one an earlier spec had goes; the binding's rule,
+  # the rule to the workload's egress proxy and a utility service's callers rule, which carry the
+  # same labels, stay.
+  defp ingress_rule(conn, workload, settings) do
+    case Workload.network_policy(workload, settings) do
+      nil ->
+        # `pruned/5` keeps what this returns true for: every rule but the ingress rule.
+        pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", fn name ->
+          name != Workload.network_policy_name(workload)
+        end)
 
-    with :ok <- each(wanted, &applied(conn, &1, "NetworkPolicyNotApplied")) do
-      unwanted(conn, workload, length(wanted) == length(own), &(&1 not in own or &1 in names))
+      policy ->
+        applied(conn, policy, "NetworkPolicyNotApplied")
     end
   end
 
-  # `pruned/5` keeps what `keep?` returns true for: every rule but these two, unless wanted. With
-  # both wanted, there is nothing to list.
-  defp unwanted(_conn, _workload, true = _both_wanted, _keep?), do: :ok
+  # D-175: a utility service with no caller has no rule admitting callers, and one an earlier spec
+  # had goes, by its name; an application never has one.
+  defp callers_rule(conn, %Workload{kind: :service} = workload) do
+    case Workload.callers_policy(workload) do
+      nil ->
+        deleted(
+          conn,
+          "networking.k8s.io/v1",
+          "NetworkPolicy",
+          Workload.namespace(workload),
+          Workload.callers_policy_name(workload),
+          "NetworkPolicyNotApplied"
+        )
 
-  defp unwanted(conn, workload, false, keep?),
-    do: pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", keep?)
+      policy ->
+        applied(conn, policy, "NetworkPolicyNotApplied")
+    end
+  end
+
+  defp callers_rule(_conn, _application), do: :ok
 
   # Reads what carries the workload's labels, and removes what `keep?` does not keep: a list, not a
   # write, on a pass that finds nothing to remove.
