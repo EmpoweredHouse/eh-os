@@ -119,7 +119,7 @@ defmodule EhosWeb.DataSessionController do
   def message(:forbidden_write, application, environment),
     do:
       "You cannot open a data session that writes on #{application} in #{environment}. Ask " <>
-        "the installation's administrator for ehos.data_writer there."
+        "a person who may bind ehos.data_writer there, such as the installation's administrator."
 
   def message(:not_found, nil, nil), do: "EHOS has no data session with that id."
 
