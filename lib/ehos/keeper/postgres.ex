@@ -40,7 +40,7 @@ defmodule Ehos.Keeper.Postgres do
   @callback sweep(conn :: pid(), timeout :: pos_integer()) ::
               {:ok, swept()} | {:error, String.t()}
 
-  @doc "Closes `conn`."
+  @doc "Closes `conn`, without waiting for it to stop."
   @callback close(conn :: pid()) :: :ok
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
@@ -106,9 +106,11 @@ defmodule Ehos.Keeper.PostgresImpl do
       pool_size: 1,
       connect_timeout: target.connect_timeout,
       handshake_timeout: target.connect_timeout,
+      # A sign-in refused, such as before pg_hba admits a new keeper's pod, is tried again within
+      # the keeper's interval, so a session's end waits no longer for it.
       backoff_type: :exp,
       backoff_min: 1_000,
-      backoff_max: 30_000,
+      backoff_max: 5_000,
       parameters: [application_name: "ehos-keeper"],
       ssl: [
         verify: :verify_peer,
@@ -162,10 +164,11 @@ defmodule Ehos.Keeper.PostgresImpl do
   defp described(reason) when is_exception(reason), do: Exception.message(reason)
   defp described(reason), do: Exception.format_exit(reason)
 
+  # Asked, not waited for: stopping the pool cancels its query at the pod's address, which may
+  # not answer when the pod is gone.
   @impl true
   def close(conn) do
-    GenServer.stop(conn, :normal)
-  catch
-    :exit, _reason -> :ok
+    Process.exit(conn, :shutdown)
+    :ok
   end
 end
