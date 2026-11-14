@@ -192,8 +192,10 @@ defmodule Ehos.Cluster.KeeperTest do
     assert q(standby, "SELECT pg_is_in_recovery()") == "ok: t"
     assert q(primary, "SELECT pg_is_in_recovery()") == "ok: f"
 
-    replicas = stop_platform!()
+    # Read, and their restoration registered, before the first is scaled down.
+    replicas = platform_replicas!()
     on_exit(fn -> start_platform!(replicas) end)
+    stop_platform!(replicas)
 
     ends = session.object["spec"]["end"] |> DateTime.from_iso8601() |> elem(1)
 
@@ -217,17 +219,27 @@ defmodule Ehos.Cluster.KeeperTest do
 
   test "with the keeper stopped, a connection keeps what it took, and each is ended within the keeper's interval once it runs",
        context do
+    # A session's role takes 3 connections at most: the plain one is another session's.
     session = session(context, "write", in_seconds(1800))
-    create!([session.object], context.dir)
+    other = session(context, "read", in_seconds(1800))
+    create!([session.object, other.object], context.dir)
     await_applied!(context, session)
+    await_applied!(context, other)
 
-    keepers = scale!(@keeper, 0)
+    keepers = replicas!(@keeper)
     on_exit(fn -> scale!(@keeper, keepers) end)
+    scale!(@keeper, 0)
     await_no_pod!("app.kubernetes.io/component=keeper")
 
     conns =
-      for kind <- [:plain, :set_role, :cursor, :transaction], into: %{} do
-        {:ok, conn} = connect(context, session.login, "#{@instance}-rw")
+      for {kind, login} <- [
+            plain: other.login,
+            set_role: session.login,
+            cursor: session.login,
+            transaction: session.login
+          ],
+          into: %{} do
+        {:ok, conn} = connect(context, login, "#{@instance}-rw")
         {kind, conn}
       end
 
@@ -243,14 +255,16 @@ defmodule Ehos.Cluster.KeeperTest do
     assert q(conns.transaction, "INSERT INTO #{context.table} (amount) VALUES (31)") ==
              "ok: INSERT 0 1"
 
-    end_session(session.name, DateTime.utc_now())
+    for ended <- [session, other], do: end_session(ended.name, DateTime.utc_now())
 
-    await("#{session.role} was not dropped", 180, fn ->
-      superuser!(
-        "#{@instance}-1",
-        "SELECT count(*) FROM pg_roles WHERE rolname = #{sql_literal(session.role)}"
-      ) == "0"
-    end)
+    for ended <- [session, other] do
+      await("#{ended.role} was not dropped", 180, fn ->
+        superuser!(
+          "#{@instance}-1",
+          "SELECT count(*) FROM pg_roles WHERE rolname = #{sql_literal(ended.role)}"
+        ) == "0"
+      end)
+    end
 
     # D-171: what each kept with its role dropped and the keeper stopped.
     for {kind, statement} <- [
@@ -302,11 +316,15 @@ defmodule Ehos.Cluster.KeeperTest do
 
     lent =
       await("ehos_keeper was not lent #{session.role}", 180, fn ->
-        session.role in keeper_roles() and
-          superuser!(
-            "#{@instance}-1",
-            "SELECT has_schema_privilege('ehos_keeper', #{sql_literal(context.schema)}, 'USAGE')"
-          )
+        # Read only while PostgreSQL holds the membership, not only its object.
+        superuser!(
+          "#{@instance}-1",
+          "SELECT has_schema_privilege('ehos_keeper', #{sql_literal(context.schema)}, 'USAGE') " <>
+            "FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid " <>
+            "JOIN pg_roles k ON k.oid = m.member " <>
+            "WHERE g.rolname = #{sql_literal(session.role)} AND k.rolname = 'ehos_keeper'"
+        )
+        |> then(&if(&1 in ["t", "f"], do: &1))
       end)
 
     assert lent == "f", "ehos_keeper could use the schema while it was lent #{session.role}"
@@ -725,20 +743,20 @@ defmodule Ehos.Cluster.KeeperTest do
   end
 
   # Each of the governance plane, the operator and OpenBao, by its replicas before.
-  defp stop_platform! do
-    replicas =
-      for component <- ["governance", "operator", "openbao"],
-          target = component_deployment(component),
-          into: %{} do
-        {component, scale!(target, 0)}
-      end
+  defp platform_replicas! do
+    for component <- ["governance", "operator", "openbao"],
+        target = component_deployment(component),
+        into: %{},
+        do: {component, replicas!(target)}
+  end
+
+  defp stop_platform!(replicas) do
+    for component <- Map.keys(replicas), do: scale!(component_deployment(component), 0)
 
     for component <- Map.keys(replicas),
         do: await_no_pod!("app.kubernetes.io/component=#{component}", namespace())
 
     report("platform", "stopped: #{Enum.join(Map.keys(replicas), ", ")}")
-
-    replicas
   end
 
   defp start_platform!(replicas) do
@@ -766,12 +784,13 @@ defmodule Ehos.Cluster.KeeperTest do
     if name != "", do: ["-n", namespace(), "deployment/#{name}"]
   end
 
-  # Scales `target` to `count`, and answers the replicas it had.
-  defp scale!(target, count) do
-    replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | target]) |> last_line()
-    kubectl!(["scale", "--replicas=#{count}" | target])
-    String.to_integer(replicas)
-  end
+  defp replicas!(target),
+    do:
+      kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | target])
+      |> last_line()
+      |> String.to_integer()
+
+  defp scale!(target, count), do: kubectl!(["scale", "--replicas=#{count}" | target])
 
   defp await_no_pod!(selector, ns \\ @data) do
     kubectl!([

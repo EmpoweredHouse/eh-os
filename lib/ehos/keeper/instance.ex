@@ -141,6 +141,8 @@ defmodule Ehos.Keeper.Instance do
       # A statement is bounded by its own time; the task is bounded past all three of them.
       timeout: 3 * timeout + 1_000,
       on_timeout: :kill_task,
+      # Every pod at once, whatever the node's schedulers.
+      max_concurrency: max(map_size(state.conns), 1),
       ordered: true
     )
     |> Enum.zip(state.conns)
