@@ -306,7 +306,6 @@ spec:
         - port: 5432
           protocol: TCP
 ---
----
 # CloudNativePG's operator asks each instance's manager for its status, on 8000, and reaches
 # PostgreSQL on 5432.
 {{- $cnpg := include "ehos.cloudnativepgOperator" . | fromJson }}

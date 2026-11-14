@@ -168,9 +168,19 @@ defmodule Ehos.Keeper.InstanceTest do
     ref = Process.monitor(first)
     Process.exit(first, :kill)
     assert_receive {:DOWN, ^ref, :process, ^first, :killed}
+    # The process has the connection's exit before the pass: signals from two senders keep no
+    # order between them.
+    wait_until_forgotten(instance)
     Instance.sweep(instance)
     assert_received {:conn, second}
     assert second != first
+  end
+
+  defp wait_until_forgotten(instance) do
+    if :sys.get_state(instance).conns != %{} do
+      Process.sleep(10)
+      wait_until_forgotten(instance)
+    end
   end
 
   # Its own process, which the mocks are allowed to, and the tasks it sweeps in through it.

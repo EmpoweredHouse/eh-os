@@ -181,7 +181,9 @@ defmodule Ehos.Cluster.KeeperTest do
   @tag evidence: "D-178"
   test "a session's connections on the primary and on a standby end at its time, with the governance plane, the operator and OpenBao stopped",
        context do
-    session = session(context, "read", in_seconds(150))
+    # Room for the role, two connections and the platform's stop, each waited for, on a loaded
+    # runner.
+    session = session(context, "read", in_seconds(300))
     create!([session.object], context.dir)
     await_applied!(context, session)
 

@@ -66,6 +66,8 @@ defmodule Ehos.Keeper.PostgresImplTest do
       |> Postgrex.start_link()
 
     Process.unlink(conn)
+    # Before its role is dropped, so it never tries to sign in again after the test.
+    on_exit(fn -> Process.exit(conn, :kill) end)
     {:ok, _result} = Postgrex.query(conn, "SELECT 1", [])
     conn
   end
