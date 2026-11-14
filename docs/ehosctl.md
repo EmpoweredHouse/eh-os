@@ -18,7 +18,7 @@ words, starting with "None:".
 | Method | Route | `ehosctl` |
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
-| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest |
+| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest; `ehosctl verify` in the repository of a utility service, which reads `kind` to refuse a name EHOS knows as an application's (EmpoweredHouse/ehos-tools#917) |
 | POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
 | GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
