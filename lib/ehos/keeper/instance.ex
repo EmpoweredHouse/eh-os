@@ -139,7 +139,9 @@ defmodule Ehos.Keeper.Instance do
     |> Task.async_stream(
       fn {_address, conn} -> state.postgres.sweep(conn, timeout) end,
       # A statement is bounded by its own time; the task is bounded past the sweep's three
-      # statements and one DROP OWNED BY.
+      # statements and one DROP OWNED BY, as the operator lends ehos_keeper one role at a time. A
+      # pass that has more to drop may be cut short; what it dropped stays dropped, and the next
+      # pass drops the rest.
       timeout: 4 * timeout + 1_000,
       on_timeout: :kill_task,
       # Every pod at once, whatever the node's schedulers.
