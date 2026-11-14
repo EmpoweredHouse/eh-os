@@ -42,9 +42,10 @@ is answered 403.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
+| `GET /api/v1/applications/:name/versions` | 200 `{"application", "kind", "versions": [...], "environments": [...]}` |
 | `GET /api/v1/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
 
+`kind` is `application`, or `service` for a utility service, whose versions offer no role.
 A version is `{"digest", "authority_digest", "submitted_at", "roles", "egress"}`, newest first,
 each role with its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty
 when it has no rule, D-112), each capability with its `name`, `label`, `kind` (`command`, `query`

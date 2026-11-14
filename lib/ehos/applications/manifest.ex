@@ -25,6 +25,7 @@ defmodule Ehos.Applications.Manifest do
 
   import Ecto.Changeset
 
+  alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.Egress
   alias Ehos.Applications.Manifest.{Capability, Contract, Engine, Offers, Role, Strict, V2}
 
@@ -289,13 +290,10 @@ defmodule Ehos.Applications.Manifest do
       "schema" => manifest.schema,
       "ehos_yaml" => manifest.ehos_yaml,
       "application" => manifest.application,
-      "offers" => %{
-        "capabilities" =>
-          manifest.offers.capabilities |> Enum.sort_by(& &1.name) |> Enum.map(&capability_map/1),
-        "roles" => manifest.offers.roles |> Enum.sort_by(& &1.name) |> Enum.map(&role_map/1)
-      },
       "health" => manifest.health
     }
+    |> put_present("offers", offers_map(manifest.offers))
+    |> put_present("kind", manifest.kind)
     |> put_present("engine", manifest.engine && Map.take(manifest.engine, [:name, :version]))
     |> put_present(
       "contracts",
@@ -319,6 +317,19 @@ defmodule Ehos.Applications.Manifest do
       "contracts",
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
     )
+  end
+
+  # D-175: a utility service offers nothing, and its `offers`, left out or empty, is left out, so
+  # both make one version. An application's offers are never empty.
+  defp offers_map(nil), do: nil
+
+  defp offers_map(offers) do
+    %{}
+    |> put_present(
+      "capabilities",
+      offers.capabilities |> Enum.sort_by(& &1.name) |> Enum.map(&capability_map/1)
+    )
+    |> put_present("roles", offers.roles |> Enum.sort_by(& &1.name) |> Enum.map(&role_map/1))
   end
 
   # D-135: the hosts are a set, each host and port once, so their order makes no new version. An
@@ -388,6 +399,8 @@ defmodule Ehos.Applications.Manifest do
   the place of the offers, whatever they are named. `engine` is not in it, nor, since D-76,
   `contracts` or a capability's `process`: they grant nothing, and no review shows them, so a change
   to them alone must not ask for `ehos.application.register`.
+  A utility service's manifest offers nothing, so its `capabilities` and `roles` are empty lists,
+  still written, and every reader of the form finds both (D-175).
 
   Its lists are sorted because the canonical form's are, so it is built from a canonical form: a
   version's stored document, or `canonical_map/1`'s. A version newer than this EHOS reads, which a
@@ -396,7 +409,7 @@ defmodule Ehos.Applications.Manifest do
   """
   @spec authority_form(map()) :: map()
   def authority_form(%{"schema" => schema} = canonical) when schema in @v2_schemas do
-    offers = Map.fetch!(canonical, "offers")
+    offers = offers(canonical)
 
     authority(canonical, offers)
     |> put_present("needs", authority_needs(canonical["needs"] || %{}))
@@ -411,6 +424,11 @@ defmodule Ehos.Applications.Manifest do
       do: raise(__MODULE__.NewerVersion, schema: schema),
       else: raise(FunctionClauseError, module: __MODULE__, function: :authority_form, arity: 1)
   end
+
+  # D-175: a utility service's canonical form has no offers, and its authority form offers
+  # nothing. Any other canonical form without them is not one EHOS wrote, and raises.
+  defp offers(%{"offers" => offers}), do: offers
+  defp offers(%{"kind" => "service"}), do: %{"capabilities" => [], "roles" => []}
 
   # An empty one says nothing, so `egress: []` and no egress are one authority; a host's port is
   # written as the one it means, so a port left out and 443 are one authority too (D-135).
@@ -439,6 +457,14 @@ defmodule Ehos.Applications.Manifest do
 
   # D-76: a capability's `process` names the business process of its contract, and grants nothing.
   defp authority_capability(capability), do: Map.delete(capability, "process")
+
+  @doc """
+  What kind of workload a valid manifest is (D-175): `:service` when its `ehos.yaml` says
+  `kind: service`, and `:application` otherwise, as every manifest before `ehos.manifest/v9` is.
+  """
+  @spec kind(t() | V2.t()) :: :application | :service
+  def kind(%V2{runtime: %EhosYaml{kind: kind}}), do: kind
+  def kind(%__MODULE__{}), do: :application
 
   @doc "The authority digest of an authority form (`authority_form/1`): the digest of its RFC 8785 bytes."
   @spec authority_digest(map()) :: String.t()

@@ -51,8 +51,20 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert rows() == before
   end
 
+  # D-175: JSON may escape the slash of the schema's value; the document is still a manifest.
   @tag evidence: "D-175"
-  test "a v8 file: the kind and the utility services asked for, and nothing the generator adds",
+  test "a manifest whose schema escapes a character is checked as a manifest",
+       %{conn: conn, token: token} do
+    manifest =
+      ~S({"schema":"ehos.manifest\/v9","ehos_yaml":"ehos.yaml/v8","kind":"service",) <>
+        ~S("application":"invoice-pdf","health":{"port":8081,"ready":"/r","live":"/l"}})
+
+    assert %{"valid" => true, "version" => "ehos.manifest/v9", "kind" => "service"} =
+             conn |> check(token, manifest) |> json_response(200)
+  end
+
+  @tag evidence: "D-175"
+  test "a v8 file: the kind, the utility services asked for, and the keys its manifest adds",
        %{conn: conn, token: token} do
     file = """
     schema: ehos.yaml/v8
@@ -72,7 +84,9 @@ defmodule EhosWeb.EhosYamlControllerTest do
                "kind" => "application",
                "needs" => %{"services" => [%{"name" => "invoice-pdf"}]}
              },
-             "manifest_adds" => []
+             "manifest_adds" => [
+               %{"key" => "schema", "source" => "ehos.manifest/v9, in place of ehos.yaml/v8"} | _
+             ]
            } = conn |> check(token, file) |> json_response(200)
 
     service = """
@@ -85,8 +99,13 @@ defmodule EhosWeb.EhosYamlControllerTest do
       live: /l
     """
 
-    assert %{"document" => %{"kind" => "service", "application" => "invoice-pdf"}} =
-             conn |> check(token, service) |> json_response(200)
+    assert %{
+             "document" => %{"kind" => "service", "application" => "invoice-pdf"},
+             "manifest_adds" => [
+               %{"key" => "schema", "source" => "ehos.manifest/v9, in place of ehos.yaml/v8"},
+               %{"key" => "ehos_yaml", "source" => "ehos.yaml/v8"}
+             ]
+           } = conn |> check(token, service) |> json_response(200)
 
     assert %{
              "valid" => false,

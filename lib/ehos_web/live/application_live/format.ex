@@ -1,7 +1,8 @@
 defmodule EhosWeb.ApplicationLive.Format do
   @moduledoc """
-  Writes a time or an image for the parts of an application's page (`EhosWeb.ApplicationLive`): a
-  version's, a deployment's, a build's, a secret's, an agreement's.
+  Writes a time, an image or a kind of workload for the parts of an application's page
+  (`EhosWeb.ApplicationLive`): a version's, a deployment's, a build's, a secret's, an agreement's;
+  and for the list of applications (`EhosWeb.ApplicationsLive`).
   """
 
   @doc "A time as the page writes it, to the minute, in UTC."
@@ -21,4 +22,9 @@ defmodule EhosWeb.ApplicationLive.Format do
   end
 
   def short_image(nil), do: "none"
+
+  @doc "What a person reads for a kind of workload (D-175)."
+  @spec kind(:application | :service) :: String.t()
+  def kind(:application), do: "Application"
+  def kind(:service), do: "Utility service"
 end

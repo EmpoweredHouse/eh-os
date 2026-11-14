@@ -104,14 +104,12 @@ defmodule EhosWeb.EhosYamlLive do
 
         <.runtime model={@model} />
 
-        <.notice :if={@manifest_adds == []} id="check-no-manifest">
-          No version of the application manifest carries
-          <span class="font-mono">{@model.version}</span>
-          yet. EHOS checks the file, and registers no workload from it.
-        </.notice>
-
-        <div :if={@manifest_adds != []}>
-          <h2 class="eh-eyebrow mb-2">What the generator adds to the manifest</h2>
+        <div>
+          <h2 class="eh-eyebrow mb-2">
+            {if @model.kind == :service,
+              do: "What the console adds to the manifest",
+              else: "What the generator adds to the manifest"}
+          </h2>
           <.table
             id="check-manifest-adds"
             rows={@manifest_adds}

@@ -66,6 +66,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Secrets
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+  alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.EnvironmentRemoval
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
@@ -78,8 +79,12 @@ defmodule EhosWeb.ApplicationLive do
       <.header>
         {@application.name}
         <:subtitle>
-          This page shows the roles of the application in each environment, and what is deployed
-          there.
+          <span id="application-kind" class="block">{Format.kind(@application.kind)}</span>
+          {if @application.kind == :service,
+            do:
+              "This page shows the versions of the utility service. EHOS does not deploy a utility service yet.",
+            else:
+              "This page shows the roles of the application in each environment, and what is deployed there."}
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>
@@ -126,7 +131,7 @@ defmodule EhosWeb.ApplicationLive do
           patch={~p"/applications/#{@application.name}?#{[tab: "roles"]}"}
           active={@tab == :versions}
         >
-          Roles
+          {if @application.kind == :service, do: "Versions", else: "Roles"}
         </.tab>
         <%!-- #767: the application's secrets for ephemeral environments, for whoever manages them;
              D-161: what each environment template gives them, for whoever may set it. --%>

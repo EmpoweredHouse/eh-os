@@ -55,18 +55,22 @@ A **utility service** is an application of another kind
 
 What runs today: `ehos.yaml` says the kind, and an application's names the utility services it
 calls. EHOS reads both and refuses a utility service's file that asks for what one may not have
-([what a workload asks for](../operation/ehos-yaml.md)). Nothing else knows the kind, so EHOS
-deploys only business applications. A deployment needs an application manifest
-that offers at least one capability and one role, which eh-os-contract generates from contracts, so
-a workload with no contract can be deployed only by writing an application manifest by hand, and EHOS cannot tell
-it from an application.
+([what a workload asks for](../operation/ehos-yaml.md)). EHOS registers a utility service from a
+manifest that offers nothing, which the console writes from the service's `ehos.yaml`, and keeps
+the kind of each application from its first manifest: a manifest of the other kind under that name
+is refused wherever EHOS takes one
+([`Ehos.Applications.same_kind/2`](../../../lib/ehos/applications.ex),
+[the manifest](../../manifest.md#ehosmanifestv9)). EHOS refuses to deploy a utility service, so it
+deploys only business applications. A workload with no contract can still be deployed by
+writing an application's manifest for it by hand, with a capability and a role, and EHOS cannot
+tell it from an application.
 
 ## What is not built
 
-- **A utility service.** Beyond `ehos.yaml`, no part of EHOS has a kind: no application manifest
-  carries the file that says it, and no application records it. EHOS refuses a
-  manifest that offers no capability or no role, eh-os-contract writes no manifest for a project
-  with no contracts and `ehosctl` writes none, and nothing is a service agreement. Inside an environment every workload reaches every other.
+- **A utility service that runs.** EHOS registers one and records its kind, and refuses to
+  deploy it: the operator does not yet hold its pods apart from the other pods of its environment.
+  `ehosctl` writes no manifest for one, and nothing is a service agreement. Inside an environment
+  every workload reaches every other.
 - **A utility service in another application's ephemeral environment.** Not designed: only the
   application that owns an ephemeral environment is deployed there, so a pull request preview is
   to run without the services it asks for.

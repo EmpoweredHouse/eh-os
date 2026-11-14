@@ -150,6 +150,24 @@ defmodule Ehos.Deployments.Checks do
 
   def not_production(_scope, _environment, _about, _action), do: :ok
 
+  # D-175: a utility service is registered, and not deployed until the operator holds its pods
+  # apart from the other pods of its environment, as the record decides: step 4 of
+  # docs/plans/utility-services.md lifts this.
+  @spec deployable_kind(Manifest.parsed()) :: :ok | {:error, [String.t()]}
+  def deployable_kind(parsed) do
+    case Manifest.kind(parsed.manifest) do
+      :application ->
+        :ok
+
+      :service ->
+        {:error,
+         [
+           "kind: EHOS does not deploy a utility service yet. Register it with its manifest, " <>
+             "and deploy it once EHOS keeps its pods apart from the other pods of its environment"
+         ]}
+    end
+  end
+
   # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
   # An application EHOS does not know yet is not it.
   @spec its_own(Environment.t(), Application.t() | nil) :: :ok | {:error, :not_its_environment}

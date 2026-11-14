@@ -37,9 +37,15 @@ The file is public. Anyone who reads the repository may read it, because it hold
 
 ## How it reaches EHOS
 
-A file is never sent on its own. At deploy, eh-os-contract's generator extends it into the
-application manifest, keeping every key and its value, and the deployment carries the two together
-([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). EHOS decides each deployment from what that copy says.
+EHOS reads the file inside the application manifest, which keeps every key and its value but the
+file's version, which it names apart
+([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). For an
+application, eh-os-contract's generator extends the file into the manifest at deploy, and the
+deployment carries the two together. A utility service's manifest is the file with the versions
+of the two formats, and offers nothing, so the console also takes the file itself and
+writes the manifest from it
+([the manifest](../../manifest.md#ehosmanifestv9)). EHOS decides each deployment from what the
+manifest's copy says.
 
 ## What EHOS does with each need
 
@@ -83,9 +89,10 @@ decoded inside a manifest.
 
 - **A public entry is never refused.** The file asks, and EHOS decides, but today every public entry
   gets its address; nothing decides who may expose what ([G-19](../../ADR.md#g-19)).
-- **The kind and the utility services reach no deployment.** EHOS reads them from a file and
-  checks them, but no application manifest carries a file that says them yet, so nothing is
-  registered or deployed by them ([the plan](../../plans/utility-services.md)).
+- **The kind and the utility services reach no deployment.** An application manifest carries
+  them, and the kind registers a utility service, but EHOS deploys no utility service and gives no
+  service agreement yet, so an application that asks for one is given nothing
+  ([the plan](../../plans/utility-services.md)).
 - **The check does not show the converted file.** It says which version a file is in and which is
   the newest, not what an older file means in the newest
   ([#146](https://github.com/EmpoweredHouse/eh-os/issues/146)).
