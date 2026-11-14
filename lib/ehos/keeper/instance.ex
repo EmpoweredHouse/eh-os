@@ -38,7 +38,8 @@ defmodule Ehos.Keeper.Instance do
   @spec sweep(GenServer.server()) :: %{
           :inet.ip4_address() => {:ok, Postgres.swept()} | {:error, String.t()}
         }
-  def sweep(server), do: GenServer.call(server, :sweep, :infinity)
+  # A pass is bounded: DNS's wait, then each pod's sweep at once.
+  def sweep(server), do: GenServer.call(server, :sweep, 30_000)
 
   @impl true
   def init(opts) do

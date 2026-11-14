@@ -22,7 +22,7 @@ end
 
 defmodule Ehos.Keeper.PodsImpl do
   @moduledoc """
-  Resolves through `:inet.getaddrs/2`, as the pod's resolver and `/etc/resolv.conf` say, with no
+  Resolves through `:inet.getaddrs/3`, as the pod's resolver and `/etc/resolv.conf` say, with no
   cache of its own.
   """
 
@@ -30,7 +30,8 @@ defmodule Ehos.Keeper.PodsImpl do
 
   @impl true
   def addresses(name) do
-    case :inet.getaddrs(String.to_charlist(name), :inet) do
+    # Bounded below the keeper's interval, so a resolver that hangs holds no sweep for long.
+    case :inet.getaddrs(String.to_charlist(name), :inet, 2_000) do
       {:ok, addresses} -> {:ok, addresses |> Enum.uniq() |> Enum.sort()}
       {:error, reason} -> {:error, reason}
     end
