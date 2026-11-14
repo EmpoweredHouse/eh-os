@@ -25,6 +25,7 @@ Secret, the operator changes the object so CloudNativePG reconciles it at once, 
 seconds. Its cluster test measured, from the `EhosSession`'s create to the role's first sign-in from
 a pod outside the instance
 ([Cluster run 43514214654](https://github.com/EmpoweredHouse/eh-os/actions/runs/43514214654),
+whose three failed tests were faults in the tests, fixed after it;
 measurement on [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590#issuecomment-6867440999)):
 
 | Case | Time to the first sign-in |
@@ -72,8 +73,8 @@ works for every session, and states what a person waits for in each case, which 
   the end and the drop through the same object.
 - Good, because each case has a bound that a cluster test can fail on.
 - Bad, because a person who opens a session while many others open theirs can wait up to 30
-  seconds. The mitigation is the opening state, and that each person opens their own sessions one
-  at a time: 50 at once is a burst, not the usual load.
+  seconds. The mitigation is the opening state. How many sessions people open at once is not
+  measured.
 - Bad, because 30 seconds is near the maximum CI measured, 26.7 seconds, on a loaded cluster. If
   the test fails on load, the next step is to find why the time grows with the count (below), not
   to raise the bound without a record.
@@ -85,7 +86,8 @@ works for every session, and states what a person waits for in each case, which 
 
 - `test/cluster/session_role_test.exs`, on CI's Cluster job: a session alone signs in within 2
   seconds of its create, and each of 50 created at once within 30 seconds. The test prints the
-  times today and fails on neither; the assertions are to be added with step 4.
+  times today, and fails only if a session never signs in; the assertions on the bounds are to be
+  added with step 4.
 - Step 4's cluster test: the same two bounds measured from the request to EHOS's API that opens the
   session, and the session shown as opening until its role is applied.
 
@@ -121,7 +123,8 @@ Not checked:
 
 - whether CloudNativePG reconciles the `DatabaseRole`s of one instance one at a time, and whether
   it can be set to reconcile more at once;
-- how much of the wait is the instance reading the role's Secret after CloudNativePG lets it.
+- how much of the wait is the instance reading the role's Secret after CloudNativePG lets it;
+- how many sessions people open at once on one instance.
 
 Revisit if:
 
