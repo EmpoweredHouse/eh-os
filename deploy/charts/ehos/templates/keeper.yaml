@@ -90,8 +90,9 @@ spec:
                       path: {{ .name }}/ca.crt
               {{- end }}
 ---
-# D-171: the keeper reaches every instance's PostgreSQL, and DNS (ehos-data-to-dns-and-api, in
-# data.yaml); nothing reaches it.
+# D-171: the keeper reaches every instance's PostgreSQL. data.yaml's rules add DNS and the API
+# server, which it holds no token for, and the other pods of ehos-data that are no instance's,
+# both ways; it listens on no port.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
