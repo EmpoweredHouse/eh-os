@@ -35,8 +35,21 @@ GitHub (`docs/releases.md`).
 - The pods of a utility service carry the label `ehos.empowered.house/kind: service`. Only the
   operator, and the controllers that make its pods, can set or remove that label. These pods open
   no connection to the other pods of their environment. They still reach DNS, the log collector
-  and the ingress controller, and every pod of their environment can reach them. Each environment
-  has one more network rule, `ehos-admit-same-namespace-to-services`, for this.
+  and the ingress controller.
+- A service agreement lets one application call one utility service in one environment. A person
+  who can deploy the utility service there gives and withdraws it, on the environment tab of the
+  service or with `POST` and `DELETE` on
+  `/api/v1/applications/:service/environments/:environment/callers/:application`. EHOS records
+  each one. The tab of the service, the tab of the application and
+  `GET /api/v1/applications/:name/environments/:environment/services` show them. While a service
+  agreement holds, and the deployment of the application still asks for the service, the
+  operator lets the pods of the application, and no other pod, open a connection to the ports of
+  the service. EHOS then gives the application the address of the service in
+  `EHOS_SERVICE_<NAME>_URL`, and starts its pods again for it. A change takes effect without a new
+  deployment of either side. No other pod of the environment reaches a utility service.
+- EHOS refuses to deploy or promote an application to a production environment when a utility
+  service that it asks for has no deployment there. In an ephemeral environment of the
+  application, EHOS deploys it and gives it no address of a service.
 - `ehos.bundle/v2` lets the bundle of a utility service hold one OpenAPI file of at most 1 MiB.
   EHOS keeps it with the build as it came. A person who may read the builds of the service
   downloads it from the **Builds** tab, or with

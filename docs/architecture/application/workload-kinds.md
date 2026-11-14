@@ -68,9 +68,17 @@ It refuses one that names a host outside the installation, since nothing yet let
 applications that call it agree to those hosts
 ([`Ehos.Deployments.Checks.service_hosts/1`](../../../lib/ehos/deployments/checks.ex)). The operator
 marks a utility service's pods, and they open no connection to the other pods of their
-environment; every pod of the environment still reaches them, since no service agreement admits
-only its callers yet ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
-[`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). A build
+environment. A person who may deploy a utility service in an environment gives and withdraws a
+service agreement there, in the console or the API, and each one is recorded
+([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
+[the agreements API](../../agreements-api.md#service-agreements)). While it holds, the operator
+admits the workload pods of that application, and no other pod, to the service's ports, and gives
+them the service's address; a change reaches the cluster without a deployment of either side
+([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
+[`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
+refuses to deploy an application to a production environment where a utility service it asks for
+has no deployment, and in an ephemeral environment of its own gives it no address
+([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)). A build
 may carry the service's OpenAPI file, which EHOS keeps as it came and gives as a download
 ([the bundle](../../bundle.md)). A workload with no contract can still be deployed by writing an
 application's manifest for it by hand, with a capability and a role, and EHOS cannot tell it from
@@ -78,11 +86,13 @@ an application.
 
 ## What is not built
 
-- **A utility service that only its callers reach.** Nothing is a service agreement yet, so every
-  pod of a utility service's environment reaches it, and no application is given its address.
-  `ehosctl` writes no manifest or bundle for one yet.
 - **A utility service with hosts outside.** EHOS refuses to deploy one until both sides can agree
-  to its hosts.
+  to its hosts, so no service agreement needs the application's side yet, and no promotion keeps
+  its callers.
+- **Service agreements from a terminal.** `ehosctl` gives none yet
+  ([ehos-tools#923](https://github.com/EmpoweredHouse/ehos-tools/issues/923)).
+- **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
+  address and the rule, and is not told.
 - **A utility service in another application's ephemeral environment.** Not designed: only the
   application that owns an ephemeral environment is deployed there, so a pull request preview is
   to run without the services it asks for.
