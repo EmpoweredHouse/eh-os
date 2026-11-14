@@ -457,7 +457,15 @@ defmodule Ehos.Authority do
       Repo.exists?(
         from b in granting(principal, capability),
           where: b.application_id == ^application_id and b.environment_id == ^environment_id
-      ) and within_owner?(principal, capability, scope)
+      ) and owner_by_name?(principal, capability, scope)
+  end
+
+  # An agent holds a capability by name only where its owner holds it by name too (D-47).
+  defp owner_by_name?(principal, capability, scope) do
+    case owner(principal) do
+      nil -> true
+      owner -> allowed_by_name?(owner, capability, scope)
+    end
   end
 
   @doc """

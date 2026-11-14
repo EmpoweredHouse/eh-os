@@ -135,6 +135,25 @@ defmodule Ehos.DataAccessTest do
       assert {:ok, %Session{}} = open(c, named, c.production)
     end
 
+    test "in production, an agent holds by name only where its owner holds by name too", c do
+      owner = person_fixture()
+      bind_role(owner, "ehos.data_reader", {:application, c.application.id})
+
+      {:ok, agent} =
+        Ehos.Agents.create_agent(
+          Scope.for_person(owner),
+          "agent-#{System.unique_integer([:positive])}"
+        )
+
+      at = {:application, c.application.id, c.production.id}
+      bind_role(agent, "ehos.data_reader", at)
+
+      refute Ehos.Authority.allowed_by_name?(agent, "ehos.data.read", at)
+
+      bind_role(owner, "ehos.data_reader", at)
+      assert Ehos.Authority.allowed_by_name?(agent, "ehos.data.read", at)
+    end
+
     test "to write, from ehos.data_writer at the application × environment", c do
       writer = person_fixture()
       bind_role(writer, "ehos.data_writer", {:application, c.application.id, c.staging.id})
@@ -378,6 +397,19 @@ defmodule Ehos.DataAccessTest do
   end
 
   describe "the operator's end of an open session" do
+    test "is recorded as its role gone when the same report says it was applied", c do
+      session = insert_session(c, reader(c), applied_at: nil)
+
+      DataAccess.observed(
+        object(session, [
+          condition("RoleApplied", "True"),
+          condition("Ended", "True", "SecretReplaced")
+        ])
+      )
+
+      assert %Session{end_reason: :gone} = Repo.get!(Session, session.id)
+    end
+
     test "is recorded as its role gone, not as a refusal", c do
       session = insert_session(c, reader(c))
 
@@ -405,6 +437,17 @@ defmodule Ehos.DataAccessTest do
 
       assert RoleBindings.bind(Scope.for_person(administrator), person.id, "ehos.data_writer", at) ==
                {:error, :escalation}
+    end
+
+    test "a reader bound in an environment is not said to add nothing beside a wider binding",
+         c do
+      at = {:application, c.application.id, c.production.id}
+
+      assert RoleBindings.included_by([{:platform, "ehos.administrator"}], at, "ehos.data_reader") ==
+               nil
+
+      assert RoleBindings.included_by([{:platform, "ehos.administrator"}], at, "ehos.log_reader") ==
+               {:platform, "ehos.administrator"}
     end
 
     test "the writer is bound only at one application × environment", c do

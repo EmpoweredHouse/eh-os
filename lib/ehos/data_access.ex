@@ -702,9 +702,10 @@ defmodule Ehos.DataAccess do
   def observed(_object), do: :ok
 
   defp observed(session, object, conditions) do
-    _applied =
+    session =
       if conditions["RoleApplied"]["status"] == "True" and is_nil(session.applied_at),
-        do: applied(session)
+        do: applied(session),
+        else: session
 
     _ended = observed_end(session, conditions["Ended"])
     _moved = moved_again(session, object)

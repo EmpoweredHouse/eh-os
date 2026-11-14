@@ -61,10 +61,10 @@ GitHub (`docs/releases.md`).
   role is a member of the read group or the write group of the schema, and signs in until the end
   of the session. At the end, the operator takes the sign-in and the group from the role, then
   drops it. The operator also does this when the object is deleted, or when the deployment is
-  removed. The governance plane cannot write an `EhosSession` yet, so no person can open a session.
+  removed. The governance plane writes an `EhosSession` when a person opens a session through
+  EHOS's API.
 - The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
-  session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
-  person can open a database session yet, so the value changes nothing now.
+  session can last, from 1h to 8h (8h unless you set less). The chart refuses another value.
 - Each application's schema has two more database roles, `<schema>_read` and `<schema>_write`.
   They cannot sign in and have no password. The first can read the tables of the schema; the
   second can also insert, update and delete rows. A later database session will use one of them.

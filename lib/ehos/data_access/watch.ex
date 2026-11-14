@@ -302,16 +302,23 @@ defmodule Ehos.DataAccess.Watch do
   end
 
   # A request now waits: the next pass comes within the waiting interval.
+  # A timer already fired has its pass in the mailbox, which schedules the next: none is added.
   defp soon(%{timer: timer} = state) when is_reference(timer) do
-    if Process.read_timer(timer) > @waiting_interval do
-      _cancelled = Process.cancel_timer(timer)
-      %{state | timer: Process.send_after(self(), :pass, @waiting_interval)}
-    else
-      state
+    case Process.read_timer(timer) do
+      left when is_integer(left) and left > @waiting_interval ->
+        sooner(state, Process.cancel_timer(timer))
+
+      _soon_or_fired ->
+        state
     end
   end
 
   defp soon(state), do: state
+
+  defp sooner(state, false), do: state
+
+  defp sooner(state, _left),
+    do: %{state | timer: Process.send_after(self(), :pass, @waiting_interval)}
 
   defp seen(state, object) do
     name = name_of(object)

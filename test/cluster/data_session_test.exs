@@ -80,7 +80,8 @@ defmodule Ehos.Cluster.DataSessionTest do
       dir: dir,
       readers: readers,
       stranger: stranger,
-      opened: :ets.new(:opened, [:public, :bag])
+      # Unlinked, so it outlives setup_all's process until the clean-up reads it.
+      opened: elem(Agent.start(fn -> [] end), 1)
     }
 
     on_exit(fn -> clean_up(context) end)
@@ -118,7 +119,7 @@ defmodule Ehos.Cluster.DataSessionTest do
              api(token, :delete, "/api/v1/sessions/#{session["id"]}")
 
     await("#{session["role"]} still signs in after its end", 120, fn ->
-      match?({:timeout, _at, _attempts}, sign_in(context, session["role"], password, 1))
+      refused_sign_in?(sign_in(context, session["role"], password, 1))
     end)
 
     assert {200, %{"session" => %{"state" => "ended", "end_reason" => "ended"}}} =
@@ -140,7 +141,7 @@ defmodule Ehos.Cluster.DataSessionTest do
 
           case body do
             %{"session" => %{"role" => role}} when status == 201 ->
-              {outcome, at, _attempts} = sign_in(context, role, password, 60)
+              {outcome, at} = signed_at(sign_in(context, role, password, 60))
 
               %{
                 status: status,
@@ -195,7 +196,9 @@ defmodule Ehos.Cluster.DataSessionTest do
     {status, answer} =
       api(token, :post, "/api/v1/applications/ledger/environments/production/sessions", body)
 
-    with %{"session" => %{"id" => id}} <- answer, do: :ets.insert(context.opened, {token, id})
+    with %{"session" => %{"id" => id}} <- answer,
+         do: Agent.update(context.opened, &[{token, id} | &1])
+
     {status, answer}
   end
 
@@ -242,13 +245,24 @@ defmodule Ehos.Cluster.DataSessionTest do
       ["ok", at, attempts] ->
         {:ok, String.to_integer(at), String.to_integer(attempts)}
 
-      ["timeout", at, attempts | _error] ->
-        {:timeout, String.to_integer(at), String.to_integer(attempts)}
+      ["timeout", at, attempts | error] ->
+        {:timeout, String.to_integer(at), String.to_integer(attempts), Enum.join(error, " ")}
 
+      # kubectl or the pod failed, which says nothing of the role: never taken for a refusal.
       _other ->
-        {:timeout, os_now(), 0}
+        {:failed, output}
     end
   end
+
+  # PostgreSQL refused the role itself: without its sign-in, or once it is dropped.
+  defp refused_sign_in?({:timeout, _at, _attempts, error}),
+    do: error =~ ~r/not permitted to log in|password authentication failed|does not exist/
+
+  defp refused_sign_in?(_result), do: false
+
+  defp signed_at({:ok, at, _attempts}), do: {:ok, at}
+  defp signed_at({:timeout, at, _attempts, _error}), do: {:timeout, at}
+  defp signed_at({:failed, _output}), do: {:failed, nil}
 
   defp network_policies(context) do
     clients = %{"matchLabels" => %{@client_label => context.suffix}}
@@ -348,7 +362,7 @@ defmodule Ehos.Cluster.DataSessionTest do
   # The sessions it opened, ended through the API, whose objects the governance plane deletes
   # once the operator has dropped their roles; then the client pod and its rules.
   defp clean_up(context) do
-    for {token, id} <- :ets.tab2list(context.opened),
+    for {token, id} <- Agent.get(context.opened, & &1),
         do:
           request("/api/v1/sessions/#{id}",
             method: :delete,
@@ -369,7 +383,7 @@ defmodule Ehos.Cluster.DataSessionTest do
     ])
 
     File.rm_rf!(context.dir)
-    :ok
+    Agent.stop(context.opened)
   end
 
   ## Small things

@@ -101,6 +101,17 @@ defmodule EhosWeb.DataSessionControllerTest do
     assert message =~ "ehos.data_reader"
   end
 
+  test "refuses a reader a write session, naming the role that grants writing",
+       %{conn: conn} = c do
+    assert %{"error" => "forbidden", "message" => message} =
+             conn
+             |> as(c.person)
+             |> post(base(c), Jason.encode!(%{body() | "level" => "write"}))
+             |> json_response(403)
+
+    assert message =~ "ehos.data_writer"
+  end
+
   test "refuses a value that is not a verifier, naming the field", %{conn: conn} = c do
     assert %{"error" => "invalid", "fields" => %{"verifier" => [_rule]}} =
              conn

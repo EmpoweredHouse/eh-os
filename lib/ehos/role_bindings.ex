@@ -875,7 +875,9 @@ defmodule Ehos.RoleBindings do
   The binding among `held`, as `{scope, role}` for one principal, whose platform role already
   grants all that `role` grants at `place`: a role that includes `role` (`Ehos.Authority.included_roles/1`),
   held at `place` or at a scope that contains it, or `role` itself held at a scope that contains
-  `place`. A binding of `role` at `place` then adds nothing.
+  `place`. A binding of `role` at `place` then adds nothing. A role that reads or writes data,
+  bound at an environment, is included only by one held there, since production counts no wider
+  binding for it (D-149).
   The nearest place wins, then the first role by name; nil when none, as for every role of an
   application.
   """
@@ -886,10 +888,23 @@ defmodule Ehos.RoleBindings do
     |> Enum.filter(fn {outer, other} ->
       {outer, other} != {place, role} and
         (other == role or role in Authority.included_roles(other)) and
-        Authority.contains?(outer, place)
+        Authority.contains?(outer, place) and
+        not by_name?(role, place, outer)
     end)
     |> Enum.min_by(fn {outer, other} -> {-depth(outer), other} end, fn -> nil end)
   end
+
+  # D-149: a role that reads or writes data, bound at an environment, holds in production only
+  # from a binding there, so a wider binding never makes it redundant.
+  defp by_name?(role, {:application, _application_id, _environment_id} = place, outer)
+       when outer != place,
+       do:
+         Enum.any?(
+           Authority.by_name_in_production(),
+           &(&1 in Map.get(Authority.roles(), role, []))
+         )
+
+  defp by_name?(_role, _place, _outer), do: false
 
   defp depth(:platform), do: 0
   defp depth({:application, _application_id}), do: 1

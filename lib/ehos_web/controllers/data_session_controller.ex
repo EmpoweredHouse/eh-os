@@ -34,9 +34,13 @@ defmodule EhosWeb.DataSessionController do
         |> json(%{session: shown(session, application, environment)})
 
       {:error, reason} ->
-        refused(conn, reason, application, environment)
+        refused(conn, written(reason, conn.body_params), application, environment)
     end
   end
+
+  # A write refused names the role that grants writing.
+  defp written(:forbidden, %{"level" => "write"}), do: :forbidden_write
+  defp written(reason, _body), do: reason
 
   @doc "`GET …/sessions`: the open data sessions on an application in an environment."
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -99,7 +103,8 @@ defmodule EhosWeb.DataSessionController do
   end
 
   @doc "The sentence for each reason `Ehos.DataAccess` refuses a call with (`docs/refusals.md`)."
-  @spec message(DataAccess.refusal(), String.t() | nil, String.t() | nil) :: String.t()
+  @spec message(DataAccess.refusal() | :forbidden_write, String.t() | nil, String.t() | nil) ::
+          String.t()
   def message(:forbidden, nil, nil),
     do:
       "You cannot see or end this data session. Only its person and a person who manages " <>
@@ -110,6 +115,11 @@ defmodule EhosWeb.DataSessionController do
       "You cannot open a data session on #{application} in #{environment}. Ask a person who " <>
         "manages role bindings for ehos.data_reader there. In production, the role binding " <>
         "must be in that environment."
+
+  def message(:forbidden_write, application, environment),
+    do:
+      "You cannot open a data session that writes on #{application} in #{environment}. Ask " <>
+        "the installation's administrator for ehos.data_writer there."
 
   def message(:not_found, nil, nil), do: "EHOS has no data session with that id."
 
@@ -170,6 +180,9 @@ defmodule EhosWeb.DataSessionController do
 
   defp refused(conn, {:session_refused, _said} = reason, application, environment),
     do: refuse(conn, :conflict, :session_refused, message(reason, application, environment))
+
+  defp refused(conn, :forbidden_write, application, environment),
+    do: refuse(conn, :forbidden, :forbidden, message(:forbidden_write, application, environment))
 
   defp refused(conn, reason, application, environment),
     do: refuse(conn, status(reason), reason, message(reason, application, environment))
