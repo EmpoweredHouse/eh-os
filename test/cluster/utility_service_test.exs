@@ -100,7 +100,12 @@ defmodule Ehos.Cluster.UtilityServiceTest do
           }
         ]
       },
-      "needs" => %{"services" => [%{"name" => "converter"}]},
+      # Small, as the converter's own Python is: it stays running in `services` after the module,
+      # on the Cluster job's one node, whose CPU the other modules need (#919).
+      "needs" => %{
+        "services" => [%{"name" => "converter"}],
+        "compute" => %{"cpu" => "10m", "memory" => "64Mi"}
+      },
       "serves" => [%{"name" => "http", "port" => 8080}],
       "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
     })
