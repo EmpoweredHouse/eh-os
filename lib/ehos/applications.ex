@@ -685,6 +685,16 @@ defmodule Ehos.Applications do
   @spec name?(term()) :: boolean()
   defdelegate name?(name), to: Ehos.Cluster, as: :application_name?
 
+  @doc "The applications with the ids `ids`, of either kind, in no particular order."
+  @spec get_applications([Ecto.UUID.t()]) :: [Application.t()]
+  def get_applications(ids) when is_list(ids),
+    do: Repo.all(from a in Application, where: a.id in ^ids)
+
+  @doc "The utility services named in `names` (D-175); a name that is none, or an application's, gives none."
+  @spec get_services_by_name([String.t()]) :: [Application.t()]
+  def get_services_by_name(names) when is_list(names),
+    do: Repo.all(from a in Application, where: a.name in ^names and a.kind == :service)
+
   @doc "Gets the application with this name, or nil, as for any name no application can have."
   @spec get_application_by_name(String.t()) :: Application.t() | nil
   def get_application_by_name(name) when is_binary(name) do

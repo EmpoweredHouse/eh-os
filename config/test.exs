@@ -67,6 +67,7 @@ config :ehos, Ehos.Keeper.Postgres, impl: Ehos.Keeper.PostgresMock
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
+config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterMock
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 
 # D-160: the Kubernetes client too; the tests of what sends through it against a fake API server
@@ -123,6 +124,7 @@ config :ehos, Ehos.Application,
     build_expirer: false,
     domain_checker: false,
     mapping_checker: false,
+    data_sessions: false,
     pruner: false,
     trusted: false,
     refusals_flush: false,

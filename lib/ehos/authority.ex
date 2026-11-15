@@ -118,6 +118,23 @@ defmodule Ehos.Authority do
       description: "Read the logs of EHOS itself.",
       stage: 15
     },
+    # D-116: a person's database session on an application's data, reading its rows or writing
+    # them too, never changing its structure. D-149: in a production environment each holds only
+    # from a binding at that application × environment (`allowed_by_name?/3`).
+    %{
+      name: "ehos.data.read",
+      description:
+        "Open a database session that reads an application's data in an environment. The data " <>
+          "can contain personal data of its users.",
+      stage: 14
+    },
+    %{
+      name: "ehos.data.write",
+      description:
+        "Open a database session that also inserts, updates and deletes an application's rows " <>
+          "in an environment. It never changes the tables.",
+      stage: 14
+    },
     # D-140: how far an application may send mail through EHOS, per environment. Mail to any
     # address is a way out for whatever the application holds, so only the administrator holds it.
     # The plan that builds it runs beside the stages, after Stage 16.
@@ -162,7 +179,9 @@ defmodule Ehos.Authority do
       "ehos.application.deploy",
       "ehos.audit.read",
       "ehos.telemetry.read",
-      "ehos.secret.manage"
+      "ehos.secret.manage",
+      # D-116: as it reads the application's logs, it reads its data, never writes it.
+      "ehos.data.read"
     ],
     # D-102: running the platform reads EHOS's own logs, never an application's.
     "ehos.platform_operator" => [
@@ -183,6 +202,12 @@ defmodule Ehos.Authority do
     # `ehos.role_binding.manage`, so with `ehos.process_owner` it still cannot hand the approval to
     # someone who deploys.
     "ehos.registrar" => ["ehos.application.register"],
+    # D-116: reading an application's data, bound on purpose. In production it holds only from a
+    # binding there (D-149).
+    "ehos.data_reader" => ["ehos.data.read"],
+    # D-116: writing an application's rows, bound only at one application × environment, so no
+    # binding grants it in more than one environment.
+    "ehos.data_writer" => ["ehos.data.read", "ehos.data.write"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"],
     # D-131: opening the console, and nothing more: what an invitation binds.
@@ -209,6 +234,12 @@ defmodule Ehos.Authority do
     "ehos.registrar" =>
       "Registers a version of an application manifest, without deploying it. A process owner " <>
         "needs it to approve a promotion that changes the roles of the application.",
+    "ehos.data_reader" =>
+      "Opens database sessions that read the data of an application. The data can contain " <>
+        "personal data. In production it applies only when it is bound in that environment.",
+    "ehos.data_writer" =>
+      "Opens database sessions that read and write the rows of an application in one " <>
+        "environment. It applies only in one environment of one application.",
     "ehos.people_reader" =>
       "Sees the people of the installation. It applies only at the whole platform.",
     "ehos.member" =>
@@ -240,6 +271,12 @@ defmodule Ehos.Authority do
   # D-105: the roles that approve only in production, refused in one environment that is not
   # production, where they would approve nothing (#554).
   @production_only_roles ["ehos.process_owner"]
+
+  # D-116: the roles that hold only at one application × environment, refused at a wider scope.
+  @environment_only_roles ["ehos.data_writer"]
+
+  # D-149: the capabilities that, in a production environment, hold only from a binding there.
+  @by_name_in_production ["ehos.data.read", "ehos.data.write"]
 
   # The roles that grant each capability, for allowed?/3.
   @roles_granting Map.new(@capability_names, fn capability ->
@@ -381,6 +418,55 @@ defmodule Ehos.Authority do
   """
   @spec production_only?(role()) :: boolean()
   def production_only?(role), do: role in @production_only_roles
+
+  @doc "Whether `role` may be bound only at one application × environment (D-116)."
+  @spec environment_only?(role()) :: boolean()
+  def environment_only?(role), do: role in @environment_only_roles
+
+  @doc """
+  The capabilities that, in a production environment, a principal holds only from a binding at
+  that application × environment, whatever they hold at a wider scope (D-149).
+  """
+  @spec by_name_in_production() :: [capability()]
+  def by_name_in_production, do: @by_name_in_production
+
+  @doc """
+  Whether `principal` holds `capability` from a binding at exactly `scope`, an application ×
+  environment: a binding at the whole platform or at the application counts for nothing. What
+  D-149 asks of reading or writing a production environment's data. A delegate holds nothing so;
+  an agent holds it only where its owner holds it too (D-47).
+  """
+  @spec allowed_by_name?(
+          principal() | nil,
+          capability(),
+          {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+        ) ::
+          boolean()
+  def allowed_by_name?(nil, capability, _scope) do
+    _ = capability!(capability)
+    false
+  end
+
+  def allowed_by_name?(
+        principal,
+        capability,
+        {:application, application_id, environment_id} = scope
+      )
+      when is_binary(application_id) and is_binary(environment_id) do
+    Delegate.impl_for(principal) == nil and
+      Repo.exists?(
+        from b in granting(principal, capability),
+          where: b.application_id == ^application_id and b.environment_id == ^environment_id
+      ) and owner_by_name?(principal, capability, scope)
+  end
+
+  # An agent holds a capability by name only where its owner holds it by name too (D-47).
+  defp owner_by_name?(principal, capability, scope) do
+    case owner(principal) do
+      nil -> true
+      owner -> allowed_by_name?(owner, capability, scope)
+    end
+  end
 
   @doc """
   Returns `capability` when it is in the catalogue, and raises otherwise, so an action cannot name

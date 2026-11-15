@@ -30,13 +30,29 @@ defmodule Ehos.ResourcesTest do
   defp application(name \\ "ledger"), do: Repo.insert!(%Application{name: name})
 
   describe "the chart's list" do
-    test "is read with every entry's name, kind, provider and version" do
+    test "is read with every entry's name, kind, provider, version and sessions' connections" do
       json =
-        ~s([{"name":"shared","kind":"postgres","provider":"cloudnativepg","version":18}])
+        ~s([{"name":"shared","kind":"postgres","provider":"cloudnativepg","version":18,"sessionConnections":150},) <>
+          ~s({"name":"trial","kind":"postgres","provider":"cloudnativepg","version":18}])
 
       assert Resources.settings(json) ==
                {:ok,
-                [%{name: "shared", kind: "postgres", provider: "cloudnativepg", version: 18}]}
+                [
+                  %{
+                    name: "shared",
+                    kind: "postgres",
+                    provider: "cloudnativepg",
+                    version: 18,
+                    session_connections: 150
+                  },
+                  %{
+                    name: "trial",
+                    kind: "postgres",
+                    provider: "cloudnativepg",
+                    version: 18,
+                    session_connections: 10
+                  }
+                ]}
     end
 
     test "is refused, naming the entry, when an entry is wrong" do
@@ -47,7 +63,9 @@ defmodule Ehos.ResourcesTest do
             {[entry], "lacks a name"},
             {[Map.merge(entry, %{"version" => 18, "name" => "Shared"})], "not a DNS label"},
             {[Map.merge(entry, %{"version" => 18, "kind" => "redis"})], "kinds and providers"},
-            {[Map.put(entry, "version", "18")], "not a PostgreSQL major version"}
+            {[Map.put(entry, "version", "18")], "not a PostgreSQL major version"},
+            {[Map.merge(entry, %{"version" => 18, "sessionConnections" => -1})],
+             "sessionConnections"}
           ] do
         assert {:error, message} = Resources.settings(Jason.encode!(entries))
         assert message =~ "entry #{length(entries) - 1}"
@@ -71,7 +89,13 @@ defmodule Ehos.ResourcesTest do
   end
 
   describe "registering the chart's resources" do
-    @entry %{name: "shared", kind: "postgres", provider: "cloudnativepg", version: 18}
+    @entry %{
+      name: "shared",
+      kind: "postgres",
+      provider: "cloudnativepg",
+      version: 18,
+      session_connections: 10
+    }
 
     test "inserts a new one with no class, and records it as the installation's" do
       assert Resources.register([@entry]) == [{"shared", :registered}]
@@ -93,6 +117,17 @@ defmodule Ehos.ResourcesTest do
       assert [_registered, changed] = events("resource.register")
       assert changed.details["version"] == 19
       assert changed.details["previous"]["version"] == 18
+    end
+
+    test "records a changed share of connections for people's data sessions" do
+      Resources.register([@entry])
+
+      assert Resources.register([%{@entry | session_connections: 150}]) == [{"shared", :changed}]
+      assert %Resource{session_connections: 150} = Resources.get_resource_by_name("shared")
+
+      assert [_registered, changed] = events("resource.register")
+      assert changed.details["session_connections"] == 150
+      assert changed.details["previous"]["session_connections"] == 10
     end
 
     test "keeps a resource the chart no longer lists" do

@@ -878,7 +878,7 @@ Ehos.Resources.settings/1).
 {{- define "ehos.dataResourcesSettings" -}}
 {{- $entries := list -}}
 {{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
-{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version)) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version) "sessionConnections" (int .sessionConnections)) -}}
 {{- end -}}
 {{- toJson $entries -}}
 {{- end -}}

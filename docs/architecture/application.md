@@ -38,7 +38,8 @@ what it logs, and never reads its database or decides its calls.
 - **Anyone who can reach the installation.** Every public entry is open to them, and an application
   is the only thing that refuses a call ([reachability](application/reachability.md)).
 - **Its neighbours.** Within an environment every workload reaches every other on the network, but
-  for a utility service, which opens no connection to the others and is reached by all, and
+  for a utility service, which opens no connection to the others and is reached only by the
+  applications whose service agreement holds, and
   applications on one database instance can stall each other ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 - **A copied credential**, honoured until it expires, and a copied session, honoured until the
   sign-in ends at EHOS, seen at the next renewal, or after the installation's absolute limit,

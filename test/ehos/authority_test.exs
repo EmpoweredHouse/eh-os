@@ -38,7 +38,7 @@ defmodule Ehos.AuthorityTest do
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
            ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use
-           ehos.mail.manage ehos.domain.manage)
+           ehos.mail.manage ehos.domain.manage ehos.data.read ehos.data.write)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
@@ -82,10 +82,21 @@ defmodule Ehos.AuthorityTest do
                "ehos.application.register",
                "ehos.audit.read",
                "ehos.console.use",
+               "ehos.data.read",
                "ehos.role_binding.manage",
                "ehos.secret.manage",
                "ehos.telemetry.read"
              ]
+
+      # D-116: reading an application's data, and writing its rows besides, each bound on purpose.
+      assert Enum.sort(roles["ehos.data_reader"]) == ["ehos.console.use", "ehos.data.read"]
+
+      assert Enum.sort(roles["ehos.data_writer"]) ==
+               ["ehos.console.use", "ehos.data.read", "ehos.data.write"]
+
+      # D-116: running the platform reads no application's data.
+      for role <- ~w(ehos.platform_operator ehos.log_reader ehos.people_reader ehos.registrar),
+          do: refute("ehos.data.read" in roles[role], role)
 
       assert Enum.sort(roles["ehos.platform_operator"]) == [
                "ehos.application.deploy",
@@ -122,7 +133,7 @@ defmodule Ehos.AuthorityTest do
                Enum.sort(Map.keys(roles) -- ["ehos.administrator", "ehos.member"])
 
       assert Authority.included_roles("ehos.application_administrator") ==
-               ["ehos.log_reader", "ehos.registrar"]
+               ["ehos.data_reader", "ehos.log_reader", "ehos.registrar"]
 
       # Every role grants the console, but the binding an invitation made is never said to add
       # nothing: it keeps the console open once the other roles are gone.

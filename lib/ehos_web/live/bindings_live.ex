@@ -824,6 +824,8 @@ defmodule EhosWeb.BindingsLive do
     for {label, scope} <- scope_options,
         scope == :platform or not Authority.platform_only?(name),
         in_production?(scope, production) or not Authority.production_only?(name),
+        match?({:application, _application, _environment}, scope) or
+          not Authority.environment_only?(name),
         within_binder.(name, scope),
         do: {label, encode(scope)}
   end
@@ -949,6 +951,9 @@ defmodule EhosWeb.BindingsLive do
     do:
       "#{role} approves only in production. Bind it at the whole platform, at the " <>
         "application or in a production environment."
+
+  def refusal(:environment_only, role),
+    do: "#{role} applies only in one environment of one application. Bind it there."
 
   def refusal(:needs_environment, role),
     do: "#{role} is a role of an application. Bind it in one environment of the application."

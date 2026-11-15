@@ -58,7 +58,7 @@ and pods in other namespaces that no rule of their own guards ([G-23](../../ADR.
   environment, as the owner. In production only an image whose promotion was approved gets there.
 - **Its neighbours on its database instance**, which can stall it or pause its jobs ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 - **Its neighbours on the network.** Within an environment every workload reaches every other, but
-  for a utility service, which opens no connection to the others; the
+  for a utility service, which opens no connection to the others and admits only its callers; the
   database stands between applications by their passwords alone.
 
 ## Where what runs falls short

@@ -12,7 +12,7 @@ defmodule EhosWeb.ConsoleActionsTest do
   @section "## The console's actions"
 
   # A row: an action, then where the API does it.
-  @row ~r/\A\|\s*([a-z0-9_]+\.[a-z0-9_]+)\s*\|\s*(.+?)\s*\|\s*\z/
+  @row ~r/\A\|\s*([a-z0-9_]+(?:\.[a-z0-9_]+)+)\s*\|\s*(.+?)\s*\|\s*\z/
   @route ~r/`(GET|POST|PUT|PATCH|DELETE) (\/[^`\s]*)`/
   @issue ~r/\AEmpoweredHouse\/eh-os#\d+\b/
 

@@ -1,0 +1,180 @@
+defmodule Ehos.ServiceCallsTest do
+  # D-175: an application that asks for a utility service reaches production only where the service
+  # runs: the promotion's approval is refused, before anything reaches the cluster, while the
+  # service has no deployment in force there. In an ephemeral environment of its own, where no
+  # utility service runs, it is deployed and given no address.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
+  import Ehos.ResourcesFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{Deployment, Promotion}
+  alias Ehos.Environments.Templates
+  alias Ehos.Promotions
+
+  @moduletag evidence: "D-175"
+  @moduletag :capture_log
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/acme/office@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    requester = person_fixture()
+    bind_role(requester, "ehos.administrator")
+    approver = person_fixture()
+    bind_role(approver, "ehos.administrator")
+
+    mock_apply_application_ok()
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
+    test = self()
+
+    stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
+
+    admin = Scope.for_person(requester)
+
+    {:ok, template} =
+      Templates.create(admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(admin, template, resource_fixture(serves: :non_production))
+
+    %{
+      admin: admin,
+      approver: Scope.for_person(approver),
+      template: template,
+      production: environment_fixture(%{type: "production"}),
+      service: "invoice-pdf-#{System.unique_integer([:positive])}",
+      caller: "office-#{System.unique_integer([:positive])}"
+    }
+  end
+
+  defp service_manifest(name) do
+    Jason.encode!(%{
+      "schema" => "ehos.manifest/v9",
+      "ehos_yaml" => "ehos.yaml/v8",
+      "kind" => "service",
+      "application" => name,
+      "serves" => [%{"name" => "http", "port" => 8080}],
+      "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+    })
+  end
+
+  defp caller_manifest(name, service) do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> rename_manifest_v2(name)
+    |> Map.merge(%{
+      "schema" => "ehos.manifest/v9",
+      "ehos_yaml" => "ehos.yaml/v8",
+      "needs" => %{"services" => [%{"name" => service}]}
+    })
+    |> Jason.encode!()
+  end
+
+  # A candidate of `name`, deployed and running in an ephemeral environment of its own.
+  defp candidate(c, name, manifest) do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, manifest)
+
+    {:ok, ephemeral} =
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        "name" => "try-#{System.unique_integer([:positive])}",
+        "application" => name,
+        "template" => c.template.name
+      })
+
+    {:ok, deployment} = Deployments.deploy(c.admin, ephemeral, @image, manifest)
+    activated(deployment)
+  end
+
+  defp activated(deployment) do
+    object = %{
+      deployment.object => %{
+        "metadata" => %{"name" => deployment.object, "generation" => 1},
+        "spec" => deployment.spec,
+        "status" => %{
+          "deployment" => deployment.id,
+          "image" => deployment.image_digest,
+          "conditions" => [
+            %{"type" => "Available", "status" => "True", "reason" => "Available"},
+            %{"type" => "Progressing", "status" => "True", "reason" => "NewReplicaSetAvailable"}
+          ]
+        }
+      }
+    }
+
+    _moved = Deployments.reconcile(object, pending_after: 30_000)
+    %Deployment{state: :active} = Repo.reload!(deployment)
+  end
+
+  defp promoted(c, name, candidate) do
+    {:ok, promotion} = Promotions.request(c.admin, name, candidate.id, c.production.name)
+    Promotions.approve(c.approver, promotion.id)
+  end
+
+  test "an application is deployed in an ephemeral environment of its own, with no address", c do
+    candidate(c, c.caller, caller_manifest(c.caller, c.service))
+
+    assert_received {:written, spec}
+    assert spec["services"] == [c.service]
+    refute Map.has_key?(spec, "calls")
+  end
+
+  test "a promotion of an application that asks for a utility service not deployed there is refused",
+       c do
+    caller = candidate(c, c.caller, caller_manifest(c.caller, c.service))
+    flush_written()
+
+    reason =
+      "needs.services: the utility service #{c.service} is not deployed in " <>
+        "#{c.production.name}. Promote it to #{c.production.name} first, or remove it from " <>
+        "needs.services"
+
+    assert Promotions.request(c.admin, c.caller, caller.id, c.production.name) ==
+             {:error, {:would_be_refused, [reason]}}
+
+    service = candidate(c, c.service, service_manifest(c.service))
+    assert {:ok, %Promotion{state: :approved}} = promoted(c, c.service, service)
+    flush_written()
+
+    assert {:ok, %Promotion{state: :approved}} = promoted(c, c.caller, caller)
+    assert_received {:written, %{"application" => application, "services" => [_asked]}}
+    assert application == c.caller
+  end
+
+  test "an approval is refused when the utility service is gone since the request", c do
+    caller = candidate(c, c.caller, caller_manifest(c.caller, c.service))
+    service = candidate(c, c.service, service_manifest(c.service))
+    {:ok, %Promotion{deployment: in_production}} = promoted(c, c.service, service)
+    {:ok, promotion} = Promotions.request(c.admin, c.caller, caller.id, c.production.name)
+    flush_written()
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^in_production.id),
+      set: [state: :withdrawn]
+    )
+
+    assert {:error, [reason]} = Promotions.approve(c.approver, promotion.id)
+    assert reason =~ "needs.services: the utility service #{c.service} is not deployed in"
+    refute_received {:written, _spec}
+  end
+
+  defp flush_written do
+    receive do
+      {:written, _spec} -> flush_written()
+    after
+      0 -> :ok
+    end
+  end
+end

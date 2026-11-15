@@ -22,8 +22,10 @@ This page states both halves, and what would contain it, which is only an idea.
 
 ## What it holds
 
-- **In the cluster**, it writes three of EHOS's four kinds of object, in its own namespace, but
-  not a session yet (`templates/governance.yaml`), and lists the
+- **In the cluster**, it writes EHOS's four kinds of object, in its own namespace
+  (`templates/governance.yaml`); a data session's object only with an end within the
+  installation's ceiling, and with no finalizer, label or annotation of the operator's
+  (`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). It lists the
   nodes, the quotas and the metrics
   ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)),
   and the addresses' certificates in their namespace, on every installation
@@ -113,9 +115,10 @@ application, without anything in EHOS saying so
    ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)); but it chooses that container's
    variables and their values, so nothing shows that the secrets need an image of its own either
    ([#644](https://github.com/EmpoweredHouse/eh-os/issues/644)). With an image of its own, the
-   workload can also read the key its application signs people in with. Once
-   [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)'s sessions are built, it will be able to write a session's
-   object for any schema, which gives a sign-in on that schema.
+   workload can also read the key its application signs people in with. It can also write a data
+   session's object for any application's schema, with a verifier of its own, which gives a
+   sign-in on that schema until the installation's ceiling
+   ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)).
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
    them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
    drops the oldest days when its disk fills

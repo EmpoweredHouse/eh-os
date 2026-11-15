@@ -98,7 +98,7 @@ mix ehos.cluster down      # delete the cluster and everything in it, once you a
 ```
 
 The local cluster gives the PostgreSQL instance `shared` more connections and memory than an
-installation gets: `max_connections` is 160 and the memory limit is 1 GiB. The cluster tests leave
+installation gets: `max_connections` is 230 and the memory limit is 1.5 GiB. The cluster tests leave
 several applications running on `shared`, and each one keeps its connections. The keeper asks for
 1 millicore of CPU instead of 20, because CI's cluster has one node and no CPU to spare. An
 installation keeps the numbers of the chart.

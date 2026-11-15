@@ -92,6 +92,9 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-54: the data resources bin/migrate registers. */}}
 - name: EHOS_DATA_RESOURCES
   value: {{ include "ehos.dataResourcesSettings" . | quote }}
+{{- /* D-116: the longest a person's data session lasts. */}}
+- name: EHOS_DATA_ACCESS
+  value: {{ dict "maxSessionTtl" (include "ehos.dataSessionMaxTtl" . | int64) | toJson | quote }}
 {{ include "ehos.databaseUrlEnv" (dict "context" . "as" $as) }}
 {{- if include "ehos.databaseCa" . }}
 - name: DATABASE_CA_CERT_FILE

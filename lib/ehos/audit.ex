@@ -147,6 +147,10 @@ defmodule Ehos.Audit do
     "mail.agree" =>
       "Agree how far an application may send mail through EHOS in an environment, or change it",
     "mail.withdraw" => "Withdraw an agreement that an application may send mail through EHOS",
+    "service.agree" =>
+      "Agree that an application may call a utility service in an environment (D-175)",
+    "service.withdraw" =>
+      "Withdraw a service agreement that an application may call a utility service (D-175)",
     "domain.read" =>
       "Read the domains mapped to applications (recorded only when refused, D-155)",
     "domain.map" => "Map a domain of the company to an application's entry (D-155)",
@@ -171,6 +175,13 @@ defmodule Ehos.Audit do
         "never with its value",
     "secret.delete" => "Delete an application's secret with every version it has",
     "secret.read" => "List an application's secrets, never a value (recorded only when refused)",
+    "data.session.open" =>
+      "Open a database session on an application's data in an environment, never with a password (D-116)",
+    "data.session.end" =>
+      "End a database session: by its person, by whoever manages role bindings there, at its " <>
+        "end, or by EHOS (D-116)",
+    "data.session.read" =>
+      "List or read the database sessions on an application's data (recorded only when refused)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

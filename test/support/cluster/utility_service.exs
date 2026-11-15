@@ -18,6 +18,13 @@
 #   the service and `ehos.registrar` on it in `production` (D-105, D-119). Prints the candidate's
 #   and production's deployments, and a credential for EHOS's API of a person bound
 #   `ehos.log_reader` on the service in `production`, which never reaches the log.
+# - `"caller"`, with `manifest` (an application's, which asks for the service), `caller_name`
+#   (its name), `image` and `production`: deploys it to `<application>-candidate` and promotes it to `production`, as
+#   `promoted_through` (environment.exs) does for any application, and removes that candidate's
+#   environment. Prints production's deployment.
+# - `"agree"` and `"withdraw"`, with `service`, `caller` and `production`: gives or withdraws the
+#   service agreement that `caller` may call `service` there, as the service's tab does (D-175).
+#   Prints whether it was, or why it was refused, so a run that finds none to withdraw goes on.
 # - `"remove"`, with `ephemeral`: removes that environment. Prints whether it was, or why it was
 #   refused, so a test's exit does not fail on it.
 
@@ -31,6 +38,7 @@ alias Ehos.Environments
 alias Ehos.Promotions
 alias Ehos.Repo
 alias Ehos.RoleBindings
+alias Ehos.Services.Agreements
 
 given = Map.new(binding())
 
@@ -85,6 +93,38 @@ promoted = fn admin ->
   }
 end
 
+caller = fn admin ->
+  production = served_by_shared.(admin, given.production)
+
+  in_production =
+    case promoted_through.(admin, production, given.image, given.manifest, "candidate") do
+      {:ok, in_production} -> in_production
+      refused -> raise "the caller was not promoted: #{inspect(refused)}"
+    end
+
+  # Its candidate's environment goes once it is promoted, so the module holds one ephemeral
+  # environment of the installation's six at a time, as browser_sign_in.exs does.
+  name = given.caller_name <> "-candidate"
+
+  with %Environments.Environment{} = candidate <- Environments.get_environment_by_name(name),
+       {:error, reason} <- Ehos.EnvironmentLifecycle.remove(admin, candidate, name) do
+    raise "#{name} was not removed: #{inspect(reason)}"
+  end
+
+  %{production: deployment.(in_production)}
+end
+
+agreement = fn admin, decide ->
+  service = Applications.get_application_by_name(given.service)
+  calling = Applications.get_application_by_name(given.caller)
+  production = Environments.get_environment_by_name(given.production)
+
+  case decide.(admin, service.id, calling.id, production.id) do
+    {:ok, _agreement} -> %{decided: true}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
 removed = fn
   _admin, nil ->
     %{removed: false}
@@ -103,6 +143,9 @@ end
     result =
       case given.action do
         "promote" -> promoted.(admin)
+        "caller" -> caller.(admin)
+        "agree" -> agreement.(admin, &Agreements.agree/4)
+        "withdraw" -> agreement.(admin, &Agreements.withdraw/4)
         "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
 

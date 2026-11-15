@@ -1,0 +1,154 @@
+defmodule EhosWeb.DataSessionControllerTest do
+  # D-116, D-171: a person's data sessions through EHOS's API, by the functions the console will
+  # call. Not async: the watch of the sessions runs under its own name, calling the cluster's mock.
+  use EhosWeb.ConnCase, async: false
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures, only: [bind_role: 3, environment_fixture: 1]
+  import Ehos.ResourcesFixtures, only: [resource_fixture: 1]
+
+  alias Ehos.Applications.Application
+  alias Ehos.DataAccess.{ClusterMock, Session, Watch}
+  alias Ehos.Repo
+  alias Ehos.Resources.Binding
+
+  @moduletag :capture_log
+
+  setup do
+    Hammox.set_mox_global()
+    Hammox.stub(ClusterMock, :list_sessions, fn -> {:ok, []} end)
+
+    Hammox.stub(ClusterMock, :watch_sessions, fn _receiver ->
+      {:ok, spawn_link(fn -> Process.sleep(:infinity) end)}
+    end)
+
+    Hammox.stub(ClusterMock, :end_session, fn _name, _at -> :ok end)
+
+    # The operator's answer: the role is applied as soon as the object is written.
+    Hammox.stub(ClusterMock, :create_session, fn name, spec ->
+      object = %{
+        "metadata" => %{"name" => name},
+        "spec" => spec,
+        "status" => %{
+          "conditions" => [%{"type" => "RoleApplied", "status" => "True", "reason" => "Applied"}]
+        }
+      }
+
+      Process.send_after(Watch, {:ehos_session, "MODIFIED", object}, 10)
+      :ok
+    end)
+
+    start_supervised!({Watch, wait: 500, interval: 60_000})
+
+    application = Repo.insert!(%Application{name: "ledger#{System.unique_integer([:positive])}"})
+    staging = environment_fixture(%{type: "ephemeral"})
+    resource = resource_fixture(serves: nil)
+
+    Repo.insert!(%Binding{
+      environment_id: staging.id,
+      kind: "postgres",
+      resource_id: resource.id,
+      application_id: application.id,
+      schema: "ehos_#{System.unique_integer([:positive])}",
+      used_at: DateTime.utc_now(:second)
+    })
+
+    person = person_fixture()
+    bind_role(person, "ehos.data_reader", {:application, application.id})
+
+    %{application: application, staging: staging, person: person}
+  end
+
+  test "opens a session, shows it, lists it, and ends it", %{conn: conn} = c do
+    created =
+      conn
+      |> as(c.person)
+      |> post(base(c), Jason.encode!(body()))
+      |> json_response(201)
+
+    assert %{"session" => %{"id" => id, "state" => "open", "level" => "read"} = session} = created
+    assert session["application"] == c.application.name
+    assert session["role"] =~ ~r/\Aehos_s_[a-z0-9]{20}\z/
+    refute Jason.encode!(created) =~ "SCRAM"
+
+    assert %{"session" => %{"id" => ^id, "state" => "open"}} =
+             conn |> as(c.person) |> get("/api/v1/sessions/#{id}") |> json_response(200)
+
+    assert %{"sessions" => [%{"id" => ^id}]} =
+             conn |> as(c.person) |> get(base(c)) |> json_response(200)
+
+    assert %{"sessions" => [%{"id" => ^id}]} =
+             conn |> as(c.person) |> get("/api/v1/sessions") |> json_response(200)
+
+    assert conn |> as(c.person) |> delete("/api/v1/sessions/#{id}") |> json_response(200) ==
+             %{"session" => %{"id" => id, "state" => "ended"}}
+
+    assert %Session{end_reason: :ended, verifier: nil} = Repo.get!(Session, id)
+
+    assert %{"error" => "already_ended"} =
+             conn |> as(c.person) |> delete("/api/v1/sessions/#{id}") |> json_response(409)
+  end
+
+  test "refuses a person without the capability, with what to ask for", %{conn: conn} = c do
+    stranger = person_fixture()
+
+    assert %{"error" => "forbidden", "message" => message} =
+             conn
+             |> as(stranger)
+             |> post(base(c), Jason.encode!(body()))
+             |> json_response(403)
+
+    assert message =~ "ehos.data_reader"
+  end
+
+  test "refuses a reader a write session, naming the role that grants writing",
+       %{conn: conn} = c do
+    assert %{"error" => "forbidden", "message" => message} =
+             conn
+             |> as(c.person)
+             |> post(base(c), Jason.encode!(%{body() | "level" => "write"}))
+             |> json_response(403)
+
+    assert message =~ "ehos.data_writer"
+  end
+
+  test "refuses a value that is not a verifier, naming the field", %{conn: conn} = c do
+    assert %{"error" => "invalid", "fields" => %{"verifier" => [_rule]}} =
+             conn
+             |> as(c.person)
+             |> post(base(c), Jason.encode!(%{body() | "verifier" => "my password"}))
+             |> json_response(422)
+  end
+
+  test "refuses a second open session there", %{conn: conn} = c do
+    conn |> as(c.person) |> post(base(c), Jason.encode!(body())) |> json_response(201)
+
+    assert %{"error" => "already_open"} =
+             conn
+             |> as(c.person)
+             |> post(base(c), Jason.encode!(body()))
+             |> json_response(409)
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = ehos_credential(person)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp base(c),
+    do: "/api/v1/applications/#{c.application.name}/environments/#{c.staging.name}/sessions"
+
+  defp body do
+    salt = Base.encode64(String.duplicate("s", 16))
+    key = Base.encode64(String.duplicate("k", 32))
+
+    %{
+      "level" => "read",
+      "verifier" => "SCRAM-SHA-256$4096:#{salt}$#{key}:#{key}",
+      "publicKey" => "cHVibGlj"
+    }
+  end
+end

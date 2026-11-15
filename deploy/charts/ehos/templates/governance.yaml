@@ -35,6 +35,12 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # D-171: a person's data session, which it writes once it has decided and recorded it, ends by
+  # moving its end, and deletes once the operator has dropped its role. What it may write in one is
+  # bounded by governance-admission.yaml.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehossessions"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
