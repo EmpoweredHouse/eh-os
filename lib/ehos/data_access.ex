@@ -67,8 +67,8 @@ defmodule Ehos.DataAccess do
   # The governance plane's clock and the API server's may differ: an end at the ceiling is written
   # this much inside it, which the admission policy measures from the object's creation.
   @clock_margin 10
-  # An object or a row the other has not caught up with yet is left alone this long: an object
-  # is written inside its decision's transaction, before its row commits.
+  # An object or a row the other has not caught up with yet is left alone this long: a row commits
+  # before its object is written, and an object may outlive a create that timed out.
   @settle_seconds 60
   # An arbitrary key for PostgreSQL's advisory locks, "EHDA" in ASCII, with what each names.
   @lock 0x45484441
@@ -141,7 +141,8 @@ defmodule Ehos.DataAccess do
   Opens a database session for the person in `scope` on `application` in `environment`, both by
   name, as `request` asks, and answers once its role is applied, with the session.
 
-  A refusal is recorded and writes no object. A session whose role is not applied within the
+  A refusal is recorded and writes no object. A session whose object the cluster does not take is
+  ended, recorded so, and refused `:cluster_refused`. A session whose role is not applied within the
   watch's bound, or that the operator ends before it applies, is ended and recorded so, and
   refused `:not_applied` or `{:session_refused, message}`. `opts` takes `watch:`, the
   `Ehos.DataAccess.Watch` to wait through, `Ehos.DataAccess.Watch` unless given.
@@ -435,27 +436,32 @@ defmodule Ehos.DataAccess do
 
   # The object is written once the decision has committed, outside its locks, so openings on one
   # instance write theirs at once and CloudNativePG takes them together (D-177). One the API
-  # server refuses ends the session, recorded so. A session ended while its object was written,
-  # as by a deployment, has its object's end moved then.
+  # server refuses ends the session, recorded so, and moves the end of an object it may have
+  # stored all the same, as after a timeout. A session ended while its object was written, as by
+  # a deployment, has its object's end moved then, and is answered as ended.
   defp written({:ok, %Session{} = session}, app, env) do
     case create(session, app, env) do
-      :ok ->
-        _moved = moved_if_ended(session)
-        {:ok, session}
-
-      {:error, describe} ->
-        _ended = finish(session, :refused, Scope.governance(), %{"cluster" => describe})
-        {:error, :cluster_refused}
+      :ok -> still_open(Repo.get(Session, session.id) || session)
+      {:error, describe} -> not_written(session, describe)
     end
   end
 
   defp written(refused, _app, _env), do: refused
 
-  defp moved_if_ended(%Session{id: id}) do
-    case Repo.get(Session, id) do
-      %Session{ended_at: %DateTime{}} = ended -> end_object(ended)
-      _open -> :ok
+  defp still_open(%Session{ended_at: %DateTime{}} = ended) do
+    _moved = end_object(ended)
+    {:error, :already_ended}
+  end
+
+  defp still_open(session), do: {:ok, session}
+
+  defp not_written(session, describe) do
+    case finish(session, :refused, Scope.governance(), %{"cluster" => describe}) do
+      {:ok, ended} -> end_object(ended)
+      {:error, :already_ended} -> :ok
     end
+
+    {:error, :cluster_refused}
   end
 
   defp create(session, app, env) do
@@ -506,7 +512,7 @@ defmodule Ehos.DataAccess do
 
     _updated =
       Repo.update_all(
-        from(s in Session, where: s.id == ^id and is_nil(s.applied_at)),
+        from(s in Session, where: s.id == ^id and is_nil(s.applied_at) and is_nil(s.ended_at)),
         set: [applied_at: now, updated_at: now]
       )
 
@@ -814,8 +820,9 @@ defmodule Ehos.DataAccess do
   Compares every `EhosSession` with the sessions EHOS keeps, as `objects` lists them: each object
   is `observed/1`; a session whose object is gone is `gone/1`; an object no session names is
   deleted, so the operator ends its role. A row or an object younger than a minute, at
-  `listed_at`, when the list was taken, is left for the next pass, since an object is written
-  before its row commits. Each of the watch's passes calls it.
+  `listed_at`, when the list was taken, is left for the next pass, since a row commits before its
+  object is written, and an object may outlive a create that timed out. Each of the watch's
+  passes calls it.
   """
   @spec reconcile([map()], DateTime.t()) :: :ok
   def reconcile(objects, listed_at \\ DateTime.utc_now()) when is_list(objects) do

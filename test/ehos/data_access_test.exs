@@ -256,8 +256,17 @@ defmodule Ehos.DataAccessTest do
       person = reader(c)
       Hammox.expect(ClusterMock, :create_session, fn _name, _spec -> {:error, :timeout} end)
 
+      test = self()
+
+      Hammox.expect(ClusterMock, :end_session, fn name, _at ->
+        send(test, {:ended, name})
+        :ok
+      end)
+
       assert open(c, person, c.staging) == {:error, :cluster_refused}
       assert [%Session{end_reason: :refused, verifier: nil}] = Repo.all(Session)
+      # A create that timed out may have stored the object all the same: its end is moved.
+      assert_received {:ended, _name}
       assert [%Event{outcome: :allowed}] = events("data.session.open")
       assert [%Event{outcome: :allowed} = ended] = events("data.session.end")
       assert ended.details["cluster"] =~ "in time"
@@ -280,7 +289,7 @@ defmodule Ehos.DataAccessTest do
         :ok
       end)
 
-      _refused = open(c, person, c.staging)
+      assert open(c, person, c.staging) == {:error, :already_ended}
       assert_received {:ended, _name}
     end
 
