@@ -21,7 +21,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
 | 3d · The keeper | ☑ merged on 14 November 2026 (`f5e26bd7`); its keeper tests passed on CI's Cluster job, which failed in `RolloutTest` for want of CPU on its node ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)); [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600); PR #1602 |
-| 4 · A session: decided, recorded, ended | ◐ | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606) |
+| 4 · A session: decided, recorded, ended | ◐ the API's sessions merged on 15 November 2026 (`f307f962`), Cluster passed; a deployment ending its sessions first is next | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PR #1608 |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
 | 7 · The console's sessions | ☐ | |
@@ -42,8 +42,11 @@ Steps 4 to 9 stand. A database outside the installation (D-170) waits for this s
 
 1. CI's Cluster job: `RolloutTest`'s grants Job finds no CPU on the node since the keeper runs
    ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)).
-2. Step 4, which lets the governance plane write an `EhosSession` and asserts D-177's two bounds
-   (PR #1608); #1594 and #1595 are step 3c's follow-ups, #1601 and #1604 step 3d's.
+2. Step 4's second pull request: a deployment ends the sessions on its application ×
+   environment first, and the operator holds its rollout until their ends are applied and the
+   keeper's interval has passed (decided on #1606, with its constraint on an object written after
+   a deployment's end). EHOS's API already opens, lists and ends a session (PR #1608); #1594 and
+   #1595 are step 3c's follow-ups, #1601 and #1604 step 3d's.
 3. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 
