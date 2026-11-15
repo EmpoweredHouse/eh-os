@@ -69,7 +69,8 @@ applications that call it agree to those hosts
 ([`Ehos.Deployments.Checks.service_hosts/1`](../../../lib/ehos/deployments/checks.ex)). The operator
 marks a utility service's pods, and they open no connection to the other pods of their
 environment. A person who may deploy a utility service in an environment gives and withdraws a
-service agreement there, in the console, the API or `ehosctl`. EHOS records each one
+service agreement there, in the console, the API or `ehosctl`, which has it in no release yet.
+EHOS records each one
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
 [the agreements API](../../agreements-api.md#service-agreements)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
@@ -88,10 +89,10 @@ an application.
 ([starting a utility service](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/init.md#start-a-utility-service)).
 The pipeline calls a shared workflow of ehos-tools, released with `ehosctl`
 ([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)),
-and no release of `ehosctl` has either yet. `ehosctl` checks the `ehos.yaml` and writes the bundle, so the repository needs no Elixir. That
-pipeline runs under a trust that names no workflow, because a trust that names one refuses a
-workflow that another repository calls
-([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
+and no release of `ehosctl` has either yet. `ehosctl` checks the `ehos.yaml` and writes the
+bundle, so the repository needs no Elixir. That pipeline runs under a trust that names no
+workflow, because a trust that names one refuses a workflow that the repository calls from another
+repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 
 ## What is not built
 

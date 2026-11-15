@@ -25,8 +25,9 @@ directory that does not exist yet or is empty. It refuses one that holds anythin
 since an earlier run is never sent with the rest. It checks the index it writes against the schema
 below and the rules beside it, and writes no bundle EHOS would refuse.
 
-A utility service has no contract and no Elixir project. `ehosctl verify` writes its bundle in its
-repository: the manifest from its `ehos.yaml`, and no graph document. If the root of the
+A utility service has no contract. In a utility service's repository that holds no `mix.exs`,
+`ehosctl verify` writes its bundle: the manifest from its `ehos.yaml`, and no graph document. No
+release of `ehosctl` does this yet. If the root of the
 repository holds `openapi.json`, `openapi.yaml` or `openapi.yml`, the bundle holds that file too,
 and is `ehos.bundle/v2`
 ([EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917)).
