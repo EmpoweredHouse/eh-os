@@ -214,9 +214,7 @@ defmodule Ehos.Operator.SessionController do
         {:refused, "DeploymentRemoved", "The deployment #{name} is being removed."}
 
       {:ok, deployment} ->
-        with {:ok, binding} <- bound(deployment, session, name),
-             :ok <- not_rolling_out(deployment, name),
-             do: {:ok, binding}
+        bound_and_settled(deployment, session, name)
 
       {:error, :not_found} ->
         {:refused, "NoDeployment", "There is no deployment #{name}."}
@@ -224,6 +222,12 @@ defmodule Ehos.Operator.SessionController do
       {:error, reason} ->
         {:error, "NotApplied", "Reading the deployment #{name}: #{Ehos.Cluster.describe(reason)}"}
     end
+  end
+
+  defp bound_and_settled(deployment, session, name) do
+    with {:ok, binding} <- bound(deployment, session, name),
+         :ok <- not_rolling_out(deployment, name),
+         do: {:ok, binding}
   end
 
   # D-149: no session while a deployment rolls out there; it ends the open ones first, and a new
