@@ -36,6 +36,7 @@ defmodule Ehos.Cluster.DataSessionTest do
   @sign_in_script """
   read -r host
   read -r seconds
+  echo ready
   read -r name
   read -r password
   deadline=$(( $(date +%s) + seconds ))
@@ -309,8 +310,9 @@ defmodule Ehos.Cluster.DataSessionTest do
       ])
 
     Port.command(port, "#{@instance}-rw\n#{seconds}\n")
-    # kubectl's exec is open, and the script waits for the role, once it has had this long.
-    Process.sleep(3_000)
+    # The script says it waits for the role once kubectl's exec is open.
+    ready = collected_until(port, "", "ready\n", 60)
+    assert ready =~ "ready\n", "the client pod's sign-in did not start: #{ready}"
     %{port: port, seconds: seconds}
   end
 
@@ -324,6 +326,19 @@ defmodule Ehos.Cluster.DataSessionTest do
          |> String.split(" ") do
       ["ok", at, attempts] -> {:ok, String.to_integer(at), String.to_integer(attempts)}
       _other -> {:failed, output}
+    end
+  end
+
+  defp collected_until(port, output, marker, seconds) do
+    if String.contains?(output, marker) do
+      output
+    else
+      receive do
+        {^port, {:data, data}} -> collected_until(port, output <> data, marker, seconds)
+        {^port, {:exit_status, _status}} -> output
+      after
+        :timer.seconds(seconds) -> output
+      end
     end
   end
 
