@@ -87,7 +87,7 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
 
   defp keeper_had_time?(%{"at" => at}, now) do
     case DateTime.from_iso8601(at) do
-      {:ok, at, _offset} -> DateTime.diff(now, at) >= @keeper_seconds
+      {:ok, at, _offset} -> DateTime.diff(now, at, :millisecond) >= @keeper_seconds * 1_000
       {:error, _reason} -> true
     end
   end
@@ -96,7 +96,7 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
 
   defp ended_now(conn, schema, key, now) do
     case SessionRole.session_roles(conn, %{Ehos.Cluster.schema_label() => schema}) do
-      {:ok, roles} -> live_ended(conn, schema, key, now, Enum.reject(roles, &being_deleted?/1))
+      {:ok, roles} -> live_ended(conn, schema, key, now, roles)
       {:error, message} -> {:error, "SessionsNotEnded", message}
     end
   end
@@ -109,15 +109,36 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
     end
   end
 
-  # A role being deleted had its end applied already, and the keeper its time: CloudNativePG
-  # drops it when it can, which holds nothing here, as it holds no removal.
-  defp live_ended(_conn, _schema, key, now, []),
+  # A role being deleted had its end applied already: CloudNativePG drops it when it can, which
+  # holds nothing here, as it holds no removal, once the keeper has had its time from the latest
+  # such deletion. A role still live is ended first.
+  defp live_ended(conn, schema, key, now, roles) do
+    case Enum.split_with(roles, &deleted_at/1) do
+      {deleting, []} -> keeper_since(key, now, latest(deleting))
+      {_deleting, _live} -> all_ended(SessionRole.ended_on_schema(conn, schema, now), key, now)
+    end
+  end
+
+  defp keeper_since(key, now, nil),
     do: {:ok, recorded(key, DateTime.add(now, -@keeper_seconds, :second))}
 
-  defp live_ended(conn, schema, key, now, _live),
-    do: all_ended(SessionRole.ended_on_schema(conn, schema, now), key, now)
+  defp keeper_since(key, now, deleted) do
+    if DateTime.diff(now, deleted, :millisecond) >= @keeper_seconds * 1_000,
+      do: {:ok, recorded(key, deleted)},
+      else: {:wait, recorded(key, deleted), "SessionsEnding", keeper_message()}
+  end
 
-  defp being_deleted?(role), do: Map.has_key?(role["metadata"] || %{}, "deletionTimestamp")
+  defp latest([]), do: nil
+  defp latest(roles), do: roles |> Enum.map(&deleted_at/1) |> Enum.max(DateTime)
+
+  defp deleted_at(role) do
+    with at when is_binary(at) <- get_in(role, ["metadata", "deletionTimestamp"]),
+         {:ok, at, _offset} <- DateTime.from_iso8601(at) do
+      at
+    else
+      _not_deleted -> nil
+    end
+  end
 
   defp all_ended(:ok, deployment, now),
     do: {:wait, recorded(deployment, now), "SessionsEnding", keeper_message()}
@@ -127,7 +148,7 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
   defp recorded(deployment, at),
     do: %{
       "deployment" => deployment,
-      "at" => at |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+      "at" => DateTime.to_iso8601(at)
     }
 
   defp keeper_message,

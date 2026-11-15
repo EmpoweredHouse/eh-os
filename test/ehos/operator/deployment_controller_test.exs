@@ -1807,12 +1807,22 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       )
 
       # A role whose end is applied and whose object is being deleted, waiting for CloudNativePG to
-      # drop it, holds the rollout no longer.
-      session_role(cluster, "ehos-s-eeeeeeeeeeeeeeeeeeee", %{
-        "login" => false,
-        "inRoles" => [],
-        "deletionTimestamp" => "2026-11-15T10:00:00Z"
-      })
+      # drop it, holds the rollout only until the keeper has had its time from that deletion.
+      deleting = fn seconds_ago ->
+        session_role(cluster, "ehos-s-eeeeeeeeeeeeeeeeeeee", %{
+          "login" => false,
+          "inRoles" => [],
+          "deletionTimestamp" =>
+            DateTime.utc_now() |> DateTime.add(-seconds_ago, :second) |> DateTime.to_iso8601()
+        })
+      end
+
+      deleting.(2)
+      result = run(:reconcile, held)
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+
+      deleting.(60)
 
       result =
         run(

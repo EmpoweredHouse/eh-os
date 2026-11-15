@@ -13,8 +13,8 @@ GitHub (`docs/releases.md`).
 
 - A deployment, and a rotation of a secret, ends the database sessions on its application in its
   environment before its workload changes, and EHOS records each end. The operator applies the
-  new workload once the roles of those sessions are dropped and the keeper has had 15 seconds to
-  end their connections. A session asked for while the new workload rolls out is refused.
+  new workload once the roles of those sessions have lost their sign-in and are being dropped, and
+  the keeper has had 15 seconds to end their connections. A session asked for while the new workload rolls out is refused.
 - EHOS's API opens, lists and ends a person's data session on an application's database:
   `POST` and `GET /api/v1/applications/:name/environments/:environment/sessions`,
   `GET /api/v1/sessions`, `GET` and `DELETE /api/v1/sessions/:id`. The request carries the

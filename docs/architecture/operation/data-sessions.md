@@ -114,7 +114,8 @@ session alone signs in within 2 seconds of its request, and each of 50 together 
 A deployment comes first. Its decision ends the open sessions on its application × environment,
 recorded, under the lock that opening one takes. Before its new workload is applied, the
 operator ends every session's role on the binding, also one written after the decision, waits
-until each is dropped, and gives the keeper time to end their connections; a session asked for
+until each has lost its sign-in and group and is being dropped, and gives the keeper time to end
+their connections from the latest of those; a session asked for
 while the new workload rolls out is refused, and a rotation of a secret, which rolls the workload
 out again, ends them too (`Ehos.DataAccess.end_for_deployment/4`,
 `Ehos.Operator.DeploymentController.SessionsFirst`). A session whose end cannot be applied holds
