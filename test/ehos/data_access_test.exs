@@ -378,6 +378,32 @@ defmodule Ehos.DataAccessTest do
 
   describe "a deployment there" do
     @tag evidence: "D-149"
+    test "a session the operator refuses during a rollout, before it applies, ends as the deployment's for its waiter",
+         c do
+      person = reader(c)
+
+      Hammox.stub(ClusterMock, :create_session, fn name, spec ->
+        refused = condition("Ended", "False", "DeploymentRollingOut", "A deployment rolls out.")
+
+        Process.send_after(
+          c.watch,
+          {:ehos_session, "MODIFIED",
+           %{
+             "metadata" => %{"name" => name},
+             "spec" => spec,
+             "status" => %{"conditions" => [refused]}
+           }},
+          20
+        )
+
+        :ok
+      end)
+
+      assert open(c, person, c.staging) == {:error, {:session_refused, "A deployment rolls out."}}
+      assert [%Session{end_reason: :deployment}] = Repo.all(Session)
+    end
+
+    @tag evidence: "D-149"
     test "ends every open session on its application × environment first, recorded, writing nothing to the cluster",
          c do
       open_one = insert_session(c, reader(c))
