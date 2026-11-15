@@ -27,6 +27,7 @@ defmodule Ehos.Operator.SessionController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Binding, Condition, Kube, Session, SessionRole, Settings}
+  alias Ehos.Operator.DeploymentController.SessionsFirst
 
   @finalizer "ehos.empowered.house/session"
 
@@ -233,7 +234,7 @@ defmodule Ehos.Operator.SessionController do
   # D-149: no session while a deployment rolls out there; it ends the open ones first, and a new
   # one waits for the rollout.
   defp not_rolling_out(deployment, name) do
-    if Ehos.Operator.DeploymentController.SessionsFirst.rolling_out?(deployment),
+    if SessionsFirst.rolling_out?(deployment),
       do:
         {:refused, "DeploymentRollingOut",
          "A deployment of #{name} rolls out; try again once it is done."},
