@@ -65,6 +65,9 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail withdraw` |
+| GET | /api/v1/applications/:name/environments/:environment/services | EmpoweredHouse/ehos-tools#923, `ehosctl services list` |
+| POST | /api/v1/applications/:name/environments/:environment/callers/:caller | EmpoweredHouse/ehos-tools#923, `ehosctl services agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/callers/:caller | EmpoweredHouse/ehos-tools#923, `ehosctl services withdraw` |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
@@ -228,6 +231,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | secret.delete | `DELETE /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
 | secret.read | `GET /api/v1/applications/:name/environments/:environment/secrets`, and a template's defaults under `/templates/:template`, recorded only when refused |
 | secret.set | `PUT /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
+| service.agree | `POST /api/v1/applications/:name/environments/:environment/callers/:caller` |
+| service.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
 | session.reset_request | None: "Forgot your password?" is asked and its link opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |

@@ -160,13 +160,50 @@ defmodule Ehos.Deployments.Checks do
          [
            "needs.egress: EHOS does not deploy a utility service that reaches a host outside " <>
              "the installation yet. The applications that call it cannot agree to its hosts " <>
-             "before EHOS gives service agreements"
+             "yet"
          ]}
 
       _application_or_none ->
         :ok
     end
   end
+
+  # D-175: an application calls a utility service in a production environment only where the service
+  # runs, so one it asks for has a deployment in force there. An ephemeral environment of the
+  # application holds no service, and its deployment runs without the address (D-98).
+  @spec services_deployed(Environment.t(), EhosYaml.t()) :: :ok | {:error, [String.t()]}
+  def services_deployed(
+        %Environment{type: :production} = environment,
+        %EhosYaml{services: [_ | _]} = runtime
+      ) do
+    asked = Enum.map(runtime.services, & &1.name)
+
+    deployed =
+      Repo.all(
+        from d in Deployment,
+          join: a in assoc(d, :application),
+          where:
+            d.environment_id == ^environment.id and d.state in @in_force and
+              a.kind == :service and a.name in ^asked,
+          distinct: true,
+          select: a.name
+      )
+
+    case Enum.sort(asked -- deployed) do
+      [] ->
+        :ok
+
+      missing ->
+        {:error,
+         for name <- missing do
+           "needs.services: the utility service #{name} is not deployed in " <>
+             "#{environment.name}. Promote it to #{environment.name} first, or remove it from " <>
+             "needs.services"
+         end}
+    end
+  end
+
+  def services_deployed(_environment, _runtime), do: :ok
 
   # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
   # An application EHOS does not know yet is not it.

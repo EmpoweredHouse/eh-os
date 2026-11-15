@@ -126,8 +126,7 @@ defmodule Ehos.UtilityServiceRegistrationTest do
 
     reason =
       "needs.egress: EHOS does not deploy a utility service that reaches a host outside the " <>
-        "installation yet. The applications that call it cannot agree to its hosts before EHOS " <>
-        "gives service agreements"
+        "installation yet. The applications that call it cannot agree to its hosts yet"
 
     assert Deployments.deploy(c.admin, c.environment, @image, hosts) == {:error, [reason]}
     assert {:ok, %{refusals: refusals}} = Deployments.preview(c.admin, c.environment, hosts)

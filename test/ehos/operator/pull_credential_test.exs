@@ -178,6 +178,7 @@ defmodule Ehos.Operator.PullCredentialTest do
     KubeMock
     |> stub(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> pull_copy end)
     |> stub(:create, fn _conn, _manifest -> :ok end)
+    |> stub_retired()
     |> stub(:apply, fn _conn, manifest ->
       send(test, {:applied, manifest})
       :ok
@@ -211,6 +212,14 @@ defmodule Ehos.Operator.PullCredentialTest do
     |> stub(:apply, fn _conn, manifest ->
       send(test, {:applied, manifest})
       :ok
+    end)
+  end
+
+  # D-175: the rule an earlier release wrote to admit every pod to a utility service's is gone.
+  defp stub_retired(mock) do
+    stub(mock, :delete, fn _conn, "networking.k8s.io/v1", "NetworkPolicy", _namespace, name
+                           when name == "ehos-admit-same-namespace-to-services" ->
+      {:error, :not_found}
     end)
   end
 

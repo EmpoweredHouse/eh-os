@@ -133,6 +133,13 @@ defmodule Ehos.Cluster do
   @spec image_by_digest() :: String.t()
   def image_by_digest, do: @image_by_digest
 
+  @doc """
+  The most applications that may call one utility service in one environment (D-175): what an
+  `EhosDeployment`'s `callers` holds, and so how many service agreements hold there at once.
+  """
+  @spec max_callers() :: pos_integer()
+  def max_callers, do: 128
+
   @doc "The longest image reference EHOS takes, which a `varchar(255)` holds."
   @spec max_image_length() :: pos_integer()
   def max_image_length, do: @max_image_length
@@ -256,6 +263,18 @@ defmodule Ehos.Cluster do
   """
   @spec addresses_namespace() :: String.t()
   def addresses_namespace, do: "ehos-addresses"
+
+  @doc """
+  The variable an application's workload is given a utility service's address in (D-175):
+  `EHOS_SERVICE_<NAME>_URL`, the service's name in upper case with `-` as `_`. The operator gives
+  it, and the console and the API show it.
+
+      iex> Ehos.Cluster.service_variable("invoice-pdf")
+      "EHOS_SERVICE_INVOICE_PDF_URL"
+  """
+  @spec service_variable(String.t()) :: String.t()
+  def service_variable(service),
+    do: "EHOS_SERVICE_" <> String.upcase(String.replace(service, "-", "_")) <> "_URL"
 
   @doc """
   What an application's entry is called in its environment, the name of its `Service` and, when it
