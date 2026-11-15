@@ -101,7 +101,8 @@ session's connection, and `ehosctl`'s commands are not built.
 EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)). The
 governance plane decides it in the order the record gives and records it under one lock; outside
 the lock it writes the session's object and waits, through one watch per server, until the
-operator says the role is applied, and ends the session when that does not come in time
+operator says the role is applied, and ends the session when that does not come in time or
+the cluster does not take its object
 (`Ehos.DataAccess`, `test/ehos/data_access_test.exs`). In a production environment only a role
 binding there opens one. An instance's sessions, each counted at its role's three connections,
 stay within its share; the instance can still refuse a sign-in when its applications hold every
