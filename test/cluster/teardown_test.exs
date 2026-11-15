@@ -8,6 +8,8 @@ defmodule Ehos.Cluster.TeardownTest do
   # and Role let it do exactly this.
   use Ehos.ClusterCase, async: false
 
+  alias Ehos.Cluster.Room
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-100"
   @moduletag timeout: :timer.minutes(10)
@@ -178,8 +180,9 @@ defmodule Ehos.Cluster.TeardownTest do
     |> String.contains?(c.schema)
   end
 
-  # #642: room in the namespace for the workload and nothing more, as on a node whose CPU is all
-  # requested, so the reclaim Job fits only once the workload has stopped.
+  # #642: room in the namespace for the reclaim Job and nothing more, as on a node whose CPU is all
+  # requested, so the Job fits only once the workload, which requests some, has stopped. The Job's
+  # own request, not a container's default: the local cluster lowers that (#919).
   defp full(c, dir) do
     await("#{c.app}'s workload made no pod", 120, fn -> workload_pods(c) != [] end)
 
@@ -187,7 +190,7 @@ defmodule Ehos.Cluster.TeardownTest do
       "apiVersion" => "v1",
       "kind" => "ResourceQuota",
       "metadata" => %{"name" => "cluster-test-full", "namespace" => "ehos-env-#{c.environment}"},
-      "spec" => %{"hard" => %{"requests.cpu" => "100m"}}
+      "spec" => %{"hard" => %{"requests.cpu" => Room.grants_job()["requests"]["cpu"]}}
     }
 
     kubectl!(["apply", "-f", write!(quota, dir)])

@@ -308,6 +308,22 @@ defmodule Ehos.Dev.ClusterTest do
       assert written == Enum.map(chart, sized)
       # #1609: the keeper asks CI's one node for a token of CPU; Helm merges it into the chart's.
       assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
+
+      # #919: an environment's container that asks for no CPU gets 10m, its other defaults the
+      # chart's.
+      chart_environments =
+        Ehos.Dev.path("deploy/charts/ehos/values.yaml")
+        |> YamlElixir.read_from_file!()
+        |> Map.fetch!("environments")
+
+      small = fn limits ->
+        Enum.map(limits, &put_in(&1, ["defaultRequest", "cpu"], "10m"))
+      end
+
+      assert values["environments"] == %{
+               "limits" => small.(chart_environments["limits"]),
+               "ephemeral" => %{"limits" => small.(chart_environments["ephemeral"]["limits"])}
+             }
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
