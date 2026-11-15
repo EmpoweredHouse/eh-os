@@ -353,8 +353,9 @@ defmodule Ehos.DataAccess do
 
   @doc """
   Takes the lock opening and ending a session on `application_id` × `environment_id` take, in
-  the caller's transaction. A caller takes `Ehos.Authority.lock_bindings/1` first, as they do,
-  so neither waits for the other while holding what it needs.
+  the caller's transaction. Opening and ending take `Ehos.Authority.lock_bindings/1` before it,
+  and a deployment its own locks; nothing takes them after it, so none waits for another while
+  holding what it needs.
   """
   @spec lock_application_environment(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
   def lock_application_environment(application_id, environment_id) do
@@ -695,10 +696,11 @@ defmodule Ehos.DataAccess do
 
   @doc """
   Ends every open session on `application_id` × `environment_id` for a deployment there, the one
-  with `deployment_id`, inside the deployment's decision and its transaction, after the
-  bindings' lock (D-149): each row ends as `:deployment`, recorded as `data.session.end` by
-  `scope`, and its object's end moves to now. The operator ends any session's role on the binding
-  again before the deployment's spec is applied, and refuses a new session until it is available
+  with `deployment_id`, inside the deployment's decision and its transaction (D-149): each row
+  ends as `:deployment`, recorded as `data.session.end` by `scope`. Nothing is written to the
+  cluster here, inside a transaction that may roll back: the watch moves each ended row's object
+  end at its next pass (`reconcile/2`), and the operator ends every session's role on the binding
+  before the deployment's spec is applied, and refuses a new session until it is available
   (`Ehos.Operator.DeploymentController.SessionsFirst`).
   """
   @spec end_for_deployment(Scope.t(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
@@ -725,7 +727,7 @@ defmodule Ehos.DataAccess do
           details: end_details(ended, %{"deployment_id" => deployment_id})
         )
 
-      end_object(ended)
+      :ok
     end
   end
 

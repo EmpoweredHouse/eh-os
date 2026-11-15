@@ -45,9 +45,9 @@ defmodule Ehos.Deployments do
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DataAccess
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Source}
+  alias Ehos.DataAccess
 
   alias Ehos.Deployments.{
     Addresses,

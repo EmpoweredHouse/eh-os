@@ -1792,6 +1792,20 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       given = DateTime.utc_now() |> DateTime.add(-20, :second) |> DateTime.to_iso8601()
 
+      # A role made since, as for a session let through just before the spec changed, is ended
+      # once the keeper has had its time, before the spec is applied.
+      session_role(cluster, "ehos-s-dddddddddddddddddddd")
+      held = put_in(next, ["status", "sessionsEnded"], %{"deployment" => id, "at" => given})
+      result = run(:reconcile, held)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+
+      Agent.update(
+        cluster,
+        &Map.delete(&1, {"DatabaseRole", "ehos-data", "ehos-s-dddddddddddddddddddd"})
+      )
+
       result =
         run(
           :reconcile,

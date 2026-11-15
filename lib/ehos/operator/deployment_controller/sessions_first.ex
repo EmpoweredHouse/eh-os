@@ -7,9 +7,15 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
   group and is dropped (`Ehos.Operator.SessionRole.ended_on_schema/3`), whatever its session
   says, so one written after the governance plane ended the open ones is ended too. The spec is
   applied once that is done and the keeper has had 15 seconds, three of its sweeps, to end the
-  roles' open connections. The status keeps, as `sessionsEnded`, the deployment this was done for
-  and when, so a later pass of the same rollout neither holds it again nor ends a session opened
-  after it, which `Ehos.Operator.SessionController` refuses while the rollout runs.
+  roles' open connections, and the roles are listed once more: one made since is ended too. The
+  status keeps, as `sessionsEnded`, the deployment this was done for and when. A later pass of
+  the same rollout does not hold it again, and `Ehos.Operator.SessionController` refuses a
+  session while the rollout runs. The wait is at least 15 seconds: the next pass comes with the
+  operator's periodic reconciliation.
+
+  What it does not hold: a role made in the moment between a pass that found none on the schema
+  and that pass's apply, for a session the controller let through just before the spec changed.
+  The controller ends it at its next pass, and the keeper its connections.
   """
 
   alias Ehos.Operator.{Binding, Rollout, SessionRole}
@@ -30,14 +36,20 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
   def keeper_seconds, do: @keeper_seconds
 
   @doc """
-  Whether `resource`, an `EhosDeployment`, rolls out a spec that has not been available yet: its
-  spec is the one applied, and not the last available.
+  Whether `resource`, an `EhosDeployment`, rolls out a decision that has not been available yet:
+  its spec is the one applied, and the last available spec was another deployment's. The
+  governance plane writes the spec of the deployment in force again without a new decision, its
+  domains or its callers, which is no rollout of this kind: the decision is its `deployment`, or
+  the whole spec where it names none.
   """
   @spec rolling_out?(map()) :: boolean()
   def rolling_out?(resource) do
     match?({:spec, _spec}, Rollout.source(resource)) and
-      get_in(resource, ["status", "lastAvailable"]) != resource["spec"]
+      decision(get_in(resource, ["status", "lastAvailable"])) != decision(resource["spec"])
   end
+
+  defp decision(%{"deployment" => deployment}) when is_binary(deployment), do: deployment
+  defp decision(spec), do: spec
 
   @doc """
   What a pass of `resource`, whose binding is `binding` (nil with no database), does about the
@@ -47,35 +59,48 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
   def ended(_conn, _resource, nil, _now), do: :ok
 
   def ended(conn, resource, %Binding{schema: schema}, now) do
-    deployment = get_in(resource, ["spec", "deployment"])
+    key = hold_key(resource)
     held = get_in(resource, ["status", "sessionsEnded"]) || %{}
 
     cond do
       not rolling_out?(resource) -> :ok
-      is_binary(deployment) and held["deployment"] == deployment -> given_time(held, now)
-      true -> ended_now(conn, schema, deployment, now)
+      held["deployment"] == key -> given_time(conn, schema, key, held, now)
+      true -> ended_now(conn, schema, key, now)
     end
   end
 
-  defp given_time(%{"at" => at}, now) do
+  # The decision the hold is for: its deployment, or the spec's generation where it names none.
+  defp hold_key(resource) do
+    case get_in(resource, ["spec", "deployment"]) do
+      deployment when is_binary(deployment) -> deployment
+      _none -> "generation-#{get_in(resource, ["metadata", "generation"])}"
+    end
+  end
+
+  # Once the keeper has had its time, the roles are listed once more: one made since they were
+  # ended, as by a session opened just before the spec was written, is ended too.
+  defp given_time(conn, schema, key, held, now) do
+    if keeper_had_time?(held, now),
+      do: ended_now(conn, schema, key, now),
+      else: {:error, "SessionsEnding", keeper_message()}
+  end
+
+  defp keeper_had_time?(%{"at" => at}, now) do
     case DateTime.from_iso8601(at) do
-      {:ok, at, _offset} ->
-        if DateTime.diff(now, at) >= @keeper_seconds,
-          do: :ok,
-          else: {:error, "SessionsEnding", keeper_message()}
-
-      {:error, _reason} ->
-        :ok
+      {:ok, at, _offset} -> DateTime.diff(now, at) >= @keeper_seconds
+      {:error, _reason} -> true
     end
   end
 
-  defp ended_now(conn, schema, deployment, now) do
+  defp keeper_had_time?(_held, _now), do: true
+
+  defp ended_now(conn, schema, key, now) do
     case SessionRole.session_roles(conn, %{Ehos.Cluster.schema_label() => schema}) do
       {:ok, []} ->
-        {:ok, recorded(deployment, DateTime.add(now, -@keeper_seconds, :second))}
+        {:ok, recorded(key, DateTime.add(now, -@keeper_seconds, :second))}
 
       {:ok, _roles} ->
-        all_ended(SessionRole.ended_on_schema(conn, schema, now), deployment, now)
+        all_ended(SessionRole.ended_on_schema(conn, schema, now), key, now)
 
       {:error, message} ->
         {:error, "SessionsNotEnded", message}

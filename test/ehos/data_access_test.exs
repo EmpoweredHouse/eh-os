@@ -378,18 +378,14 @@ defmodule Ehos.DataAccessTest do
 
   describe "a deployment there" do
     @tag evidence: "D-149"
-    test "ends every open session on its application × environment first, recorded, and moves each object's end",
+    test "ends every open session on its application × environment first, recorded, writing nothing to the cluster",
          c do
       open_one = insert_session(c, reader(c))
       other_environment = insert_session(c, reader(c), environment_id: c.production.id)
       already = insert_session(c, reader(c), ended_at: DateTime.utc_now(), end_reason: :ended)
       deployer = Scope.for_person(person_fixture())
-      test = self()
-
-      Hammox.expect(ClusterMock, :end_session, fn name, _at ->
-        send(test, {:ended, name})
-        :ok
-      end)
+      # Nothing is written to the cluster inside the deployment's transaction.
+      Hammox.expect(ClusterMock, :end_session, 0, fn _name, _at -> :ok end)
 
       deployment_id = Ecto.UUID.generate()
 
@@ -407,9 +403,6 @@ defmodule Ehos.DataAccessTest do
       assert %Session{end_reason: :deployment, verifier: nil} = Repo.get!(Session, open_one.id)
       assert %Session{ended_at: nil} = Repo.get!(Session, other_environment.id)
       assert %Session{end_reason: :ended} = Repo.get!(Session, already.id)
-
-      assert_received {:ended, name}
-      assert name == Session.object_name(open_one)
 
       assert [%Event{outcome: :allowed} = event] = events("data.session.end")
       assert event.details["deployment_id"] == deployment_id

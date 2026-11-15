@@ -284,8 +284,6 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # The data is in place by now, and its condition and grants Job stay in the status whatever the
-  # workload's step answers: a pass that loses them would run the grants again.
   # D-149: the sessions on its binding end before a new spec is applied, and the keeper gets its
   # time to end their connections.
   defp sessions_first(axn, binding) do
@@ -307,6 +305,8 @@ defmodule Ehos.Operator.DeploymentController do
   defp sessions_ended(axn, recorded),
     do: Axn.update_status(axn, &Map.put(&1, "sessionsEnded", recorded))
 
+  # The data is in place by now, and its condition and grants Job stay in the status whatever the
+  # workload's step answers: a pass that loses them would run the grants again.
   defp applied_workload(axn, workload, settings, source, namespace_uid) do
     case Apply.workload(axn.conn, axn.resource, workload, settings, source, namespace_uid) do
       {:error, reason, message} -> {:error, axn, reason, message}
