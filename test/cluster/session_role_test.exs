@@ -156,6 +156,8 @@ defmodule Ehos.Cluster.SessionRoleTest do
       data_ready(context) == "Provisioned"
     end)
 
+    available!(context)
+
     # Each statement runs from the client pod.
     await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
     # kube-router programs a new pod's rules a moment after it starts (G-23).
@@ -611,20 +613,41 @@ defmodule Ehos.Cluster.SessionRoleTest do
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosDeployment",
       "metadata" => %{"name" => "#{context.application}-#{context.environment}"},
-      "spec" => %{
-        "application" => context.application,
-        "environment" => context.environment,
-        "image" =>
-          "ghcr.io/empoweredhouse/#{context.application}@sha256:" <> String.duplicate("a", 64),
-        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
-        "data" => %{"resource" => @instance, "schema" => context.schema}
-      }
+      "spec" => deployment_spec(context)
     }
 
     kubectl!(
       ["--as", service_account("governance"), "-n", namespace(), "apply", "-f"] ++
         [write!(manifest, context.dir)]
     )
+  end
+
+  defp deployment_spec(context) do
+    %{
+      "application" => context.application,
+      "environment" => context.environment,
+      "image" =>
+        "ghcr.io/empoweredhouse/#{context.application}@sha256:" <> String.duplicate("a", 64),
+      "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+      "data" => %{"resource" => @instance, "schema" => context.schema}
+    }
+  end
+
+  # Its image never runs, so its spec never becomes available, and the operator refuses a session
+  # while a deployment rolls out (D-149): the test says the spec is available, as a deployment
+  # that ran would.
+  defp available!(context) do
+    kubectl!([
+      "-n",
+      namespace(),
+      "patch",
+      "ehosdeployment",
+      "#{context.application}-#{context.environment}",
+      "--subresource=status",
+      "--type=merge",
+      "-p",
+      Jason.encode!(%{"status" => %{"lastAvailable" => deployment_spec(context)}})
+    ])
   end
 
   defp data_ready(context) do
