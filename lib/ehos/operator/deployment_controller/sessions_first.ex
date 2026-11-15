@@ -81,7 +81,7 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
   # ended, as by a session opened just before the spec was written, is ended too.
   defp given_time(conn, schema, key, held, now) do
     if keeper_had_time?(held, now),
-      do: ended_now(conn, schema, key, now),
+      do: listed_again(conn, schema, key, now),
       else: {:error, "SessionsEnding", keeper_message()}
   end
 
@@ -98,6 +98,14 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
     case SessionRole.session_roles(conn, %{Ehos.Cluster.schema_label() => schema}) do
       {:ok, roles} -> live_ended(conn, schema, key, now, Enum.reject(roles, &being_deleted?/1))
       {:error, message} -> {:error, "SessionsNotEnded", message}
+    end
+  end
+
+  # With no role left to end, the status stays as it is: an unchanged input, an unchanged status.
+  defp listed_again(conn, schema, key, now) do
+    case ended_now(conn, schema, key, now) do
+      {:ok, _recorded} -> :ok
+      other -> other
     end
   end
 
