@@ -651,9 +651,9 @@ defmodule Ehos.Dev.Cluster do
   # cluster tests, the keeper's CPU request, and the CPU an environment's container gets when it
   # asks for none. Helm replaces a list whole, so the file repeats every instance and every
   # LimitRange item, read from the checkout's chart, whose images Renovate keeps; it merges a map,
-  # so the keeper's other resources and the environments' other settings stay the chart's. It is JSON, which Helm reads as YAML. The path
-  # is `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input
-  # from a request.
+  # so the keeper's other resources and the environments' other settings stay the chart's. It is
+  # JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
+  # caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path) do
     chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
