@@ -37,6 +37,8 @@ defmodule Ehos do
       Applications.ManifestVersion,
       Audit,
       Audit.Event,
+      DataAccess,
+      DataAccess.Session,
       Authority,
       Authority.Principal,
       Builds,

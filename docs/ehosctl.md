@@ -32,6 +32,11 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
+| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel` |
+| GET | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions` |
+| GET | /api/v1/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions --mine` |
+| GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening |
+| DELETE | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, `ehosctl db end`, and `ehosctl db connect` when `psql` exits |
 | GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
 | POST | /api/v1/me/github-accounts | `ehosctl github claim` |
 | DELETE | /api/v1/me/github-accounts/:id | `ehosctl github remove` |
@@ -149,6 +154,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | build.expire | None: the governance plane's own decision, removing a build no deployment names after 30 days or past its ref's 50 newest ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
 | build.read | `GET /api/v1/applications/:name/builds` and `GET /api/v1/applications/:name/builds/:id/openapi`, recorded only when refused; the application's Builds tab and the deploy page of a build read the same and record a refusal the same way |
 | build.register | `POST /api/v1/applications/:name/builds` ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
+| data.session.end | `DELETE /api/v1/sessions/:id`; an end at its time, by the wait for its role, by the cluster not taking its object or by a deployment is EHOS's own, recorded with the reason ([D-116](adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)) |
+| data.session.open | `POST /api/v1/applications/:name/environments/:environment/sessions` |
+| data.session.read | `GET /api/v1/applications/:name/environments/:environment/sessions`, `GET /api/v1/sessions/:id`, recorded only when refused |
 | deployment.deploy | `POST /api/v1/deployments`; a build deployed from the deploy page, opened from the application's Builds tab, with `build=<id>` (D-146) |
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, `GET /api/v1/landscape/environments` for a caller who holds `ehos.application.deploy` and `ehos.application.register` nowhere, and `GET /api/v1/environments/:name/landscape` and the console's `/landscape?environment=:name`, to which `/environments/:name/landscape` leads, for a caller who may see no application there (#791, #799, #1079); the console's application page never refuses a read of deployments, since it offers only the environments where the person may read them (`Deployments.visible_environments/2`) |

@@ -17,13 +17,21 @@ tests:
     asserts:
       - lengthEqual:
           path: rules
-          count: 1
+          count: 2
       - equal:
           path: rules[0].apiGroups
           value: ["ehos.empowered.house"]
       - equal:
           path: rules[0].resources
           value: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
+      # D-171: a data session, created, ended by a patch and deleted, never updated whole and
+      # never its status.
+      - equal:
+          path: rules[1]
+          value:
+            apiGroups: ["ehos.empowered.house"]
+            resources: ["ehossessions"]
+            verbs: ["get", "list", "watch", "create", "patch", "delete"]
 
   # D-90: beyond EHOS objects, only `list` on nodes, quotas and the metrics API, cluster-wide.
   - it: may only list nodes, quotas and metrics beyond EHOS objects
@@ -1016,7 +1024,9 @@ tests:
             - name: EHOS_ENVIRONMENT_QUOTA
               value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"}}'
             - name: EHOS_DATA_RESOURCES
-              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
+              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
+            - name: EHOS_DATA_ACCESS
+              value: '{"maxSessionTtl":28800}'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -1045,10 +1055,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 14
+          count: 15
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 26
+          count: 27
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none
@@ -1407,12 +1417,12 @@ tests:
           path: spec.template.spec.initContainers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
 
   - it: gives an empty list when no data resource is listed
     documentSelector:

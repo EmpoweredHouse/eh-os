@@ -175,6 +175,13 @@ defmodule Ehos.Audit do
         "never with its value",
     "secret.delete" => "Delete an application's secret with every version it has",
     "secret.read" => "List an application's secrets, never a value (recorded only when refused)",
+    "data.session.open" =>
+      "Open a database session on an application's data in an environment, never with a password (D-116)",
+    "data.session.end" =>
+      "End a database session: by its person, by whoever manages role bindings there, at its " <>
+        "end, or by EHOS (D-116)",
+    "data.session.read" =>
+      "List or read the database sessions on an application's data (recorded only when refused)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

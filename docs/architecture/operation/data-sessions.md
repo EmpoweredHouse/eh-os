@@ -95,13 +95,26 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 ## What runs today
 
-No person reaches an application's database through EHOS yet: nothing asks for a session, and
-the data gateway is not built.
+No person reaches an application's database through EHOS yet: the data gateway, which carries a
+session's connection, and `ehosctl`'s commands are not built.
 
-A session's role is made from an object. The governance plane will write the session; until it
-may, only the cluster's own access can, and the governance plane's account is refused
-(`test/cluster/session_role_test.exs`). The object's schema refuses a value that is not, whole,
-a verifier, and any change but an earlier end. From it the operator writes, on the instance its
+EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)). The
+governance plane decides it in the order the record gives and records it under one lock; outside
+the lock it writes the session's object and waits, through one watch per server, until the
+operator says the role is applied, and ends the session when that does not come in time or
+the cluster does not take its object
+(`Ehos.DataAccess`, `test/ehos/data_access_test.exs`). In a production environment only a role
+binding there opens one. An instance's sessions, each counted at its role's three connections,
+stay within its share; the instance can still refuse a sign-in when its applications hold every
+other connection, since the share is a limit and no reservation ([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). Ending a session moves
+its object's end to now; the governance plane deletes the object once the role is dropped. A
+session alone signs in within 2 seconds of its request, and each of 50 together within 30
+(`test/cluster/data_session_test.exs`).
+
+A session's role is made from that object. The governance plane writes it only with an end
+within the installation's ceiling and no mark of the operator's, and changes only its end
+(`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). The object's
+schema refuses a value that is not, whole, a verifier, and any change but an earlier end. From it the operator writes, on the instance its
 deployment's binding names, the role's verifier and then the role: it signs in until the
 session's end, within three connections, as a member of one group of the schema, and is dropped
 with its object. At the end, when the object is deleted, when the deployment goes, or when the

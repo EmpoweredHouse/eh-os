@@ -366,6 +366,19 @@ defmodule EhosWeb.Router do
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
+
+      # D-116, D-171 (#1606): a person's data sessions on an application's data.
+      post "/applications/:name/environments/:environment/sessions",
+           DataSessionController,
+           :create
+
+      get "/applications/:name/environments/:environment/sessions",
+          DataSessionController,
+          :index
+
+      get "/sessions", DataSessionController, :mine
+      get "/sessions/:id", DataSessionController, :show
+      delete "/sessions/:id", DataSessionController, :delete
     end
 
     scope prefix, EhosWeb do

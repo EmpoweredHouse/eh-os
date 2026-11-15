@@ -11,6 +11,19 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- EHOS's API opens, lists and ends a person's data session on an application's database:
+  `POST` and `GET /api/v1/applications/:name/environments/:environment/sessions`,
+  `GET /api/v1/sessions`, `GET` and `DELETE /api/v1/sessions/:id`. The request carries the
+  SCRAM-SHA-256 verifier of a password that the person's client made, never the password. EHOS
+  answers when the database accepts the session. EHOS records each opening, refusal and end. A
+  person opens at most 10 sessions in an hour and one at a time on an application in an
+  environment. No tunnel reaches a session yet, and `ehosctl` has no command for it yet.
+- Two platform roles: `ehos.data_reader` opens sessions that read an application's data, and
+  `ehos.data_writer`, bound only in one environment of one application, opens sessions that also
+  write its rows. `ehos.application_administrator` now reads data too. In a production
+  environment, a session needs a role binding in that environment.
+- Each instance in `dataResources.postgres` limits data sessions to its `sessionConnections`,
+  each session counted at 3 connections. With the default of 10, an instance takes 3 sessions.
 - `ehos.yaml/v8` adds two keys. `kind` says what the workload is: `application`, or `service` for
   a utility service, which has no contract. A file without `kind` is the file of an application.
   `needs.services` lists the utility services that an application calls, by name. The schema and
@@ -61,10 +74,10 @@ GitHub (`docs/releases.md`).
   role is a member of the read group or the write group of the schema, and signs in until the end
   of the session. At the end, the operator takes the sign-in and the group from the role, then
   drops it. The operator also does this when the object is deleted, or when the deployment is
-  removed. The governance plane cannot write an `EhosSession` yet, so no person can open a session.
+  removed. The governance plane writes an `EhosSession` when a person opens a session through
+  EHOS's API.
 - The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
-  session can last, from 1h to 8h (8h unless you set less). The chart refuses another value. No
-  person can open a database session yet, so the value changes nothing now.
+  session can last, from 1h to 8h (8h unless you set less). The chart refuses another value.
 - Each application's schema has two more database roles, `<schema>_read` and `<schema>_write`.
   They cannot sign in and have no password. The first can read the tables of the schema; the
   second can also insert, update and delete rows. A later database session will use one of them.

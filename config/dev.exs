@@ -113,10 +113,19 @@ config :ehos, Ehos.Application,
     environment_expirer: false,
     build_expirer: false,
     domain_checker: false,
-    mapping_checker: false
+    mapping_checker: false,
+    data_sessions: false
   ]
 
 # D-54: the data resource the chart installs by default in the local cluster, which
 # `mix ehos.resources.register` registers in the console running from source.
 config :ehos, Ehos.Resources,
-  entries: [%{name: "shared", kind: "postgres", provider: "cloudnativepg", version: 18}]
+  entries: [
+    %{
+      name: "shared",
+      kind: "postgres",
+      provider: "cloudnativepg",
+      version: 18,
+      session_connections: 10
+    }
+  ]

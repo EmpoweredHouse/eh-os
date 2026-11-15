@@ -3,11 +3,11 @@ defmodule Ehos.Cluster.SessionRoleTest do
   # EhosSession on the instance its deployment's binding names, a member of one group of the
   # schema, holding exactly the verifier the session carries; at its end the role signs in no more
   # and a statement over a connection opened before has no privilege; then it is dropped. The
-  # kind's schema and the admission policy hold the session and its role to their shapes, and the
-  # governance plane cannot write a session yet (step 4).
+  # kind's schema and the admission policy hold the session and its role to their shapes, and
+  # what the governance plane may write in a session.
   #
-  # The EhosSessions are written with the cluster's own access, as step 4's governance plane will
-  # write them. Each session's role signs in from a client pod in ehos-data, outside the instance's
+  # The EhosSessions are written with the cluster's own access, as the governance plane writes
+  # them (test/cluster/data_session_test.exs writes them through EHOS's API). Each session's role signs in from a client pod in ehos-data, outside the instance's
   # pod, over TLS, through the instance's read-write Service; its password reaches the pod on
   # stdin, never in a command's arguments. Lines that start `[session-3c]` are measurements for
   # the step's issue (#1590).
@@ -370,18 +370,42 @@ defmodule Ehos.Cluster.SessionRoleTest do
     end)
   end
 
-  # D-171: the governance plane gets the right to write a session in step 4, with its checks and
-  # its record; until then it cannot.
-  test "the governance plane cannot write an EhosSession", context do
+  # D-171: the governance plane creates a session, moves its end and deletes it (#1606), and the
+  # admission policy holds what it writes: an end within the installation's ceiling, and no
+  # finalizer, label or annotation of its own. It never updates one whole.
+  test "the governance plane writes an EhosSession only within the ceiling, with nothing of the operator's",
+       context do
     governance = service_account("governance")
 
-    for verb <- ["create", "update", "patch", "delete"],
-        do: refute(can_i?(governance, verb, "ehossessions", namespace()), verb)
+    for verb <- ["create", "patch", "delete"],
+        do: assert(can_i?(governance, verb, "ehossessions", namespace()), verb)
 
-    session = session(context, "read", in_seconds(600))
+    refute can_i?(governance, "update", "ehossessions", namespace())
+    refute can_i?(governance, "patch", "ehossessions", namespace(), subresource: "status")
 
-    assert {:forbidden, _message} =
-             create_as(governance, namespace(), session.object, context.dir)
+    bare = fn session -> update_in(session.object, ["metadata"], &Map.delete(&1, "labels")) end
+
+    assert create_as(
+             governance,
+             namespace(),
+             bare.(session(context, "read", in_seconds(600))),
+             context.dir
+           ) ==
+             :allowed
+
+    past_ceiling = bare.(session(context, "read", in_seconds(9 * 3600)))
+    labelled = session(context, "read", in_seconds(600)).object
+
+    finalized =
+      put_in(bare.(session(context, "read", in_seconds(600))), ["metadata", "finalizers"], [
+        "ehos.empowered.house/session"
+      ])
+
+    for {why, object} <- [past_ceiling: past_ceiling, labelled: labelled, finalized: finalized] do
+      assert create_as(governance, namespace(), object, context.dir) ==
+               {:denied, "ehos-governance-sessions"},
+             "#{why} was admitted"
+    end
   end
 
   # D-171: what the operator may write for a session's role. The objects name an instance that does

@@ -58,6 +58,10 @@ defmodule Ehos.Resources do
   # The kinds of resource there are, and the providers of each.
   @kinds %{"postgres" => ["cloudnativepg"]}
 
+  # D-149: how many connections people's database sessions may take on an instance, the chart's
+  # default, for a list from before the chart passed it on.
+  @session_connections 10
+
   # A CloudNativePG Cluster's name, which its Services and pods extend.
   @max_name_length 50
 
@@ -84,7 +88,8 @@ defmodule Ehos.Resources do
           name: String.t(),
           kind: String.t(),
           provider: String.t(),
-          version: pos_integer()
+          version: pos_integer(),
+          session_connections: non_neg_integer()
         }
 
   @typedoc "Why a decision about a resource or a binding was refused."
@@ -276,8 +281,9 @@ defmodule Ehos.Resources do
 
   @doc """
   Reads the chart's list of resources, `EHOS_DATA_RESOURCES`: a JSON list of objects, each with a
-  `name`, a `kind`, a `provider` and the major `version` it runs. The error says which entry is
-  wrong and why.
+  `name`, a `kind`, a `provider` and the major `version` it runs, and how many connections
+  people's database sessions may take on it, `sessionConnections`, 10 when it is not given (D-149).
+  The error says which entry is wrong and why.
   """
   @spec settings(String.t()) :: {:ok, [entry()]} | {:error, String.t()}
   def settings(json) when is_binary(json) do
@@ -305,7 +311,7 @@ defmodule Ehos.Resources do
   end
 
   defp entry(
-         %{"name" => name, "kind" => kind, "provider" => provider, "version" => version},
+         %{"name" => name, "kind" => kind, "provider" => provider, "version" => version} = item,
          entries
        ) do
     cond do
@@ -325,11 +331,21 @@ defmodule Ehos.Resources do
         {:error, "has a version that is not a PostgreSQL major version"}
 
       true ->
-        {:ok, %{name: name, kind: kind, provider: provider, version: version}}
+        with_sessions(%{name: name, kind: kind, provider: provider, version: version}, item)
     end
   end
 
   defp entry(_item, _entries), do: {:error, "lacks a name, a kind, a provider or a version"}
+
+  # D-149: how many connections people's data sessions may take on the instance.
+  defp with_sessions(entry, %{"sessionConnections" => n}) when is_integer(n) and n in 0..999_999,
+    do: {:ok, Map.put(entry, :session_connections, n)}
+
+  defp with_sessions(_entry, %{"sessionConnections" => _n}),
+    do: {:error, "has sessionConnections that is not a whole number from 0 to 999999"}
+
+  defp with_sessions(entry, _item),
+    do: {:ok, Map.put(entry, :session_connections, @session_connections)}
 
   @doc """
   Registers each resource the chart lists, as the installation (`Scope.release/0`): a new one is
@@ -349,7 +365,7 @@ defmodule Ehos.Resources do
   end
 
   defp register_one(%{name: name} = entry) do
-    fields = Map.take(entry, [:kind, :provider, :version])
+    fields = Map.take(entry, [:kind, :provider, :version, :session_connections])
 
     case Repo.get_by(Resource, name: name) do
       nil ->
@@ -358,7 +374,7 @@ defmodule Ehos.Resources do
         {name, :registered}
 
       %Resource{} = resource ->
-        if Map.take(resource, [:kind, :provider, :version]) == fields do
+        if Map.take(resource, [:kind, :provider, :version, :session_connections]) == fields do
           {name, :unchanged}
         else
           changed = resource |> Ecto.Changeset.change(fields) |> Repo.update!()
@@ -369,7 +385,8 @@ defmodule Ehos.Resources do
                 Map.put(details(changed), "previous", %{
                   "kind" => resource.kind,
                   "provider" => resource.provider,
-                  "version" => resource.version
+                  "version" => resource.version,
+                  "session_connections" => resource.session_connections
                 })
             )
 
@@ -778,6 +795,21 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  `application`'s own binding for a need of `kind` in `environment` that a deployment has used,
+  with its resource, or nil: where a person's database session on its data goes (D-171).
+  """
+  @spec used_binding(Environment.t(), Application.t(), String.t()) :: Binding.t() | nil
+  def used_binding(%Environment{id: environment_id}, %Application{id: application_id}, kind) do
+    Repo.one(
+      from b in Binding,
+        where:
+          b.environment_id == ^environment_id and b.application_id == ^application_id and
+            b.kind == ^kind and not is_nil(b.used_at),
+        preload: :resource
+    )
+  end
+
+  @doc """
   Binds a need of `kind` for `application` in `environment` to `resource` and `schema`, as
   `resolve/4` found them, and marks the binding used, for a deployment that has authorized it,
   inside its transaction (D-54). An application with no binding of its own there gets one, the
@@ -989,7 +1021,8 @@ defmodule Ehos.Resources do
       "name" => resource.name,
       "kind" => resource.kind,
       "provider" => resource.provider,
-      "version" => resource.version
+      "version" => resource.version,
+      "session_connections" => resource.session_connections
     }
     |> then(
       &if(resource.serves, do: Map.put(&1, "serves", Atom.to_string(resource.serves)), else: &1)

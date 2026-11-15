@@ -49,6 +49,7 @@ defmodule EhosWeb.RoleBindingController do
           includes: Authority.included_roles(role),
           platform_only: Authority.platform_only?(role),
           production_only: Authority.production_only?(role),
+          environment_only: Authority.environment_only?(role),
           capabilities:
             for(c <- capabilities, do: %{name: c, description: Map.fetch!(catalogue, c)})
         }
@@ -185,6 +186,7 @@ defmodule EhosWeb.RoleBindingController do
               :unknown_role,
               :platform_only,
               :production_only,
+              :environment_only,
               :needs_environment,
               :wrong_application
             ],
