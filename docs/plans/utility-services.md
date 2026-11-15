@@ -18,20 +18,24 @@ accepted that day.
 | 1 · `ehos.yaml/v8` says the kind and asks for services | ☑ | [#1578](https://github.com/EmpoweredHouse/eh-os/issues/1578), [#1588](https://github.com/EmpoweredHouse/eh-os/pull/1588) |
 | 2 · A manifest that offers nothing registers a utility service | ☑ | [#1589](https://github.com/EmpoweredHouse/eh-os/issues/1589), [#1592](https://github.com/EmpoweredHouse/eh-os/pull/1592) |
 | 3 · `ehosctl` makes and checks a utility service's repository | ☐ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) |
-| 4 · A utility service is deployed and promoted | ◐ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599) |
-| 5 · A service agreement, and the network holds to it | ◐ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607) |
+| 4 · A utility service is deployed and promoted | ☑ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599), [#1603](https://github.com/EmpoweredHouse/eh-os/pull/1603) |
+| 5 · A service agreement, and the network holds to it | ☑ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607), [#1615](https://github.com/EmpoweredHouse/eh-os/pull/1615), [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927) |
 | 6 · Hosts outside, shown and agreed by both sides | ☐ | |
 | 7 · On a server: one converter, two applications | ☐ | |
 
-**Current:** steps 1 and 2 are on `main`. EHOS reads `ehos.yaml/v8`, and `ehos.manifest/v9`
-registers a utility service from a manifest that offers nothing; each application keeps the kind
-its first manifest gave it. EHOS refuses to deploy a utility service until step 4. `ehosctl` and
-eh-os-contract's generator have the manifest's format on
-[EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) and
-[EmpoweredHouse/eh-os-contract#634](https://github.com/EmpoweredHouse/eh-os-contract/issues/634).
+**Current:** steps 1, 2, 4 and 5 are on `main`. EHOS deploys and promotes a utility service, and
+a person who may deploy it in an environment gives a service agreement there: only the agreed
+applications reach the service, and each gets its address in `EHOS_SERVICE_<NAME>_URL`. A
+utility service that names a host outside the installation is still refused. `ehosctl verify`
+checks a utility service's repository
+([EmpoweredHouse/ehos-tools#921](https://github.com/EmpoweredHouse/ehos-tools/pull/921)), and
+`ehosctl services` gives service agreements
+([EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927)); the
+rest of step 3 is on
+[EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917).
 
-**Next:** steps 3 and 4, which may run side by side. Step 4 removes the refusal to deploy a
-utility service. Their issues are opened when they start.
+**Next:** step 6, which removes the refusal of a utility service's hosts and adds the
+application's side of a service agreement for them. Its issue is opened when it starts.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
