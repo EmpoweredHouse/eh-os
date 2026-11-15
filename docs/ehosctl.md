@@ -18,7 +18,7 @@ words, starting with "None:".
 | Method | Route | `ehosctl` |
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
-| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest |
+| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest; `ehosctl verify` in the repository of a utility service, to refuse the name when its `kind` is `application` (D-175, EmpoweredHouse/ehos-tools#917) |
 | POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
 | GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
 | GET | /api/v1/applications/:name/builds/:id/openapi | EmpoweredHouse/ehos-tools#917: a command that downloads a utility service's OpenAPI file |
@@ -193,7 +193,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | installation.domain_read | `GET /api/v1/installation/domain` |
 | installation.domain_check | `POST /api/v1/installation/domain/check` |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
-| manifest.read | `GET /api/v1/applications/:name/versions` |
+| manifest.read | `GET /api/v1/applications/:name/versions`, recorded only when refused |
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
 | manifest.submit | `POST /api/v1/applications/manifests` |
 | page.open | None: opening a page of the console |
