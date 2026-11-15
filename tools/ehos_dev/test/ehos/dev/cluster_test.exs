@@ -324,6 +324,13 @@ defmodule Ehos.Dev.ClusterTest do
                "limits" => small.(chart_environments["limits"]),
                "ephemeral" => %{"limits" => small.(chart_environments["ephemeral"]["limits"])}
              }
+
+      for limits <- [
+            values["environments"]["limits"],
+            values["environments"]["ephemeral"]["limits"]
+          ],
+          item <- limits,
+          do: assert(item["defaultRequest"]["cpu"] == "10m")
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
