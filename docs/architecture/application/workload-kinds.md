@@ -69,7 +69,7 @@ applications that call it agree to those hosts
 ([`Ehos.Deployments.Checks.service_hosts/1`](../../../lib/ehos/deployments/checks.ex)). The operator
 marks a utility service's pods, and they open no connection to the other pods of their
 environment. A person who may deploy a utility service in an environment gives and withdraws a
-service agreement there, in the console or the API, and each one is recorded
+service agreement there, in the console, the API or `ehosctl`, and each one is recorded
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
 [the agreements API](../../agreements-api.md#service-agreements)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
@@ -89,8 +89,6 @@ an application.
 - **A utility service with hosts outside.** EHOS refuses to deploy one until both sides can agree
   to its hosts, so no service agreement needs the application's side yet, and no promotion keeps
   its callers.
-- **Service agreements from a terminal.** `ehosctl` gives none yet
-  ([ehos-tools#923](https://github.com/EmpoweredHouse/ehos-tools/issues/923)).
 - **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
   address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
 - **A utility service in another application's ephemeral environment.** Not designed: only the
@@ -107,7 +105,11 @@ an application.
 
 The application template makes one kind: a business application with eh-os-contract, the design
 system, and an `ehos.yaml` that serves pages and signs people in
-([the application template](../platform/application-template.md)).
+([the application template](../platform/application-template.md)). A utility service's repository
+has no template: `ehosctl` writes its `ehos.yaml` and a pipeline that calls a shared workflow of
+ehos-tools, released with `ehosctl`, and checks the repository and writes its bundle without
+Elixir ([starting a utility service](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/init.md#start-a-utility-service),
+[T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)).
 
 ## Where the detail is
 
