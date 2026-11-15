@@ -287,7 +287,10 @@ defmodule Ehos.Operator.DeploymentController do
   # D-149: the sessions on its binding end before a new spec is applied, and the keeper gets its
   # time to end their connections.
   defp sessions_first(axn, binding) do
-    case SessionsFirst.ended(axn.conn, axn.resource, binding, DateTime.utc_now()) do
+    # The status this pass built so far: a stall it recorded makes the restored spec no rollout.
+    resource = Map.put(axn.resource, "status", axn.status || axn.resource["status"] || %{})
+
+    case SessionsFirst.ended(axn.conn, resource, binding, DateTime.utc_now()) do
       :ok ->
         {:ok, axn}
 

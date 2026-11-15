@@ -115,7 +115,7 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
   defp live_ended(conn, schema, key, now, roles) do
     case Enum.split_with(roles, &deleted_at/1) do
       {deleting, []} -> keeper_since(key, now, latest(deleting))
-      {_deleting, _live} -> all_ended(SessionRole.ended_on_schema(conn, schema, now), key, now)
+      {_deleting, _live} -> all_ended(SessionRole.ended_on_schema(conn, schema, now), key)
     end
   end
 
@@ -140,10 +140,11 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
     end
   end
 
-  defp all_ended(:ok, deployment, now),
-    do: {:wait, recorded(deployment, now), "SessionsEnding", keeper_message()}
+  # From when the ends were seen applied and the objects deleted, not from when the pass began.
+  defp all_ended(:ok, deployment),
+    do: {:wait, recorded(deployment, DateTime.utc_now()), "SessionsEnding", keeper_message()}
 
-  defp all_ended({:error, reason, message}, _deployment, _now), do: {:error, reason, message}
+  defp all_ended({:error, reason, message}, _deployment), do: {:error, reason, message}
 
   defp recorded(deployment, at),
     do: %{

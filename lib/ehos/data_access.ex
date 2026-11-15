@@ -493,7 +493,11 @@ defmodule Ehos.DataAccess do
         {:ok, applied(session)}
 
       {:ended, reason, message} ->
-        _ended = finish(session, :refused, Scope.governance(), %{"operator_reason" => reason})
+        _ended =
+          finish(session, operator_end(reason, session), Scope.governance(), %{
+            "operator_reason" => reason
+          })
+
         {:error, {:session_refused, message}}
 
       :timeout ->
