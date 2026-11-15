@@ -377,6 +377,37 @@ defmodule Ehos.DataAccessTest do
   end
 
   describe "a deployment there" do
+    test "a session ended while it waited for its role is answered as ended, not opened", c do
+      person = reader(c)
+
+      Hammox.stub(ClusterMock, :create_session, fn name, spec ->
+        # A deployment ends the row while the role is being made, after the object was written.
+        Process.send_after(
+          c.watch,
+          {:ehos_session, "MODIFIED",
+           %{
+             "metadata" => %{"name" => name},
+             "spec" => spec,
+             "status" => %{"conditions" => [condition("RoleApplied", "True")]}
+           }},
+          50
+        )
+
+        :ok
+      end)
+
+      Hammox.stub(ClusterMock, :end_session, fn _name, _at -> :ok end)
+
+      task = Task.async(fn -> open(c, person, c.staging) end)
+      Process.sleep(20)
+
+      Repo.update_all(Session,
+        set: [ended_at: DateTime.utc_now(), end_reason: :deployment, verifier: nil]
+      )
+
+      assert Task.await(task) == {:error, :already_ended}
+    end
+
     @tag evidence: "D-149"
     test "a session the operator refuses during a rollout, before it applies, ends as the deployment's for its waiter",
          c do

@@ -490,7 +490,7 @@ defmodule Ehos.DataAccess do
   defp waited({:ok, %Session{} = session}, watch) do
     case Watch.await(watch, Session.object_name(session)) do
       :applied ->
-        {:ok, applied(session)}
+        still_open(applied(session))
 
       {:ended, reason, message} ->
         _ended =
