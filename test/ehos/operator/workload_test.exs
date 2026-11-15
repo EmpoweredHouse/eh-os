@@ -126,6 +126,104 @@ defmodule Ehos.Operator.WorkloadTest do
     end
   end
 
+  # D-175: what a service agreement that holds gives each side: the application the service's
+  # address, the service a rule admitting the application's pods.
+  describe "a service agreement (D-175)" do
+    @describetag evidence: "D-175"
+
+    defp calling(calls), do: %{"services" => ["invoice-pdf", "stamps"], "calls" => calls}
+
+    defp service_with(callers),
+      do:
+        %{"callers" => callers}
+        |> service()
+        |> spec_of()
+
+    test "gives the application each service's address, to the serving container alone" do
+      deployment =
+        deployment(
+          calling([
+            %{"service" => "invoice-pdf", "entry" => "http", "port" => 8080},
+            %{"service" => "stamps", "entry" => "web", "port" => 4000}
+          ])
+        )
+
+      assert %{
+               "EHOS_SERVICE_INVOICE_PDF_URL" =>
+                 "http://invoice-pdf-http.ehos-env-production.svc:8080",
+               "EHOS_SERVICE_STAMPS_URL" => "http://stamps.ehos-env-production.svc:4000"
+             } = variables(container(deployment))
+
+      refute Map.has_key?(variables(migration(deployment)), "EHOS_SERVICE_STAMPS_URL")
+    end
+
+    test "gives an application that calls none no address" do
+      refute Enum.any?(
+               Map.keys(variables(container(deployment(%{"services" => ["invoice-pdf"]})))),
+               &String.starts_with?(&1, "EHOS_SERVICE_")
+             )
+    end
+
+    test "admits the callers' workload pods to the service's ports, naming no namespace" do
+      {:ok, workload} = Workload.from_deployment(%{"spec" => service_with(["office", "payroll"])})
+
+      assert Workload.callers_policy(workload) == %{
+               "apiVersion" => "networking.k8s.io/v1",
+               "kind" => "NetworkPolicy",
+               "metadata" => %{
+                 "name" => "ehos-callers-invoice-pdf",
+                 "namespace" => "ehos-env-production",
+                 "labels" => Workload.labels(workload)
+               },
+               "spec" => %{
+                 "podSelector" => %{"matchLabels" => Workload.selector(workload)},
+                 "policyTypes" => ["Ingress"],
+                 "ingress" => [
+                   %{
+                     "from" => [
+                       %{
+                         "podSelector" => %{
+                           "matchLabels" => %{"app.kubernetes.io/component" => "workload"},
+                           "matchExpressions" => [
+                             %{
+                               "key" => "ehos.empowered.house/application",
+                               "operator" => "In",
+                               "values" => ["office", "payroll"]
+                             }
+                           ]
+                         }
+                       }
+                     ],
+                     "ports" => [%{"port" => 8080, "protocol" => "TCP"}]
+                   }
+                 ]
+               }
+             }
+    end
+
+    test "has no rule for a service with no caller, nor for an application" do
+      {:ok, alone} = Workload.from_deployment(%{"spec" => spec_of(service())})
+      assert Workload.callers_policy(alone) == nil
+      assert Workload.callers_policy(workload!()) == nil
+    end
+
+    test "is refused where the spec puts it on the wrong side, or names a workload twice" do
+      call = %{"service" => "invoice-pdf", "entry" => "http", "port" => 8080}
+
+      for spec <- [
+            service() |> Map.merge(calling([call])) |> spec_of(),
+            spec(%{"callers" => ["office"]}),
+            service_with(["invoice-pdf"]),
+            service_with(["office", "office"]),
+            spec(calling([call, call])),
+            spec(calling([Map.put(call, "port", 80)])),
+            spec(calling([Map.put(call, "service", "Invoice")]))
+          ] do
+        assert {:error, "InvalidSpec", _message} = Workload.from_deployment(%{"spec" => spec})
+      end
+    end
+  end
+
   describe "the log collector (D-93)" do
     test "is where every container sends logs over OTLP/HTTP, and traces only when they go on" do
       collector = %{

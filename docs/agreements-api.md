@@ -1,6 +1,6 @@
 # The agreements API
 
-Three things EHOS lets an application ask for are given only when someone agrees:
+Four things EHOS lets an application ask for are given only when someone agrees:
 
 - **its pages getting credentials for another application** in an environment, which that other
   application's side agrees to
@@ -9,7 +9,10 @@ Three things EHOS lets an application ask for are given only when someone agrees
   to (D-81);
 - **its workload sending mail through EHOS** in an environment, to the company's people only or to
   any address, which someone who holds `ehos.mail.manage` agrees to
-  ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)).
+  ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md));
+- **its workload calling a utility service** in an environment, which a person who may deploy the
+  utility service there agrees to
+  ([D-175](adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
 
 These calls do what the application's environment tab, the people page and the Installation page do, through the same
 functions, with the same checks and the same audit record (P-4). `ehosctl` is to be built on them
@@ -83,3 +86,49 @@ for `external` when what `asks` says is only `internal`, `domain_not_asked` for 
 422 `invalid` for a level that is none, or reply domains that are not a list of at most 8 names.
 Each is recorded as `mail.agree` or `mail.withdraw`, allowed or refused, with the level and domains
 asked for; a refused listing is not recorded, as the page's is not.
+
+## Service agreements
+
+A service agreement says that one application may call one utility service in one environment.
+`ehosctl services list`, `services agree` and `services withdraw` make these calls
+([EmpoweredHouse/ehos-tools#923](https://github.com/EmpoweredHouse/ehos-tools/issues/923)).
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/applications/:name/environments/:environment/services` | 200 `{"application", "kind", "environment", "requests": [...]}`. For a utility service, each application that asks to call it there or is agreed to. For an application, each utility service that it asks to call there or is agreed for. |
+| `POST /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{"service", "application", "environment", "agreed": true}`. `:name` is the utility service and `:caller` the application. A service agreement given again stays as it is, and is recorded again. |
+| `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{…, "agreed": false}`. |
+
+Each item of `requests` has these keys:
+
+| Key | Value |
+| --- | --- |
+| `service`, `application` | The names of the utility service and of the calling application. |
+| `asks` | Whether a deployment of the application in force there asks to call the service. |
+| `deployed` | Whether the service has a deployment in force there. |
+| `agreed`, `agreed_at`, `by` | Whether a service agreement is given, when, and by whom. |
+| `holds` | Whether the service agreement is given and the application still asks. |
+| `variable` | The variable in which the application gets the address of the service. |
+
+To list, a person needs `ehos.application.deploy` or `ehos.application.register` for `:name` there.
+To agree or withdraw, a person needs `ehos.application.deploy` for the utility service there.
+
+While a service agreement holds, EHOS gives the pods of the application the address of the
+service, and the network lets them open connections to the service. A change takes effect without
+a new deployment of either side, within a few seconds. EHOS starts the pods of the application
+again, because the address is a variable of the pod. A connection that is open when the service
+agreement is withdrawn can stay open; a new connection is refused.
+
+Refusals:
+
+- 403 `forbidden`: the person may not deploy the utility service there. EHOS decides this before it
+  looks up a name.
+- 404 `not_found`: a name is no utility service, no application or no environment that is not
+  removed. An ephemeral environment also gives 404, because it belongs to one application. A
+  withdrawal gives 404 when no service agreement is given.
+- 409 `not_requested`: no deployment of the application in force there asks to call the service.
+- 409 `too_many_callers`: the utility service has 128 service agreements there, the most that EHOS
+  gives.
+
+EHOS records each one as `service.agree` or `service.withdraw`, allowed or refused. A refused
+listing is not recorded.

@@ -10,3 +10,8 @@ health:
   port: 8081
   ready: /ready
   live: /live
+# Small: it stays running in `services` after its module, on the Cluster job's one node (#919).
+needs:
+  compute:
+    cpu: 10m
+    memory: 64Mi

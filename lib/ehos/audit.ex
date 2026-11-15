@@ -147,6 +147,10 @@ defmodule Ehos.Audit do
     "mail.agree" =>
       "Agree how far an application may send mail through EHOS in an environment, or change it",
     "mail.withdraw" => "Withdraw an agreement that an application may send mail through EHOS",
+    "service.agree" =>
+      "Agree that an application may call a utility service in an environment (D-175)",
+    "service.withdraw" =>
+      "Withdraw a service agreement that an application may call a utility service (D-175)",
     "domain.read" =>
       "Read the domains mapped to applications (recorded only when refused, D-155)",
     "domain.map" => "Map a domain of the company to an application's entry (D-155)",

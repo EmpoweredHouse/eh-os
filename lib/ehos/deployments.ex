@@ -30,6 +30,7 @@ defmodule Ehos.Deployments do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.Services,
       Ehos.TemplateEntries,
       Ehos.Text,
       Ehos.Workloads
@@ -607,6 +608,8 @@ defmodule Ehos.Deployments do
          # deploy the application there what it was registered as.
          :ok <- Applications.same_kind(known, parsed),
          :ok <- Checks.service_hosts(parsed),
+         # D-175: a utility service it calls in production runs there.
+         :ok <- Checks.services_deployed(environment, runtime),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),

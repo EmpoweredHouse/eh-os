@@ -336,8 +336,7 @@ defmodule EhosWeb.EhosYamlLive do
 
   defp services(services) do
     "Asks to call #{Service.asked(services)}. In each environment, each call waits until a " <>
-      "service agreement for that utility service holds. " <>
-      "EHOS does not give service agreements yet."
+      "service agreement for that utility service holds."
   end
 
   # D-81: asking grants nothing until someone who manages people agrees.

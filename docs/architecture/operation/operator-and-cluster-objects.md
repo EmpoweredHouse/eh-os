@@ -120,10 +120,19 @@ What reaches the server from the internet, and what leaves it, is on
 - **Not by application, but for a utility service.** Inside one environment every application's
   workload reaches every other. A utility service's pods open no connection to the other pods of
   their environment; they still reach DNS, the log collector and the ingress controller, as every
-  pod there does. Every pod of the environment still reaches a utility service's pods, until a
-  service agreement admits only its callers ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+  pod there does. No rule of the environment admits a pod to a utility service's pods. For each
+  utility service, the operator writes one rule that admits, on the ports it serves, the workload
+  pods of the applications whose service agreement holds, and names no namespace; the governance
+  plane writes those applications into the service's `EhosDeployment`, and the application's
+  address of the service into the caller's, each time it writes either and when a service
+  agreement changes ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
   [`environment.ex`](../../../lib/ehos/operator/environment.ex),
-  `test/cluster/utility_service_test.exs`). The rules tell those pods by a label that only the
+  [`Workload.callers_policy/1`](../../../lib/ehos/operator/workload.ex),
+  [`Ehos.Deployments.Calling`](../../../lib/ehos/deployments/calling.ex),
+  `test/cluster/utility_service_test.exs`). Admission holds the labels the rule tells callers by,
+  not the rule: only the operator's code keeps it as narrow as the service agreements
+  ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
+  The rules tell those pods by a label that only the
   operator, and the controllers that copy it to a workload's pods, may set or remove in an
   environment ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
   Whoever may impersonate those controllers is the cluster's administrator, whom nothing here

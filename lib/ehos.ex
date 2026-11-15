@@ -83,6 +83,8 @@ defmodule Ehos do
       Promotions,
       RateLimit,
       Secrets,
+      Services.Agreement,
+      Services.Agreements,
       Resources,
       Resources.Binding,
       Resources.Resource,

@@ -45,6 +45,39 @@ spec:
                   description: The name of the EhosApplication.
                   pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                   type: string
+                callers:
+                  description: "On a utility service, the applications whose service agreement holds there, which the governance plane writes from its record (D-175): the operator admits their pods to the service's on the ports it serves, and no other pod."
+                  items:
+                    pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  maxItems: 128
+                  type: array
+                  x-kubernetes-list-type: set
+                calls:
+                  description: "The utility services whose service agreement holds there, which the governance plane writes from its record (D-175), each with the entry it is called on and its port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL."
+                  items:
+                    properties:
+                      entry:
+                        maxLength: 15
+                        pattern: ^[a-z](-?[a-z0-9])*$
+                        type: string
+                      port:
+                        maximum: 65535
+                        minimum: 1024
+                        type: integer
+                      service:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                    required:
+                      - service
+                      - entry
+                      - port
+                    type: object
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - service
+                  x-kubernetes-list-type: map
                 compute:
                   description: "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is each container's request, with no CPU limit, and memory both its request and its limit. A key left out takes the LimitRange's default."
                   minProperties: 1
@@ -283,6 +316,14 @@ spec:
                   x-kubernetes-list-map-keys:
                     - name
                   x-kubernetes-list-type: map
+                services:
+                  description: The utility services the manifest asks to call (D-175), by name. The workload is given the address only of those spec.calls names.
+                  items:
+                    pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-type: set
                 signIn:
                   description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
                   properties:
@@ -313,6 +354,12 @@ spec:
                   rule: "(has(self.kind) ? self.kind : 'application') == (has(oldSelf.kind) ? oldSelf.kind : 'application')"
                 - message: A utility service has no spec.data, spec.signIn, spec.people or spec.mail, and no public entry.
                   rule: "!has(self.kind) || self.kind != 'service' || (!has(self.data) && !has(self.signIn) && !has(self.people) && !has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))"
+                - message: spec.calls names only services an application's spec.services asks for.
+                  rule: "!has(self.calls) || (!(has(self.kind) && self.kind == 'service') && has(self.services) && self.calls.all(c, c.service in self.services))"
+                - message: Only a utility service has spec.callers.
+                  rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')"
+                - message: spec.services names other workloads, not its own.
+                  rule: '!has(self.services) || !(self.application in self.services)'
                 - message: spec.migrate runs as the schema's owner, so it needs spec.data.
                   rule: '!has(self.migrate) || has(self.data)'
                 - message: spec.seed runs as the schema's owner, so it needs spec.data.
@@ -467,6 +514,39 @@ spec:
                       description: The name of the EhosApplication.
                       pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                       type: string
+                    callers:
+                      description: "On a utility service, the applications whose service agreement holds there, which the governance plane writes from its record (D-175): the operator admits their pods to the service's on the ports it serves, and no other pod."
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 128
+                      type: array
+                      x-kubernetes-list-type: set
+                    calls:
+                      description: "The utility services whose service agreement holds there, which the governance plane writes from its record (D-175), each with the entry it is called on and its port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL."
+                      items:
+                        properties:
+                          entry:
+                            maxLength: 15
+                            pattern: ^[a-z](-?[a-z0-9])*$
+                            type: string
+                          port:
+                            maximum: 65535
+                            minimum: 1024
+                            type: integer
+                          service:
+                            pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                            type: string
+                        required:
+                          - service
+                          - entry
+                          - port
+                        type: object
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - service
+                      x-kubernetes-list-type: map
                     compute:
                       description: "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is each container's request, with no CPU limit, and memory both its request and its limit. A key left out takes the LimitRange's default."
                       minProperties: 1
@@ -705,6 +785,14 @@ spec:
                       x-kubernetes-list-map-keys:
                         - name
                       x-kubernetes-list-type: map
+                    services:
+                      description: The utility services the manifest asks to call (D-175), by name. The workload is given the address only of those spec.calls names.
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-type: set
                     signIn:
                       description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
                       properties:

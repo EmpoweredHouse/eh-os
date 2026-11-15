@@ -229,20 +229,22 @@ defmodule Ehos.Operator.EnvironmentTest do
              }
     end
 
-    # D-175 (#1599): a utility service's pods are reached by the environment's pods, and open no
-    # connection to them: no rule that selects them admits anything out but DNS, the ingress
-    # controller and the collector, which select every pod.
-    test "let a utility service's pods be reached by the namespace, and send it nothing", %{
+    # D-175: a utility service's pods open no connection to the environment's pods, and no rule of
+    # the environment admits any pod to them: only a service agreement's rule does
+    # (Ehos.Operator.Workload.callers_policy/1). No rule that selects them admits anything out but
+    # DNS, the ingress controller and the collector, which select every pod.
+    test "admit no pod to a utility service's pods, and let them send the namespace nothing", %{
       contents: contents,
       by_name: by_name
     } do
-      services = by_name[{"NetworkPolicy", "ehos-admit-same-namespace-to-services"}]["spec"]
+      refute Map.has_key?(by_name, {"NetworkPolicy", "ehos-admit-same-namespace-to-services"})
 
-      assert services == %{
-               "podSelector" => %{"matchLabels" => %{"ehos.empowered.house/kind" => "service"}},
-               "policyTypes" => ["Ingress"],
-               "ingress" => [%{"from" => [%{"podSelector" => %{}}]}]
-             }
+      from_the_namespace =
+        for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
+            _rule <- Map.get(spec, "ingress", []),
+            do: spec["podSelector"]
+
+      assert from_the_namespace == [same_namespace_selector()]
 
       to_the_namespace =
         for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
@@ -252,6 +254,7 @@ defmodule Ehos.Operator.EnvironmentTest do
             do: spec["podSelector"]
 
       assert to_the_namespace == [same_namespace_selector()]
+      assert Environment.retired_policies() == ["ehos-admit-same-namespace-to-services"]
     end
 
     test "allow egress to DNS and to the ingress controller's TLS port, and nowhere else", %{
@@ -281,7 +284,7 @@ defmodule Ehos.Operator.EnvironmentTest do
       refute Map.has_key?(ingress, "ingress")
 
       policies = for %{"kind" => "NetworkPolicy"} = policy <- contents, do: policy
-      assert length(policies) == 5
+      assert length(policies) == 4
     end
 
     # D-93: a workload reaches the log collector's OTLP port, and nothing else in ehos-system.
