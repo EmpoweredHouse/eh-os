@@ -67,7 +67,16 @@ defmodule Ehos.Operator.DeploymentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Kube, Rollout, Workload}
-  alias Ehos.Operator.DeploymentController.{Addresses, Apply, Data, Removal, Secrets, Target}
+
+  alias Ehos.Operator.DeploymentController.{
+    Addresses,
+    Apply,
+    Data,
+    Removal,
+    Secrets,
+    SessionsFirst,
+    Target
+  }
 
   @finalizer "ehos.empowered.house/deployment"
 
@@ -107,6 +116,7 @@ defmodule Ehos.Operator.DeploymentController do
            {workload, refusal} = Workload.servable(workload, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
+           {:ok, axn} <- sessions_first(axn, workload.binding),
            {:ok, applied, source} <- source_workload(axn, workload, source, object),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
@@ -276,6 +286,27 @@ defmodule Ehos.Operator.DeploymentController do
 
   # The data is in place by now, and its condition and grants Job stay in the status whatever the
   # workload's step answers: a pass that loses them would run the grants again.
+  # D-149: the sessions on its binding end before a new spec is applied, and the keeper gets its
+  # time to end their connections.
+  defp sessions_first(axn, binding) do
+    case SessionsFirst.ended(axn.conn, axn.resource, binding, DateTime.utc_now()) do
+      :ok ->
+        {:ok, axn}
+
+      {:ok, recorded} ->
+        {:ok, sessions_ended(axn, recorded)}
+
+      {:wait, recorded, reason, message} ->
+        {:error, sessions_ended(axn, recorded), reason, message}
+
+      {:error, reason, message} ->
+        {:error, axn, reason, message}
+    end
+  end
+
+  defp sessions_ended(axn, recorded),
+    do: Axn.update_status(axn, &Map.put(&1, "sessionsEnded", recorded))
+
   defp applied_workload(axn, workload, settings, source, namespace_uid) do
     case Apply.workload(axn.conn, axn.resource, workload, settings, source, namespace_uid) do
       {:error, reason, message} -> {:error, axn, reason, message}

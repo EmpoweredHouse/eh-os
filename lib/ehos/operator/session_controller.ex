@@ -214,7 +214,9 @@ defmodule Ehos.Operator.SessionController do
         {:refused, "DeploymentRemoved", "The deployment #{name} is being removed."}
 
       {:ok, deployment} ->
-        bound(deployment, session, name)
+        with {:ok, binding} <- bound(deployment, session, name),
+             :ok <- not_rolling_out(deployment, name),
+             do: {:ok, binding}
 
       {:error, :not_found} ->
         {:refused, "NoDeployment", "There is no deployment #{name}."}
@@ -222,6 +224,16 @@ defmodule Ehos.Operator.SessionController do
       {:error, reason} ->
         {:error, "NotApplied", "Reading the deployment #{name}: #{Ehos.Cluster.describe(reason)}"}
     end
+  end
+
+  # D-149: no session while a deployment rolls out there; it ends the open ones first, and a new
+  # one waits for the rollout.
+  defp not_rolling_out(deployment, name) do
+    if Ehos.Operator.DeploymentController.SessionsFirst.rolling_out?(deployment),
+      do:
+        {:refused, "DeploymentRollingOut",
+         "A deployment of #{name} rolls out; try again once it is done."},
+      else: :ok
   end
 
   # The deployment found by name is the session's application × environment's: `a` in `b-c` and

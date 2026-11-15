@@ -810,6 +810,19 @@ spec:
                 observedGeneration:
                   format: int64
                   type: integer
+                sessionsEnded:
+                  description: The deployment whose rollout ended the database sessions on its binding first, and when their ends were applied (D-149).
+                  properties:
+                    at:
+                      format: date-time
+                      type: string
+                    deployment:
+                      maxLength: 64
+                      type: string
+                  required:
+                    - deployment
+                    - at
+                  type: object
                 stalled:
                   description: The generation whose rollout stalled, which is not applied again (D-65).
                   format: int64

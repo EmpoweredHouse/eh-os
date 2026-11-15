@@ -376,6 +376,56 @@ defmodule Ehos.DataAccessTest do
     end
   end
 
+  describe "a deployment there" do
+    @tag evidence: "D-149"
+    test "ends every open session on its application × environment first, recorded, and moves each object's end",
+         c do
+      open_one = insert_session(c, reader(c))
+      other_environment = insert_session(c, reader(c), environment_id: c.production.id)
+      already = insert_session(c, reader(c), ended_at: DateTime.utc_now(), end_reason: :ended)
+      deployer = Scope.for_person(person_fixture())
+      test = self()
+
+      Hammox.expect(ClusterMock, :end_session, fn name, _at ->
+        send(test, {:ended, name})
+        :ok
+      end)
+
+      deployment_id = Ecto.UUID.generate()
+
+      assert {:ok, :ok} =
+               Repo.transact(fn ->
+                 {:ok,
+                  DataAccess.end_for_deployment(
+                    deployer,
+                    c.application.id,
+                    c.staging.id,
+                    deployment_id
+                  )}
+               end)
+
+      assert %Session{end_reason: :deployment, verifier: nil} = Repo.get!(Session, open_one.id)
+      assert %Session{ended_at: nil} = Repo.get!(Session, other_environment.id)
+      assert %Session{end_reason: :ended} = Repo.get!(Session, already.id)
+
+      assert_received {:ended, name}
+      assert name == Session.object_name(open_one)
+
+      assert [%Event{outcome: :allowed} = event] = events("data.session.end")
+      assert event.details["deployment_id"] == deployment_id
+      assert event.details["reason"] == "deployment"
+    end
+
+    test "a session the operator refuses while a deployment rolls out ends as the deployment's",
+         c do
+      session = insert_session(c, reader(c))
+
+      DataAccess.observed(object(session, [condition("Ended", "True", "DeploymentRollingOut")]))
+
+      assert %Session{end_reason: :deployment} = Repo.get!(Session, session.id)
+    end
+  end
+
   describe "what the cluster says" do
     test "an object whose role is dropped is deleted, and its session is gone once it is", c do
       session = insert_session(c, reader(c), ended_at: DateTime.utc_now(), end_reason: :ended)

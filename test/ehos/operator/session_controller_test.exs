@@ -78,15 +78,19 @@ defmodule Ehos.Operator.SessionControllerTest do
     metadata =
       if opts[:deleting], do: Map.put(metadata, "deletionTimestamp", from_now(0)), else: metadata
 
+    spec = %{
+      "application" => "ledger",
+      "environment" => "production",
+      "data" => %{"resource" => "shared", "schema" => "ehos_ledger_production"}
+    }
+
     %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosDeployment",
       "metadata" => metadata,
-      "spec" => %{
-        "application" => "ledger",
-        "environment" => "production",
-        "data" => %{"resource" => "shared", "schema" => "ehos_ledger_production"}
-      }
+      "spec" => spec,
+      # Available, unless the test says it rolls out (D-149).
+      "status" => if(opts[:rolling_out], do: %{}, else: %{"lastAvailable" => spec})
     }
   end
 
@@ -181,6 +185,16 @@ defmodule Ehos.Operator.SessionControllerTest do
       refute_received {:wrote, :create, _key}
       assert %{"status" => "True", "reason" => "NoDatabase"} = condition(axn, "Ended")
       assert %{"status" => "True"} = condition(axn, "RoleDropped")
+    end
+
+    @tag evidence: "D-149"
+    test "while its deployment rolls out a spec not yet available, is ended, and nothing is written",
+         %{cluster: cluster} do
+      put(cluster, deployment(rolling_out: true))
+      axn = run(:add, session())
+
+      refute_received {:wrote, :create, _key}
+      assert %{"status" => "True", "reason" => "DeploymentRollingOut"} = condition(axn, "Ended")
     end
 
     test "with no deployment, or one being removed, is ended, and nothing is written", %{

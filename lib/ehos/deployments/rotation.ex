@@ -223,6 +223,16 @@ defmodule Ehos.Deployments.Rotation do
 
     Audit.decide(scope, "deployment.rotate", entry, fn ->
       deployment = rotation(latest, spec)
+
+      # D-149: a rotation rolls the workload out again, so the database sessions there end first.
+      :ok =
+        Ehos.DataAccess.end_for_deployment(
+          scope,
+          deployment.application_id,
+          deployment.environment_id,
+          deployment.id
+        )
+
       {:ok, deployment, details: %{"deployment_id" => deployment.id}}
     end)
   end

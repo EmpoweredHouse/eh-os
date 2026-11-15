@@ -693,6 +693,42 @@ defmodule Ehos.DataAccess do
     end
   end
 
+  @doc """
+  Ends every open session on `application_id` × `environment_id` for a deployment there, the one
+  with `deployment_id`, inside the deployment's decision and its transaction, after the
+  bindings' lock (D-149): each row ends as `:deployment`, recorded as `data.session.end` by
+  `scope`, and its object's end moves to now. The operator ends any session's role on the binding
+  again before the deployment's spec is applied, and refuses a new session until it is available
+  (`Ehos.Operator.DeploymentController.SessionsFirst`).
+  """
+  @spec end_for_deployment(Scope.t(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
+  def end_for_deployment(scope, application_id, environment_id, deployment_id) do
+    :ok = lock_application_environment(application_id, environment_id)
+
+    Repo.all(
+      from s in Session,
+        where:
+          s.application_id == ^application_id and s.environment_id == ^environment_id and
+            is_nil(s.ended_at)
+    )
+    |> Enum.each(&ended_for_deployment(&1, scope, deployment_id))
+  end
+
+  defp ended_for_deployment(session, scope, deployment_id) do
+    at = {:application, session.application_id, session.environment_id}
+
+    with {:ok, ended} <- ended_row(session.id, :deployment, nil) do
+      _event =
+        Audit.allowed!(scope, "data.session.end",
+          scope: at,
+          subject_id: session.person_id,
+          details: end_details(ended, %{"deployment_id" => deployment_id})
+        )
+
+      end_object(ended)
+    end
+  end
+
   # A session ended by EHOS itself, not by a person's request: the wait, the operator, a
   # deployment. Recorded once, by whichever replica ends its row.
   defp finish(%Session{} = session, reason, scope, details) do
@@ -762,6 +798,7 @@ defmodule Ehos.DataAccess do
   # At its time it expired; before its role was applied the operator refused it; after, its role
   # was taken from it, as when its Secret was replaced or its role deleted.
   defp operator_end("Expired", _session), do: :expired
+  defp operator_end("DeploymentRollingOut", _session), do: :deployment
   defp operator_end(_reason, %Session{applied_at: nil}), do: :refused
   defp operator_end(_reason, %Session{}), do: :gone
 
