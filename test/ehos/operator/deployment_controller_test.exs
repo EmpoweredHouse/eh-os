@@ -1806,6 +1806,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         &Map.delete(&1, {"DatabaseRole", "ehos-data", "ehos-s-dddddddddddddddddddd"})
       )
 
+      # A role whose end is applied and whose object is being deleted, waiting for CloudNativePG to
+      # drop it, holds the rollout no longer.
+      session_role(cluster, "ehos-s-eeeeeeeeeeeeeeeeeeee", %{
+        "login" => false,
+        "inRoles" => [],
+        "deletionTimestamp" => "2026-11-15T10:00:00Z"
+      })
+
       result =
         run(
           :reconcile,

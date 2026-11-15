@@ -96,16 +96,20 @@ defmodule Ehos.Operator.DeploymentController.SessionsFirst do
 
   defp ended_now(conn, schema, key, now) do
     case SessionRole.session_roles(conn, %{Ehos.Cluster.schema_label() => schema}) do
-      {:ok, []} ->
-        {:ok, recorded(key, DateTime.add(now, -@keeper_seconds, :second))}
-
-      {:ok, _roles} ->
-        all_ended(SessionRole.ended_on_schema(conn, schema, now), key, now)
-
-      {:error, message} ->
-        {:error, "SessionsNotEnded", message}
+      {:ok, roles} -> live_ended(conn, schema, key, now, Enum.reject(roles, &being_deleted?/1))
+      {:error, message} -> {:error, "SessionsNotEnded", message}
     end
   end
+
+  # A role being deleted had its end applied already, and the keeper its time: CloudNativePG
+  # drops it when it can, which holds nothing here, as it holds no removal.
+  defp live_ended(_conn, _schema, key, now, []),
+    do: {:ok, recorded(key, DateTime.add(now, -@keeper_seconds, :second))}
+
+  defp live_ended(conn, schema, key, now, _live),
+    do: all_ended(SessionRole.ended_on_schema(conn, schema, now), key, now)
+
+  defp being_deleted?(role), do: Map.has_key?(role["metadata"] || %{}, "deletionTimestamp")
 
   defp all_ended(:ok, deployment, now),
     do: {:wait, recorded(deployment, now), "SessionsEnding", keeper_message()}
