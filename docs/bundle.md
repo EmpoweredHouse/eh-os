@@ -25,6 +25,12 @@ directory that does not exist yet or is empty. It refuses one that holds anythin
 since an earlier run is never sent with the rest. It checks the index it writes against the schema
 below and the rules beside it, and writes no bundle EHOS would refuse.
 
+A utility service has no contract and no Elixir project. `ehosctl verify` writes its bundle in its
+repository: the manifest from its `ehos.yaml`, and no graph document. If the root of the
+repository holds `openapi.json`, `openapi.yaml` or `openapi.yml`, the bundle holds that file too,
+and is `ehos.bundle/v2`
+([EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917)).
+
 ```text
 bundle/
   bundle.json
@@ -37,11 +43,10 @@ bundle/
 ## Who reads one
 
 - **EHOS**, when a pipeline or a person registers a build: the bundle is what a build holds
-  ([builds-api.md](builds-api.md)). EHOS serves the schema at `/schemas/ehos.bundle/v1.json`.
+  ([builds-api.md](builds-api.md)). EHOS serves the schemas at `/schemas/ehos.bundle/v1.json` and
+  `/schemas/ehos.bundle/v2.json`.
 - **`ehosctl`**, which registers a build from a bundle and deploys one in place of `--manifest` and
-  `--graph`. `ehosctl verify` writes the bundle of a utility service, which has no contract and no
-  Elixir project, with its OpenAPI file when its directory holds one
-  ([EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917)).
+  `--graph`.
 
 Whoever reads a bundle checks each file against the size and digest its index gives before using
 it, and reads no file the index does not name.
