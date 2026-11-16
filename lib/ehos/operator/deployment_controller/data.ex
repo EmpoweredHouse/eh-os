@@ -22,11 +22,16 @@ defmodule Ehos.Operator.DeploymentController.Data do
 
   Once the grants for this binding and image have succeeded, a pass checks what the operator made
   and writes nothing it wrote before, and runs no Job again.
+
+  A resource the chart lists as a database outside the installation fails first, as
+  `OutsideInstallation`, before anything is read or written in `ehos-data` (D-170): this version
+  provisions none there yet.
   """
   @spec provision(K8s.Conn.t(), Binding.t(), Environment.t(), String.t() | nil) ::
           {:ok, String.t()} | Objects.error()
   def provision(conn, binding, settings, granted) do
-    with :ok <- owned(conn, binding),
+    with :ok <- in_installation(binding, settings),
+         :ok <- owned(conn, binding),
          {:ok, instance_uid} <- supported(conn, binding),
          :ok <- passwords(conn, binding),
          :ok <- roles(conn, binding, settings),
@@ -44,6 +49,17 @@ defmodule Ehos.Operator.DeploymentController.Data do
     with :ok <- created_by_cloudnativepg(conn, binding),
          do: grants(conn, binding, Binding.grants_job(binding, settings, instance_uid), granted)
   end
+
+  # D-170: the chart says which resources are outside the installation, never the deployment's
+  # spec, which the governance plane writes.
+  defp in_installation(%Binding{resource: resource}, %Environment{external_resources: external})
+       when is_map_key(external, resource),
+       do:
+         {:error, "OutsideInstallation",
+          "The resource #{resource} is a database outside the installation. This version of " <>
+            "EHOS does not make a schema there yet, so the deployment cannot get its data."}
+
+  defp in_installation(_binding, _settings), do: :ok
 
   # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
   # another's schema, which the definition and the governance plane already refuse, would

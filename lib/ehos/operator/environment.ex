@@ -54,7 +54,8 @@ defmodule Ehos.Operator.Environment do
                 ceiling: nil,
                 priority: nil,
                 allowed_domains: [],
-                data_session_max_ttl: @data_session_max_ttl
+                data_session_max_ttl: @data_session_max_ttl,
+                external_resources: %{}
               ]
 
   @typedoc """
@@ -99,7 +100,12 @@ defmodule Ehos.Operator.Environment do
       have one of their own (#576), and of a grants Job (#586);
     * `data_session_max_ttl` — the longest a person's database session may last, in seconds:
       eight hours unless the chart's `dataAccess.maxSessionTtl` sets it lower (D-116, D-171), and
-      eight hours from a chart before it. Nothing holds a session to it yet.
+      eight hours from a chart before it. Nothing holds a session to it yet;
+    * `external_resources` — the PostgreSQL databases outside the installation the chart lists,
+      by name, each with where it is, the ranges it answers from, the Secret of its managing
+      role and the administrator's role, nil when none is given (D-170). A deployment's
+      resource is one of them only when the chart says so, never from what the governance plane
+      wrote. Empty from a chart before it.
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -122,7 +128,19 @@ defmodule Ehos.Operator.Environment do
           sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil,
           priority: %{production: String.t(), ephemeral: String.t()} | nil,
           tmp_size_limit: String.t(),
-          data_session_max_ttl: pos_integer()
+          data_session_max_ttl: pos_integer(),
+          external_resources: %{optional(String.t()) => external_resource()}
+        }
+
+  @typedoc "A PostgreSQL database outside the installation, as the chart lists it (D-170)."
+  @type external_resource :: %{
+          version: pos_integer(),
+          host: String.t(),
+          port: 1..65_535,
+          database: String.t(),
+          address_ranges: [String.t()],
+          managing_role_secret: String.t(),
+          administrator_role: String.t() | nil
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -224,7 +242,8 @@ defmodule Ehos.Operator.Environment do
          {:ok, priority} <- priority_classes(map),
          {:ok, tmp_size_limit} <-
            fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi"),
-         {:ok, data_session_max_ttl} <- data_session_max_ttl(map) do
+         {:ok, data_session_max_ttl} <- data_session_max_ttl(map),
+         {:ok, external_resources} <- external_resources(map) do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -248,10 +267,68 @@ defmodule Ehos.Operator.Environment do
          sign_in_limits: sign_in_limits,
          priority: priority,
          tmp_size_limit: tmp_size_limit,
-         data_session_max_ttl: data_session_max_ttl
+         data_session_max_ttl: data_session_max_ttl,
+         external_resources: external_resources
        }}
     end
   end
+
+  # D-170: the chart checks each entry's forms; the operator takes its kinds, and a name once.
+  # Absent from a chart before it, which lists none.
+  defp external_resources(%{"externalResources" => list}) when is_list(list) do
+    Enum.reduce_while(list, {:ok, %{}}, fn item, {:ok, resources} ->
+      case external_resource(item) do
+        {:ok, name, _resource} when is_map_key(resources, name) ->
+          {:halt, {:error, "the environment settings' externalResources lists #{name} twice"}}
+
+        {:ok, name, resource} ->
+          {:cont, {:ok, Map.put(resources, name, resource)}}
+
+        :error ->
+          {:halt,
+           {:error,
+            "the environment settings' externalResources has an entry that lacks a name, a " <>
+              "version, a host, a port, a database, addressRanges, a managingRoleSecret or an " <>
+              "administratorRole, or has one of the wrong kind"}}
+      end
+    end)
+  end
+
+  defp external_resources(%{"externalResources" => _other}),
+    do: {:error, "the environment settings' externalResources is not a list"}
+
+  defp external_resources(_map), do: {:ok, %{}}
+
+  defp external_resource(%{
+         "name" => name,
+         "version" => version,
+         "host" => host,
+         "port" => port,
+         "database" => database,
+         "addressRanges" => [_ | _] = ranges,
+         "managingRoleSecret" => secret,
+         "administratorRole" => administrator
+       })
+       when is_binary(name) and name != "" and is_integer(version) and version > 0 and
+              is_binary(host) and host != "" and is_integer(port) and port in 1..65_535 and
+              is_binary(database) and database != "" and is_binary(secret) and secret != "" and
+              is_binary(administrator) do
+    if Enum.all?(ranges, &is_binary/1),
+      do:
+        {:ok, name,
+         %{
+           version: version,
+           host: host,
+           port: port,
+           database: database,
+           address_ranges: ranges,
+           managing_role_secret: secret,
+           administrator_role: if(administrator == "", do: nil, else: administrator)
+         }},
+      else: :error
+  end
+
+  defp external_resource(_item), do: :error
 
   # D-113: whole seconds, idle at most absolute. The chart and the governance plane hold them to the
   # rest (a minute to 366 days); the operator only passes them on to the workloads.
