@@ -23,6 +23,7 @@ defmodule Ehos.Deployments do
       Ehos.Authority,
       Ehos.Builds,
       Ehos.Credentials,
+      Ehos.DataAccess,
       Ehos.Environments,
       Ehos.Landscape,
       Ehos.Mailer,
@@ -46,6 +47,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Source}
+  alias Ehos.DataAccess
 
   alias Ehos.Deployments.{
     Addresses,
@@ -1104,6 +1106,8 @@ defmodule Ehos.Deployments do
       })
 
     :ok = documents(deployment, from, build, graph)
+    # D-149: the database sessions there end first, under the lock opening one takes.
+    :ok = DataAccess.end_for_deployment(scope, application.id, environment.id, deployment.id)
     deployment
   end
 

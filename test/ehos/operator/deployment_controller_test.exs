@@ -1754,6 +1754,86 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
 
+    # D-149: a new spec is applied only once the sessions on its binding are ended and the keeper
+    # has had its time to end their connections.
+    @tag evidence: "D-149"
+    test "a new spec waits until its binding's sessions are ended, and the keeper has had its time",
+         %{cluster: cluster} do
+      granted(cluster)
+      session_role(cluster, "ehos-s-cccccccccccccccccccc")
+      id = "0b6b3a52-8d47-4d7e-a0a5-3c1d2b4e5f61"
+      new = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+      next =
+        deployment()
+        |> put_in(["spec", "deployment"], id)
+        |> put_in(["spec", "image"], new)
+
+      result = run(:reconcile, next)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+      role = fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc")
+      assert role["spec"]["login"] == false
+
+      update(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc", fn role ->
+        Map.put(role, "status", %{
+          "applied" => true,
+          "observedGeneration" => role["metadata"]["generation"]
+        })
+      end)
+
+      result = run(:reconcile, next)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      assert %{"deployment" => ^id} = status(result)["sessionsEnded"]
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc")
+      refute image(cluster) == new
+
+      given = DateTime.utc_now() |> DateTime.add(-20, :second) |> DateTime.to_iso8601()
+
+      # A role made since, as for a session let through just before the spec changed, is ended
+      # once the keeper has had its time, before the spec is applied.
+      session_role(cluster, "ehos-s-dddddddddddddddddddd")
+      held = put_in(next, ["status", "sessionsEnded"], %{"deployment" => id, "at" => given})
+      result = run(:reconcile, held)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+
+      Agent.update(
+        cluster,
+        &Map.delete(&1, {"DatabaseRole", "ehos-data", "ehos-s-dddddddddddddddddddd"})
+      )
+
+      # A role whose end is applied and whose object is being deleted, waiting for CloudNativePG to
+      # drop it, holds the rollout only until the keeper has had its time from that deletion.
+      deleting = fn seconds_ago ->
+        session_role(cluster, "ehos-s-eeeeeeeeeeeeeeeeeeee", %{
+          "login" => false,
+          "inRoles" => [],
+          "deletionTimestamp" =>
+            DateTime.utc_now() |> DateTime.add(-seconds_ago, :second) |> DateTime.to_iso8601()
+        })
+      end
+
+      deleting.(2)
+      result = run(:reconcile, held)
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+
+      deleting.(60)
+
+      result =
+        run(
+          :reconcile,
+          put_in(next, ["status", "sessionsEnded"], %{"deployment" => id, "at" => given})
+        )
+
+      refute ready(result)["reason"] == "SessionsEnding"
+      assert image(cluster) == new
+    end
+
     # D-171, #1187: its binding's sessions end first, and a role that stays being deleted, because
     # it owns something, does not hold the removal.
     @tag evidence: "D-171"
@@ -1801,6 +1881,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   end
 
   # A session's role on the binding's schema, as the operator wrote it (D-171).
+  defp image(cluster) do
+    case fetch(cluster, "Deployment", "ehos-env-production", "ledger") do
+      nil ->
+        nil
+
+      deployment ->
+        get_in(deployment, ["spec", "template", "spec", "containers", Access.at(0), "image"])
+    end
+  end
+
   defp session_role(cluster, name, changes \\ %{}) do
     {deleting, spec} = Map.pop(changes, "deletionTimestamp")
 

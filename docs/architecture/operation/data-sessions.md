@@ -111,6 +111,16 @@ its object's end to now; the governance plane deletes the object once the role i
 session alone signs in within 2 seconds of its request, and each of 50 together within 30
 (`test/cluster/data_session_test.exs`).
 
+A deployment comes first. Its decision ends the open sessions on its application × environment,
+recorded, under the lock that opening one takes. Before its new workload is applied, the
+operator ends every session's role on the binding, also one written after the decision, waits
+until each has lost its sign-in and group and is being dropped, and gives the keeper time to end
+their connections from the latest of those; a session asked for
+while the new workload rolls out is refused, and a rotation of a secret, which rolls the workload
+out again, ends them too (`Ehos.DataAccess.end_for_deployment/4`,
+`Ehos.Operator.DeploymentController.SessionsFirst`). A session whose end cannot be applied holds
+the rollout, which says so in its status.
+
 A session's role is made from that object. The governance plane writes it only with an end
 within the installation's ceiling and no mark of the operator's, and changes only its end
 (`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). The object's

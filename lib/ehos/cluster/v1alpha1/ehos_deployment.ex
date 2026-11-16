@@ -248,6 +248,17 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               description:
                 "The last spec that became available, which a stalled rollout gets back (D-65)."
             },
+            sessionsEnded: %{
+              type: :object,
+              required: ["deployment", "at"],
+              properties: %{
+                deployment: %{type: :string, maxLength: 64},
+                at: %{type: :string, format: :"date-time"}
+              },
+              description:
+                "The deployment whose rollout ended the database sessions on its binding first, " <>
+                  "and when their ends were applied (D-149)."
+            },
             stalled: %{
               type: :integer,
               format: :int64,

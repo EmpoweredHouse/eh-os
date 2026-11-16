@@ -376,6 +376,106 @@ defmodule Ehos.DataAccessTest do
     end
   end
 
+  describe "a deployment there" do
+    test "a session ended while it waited for its role is answered as ended, not opened", c do
+      person = reader(c)
+
+      Hammox.stub(ClusterMock, :create_session, fn name, spec ->
+        # A deployment ends the row while the role is being made, after the object was written.
+        Process.send_after(
+          c.watch,
+          {:ehos_session, "MODIFIED",
+           %{
+             "metadata" => %{"name" => name},
+             "spec" => spec,
+             "status" => %{"conditions" => [condition("RoleApplied", "True")]}
+           }},
+          50
+        )
+
+        :ok
+      end)
+
+      Hammox.stub(ClusterMock, :end_session, fn _name, _at -> :ok end)
+
+      task = Task.async(fn -> open(c, person, c.staging) end)
+      Process.sleep(20)
+
+      Repo.update_all(Session,
+        set: [ended_at: DateTime.utc_now(), end_reason: :deployment, verifier: nil]
+      )
+
+      assert Task.await(task) == {:error, :already_ended}
+    end
+
+    @tag evidence: "D-149"
+    test "a session the operator refuses during a rollout, before it applies, ends as the deployment's for its waiter",
+         c do
+      person = reader(c)
+
+      Hammox.stub(ClusterMock, :create_session, fn name, spec ->
+        refused = condition("Ended", "False", "DeploymentRollingOut", "A deployment rolls out.")
+
+        Process.send_after(
+          c.watch,
+          {:ehos_session, "MODIFIED",
+           %{
+             "metadata" => %{"name" => name},
+             "spec" => spec,
+             "status" => %{"conditions" => [refused]}
+           }},
+          20
+        )
+
+        :ok
+      end)
+
+      assert open(c, person, c.staging) == {:error, {:session_refused, "A deployment rolls out."}}
+      assert [%Session{end_reason: :deployment}] = Repo.all(Session)
+    end
+
+    @tag evidence: "D-149"
+    test "ends every open session on its application × environment first, recorded, writing nothing to the cluster",
+         c do
+      open_one = insert_session(c, reader(c))
+      other_environment = insert_session(c, reader(c), environment_id: c.production.id)
+      already = insert_session(c, reader(c), ended_at: DateTime.utc_now(), end_reason: :ended)
+      deployer = Scope.for_person(person_fixture())
+      # Nothing is written to the cluster inside the deployment's transaction.
+      Hammox.expect(ClusterMock, :end_session, 0, fn _name, _at -> :ok end)
+
+      deployment_id = Ecto.UUID.generate()
+
+      assert {:ok, :ok} =
+               Repo.transact(fn ->
+                 {:ok,
+                  DataAccess.end_for_deployment(
+                    deployer,
+                    c.application.id,
+                    c.staging.id,
+                    deployment_id
+                  )}
+               end)
+
+      assert %Session{end_reason: :deployment, verifier: nil} = Repo.get!(Session, open_one.id)
+      assert %Session{ended_at: nil} = Repo.get!(Session, other_environment.id)
+      assert %Session{end_reason: :ended} = Repo.get!(Session, already.id)
+
+      assert [%Event{outcome: :allowed} = event] = events("data.session.end")
+      assert event.details["deployment_id"] == deployment_id
+      assert event.details["reason"] == "deployment"
+    end
+
+    test "a session the operator refuses while a deployment rolls out ends as the deployment's",
+         c do
+      session = insert_session(c, reader(c))
+
+      DataAccess.observed(object(session, [condition("Ended", "True", "DeploymentRollingOut")]))
+
+      assert %Session{end_reason: :deployment} = Repo.get!(Session, session.id)
+    end
+  end
+
   describe "what the cluster says" do
     test "an object whose role is dropped is deleted, and its session is gone once it is", c do
       session = insert_session(c, reader(c), ended_at: DateTime.utc_now(), end_reason: :ended)
