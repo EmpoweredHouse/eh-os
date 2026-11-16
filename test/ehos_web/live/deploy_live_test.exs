@@ -252,6 +252,46 @@ defmodule EhosWeb.DeployLiveTest do
     assert view |> element("#deploy-compute") |> render() =~ "It does not fit the quota of"
   end
 
+  # D-175: the review shows the utility services a deployment asks for, and a utility service's
+  # own manifest, which offers nothing, is previewed and may be deployed (#1599).
+  @tag evidence: "D-175"
+  test "shows the utility services asked for, and previews a utility service", c do
+    asking =
+      v2()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v9", "ehos_yaml" => "ehos.yaml/v8"})
+      |> put_in(["needs", "services"], [%{"name" => "stamps"}, %{"name" => "invoice-pdf"}])
+      |> Jason.encode!()
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: asking})
+
+    assert view |> element("#deploy-services") |> render() =~
+             "asks to call the utility services stamps, invoice-pdf"
+
+    refute has_element?(view, "#deploy-utility-service")
+
+    name = "invoice-pdf-#{System.unique_integer([:positive])}"
+
+    service =
+      Jason.encode!(%{
+        "schema" => "ehos.manifest/v9",
+        "ehos_yaml" => "ehos.yaml/v8",
+        "kind" => "service",
+        "application" => name,
+        "serves" => [%{"name" => "http", "port" => 8080}],
+        "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+      })
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: service})
+
+    assert has_element?(view, "#deploy-utility-service", "#{name} is a utility service")
+    refute has_element?(view, "#deploy-services")
+    refute has_element?(view, "#deploy-refusals")
+    assert has_element?(view, "#deploy-register-needed", "another authority of #{name}")
+  end
+
   # D-140: the review says what the deployment changes of mail against the deployment in force,
   # which the authority digest does not show.
   @tag evidence: "D-140"

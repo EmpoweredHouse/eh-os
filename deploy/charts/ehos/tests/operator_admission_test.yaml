@@ -56,6 +56,26 @@ tests:
           path: spec.validations[6].expression
           pattern: "'ehos\\.localhost'"
 
+  # D-171: a session's role lives at most the installation's ceiling from its object's creation.
+  - it: holds a session's role to eight hours from its creation by default
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[9].expression
+          pattern: "\\^ehos_s_\\[a-z0-9\\]\\{20\\}\\$"
+      - matchRegex:
+          path: spec.validations[9].expression
+          pattern: "timestamp\\(object.metadata.creationTimestamp\\) \\+ duration\\('28800s'\\)"
+
+  - it: holds a session's role to dataAccess.maxSessionTtl from its creation
+    documentIndex: 0
+    set:
+      dataAccess.maxSessionTtl: 1h
+    asserts:
+      - matchRegex:
+          path: spec.validations[9].expression
+          pattern: "duration\\('3600s'\\)"
+
   # D-62, #64: an Ingress carries the installation's class and annotations, and nothing else.
   - it: holds an Ingress to environments.ingress's class and annotations
     documentIndex: 0

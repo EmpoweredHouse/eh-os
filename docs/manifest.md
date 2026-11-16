@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v8`
+# The application manifest, `ehos.manifest/v1` to `v9`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -13,11 +13,13 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All eight versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All nine versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
 `ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
 other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, a v7 a v6 that may carry
-an `ehos.yaml/v6`, and a v8 a v7 that may carry an `ehos.yaml/v7`.
+an `ehos.yaml/v6`, a v8 a v7 that may carry an `ehos.yaml/v7`, and a v9 a v8 that may carry an
+`ehos.yaml/v8`, and so may be the manifest of a utility service, which offers no capability and
+no role.
 
 ## Submitting one
 
@@ -25,6 +27,16 @@ A manifest is uploaded in the console, at **Applications**, or sent to EHOS's AP
 Either needs `ehos.application.register`: at the whole platform for an application EHOS does not
 know yet, which the submission creates, and for the application when it exists. A document whose
 digest the application already has creates nothing.
+
+The console's upload also takes the `ehos.yaml` of a utility service, which says `kind: service`.
+EHOS writes the manifest from the file as [`ehos.manifest/v9`](#ehosmanifestv9) says, and submits
+it. The upload refuses the `ehos.yaml` of an application: its manifest comes from its contracts.
+
+The first manifest of a name registers it as the kind of workload the manifest is: an application,
+or a utility service. The kind does not change. EHOS refuses a manifest of the other kind under that
+name, when it is submitted, deployed or registered with a build, with the reason
+`kind: invoice-pdf is registered as a utility service, and the manifest is an application's. A
+registered name never changes its kind`.
 
 The API takes the document as the body of `POST /api/v1/applications/manifests`, with a credential for
 the audience `ehos` from the console's **Credentials** page
@@ -43,7 +55,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
 | 403 | `error: "forbidden"` and `message` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
 | 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
-| 422 | `error: "invalid"` and `message`, and `reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused |
+| 422 | `error: "invalid"` and `message`, and `reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused, or is of the other kind than the name is registered as |
 
 Every submission that reaches a decision is in the audit record, refused or not.
 
@@ -152,11 +164,12 @@ Every other answer is the table's above.
 
 What the deploy page shows before it is confirmed is `POST /api/v1/deployments/preview`, with the
 same body and the environment's name alone as parameter (P-4, #373). It writes nothing, and answers
-200 with the preview: `application` and `known`, `environment`, `digest` and `authority_digest`,
+200 with the preview: `application`, `known` and `kind`, `environment`, `digest` and `authority_digest`,
 `in_force` and `authority`, `diff` and `described` as a version's review gives them, `register`
 (`needed`, `held`), `needs` (each with `need`, `engine`, `version`, and `bound` or `refused`),
 `egress` (the hosts outside the installation the manifest names, each with `host` and `port`),
-`sign_in`, `people`, and `refusals`, empty when the deployment would be taken. A caller who may not
+`sign_in`, `people`, `services` (the names of the utility services it asks to call), and
+`refusals`, empty when the deployment would be taken. A caller who may not
 deploy the application there is refused, 403 `forbidden`, and recorded as `deployment.preview`, as
 the deploy page does. A name no environment has is 404 `not_found`, and a manifest EHOS refuses 422
 `invalid` with `reasons`; neither is a decision, and neither is recorded.
@@ -353,6 +366,56 @@ above, `schema` aside, which is `"ehos.manifest/v8"`. An `ehos.manifest/v2` to `
 environment's quota, which an administrator sets, and changing it takes only the right to deploy.
 In the manifest digest each value is kept as written, so `1Gi` and `1024Mi` are two versions.
 
+## `ehos.manifest/v9`
+
+`ehos.manifest/v8` with two differences. `ehos_yaml` may also be `"ehos.yaml/v8"`, whose `kind`
+says if the workload is an application or a utility service, and whose `needs` may hold
+`services`, the utility services the application asks to call
+([D-175](adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+[docs/ehos-yaml.md](ehos-yaml.md)). And a manifest whose `kind` is `service` is a utility
+service's: it offers nothing. Every other field, check and rule of v8 holds for v9 as written
+above, `schema` aside, which is `"ehos.manifest/v9"`. An `ehos.manifest/v2` to `v8` refuses `kind`
+as a field it does not have, and refuses `ehos.yaml/v8`.
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `kind` | no | From `ehos.yaml/v8`, at the top level as every key of `ehos.yaml` is: `application`, or `service` for a utility service. A manifest without it is an application's |
+| `offers` | for an application | As in v2. A utility service's manifest leaves it out. An `offers` with no capability and no role is the same version |
+| `contracts` | no | As in v2. A utility service's manifest names none |
+
+A manifest with no capability or no role is refused, as in every version, unless it says
+`kind: service`. A utility service's manifest that offers a capability or a role, or names a
+contract, is refused. `needs.services` may not name the manifest's own application, as
+`sign_in.applications` may not.
+
+A utility service's manifest is its `ehos.yaml` with two keys changed: `schema`, which is
+`ehos.manifest/v9`, and `ehos_yaml`, which keeps the file's version. The console's upload writes
+it from the file. `ehosctl` does not write it yet. For `invoice-pdf`, a converter that makes a PDF
+from an invoice's XML:
+
+```json
+{
+  "schema": "ehos.manifest/v9",
+  "ehos_yaml": "ehos.yaml/v8",
+  "kind": "service",
+  "application": "invoice-pdf",
+  "serves": [{"name": "http", "port": 8080}],
+  "health": {"port": 8081, "ready": "/ready", "live": "/live"}
+}
+```
+
+`kind` is in the manifest digest as it is written, and not in the authority form. An application's
+v9 that writes `kind: application` and one that leaves it out are two versions with one authority.
+`needs.services` is in the manifest digest, in the order the document gives, and not in the
+authority form: an application calls a utility service only while a service agreement holds, which
+a person gives per environment.
+
+The authority form of a utility service's manifest holds `application`, with `capabilities` and
+`roles` as empty lists, and `needs.egress` when it names a host. The authority form of
+`invoice-pdf` above is `{"application":"invoice-pdf","capabilities":[],"roles":[]}`. No
+application has an authority form with no capability, so no application and no utility service
+share an authority digest.
+
 ## The digests
 
 EHOS computes both digests of a version itself and never takes one from the document.
@@ -361,7 +424,8 @@ The **manifest digest** covers the whole document
 ([D-38](adr/0038-manifest-schema-and-digest.md), made precise for v2 by D-52):
 
 1. Validate the document.
-2. Leave out an optional field that is missing, `null`, an empty list or an empty object, but for
+2. Leave out an optional field that is missing, `null`, an empty list or an empty object, and
+   a utility service's `offers` that holds neither a capability nor a role, but for
    `sign_in`, whose presence means the application signs people in: `sign_in: {}` is kept, and
    an empty `sign_in.applications` is left out of it.
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
@@ -382,7 +446,7 @@ name, a label, a role's capabilities, a port or a path is a new one.
 The **authority digest** covers what the document says about authority, and nothing else (D-52). It
 is the digest, taken the same way, of the **authority form**: an object holding `application`,
 `capabilities`, each without its `process`, and `roles`, each with its `may_grant` when it has
-one, v2's taken out of `offers`, and a `needs`
+one, v2's taken out of `offers`, both empty lists for a utility service, and a `needs`
 holding the keys of `needs` marked as authority, left out while there are none or they are empty,
 each sorted as above: from v6, `egress`, each host as `{"host", "port"}` with its port written
 out. `schema`, `engine` and `contracts` are not in it (D-76). It is built the same way from v1 and

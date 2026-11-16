@@ -1,0 +1,155 @@
+# Run by test/cluster/utility_service_test.exs in the governance pod, with `bin/ehos eval`, after a
+# prelude that binds `action` and what it needs, administrator.exs and environment.exs. What the
+# prelude binds is read from `binding()`, since this file is compiled whole and each action binds
+# only its own. The release is not started there: it opens the repository itself, as Ehos.Release
+# does, and starts Ehos.PubSub, which a decision broadcasts its moves on. It prints one line,
+# `UTILITY_SERVICE <json>`.
+#
+# D-175 (#1599): a utility service is deployed and promoted by the paths an application takes,
+# through the functions the console calls, so each is decided and recorded as it is there:
+#
+# - `"promote"`, with `ehos_yaml` (the service's file), `image` and `production`: writes the
+#   service's manifest from its file as the console's upload does; deploys the image as the
+#   platform's administrator to `<service>-candidate`, an ephemeral environment of the service's
+#   made from the template `candidates`, and waits until it is active (`candidate_in`,
+#   environment.exs); asks to
+#   promote it to `production`, served by `shared`, and approves it as the service's process
+#   owner, `service-owner@ehos.test`, invited on the first run and bound `ehos.process_owner` on
+#   the service and `ehos.registrar` on it in `production` (D-105, D-119). Prints the candidate's
+#   and production's deployments, and a credential for EHOS's API of a person bound
+#   `ehos.log_reader` on the service in `production`, which never reaches the log.
+# - `"caller"`, with `manifest` (an application's, which asks for the service), `caller_name`
+#   (its name), `image` and `production`: deploys it to `<application>-candidate` and promotes it to `production`, as
+#   `promoted_through` (environment.exs) does for any application, and removes that candidate's
+#   environment. Prints production's deployment.
+# - `"agree"` and `"withdraw"`, with `service`, `caller` and `production`: gives or withdraws the
+#   service agreement that `caller` may call `service` there, as the service's tab does (D-175).
+#   Prints whether it was, or why it was refused, so a run that finds none to withdraw goes on.
+# - `"remove"`, with `ephemeral`: removes that environment. Prints whether it was, or why it was
+#   refused, so a test's exit does not fail on it.
+
+alias Ehos.Accounts
+alias Ehos.Accounts.Scope
+alias Ehos.Applications
+alias Ehos.Applications.EhosYaml
+alias Ehos.Credentials
+alias Ehos.Credentials.Keys
+alias Ehos.Environments
+alias Ehos.Promotions
+alias Ehos.Repo
+alias Ehos.RoleBindings
+alias Ehos.Services.Agreements
+
+given = Map.new(binding())
+
+{:ok, _started} = Application.ensure_all_started(:ssl)
+:ok = Application.ensure_loaded(:ehos)
+{:ok, keys} = Keys.load(System.fetch_env!("SIGNING_KEYS_DIR"))
+:ok = Keys.put(keys)
+{:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
+
+{:ok, _pubsub} =
+  Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
+
+deployment = fn d ->
+  Map.take(d, [:id, :state, :image_digest, :manifest_digest, :environment_id, :object])
+end
+
+bound = fn admin, person, role, where ->
+  case RoleBindings.bind(admin, person.id, role, where) do
+    {:ok, _binding} -> :ok
+    {:error, :already_bound} -> :ok
+  end
+end
+
+promoted = fn admin ->
+  {:ok, manifest} = EhosYaml.service_manifest(given.ehos_yaml)
+
+  # In `converter-candidate`, made from the template `candidates`, as an application's candidate
+  # is (environment.exs): one an earlier run left runs again, or is waited for while it goes.
+  candidate = candidate_in.(admin, manifest, given.image, "candidate")
+  service = Repo.get!(Applications.Application, candidate.application_id)
+  production = served_by_shared.(admin, given.production)
+
+  email = "service-owner@ehos.test"
+  owner = Accounts.get_person_by_email(email) || invite.(email)
+  bound.(admin, owner, "ehos.process_owner", {:application, service.id})
+  bound.(admin, owner, "ehos.registrar", {:application, service.id, production.id})
+
+  {:ok, promotion} = Promotions.request(admin, service.name, candidate.id, production.name)
+  {:ok, approved} = Promotions.approve(Scope.for_person(owner), promotion.id)
+
+  reader = invite.("service-reader-#{System.system_time(:microsecond)}@ehos.test")
+  bound.(admin, reader, "ehos.log_reader", {:application, service.id, production.id})
+  {:ok, issued} = Credentials.issue(Scope.for_person(reader), :ehos)
+
+  %{
+    application: service.name,
+    kind: service.kind,
+    candidate: deployment.(candidate),
+    production: deployment.(approved.deployment),
+    promotion: %{id: approved.id, state: approved.state},
+    token: issued.token
+  }
+end
+
+caller = fn admin ->
+  production = served_by_shared.(admin, given.production)
+
+  in_production =
+    case promoted_through.(admin, production, given.image, given.manifest, "candidate") do
+      {:ok, in_production} -> in_production
+      refused -> raise "the caller was not promoted: #{inspect(refused)}"
+    end
+
+  # Its candidate's environment goes once it is promoted, so the module holds one ephemeral
+  # environment of the installation's six at a time, as browser_sign_in.exs does.
+  name = given.caller_name <> "-candidate"
+
+  with %Environments.Environment{} = candidate <- Environments.get_environment_by_name(name),
+       {:error, reason} <- Ehos.EnvironmentLifecycle.remove(admin, candidate, name) do
+    raise "#{name} was not removed: #{inspect(reason)}"
+  end
+
+  %{production: deployment.(in_production)}
+end
+
+agreement = fn admin, decide ->
+  service = Applications.get_application_by_name(given.service)
+  calling = Applications.get_application_by_name(given.caller)
+  production = Environments.get_environment_by_name(given.production)
+
+  case decide.(admin, service.id, calling.id, production.id) do
+    {:ok, _agreement} -> %{decided: true}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
+removed = fn
+  _admin, nil ->
+    %{removed: false}
+
+  admin, environment ->
+    case Ehos.EnvironmentLifecycle.remove(admin, environment, given.ephemeral) do
+      {:ok, _removed} -> %{removed: true}
+      {:error, reason} -> %{refused: inspect(reason)}
+    end
+end
+
+{:ok, printed, _apps} =
+  Ecto.Migrator.with_repo(Repo, fn _repo ->
+    admin = Scope.for_person(administrator.())
+
+    result =
+      case given.action do
+        "promote" -> promoted.(admin)
+        "caller" -> caller.(admin)
+        "agree" -> agreement.(admin, &Agreements.agree/4)
+        "withdraw" -> agreement.(admin, &Agreements.withdraw/4)
+        "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
+      end
+
+    Jason.encode!(result)
+  end)
+
+IO.puts("UTILITY_SERVICE " <> printed)

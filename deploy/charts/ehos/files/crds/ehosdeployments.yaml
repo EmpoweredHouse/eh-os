@@ -45,6 +45,39 @@ spec:
                   description: The name of the EhosApplication.
                   pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                   type: string
+                callers:
+                  description: "On a utility service, the applications whose service agreement holds there, which the governance plane writes from its record (D-175): the operator admits their pods to the service's on the ports it serves, and no other pod."
+                  items:
+                    pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  maxItems: 128
+                  type: array
+                  x-kubernetes-list-type: set
+                calls:
+                  description: "The utility services whose service agreement holds there, which the governance plane writes from its record (D-175), each with the entry it is called on and its port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL."
+                  items:
+                    properties:
+                      entry:
+                        maxLength: 15
+                        pattern: ^[a-z](-?[a-z0-9])*$
+                        type: string
+                      port:
+                        maximum: 65535
+                        minimum: 1024
+                        type: integer
+                      service:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                    required:
+                      - service
+                      - entry
+                      - port
+                    type: object
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - service
+                  x-kubernetes-list-type: map
                 compute:
                   description: "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is each container's request, with no CPU limit, and memory both its request and its limit. A key left out takes the LimitRange's default."
                   minProperties: 1
@@ -163,6 +196,12 @@ spec:
                   maxLength: 255
                   pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                   type: string
+                kind:
+                  description: "What the workload is, an application's when absent (D-175). A utility service's pods carry a label of their own and open no connection to the other pods of their environment."
+                  enum:
+                    - application
+                    - service
+                  type: string
                 mail:
                   description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
                   properties:
@@ -277,6 +316,14 @@ spec:
                   x-kubernetes-list-map-keys:
                     - name
                   x-kubernetes-list-type: map
+                services:
+                  description: The utility services the manifest asks to call (D-175), by name. The workload is given the address only of those spec.calls names.
+                  items:
+                    pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-type: set
                 signIn:
                   description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
                   properties:
@@ -303,6 +350,16 @@ spec:
                   rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
                 - message: A deployment's application and environment do not change.
                   rule: self.application == oldSelf.application && self.environment == oldSelf.environment
+                - message: A deployment's kind does not change.
+                  rule: "(has(self.kind) ? self.kind : 'application') == (has(oldSelf.kind) ? oldSelf.kind : 'application')"
+                - message: A utility service has no spec.data, spec.signIn, spec.people or spec.mail, and no public entry.
+                  rule: "!has(self.kind) || self.kind != 'service' || (!has(self.data) && !has(self.signIn) && !has(self.people) && !has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))"
+                - message: spec.calls names only services an application's spec.services asks for.
+                  rule: "!has(self.calls) || (!(has(self.kind) && self.kind == 'service') && has(self.services) && self.calls.all(c, c.service in self.services))"
+                - message: Only a utility service has spec.callers.
+                  rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')"
+                - message: spec.services names other workloads, not its own.
+                  rule: '!has(self.services) || !(self.application in self.services)'
                 - message: spec.migrate runs as the schema's owner, so it needs spec.data.
                   rule: '!has(self.migrate) || has(self.data)'
                 - message: spec.seed runs as the schema's owner, so it needs spec.data.
@@ -457,6 +514,39 @@ spec:
                       description: The name of the EhosApplication.
                       pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                       type: string
+                    callers:
+                      description: "On a utility service, the applications whose service agreement holds there, which the governance plane writes from its record (D-175): the operator admits their pods to the service's on the ports it serves, and no other pod."
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 128
+                      type: array
+                      x-kubernetes-list-type: set
+                    calls:
+                      description: "The utility services whose service agreement holds there, which the governance plane writes from its record (D-175), each with the entry it is called on and its port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL."
+                      items:
+                        properties:
+                          entry:
+                            maxLength: 15
+                            pattern: ^[a-z](-?[a-z0-9])*$
+                            type: string
+                          port:
+                            maximum: 65535
+                            minimum: 1024
+                            type: integer
+                          service:
+                            pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                            type: string
+                        required:
+                          - service
+                          - entry
+                          - port
+                        type: object
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - service
+                      x-kubernetes-list-type: map
                     compute:
                       description: "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is each container's request, with no CPU limit, and memory both its request and its limit. A key left out takes the LimitRange's default."
                       minProperties: 1
@@ -575,6 +665,12 @@ spec:
                       maxLength: 255
                       pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                       type: string
+                    kind:
+                      description: "What the workload is, an application's when absent (D-175). A utility service's pods carry a label of their own and open no connection to the other pods of their environment."
+                      enum:
+                        - application
+                        - service
+                      type: string
                     mail:
                       description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
                       properties:
@@ -689,6 +785,14 @@ spec:
                       x-kubernetes-list-map-keys:
                         - name
                       x-kubernetes-list-type: map
+                    services:
+                      description: The utility services the manifest asks to call (D-175), by name. The workload is given the address only of those spec.calls names.
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-type: set
                     signIn:
                       description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
                       properties:
@@ -706,19 +810,18 @@ spec:
                 observedGeneration:
                   format: int64
                   type: integer
-                sessions:
-                  description: What the operator last wrote to OpenBao for people's database sessions on this binding, and when it last looked or failed, so a pass asks again only when something changed, after ten minutes, or a minute after a failure (D-116, D-167).
+                sessionsEnded:
+                  description: The deployment whose rollout ended the database sessions on its binding first, and when their ends were applied (D-149).
                   properties:
-                    checked:
+                    at:
                       format: date-time
                       type: string
-                    failed:
-                      format: date-time
+                    deployment:
+                      maxLength: 64
                       type: string
-                    roles:
-                      description: The digest of what the connection and the two roles were written from.
-                      pattern: ^[a-f0-9]{16}$
-                      type: string
+                  required:
+                    - deployment
+                    - at
                   type: object
                 stalled:
                   description: The generation whose rollout stalled, which is not applied again (D-65).

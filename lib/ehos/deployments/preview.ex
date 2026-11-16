@@ -74,6 +74,7 @@ defmodule Ehos.Deployments.Preview do
     %{
       application: parsed.manifest.application,
       known: application != nil,
+      kind: Manifest.kind(parsed.manifest),
       environment: environment,
       digest: parsed.digest,
       authority_digest: parsed.authority_digest,
@@ -94,6 +95,9 @@ defmodule Ehos.Deployments.Preview do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
+      # D-175: the utility services it asks for, by name; it reaches one only while a service
+      # agreement for it holds there.
+      services: Enum.map(runtime.services, & &1.name),
       room: %{fits: room == [], whose: whose},
       refusals:
         refusals(environment, application, parsed, needs, room) ++
@@ -129,9 +133,28 @@ defmodule Ehos.Deployments.Preview do
               Checks.kept(environment, application, runtime),
           do: Refusal.sentence(reason, details, about)
 
-    for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
+    kind(application, parsed) ++
+      services(environment, runtime) ++
+      for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
       naming ++
       Checks.unresolved_secrets(application, environment, runtime) ++ room
+  end
+
+  # D-175: a manifest of the other kind than the one its name was registered as, or a utility
+  # service's that names a host outside, which is not deployed yet.
+  defp kind(application, parsed) do
+    for check <- [Applications.same_kind(application, parsed), Checks.service_hosts(parsed)],
+        {:error, reasons} <- [check],
+        reason <- reasons,
+        do: reason
+  end
+
+  # D-175: a utility service it asks for that is not deployed in its production environment.
+  defp services(environment, runtime) do
+    case Checks.services_deployed(environment, runtime) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
   end
 
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]

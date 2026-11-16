@@ -33,6 +33,32 @@ defmodule Ehos.Applications.Manifest.Offers do
   end
 
   @doc false
+  # D-175: the offers of a utility service, which offers no capability and no role. Each list is
+  # left out or empty; one that holds anything is refused whole, as a key the service may not give,
+  # and none of its entries is read.
+  @spec none(t(), map(), String.t()) :: Ecto.Changeset.t()
+  def none(offers, params, schema) do
+    params = Strict.as_the_schema_has_them(params, arrays: ~w(capabilities roles), objects: [])
+
+    offers
+    |> cast(params, [])
+    |> Strict.refuse_unknown(params, ~w(capabilities roles), schema)
+    |> offers_nothing(params, "capabilities", "capability")
+    |> offers_nothing(params, "roles", "role")
+  end
+
+  defp offers_nothing(changeset, params, key, what) do
+    if params[key] in [nil, []],
+      do: changeset,
+      else:
+        add_error(
+          changeset,
+          String.to_existing_atom(key),
+          "is not for a utility service, which offers no #{what}: remove it"
+        )
+  end
+
+  @doc false
   # The capabilities and roles of a changeset that has both, as v1 has them at its top level and
   # v2 under `offers`: at least one of each, no name twice, and every role's capabilities declared.
   @spec cast_declarations(Ecto.Changeset.t(), String.t() | nil, String.t()) :: Ecto.Changeset.t()

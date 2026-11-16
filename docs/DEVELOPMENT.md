@@ -92,10 +92,21 @@ mix ehos.cluster up        # create the cluster, install CloudNativePG and cert-
 mix ehos.cluster up --from-release newest   # the same, a release first, which the build upgrades
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
-mix test --only cluster    # the cluster tests, against the running cluster
+mix test --only cluster --timeout 600000    # the cluster tests, against the running cluster
 mix ehos.cluster ledger    # build and deploy the closing test's application on its own
 mix ehos.cluster down      # delete the cluster and everything in it, once you answer y (--yes: without asking)
 ```
+
+The local cluster gives the PostgreSQL instance `shared` more connections and memory than an
+installation gets: `max_connections` is 230 and the memory limit is 1.5 GiB. The cluster tests leave
+several applications running on `shared`, and each one keeps its connections. CI's cluster has one
+node and no CPU to spare, so the local cluster asks for less CPU too:
+
+- The keeper asks for 1 millicore instead of 20.
+- A container that asks for no CPU, in any environment, gets 10 millicores instead of 100. A
+  container that already runs keeps the old request until it starts again.
+
+An installation keeps the numbers of the chart.
 
 Building the image fetches `ehos_design` from ehos-tools and `eh_os_contract_graph` from
 eh-os-contract too, inside Docker, where your Git credentials are not. `up` and `deploy` take a
@@ -277,8 +288,8 @@ entries again.
 
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
-It runs `mix ehos.cluster up --from-release newest`, then `mix test --only cluster`, then
-`mix ehos.cluster down --yes`. Before them it fetches `ledger`'s dependencies with a token from the
+It runs `mix ehos.cluster up --from-release newest`, then
+`mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
 `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. The same App mints a second token that may read
 `ehos-tools` and `eh-os-contract`, for EHOS's own dependencies and its image, as in every job that
@@ -305,7 +316,7 @@ registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_
 
 ```bash
 GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix ehos.cluster up --from-release newest
-EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster
+EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
 
 For Stage 7's closing test, the same App mints a token that may read `ehos-ledger` only, which the

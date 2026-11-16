@@ -137,6 +137,39 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "self.environment == oldSelf.environment",
                 message: "A deployment's application and environment do not change."
               },
+              # D-175: a registered workload never changes its kind, and a utility service keeps
+              # no data, signs no one in and reads no people or mail.
+              %{
+                rule:
+                  "(has(self.kind) ? self.kind : 'application') == " <>
+                    "(has(oldSelf.kind) ? oldSelf.kind : 'application')",
+                message: "A deployment's kind does not change."
+              },
+              %{
+                rule:
+                  "!has(self.kind) || self.kind != 'service' || " <>
+                    "(!has(self.data) && !has(self.signIn) && !has(self.people) && " <>
+                    "!has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))",
+                message:
+                  "A utility service has no spec.data, spec.signIn, spec.people or spec.mail, " <>
+                    "and no public entry."
+              },
+              # D-175: an application calls utility services it asks for, and a utility service
+              # has callers; neither the other.
+              %{
+                rule:
+                  "!has(self.calls) || (!(has(self.kind) && self.kind == 'service') && " <>
+                    "has(self.services) && self.calls.all(c, c.service in self.services))",
+                message: "spec.calls names only services an application's spec.services asks for."
+              },
+              %{
+                rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')",
+                message: "Only a utility service has spec.callers."
+              },
+              %{
+                rule: "!has(self.services) || !(self.application in self.services)",
+                message: "spec.services names other workloads, not its own."
+              },
               %{
                 rule: "!has(self.migrate) || has(self.data)",
                 message: "spec.migrate runs as the schema's owner, so it needs spec.data."
@@ -198,23 +231,6 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               type: :string,
               description: "The grants Job that last succeeded for this binding (D-54)."
             },
-            sessions: %{
-              type: :object,
-              description:
-                "What the operator last wrote to OpenBao for people's database sessions on this " <>
-                  "binding, and when it last looked or failed, so a pass asks again only when " <>
-                  "something changed, after ten minutes, or a minute after a failure (D-116, D-167).",
-              properties: %{
-                roles: %{
-                  type: :string,
-                  pattern: "^[a-f0-9]{16}$",
-                  description:
-                    "The digest of what the connection and the two roles were written from."
-                },
-                checked: %{type: :string, format: "date-time"},
-                failed: %{type: :string, format: "date-time"}
-              }
-            },
             image: %{
               type: :string,
               pattern: "^sha256:[a-f0-9]{64}$",
@@ -231,6 +247,17 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               properties: properties(),
               description:
                 "The last spec that became available, which a stalled rollout gets back (D-65)."
+            },
+            sessionsEnded: %{
+              type: :object,
+              required: ["deployment", "at"],
+              properties: %{
+                deployment: %{type: :string, maxLength: 64},
+                at: %{type: :string, format: :"date-time"}
+              },
+              description:
+                "The deployment whose rollout ended the database sessions on its binding first, " <>
+                  "and when their ends were applied (D-149)."
             },
             stalled: %{
               type: :integer,
@@ -322,6 +349,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         description:
           "The governance plane's id for the decision this spec carries (D-65). The " <>
             "workload is built without it."
+      },
+      kind: %{
+        type: :string,
+        enum: ["application", "service"],
+        description:
+          "What the workload is, an application's when absent (D-175). A utility service's " <>
+            "pods carry a label of their own and open no connection to the other pods of " <>
+            "their environment."
       },
       image: %{
         type: :string,
@@ -473,6 +508,45 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             port: %{type: :integer, minimum: 1, maximum: 65_535}
           }
         }
+      },
+      # D-175: each name once, kept by the lists' own types.
+      services: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :set,
+        description:
+          "The utility services the manifest asks to call (D-175), by name. The workload is " <>
+            "given the address only of those spec.calls names.",
+        items: %{type: :string, pattern: @application}
+      },
+      calls: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["service"],
+        description:
+          "The utility services whose service agreement holds there, which the governance " <>
+            "plane writes from its record (D-175), each with the entry it is called on and its " <>
+            "port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL.",
+        items: %{
+          type: :object,
+          required: ["service", "entry", "port"],
+          properties: %{
+            service: %{type: :string, pattern: @application},
+            entry: %{type: :string, maxLength: 15, pattern: @serve_name},
+            port: @port
+          }
+        }
+      },
+      callers: %{
+        type: :array,
+        maxItems: Ehos.Cluster.max_callers(),
+        "x-kubernetes-list-type": :set,
+        description:
+          "On a utility service, the applications whose service agreement holds there, which " <>
+            "the governance plane writes from its record (D-175): the operator admits their " <>
+            "pods to the service's on the ports it serves, and no other pod.",
+        items: %{type: :string, pattern: @application}
       },
       # D-155 (#1250): each entry once, kept by the list's own type; each domain once, by a rule on
       # the spec. A domain as the governance plane keeps it: lowercase A-labels, no trailing dot,

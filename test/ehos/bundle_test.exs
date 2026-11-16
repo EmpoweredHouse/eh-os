@@ -106,6 +106,41 @@ defmodule Ehos.BundleTest do
 
   test "is the version priv/schemas holds" do
     assert {:ok, %{"title" => "ehos.bundle/v1"}} = Bundle.schema("ehos.bundle/v1")
-    assert Bundle.versions() == ["ehos.bundle/v1"]
+    assert {:ok, %{"title" => "ehos.bundle/v2"}} = Bundle.schema("ehos.bundle/v2")
+    assert Bundle.versions() == ["ehos.bundle/v1", "ehos.bundle/v2"]
+  end
+
+  describe "ehos.bundle/v2 (D-175, #1599)" do
+    @describetag evidence: "D-175"
+
+    defp v2(fields \\ %{}), do: Map.merge(%{index([]) | "schema" => "ehos.bundle/v2"}, fields)
+
+    test "takes one OpenAPI file at the bundle's root, of JSON or YAML, or none" do
+      assert {:ok, _index} = Bundle.validate(v2())
+
+      for path <- ["openapi.json", "openapi.yaml", "openapi.yml"] do
+        assert {:ok, _index} = Bundle.validate(v2(%{"openapi" => file(path)})), path
+      end
+    end
+
+    test "refuses an OpenAPI file past 1 MiB, elsewhere, or named twice" do
+      assert ["openapi", "bytes"] in refused_at(
+               v2(%{"openapi" => file("openapi.json", 1_048_577)})
+             )
+
+      for path <- ["api/openapi.json", "openapi.txt", "OpenAPI.json", "graph/openapi.json"] do
+        assert ["openapi", "path"] in refused_at(v2(%{"openapi" => file(path)})), path
+      end
+
+      assert ["openapi", "sha256"] in refused_at(
+               v2(%{"openapi" => %{file("openapi.json") | "sha256" => "no"}})
+             )
+
+      assert refused_at(v2(%{"openapi" => [file("openapi.json"), file("openapi.yaml")]})) != []
+    end
+
+    test "is refused by the version before it, which names no OpenAPI file" do
+      assert ["openapi"] in refused_at(Map.put(index([]), "openapi", file("openapi.json")))
+    end
   end
 end

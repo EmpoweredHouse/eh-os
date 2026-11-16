@@ -1,11 +1,11 @@
 defmodule Ehos.Application do
   @moduledoc """
-  Starts EHOS in the role this node was configured with (D-26): the governance plane or the
-  operator, never both. The role is read in `config/runtime.exs`; see `Ehos.Role`.
+  Starts EHOS in the role this node was configured with (D-26): the governance plane, the operator
+  or the keeper, never two. The role is read in `config/runtime.exs`; see `Ehos.Role`.
   """
 
   use Application
-  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
+  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator, Ehos.Keeper]
 
   require Logger
 
@@ -14,7 +14,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145: the processes a governance node starts beside the ones
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171: the processes a governance node starts beside the ones
   # it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -25,6 +25,7 @@ defmodule Ehos.Application do
     build_expirer: true,
     domain_checker: true,
     mapping_checker: true,
+    data_sessions: true,
     pruner: true,
     trusted: true,
     refusals_flush: true,
@@ -38,6 +39,7 @@ defmodule Ehos.Application do
           build_expirer: boolean(),
           domain_checker: boolean(),
           mapping_checker: boolean(),
+          data_sessions: boolean(),
           pruner: boolean(),
           trusted: boolean(),
           refusals_flush: boolean(),
@@ -136,6 +138,7 @@ defmodule Ehos.Application do
   end
 
   def preflight(:operator, _credentials), do: :ok
+  def preflight(:keeper, _credentials), do: :ok
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
@@ -143,8 +146,8 @@ defmodule Ehos.Application do
   The processes a node starts, from `settings` alone (`settings/0`).
 
   The governance plane owns the database, the keys that sign credentials and the web endpoint.
-  The operator starts only its own tree, so a node in that role has no database connection and
-  listens on no port.
+  The operator and the keeper each start only their own tree, so a node in either role has no
+  connection to EHOS's database and listens on no port.
   """
   @spec children(settings()) :: [Supervisor.module_spec()]
   def children(%{role: :governance} = settings) do
@@ -188,10 +191,12 @@ defmodule Ehos.Application do
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.pruner, Pruner) ++
       started_if(settings.starts.domain_checker, DomainChecker) ++
-      started_if(settings.starts.mapping_checker, Ehos.Domains.Checker)
+      started_if(settings.starts.mapping_checker, Ehos.Domains.Checker) ++
+      started_if(settings.starts.data_sessions, Ehos.DataAccess.Watch)
   end
 
   def children(%{role: :operator}), do: [Ehos.Operator]
+  def children(%{role: :keeper}), do: [Ehos.Keeper]
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []

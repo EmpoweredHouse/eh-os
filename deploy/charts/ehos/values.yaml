@@ -264,6 +264,20 @@ operator:
       memory: 256Mi
       ephemeral-storage: 256Mi
 
+keeper:
+  # -- Requests and limits of the keeper container, which ends database sessions' connections on
+  # every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its
+  # `/tmp` (#586).
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+      ephemeral-storage: 32Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+      ephemeral-storage: 64Mi
+
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
 # their own clients (D-54, D-60).
@@ -284,7 +298,7 @@ dataResources:
   # such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that
   # would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords;
   # CloudNativePG refuses those it fixes itself. D-149: `reservedConnections`, 40 unless given, the
-  # connections the instance keeps for its applications' roles and EHOS's managing role, whose 3
+  # connections the instance keeps for its applications' roles and EHOS's keeper (D-171), whose 3
   # count among them, and `sessionConnections`, 10 unless given, how many people's database
   # sessions may take once EHOS opens them: with `superuser_reserved_connections` they must fit
   # within `max_connections`, 3 and 100 unless `parameters` sets them, leaving at least one
@@ -411,8 +425,8 @@ publicCertificates:
     # -- The URI of the addresses' Let's Encrypt account, in the `CAA` record at `*.<host>`.
     addressesAccount: ""
 
-# A person's database session: a login of their own on an application's database, which OpenBao
-# makes and removes (D-116).
+# A person's database session: a login of their own on an application's database, for a limited
+# time (D-116, D-171).
 dataAccess:
   # -- The longest time a database session can last, as a whole number of hours from 1h to 8h. A
   # session lasts 1 hour when the person asks for no other time, or this time if it is shorter.

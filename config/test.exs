@@ -61,10 +61,13 @@ config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentMo
 # D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
 # (Ehos.SettingsStubs).
 config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsMock
+config :ehos, Ehos.Keeper.Pods, impl: Ehos.Keeper.PodsMock
+config :ehos, Ehos.Keeper.Postgres, impl: Ehos.Keeper.PostgresMock
 
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
+config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterMock
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 
 # D-160: the Kubernetes client too; the tests of what sends through it against a fake API server
@@ -121,6 +124,7 @@ config :ehos, Ehos.Application,
     build_expirer: false,
     domain_checker: false,
     mapping_checker: false,
+    data_sessions: false,
     pruner: false,
     trusted: false,
     refusals_flush: false,
@@ -141,7 +145,6 @@ config :phoenix_live_view,
 # an OpenBao it stubs the settings with (Ehos.OpenBao).
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreMock
 config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsMock
-config :ehos, Ehos.Cluster.SessionStore, impl: Ehos.Cluster.SessionStoreMock
 
 # D-110: GitHub's OIDC keys are a mock's, which test/test_helper.exs serves for the run; the trusted
 # repositories are asked of the database, whose rows are each test's own, and refused exchanges are

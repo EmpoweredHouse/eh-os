@@ -4,6 +4,9 @@ defmodule Ehos.Resources.Resource do
   manages as a CloudNativePG `Cluster` in `ehos-data`, which the chart installs and EHOS registers
   when it starts.
 
+  `session_connections` is how many connections people's database sessions may take on it
+  (D-149), as the chart says.
+
   `serves` says whether it serves production environments or non-production ones (D-57). It is
   nil until a person sets it, once, and a resource whose class is not set is bound nowhere.
   """
@@ -21,6 +24,7 @@ defmodule Ehos.Resources.Resource do
     field :kind, :string
     field :provider, :string
     field :version, :integer
+    field :session_connections, :integer, default: 10
     field :serves, Ecto.Enum, values: [:production, :non_production]
     field :serves_set_at, :utc_datetime
 

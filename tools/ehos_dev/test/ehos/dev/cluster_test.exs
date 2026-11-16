@@ -16,6 +16,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   setup %{tmp_dir: dir} do
     Process.put({__MODULE__, :ca_file}, Path.join(dir, "k3d/ca.crt"))
+    Process.put({__MODULE__, :values_file}, Path.join(dir, "k3d/values.json"))
     :ok
   end
 
@@ -274,6 +275,62 @@ defmodule Ehos.Dev.ClusterTest do
       assert coredns == ["-n", "kube-system", "deployment/coredns"]
 
       assert File.read!(ca_file) == @ca_pem
+
+      # #1158: the chart's instances, from its values.yaml, with `shared` given more connections
+      # and memory for the cluster tests, and the keeper a smaller CPU request, in a file given
+      # before EHOS's own settings.
+      assert value_of(ehos, "-f") == values_file()
+      assert Enum.find_index(ehos, &(&1 == "-f")) < Enum.find_index(ehos, &(&1 == "--set"))
+
+      chart =
+        Ehos.Dev.path("deploy/charts/ehos/values.yaml")
+        |> YamlElixir.read_from_file!()
+        |> get_in(["dataResources", "postgres"])
+
+      values = values_file() |> File.read!() |> Jason.decode!()
+      written = get_in(values, ["dataResources", "postgres"])
+
+      sized = fn
+        %{"name" => "shared"} = instance ->
+          instance
+          |> Map.update(
+            "parameters",
+            %{"max_connections" => "230"},
+            &Map.put(&1, "max_connections", "230")
+          )
+          |> Map.put("sessionConnections", 160)
+          |> put_in(["resources", "limits", "memory"], "1536Mi")
+
+        instance ->
+          instance
+      end
+
+      assert written == Enum.map(chart, sized)
+      # #1609: the keeper asks CI's one node for a token of CPU; Helm merges it into the chart's.
+      assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
+
+      # #919: an environment's container that asks for no CPU gets 10m, its other defaults the
+      # chart's.
+      chart_environments =
+        Ehos.Dev.path("deploy/charts/ehos/values.yaml")
+        |> YamlElixir.read_from_file!()
+        |> Map.fetch!("environments")
+
+      small = fn limits ->
+        Enum.map(limits, &put_in(&1, ["defaultRequest", "cpu"], "10m"))
+      end
+
+      assert values["environments"] == %{
+               "limits" => small.(chart_environments["limits"]),
+               "ephemeral" => %{"limits" => small.(chart_environments["ephemeral"]["limits"])}
+             }
+
+      for limits <- [
+            values["environments"]["limits"],
+            values["environments"]["ephemeral"]["limits"]
+          ],
+          item <- limits,
+          do: assert(item["defaultRequest"]["cpu"] == "10m")
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
@@ -327,6 +384,10 @@ defmodule Ehos.Dev.ClusterTest do
       assert "image.repository=ghcr.io/empoweredhouse/ehos" in release_install
       assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
       assert "imagePullSecrets[0].name=ehos-pull-credential" in release_install
+
+      # #1158: the release gets the build's values for `shared`, so the upgrade does not restart it.
+      assert value_of(release_install, "-f") == values_file()
+      assert value_of(build_install, "-f") == values_file()
 
       assert ~s(installed={"chart":"#{@release_chart}","image":"#{@release_image}","version":"0.17.0"}) in release_install
 
@@ -921,7 +982,12 @@ defmodule Ehos.Dev.ClusterTest do
   defp deploy(opts \\ []) do
     Cluster.deploy(
       Keyword.merge(
-        [runner: CommandRunnerMock, github_token: "a-token", ca_file: ca_file()],
+        [
+          runner: CommandRunnerMock,
+          github_token: "a-token",
+          ca_file: ca_file(),
+          values_file: values_file()
+        ],
         opts
       )
     )
@@ -934,7 +1000,8 @@ defmodule Ehos.Dev.ClusterTest do
           runner: CommandRunnerMock,
           port_free?: fn _port -> true end,
           github_token: "a-token",
-          ca_file: ca_file()
+          ca_file: ca_file(),
+          values_file: values_file()
         ],
         opts
       )
@@ -1132,6 +1199,9 @@ defmodule Ehos.Dev.ClusterTest do
 
   # Where this test's deploys write the CA's certificate, unless it names another.
   defp ca_file, do: Process.get({__MODULE__, :ca_file})
+
+  # Where this test's deploys write the chart values for `shared`.
+  defp values_file, do: Process.get({__MODULE__, :values_file})
 
   # What `up` and `deploy` say once the build runs, its certificate's CA written to `ca_file`.
   defp running(ca_file) do

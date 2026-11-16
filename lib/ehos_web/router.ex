@@ -213,6 +213,7 @@ defmodule EhosWeb.Router do
       pipe_through [:api, :platform_api]
 
       get "/applications/:name/builds", BuildController, :index
+      get "/applications/:name/builds/:id/openapi", BuildController, :openapi
 
       # D-123 (#791): an environment's landscape, for what the caller may see there; and the
       # environments whose landscape the caller may read (ehos-tools#546).
@@ -287,6 +288,19 @@ defmodule EhosWeb.Router do
              AgreementController,
              :mail_withdraw
 
+      # D-175: which application may call which utility service, per environment.
+      get "/applications/:name/environments/:environment/services",
+          ServiceAgreementController,
+          :index
+
+      post "/applications/:name/environments/:environment/callers/:caller",
+           ServiceAgreementController,
+           :agree
+
+      delete "/applications/:name/environments/:environment/callers/:caller",
+             ServiceAgreementController,
+             :withdraw
+
       # D-110 (#530): the GitHub accounts people claimed, confirmed by a people manager.
       get "/github-accounts", GitHubAccountController, :waiting
       post "/github-accounts/:id/confirm", GitHubAccountController, :confirm
@@ -352,6 +366,19 @@ defmodule EhosWeb.Router do
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
+
+      # D-116, D-171 (#1606): a person's data sessions on an application's data.
+      post "/applications/:name/environments/:environment/sessions",
+           DataSessionController,
+           :create
+
+      get "/applications/:name/environments/:environment/sessions",
+          DataSessionController,
+          :index
+
+      get "/sessions", DataSessionController, :mine
+      get "/sessions/:id", DataSessionController, :show
+      delete "/sessions/:id", DataSessionController, :delete
     end
 
     scope prefix, EhosWeb do
@@ -540,6 +567,10 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+
+    # D-175 (#1599): the console's link to a utility service's OpenAPI file, a download the
+    # builds tab offers; who may read it is `Ehos.Builds.openapi/3`'s, as on the API's route.
+    get "/applications/:name/builds/:id/openapi", BuildController, :openapi
   end
 
   scope "/", EhosWeb do

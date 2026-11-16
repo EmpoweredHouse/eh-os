@@ -67,18 +67,32 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   defp labels(manifest), do: manifest["metadata"]["labels"]
 
+  # D-172: the uid of the EhosEnvironment a namespace is made for.
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
+
   describe "the namespace" do
-    test "is ehos-env-<name>, labelled as the operator's and the environment's" do
-      namespace = Environment.namespace("production")
+    test "is ehos-env-<name>, labelled as the operator's, the environment's, its object's and its type" do
+      namespace = Environment.namespace("production", @uid, "production")
 
       assert namespace["metadata"]["name"] == "ehos-env-production"
-      assert labels(namespace)["app.kubernetes.io/managed-by"] == "ehos-operator"
-      assert labels(namespace)["ehos.empowered.house/environment"] == "production"
+
+      assert Map.reject(labels(namespace), fn {label, _} -> label =~ "pod-security" end) == %{
+               "app.kubernetes.io/managed-by" => "ehos-operator",
+               "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/environment-uid" => @uid,
+               "ehos.empowered.house/environment-type" => "production"
+             }
+
+      # D-174: an ephemeral environment's says so, which lets the operator delete it on its own.
+      assert labels(Environment.namespace("trial", @uid, "ephemeral"))[
+               "ehos.empowered.house/environment-type"
+             ] == "ephemeral"
     end
 
     test "enforces, audits and warns Pod Security restricted, and names no version" do
       pod_security =
-        for {"pod-security.kubernetes.io/" <> mode, level} <- labels(Environment.namespace("p")),
+        for {"pod-security.kubernetes.io/" <> mode, level} <-
+              labels(Environment.namespace("p", @uid, "ephemeral")),
             into: %{},
             do: {mode, level}
 
@@ -90,7 +104,7 @@ defmodule Ehos.Operator.EnvironmentTest do
     end
 
     test "is recognised as the operator's only for the environment it was made for" do
-      namespace = Environment.namespace("production")
+      namespace = Environment.namespace("production", @uid, "production")
 
       assert Environment.ours?(namespace, "production")
       refute Environment.ours?(namespace, "staging")
@@ -100,6 +114,28 @@ defmodule Ehos.Operator.EnvironmentTest do
                put_in(namespace, ["metadata", "labels", "app.kubernetes.io/managed-by"], "Helm"),
                "production"
              )
+    end
+
+    @tag evidence: "D-172"
+    test "is its object's only, not another's of the same name" do
+      namespace = Environment.namespace("production", @uid, "production")
+
+      assert Environment.ours?(namespace, "production", @uid)
+      refute Environment.ours?(namespace, "production", "another-uid")
+      refute Environment.ours?(namespace, "staging", @uid)
+    end
+
+    @tag evidence: "D-172"
+    test "made before the uid label, is the environment's by its name" do
+      namespace =
+        update_in(
+          Environment.namespace("production", @uid, "production"),
+          ["metadata", "labels"],
+          &Map.delete(&1, "ehos.empowered.house/environment-uid")
+        )
+
+      assert Environment.ours?(namespace, "production", @uid)
+      assert Environment.ours?(namespace, "production", "another-uid")
     end
   end
 
@@ -176,9 +212,49 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert deny == %{"podSelector" => %{}, "policyTypes" => ["Ingress", "Egress"]}
 
       same = by_name[{"NetworkPolicy", "ehos-allow-same-namespace"}]["spec"]
-      assert same["podSelector"] == %{}
-      assert same["ingress"] == [%{"from" => [%{"podSelector" => %{}}]}]
-      assert same["egress"] == [%{"to" => [%{"podSelector" => %{}}]}]
+
+      assert same == %{
+               "podSelector" => %{
+                 "matchExpressions" => [
+                   %{
+                     "key" => "ehos.empowered.house/kind",
+                     "operator" => "NotIn",
+                     "values" => ["service"]
+                   }
+                 ]
+               },
+               "policyTypes" => ["Ingress", "Egress"],
+               "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
+               "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
+             }
+    end
+
+    # D-175: a utility service's pods open no connection to the environment's pods, and no rule of
+    # the environment admits any pod to them: only a service agreement's rule does
+    # (Ehos.Operator.Workload.callers_policy/1). No rule that selects them admits anything out but
+    # DNS, the ingress controller and the collector, which select every pod.
+    test "admit no pod to a utility service's pods, and let them send the namespace nothing", %{
+      contents: contents,
+      by_name: by_name
+    } do
+      refute Map.has_key?(by_name, {"NetworkPolicy", "ehos-admit-same-namespace-to-services"})
+
+      from_the_namespace =
+        for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
+            _rule <- Map.get(spec, "ingress", []),
+            do: spec["podSelector"]
+
+      assert from_the_namespace == [same_namespace_selector()]
+
+      to_the_namespace =
+        for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
+            rule <- Map.get(spec, "egress", []),
+            peer <- rule["to"],
+            not Map.has_key?(peer, "namespaceSelector"),
+            do: spec["podSelector"]
+
+      assert to_the_namespace == [same_namespace_selector()]
+      assert Environment.retired_policies() == ["ehos-admit-same-namespace-to-services"]
     end
 
     test "allow egress to DNS and to the ingress controller's TLS port, and nowhere else", %{
@@ -521,5 +597,13 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert labels(secret)["app.kubernetes.io/managed-by"] == "ehos-operator"
       assert Base.decode64!(secret["data"][".dockerconfigjson"]) == document
     end
+  end
+
+  defp same_namespace_selector do
+    %{
+      "matchExpressions" => [
+        %{"key" => "ehos.empowered.house/kind", "operator" => "NotIn", "values" => ["service"]}
+      ]
+    }
   end
 end

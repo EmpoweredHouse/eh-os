@@ -53,11 +53,21 @@ environment, and two database roles ([D-54](../../adr/0054-resources-bindings-an
 - a **runtime role**, which the running application uses, and which may read and write rows but not
   change the schema.
 
-The operator makes them through CloudNativePG's own objects, and a short job run as the owner role
-grants the runtime role its rights, the routines the migrations make to it alone. Each instance
-also has one role of EHOS's, `ehos_sessions`, which the job gives what the runtime role has, to
-grant on: it is how a person's data session will get a role of its own
-([reaching an application's data](data-sessions.md)). The name's length is checked when an environment is made
+The schema also gets two group roles. A group role cannot sign in and has no password; a role that
+is its member gets its rights ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)):
+
+- a **read group**, which may read every table of the schema;
+- a **write group**, which may also insert, update and delete rows.
+
+Neither group may change the schema, call a routine the migrations made, or give its rights to
+another role. A person's session will get a role that is a member of one group
+([reaching an application's data](data-sessions.md)); until then, no role is a member of either.
+
+The operator makes the roles and the groups through CloudNativePG's own objects, and a short job
+run as the owner role grants the runtime role and the groups their rights. The runtime role alone
+gets the routines the migrations make. The job runs again for an instance made again under its
+name, which has none of these rights. It also takes back what an earlier design's role,
+`ehos_sessions`, holds on the schema, so the role can be dropped. The name's length is checked when an environment is made
 and when an application gets its first resource binding there ([D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)). The workload gets the runtime role's password and the
 address at start ([what a workload is given at start](../application/given-at-start.md)).
 
@@ -95,8 +105,7 @@ A person has no governed way in to look at an application's data; one is
 - **An instance's connections are not counted.** Each role has a connection limit, and nothing adds
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
-  connections that only its applications' roles and `ehos_sessions` may take, so people's sessions
-  cannot fill them; the applications are not kept from each other's.
+  connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
   [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed, would register one.
 

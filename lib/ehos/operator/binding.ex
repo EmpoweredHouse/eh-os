@@ -13,13 +13,17 @@ defmodule Ehos.Operator.Binding do
       `ehos-data`, which the role names and CloudNativePG reloads, and its copy in the
       environment's namespace, since a workload reads only its own namespace's Secrets, which also
       holds the role's connection as `uri`, the workload's `DATABASE_URL`;
+    * in `ehos-data`, two group roles, `ehos_ledger_production_read` and
+      `ehos_ledger_production_write`, which do not log in and have no password, kept when their
+      objects go: a session's role is made a member of one (D-171);
     * the schema, an entry of the `Database` `shared-apps`, owned by the owner role;
     * in the environment's namespace, the rule that lets the application's pods reach the
       instance on 5432, and nothing else of `ehos-data`;
-    * the grants Job, run as the owner role, which gives the runtime role what CloudNativePG does
-      not manage (`Ehos.Operator.Grants`);
-    * on the instance, once for every binding there, the managing role `ehos_sessions` and its
-      password, which OpenBao makes and drops a person's session's role with.
+    * the grants Job, run as the owner role, which gives the runtime role and the two groups what
+      CloudNativePG does not manage (`Ehos.Operator.Grants`).
+
+  It also builds the object that disarms and drops `ehos_sessions`, the managing role an earlier
+  design put on every instance (D-171), which `Ehos.Operator.SessionsRole` writes.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels.
@@ -50,15 +54,18 @@ defmodule Ehos.Operator.Binding do
   """
   @type settings :: Environment.t()
 
-  @typedoc "One of a binding's two roles."
+  @typedoc "One of a binding's two roles, which log in."
   @type role :: :owner | :app
+
+  @typedoc "One of a binding's two group roles, which do not log in (D-171)."
+  @type group :: :read | :write
 
   @data "ehos-data"
   @sessions "ehos_sessions"
+  @sessions_dropped "ehos.empowered.house/sessions-role-dropped"
+  @sessions_waits "ehos.empowered.house/sessions-role-waits"
   # D-149: a role in it may take the connections an instance keeps for its applications.
   @reserved "pg_use_reserved_connections"
-  # D-116: a session's role holds at most 3 connections, and OpenBao's connection 2 of these.
-  @sessions_connection_limit 3
   @application_label Ehos.Cluster.application_label()
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
@@ -118,11 +125,15 @@ defmodule Ehos.Operator.Binding do
       iex> Ehos.Operator.Binding.role_name(%Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}, :owner)
       "ehos_ledger_production_owner"
   """
-  @spec role_name(t(), role()) :: String.t()
+  @spec role_name(t(), role() | group()) :: String.t()
   def role_name(%__MODULE__{schema: schema}, role), do: "#{schema}_#{role}"
 
-  @doc "The name of a role's `DatabaseRole` object in `ehos-data`."
-  @spec role_object_name(t(), role()) :: String.t()
+  @doc "A binding's two group roles (D-171)."
+  @spec groups() :: [group()]
+  def groups, do: [:read, :write]
+
+  @doc "The name of a role's or a group's `DatabaseRole` object in `ehos-data`."
+  @spec role_object_name(t(), role() | group()) :: String.t()
   def role_object_name(binding, role), do: dashed(role_name(binding, role))
 
   @doc "The name of a role's password Secret, the same in `ehos-data` and in the environment."
@@ -221,8 +232,41 @@ defmodule Ehos.Operator.Binding do
   end
 
   @doc """
-  The managing role's name in PostgreSQL, the same on every instance (D-116): OpenBao connects as
-  it to make, renew and drop a person's session's role.
+  A group role of the binding's schema (D-171), as a `DatabaseRole` in `ehos-data`: it does not
+  log in, has no password (`disablePassword`), no client certificate, no membership and no other
+  attribute, and is kept when its object goes, as the binding's roles are: one made for an
+  ephemeral environment carries the reclaim label from the start, and is dropped with them. The
+  grants Job gives it its privileges in the schema; the admission policy admits a group only so.
+  """
+  @spec group_role(t(), group()) :: map()
+  def group_role(binding, group) when group in [:read, :write] do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => %{
+        "name" => role_object_name(binding, group),
+        "namespace" => @data,
+        "labels" => role_labels(binding)
+      },
+      "spec" => %{
+        "cluster" => %{"name" => binding.resource},
+        "name" => role_name(binding, group),
+        "comment" =>
+          "EHOS: #{binding.application} in #{binding.environment}, #{group_purpose(group)}",
+        "login" => false,
+        "inRoles" => [],
+        "disablePassword" => true,
+        "databaseRoleReclaimPolicy" => "retain"
+      }
+    }
+  end
+
+  defp group_purpose(:read), do: "group: reads its tables, for a session's role"
+  defp group_purpose(:write), do: "group: reads and writes its rows, for a session's role"
+
+  @doc """
+  The managing role's name in PostgreSQL, the same on every instance: an earlier design's (D-116),
+  which D-171 disarms and drops.
   """
   @spec sessions_role_name() :: String.t()
   def sessions_role_name, do: @sessions
@@ -232,208 +276,59 @@ defmodule Ehos.Operator.Binding do
   def sessions_object_name(resource), do: resource <> "-ehos-sessions"
 
   @doc """
-  The annotation on an instance's `apps` `Database` once its managing role is made and its object
-  let go (D-150), whose value is the uid of the instance's `Cluster` it was made on: CloudNativePG
-  would otherwise revoke the memberships the role gets in the roles it makes.
+  The annotation on an instance's `apps` `Database` once its managing role is dropped, or found
+  never made, whose value is the uid of the instance's `Cluster` (D-171): a `Cluster` made again,
+  or restored from a backup, has another uid, and is disarmed again.
   """
-  @spec sessions_mark() :: String.t()
-  def sessions_mark, do: "ehos.empowered.house/sessions-role"
+  @spec sessions_dropped_mark() :: String.t()
+  def sessions_dropped_mark, do: @sessions_dropped
 
-  @doc "The name of `resource`'s managing role's password Secret in `ehos-data`."
+  @doc """
+  The annotation on an instance's `apps` `Database` that says what the drop of its managing role
+  waits for, while it waits (D-171).
+  """
+  @spec sessions_waits_mark() :: String.t()
+  def sessions_waits_mark, do: @sessions_waits
+
+  @doc """
+  The name of `resource`'s managing role's password Secret in `ehos-data`, which a version from
+  0.24.0 to 0.28.0 wrote, and which the installation administrator deletes (D-171).
+  """
   @spec sessions_secret_name(String.t()) :: String.t()
   def sessions_secret_name(resource), do: "ehos-sessions-" <> resource
 
   @doc """
-  The managing role's password Secret in `ehos-data`, which its `DatabaseRole` names and
-  CloudNativePG reloads. It is written once, and has no copy: only OpenBao is given the password
-  (D-116).
+  The managing role on `resource`, disarmed (D-171), as a `DatabaseRole` in `ehos-data`: it does
+  not log in, makes no role, is a member of no role, has no password (`disablePassword`) and no
+  connection, and is dropped when its object goes. CloudNativePG applies it to the role a version
+  from 0.24.0 to 0.28.0 made, revoking its memberships, and makes it so where there was none. The
+  admission policy admits the role in this shape alone.
   """
-  @spec sessions_password(String.t(), String.t()) :: map()
-  def sessions_password(resource, password) do
-    %{
-      "apiVersion" => "v1",
-      "kind" => "Secret",
-      "type" => "kubernetes.io/basic-auth",
-      "metadata" => %{
-        "name" => sessions_secret_name(resource),
-        "namespace" => @data,
-        "labels" => Map.put(sessions_labels(resource), "cnpg.io/reload", "true")
-      },
-      "stringData" => %{"username" => @sessions, "password" => password}
-    }
-  end
+  @spec sessions_role_disarmed(String.t()) :: map()
+  def sessions_role_disarmed(resource) do
+    {managed_by, operator} = Environment.managed_by()
 
-  @doc """
-  The managing role on `resource` (D-116), as a `DatabaseRole` in `ehos-data`: it logs in, makes
-  roles, may end any connection but a superuser's (`pg_signal_backend`, the applications' too) and
-  may take the connections kept for the applications (D-149), within a connection limit of 3, and
-  has nothing more, as the admission policy requires. It is kept when its object goes, which the
-  operator deletes once CloudNativePG has made it (D-150).
-  """
-  @spec sessions_role(String.t()) :: map()
-  def sessions_role(resource) do
     %{
       "apiVersion" => "postgresql.cnpg.io/v1",
       "kind" => "DatabaseRole",
       "metadata" => %{
         "name" => sessions_object_name(resource),
         "namespace" => @data,
-        "labels" => sessions_labels(resource)
+        "labels" => %{managed_by => operator, "ehos.empowered.house/resource" => resource}
       },
       "spec" => %{
         "cluster" => %{"name" => resource},
         "name" => @sessions,
-        "comment" => "EHOS: makes and drops people's database sessions' roles, through OpenBao",
-        "login" => true,
-        "createrole" => true,
-        "inRoles" => ["pg_signal_backend", @reserved],
-        "connectionLimit" => @sessions_connection_limit,
-        "databaseRoleReclaimPolicy" => "retain",
-        "passwordSecret" => %{"name" => sessions_secret_name(resource)}
+        "comment" =>
+          "EHOS: an earlier design's managing role, disarmed, and dropped with this object",
+        "login" => false,
+        "createrole" => false,
+        "inRoles" => [],
+        "connectionLimit" => 0,
+        "disablePassword" => true,
+        "databaseRoleReclaimPolicy" => "delete"
       }
     }
-  end
-
-  defp sessions_labels(resource) do
-    {managed_by, operator} = Environment.managed_by()
-    %{managed_by => operator, "ehos.empowered.house/resource" => resource}
-  end
-
-  @doc """
-  Where the data CA's certificate is in OpenBao's pod, as the chart mounts it: OpenBao's
-  PostgreSQL plugin reads `sslrootcert` as a path of its own.
-  """
-  @spec sessions_ca_file() :: String.t()
-  def sessions_ca_file, do: "/openbao/data-ca/ca.crt"
-
-  @doc """
-  OpenBao's connection to `resource` as its managing role (D-116), with `password`: to the
-  instance's read-write service, verified against the data CA (`verify-full`), at most two
-  connections and one kept idle, below the role's limit of 3; passwords sent as SCRAM verifiers, so
-  a failed statement in the instance's log shows none; a session's role named `ehos_s_` and a
-  random suffix; and only a binding's two kinds of role allowed on it.
-  """
-  @spec sessions_connection(String.t(), String.t()) :: map()
-  def sessions_connection(resource, password) when is_binary(password) do
-    %{
-      "plugin_name" => "postgresql-database-plugin",
-      "connection_url" =>
-        Enum.join(
-          [
-            "host=#{resource}-rw.#{@data}.svc",
-            "port=5432",
-            "dbname=apps",
-            "user={{username}}",
-            "password={{password}}",
-            "sslmode=verify-full",
-            "sslrootcert=#{sessions_ca_file()}",
-            "connect_timeout=3"
-          ],
-          " "
-        ),
-      "username" => @sessions,
-      "password" => password,
-      "verify_connection" => true,
-      "max_open_connections" => 2,
-      "max_idle_connections" => 1,
-      "password_authentication" => "scram-sha-256",
-      "username_template" => "ehos_s_{{random 20 | lowercase}}",
-      "allowed_roles" => ["ehos_*_read", "ehos_*_write"]
-    }
-  end
-
-  @typedoc "What a session may do on its schema (D-116)."
-  @type level :: :read | :write
-
-  @doc "The OpenBao role a credential at `level` on the binding's schema is issued on."
-  @spec session_role_name(t(), level()) :: String.t()
-  def session_role_name(%__MODULE__{schema: schema}, level) when level in [:read, :write],
-    do: "#{schema}_#{level}"
-
-  @doc """
-  The OpenBao role a session's credential at `level` is issued on (D-116), run on the instance as
-  its managing role. Its statements:
-
-    * make the role: it logs in until the lease ends (`VALID UNTIL`), with a connection limit of 3;
-      the managing role is made a member that inherits and cannot set it, so it can drop what the
-      role owns later; the schema is its search path; its defaults, which a session may change,
-      cut a statement at 5 minutes, a lock wait at 5 seconds and an idle transaction at 1 minute;
-      it reads the schema's tables and sequences, and at `:write` also inserts, updates and deletes
-      rows and uses the sequences;
-    * renew it: its `VALID UNTIL` moves to the lease's new end;
-    * end it, if the role is still there: no more logins, each of its connections ended and waited
-      for, what it owns dropped (a large object) with every privilege it was granted, and then the
-      role. One block, which names no schema, so it still works after a teardown has dropped it,
-      and does nothing for a role already gone, as after a restore of the instance: OpenBao runs a
-      role's revocation in one transaction, and a statement that fails would keep the lease, and a
-      removal waiting for it, for good.
-
-  Its lifetime is an hour unless asked otherwise, `max_ttl` seconds at most. The schema's name is
-  `[a-z0-9_]` (D-63), quoted.
-  """
-  @spec session_role(t(), level(), pos_integer()) :: map()
-  def session_role(%__MODULE__{schema: schema} = binding, level, max_ttl)
-      when level in [:read, :write] and is_integer(max_ttl) and max_ttl > 0 do
-    %{
-      "db_name" => binding.resource,
-      "default_ttl" => min(3_600, max_ttl),
-      "max_ttl" => max_ttl,
-      "creation_statements" =>
-        [
-          ~s|CREATE ROLE "{{name}}" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' CONNECTION LIMIT #{@sessions_connection_limit}|,
-          ~s|GRANT "{{name}}" TO #{@sessions} WITH INHERIT TRUE, SET FALSE|,
-          ~s|ALTER ROLE "{{name}}" SET search_path = "#{schema}"|,
-          ~s|ALTER ROLE "{{name}}" SET statement_timeout = '5min'|,
-          ~s|ALTER ROLE "{{name}}" SET lock_timeout = '5s'|,
-          ~s|ALTER ROLE "{{name}}" SET idle_in_transaction_session_timeout = '1min'|,
-          ~s|GRANT USAGE ON SCHEMA "#{schema}" TO "{{name}}"|,
-          ~s|GRANT SELECT ON ALL TABLES IN SCHEMA "#{schema}" TO "{{name}}"|,
-          ~s|GRANT SELECT ON ALL SEQUENCES IN SCHEMA "#{schema}" TO "{{name}}"|
-        ] ++ writes(schema, level),
-      "renew_statements" => [~s|ALTER ROLE "{{name}}" VALID UNTIL '{{expiration}}'|],
-      "revocation_statements" => [
-        """
-        DO $$
-        BEGIN
-          IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{{name}}') THEN
-            ALTER ROLE "{{name}}" NOLOGIN;
-            PERFORM pg_catalog.pg_terminate_backend(pid, 10000)
-              FROM pg_catalog.pg_stat_activity WHERE usename = '{{name}}';
-            DROP OWNED BY "{{name}}";
-            DROP ROLE "{{name}}";
-          END IF;
-        END
-        $$\
-        """
-      ]
-    }
-  end
-
-  # #1075 decides whether a write session also executes the schema's invoker routines.
-  defp writes(_schema, :read), do: []
-
-  defp writes(schema, :write),
-    do: [
-      ~s|GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "#{schema}" TO "{{name}}"|,
-      ~s|GRANT USAGE ON ALL SEQUENCES IN SCHEMA "#{schema}" TO "{{name}}"|
-    ]
-
-  @doc """
-  What OpenBao's connection to the binding's instance and the binding's two roles are written
-  from, the password left out, as a digest the deployment's status keeps: a pass writes them again
-  only when it changes.
-  """
-  @spec sessions_digest(t(), pos_integer()) :: String.t()
-  def sessions_digest(binding, max_ttl) do
-    written = [
-      Map.delete(sessions_connection(binding.resource, ""), "password")
-      | for(level <- [:read, :write], do: session_role(binding, level, max_ttl))
-    ]
-
-    :sha256
-    |> :crypto.hash(:erlang.term_to_binary(written, [:deterministic]))
-    |> Base.encode16(case: :lower)
-    |> binary_part(0, 16)
   end
 
   defp role_purpose(:owner), do: "owner: migrates its schema"
@@ -513,12 +408,13 @@ defmodule Ehos.Operator.Binding do
   end
 
   @doc """
-  The grants Job's name: the application's, and a digest of what it grants with and whether it
-  pulls with a credential, so a changed binding, image or credential runs it again, and an
-  unchanged one does not.
+  The grants Job's name: the application's, and a digest of what it grants with, the uid of the
+  instance's `Cluster` and whether it pulls with a credential, so a changed binding, image or
+  credential runs it again, and so does an instance made again under its name, which has no
+  grants; an unchanged one does not.
   """
-  @spec job_name(t(), settings()) :: String.t()
-  def job_name(binding, settings) do
+  @spec job_name(t(), settings(), String.t()) :: String.t()
+  def job_name(binding, settings, instance_uid) when is_binary(instance_uid) do
     digest =
       :crypto.hash(
         :sha256,
@@ -527,6 +423,7 @@ defmodule Ehos.Operator.Binding do
             binding.application,
             binding.resource,
             binding.schema,
+            instance_uid,
             settings.image,
             to_string(settings.pull_credential != nil)
           ],
@@ -546,10 +443,11 @@ defmodule Ehos.Operator.Binding do
   schema, so it needs no superuser. It verifies the server's certificate against the data CA's
   copy (D-59), and reaches the instance under the application's network rule. When the
   installation has a pull credential, its pod names the environment's copy, as a workload's pod
-  does (D-55): EHOS's image is as private as an application's.
+  does (D-55): EHOS's image is as private as an application's. `instance_uid` is the uid of the
+  instance's `Cluster`, which its name carries (`job_name/3`).
   """
-  @spec grants_job(t(), settings()) :: map()
-  def grants_job(binding, settings) do
+  @spec grants_job(t(), settings(), String.t()) :: map()
+  def grants_job(binding, settings, instance_uid) do
     labels = Map.put(labels(binding), @application_label, binding.application)
     owner = role_name(binding, :owner)
 
@@ -557,7 +455,7 @@ defmodule Ehos.Operator.Binding do
       "apiVersion" => "batch/v1",
       "kind" => "Job",
       "metadata" => %{
-        "name" => job_name(binding, settings),
+        "name" => job_name(binding, settings, instance_uid),
         "namespace" => namespace(binding),
         "labels" => labels
       },

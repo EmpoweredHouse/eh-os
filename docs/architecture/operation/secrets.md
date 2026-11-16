@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md)
+**Records:** [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1)
 
@@ -25,14 +25,13 @@ access:
   OpenBao holds no read;
 - **the operator reads values**, and writes none.
 
-OpenBao also issues people's database credentials, apart from these values
-([reaching an application's data](data-sessions.md)). The governance plane may ask for one, and
-reads the credential OpenBao issues. The operator writes the connection and the roles they are
-issued on, and reads the kept password of `ehos_sessions`, the role OpenBao connects to an
-instance as; it reads no issued credential. Both policies are in
-[`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl). These paths
-reach no value of a secret that a person supplied: the governance plane still reads none, and the
-operator reads them only through `ehos/data/*`, as above.
+OpenBao keeps these values and nothing else: a person's database session needs nothing of it
+([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). The policies are in
+[`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl): the
+governance plane's names `ehos/data/*` and `ehos/metadata/*`, the operator's `ehos/data/*`, and
+OpenBao mounts no store but `ehos`. An installation administrator who ran an earlier `main`, never
+a release, may still hold its `database` and `ehos-operator` stores
+([#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558) says how to remove them).
 
 A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
 is set and its versions, never a value, and a deployment carries the names and versions it was

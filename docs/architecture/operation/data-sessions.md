@@ -2,9 +2,9 @@
 
 <!-- generated: concept data-sessions -->
 
-**Maturity:** [Decided](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/stage-14-reaching-an-applications-data-through-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md), [D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)
 
 <!-- /generated -->
 
@@ -16,14 +16,20 @@ end.
 
 ## A session's own role
 
-- Each database session gets a role of its own on the instance, made and dropped by OpenBao, so the
-  instance's log leads to one session and EHOS's record to its person. The application's own roles
-  are never handed out.
+- Each database session gets a role of its own on the instance, so the instance's log leads to
+  one session and EHOS's record to its person. It is made as its resource binding's roles are
+  made, a member of a read or a write group role of its schema, and holds no privilege of its
+  own ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). The application's own roles are never handed out.
+- The person's client makes the session's password, and no part of EHOS is sent it: EHOS holds
+  only what verifies it.
 - A session reads the schema. It writes rows only where a role binding for that one environment
   grants it. It never changes the schema's structure or calls the routines the migrations made.
 - A session lasts an hour unless the person asks otherwise, eight at most. When it ends, by expiry,
-  by its client, by someone ending it or by the person losing the right, its connections end and
-  its role is dropped. Expiry needs nothing of EHOS's; the other ends do.
+  by its client, by someone ending it or by the person losing the right, its role loses its
+  sign-in and its group, its connections are ended and it is dropped. A keeper, a part of EHOS
+  beside the instances, ends the connections at a session's time with the governance plane and
+  the operator stopped. Taking the role's group and dropping it, and every other end, need them
+  and CloudNativePG's operator, which applies a role's end.
 - Sessions are a person's alone, and limited per person and per instance, so the connections they
   take from an instance are bounded.
 
@@ -52,19 +58,33 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 - **A compromised governance plane** can mint a session on any schema, and hand a client a false
   certificate authority to read its session. With the data CA kept by `ehosctl`, it can do so only
   at a person's first login on a machine, but can still point a session at another
-  instance and open a person's session with the password it handed over. It already reaches every application's data
+  instance. It holds no session's password. It already reaches every application's data
   ([D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)).
-- **The managing role on each instance**, which OpenBao uses, can read and write every schema there.
-  Whoever can change OpenBao's database roles, or holds that role's password, reaches every
-  application's data on the instance, and could leave a role nothing removes. Once made, nothing
-  holds its attributes, and its password rests on the Secret `ehos-sessions-<instance>`, which only
-  the installation's administrator can delete: once it is gone, the operator may make it again with a
-  password it chose, which the next making of the role's object would set
-  ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
-- **A compromised operator** can make the managing role's `DatabaseRole` again: CloudNativePG then
-  takes from the role its hold on the roles of every open session, which OpenBao can then neither
-  renew nor drop, and which stay until someone drops them; the instances' inventory
-  ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)) would find them (D-150).
+- **A compromised operator** can make a session's role on any schema of an instance, with a
+  password of its own, make it again at its end without limit, and take a live session over, so
+  the instance's log names that session's person. It gains no data: it already reads every
+  application's database password ([the operator](operator-and-cluster-objects.md)).
+- **The keeper's role** can end any connection on an instance but a superuser's, the
+  applications' and replication's too. It holds no privilege on a schema. While it drops what an
+  ended session's role owns, it is a member of that role, which holds nothing by then; a
+  compromised operator
+  can make it a member of a session's role that has not ended, and whoever then holds the
+  keeper's certificate holds that session's group.
+- **What verifies a session's password** is in EHOS's database until the session ends, and in
+  the cluster until its role is dropped. A client that is not `ehosctl` may have made it from a weak password, which whoever
+  reads them can guess.
+- **Opening a session, and ending one early,** need the operator and CloudNativePG's operator
+  running. A session ended early keeps its role until they have acted, and its tunnel closes
+  first.
+- **A session waits for CloudNativePG to make its role.** One opened alone signs in within 2
+  seconds, and each of 50 opened together within 30 seconds
+  ([D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)).
+- **A connection that took its group on, an open cursor and an open transaction** keep what they
+  had after a session's end, until the keeper ends the connection. With the keeper stopped, a
+  connection made from an environment's pod, which passes no gateway, stays open.
+- **What a session made as its group**, a large object or a default privilege, belongs to the
+  group and stays after the session; the next session of that level can use it. A session can
+  fill an instance's storage with large objects until it ends.
 - **A compromised data gateway** reaches every instance's PostgreSQL port: it can deny an instance
   with connections that never sign in, unseen until the instances' inventory
   ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)), and with an instance's key it
@@ -72,33 +92,90 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   enforce channel binding.
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
-- **Restoring OpenBao from an older snapshot** loses the leases of sessions opened since, and their
-  roles stay until someone drops them.
 
 ## What runs today
 
-No person reaches an application's database through EHOS yet: nothing asks for a session.
+No person reaches an application's database through EHOS yet: the data gateway, which carries a
+session's connection, and `ehosctl`'s commands are not built.
 
-What is built is the instances' side and OpenBao's:
+EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)). The
+governance plane decides it in the order the record gives and records it under one lock; outside
+the lock it writes the session's object and waits, through one watch per server, until the
+operator says the role is applied, and ends the session when that does not come in time or
+the cluster does not take its object
+(`Ehos.DataAccess`, `test/ehos/data_access_test.exs`). In a production environment only a role
+binding there opens one. An instance's sessions, each counted at its role's three connections,
+stay within its share; the instance can still refuse a sign-in when its applications hold every
+other connection, since the share is a limit and no reservation ([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). Ending a session moves
+its object's end to now; the governance plane deletes the object once the role is dropped. A
+session alone signs in within 2 seconds of its request, and each of 50 together within 30
+(`test/cluster/data_session_test.exs`).
 
-- Each instance with a binding has the managing role `ehos_sessions`, which CloudNativePG makes
-  once and then holds no more, so it keeps the roles it will make (D-150). The grants give it what
-  the runtime role has, to grant on, and take the schema's routines from every role but the runtime
-  role. Each instance keeps connections for its applications and `ehos_sessions`, times a sign-in
-  out after five seconds, logs each sign-in with its role and prepares no transaction (D-149).
-- OpenBao connects to each instance as `ehos_sessions`, verifying it against the data CA, and holds
-  each binding's two roles, one that reads the schema and one that also writes its rows. A
-  credential issued on one works until its lease ends; revoking the lease ends its connections and
-  drops its role. A deployment's removal ends the credentials on its binding before anything else
-  goes (`test/cluster/session_credentials_test.exs`). The governance plane's account may ask OpenBao
-  for a credential; nothing in EHOS does yet, and no client can reach an instance with one.
-- How OpenBao is given `ehos_sessions`'s password, and given it again when it loses the
-  connection, is built as [D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) says: the operator keeps the password in OpenBao
-  before it makes the role, and the role's password never changes. Until an installation upgraded
-  from an earlier version has its administrator's step, OpenBao holds no connection there.
+A deployment comes first. Its decision ends the open sessions on its application × environment,
+recorded, under the lock that opening one takes. Before its new workload is applied, the
+operator ends every session's role on the binding, also one written after the decision, waits
+until each has lost its sign-in and group and is being dropped, and gives the keeper time to end
+their connections from the latest of those; a session asked for
+while the new workload rolls out is refused, and a rotation of a secret, which rolls the workload
+out again, ends them too (`Ehos.DataAccess.end_for_deployment/4`,
+`Ehos.Operator.DeploymentController.SessionsFirst`). A session whose end cannot be applied holds
+the rollout, which says so in its status.
 
-[D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), proposed, would make a session's role the way its binding's roles are
-made, with no managing role on an instance and no part for OpenBao.
+A session's role is made from that object. The governance plane writes it only with an end
+within the installation's ceiling and no mark of the operator's, and changes only its end
+(`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). The object's
+schema refuses a value that is not, whole, a verifier, and any change but an earlier end. From it the operator writes, on the instance its
+deployment's binding names, the role's verifier and then the role: it signs in until the
+session's end, within three connections, as a member of one group of the schema, and is dropped
+with its object. At the end, when the object is deleted, when the deployment goes, or when the
+verifier's copy in the cluster changes after CloudNativePG first applied the role, the operator
+takes the role's sign-in and group first, then drops it; a copy replaced before that is not
+seen; a role whose session is gone is ended the same way, and a role deleted after it was
+applied ends its session and is never made again. Admission admits a session's
+role only in that shape and that end, its lifetime bounded by the installation's ceiling from its
+creation, and its deletion only once ended (`deploy/charts/ehos/templates/operator-admission.yaml`,
+`test/cluster/session_role_test.exs`). After the end a new sign-in is refused, and a new statement
+over a connection still open has no privilege through the group.
+
+The keeper runs in the data's namespace, with no access to the cluster's API and no port
+(`deploy/charts/ehos/templates/keeper.yaml`). It reaches every pod of each instance through a
+headless Service the chart writes beside the instance
+([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)). Every few seconds, on the primary and on each standby, it ends each connection
+of a session's role past its end or without its sign-in, and each connection whose role is gone,
+also with the governance plane, the operator and OpenBao stopped
+(`test/cluster/keeper_test.exs`). It signs in as its own database role, with a client certificate
+CloudNativePG issues and no password; the instance admits that role from the keeper's pods alone,
+and admission admits the role only in that shape, with its two predefined roles and nothing on a
+schema ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). When an ended session's role owns something, so CloudNativePG cannot drop
+it, the operator lends that role to the keeper's role, one at a time, and the keeper drops what it
+owns; then CloudNativePG drops it. With the keeper stopped, a connection that took its group on,
+an open cursor and an open transaction keep what they had, also after the role is dropped, until
+the keeper runs again.
+
+Each resource binding has its two group roles, the read group and the write group, with their
+rights on its schema ([resources and schemas](resources-and-schemas.md)). The operator writes them
+with no sign-in, no password and no membership, and the cluster's admission policy refuses it any
+other shape; no role but a session's is a member of a group
+(`test/cluster/operator_data_access_test.exs`). A role made a member reads the schema, and
+through the write group writes its rows. It cannot make a table or a temporary table, read another
+application's schema, or call a routine the migrations made (`test/cluster/binding_test.exs`).
+The write group cannot call a routine either, so a write session cannot insert where a default
+calls one ([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)).
+
+What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
+([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)):
+
+- OpenBao has no database engine, and no way to an instance.
+- The managing role `ehos_sessions`, which EHOS 0.24.0 to 0.28.0 made on each instance with a
+  binding, is disarmed on every instance: the operator writes its object with no sign-in, no right
+  to make roles, no membership and no password, and CloudNativePG applies it. Each binding's grants
+  take back what the role holds on its schema; once every binding on the instance has run them,
+  the operator deletes the object, and CloudNativePG drops the role. A schema kept from a removed
+  deployment keeps the role there, disarmed, until the installation administrator runs the
+  statement the guide gives ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `test/cluster/sessions_role_test.exs`).
+- The grants take the schema's routines from every role but the runtime role and the owner.
+- Each instance keeps connections for its applications, times a sign-in out after five seconds,
+  logs each sign-in with its role and prepares no transaction (D-149).
 
 The owner's and the runtime role's passwords are written only into the application's own namespace
 ([resources and schemas](resources-and-schemas.md)). The way a person reaches the data today is the

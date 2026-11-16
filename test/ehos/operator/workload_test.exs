@@ -14,6 +14,8 @@ defmodule Ehos.Operator.WorkloadTest do
   # The uids of an environment's namespace, and of one made again under its name (D-117).
   @uid "6c1f0e3a-0000-4000-8000-000000000000"
   @other_uid "9d2e1f4b-0000-4000-8000-000000000000"
+  # The uid of the instance's Cluster, which the grants Job's name carries (#1536).
+  @instance_uid "5e55105e-0000-4000-8000-000000000000"
 
   defp settings(changes \\ %{}), do: Map.merge(Ehos.OperatorSettings.environment(), changes)
 
@@ -55,6 +57,172 @@ defmodule Ehos.Operator.WorkloadTest do
   end
 
   setup {Ehos.SettingsStubs, :real}
+
+  describe "a utility service (D-175, #1599)" do
+    @describetag evidence: "D-175"
+
+    defp service(changes \\ %{}) do
+      Map.merge(
+        %{
+          "kind" => "service",
+          "application" => "invoice-pdf",
+          "serves" => [%{"name" => "http", "port" => 8080, "public" => false}],
+          "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"},
+          "migrate" => nil,
+          "data" => nil
+        },
+        changes
+      )
+    end
+
+    defp spec_of(changes), do: changes |> spec() |> Map.reject(fn {_k, v} -> is_nil(v) end)
+
+    test "has its pods marked as a utility service's, outside the selector" do
+      {:ok, workload} = Workload.from_deployment(%{"spec" => spec_of(service())})
+      assert workload.kind == :service
+
+      deployment = Workload.deployment(workload, settings())
+      labels = deployment["spec"]["template"]["metadata"]["labels"]
+
+      assert labels["ehos.empowered.house/kind"] == "service"
+
+      refute Map.has_key?(
+               deployment["spec"]["selector"]["matchLabels"],
+               "ehos.empowered.house/kind"
+             )
+    end
+
+    # An application's pods are as they were, so a release that adds the label rolls none.
+    test "leaves an application's pods without the label" do
+      assert workload!().kind == :application
+
+      refute Map.has_key?(
+               deployment()["spec"]["template"]["metadata"]["labels"],
+               "ehos.empowered.house/kind"
+             )
+
+      assert workload!(%{"kind" => "application"}).kind == :application
+    end
+
+    test "is given the collector's endpoint, as any workload is" do
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{},
+        "ports" => [],
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
+        "traces" => true
+      }
+
+      {:ok, workload} = Workload.from_deployment(%{"spec" => spec_of(service())})
+      deployment = Workload.deployment(workload, settings(%{telemetry: collector}))
+
+      assert variables(container(deployment))["OTEL_EXPORTER_OTLP_ENDPOINT"] ==
+               collector["endpoint"]
+    end
+
+    test "refuses a kind it does not know" do
+      assert {:error, "InvalidSpec", _message} =
+               Workload.from_deployment(%{"spec" => spec(%{"kind" => "job"})})
+    end
+  end
+
+  # D-175: what a service agreement that holds gives each side: the application the service's
+  # address, the service a rule admitting the application's pods.
+  describe "a service agreement (D-175)" do
+    @describetag evidence: "D-175"
+
+    defp calling(calls), do: %{"services" => ["invoice-pdf", "stamps"], "calls" => calls}
+
+    defp service_with(callers),
+      do:
+        %{"callers" => callers}
+        |> service()
+        |> spec_of()
+
+    test "gives the application each service's address, to the serving container alone" do
+      deployment =
+        deployment(
+          calling([
+            %{"service" => "invoice-pdf", "entry" => "http", "port" => 8080},
+            %{"service" => "stamps", "entry" => "web", "port" => 4000}
+          ])
+        )
+
+      assert %{
+               "EHOS_SERVICE_INVOICE_PDF_URL" =>
+                 "http://invoice-pdf-http.ehos-env-production.svc:8080",
+               "EHOS_SERVICE_STAMPS_URL" => "http://stamps.ehos-env-production.svc:4000"
+             } = variables(container(deployment))
+
+      refute Map.has_key?(variables(migration(deployment)), "EHOS_SERVICE_STAMPS_URL")
+    end
+
+    test "gives an application that calls none no address" do
+      refute Enum.any?(
+               Map.keys(variables(container(deployment(%{"services" => ["invoice-pdf"]})))),
+               &String.starts_with?(&1, "EHOS_SERVICE_")
+             )
+    end
+
+    test "admits the callers' workload pods to the service's ports, naming no namespace" do
+      {:ok, workload} = Workload.from_deployment(%{"spec" => service_with(["office", "payroll"])})
+
+      assert Workload.callers_policy(workload) == %{
+               "apiVersion" => "networking.k8s.io/v1",
+               "kind" => "NetworkPolicy",
+               "metadata" => %{
+                 "name" => "ehos-callers-invoice-pdf",
+                 "namespace" => "ehos-env-production",
+                 "labels" => Workload.labels(workload)
+               },
+               "spec" => %{
+                 "podSelector" => %{"matchLabels" => Workload.selector(workload)},
+                 "policyTypes" => ["Ingress"],
+                 "ingress" => [
+                   %{
+                     "from" => [
+                       %{
+                         "podSelector" => %{
+                           "matchLabels" => %{"app.kubernetes.io/component" => "workload"},
+                           "matchExpressions" => [
+                             %{
+                               "key" => "ehos.empowered.house/application",
+                               "operator" => "In",
+                               "values" => ["office", "payroll"]
+                             }
+                           ]
+                         }
+                       }
+                     ],
+                     "ports" => [%{"port" => 8080, "protocol" => "TCP"}]
+                   }
+                 ]
+               }
+             }
+    end
+
+    test "has no rule for a service with no caller, nor for an application" do
+      {:ok, alone} = Workload.from_deployment(%{"spec" => spec_of(service())})
+      assert Workload.callers_policy(alone) == nil
+      assert Workload.callers_policy(workload!()) == nil
+    end
+
+    test "is refused where the spec puts it on the wrong side, or names a workload twice" do
+      call = %{"service" => "invoice-pdf", "entry" => "http", "port" => 8080}
+
+      for spec <- [
+            service() |> Map.merge(calling([call])) |> spec_of(),
+            spec(%{"callers" => ["office"]}),
+            service_with(["invoice-pdf"]),
+            service_with(["office", "office"]),
+            spec(calling([call, call])),
+            spec(calling([Map.put(call, "port", 80)])),
+            spec(calling([Map.put(call, "service", "Invoice")]))
+          ] do
+        assert {:error, "InvalidSpec", _message} = Workload.from_deployment(%{"spec" => spec})
+      end
+    end
+  end
 
   describe "the log collector (D-93)" do
     test "is where every container sends logs over OTLP/HTTP, and traces only when they go on" do
@@ -596,7 +764,9 @@ defmodule Ehos.Operator.WorkloadTest do
       selector = deployment["spec"]["selector"]["matchLabels"]
 
       job_labels =
-        Binding.grants_job(workload!().binding, settings())["spec"]["template"]["metadata"][
+        Binding.grants_job(workload!().binding, settings(), @instance_uid)["spec"]["template"][
+          "metadata"
+        ][
           "labels"
         ]
 

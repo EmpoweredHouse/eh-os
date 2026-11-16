@@ -570,7 +570,9 @@ defmodule Ehos.Applications.ManifestV2Test do
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
                 "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
-                "ehos.manifest/v8") in refused(Map.put(fixture(), "schema", "ehos.manifest/v9"))
+                "ehos.manifest/v8 or ehos.manifest/v9") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v10")
+             )
     end
   end
 
@@ -1152,6 +1154,153 @@ defmodule Ehos.Applications.ManifestV2Test do
                Enum.uniq(Enum.map([quarter, more, written], & &1.authority_digest))
 
       refute Map.has_key?(quarter.authority, "needs")
+    end
+  end
+
+  describe "ehos.manifest/v9 (D-175)" do
+    @describetag evidence: "D-175"
+
+    defp v9(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v9", "ehos_yaml" => "ehos.yaml/v8"})
+
+    defp service do
+      %{
+        "schema" => "ehos.manifest/v9",
+        "ehos_yaml" => "ehos.yaml/v8",
+        "kind" => "service",
+        "application" => "invoice-pdf",
+        "serves" => [%{"name" => "http", "port" => 8080}],
+        "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+      }
+    end
+
+    test "a utility service offers no capability and no role, and its authority form is empty" do
+      parsed = parsed(service())
+
+      assert Manifest.kind(parsed.manifest) == :service
+      assert parsed.manifest.runtime.kind == :service
+
+      assert parsed.authority == %{
+               "application" => "invoice-pdf",
+               "capabilities" => [],
+               "roles" => []
+             }
+
+      assert parsed.authority_digest ==
+               Manifest.digest(~s({"application":"invoice-pdf","capabilities":[],"roles":[]}))
+
+      assert parsed.canonical ==
+               ~s({"application":"invoice-pdf","ehos_yaml":"ehos.yaml/v8",) <>
+                 ~s("health":{"live":"/live","port":8081,"ready":"/ready"},"kind":"service",) <>
+                 ~s("schema":"ehos.manifest/v9","serves":[{"name":"http","port":8080}]})
+    end
+
+    test "only a utility service's canonical form may have no offers" do
+      canonical = fixture() |> v9() |> parsed() |> Map.fetch!(:canonical) |> Jason.decode!()
+
+      assert_raise FunctionClauseError, fn ->
+        Manifest.authority_form(Map.delete(canonical, "offers"))
+      end
+    end
+
+    test "an empty offers, or offers of empty lists, is the version that leaves it out" do
+      digests =
+        for offers <- [%{}, %{"capabilities" => []}, %{"capabilities" => [], "roles" => []}],
+            do: parsed(Map.put(service(), "offers", offers)).digest
+
+      assert Enum.uniq(digests) == [parsed(service()).digest]
+    end
+
+    test "a utility service that offers a capability or a role, or names a contract, is refused" do
+      capability = %{
+        "name" => "invoice-pdf.convert",
+        "command" => "convert",
+        "label" => "Convert",
+        "principals" => ["human"]
+      }
+
+      role = %{"name" => "invoice-pdf.user", "label" => "User", "capabilities" => []}
+      contract = %{"name" => "invoices.pdf", "version" => "1.0.0", "digest" => "sha256:00"}
+
+      assert refused(Map.put(service(), "offers", %{"capabilities" => [capability]})) == [
+               "offers.capabilities: is not for a utility service, which offers no capability: " <>
+                 "remove it"
+             ]
+
+      assert refused(Map.put(service(), "offers", %{"roles" => [role]})) == [
+               "offers.roles: is not for a utility service, which offers no role: remove it"
+             ]
+
+      assert refused(Map.put(service(), "contracts", [contract])) == [
+               "contracts: is not for a utility service, which has no contract: remove it"
+             ]
+    end
+
+    test "a manifest that offers nothing is refused unless it says kind: service" do
+      for kind <- [nil, "application"] do
+        document =
+          if kind, do: Map.put(service(), "kind", kind), else: Map.delete(service(), "kind")
+
+        assert refused(document) == [
+                 "offers: is required: the capabilities and roles the application offers. " <>
+                   "A utility service, which offers none, says kind: service"
+               ]
+      end
+    end
+
+    test "an application's v9 keeps every rule of v8, and may say kind: application" do
+      application = v9(fixture())
+      assert Manifest.kind(parsed(application).manifest) == :application
+
+      written = parsed(Map.put(application, "kind", "application"))
+      assert written.digest != parsed(application).digest
+      assert written.authority_digest == parsed(application).authority_digest
+      assert written.authority_digest == parsed(fixture()).authority_digest
+
+      assert refused(put_in(application, ["offers", "roles"], [])) == [
+               "offers.roles: must declare at least one role"
+             ]
+    end
+
+    test "kind is a field of v9 alone, and only an ehos.yaml/v8 has it" do
+      for schema <- ~w(ehos.manifest/v2 ehos.manifest/v5 ehos.manifest/v8) do
+        document = fixture() |> Map.put("schema", schema) |> Map.put("kind", "application")
+        assert ~s("kind" is not a field of #{schema}) in refused(document), schema
+      end
+
+      older =
+        fixture() |> v9() |> Map.merge(%{"ehos_yaml" => "ehos.yaml/v7", "kind" => "service"})
+
+      assert Enum.any?(refused(older), &(&1 =~ "kind"))
+    end
+
+    test "needs.services lists utility services by name, and never the manifest's own application" do
+      asking =
+        fixture()
+        |> v9()
+        |> put_in(["needs", "services"], [%{"name" => "invoice-pdf"}])
+
+      assert [%EhosYaml.Service{name: "invoice-pdf"}] = parsed(asking).manifest.runtime.services
+      refute Map.has_key?(parsed(asking).authority, "needs")
+      assert parsed(asking).authority_digest == parsed(v9(fixture())).authority_digest
+
+      own = put_in(asking, ["needs", "services"], [%{"name" => "ledger"}])
+
+      assert refused(own) == [
+               "needs.services[0].name: is the application this file names, and an " <>
+                 "application is not a utility service"
+             ]
+    end
+
+    test "a utility service's file rules hold in its manifest, with no second reason for application" do
+      assert refused(put_in(service(), ["needs"], %{"mail" => %{"level" => "internal"}})) == [
+               "needs.mail: is not for a utility service, which sends no mail through EHOS: " <>
+                 "remove it"
+             ]
+
+      assert refused(Map.put(service(), "application", "Invoice")) == [
+               "application: must be lowercase letters, digits and dashes, starting with a letter"
+             ]
     end
   end
 end

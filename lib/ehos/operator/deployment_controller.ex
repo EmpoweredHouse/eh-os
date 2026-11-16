@@ -10,7 +10,7 @@ defmodule Ehos.Operator.DeploymentController do
     1. each role's password: its copy in the environment's namespace first, which it reads to
        know the password again, marked pending until the Secret in `ehos-data`, which it never
        reads, is written with the same password;
-    2. the two `DatabaseRole`s;
+    2. the `DatabaseRole`s of the two roles and the two groups (D-171);
     3. the schema, as an entry of the resource's `apps` `Database`, which it adds to and never
        removes from;
     4. the rule that lets the application's pods reach the instance;
@@ -19,12 +19,6 @@ defmodule Ehos.Operator.DeploymentController do
 
   It reports the condition `DataReady`: `True` once the grants Job has succeeded, or for a
   deployment that needs no database; `False` with the step it stopped at otherwise.
-  The instance's managing role's password is kept in OpenBao before its Secret is made, and the
-  Secret made from what OpenBao kept (D-167). Once the data is in place, OpenBao's connection to the
-  instance, written from that password when OpenBao has none, and the binding's two OpenBao roles a
-  person's session's credential is issued on (D-116), reported as `SessionsReady`, which holds
-  nothing else back; written again when they change, and looked at every ten minutes
-  (`Ehos.Operator.DeploymentController.Sessions`).
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
@@ -54,9 +48,8 @@ defmodule Ehos.Operator.DeploymentController do
   passwords in `ehos-data`: the next pass writes new ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator first ends the
-  sessions on its binding, removing its two OpenBao roles and revoking every credential issued on
-  them, and waits while OpenBao does not answer; then it removes what it made in the environment's
-  namespace, the workload, its Services, routes and keys, the network
+  database sessions on its binding (`Ehos.Operator.SessionRole`, D-171), then removes what it
+  made in the environment's namespace, the workload, its Services, routes and keys, the network
   rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
   their names, and those it names, whatever their labels. It keeps what holds data in
   `ehos-data`: the roles, their passwords and the schema are kept, as their objects' reclaim
@@ -81,7 +74,7 @@ defmodule Ehos.Operator.DeploymentController do
     Data,
     Removal,
     Secrets,
-    Sessions,
+    SessionsFirst,
     Target
   }
 
@@ -116,12 +109,15 @@ defmodule Ehos.Operator.DeploymentController do
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- Target.settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
-           {:ok, namespace_uid} <- Target.environment(axn.conn, workload.environment, settings),
-           {:ok, workload} <- Target.typed(axn.conn, workload),
+           {:ok, object} <- Target.object(axn.conn, workload.environment),
+           {:ok, namespace_uid} <-
+             Target.environment(axn.conn, workload.environment, settings, object),
+           {:ok, workload} <- Target.typed(workload, object),
            {workload, refusal} = Workload.servable(workload, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
-           {:ok, applied, source} <- source_workload(axn, workload, source),
+           {:ok, axn} <- sessions_first(axn, workload.binding),
+           {:ok, applied, source} <- source_workload(axn, workload, source, object),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
         axn =
@@ -200,41 +196,11 @@ defmodule Ehos.Operator.DeploymentController do
            "DataReady",
            "True",
            "Provisioned",
-           "The schema, its two roles and their grants are in place."
-         )
-         |> sessions(binding, settings)}
+           "The schema, its two roles, its two groups and their grants are in place."
+         )}
 
       {:error, reason, message} ->
         {:error, condition(axn, "DataReady", "False", reason, message), reason, message}
-    end
-  end
-
-  # D-116, D-167: once the binding's data is in place, reported as SessionsReady, which holds
-  # nothing else back: the application runs whether people can open sessions on its data or not.
-  defp sessions(axn, binding, settings) do
-    case Sessions.offered(binding, settings, get_in(axn.resource, ["status", "sessions"]) || %{}) do
-      :unchanged ->
-        axn
-
-      {:ok, sessions} ->
-        axn
-        |> Axn.update_status(&Map.put(&1, "sessions", sessions))
-        |> condition(
-          "SessionsReady",
-          "True",
-          "Offered",
-          "OpenBao is connected to the instance and holds this binding's two roles."
-        )
-
-      {:error, reason, message, nil} ->
-        condition(axn, "SessionsReady", "False", reason, message)
-
-      {:error, reason, message, sessions} ->
-        Logger.info("Deployment #{axn.resource["metadata"]["name"]}: #{reason}: #{message}")
-
-        axn
-        |> Axn.update_status(&Map.put(&1, "sessions", sessions))
-        |> condition("SessionsReady", "False", reason, message)
     end
   end
 
@@ -266,9 +232,9 @@ defmodule Ehos.Operator.DeploymentController do
   # version of the operator would not make anything from, or one that asks to be seeded where the
   # environment does not say it is ephemeral (D-98), leaves the stalled one with no replica: its
   # migration is not run again either way.
-  defp source_workload(axn, workload, {:restore, spec} = source) do
+  defp source_workload(axn, workload, {:restore, spec} = source, object) do
     with {:ok, restored} <- Workload.from_deployment(Map.put(axn.resource, "spec", spec)),
-         {:ok, restored} <- Target.typed(axn.conn, restored) do
+         {:ok, restored} <- Target.typed(restored, object) do
       # D-135 (#902): only the hosts both specs name. One the stalled deployment dropped is refused
       # at once; one it added, only once its rollout is available. D-155 (#1250): the mappings are
       # the governance plane's, not the deployment's: those of the spec, for each entry the
@@ -280,25 +246,21 @@ defmodule Ehos.Operator.DeploymentController do
            domains: Enum.filter(workload.domains, &public_entry?(restored, &1.entry))
        }, source}
     else
-      # The environment could not be asked: this pass fails, and the next one asks again.
-      {:error, "EnvironmentNotReady", _message} = error ->
-        error
-
       {:error, reason, message} ->
         Logger.warning(
           "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
         )
 
-        source_workload(axn, workload, :scaled_to_zero)
+        source_workload(axn, workload, :scaled_to_zero, object)
     end
   end
 
   # With no replica, its proxy has nothing to serve, and no host a stalled spec added is admitted
   # (D-135, #902).
-  defp source_workload(_axn, workload, :scaled_to_zero),
+  defp source_workload(_axn, workload, :scaled_to_zero, _object),
     do: {:ok, %{workload | egress: []}, :scaled_to_zero}
 
-  defp source_workload(_axn, workload, source), do: {:ok, workload, source}
+  defp source_workload(_axn, workload, source, _object), do: {:ok, workload, source}
 
   defp public_entry?(workload, entry),
     do: Enum.any?(workload.serves, &(&1.name == entry and &1.public))
@@ -322,6 +284,30 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # D-149: the sessions on its binding end before a new spec is applied, and the keeper gets its
+  # time to end their connections.
+  defp sessions_first(axn, binding) do
+    # The status this pass built so far: a stall it recorded makes the restored spec no rollout.
+    resource = Map.put(axn.resource, "status", axn.status || axn.resource["status"] || %{})
+
+    case SessionsFirst.ended(axn.conn, resource, binding, DateTime.utc_now()) do
+      :ok ->
+        {:ok, axn}
+
+      {:ok, recorded} ->
+        {:ok, sessions_ended(axn, recorded)}
+
+      {:wait, recorded, reason, message} ->
+        {:error, sessions_ended(axn, recorded), reason, message}
+
+      {:error, reason, message} ->
+        {:error, axn, reason, message}
+    end
+  end
+
+  defp sessions_ended(axn, recorded),
+    do: Axn.update_status(axn, &Map.put(&1, "sessionsEnded", recorded))
+
   # The data is in place by now, and its condition and grants Job stay in the status whatever the
   # workload's step answers: a pass that loses them would run the grants again.
   defp applied_workload(axn, workload, settings, source, namespace_uid) do
@@ -337,12 +323,13 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp granted(axn, job), do: Axn.update_status(axn, &Map.put(&1, "grantsJob", job))
 
-  # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54),
-  # unless the spec asks it dropped, which it is first (D-100). A deployment whose names are not
+  # The sessions on its binding end first (D-171). What it made in the environment's namespace
+  # goes; what holds data in ehos-data stays (D-54), unless the spec asks it dropped, which it is
+  # first (D-100). A deployment whose names are not
   # ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      with :ok <- Sessions.ended(conn, resource),
+      with :ok <- Removal.sessions_ended(conn, resource),
            :ok <- Removal.reclaimed(conn, resource) do
         removed_workload(conn, resource)
       end

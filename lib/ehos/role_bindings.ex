@@ -65,6 +65,7 @@ defmodule Ehos.RoleBindings do
           | :already_bound
           | :platform_only
           | :production_only
+          | :environment_only
           | :not_its_environment
           | :not_found
 
@@ -390,20 +391,8 @@ defmodule Ehos.RoleBindings do
 
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
     case Map.fetch(Authority.roles(), role) do
-      {:ok, capabilities} ->
-        cond do
-          binding_scope != :platform and Authority.platform_only?(role) ->
-            {:error, :platform_only}
-
-          outside_production?(binding_scope) and Authority.production_only?(role) ->
-            {:error, :production_only}
-
-          true ->
-            {:ok, :platform, capabilities, nil}
-        end
-
-      :error ->
-        {:error, :unknown_role}
+      {:ok, capabilities} -> placed(role, binding_scope, capabilities)
+      :error -> {:error, :unknown_role}
     end
   end
 
@@ -433,6 +422,24 @@ defmodule Ehos.RoleBindings do
 
   # P-6: an application role is bound in one environment, never at a wider scope.
   defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
+
+  # A platform role is refused where it holds nothing, or more than it may.
+  defp placed(role, binding_scope, capabilities) do
+    cond do
+      binding_scope != :platform and Authority.platform_only?(role) ->
+        {:error, :platform_only}
+
+      outside_production?(binding_scope) and Authority.production_only?(role) ->
+        {:error, :production_only}
+
+      not match?({:application, _application, _environment}, binding_scope) and
+          Authority.environment_only?(role) ->
+        {:error, :environment_only}
+
+      true ->
+        {:ok, :platform, capabilities, nil}
+    end
+  end
 
   # D-105: one environment that is not production, where approving a promotion holds nothing.
   defp outside_production?({:application, _application, %Environment{type: type}}),
@@ -868,7 +875,10 @@ defmodule Ehos.RoleBindings do
   The binding among `held`, as `{scope, role}` for one principal, whose platform role already
   grants all that `role` grants at `place`: a role that includes `role` (`Ehos.Authority.included_roles/1`),
   held at `place` or at a scope that contains it, or `role` itself held at a scope that contains
-  `place`. A binding of `role` at `place` then adds nothing.
+  `place`. A binding of `role` at `place` then adds nothing. A role that reads or writes data,
+  bound at an environment, is included only by one held there: production counts no wider
+  binding for it (D-149), and this function does not know which environments are production, so
+  it says so of every environment.
   The nearest place wins, then the first role by name; nil when none, as for every role of an
   application.
   """
@@ -879,10 +889,24 @@ defmodule Ehos.RoleBindings do
     |> Enum.filter(fn {outer, other} ->
       {outer, other} != {place, role} and
         (other == role or role in Authority.included_roles(other)) and
-        Authority.contains?(outer, place)
+        Authority.contains?(outer, place) and
+        not by_name?(role, place, outer)
     end)
     |> Enum.min_by(fn {outer, other} -> {-depth(outer), other} end, fn -> nil end)
   end
+
+  # D-149: a role that reads or writes data, bound at an environment, holds in production only
+  # from a binding there. Which environment is production is not known here, so a wider binding
+  # never makes it redundant in any environment.
+  defp by_name?(role, {:application, _application_id, _environment_id} = place, outer)
+       when outer != place,
+       do:
+         Enum.any?(
+           Authority.by_name_in_production(),
+           &(&1 in Map.get(Authority.roles(), role, []))
+         )
+
+  defp by_name?(_role, _place, _outer), do: false
 
   defp depth(:platform), do: 0
   defp depth({:application, _application_id}), do: 1

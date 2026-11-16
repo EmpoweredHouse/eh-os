@@ -22,7 +22,10 @@ This page states both halves, and what would contain it, which is only an idea.
 
 ## What it holds
 
-- **In the cluster**, it writes EHOS's three kinds of object, in its own namespace, and lists the
+- **In the cluster**, it writes EHOS's four kinds of object, in its own namespace
+  (`templates/governance.yaml`); a data session's object only with an end within the
+  installation's ceiling, and with no finalizer, label or annotation of the operator's
+  (`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). It lists the
   nodes, the quotas and the metrics
   ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)),
   and the addresses' certificates in their namespace, on every installation
@@ -31,8 +34,8 @@ This page states both halves, and what would contain it, which is only an idea.
   writes.
 - **In OpenBao**, it writes secrets' values and deletes them, and cannot read one
   ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
-  It may ask for a person's database credential on any application's schema, and lengthen and end
-  one ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)); nothing in EHOS asks for one yet.
+  Its policy there names nothing else
+  ([`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
 - **Its database.** Its server changes any table but two: the audit record, to which it can only
@@ -112,10 +115,10 @@ application, without anything in EHOS saying so
    ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)); but it chooses that container's
    variables and their values, so nothing shows that the secrets need an image of its own either
    ([#644](https://github.com/EmpoweredHouse/eh-os/issues/644)). With an image of its own, the
-   workload can also read the key its application signs people in with. It can also ask OpenBao
-   for a database credential on any application's schema, to read or write its rows for up to
-   eight hours; the instances refuse its own connections, so it reaches no data with one that it
-   could not reach as above ([reaching an application's data](../operation/data-sessions.md)).
+   workload can also read the key its application signs people in with. It can also write a data
+   session's object for any application's schema, with a verifier of its own, which gives a
+   sign-in on that schema until the installation's ceiling
+   ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)).
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
    them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
    drops the oldest days when its disk fills
@@ -154,7 +157,7 @@ application, without anything in EHOS saying so
   a cluster identity
   ([the operator](../operation/operator-and-cluster-objects.md)).
 - **What it can touch directly.** It reads no secret of the cluster's but those given to its own
-  pods, and nothing in OpenBao but the database credentials it asks for. It cannot start a pod,
+  pods, and nothing in OpenBao. It cannot start a pod,
   give itself a role in the cluster, run a command in a container, or change an admission policy.
 - **Where it can connect inside.** The data's namespace and the environments' pods refuse it,
   except through the addresses every caller has, once a new pod's rules are in place

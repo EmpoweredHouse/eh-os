@@ -23,6 +23,7 @@ defmodule Ehos.Deployments do
       Ehos.Authority,
       Ehos.Builds,
       Ehos.Credentials,
+      Ehos.DataAccess,
       Ehos.Environments,
       Ehos.Landscape,
       Ehos.Mailer,
@@ -30,6 +31,7 @@ defmodule Ehos.Deployments do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.Services,
       Ehos.TemplateEntries,
       Ehos.Text,
       Ehos.Workloads
@@ -45,6 +47,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Source}
+  alias Ehos.DataAccess
 
   alias Ehos.Deployments.{
     Addresses,
@@ -130,6 +133,7 @@ defmodule Ehos.Deployments do
   @type preview :: %{
           application: String.t(),
           known: boolean(),
+          kind: :application | :service,
           environment: Environment.t(),
           digest: String.t(),
           authority_digest: String.t(),
@@ -144,6 +148,7 @@ defmodule Ehos.Deployments do
           people: %{adds: boolean()} | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          services: [String.t()],
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
@@ -600,6 +605,13 @@ defmodule Ehos.Deployments do
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- Checks.its_own(environment, known),
+         # D-175: a registered workload never changes its kind, and a utility service names no
+         # host outside yet. After the capability, so the refusal tells only a person who may
+         # deploy the application there what it was registered as.
+         :ok <- Applications.same_kind(known, parsed),
+         :ok <- Checks.service_hosts(parsed),
+         # D-175: a utility service it calls in production runs there.
+         :ok <- Checks.services_deployed(environment, runtime),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
@@ -612,7 +624,7 @@ defmodule Ehos.Deployments do
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment),
-         version = Applications.record_version(scope, parsed),
+         {:ok, version} <- Applications.record_version(scope, parsed),
          application = version.application,
          :ok <- created_as_previewed(known, application, environment, opts),
          {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
@@ -1094,6 +1106,8 @@ defmodule Ehos.Deployments do
       })
 
     :ok = documents(deployment, from, build, graph)
+    # D-149: the database sessions there end first, under the lock opening one takes.
+    :ok = DataAccess.end_for_deployment(scope, application.id, environment.id, deployment.id)
     deployment
   end
 

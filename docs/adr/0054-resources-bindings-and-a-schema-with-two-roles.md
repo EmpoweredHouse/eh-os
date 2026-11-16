@@ -7,6 +7,8 @@ consulted: [ehos-knowledge decisions/0007-shared-postgres-with-schema-isolation.
 
 # D-54 · An application's need is bound, per environment, to a resource EHOS registers, and a need for PostgreSQL gets a schema `<application>_<environment>` on it, with an owner role that migrates and a runtime role that reads and writes
 
+*Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* a binding has two more roles, a read and a write group without login, to which the grants Job grants `USAGE` on the schema and `SELECT` on its tables and sequences, and to the write group also `INSERT`, `UPDATE`, `DELETE` and the sequences' `USAGE`, none of it with grant option; it grants nothing to `ehos_sessions` any more, and revokes what it granted.
+
 *Amended by [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) (accepted, 17 October 2026):* each managed instance also has a managing role, `ehos_sessions`, which the operator writes and OpenBao uses to make and drop a person's session roles; the grants Job also grants it the runtime role's privileges `WITH GRANT OPTION`, and revokes `EXECUTE` on the schema's routines from `PUBLIC`, granting it to the runtime role.
 
 *Amended by [D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md) (accepted, 1 October

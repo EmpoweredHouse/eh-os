@@ -14,6 +14,9 @@ defmodule Ehos.Operator.PullCredentialTest do
 
   @document ~s({"auths":{"ghcr.io":{"auth":"dXNlcjp0b2tlbg=="}}})
 
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
+  @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
+
   setup :verify_on_exit!
   setup {Ehos.SettingsStubs, :real}
 
@@ -32,6 +35,7 @@ defmodule Ehos.Operator.PullCredentialTest do
       "metadata" => %{
         "name" => "production",
         "namespace" => "ehos-system",
+        "uid" => @environment_uid,
         "generation" => 1,
         "finalizers" => [EnvironmentController.finalizer()]
       },
@@ -174,6 +178,7 @@ defmodule Ehos.Operator.PullCredentialTest do
     KubeMock
     |> stub(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> pull_copy end)
     |> stub(:create, fn _conn, _manifest -> :ok end)
+    |> stub_retired()
     |> stub(:apply, fn _conn, manifest ->
       send(test, {:applied, manifest})
       :ok
@@ -186,7 +191,12 @@ defmodule Ehos.Operator.PullCredentialTest do
     KubeMock
     |> stub(:get, fn
       _conn, "v1", "Namespace", nil, name ->
-        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+        {:ok,
+         Environment.namespace(
+           String.replace_prefix(name, "ehos-env-", ""),
+           @environment_uid,
+           "production"
+         )}
 
       _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
         copy
@@ -202,6 +212,14 @@ defmodule Ehos.Operator.PullCredentialTest do
     |> stub(:apply, fn _conn, manifest ->
       send(test, {:applied, manifest})
       :ok
+    end)
+  end
+
+  # D-175: the rule an earlier release wrote to admit every pod to a utility service's is gone.
+  defp stub_retired(mock) do
+    stub(mock, :delete, fn _conn, "networking.k8s.io/v1", "NetworkPolicy", _namespace, name
+                           when name == "ehos-admit-same-namespace-to-services" ->
+      {:error, :not_found}
     end)
   end
 

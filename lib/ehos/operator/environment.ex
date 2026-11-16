@@ -4,14 +4,16 @@ defmodule Ehos.Operator.Environment do
 
   In the order it makes them:
 
-    1. the namespace `ehos-env-<name>`, labelled as the operator's and as the environment's, with
-       every Pod Security label set to `restricted`;
+    1. the namespace `ehos-env-<name>`, labelled as the operator's, as the environment's, with the
+       uid of its `EhosEnvironment` (D-172) and with its type (D-174), with every Pod Security
+       label set to `restricted`;
     2. the `RoleBinding` that gives the operator its rights there, through the `ClusterRole` the
        chart names for it, so it reads Secrets there and nowhere else;
     3. the rest, which it may only write once that binding has taken effect: a `LimitRange` and a
        `ResourceQuota` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
-       allow traffic inside the namespace, DNS, and the ingress controller's TLS port, which is how
-       a workload fetches EHOS's keys; and, when the installation has one, the pull credential for
+       allow traffic inside the namespace, except to and from a utility service's pods, which the
+       callers their service agreements name reach (D-175), DNS, and the ingress controller's TLS port, which is how a workload
+       fetches EHOS's keys; and, when the installation has one, the pull credential for
        its private registry, copied from the file the chart mounts into the operator (D-55).
 
   Everything is labelled managed-by `ehos-operator` and with the environment's name, which is how
@@ -95,10 +97,9 @@ defmodule Ehos.Operator.Environment do
     * `tmp_size_limit` — the most a pod the operator makes may write to a `/tmp`, a quantity such
       as `512Mi`: the `sizeLimit` of each scratch volume of a workload, its migration and seed
       have one of their own (#576), and of a grants Job (#586);
-    * `data_session_max_ttl` — the longest a person's database session may last, in seconds, the
-      `max_ttl` of the OpenBao roles a binding's credentials are issued on: eight hours unless the
-      chart's `dataAccess.maxSessionTtl` sets it lower (D-116), and eight hours from a chart
-      before it.
+    * `data_session_max_ttl` — the longest a person's database session may last, in seconds:
+      eight hours unless the chart's `dataAccess.maxSessionTtl` sets it lower (D-116, D-171), and
+      eight hours from a chart before it. Nothing holds a session to it yet.
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -130,6 +131,10 @@ defmodule Ehos.Operator.Environment do
   @managed_by "app.kubernetes.io/managed-by"
   @operator "ehos-operator"
   @environment Ehos.Cluster.environment_label()
+  @environment_uid "ehos.empowered.house/environment-uid"
+  @environment_type "ehos.empowered.house/environment-type"
+  @kind "ehos.empowered.house/kind"
+  @service "service"
 
   @doc "The label every object the operator makes carries, with its value."
   @spec managed_by() :: {String.t(), String.t()}
@@ -138,6 +143,29 @@ defmodule Ehos.Operator.Environment do
   @doc "The label that names the environment an object belongs to."
   @spec environment_label() :: String.t()
   def environment_label, do: @environment
+
+  @doc "The label that names the uid of the `EhosEnvironment` a namespace was made for (D-172)."
+  @spec environment_uid_label() :: String.t()
+  def environment_uid_label, do: @environment_uid
+
+  @doc """
+  The label that names the type of the environment a namespace was made for, `ephemeral` or
+  `production` (D-174).
+  """
+  @spec environment_type_label() :: String.t()
+  def environment_type_label, do: @environment_type
+
+  @doc """
+  The label that marks a utility service's pods, `kind_label() => service_kind()` (D-175). An
+  application's pods carry none. Admission lets only the operator, and the controllers that copy
+  it to a workload's pods, set it in an environment.
+  """
+  @spec kind_label() :: String.t()
+  def kind_label, do: @kind
+
+  @doc "The value of `kind_label/0` on a utility service's pods."
+  @spec service_kind() :: String.t()
+  def service_kind, do: @service
 
   @doc "The namespace of the environment `name` (`Ehos.Cluster.environment_namespace/1`)."
   @spec namespace_name(String.t()) :: String.t()
@@ -151,6 +179,18 @@ defmodule Ehos.Operator.Environment do
   def ours?(namespace, name) do
     labels = get_in(namespace, ["metadata", "labels"]) || %{}
     labels[@managed_by] == @operator and labels[@environment] == name
+  end
+
+  @doc """
+  Whether `namespace` is the one the operator made for the `EhosEnvironment` named `name` with the
+  uid `uid`: `ours?/2`, and its uid label, when it has one, is `uid` (D-172). A namespace that an
+  earlier object of the same name left behind is not this one's. One made before the label has
+  none, and its name decides.
+  """
+  @spec ours?(map(), String.t(), String.t()) :: boolean()
+  def ours?(namespace, name, uid) do
+    ours?(namespace, name) and
+      get_in(namespace, ["metadata", "labels", @environment_uid]) in [nil, uid]
   end
 
   @doc """
@@ -514,9 +554,14 @@ defmodule Ehos.Operator.Environment do
       else: {:error, "the environment settings' #{key}.#{field} is missing or not #{kind}"}
   end
 
-  @doc "The namespace, created first and never changed afterwards (D-55)."
-  @spec namespace(String.t()) :: map()
-  def namespace(name) do
+  @doc """
+  The namespace of the environment `name`, made for its `EhosEnvironment` of the uid `uid` and of
+  the type `type`, created first and never changed afterwards (D-55). Its uid label ties it to that
+  one object (D-172), and its type label says whether the operator may delete it once that object
+  is gone (D-174). An environment's type does not change.
+  """
+  @spec namespace(String.t(), String.t(), String.t()) :: map()
+  def namespace(name, uid, type) when type in ["ephemeral", "production"] do
     %{
       "apiVersion" => "v1",
       "kind" => "Namespace",
@@ -524,6 +569,8 @@ defmodule Ehos.Operator.Environment do
         "name" => namespace_name(name),
         "labels" =>
           Map.merge(labels(name), %{
+            @environment_uid => uid,
+            @environment_type => type,
             "pod-security.kubernetes.io/enforce" => "restricted",
             "pod-security.kubernetes.io/audit" => "restricted",
             "pod-security.kubernetes.io/warn" => "restricted"
@@ -576,11 +623,19 @@ defmodule Ehos.Operator.Environment do
       network_policy(name, "ehos-default-deny", %{
         "policyTypes" => ["Ingress", "Egress"]
       }),
-      network_policy(name, "ehos-allow-same-namespace", %{
-        "policyTypes" => ["Ingress", "Egress"],
-        "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
-        "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
-      }),
+      # D-175: every pod but a utility service's reaches, and admits, the others; a utility
+      # service's pods open no connection to them, and admit only the applications whose service
+      # agreement holds (`Ehos.Operator.Workload.callers_policy/1`).
+      network_policy(
+        name,
+        "ehos-allow-same-namespace",
+        %{
+          "policyTypes" => ["Ingress", "Egress"],
+          "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
+          "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
+        },
+        not_services()
+      ),
       network_policy(name, "ehos-allow-dns", %{
         "policyTypes" => ["Egress"],
         "egress" => [egress_to(settings.dns)]
@@ -593,6 +648,14 @@ defmodule Ehos.Operator.Environment do
       })
     ] ++ telemetry_policy(name, settings)
   end
+
+  @doc """
+  The rules an earlier release wrote in every environment and this one does not, which the
+  operator deletes where it finds them: `ehos-admit-same-namespace-to-services`, which admitted
+  every pod of an environment to its utility services' pods before service agreements did (D-175).
+  """
+  @spec retired_policies() :: [String.t()]
+  def retired_policies, do: ["ehos-admit-same-namespace-to-services"]
 
   # D-93: a workload sends its traces and logs to the collector, which its Service keeps on the
   # workload's own node, and to nothing else in ehos-system. An installation that stops collecting
@@ -665,15 +728,22 @@ defmodule Ehos.Operator.Environment do
     }
   end
 
-  defp network_policy(name, policy, spec) do
+  # Every pod in the namespace, unless `pods` selects some of them.
+  defp network_policy(name, policy, spec, pods \\ %{}) do
     %{
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "NetworkPolicy",
       "metadata" => metadata(policy, name),
-      # Every pod in the namespace.
-      "spec" => Map.put(spec, "podSelector", %{})
+      "spec" => Map.put(spec, "podSelector", pods)
     }
   end
+
+  # A pod with no kind label is an application's, or another pod the operator makes there, such as
+  # a grants Job's: the rule they had before a utility service was deployed.
+  defp not_services,
+    do: %{
+      "matchExpressions" => [%{"key" => @kind, "operator" => "NotIn", "values" => [@service]}]
+    }
 
   defp egress_to(%{"namespace" => namespace, "podLabels" => labels, "ports" => ports}) do
     %{

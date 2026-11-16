@@ -1,0 +1,53 @@
+suite: what the governance plane may write in a data session
+templates:
+  - templates/governance-admission.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-171: the policy sees only the governance plane's writes of EhosSession.
+  - it: matches the governance plane's account writing a data session
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - equal:
+          path: spec.matchConstraints.resourceRules[0].resources
+          value: ["ehossessions", "ehossessions/*"]
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == 'system:serviceaccount:ehos-system:ehos-governance'
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+
+  - it: holds a created session to the installation's ceiling, eight hours unless set
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: duration\('28800s'\)
+
+  - it: holds a created session to a lower ceiling when the chart sets one
+    set:
+      dataAccess.maxSessionTtl: 2h
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: duration\('7200s'\)
+
+  - it: is bound to deny
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicyBinding
+      - equal:
+          path: spec.validationActions
+          value: ["Deny"]
+      - equal:
+          path: spec.policyName
+          value: ehos-governance-sessions

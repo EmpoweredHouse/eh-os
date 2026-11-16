@@ -11,6 +11,10 @@ consulted: []
 `docs/adr/**` get a filter output of their own, `architecture`, which starts the Check job alone, and
 `test/ci_test.exs` accepts a page the code reads in either list.
 
+*Amended by [D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md) (accepted, 13 November 2026):* a branch ruleset, which admins
+bypass, has `main` require the commit status `Cluster gate` from GitHub Actions, which passes for a pull request that touches what Cluster installs or runs only once
+Cluster passed on its head, and a merge that touches those paths starts Cluster on `main` by hand.
+
 Takes up what [D-25](0025-one-repository-for-specification-and-code.md) left open: "CI can skip
 code jobs for changes under `docs/` alone".
 

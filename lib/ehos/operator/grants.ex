@@ -9,12 +9,17 @@ defmodule Ehos.Operator.Grants do
       and sequences (`USAGE`, `SELECT`), so a table the first migration creates is the runtime
       role's to use;
     * the same privileges on what exists already, so a table created before them is too;
-    * the same privileges, on what exists and by default, for the instance's managing role
-      `ehos_sessions`, `WITH GRANT OPTION`, so it can give a person's session's role what the
-      runtime role has and no more (D-116);
+    * for the schema's two group roles, `<schema>_read` and `<schema>_write`, of which a session's
+      role is made a member (D-171): `USAGE` on the schema and `SELECT` on its tables and
+      sequences to both, and `INSERT`, `UPDATE`, `DELETE` on its tables and `USAGE` on its
+      sequences to the write group, by default and on what exists. Neither is given `EXECUTE`
+      on a routine, nor anything it may grant on;
+    * where the managing role `ehos_sessions` exists, what a version from 0.24.0 to 0.28.0 granted
+      it on the schema taken back, on what exists and by default, with what it granted on from
+      them (`CASCADE`), so nothing of the schema keeps the role from being dropped (D-171);
     * `EXECUTE` on the schema's routines taken from `PUBLIC`, on what exists and through the
       owner's own default privileges, which a schema's cannot take away, and given to the runtime
-      role, so a session's role calls no routine the migrations made;
+      role, so no role but it calls a routine the migrations made;
     * the owner's `search_path`, its schema, so its migrations create nothing elsewhere.
 
   Every statement runs in one transaction, and is safe to run again. The connection verifies the
@@ -58,7 +63,11 @@ defmodule Ehos.Operator.Grants do
         :ok
       end)
 
-    IO.puts("Granted #{env["EHOS_RUNTIME_ROLE"]} its privileges in #{env["EHOS_SCHEMA"]}.")
+    IO.puts(
+      "Granted #{env["EHOS_RUNTIME_ROLE"]} and the read and write groups their privileges in " <>
+        "#{env["EHOS_SCHEMA"]}."
+    )
+
     :ok
   end
 
@@ -86,8 +95,9 @@ defmodule Ehos.Operator.Grants do
   end
 
   @doc """
-  The statements, for `schema`, its `owner` and its `runtime` role, and the instance's managing
-  role, `ehos_sessions` (D-116), which a test names a role of its own for.
+  The statements, for `schema`, its `owner` and its `runtime` role, its two group roles, which
+  are named for the schema, and the instance's managing role, `ehos_sessions`, whose privileges
+  are taken back (D-171), which a test names a role of its own for.
 
       iex> Ehos.Operator.Grants.statements("ehos_ledger_production", "ehos_ledger_production_owner", "ehos_ledger_production_app") |> hd()
       ~s|GRANT USAGE ON SCHEMA "ehos_ledger_production" TO "ehos_ledger_production_app"|
@@ -101,11 +111,18 @@ defmodule Ehos.Operator.Grants do
             "#{inspect(owner)} and #{inspect(runtime)} are not the schema #{inspect(schema)}'s roles"
     end
 
-    [schema, owner, runtime, sessions] = Enum.map([schema, owner, runtime, sessions], &quoted!/1)
+    sessions_name = sessions
 
-    privileges(schema, owner, runtime, "") ++
-      privileges(schema, owner, sessions, " WITH GRANT OPTION") ++
+    [schema, owner, runtime, read, write, sessions] =
+      Enum.map(
+        [schema, owner, runtime, schema <> "_read", schema <> "_write", sessions],
+        &quoted!/1
+      )
+
+    privileges(schema, owner, runtime) ++
+      groups(schema, owner, read, write) ++
       [
+        revoked(schema, owner, sessions, sessions_name),
         # PostgreSQL grants EXECUTE to PUBLIC on every new routine, which a schema's default
         # privileges cannot take away: the owner's own, in every schema, do.
         "ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} REVOKE EXECUTE ON ROUTINES FROM PUBLIC",
@@ -117,18 +134,56 @@ defmodule Ehos.Operator.Grants do
       ]
   end
 
-  # The runtime role's privileges, for `grantee`, by default and on what exists.
-  defp privileges(schema, owner, grantee, option) do
+  # The runtime role's privileges, by default and on what exists.
+  defp privileges(schema, owner, runtime) do
     [
-      "GRANT USAGE ON SCHEMA #{schema} TO #{grantee}#{option}",
+      "GRANT USAGE ON SCHEMA #{schema} TO #{runtime}",
       "ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA #{schema} " <>
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO #{grantee}#{option}",
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO #{runtime}",
       "ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA #{schema} " <>
-        "GRANT USAGE, SELECT ON SEQUENCES TO #{grantee}#{option}",
-      "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA #{schema} " <>
-        "TO #{grantee}#{option}",
-      "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA #{schema} TO #{grantee}#{option}"
+        "GRANT USAGE, SELECT ON SEQUENCES TO #{runtime}",
+      "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA #{schema} TO #{runtime}",
+      "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA #{schema} TO #{runtime}"
     ]
+  end
+
+  # D-171: what a session's role holds through its group, by default and on what exists. Nothing
+  # WITH GRANT OPTION, so a session gives nothing on; no EXECUTE, which #1075 decides.
+  defp groups(schema, owner, read, write) do
+    default = "ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA #{schema} GRANT"
+
+    [
+      "GRANT USAGE ON SCHEMA #{schema} TO #{read}, #{write}",
+      "#{default} SELECT ON TABLES TO #{read}, #{write}",
+      "#{default} SELECT ON SEQUENCES TO #{read}, #{write}",
+      "#{default} INSERT, UPDATE, DELETE ON TABLES TO #{write}",
+      "#{default} USAGE ON SEQUENCES TO #{write}",
+      "GRANT SELECT ON ALL TABLES IN SCHEMA #{schema} TO #{read}, #{write}",
+      "GRANT SELECT ON ALL SEQUENCES IN SCHEMA #{schema} TO #{read}, #{write}",
+      "GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA #{schema} TO #{write}",
+      "GRANT USAGE ON ALL SEQUENCES IN SCHEMA #{schema} TO #{write}"
+    ]
+  end
+
+  # D-171: what step 2's grants gave the managing role, taken back where it exists: one block, so
+  # an instance where it was never made, or is already dropped, runs nothing. The owner granted
+  # it, so the owner may revoke it; CASCADE takes with it what the role granted on to others.
+  defp revoked(schema, owner, sessions, sessions_name) do
+    """
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '#{sessions_name}') THEN
+        REVOKE ALL ON SCHEMA #{schema} FROM #{sessions} CASCADE;
+        REVOKE ALL ON ALL TABLES IN SCHEMA #{schema} FROM #{sessions} CASCADE;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA #{schema} FROM #{sessions} CASCADE;
+        ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA #{schema}
+          REVOKE ALL ON TABLES FROM #{sessions} CASCADE;
+        ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA #{schema}
+          REVOKE ALL ON SEQUENCES FROM #{sessions} CASCADE;
+      END IF;
+    END
+    $$\
+    """
   end
 
   defp quoted!(name) do

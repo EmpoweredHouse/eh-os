@@ -17,6 +17,7 @@ defmodule Ehos.VersionTest do
              "ehos.yaml/v5",
              "ehos.yaml/v6",
              "ehos.yaml/v7",
+             "ehos.yaml/v8",
              "ehos.manifest/v1",
              "ehos.manifest/v2",
              "ehos.manifest/v3",
@@ -24,7 +25,8 @@ defmodule Ehos.VersionTest do
              "ehos.manifest/v5",
              "ehos.manifest/v6",
              "ehos.manifest/v7",
-             "ehos.manifest/v8"
+             "ehos.manifest/v8",
+             "ehos.manifest/v9"
            ]
 
     # A version a check starts to take is listed with it, without anyone remembering to.

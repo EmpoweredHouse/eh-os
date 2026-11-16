@@ -29,6 +29,7 @@ defmodule EhosWeb.VersionController do
       {:ok, application, overview} ->
         json(conn, %{
           application: application.name,
+          kind: application.kind,
           versions: Enum.map(overview.versions, &version/1),
           environments: Enum.map(overview.environments, &listed_environment/1)
         })

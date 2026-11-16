@@ -19,13 +19,15 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       certificate_removed: 5
     ]
 
-  alias Ehos.Operator.{Binding, Kube, Workload}
+  alias Ehos.Operator.{Binding, Kube, SessionRole, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
 
   @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
   @type named :: {:entry, String.t()} | {String.t(), String.t(), String.t()}
 
   @data Binding.data_namespace()
+  # A binding's roles and groups (D-171), each a DatabaseRole dropped at its reclaim.
+  @roles [:owner, :app | Binding.groups()]
   # What the operator makes for a deployment in the environment's namespace, removed with it: the
   # workload first, so nothing runs while the rest goes.
   @made [
@@ -38,16 +40,30 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   ]
 
   @doc """
+  Ends every database session on `resource`'s binding (D-171): `:ok` once each one's role has
+  lost its sign-in and its group and its object is deleted, before anything else of the removal.
+  A role whose object stays being deleted, because it owns something, does not hold it.
+  """
+  @spec sessions_ended(K8s.Conn.t(), map()) :: Objects.result()
+  def sessions_ended(conn, resource) do
+    case valid_binding(resource) do
+      %Binding{schema: schema} -> SessionRole.ended_on_schema(conn, schema, DateTime.utc_now())
+      nil -> :ok
+    end
+  end
+
+  @doc """
   Drops `resource`'s data, where its spec asks it and its environment is ephemeral.
 
   D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First the
   workload stops (#642); then its entry in the apps Database, so CloudNativePG does not make the
   schema again; then the schema, by the reclaim Job as its owner, in the environment's namespace,
-  which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles,
-  which CloudNativePG drops once their objects go with `delete`; then their passwords in
-  ehos-data. Each step is skipped once done, so a pass that stopped is finished by the next, and
-  the finalizer is held until all are. The Job is skipped once both roles' objects are gone: they
-  go only after it succeeded, and it could not log in without their passwords. Only in an
+  which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles
+  and both groups (D-171), which CloudNativePG drops once their objects go with `delete`; then the
+  roles' passwords in ehos-data. Each step is skipped once done, so a pass that stopped is
+  finished by the next, and the finalizer is held until all are. The Job is skipped once both
+  roles' objects are gone: they go only after it succeeded, and it could not log in without their
+  passwords. Only in an
   environment that says it is ephemeral, and only a schema no other deployment names:
   `ehos_<app>_<env>` writes `-` as `_`, so two bindings can name one schema.
   """
@@ -56,13 +72,13 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
-         :ok <- each([:owner, :app], &role_made_to_reclaim(conn, binding, &1)),
+         :ok <- each(@roles, &role_made_to_reclaim(conn, binding, &1)),
          :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
          {:ok, settings} <- Target.settings(),
          :ok <- schema_entry_removed(conn, binding),
          :ok <- schema_dropped_unless_roles_gone(conn, binding, settings),
-         :ok <- each([:owner, :app], &role_dropped(conn, binding, &1)) do
+         :ok <- each(@roles, &role_dropped(conn, binding, &1)) do
       each([:owner, :app], fn role ->
         deleted(conn, "v1", "Secret", @data, Binding.secret_name(binding, role), "NotReclaimed")
       end)
@@ -278,12 +294,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     :kept
   end
 
-  @doc """
-  `:ok` unless another deployment that names `binding`'s schema, and is not being removed, holds
-  its data and its sessions: `SchemaShared` then.
-  """
-  @spec schema_not_shared(K8s.Conn.t(), Binding.t(), map()) :: Objects.result()
-  def schema_not_shared(conn, binding, %{"metadata" => %{"name" => own}}) do
+  # Another deployment that names the same schema and is not being removed holds its data.
+  defp schema_not_shared(conn, binding, %{"metadata" => %{"name" => own}}) do
     case Kube.current().list(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
@@ -533,6 +545,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       {"apps/v1", "Deployment", names.application},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.egress_policy_name(names)},
+      {"networking.k8s.io/v1", "NetworkPolicy", Workload.callers_policy_name(names)},
       {"v1", "Secret", Workload.secret_key_base_name(names)},
       {"v1", "Secret", Workload.sign_in_key_name(names)}
     ]

@@ -11,14 +11,12 @@
 # - `"refuse"`, with `run` (a number unique to the run), `image` and `manifest` (an
 #   `ehos.manifest/v8` whose workload asks for 1Gi of memory): the ephemeral environment
 #   `ledger-small-<run>`, made from the template `candidates`, which names no quota of its own and
-#   so has the chart's ephemeral one, refuses the deployment. Prints the refusal and the reasons it
-#   was recorded with. Ledger's environments of these names that an interrupted run left over an
-#   hour ago are removed first, since an application may have only three ephemeral environments
-#   (D-98).
-# - `"run"`, with `production`, `run`, `image` and `manifest`, once the operator has made
-#   `ledger-small-<run>`, since one removed while it is still being made can leave its namespace
-#   behind (#1058):
-#   - `ledger-small-<run>` is removed;
+#   so has the chart's ephemeral one, refuses the deployment, and is removed at once, while the
+#   operator may still be making it: its namespace goes all the same (D-172). Prints the refusal and
+#   the reasons it was recorded with. Ledger's environments of these names that an interrupted run
+#   left over an hour ago are removed first, since an application may have only three ephemeral
+#   environments (D-98).
+# - `"run"`, with `production`, `run`, `image` and `manifest`:
 #   - the template `compute`, given a quota of its own within `environments.ephemeral.ceiling`,
 #     makes `ledger-compute-<run>`, where the image is deployed and becomes active: the candidate;
 #   - the production environment `production`, served by `shared` (environment.exs), given a quota
@@ -184,16 +182,15 @@ end
             |> Enum.filter(&(&1.outcome == :refused and &1.details["environment"] == small))
             |> Enum.flat_map(&(&1.details["room"] || []))
 
+          # So the run holds one of ledger's three at a time.
+          {:ok, _removed} = removed.(admin, small)
+
           %{small_refused: small_refused, small_reasons: small_reasons}
 
         "run" ->
           {:ok, version, _known} = Applications.submit_manifest(admin, given.manifest)
           application = Repo.get!(Applications.Application, version.application_id)
           trial = classified_trial.(admin)
-
-          # The first is removed once the operator has made it (the test waits for that), so the
-          # run holds one of ledger's three at a time.
-          {:ok, _removed} = removed.(admin, small)
 
           # A template of its own, its quota raised through EHOS.
           template = template_named.(admin, "compute", trial)

@@ -84,7 +84,8 @@ defmodule Ehos.Deployments.Cluster do
   other applications it names, sorted; `people: read` when its `needs` asks to read the people
   (D-81), and the operator gives the workload a client key for either; `compute`, the CPU and
   memory it asks for, the keys it names (D-143); `egress`, the hosts outside
-  the installation it names, each with its port, sorted (D-135); and `secrets`, each secret
+  the installation it names, each with its port, sorted (D-135); `services`, the utility services
+  it asks for, by name, sorted (D-175); and `secrets`, each secret
   the manifest declares with the path and version it resolved to and whether it is pinned, sorted
   by name (D-99), which the operator reads and gives the workload. Never a value.
   `deployment` is the id, which the operator reports its status under and ignores when it builds
@@ -107,12 +108,14 @@ defmodule Ehos.Deployments.Cluster do
         "live" => runtime.health.live
       }
     }
+    |> put_kind(runtime.kind)
     |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
     |> put_mail(runtime.mail)
     |> put_compute(runtime.compute)
     |> put_egress(runtime.egress)
+    |> put_services(runtime.services)
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
 
@@ -139,6 +142,11 @@ defmodule Ehos.Deployments.Cluster do
     )
   end
 
+  # D-175 (#1599): a utility service's pods carry a label of their own and reach no other pod of
+  # their environment. An application's spec says nothing, as before the kind was known.
+  defp put_kind(spec, :service), do: Map.put(spec, "kind", "service")
+  defp put_kind(spec, :application), do: spec
+
   # D-135: the hosts the workload reaches, through the proxy the operator gives it.
   defp put_egress(spec, []), do: spec
 
@@ -146,6 +154,14 @@ defmodule Ehos.Deployments.Cluster do
     hosts = for host <- egress, do: %{"host" => host.host, "port" => host.port}
     Map.put(spec, "egress", Enum.sort_by(hosts, &{&1["host"], &1["port"]}))
   end
+
+  # D-175: the utility services the workload asks for, by name, sorted. The operator reads none of
+  # them: it gives the address of those a service agreement lets it call, which the governance
+  # plane adds as `calls` when it writes the object (`Ehos.Deployments.Calling`).
+  defp put_services(spec, []), do: spec
+
+  defp put_services(spec, services),
+    do: Map.put(spec, "services", services |> Enum.map(& &1.name) |> Enum.sort())
 
   # D-81: the workload asks to read the people; the operator gives it a client key for it.
   defp put_people(spec, nil), do: spec

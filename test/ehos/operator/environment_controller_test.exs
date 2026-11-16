@@ -14,6 +14,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   @finalizer "ehos.empowered.house/environment"
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+  # D-172: the EhosEnvironment's own uid, which labels the namespace made for it.
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
 
   # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
   # uid, so none of an environment made again under its name; and, once that namespace is gone, by
@@ -36,6 +38,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       %{
         "name" => "production",
         "namespace" => "ehos-system",
+        "uid" => @uid,
         "generation" => generation,
         "resourceVersion" => "7"
       }
@@ -46,7 +49,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
       "metadata" => metadata,
-      "spec" => %{"type" => "production"},
+      "spec" => %{"type" => opts[:type] || "production"},
       "status" => opts[:status] || %{}
     }
   end
@@ -67,7 +70,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     do: Enum.find(status(result)["conditions"], &(&1["type"] == type))
 
   defp our_namespace(opts \\ []) do
-    namespace = put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid)
+    namespace =
+      put_in(
+        Environment.namespace("production", opts[:of] || @uid, opts[:type] || "production"),
+        ["metadata", "uid"],
+        @namespace_uid
+      )
 
     if opts[:deleting],
       do: put_in(namespace, ["metadata", "deletionTimestamp"], "2026-09-29T10:00:00Z"),
@@ -255,6 +263,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "a clamp is still said when the pull credential fails after the quota is applied" do
       mock_create(2, :ok)
       mock_apply(6, :ok)
+      mock_retired()
       mock_pull_credential({:error, :timeout})
 
       result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "30"}}))
@@ -392,6 +401,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     mock_create(2, {:error, :already_exists})
     mock_namespace({:ok, our_namespace()})
     mock_apply(6, :ok)
+    mock_retired()
     mock_no_pull_credential()
 
     result =
@@ -408,6 +418,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "a copy the operator made before is removed, so a credential taken away is not kept" do
       mock_create(2, :ok)
       mock_apply(6, :ok)
+      mock_retired()
       mock_pull_credential({:ok, Environment.pull_secret("production", "{}")})
       mock_delete("Secret", "ehos-env-production", "ehos-pull", :ok)
 
@@ -417,6 +428,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "a Secret of that name the operator did not make is left alone" do
       mock_create(2, :ok)
       mock_apply(6, :ok)
+      mock_retired()
       mock_pull_credential({:ok, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}})
 
       assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
@@ -433,6 +445,61 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert [%{reason: "NamespaceTaken", event_type: :Warning}] = events(result)
   end
 
+  @tag evidence: "D-172"
+  test "a namespace an earlier object of its name left is not taken over" do
+    mock_create({:error, :already_exists})
+    mock_namespace({:ok, our_namespace(of: "an-earlier-uid")})
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"status" => "False", "reason" => "NamespaceTaken"} = ready(result)
+  end
+
+  @tag evidence: "D-172"
+  test "a namespace made before the uid label is still the environment's" do
+    mock_create({:error, :already_exists})
+
+    mock_namespace(
+      {:ok,
+       update_in(
+         our_namespace(),
+         ["metadata", "labels"],
+         &Map.delete(&1, "ehos.empowered.house/environment-uid")
+       )}
+    )
+
+    mock_create(:ok)
+    mock_apply(6, :ok)
+    mock_retired()
+    mock_no_pull_credential()
+
+    assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
+  # D-175: an environment an earlier release made keeps no rule that admits every pod to a utility
+  # service's; one the operator cannot delete leaves it not ready.
+  describe "the rule that admitted every pod to a utility service's" do
+    test "is deleted once the rules that replace it are in place" do
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_retired(:ok)
+      mock_no_pull_credential()
+
+      assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+    end
+
+    test "that cannot be deleted leaves the environment not ready, saying so" do
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_retired({:error, :timeout})
+
+      assert %{"status" => "False", "reason" => "NotApplied", "message" => message} =
+               ready(run(:add, environment(1, finalizers: [@finalizer])))
+
+      assert message =~ "ehos-admit-same-namespace-to-services"
+    end
+  end
+
   test "a namespace still being deleted is waited for" do
     mock_create({:error, :already_exists})
     mock_namespace({:ok, our_namespace(deleting: true)})
@@ -445,6 +512,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   test "a write refused until the new binding takes effect is asked again" do
     mock_create(2, :ok)
     mock_apply_forbidden_until_bound(self())
+    mock_retired()
     mock_no_pull_credential()
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
@@ -538,7 +606,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
       )
 
-      mock_deletes(3, self())
+      mock_deletes(2, self())
+      mock_namespace_deleted(self())
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -615,6 +684,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert result.halted
     end
 
+    @tag evidence: "D-172"
+    test "never deletes the namespace of another object of its name, and is let go" do
+      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+      mock_put_finalizers([], :ok)
+
+      assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
+    end
+
     test "never deletes a namespace it did not make" do
       mock_namespace({:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}})
       mock_put_finalizers([], :ok)
@@ -627,7 +704,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       mock_namespace({:ok, our_namespace()})
       mock_deployments({:ok, []})
       mock_no_addresses(@addresses)
-      mock_delete("Namespace", nil, "ehos-env-production", {:error, {:forbidden, "no"}})
+      mock_namespace_deleted(self(), {:error, {:forbidden, "no"}})
       mock_namespace({:error, :not_found})
       mock_deployments({:ok, []})
       mock_no_addresses(@left)
@@ -650,10 +727,76 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "that is gone writes no condition and publishes no event" do
+      mock_namespace({:error, :not_found})
+
       result = run(:delete, environment(4))
 
       assert events(result) == []
       refute Map.has_key?(status(result) || %{}, "conditions")
+    end
+  end
+
+  # #1058: an environment removed while the operator was still making it had no finalizer left to
+  # hold it, and its namespace stayed with nothing to delete it.
+  describe "an environment deleted without its finalizer (D-172)" do
+    @describetag evidence: "D-172"
+
+    test "has the namespace its pass made deleted, with its addresses" do
+      mock_finalizer_added()
+      mock_realised(self())
+      assert %{"status" => "True"} = ready(run(:add, environment(3, type: "ephemeral")))
+
+      mock_namespace({:ok, our_namespace(type: "ephemeral")})
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+
+      mock_addresses(
+        "Ingress",
+        @addresses,
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      )
+
+      mock_addresses("Service", @addresses, {:ok, []})
+      mock_deletes(1, self())
+      mock_namespace_deleted(self())
+
+      result = run(:delete, environment(3, type: "ephemeral"))
+
+      assert events(result) == []
+      assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "leaves the namespace of another object of its name" do
+      mock_namespace({:ok, our_namespace(of: "a-later-uid", type: "ephemeral")})
+
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
+    end
+
+    test "leaves the namespace while a deployment still names the environment" do
+      mock_namespace({:ok, our_namespace(type: "ephemeral")})
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, [%{"spec" => %{"environment" => "production"}}]})
+
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
+    end
+
+    # D-174: a cluster restore can bring the namespace back before its object.
+    @tag evidence: "D-174"
+    test "leaves a production environment's namespace, and says so" do
+      mock_namespace({:ok, our_namespace()})
+      mock_object({:error, :not_found})
+
+      {result, log} = ExUnit.CaptureLog.with_log(fn -> run(:delete, environment(3)) end)
+
+      assert events(result) == []
+      assert log =~ "ehos-env-production has no object of its own environment"
+    end
+
+    test "leaves the namespace when it cannot be read" do
+      mock_namespace({:error, :timeout})
+
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
     end
   end
 
@@ -681,6 +824,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       :ok
     end)
 
+    mock_retired()
     mock_no_pull_credential()
   end
 
@@ -695,6 +839,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       :ok
     end)
 
+    mock_retired()
     mock_no_pull_credential()
   end
 
@@ -724,6 +869,17 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end)
   end
 
+  # D-175: the rule an earlier release wrote to admit every pod to a utility service's is gone.
+  defp mock_retired(answer \\ {:error, :not_found}) do
+    expect(KubeMock, :delete, fn _conn,
+                                 "networking.k8s.io/v1",
+                                 "NetworkPolicy",
+                                 "ehos-env-production",
+                                 "ehos-admit-same-namespace-to-services" ->
+      answer
+    end)
+  end
+
   # The installation has no pull credential (the tests' settings), and the namespace holds no copy.
   defp mock_no_pull_credential, do: mock_pull_credential({:error, :not_found})
 
@@ -735,6 +891,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   defp mock_namespace(times \\ 1, answer) do
     expect(KubeMock, :get, times, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+      answer
+    end)
+  end
+
+  defp mock_object(answer) do
+    expect(KubeMock, :get, fn _conn, _api, "EhosEnvironment", "ehos-system", "production" ->
       answer
     end)
   end
@@ -770,6 +932,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
       send(test, {:deleted, kind, namespace, name})
       :ok
+    end)
+  end
+
+  # The namespace is deleted only while its uid is the one read: `test` receives what was deleted.
+  defp mock_namespace_deleted(test, answer \\ :ok) do
+    expect(KubeMock, :delete_exact, fn _conn, "v1", "Namespace", nil, name, @namespace_uid ->
+      send(test, {:deleted, "Namespace", nil, name})
+      answer
     end)
   end
 end

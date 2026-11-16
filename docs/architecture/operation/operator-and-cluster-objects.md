@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md), [D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md)
+**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
 
@@ -20,17 +20,21 @@ EHOS is one image that runs in two roles that decide and act, each under a servi
 The same image's third role, the egress proxy, decides nothing and holds no account's token: it is
 Squid, through which the governance plane reaches the hosts it names on the internet
 ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+Its fourth role, the keeper, decides nothing and holds no account's token either: in the data's
+namespace, it ends a database session's connections on each instance at the session's end
+([reaching an application's data](data-sessions.md)).
 
 Neither calls the other. What crosses between them is the objects, in EHOS's namespace, and
 secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
 
-## EHOS's three kinds of object
+## EHOS's four kinds of object
 
 | Kind | What it says | What the operator makes of it |
 | --- | --- | --- |
 | **Environment** | Its type, and for an ephemeral one its quota and limits | A namespace with the restricted pod security standard, a quota, limits, network rules that deny by default, what it needs to pull images when the installation's registry is private, and a Kubernetes permission that lets the operator work there |
 | **Application** | Its name as people read it | Nothing |
 | **Deployment** | The image by digest, its environment, what it serves, its database and secrets by reference, whether it signs people in or reads the people directory, its seed, the hosts outside the installation it reaches, which its proxy admits ([reaching a host outside the installation](hosts-outside.md)) | The schema and its roles, a network rule to its database, the Kubernetes secrets it needs, an internal address per entry, a public address per public entry, and the workload, given no credential for the cluster |
+| **Session** | A person's database session: the application and environment, the level, its role's name, what verifies the password the person's client made, the session's key, and its end, which only moves earlier ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)) | The session's role on the instance its deployment's binding names, a member of one group role of its schema, which loses its sign-in and its group at the end and is then dropped ([reaching an application's data](data-sessions.md)) |
 
 The governance plane writes what an object should be; the operator writes what it is, and keeps the
 last workload that was available ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)). The governance plane reads that back by asking every few
@@ -38,9 +42,21 @@ seconds. An object's fields are the cluster's API, generated from EHOS's code ([
 
 The operator puts back a workload's deployment, addresses and network rules as soon as someone
 changes them, its other objects and an environment's
-own objects at its next periodic pass. While the governance plane is down, the operator keeps what
+own objects at its next periodic pass. A pass that the API server makes slow goes on in a task of
+its own, which stops if the operator loses its lease, so a slow API server neither cuts passes
+short nor makes the operator restart its periodic lists in a loop
+([D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md)).
+While as many passes as the operator allows are slow, a repair waits for the next periodic pass.
+While the governance plane is down, the operator keeps what
 the objects say running; what a workload would need from the governance plane meanwhile is G-20's
 open part ([G-20](../../ADR.md#g-20)).
+
+The operator also watches the data instances themselves, to disarm and drop an earlier design's
+role on each, bound or not, and the roles it makes for sessions there, so what CloudNativePG
+says of one reaches its session at once and a role whose session is gone is ended
+([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). On each instance it also writes the keeper's
+role, and lends it an ended session's role that cannot be dropped because it owns something. Who
+writes a session is decided and not built ([reaching an application's data](data-sessions.md)).
 
 ## What each may do in the cluster
 
@@ -101,13 +117,31 @@ What reaches the server from the internet, and what leaves it, is on
   installation it must reach, as authority, and reaches them only through a proxy of its own in
   `ehos-egress`, which the chart makes and the operator fills; only a deployment changes the hosts
   it admits ([reaching a host outside the installation](hosts-outside.md)).
-- **Not by application.** Inside one environment every workload reaches every other.
+- **Not by application, but for a utility service.** Inside one environment every application's
+  workload reaches every other. A utility service's pods open no connection to the other pods of
+  their environment; they still reach DNS, the log collector and the ingress controller, as every
+  pod there does. No rule of the environment admits a pod to a utility service's pods. For each
+  utility service, the operator writes one rule that admits, on the ports it serves, the workload
+  pods of the applications whose service agreement holds, and names no namespace; the governance
+  plane writes those applications into the service's `EhosDeployment`, and the application's
+  address of the service into the caller's, each time it writes either and when a service
+  agreement changes ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+  [`environment.ex`](../../../lib/ehos/operator/environment.ex),
+  [`Workload.callers_policy/1`](../../../lib/ehos/operator/workload.ex),
+  [`Ehos.Deployments.Calling`](../../../lib/ehos/deployments/calling.ex),
+  `test/cluster/utility_service_test.exs`). Admission holds the labels the rule tells callers by,
+  not the rule: only the operator's code keeps it as narrow as the service agreements
+  ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
+  The rules tell those pods by a label that only the
+  operator, and the controllers that copy it to a workload's pods, may set or remove in an
+  environment ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
+  Whoever may impersonate those controllers is the cluster's administrator, whom nothing here
+  bounds.
 - **Every public address from everywhere.** Through the ingress controller, every environment reaches
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, and OpenBao, which it reads, and where it writes how people's database
-  credentials are made; nothing reaches it, as it opens no port
+  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
@@ -156,16 +190,16 @@ What reaches the server from the internet, and what leaves it, is on
   ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its
   workloads or jobs there run, nor which password
   secret a database role it changes names; the restricted pod security standard and the image rule
-  still hold. It may make an instance's managing role's `DatabaseRole` again, which takes from that
-  role its hold on the roles of every open database session, so OpenBao can neither renew nor drop
-  them and they stay until someone does
-  ([D-150](../../adr/0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)).
-  It writes the statements OpenBao runs as each instance's managing role, so it can have OpenBao
-  run any statement within that role's reach when a credential is next issued or ended
-  ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)). It also reads each managing role's password, which it keeps in OpenBao
-  ([D-167](../../adr/0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md)), and can use it from a pod it makes in an environment, whose rules admit
-  that environment's instance. It can remove OpenBao's connection to an instance, so that no
-  session's credential there is ended before its lease is.
+  still hold. Admission admits an instance's managing role, `ehos_sessions`, only disarmed, so it
+  cannot give that role a sign-in again; it can delete the role's object, which drops a role that
+  nothing uses. It admits a schema's two group roles only with no sign-in, no password and no
+  membership, and only a session's role may be a member of a group, of exactly one, until a
+  bounded end, so no role it writes is a group that signs in, and no application's role is a
+  member of one; with an owner's password, which it reads, it can still grant a schema's rights by
+  hand ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), `deploy/charts/ehos/templates/operator-admission.yaml`). The operator makes
+  each session's role itself, and admission cannot tell a session's object from one it made up: it
+  can make a session's role on any schema, with a verifier of its own, which gives it a sign-in
+  that is not an application's and no data it does not already read.
 
 ## Where what runs falls short
 

@@ -28,6 +28,7 @@ defmodule Ehos.Applications do
       EhosYaml.Mail,
       EhosYaml.Schema,
       EhosYaml.Secret,
+      EhosYaml.Service,
       EhosYaml.SignIn,
       Manifest,
       Manifest.NewerVersion,
@@ -58,6 +59,7 @@ defmodule Ehos.Applications do
   @type checked_manifest :: %{
           version: String.t(),
           application: String.t(),
+          kind: :application | :service,
           digest: String.t(),
           authority_digest: String.t(),
           capabilities: [%{name: String.t(), label: String.t()}],
@@ -70,8 +72,9 @@ defmodule Ehos.Applications do
   into its internal model, or an application manifest, with what EHOS would act on. It decides
   nothing, so it needs no capability, and the console's checking page and the API call it alike.
 
-  A document is a manifest when it is a JSON object that names one, `"schema": "ehos.manifest/…"`; anything
-  else is read as `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons
+  A document is a manifest when it is a JSON object that names one, `"schema": "ehos.manifest/…"`,
+  as its text or, within a manifest's size, its decoded value shows; anything else is read as
+  `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons
   are those `submit_manifest/2` would give, each about the document as a whole. It takes no scope:
   what it answers is the same for anyone.
   """
@@ -79,16 +82,28 @@ defmodule Ehos.Applications do
           {:ok, {:ehos_yaml, EhosYaml.t()} | {:manifest, checked_manifest()}}
           | {:error, [EhosYaml.error()]}
   def check_document(document) when is_binary(document) do
-    # Found by its text rather than by decoding it, so that a manifest with a syntax error is
-    # refused for that error, and a large one is decoded once. Only a JSON object is one, so an
-    # ehos.yaml that mentions a manifest in a comment or a value is read as ehos.yaml.
-    if String.starts_with?(String.trim_leading(document), "{") and
-         Regex.match?(~r/"schema"\s*:\s*"ehos\.manifest\//, document) do
+    # Found by its text first, so that a manifest written plainly is refused for a syntax error and
+    # decoded once; one whose schema is escaped is found only when it decodes. Only a JSON object
+    # is one, so an ehos.yaml that mentions a manifest in a comment or a value is read as ehos.yaml.
+    if manifest?(document) do
       check_manifest(document)
     else
       with {:ok, model} <- EhosYaml.validate(document), do: {:ok, {:ehos_yaml, model}}
     end
   end
+
+  defp manifest?(document) do
+    String.starts_with?(String.trim_leading(document), "{") and
+      (Regex.match?(~r/"schema"\s*:\s*"ehos\.manifest\//, document) or
+         (byte_size(document) <= Manifest.max_bytes() and
+            names_a_manifest?(Jason.decode(document))))
+  end
+
+  # JSON may escape any character of the schema's value, `ehos.manifest\/v9` among them, which
+  # the text does not show: a JSON object is then told by the value it decodes to. Only one a
+  # manifest may be is decoded, since the checking page takes a paste of any length.
+  defp names_a_manifest?({:ok, %{"schema" => "ehos.manifest/" <> _version}}), do: true
+  defp names_a_manifest?(_decoded), do: false
 
   defp check_manifest(document) do
     case Manifest.parse(document) do
@@ -98,6 +113,7 @@ defmodule Ehos.Applications do
           %{
             version: manifest.schema,
             application: manifest.application,
+            kind: Manifest.kind(manifest),
             digest: parsed.digest,
             authority_digest: parsed.authority_digest,
             # The authority form's lists are sorted, and hold v1's and v2's alike.
@@ -130,6 +146,39 @@ defmodule Ehos.Applications do
     with :ok <- registers_anywhere(scope),
          {:ok, parsed} <- parse(scope, document),
          do: decide_submission(scope, parsed)
+  end
+
+  @doc """
+  Submits a file the console's upload takes (D-175): an application manifest, as
+  `submit_manifest/2` does, or the `ehos.yaml` of a utility service, from which EHOS writes the
+  manifest (`EhosYaml.service_manifest/1`) and submits it. A file is a
+  manifest as `check_document/1` tells one. An `ehos.yaml` refused, or an application's, is
+  refused with its reasons and recorded, as a manifest refused is.
+  """
+  @spec submit_file(Scope.t() | nil, binary()) ::
+          {:ok, ManifestVersion.t(), :created | :known}
+          | {:error, :forbidden}
+          | {:error, [String.t()]}
+  def submit_file(scope, document) do
+    # D-50: refused before the file is read, even to tell what it is.
+    with :ok <- registers_anywhere(scope), do: submit_read(scope, document)
+  end
+
+  defp submit_read(scope, document) do
+    with {:ok, manifest} <- manifest_of(scope, document),
+         {:ok, parsed} <- parse(scope, manifest),
+         do: decide_submission(scope, parsed)
+  end
+
+  defp manifest_of(scope, document) do
+    if manifest?(document), do: {:ok, document}, else: written(scope, document)
+  end
+
+  defp written(scope, document) do
+    with {:error, reasons} <- EhosYaml.service_manifest(document) do
+      _ = Audit.refused(scope, "manifest.submit", reasons, capability: @register)
+      {:error, reasons}
+    end
   end
 
   # D-50: someone who may register no application is refused before the document is read, so
@@ -174,16 +223,13 @@ defmodule Ehos.Applications do
     register_scope = register_scope(name)
     about = [scope: register_scope, details: %{"application" => name}]
 
-    case authorize(scope, register_scope) do
-      :ok ->
-        {:ok, {version, outcome}} = record(scope.person, name, parsed)
-
-        {:ok, {version, outcome},
-         scope: {:application, version.application_id},
-         details: %{"application" => name, "digest" => version.digest, "outcome" => outcome}}
-
-      {:error, :forbidden} ->
-        {:error, :forbidden, about}
+    with :ok <- authorize(scope, register_scope),
+         {:ok, {version, outcome}} <- record(scope.person, name, parsed) do
+      {:ok, {version, outcome},
+       scope: {:application, version.application_id},
+       details: %{"application" => name, "digest" => version.digest, "outcome" => outcome}}
+    else
+      {:error, reason} -> {:error, reason, about}
     end
   end
 
@@ -196,9 +242,15 @@ defmodule Ehos.Applications do
 
   # The same document submitted twice at once inserts one row: the second insert does nothing, and
   # both return the row that is there. It is new when its id is the one this call generated.
-  defp record(person, name, %{digest: digest, canonical: canonical} = parsed) do
-    application = get_or_create_application(name)
+  # D-175: the application is created with the manifest's kind, and a manifest of the other kind
+  # is refused, whichever of two first submissions of one name created it.
+  defp record(person, name, parsed) do
+    application = get_or_create_application(name, Manifest.kind(parsed.manifest))
 
+    with :ok <- same_kind(application, parsed), do: {:ok, record_in(person, application, parsed)}
+  end
+
+  defp record_in(person, application, %{digest: digest, canonical: canonical} = parsed) do
     candidate =
       Repo.insert!(
         %ManifestVersion{
@@ -219,8 +271,34 @@ defmodule Ehos.Applications do
       |> with_authority_digest(parsed.authority_digest)
       |> Map.put(:application, application)
 
-    {:ok, {version, if(version.id == candidate.id, do: :created, else: :known)}}
+    {version, if(version.id == candidate.id, do: :created, else: :known)}
   end
+
+  @doc """
+  Whether `parsed`, a valid manifest, is of the kind `application` was registered as (D-175): `:ok`
+  for a name EHOS does not know yet, which the manifest would register as its own kind, or a
+  refusal of the manifest, whose reason says both kinds. A registered workload never changes its
+  kind, so a manifest of the other kind is refused wherever one is taken.
+  """
+  @spec same_kind(Application.t() | nil, Manifest.parsed()) :: :ok | {:error, [String.t()]}
+  def same_kind(nil, _parsed), do: :ok
+
+  def same_kind(%Application{kind: kind} = application, parsed) do
+    case Manifest.kind(parsed.manifest) do
+      ^kind ->
+        :ok
+
+      other ->
+        {:error,
+         [
+           "kind: #{application.name} is registered as #{kind_name(kind)}, and the manifest " <>
+             "is #{kind_name(other)}'s. A registered name never changes its kind"
+         ]}
+    end
+  end
+
+  defp kind_name(:application), do: "an application"
+  defp kind_name(:service), do: "a utility service"
 
   # D-76: a version stored by a governance plane on older rules, during a rollout after the migration
   # recomputed the column, is given the digest of the rules in force when it is submitted again, so
@@ -238,8 +316,12 @@ defmodule Ehos.Applications do
   end
 
   # Two first submissions of one name may race: the unique index keeps one row, and both use it.
-  defp get_or_create_application(name) do
-    Repo.insert!(%Application{name: name}, on_conflict: :nothing, conflict_target: :name)
+  defp get_or_create_application(name, kind) do
+    Repo.insert!(%Application{name: name, kind: kind},
+      on_conflict: :nothing,
+      conflict_target: :name
+    )
+
     Repo.get_by!(Application, name: name)
   end
 
@@ -287,14 +369,19 @@ defmodule Ehos.Applications do
   application has already returns that version.
 
   For a decision that has authorized it, inside that decision's transaction: a deployment keeps
-  the manifest it deploys (D-52). It checks no capability and records nothing itself.
+  the manifest it deploys (D-52). It checks no capability and records nothing itself. A name EHOS
+  did not know when the decision checked its kind may have been registered meanwhile, as the
+  other kind, by a submission that no lock of the decision holds back: the manifest is then
+  refused as `same_kind/2` refuses it (D-175).
   """
-  @spec record_version(Scope.t(), Manifest.parsed()) :: ManifestVersion.t()
+  @spec record_version(Scope.t(), Manifest.parsed()) ::
+          {:ok, ManifestVersion.t()} | {:error, [String.t()]}
   def record_version(%Scope{} = scope, parsed) do
     # D-110: a pipeline's deployment records it as the person it acts for.
     %Person{} = person = Scope.acting_person(scope)
-    {:ok, {version, _outcome}} = record(person, parsed.manifest.application, parsed)
-    version
+
+    with {:ok, {version, _outcome}} <- record(person, parsed.manifest.application, parsed),
+         do: {:ok, version}
   end
 
   @doc """
@@ -597,6 +684,16 @@ defmodule Ehos.Applications do
   """
   @spec name?(term()) :: boolean()
   defdelegate name?(name), to: Ehos.Cluster, as: :application_name?
+
+  @doc "The applications with the ids `ids`, of either kind, in no particular order."
+  @spec get_applications([Ecto.UUID.t()]) :: [Application.t()]
+  def get_applications(ids) when is_list(ids),
+    do: Repo.all(from a in Application, where: a.id in ^ids)
+
+  @doc "The utility services named in `names` (D-175); a name that is none, or an application's, gives none."
+  @spec get_services_by_name([String.t()]) :: [Application.t()]
+  def get_services_by_name(names) when is_list(names),
+    do: Repo.all(from a in Application, where: a.name in ^names and a.kind == :service)
 
   @doc "Gets the application with this name, or nil, as for any name no application can have."
   @spec get_application_by_name(String.t()) :: Application.t() | nil

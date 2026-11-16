@@ -103,8 +103,9 @@ concepts:
   workload-kinds:
     area: application
     title: Kinds of workload
-    badge: decided
-    records: [D-19, D-22, D-64]
+    badge: building
+    records: [D-19, D-22, D-64, D-175]
+    plans: [utility-services.md]
   ownership-and-schema:
     area: application
     title: What a workload owns, and its schema
@@ -227,7 +228,7 @@ concepts:
     area: operation
     title: What a workload asks for
     badge: built
-    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140, D-143]
+    records: [D-51, D-52, D-69, D-81, D-98, D-99, D-111, D-135, D-140, D-143, D-175]
     stages: [5, 9, 11]
     pulls: [500, 512, 1005, 1063]
     gaps: [G-1, G-19]
@@ -236,7 +237,7 @@ concepts:
     title: Environments, and taking one down
     badge: built
     interim: true
-    records: [D-55, D-57, D-58, D-100, D-101, D-143]
+    records: [D-55, D-57, D-58, D-100, D-101, D-143, D-172, D-174]
     stages: [5]
     pulls: [477, 484, 1022, 1044, 1063]
     gaps: [G-22]
@@ -260,7 +261,7 @@ concepts:
     area: operation
     title: Secrets
     badge: built
-    records: [D-99, D-103, D-104, D-167]
+    records: [D-99, D-103, D-104, D-171]
     stages: [8]
     pulls: [475, 507, 512]
     gaps: [G-1]
@@ -300,7 +301,7 @@ concepts:
     area: operation
     title: The operator and EHOS's cluster objects
     badge: built
-    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104, D-117, D-135, D-136, D-150, D-167]
+    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104, D-117, D-135, D-136, D-171, D-173]
     stages: [3, 5]
     gaps: [G-1, G-20, G-23]
   hosts-outside:
@@ -319,8 +320,9 @@ concepts:
   data-sessions:
     area: operation
     title: Reaching an application's data
-    badge: decided
-    records: [D-116, D-149, D-150, D-167]
+    badge: building
+    records: [D-116, D-149, D-171, D-177, D-178]
+    plans: [stage-14-reaching-an-applications-data-through-ehos.md]
   certificates:
     area: operation
     title: Certificates inside an installation

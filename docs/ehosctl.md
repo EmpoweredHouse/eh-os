@@ -18,9 +18,10 @@ words, starting with "None:".
 | Method | Route | `ehosctl` |
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
-| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest |
+| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest; `ehosctl verify` in the repository of a utility service, to refuse the name when its `kind` is `application` (D-175, EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
 | GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
+| GET | /api/v1/applications/:name/builds/:id/openapi | `ehosctl builds openapi`, which downloads a utility service's OpenAPI file (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
@@ -31,6 +32,11 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
+| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel` |
+| GET | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions` |
+| GET | /api/v1/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions --mine` |
+| GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening |
+| DELETE | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, `ehosctl db end`, and `ehosctl db connect` when `psql` exits |
 | GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
 | POST | /api/v1/me/github-accounts | `ehosctl github claim` |
 | DELETE | /api/v1/me/github-accounts/:id | `ehosctl github remove` |
@@ -59,8 +65,11 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail withdraw` |
+| GET | /api/v1/applications/:name/environments/:environment/services | `ehosctl services list` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
+| POST | /api/v1/applications/:name/environments/:environment/callers/:caller | `ehosctl services agree` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
+| DELETE | /api/v1/applications/:name/environments/:environment/callers/:caller | `ehosctl services withdraw` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
-| POST | /api/v1/applications/manifests | `ehosctl apps register` |
+| POST | /api/v1/applications/manifests | `ehosctl apps register`; given a utility service's `ehos.yaml`, it writes the manifest itself and sends that (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | GET | /api/v1/audit | `ehosctl audit` |
 | POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498; `ehosctl deploy --build --create-env` first makes the ephemeral environment it deploys to when there is none, as the deploy page does (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
@@ -143,8 +152,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | build.expire | None: the governance plane's own decision, removing a build no deployment names after 30 days or past its ref's 50 newest ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
-| build.read | `GET /api/v1/applications/:name/builds`, recorded only when refused; the application's Builds tab and the deploy page of a build read the same and record a refusal the same way |
+| build.read | `GET /api/v1/applications/:name/builds` and `GET /api/v1/applications/:name/builds/:id/openapi`, recorded only when refused; the application's Builds tab and the deploy page of a build read the same and record a refusal the same way |
 | build.register | `POST /api/v1/applications/:name/builds` ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)) |
+| data.session.end | `DELETE /api/v1/sessions/:id`; an end at its time, by the wait for its role, by the cluster not taking its object or by a deployment is EHOS's own, recorded with the reason ([D-116](adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)) |
+| data.session.open | `POST /api/v1/applications/:name/environments/:environment/sessions` |
+| data.session.read | `GET /api/v1/applications/:name/environments/:environment/sessions`, `GET /api/v1/sessions/:id`, recorded only when refused |
 | deployment.deploy | `POST /api/v1/deployments`; a build deployed from the deploy page, opened from the application's Builds tab, with `build=<id>` (D-146) |
 | deployment.preview | `POST /api/v1/deployments/preview` |
 | deployment.read | `GET /api/v1/applications/:name/environments/:environment/deployments`, `GET /api/v1/landscape/environments` for a caller who holds `ehos.application.deploy` and `ehos.application.register` nowhere, and `GET /api/v1/environments/:name/landscape` and the console's `/landscape?environment=:name`, to which `/environments/:name/landscape` leads, for a caller who may see no application there (#791, #799, #1079); the console's application page never refuses a read of deployments, since it offers only the environments where the person may read them (`Deployments.visible_environments/2`) |
@@ -181,7 +193,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | installation.domain_read | `GET /api/v1/installation/domain` |
 | installation.domain_check | `POST /api/v1/installation/domain/check` |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
-| manifest.read | `GET /api/v1/applications/:name/versions` |
+| manifest.read | `GET /api/v1/applications/:name/versions`, recorded only when refused |
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
 | manifest.submit | `POST /api/v1/applications/manifests` |
 | page.open | None: opening a page of the console |
@@ -219,6 +231,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | secret.delete | `DELETE /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
 | secret.read | `GET /api/v1/applications/:name/environments/:environment/secrets`, and a template's defaults under `/templates/:template`, recorded only when refused |
 | secret.set | `PUT /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
+| service.agree | `POST /api/v1/applications/:name/environments/:environment/callers/:caller` |
+| service.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
 | session.reset_request | None: "Forgot your password?" is asked and its link opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |

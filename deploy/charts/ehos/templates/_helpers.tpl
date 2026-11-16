@@ -705,7 +705,7 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- if not (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $name) -}}
 {{- fail (printf "dataResources.postgres: %q must be a DNS label starting with a letter, of at most 50 characters (D-54)" $name) -}}
 {{- end -}}
-{{- /* The operator may create Secrets in ehos-data under ehos-role- and ehos-sessions- (D-55, D-150):
+{{- /* The operator creates Secrets in ehos-data under ehos-role-, and made them under ehos-sessions- (D-55, D-171):
 an instance named so would have CloudNativePG's own Secrets, its client CA's among them, there too. */ -}}
 {{- if hasPrefix "ehos-" $name -}}
 {{- fail (printf "dataResources.postgres: %q must not start with ehos-, which names the operator's Secrets in ehos-data" $name) -}}
@@ -758,8 +758,8 @@ CloudNativePG refuses the settings it fixes itself. */ -}}
 {{- $_ := set $parameters $setting (toString $value) -}}
 {{- end -}}
 {{- end -}}
-{{- /* D-149: the connections an instance keeps for its applications' roles and ehos_sessions, and
-how many its people's sessions may take. Both are fixed when the instance starts, so they are named
+{{- /* D-149: the connections an instance keeps for its applications' roles and the 3 of EHOS's own
+role that ends people's sessions (D-171), and how many its people's sessions may take. Both are fixed when the instance starts, so they are named
 here, and must fit beside the superuser's within max_connections, PostgreSQL's defaults where
 `parameters` does not set them. */ -}}
 {{- if lt (int $version) 16 -}}
@@ -774,7 +774,7 @@ here, and must fit beside the superuser's within max_connections, PostgreSQL's d
 {{- $sessions = include "ehos.wholeNumber" (dict "value" .sessionConnections "what" (printf "dataResources.postgres %s: sessionConnections" $name)) | int -}}
 {{- end -}}
 {{- if le $reserved 3 -}}
-{{- fail (printf "dataResources.postgres %s: reservedConnections must be more than ehos_sessions's 3, to keep connections for the applications too (D-149)" $name) -}}
+{{- fail (printf "dataResources.postgres %s: reservedConnections must be more than the 3 EHOS keeps for itself, to keep connections for the applications too (D-149)" $name) -}}
 {{- end -}}
 {{- $max := include "ehos.wholeNumber" (dict "value" (get $parameters "max_connections" | default "100") "what" (printf "dataResources.postgres %s: max_connections" $name)) | int -}}
 {{- $superuser := include "ehos.wholeNumber" (dict "value" (get $parameters "superuser_reserved_connections" | default "3") "what" (printf "dataResources.postgres %s: superuser_reserved_connections" $name)) | int -}}
@@ -878,7 +878,7 @@ Ehos.Resources.settings/1).
 {{- define "ehos.dataResourcesSettings" -}}
 {{- $entries := list -}}
 {{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
-{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version)) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version) "sessionConnections" (int .sessionConnections)) -}}
 {{- end -}}
 {{- toJson $entries -}}
 {{- end -}}
