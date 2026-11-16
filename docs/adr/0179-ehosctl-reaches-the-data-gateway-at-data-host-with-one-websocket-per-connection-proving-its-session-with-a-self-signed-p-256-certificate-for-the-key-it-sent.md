@@ -7,6 +7,8 @@ consulted: [D-116, D-149, D-158, D-171, "#1606", "RFC 6455", "RFC 8446", "RFC 52
 
 # D-179 · `ehosctl` reaches the data gateway at `data.<host>` with one WebSocket per connection, proving its session with a self-signed P-256 certificate for the key it sent
 
+*Amended by [D-181](0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md) (accepted, 16 November 2026):* the gateway's certificate comes from a CA the chart makes, not the console's issuer, and `ehosctl` keeps that CA from its first login as it keeps the data CA; no DNS record is added.
+
 ## Context and problem statement
 
 [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
