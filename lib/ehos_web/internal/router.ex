@@ -25,10 +25,11 @@ defmodule EhosWeb.Internal.Router do
   plug :dispatch
 
   @impl true
-  def init(opts), do: Keyword.validate!(opts, [:repo, :audience, :account, tokens: GatewayTokens])
+  def init(opts),
+    do: Keyword.validate!(opts, [:repo, :ending, :audience, :account, tokens: GatewayTokens])
 
   post "/internal/v1/tunnels" do
-    case DataAccess.resolve_tunnel(conn.body_params, repo: conn.assigns.internal[:repo]) do
+    case DataAccess.resolve_tunnel(conn.body_params, on(conn)) do
       {:ok, target} ->
         json(conn, 200, %{
           target: %{host: target.host, port: target.port},
@@ -47,7 +48,7 @@ defmodule EhosWeb.Internal.Router do
   end
 
   post "/internal/v1/checks" do
-    case DataAccess.check_tunnels(conn.body_params, repo: conn.assigns.internal[:repo]) do
+    case DataAccess.check_tunnels(conn.body_params, on(conn)) do
       {:ok, answer} ->
         json(conn, 200, %{
           close: Enum.map(answer.close, &%{session: &1.session, endReason: &1.end_reason}),
@@ -75,6 +76,8 @@ defmodule EhosWeb.Internal.Router do
       _not_the_gateway -> conn |> json(401, %{refused: "unauthenticated"}) |> halt()
     end
   end
+
+  defp on(conn), do: Keyword.take(conn.assigns.internal, [:repo, :ending])
 
   defp json(conn, status, body) do
     conn

@@ -124,6 +124,19 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{id: ^open}] = slots(c.session)
     end
 
+    test "releases only the replica's own slots when it reports a tunnel closed", c do
+      tunnel = Ecto.UUID.generate()
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
+
+      assert DataAccess.check_tunnels(%{
+               "replica" => "gateway-1",
+               "open" => [],
+               "closed" => [tunnel(tunnel, c.session)]
+             }) == {:ok, %{close: [], acknowledged: [tunnel]}}
+
+      assert [%Tunnel{id: ^tunnel, replica: "gateway-0"}] = slots(c.session)
+    end
+
     test "forgets a tunnel of the replica it no longer reports, past the grace", c do
       {:ok, _} = DataAccess.resolve_tunnel(request(c))
       [slot] = slots(c.session)

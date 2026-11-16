@@ -92,6 +92,11 @@ defmodule Ehos.Gateway.Settings do
          "EHOS_GATEWAY: port and healthPort are ports, maxTunnels 1 to 2000, connectionsPerClient 1 to 1000"}
   end
 
+  defp settings(_given, _replica) do
+    {:error,
+     "EHOS_GATEWAY needs governance (an https:// URL), governanceCa, tokenFile and certificate"}
+  end
+
   defp valid?(settings) do
     port?(settings.port) and port?(settings.health_port) and
       in?(settings.max_tunnels, 1..2_000) and in?(settings.connections_per_client, 1..1_000)
@@ -99,9 +104,4 @@ defmodule Ehos.Gateway.Settings do
 
   defp port?(value), do: in?(value, 1..65_535)
   defp in?(value, range), do: is_integer(value) and value in range
-
-  defp settings(_given, _replica) do
-    {:error,
-     "EHOS_GATEWAY needs governance (an https:// URL), governanceCa, tokenFile and certificate"}
-  end
 end

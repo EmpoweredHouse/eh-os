@@ -22,6 +22,7 @@ defmodule EhosWeb.Internal do
 
   @pool Ehos.DataAccess.GatewayPool
   @certificate EhosWeb.Internal.Certificate
+  @ending Ehos.DataAccess.GatewayEnding
 
   @doc """
   The settings `EHOS_INTERNAL_LISTENER` gives, a JSON object: `port`, the certificate's
@@ -78,14 +79,25 @@ defmodule EhosWeb.Internal do
 
   @doc """
   The processes the internal listener needs, in the order they start: its database pool, the
-  cache of the gateway's tokens, its certificate's keeper, and the listener. None without settings.
+  supervisor of the ends it decides, the cache of the gateway's tokens, its certificate's keeper, and the listener. None without settings.
   """
   @spec children(settings() | nil) :: [Supervisor.child_spec()]
   def children(nil), do: []
 
   def children(settings) do
     [
-      Supervisor.child_spec({Ehos.Repo, name: @pool, pool_size: settings.pool_size}, id: @pool),
+      # Each query and each wait for a connection ends well before the gateway's call does.
+      Supervisor.child_spec(
+        {Ehos.Repo,
+         name: @pool,
+         pool_size: settings.pool_size,
+         timeout: 4_000,
+         queue_target: 500,
+         queue_interval: 2_000},
+        id: @pool
+      ),
+      # D-149: what ends a revoked session writes its object, after the gateway has its answer.
+      {Task.Supervisor, name: @ending, max_children: 50},
       Ehos.DataAccess.GatewayTokens,
       Supervisor.child_spec(
         {EhosWeb.TLSCertificate, directory: settings.directory, name: @certificate},
@@ -104,7 +116,7 @@ defmodule EhosWeb.Internal do
     [
       plug:
         {EhosWeb.Internal.Router,
-         repo: @pool, audience: settings.audience, account: settings.account},
+         repo: @pool, ending: @ending, audience: settings.audience, account: settings.account},
       scheme: :https,
       port: settings.port,
       http_2_options: [enabled: false],

@@ -8,7 +8,8 @@ defmodule Ehos.Gateway.Governance do
   A behaviour, so the gateway's tests need no governance plane (`Ehos.Gateway.GovernanceMock`);
   the implementation is `Ehos.Gateway.GovernanceImpl`, chosen at compile time with
   `config :ehos, Ehos.Gateway.Governance, impl: …` (D-160). A call that gets no answer within
-  five seconds is `{:error, :unavailable}`.
+  ten seconds, longer than a review of the gateway's token and the listener's own bound on its
+  queries, is `{:error, :unavailable}`.
   """
 
   alias Ehos.Gateway.Settings
@@ -52,7 +53,7 @@ defmodule Ehos.Gateway.GovernanceImpl do
 
   @behaviour Ehos.Gateway.Governance
 
-  @timeout 5_000
+  @timeout 10_000
 
   @impl true
   def resolve(settings, session, fingerprint, tunnel) do

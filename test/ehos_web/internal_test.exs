@@ -39,13 +39,13 @@ defmodule EhosWeb.InternalTest do
     end
   end
 
-  test "starts nothing without settings, and a pool, the tokens, the certificate and the listener with them" do
+  test "starts nothing without settings, and a pool, the ends' supervisor, the tokens, the certificate and the listener with them" do
     assert Internal.children(nil) == []
 
     settings = Internal.from_env!(%{"EHOS_INTERNAL_LISTENER" => JSON.encode!(@given)})
     children = Internal.children(settings)
 
-    assert length(children) == 4
+    assert length(children) == 5
 
     options = Internal.listener_options(settings)
     assert options[:scheme] == :https
@@ -55,6 +55,8 @@ defmodule EhosWeb.InternalTest do
 
     assert {EhosWeb.Internal.Router, router} = options[:plug]
     assert router[:repo] == Ehos.DataAccess.GatewayPool
+    assert router[:ending] == Ehos.DataAccess.GatewayEnding
+    assert options[:thousand_island_options][:num_acceptors] == 1
     assert router[:account] == "system:serviceaccount:ehos-system:ehos-gateway"
   end
 

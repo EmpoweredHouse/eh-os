@@ -907,12 +907,15 @@ defmodule Ehos.DataAccess do
   Anything that is not the session's key, or no such session, is `:refused` with nothing reserved,
   so an identifier alone tells nothing. A person who no longer holds the capability, or is
   disabled, has the session ended as `revoked`, recorded so. `opts` takes `repo:`, the pool the
-  gateway's calls run on (`Ehos.DataAccess.GatewayPool`), the default pool unless given.
+  gateway's calls run on (`Ehos.DataAccess.GatewayPool`), the default pool unless given; and
+  `ending:`, a `Task.Supervisor` that ends revoked sessions after the answer, so the gateway does
+  not wait for the cluster, or none to end them before it.
   """
   @spec resolve_tunnel(tunnel_request(), keyword()) ::
           {:ok, target()} | {:error, tunnel_refusal()}
   def resolve_tunnel(request, opts \\ []) when is_map(request) do
     on_pool(opts, fn -> resolved(request) end)
+    |> revoked_now(opts)
   end
 
   defp resolved(%{"session" => id, "key" => key, "replica" => replica, "tunnel" => tunnel})
@@ -921,7 +924,6 @@ defmodule Ehos.DataAccess do
          {:ok, tunnel} <- uuid(tunnel),
          {:ok, fingerprint} <- Base.decode64(key) do
       Repo.transact(fn -> reserved(id, fingerprint, replica, tunnel) end)
-      |> revoked_now()
     else
       _malformed -> {:error, :refused}
     end
@@ -1024,12 +1026,25 @@ defmodule Ehos.DataAccess do
   def instance_port, do: @instance_port
 
   # Outside the transaction that found it, since an end writes the session's object.
-  defp revoked_now({:error, {:revoke, session}}) do
-    _ended = finish(session, :revoked, Scope.governance(), %{})
+  defp revoked_now({:error, {:revoke, session}}, opts) do
+    revoke([session], opts)
     {:error, {:ended, :revoked}}
   end
 
-  defp revoked_now(result), do: result
+  defp revoked_now(result, _opts), do: result
+
+  # On the default pool: what ends a session also writes its object, which the gateway's call
+  # need not wait for.
+  defp revoke(sessions, opts) do
+    end_all = fn -> Enum.each(sessions, &finish(&1, :revoked, Scope.governance(), %{})) end
+
+    case Keyword.get(opts, :ending) do
+      nil -> end_all.()
+      supervisor -> {:ok, _pid} = Task.Supervisor.start_child(supervisor, end_all)
+    end
+
+    :ok
+  end
 
   @doc """
   Takes a data gateway's replica's check, every fifteen seconds (D-149): what it reports open
@@ -1040,22 +1055,19 @@ defmodule Ehos.DataAccess do
   """
   @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
   def check_tunnels(report, opts \\ []) when is_map(report) do
-    on_pool(opts, fn -> checked(report) end)
+    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report) end) do
+      revoke(revoked, opts)
+      {:ok, %{close: close, acknowledged: acknowledged}}
+    end
   end
 
   defp checked(%{"replica" => replica, "open" => open, "closed" => closed})
        when is_binary(replica) and is_list(open) and is_list(closed) do
     with {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
-      {:ok, _} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
-
-      close =
-        open
-        |> Enum.map(& &1.session)
-        |> Enum.uniq()
-        |> Enum.flat_map(&closing/1)
-
-      {:ok, %{close: close, acknowledged: Enum.map(closed, & &1.tunnel)}}
+      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
+      {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
+      {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
     end
   end
 
@@ -1076,27 +1088,39 @@ defmodule Ehos.DataAccess do
     end)
   end
 
-  # A tunnel resolved just before the report was taken may be missing from it: one younger than
-  # the grace is kept for the next check.
+  # The reported sessions are locked first, in one order, as a resolve locks its session before
+  # its slots, so a check and a resolve never wait for each other the other way round. A tunnel
+  # resolved just before the report was taken may be missing from it: one younger than the grace
+  # is kept for the next check. A replica's closes release its own slots alone.
   defp reported(replica, open, closed) do
     now = DateTime.utc_now()
     young = DateTime.add(now, -@tunnel_grace_seconds, :second)
-    open_ids = Enum.map(open, & &1.tunnel)
     lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
+    open_ids = Enum.map(open, & &1.tunnel)
+    closed_ids = Enum.map(closed, & &1.tunnel)
+
+    sessions =
+      Repo.all(
+        from s in Session,
+          where: s.id in ^Enum.map(open, & &1.session),
+          order_by: s.id,
+          lock: "FOR UPDATE"
+      )
 
     _removed =
       Repo.delete_all(
         from t in Tunnel,
           where:
-            (t.replica == ^replica and t.id not in ^open_ids and t.inserted_at <= ^young) or
-              t.id in ^Enum.map(closed, & &1.tunnel) or t.reported_at <= ^lapsed
+            t.replica == ^replica and
+              ((t.id not in ^open_ids and t.inserted_at <= ^young) or t.id in ^closed_ids)
       )
 
-    known =
-      Repo.all(from s in Session, where: s.id in ^Enum.map(open, & &1.session), select: s.id)
+    _lapsed = Repo.delete_all(from t in Tunnel, where: t.reported_at <= ^lapsed)
+
+    known = MapSet.new(sessions, & &1.id)
 
     rows =
-      for %{tunnel: tunnel, session: session} <- open, session in known do
+      for %{tunnel: tunnel, session: session} <- open, MapSet.member?(known, session) do
         %{id: tunnel, session_id: session, replica: replica, reported_at: now, inserted_at: now}
       end
 
@@ -1107,33 +1131,43 @@ defmodule Ehos.DataAccess do
         conflict_target: :id
       )
 
-    :ok
+    sessions
   end
 
-  defp closing(session_id) do
-    with %Session{} = session <- Repo.get(Session, session_id),
-         {:error, reason} <- tunnel_may_stay(session) do
-      [%{session: session_id, end_reason: reason}]
-    else
-      nil -> [%{session: session_id, end_reason: :gone}]
-      :ok -> []
-    end
+  # D-116's check for each reported session, the person's right asked once for each person,
+  # level and place, as many sessions share them.
+  defp closing(ids, sessions) do
+    by_id = Map.new(sessions, &{&1.id, &1})
+    now = DateTime.utc_now()
+
+    {close, revoked, _held} =
+      Enum.reduce(ids, {[], [], %{}}, fn id, {close, revoked, held} ->
+        case Map.fetch(by_id, id) do
+          :error -> {[%{session: id, end_reason: :gone} | close], revoked, held}
+          {:ok, session} -> may_stay(session, now, close, revoked, held)
+        end
+      end)
+
+    {Enum.reverse(close), revoked}
   end
 
-  defp tunnel_may_stay(%Session{ended_at: %DateTime{}, end_reason: reason}), do: {:error, reason}
+  defp may_stay(%Session{ended_at: %DateTime{}} = s, _now, close, revoked, held),
+    do: {[%{session: s.id, end_reason: s.end_reason} | close], revoked, held}
 
-  defp tunnel_may_stay(%Session{} = session) do
-    cond do
-      DateTime.compare(session.expires_at, DateTime.utc_now()) != :gt ->
-        {:error, :expired}
+  defp may_stay(%Session{} = s, now, close, revoked, held) do
+    if DateTime.compare(s.expires_at, now) == :gt,
+      do: holding(s, close, revoked, held),
+      else: {[%{session: s.id, end_reason: :expired} | close], revoked, held}
+  end
 
-      holds_now?(session) ->
-        :ok
+  defp holding(%Session{} = s, close, revoked, held) do
+    key = {s.person_id, s.application_id, s.environment_id, s.level}
+    holds = Map.get_lazy(held, key, fn -> holds_now?(s) end)
+    held = Map.put(held, key, holds)
 
-      true ->
-        _ended = finish(session, :revoked, Scope.governance(), %{})
-        {:error, :revoked}
-    end
+    if holds,
+      do: {close, revoked, held},
+      else: {[%{session: s.id, end_reason: :revoked} | close], [s | revoked], held}
   end
 
   defp uuid(value) when is_binary(value) and byte_size(value) == 36, do: Ecto.UUID.cast(value)
