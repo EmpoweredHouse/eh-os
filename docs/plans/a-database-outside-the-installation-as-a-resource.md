@@ -18,8 +18,9 @@ starts.
 
 On 16 November 2026 the user chose that a person reaches a database outside the installation by
 its provider's means, and that EHOS opens no data session there. D-170 says so now, and the step
-that built such sessions is gone. With that, no step here waits for a part Stage 14 builds: the
-order is the user's to change.
+that built such sessions is gone. With that, steps 1 to 4 wait for no part Stage 14 builds. Two
+things in step 5 do: what `ehosctl db connect` prints, and the sentence on the console's list of
+sessions, which follow Stage 14's steps 6 and 7. The order is the user's to change.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
@@ -162,7 +163,7 @@ to that database alone. A workload on `shared` does not start to trust a cloud's
 **Recommended: an object for each database, `EhosResource`, which the chart writes and the operator
 realises.** The operator runs a check Job when the object changes and on a timer, and writes what
 it found into the object's status: reachable, the certificate verifies, PostgreSQL 16 or later
-(D-149), the managing role as decision 3 says, `PUBLIC` holds no `CREATE` or `TEMPORARY` on the
+(D-170 gives the reason), the managing role as decision 3 says, `PUBLIC` holds no `CREATE` or `TEMPORARY` on the
 database. The governance plane reads the status, as it reads the cluster's nodes (D-90), and the
 console and `ehosctl` show it.
 
@@ -194,10 +195,13 @@ why. EHOS still makes the schema's two group roles, so the administrator gives a
 schema, to read or to write, and not the database.
 
 - A session's guards rest on what EHOS holds only on its own instances: their network rules, one
-  data CA that `ehosctl` keeps, CloudNativePG making a role in about a second (D-177), and a
+  data CA that `ehosctl` keeps, CloudNativePG making a role within two seconds (D-177), and a
   keeper that signs in with a certificate (D-171, D-178).
-- What ends a session at its time would hold the managing role's password all the time. Without
-  sessions a Job holds it only while it runs.
+- What ends a session at its time would stay up and hold a password all the time: the managing
+  role's, or that of a role with `pg_signal_backend` on a server the company may share. Without
+  sessions a Job holds the managing role's only while it runs.
+- So that the administrator never signs in as the managing role to give a person a group, the
+  Job gives the administrator's own role the right to grant each group (D-170).
 - Lost: *a data session of EHOS's there*, which keeps one decision and one record for every
   database and cannot hold its guards; *EHOS giving a cloud identity the right for a time*, which
   puts a credential of each cloud in EHOS.
@@ -213,7 +217,7 @@ rewritten.
 
 The record (`ehos-dev:write-adr`) from the decisions above, as the user settles them. Where the record and
 the sections above differ, the record is the later and wins. It amends D-54, D-55, D-56, D-59,
-D-87, D-101, D-116, D-136 and D-171. Once it is accepted, the threat model gets a boundary of its own for it,
+D-87, D-101, D-116, D-136, D-149 and D-171. Once it is accepted, the threat model gets a boundary of its own for it,
 what crosses it and what guards it, in the same commit as the status (`ehos-dev:architecture`). A milestone named as
 this plan, and an issue that holds what the plan is for, as #883 did for the hosts outside the
 installation.
@@ -269,10 +273,16 @@ wrong CA, a superuser or PostgreSQL 15 reports why not.
   bundle and the ranges from the resource. `POOL_SIZE` (D-120) comes from the role's limit as
   today.
 - The provisioning Job makes the schema's two group roles with the two roles, the grants Job
-  grants to them as on a managed instance, and nothing of EHOS makes a role their member.
-- `Ehos.DataAccess` refuses a data session on an application × environment bound to an `external`
-  resource, recorded, before it writes an `EhosSession` (D-170). The reason is in
-  `docs/refusals.md`.
+  grants to them as on a managed instance, and nothing of EHOS makes a role their member. The Job
+  grants each group to the entry's `administratorRole`, with the right to grant it and nothing
+  else (D-170).
+- `Ehos.DataAccess` already refuses a data session for any provider but CloudNativePG
+  (`outside_installation`), recorded, before it writes an `EhosSession`. The step changes what
+  the refusal says, which today ends "EHOS cannot open a data session there yet", in
+  `EhosWeb.DataSessionController` and in `docs/refusals.md`, and adds its test, which needs the
+  provider step 1 adds.
+- The operator makes no Secret and no role for an `EhosSession` whose resource binding is on an
+  `external` resource, ends it, and holds no rollout for one (D-170).
 - New reasons a deployment waits or fails for, each in `docs/refusals.md`: the database does not
   answer, its certificate does not verify, the managing role is refused.
 
@@ -283,7 +293,7 @@ schema as the runtime role, and cannot reach another range. The development flag
 ### 4 · A removal drops what a deployment got
 
 - An ephemeral environment's teardown (D-100, D-101): the reclaim Job drops the schema as today,
-  then the provisioning Job, asked to remove, drops the two roles. A database that does not answer
+  then the provisioning Job, asked to remove, drops the two roles and the two groups. A database that does not answer
   leaves the teardown waiting with its reason, and the schema's name is kept until the data is
   gone.
 - A deployment removed from a production environment keeps its schema and roles, as on
@@ -314,7 +324,11 @@ Console (`ehos-dev:voice` for every string, `docs/DESIGN.md` for the page):
   does not restore it. Backups and restore are its provider's and the administrator's." The page has no button that asks for a check: the
   governance plane only reads an `EhosResource` (D-170), and the operator checks every hour and
   when the chart's entry changes. The page says that EHOS does not decide or record who reaches
-  this database's data, and names the two groups of each schema there.
+  this database's data, and shows the two groups of each schema there with their members as the
+  check last read them.
+- **Where `ehos.data.read` and `ehos.data.write` are bound**: for an environment bound to a
+  database outside, the page says that the role binding opens nothing there, and that taking it
+  away takes nothing away.
 - **An environment's Resources section** and **an environment template's**: the provider beside
   each resource in the chooser, so nobody binds production to a database outside by its name
   alone. Before a person binds one, the page says what changes: EHOS opens no data session there.
@@ -336,8 +350,8 @@ API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `s
   `ehosctl install` keeps an installation's values, which this plan has not read: the ehos-tools
   issue decides it.
 - `ehosctl db connect` and `db tunnel` (Stage 14's step 6) print the refusal for a database
-  outside: what it is, why EHOS opens no session there, and the group to ask the administrator
-  for.
+  outside: what it is, why EHOS opens no session there, and the two groups to ask the
+  administrator for. They are released with Stage 14's step 6, not with this step.
 - `ehosctl env bind` and `ehosctl env template bind` say, when the resource is outside, that EHOS
   opens no data session there.
 
@@ -349,26 +363,37 @@ id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released with the c
 
 Steps 1 to 5 each write the reference of what they build. This step writes what a person follows,
 and removes what is in their way. `ehos-dev:voice` for every page and every message, one type and
-one question a page; `ehos-dev:diagrams` for the picture.
+one question a page; `ehos-dev:diagrams` for the picture. What it changes in `ehosctl` has its
+issue in ehos-tools, opened in the same session, and its rows in `docs/ehosctl.md`.
+
+Two rules hold for every page and every command here. No statement that a page or `ehosctl`
+prints holds a password or takes one as an argument, and each name from the installation's values
+is quoted as an identifier: the administrator runs it as the provider's own administrator, and a
+statement reaches a shell's history and the server's log. And nothing tells the administrator to
+sign in as the managing role.
 
 The guides:
 
-- **"Use a database outside the installation"**, a how-to in `docs/INSTALLING.md`, for the
+- **"Use a database outside the installation"**, a how-to, a section of `docs/INSTALLING.md`, for the
   installation's administrator: what must be there first (PostgreSQL 16 or later, a way from the
   server to the database, its CA, a name the administrator controls), then the steps in the order
   they are done, each with what the administrator sees when it is right: prepare the database,
   make the Secret, list the database, read the check, set its class, bind it.
 - **"Give a person a way to an application's data on a database outside the installation"**, a
-  how-to for the same reader: a role for the person or the cloud identity, made a member of one
-  group of one schema `WITH SET FALSE`, with its time limits, and how to take it back. It starts
-  with what EHOS does not do there, before the first step.
-- **"Why did the check fail?"** and **"Why does my deployment wait?"**, troubleshooting: each
-  message of the check and each reason of a deployment as it is printed, its cause and its fix.
-  Each has its row in `docs/refusals.md`.
-- **One picture** on the concept's page: the server, the database outside, and what reaches it
-  (a bound workload, EHOS's Jobs) and what does not (the governance plane, the operator, the data
-  gateway, a person through EHOS).
-- **A table of who does what**, on the concept's page: for a database EHOS runs and for one
+  how-to, the section after it, for the same reader. It starts with what EHOS does not do there,
+  before the first step: no role binding in EHOS gives or takes this, and EHOS records none of
+  it. Then: a role of the person's own, made by SQL or as a cloud identity, never one the
+  provider gives every user; made a member of one group of one schema `WITH SET FALSE`, granted
+  as the administrator's own role; its connection limit; its default times, said as defaults the
+  person can change; and how to take it back, also when a person leaves.
+- **"Why did the check fail?"** and **"Why does my deployment wait?"**, troubleshooting, in the
+  table `docs/INSTALLING.md` ends with: each message of the check and each reason of a
+  deployment as it is printed, its cause and its fix. Each has its row in `docs/refusals.md`.
+- **One picture** on the concept's page, `docs/architecture/operation/resources-and-schemas.md`:
+  the server, the database outside, what signs in there (a bound workload, EHOS's Jobs) and what
+  holds no role there (the governance plane, the operator, the data gateway, a person through
+  EHOS).
+- **A table of who does what**, on the same page: for a database EHOS runs and for one
   outside, who takes backups, who sets the server, who makes roles, who decides and records a
   person's way in.
 - `CHANGELOG.md` and the chart's README are each step's own; this step reads them as one text.
@@ -384,8 +409,8 @@ The way through, for the administrator:
 
 For a developer of an application:
 
-- Nothing in the application or its `ehos.yaml` changes, and the guide for applications says so
-  in one sentence where it speaks of the database.
+- Nothing in the application or its `ehos.yaml` changes, and the application template's guide,
+  in ehos-tools, says so in one sentence where it speaks of the database.
 - A deployment's reason, in the console and in `ehosctl`, says what happened, why, and who can
   fix it: the developer, or the installation's administrator.
 - `ehosctl db connect` on a database outside leads somewhere: the refusal names the group and
@@ -395,13 +420,17 @@ For a developer of EHOS:
 
 - `mix ehos.cluster` starts the PostgreSQL that stands for a cloud's (step 2) with one option,
   listed, checked and ready to bind, and `docs/DEVELOPMENT.md` says how, so the path can be tried
-  on a laptop without an account in a cloud.
+  on a laptop without an account in a cloud. No value of the released chart turns off a refusal
+  of a range or the check to make this work: if the stand-in's address falls in a range the chart
+  refuses, the step gives it one that does not. Its password and its CA are the development
+  cluster's alone and appear in no how-to an administrator follows.
 
-Depends on: step 5. Ends with: a person who did not build it follows the first how-to on the
-local cluster as it is written, from a new cluster to an application that serves from the
-database outside, and uses no step the page does not have; each failure the troubleshooting page
-names is made once, and its message leads to its fix. What they stumbled on, and how long it
-took, is on the step's issue, and is fixed before the step closes.
+Depends on: steps 4 and 5. Ends with: a person who did not build it follows the first how-to on
+the local cluster as it is written, from a new cluster to an application that serves from the
+database outside, and uses no step the page does not have; follows the second, and a role given
+the read group reads one schema's tables and no other's, until it is taken back; each failure
+the troubleshooting page names is made once, and its message leads to its fix. What they
+stumbled on, and how long it took, is on the step's issue, and is fixed before the step closes.
 
 ### 7 · On Cloud SQL and on RDS
 
@@ -411,7 +440,8 @@ took, is on the step's issue, and is fixed before the step closes.
 - What the runs must settle, since nobody has checked it (D-170, "More information"): whether
   Cloud SQL's certificate verifies by name; which CA bundle each needs and how it rotates;
   whether the check's list can pass there; whether a cloud identity's role can be made a member
-  of a group `WITH SET FALSE`.
+  of a group `WITH SET FALSE`; whether the administrator's role there can be given the right to
+  grant a group; which roles a provider gives a user it makes itself.
 - The how-tos gain what differs on each cloud, as a section for each, with the cloud's own
   command beside each step, and the second how-to gains the cloud's way in for a person
   (`gcloud`, the AWS CLI).
