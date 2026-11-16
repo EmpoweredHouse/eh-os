@@ -385,6 +385,17 @@ defmodule Ehos.Dev.ClusterTest do
       assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
       assert "imagePullSecrets[0].name=ehos-pull-credential" in release_install
 
+      # D-171: ehos-data, where the release's keeper pulls its image, holds the credential first.
+      assert Enum.find_index(
+               calls,
+               &match?(
+                 {"kubectl",
+                  [_, _, "annotate", "secret", "ehos-pull-credential", "-n", "ehos-data" | _]},
+                 &1
+               )
+             ) <
+               Enum.find_index(calls, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
       # #1158: the release gets the build's values for `shared`, so the upgrade does not restart it.
       assert value_of(release_install, "-f") == values_file()
       assert value_of(build_install, "-f") == values_file()
@@ -1060,6 +1071,23 @@ defmodule Ehos.Dev.ClusterTest do
         match?({"k3d", ["cluster", "create" | _]}, {program, args}) ->
           Agent.update(agent, &%{&1 | exists: true})
           {"", 0}
+
+        # D-171: ehos_platform reads the credential it wrote, to copy it into ehos-data.
+        match?(
+          {"kubectl",
+           [
+             _,
+             _,
+             "get",
+             "secret",
+             "ehos-pull-credential",
+             "-n",
+             "ehos-system",
+             "--ignore-not-found" | _
+           ]},
+          {program, args}
+        ) ->
+          {Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}})), 0}
 
         match?({"kubectl", [_, _, "get", "secret", "ehos-pull-credential" | _]}, {program, args}) ->
           pull_credential(pull?)
