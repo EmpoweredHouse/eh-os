@@ -903,6 +903,13 @@ under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
 {{- if or (hasPrefix "ehos-role-" $secret) (hasPrefix "ehos-sessions-" $secret) -}}
 {{- fail (printf "dataResources.external %s: managingRoleSecret must not start with ehos-role- or ehos-sessions-, which name the operator's Secrets in ehos-data" $name) -}}
 {{- end -}}
+{{- /* CloudNativePG names an instance's own Secrets after it, its superuser's among them: a Job
+that signs in with one would send that password to a server outside. */ -}}
+{{- range $listed, $list := $names -}}
+{{- if and (eq $list "dataResources.postgres") (hasPrefix (printf "%s-" $listed) $secret) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not start with %s-, which names the Secrets of the instance %s" $name $listed $listed) -}}
+{{- end -}}
+{{- end -}}
 {{- /* A role on a cloud can be an identity's name, such as alice@example.com (D-170). EHOS's
 roles start with ehos_, PostgreSQL's own with pg_, and public names every role. */ -}}
 {{- $administrator := "" -}}

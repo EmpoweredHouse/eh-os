@@ -280,3 +280,18 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "administratorRole must be a role's name of at most 63 characters"
+
+  - it: refuses a managing role's Secret that names an instance's own Secrets
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: shared-superuser
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not start with shared-, which names the Secrets of the instance shared"
