@@ -1,0 +1,249 @@
+defmodule Ehos.Cluster.DataGatewayTest do
+  # D-149's tunnel, on the local cluster (#1623): a person's client reaches the session's instance
+  # through the data gateway at data.<host>, with `ehosctl`'s own client (D-180) and the session's
+  # key, and signs in with TLS end to end against the data CA EHOS handed out, so the gateway
+  # carries what it cannot read. The gateway closes the tunnel within its check's fifteen seconds
+  # when the session ends through EHOS's API or its person loses the binding (FM-20); it keeps an
+  # open tunnel while the governance plane is stopped, and refuses a new one then.
+  #
+  # The people are ledger's readers in production, bound and given credentials in the governance
+  # pod (test/support/cluster/data_gateway_people.exs). Not async: a test stops the governance plane.
+  use Ehos.ClusterCase, async: false
+
+  alias EhosTunnel.ClientImpl, as: Client
+
+  @moduletag evidence: "D-149"
+  @moduletag timeout: :timer.minutes(10)
+
+  @governance ["-n", "ehos-system", "deployment/ehos-governance"]
+  # The gateway's check runs every fifteen seconds; a close reaches the client a moment after.
+  @check_ms 20_000
+
+  setup_all do
+    _deployed = Ehos.FirstDeployment.deploy!()
+
+    %{"readers" => readers} =
+      governance_eval!("test/support/cluster/data_gateway_people.exs", "DATA_GATEWAY_PEOPLE",
+        run: System.system_time(:microsecond),
+        count: 6
+      )
+
+    %{readers: readers}
+  end
+
+  setup context do
+    # Each test takes a reader of its own, so one open session does not refuse the next.
+    reader = Enum.at(context.readers, context.index)
+    key = EhosTunnel.Key.generate()
+    password = random(32)
+    {201, %{"session" => session}} = open(reader["token"], key, password)
+    on_exit(fn -> api(reader["token"], :delete, "/api/v1/sessions/#{session["id"]}") end)
+    %{reader: reader, key: key, password: password, session: session}
+  end
+
+  @tag index: 0
+  test "carries a session's TLS sign-in to its instance, for the session's key", c do
+    assert c.session["tunnel"]["protocol"] == "ehos-tunnel.v1"
+    assert c.session["tunnel"]["url"] =~ ~r{\Awss://data\.ehos\.localhost/v1/sessions/}
+
+    assert %{"host" => "shared-rw.ehos-data.svc", "port" => 5432, "name" => "apps"} =
+             c.session["database"]
+
+    {port, _listener} = tunnel(c, c.key)
+    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+    assert {:ok, %Postgrex.Result{rows: [[1]]}} = select_one(c, port)
+  end
+
+  @tag index: 1
+  test "refuses another key, an identifier that is no session's, and a session that ended", c do
+    {_port, _listener} = tunnel(c, EhosTunnel.Key.generate())
+    assert_receive {:tunnel, {:refused, _tunnel, %{status: 403, reason: :refused}}}, 15_000
+
+    {_port, _listener} =
+      tunnel(%{c | session: put_in(c.session, ["tunnel", "url"], other_url(c))}, c.key)
+
+    assert_receive {:tunnel, {:refused, _tunnel, %{status: 403, reason: :refused}}}, 15_000
+
+    {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
+    {_port, _listener} = tunnel(c, c.key)
+
+    assert_receive {:tunnel,
+                    {:refused, _tunnel, %{status: 409, reason: :ended, end_reason: :ended}}},
+                   15_000
+  end
+
+  @tag index: 2
+  test "closes the tunnel within fifteen seconds of the session ending through EHOS's API", c do
+    {_port, _listener} = tunnel(c, c.key)
+    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+
+    {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
+
+    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :ended}}}, @check_ms
+  end
+
+  @tag index: 3
+  @tag evidence: "FM-20"
+  test "closes the tunnel within fifteen seconds of the person's binding being removed", c do
+    {_port, _listener} = tunnel(c, c.key)
+    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+
+    governance_eval!("test/support/cluster/data_gateway_unbind.exs", "DATA_GATEWAY_UNBOUND",
+      binding: c.reader["binding"]
+    )
+
+    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, @check_ms
+
+    assert {200, %{"session" => %{"state" => "ended", "end_reason" => "revoked"}}} =
+             api(c.reader["token"], :get, "/api/v1/sessions/#{c.session["id"]}")
+  end
+
+  @tag index: 4
+  test "gives a session three tunnels at once, through every replica, and refuses a fourth", c do
+    {port, _listener} = tunnel(c, c.key)
+
+    sockets =
+      for _ <- 1..6 do
+        {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+        socket
+      end
+
+    events = for _ <- sockets, do: receive_event()
+    assert Enum.count(events, &match?({:open, _}, &1)) == 3
+    assert Enum.count(events, &match?({:refused, _, %{status: 429}}, &1)) == 3
+  end
+
+  # It puts EHOS back, ready, before the next test, whichever runs next.
+  @tag index: 5
+  test "keeps an open tunnel while the governance plane is stopped, and refuses a new one", c do
+    {port, _listener} = tunnel(c, c.key)
+    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+
+    replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
+
+    try do
+      kubectl!(["scale", "--replicas=0" | @governance])
+
+      kubectl!([
+        "-n",
+        "ehos-system",
+        "wait",
+        "--for=delete",
+        "pod",
+        "-l",
+        "app.kubernetes.io/component=governance",
+        "--timeout=2m"
+      ])
+
+      # Past a check of the gateway's, which the governance plane does not answer.
+      Process.sleep(@check_ms)
+      assert {:ok, %Postgrex.Result{rows: [[1]]}} = select_one(c, port)
+
+      {_port, _listener} = tunnel(c, c.key)
+      assert_receive {:tunnel, {:refused, _tunnel, %{status: 503, reason: :unavailable}}}, 15_000
+    after
+      kubectl!(["scale", "--replicas=#{replicas}" | @governance])
+      kubectl!(["rollout", "status", "--timeout=5m" | @governance])
+    end
+  end
+
+  defp receive_event do
+    receive do
+      {:tunnel, {:open, _} = event} -> event
+      {:tunnel, {:refused, _, _} = event} -> event
+    after
+      30_000 -> flunk("a tunnel neither opened nor was refused")
+    end
+  end
+
+  # `ehosctl`'s client, verifying the gateway against the cluster's CA as it does the console.
+  defp tunnel(c, key) do
+    test = self()
+
+    {:ok, listener} =
+      Client.listen(
+        url: c.session["tunnel"]["url"],
+        key: key,
+        cacertfile: ca_file(),
+        on_event: fn event -> send(test, {:tunnel, event}) end
+      )
+
+    {Client.port(listener), listener}
+  end
+
+  # A sign-in and a statement over one tunnel, verifying the instance's certificate and its name
+  # against the data CA the session's answer carried: TLS runs end to end inside the tunnel.
+  defp select_one(c, port) do
+    [{:Certificate, ca, :not_encrypted}] =
+      :public_key.pem_decode(c.session["dataCa"]["certificate"])
+
+    {:ok, conn} =
+      Postgrex.start_link(
+        hostname: "127.0.0.1",
+        port: port,
+        username: c.session["database"]["user"],
+        password: c.password,
+        database: c.session["database"]["name"],
+        ssl: [
+          verify: :verify_peer,
+          cacerts: [ca],
+          server_name_indication: String.to_charlist(c.session["database"]["host"])
+        ],
+        backoff_type: :stop,
+        sync_connect: true
+      )
+
+    result = Postgrex.query(conn, "SELECT 1", [])
+    GenServer.stop(conn)
+    result
+  end
+
+  defp other_url(c),
+    do: String.replace(c.session["tunnel"]["url"], c.session["id"], Ecto.UUID.generate())
+
+  defp open(token, key, password) do
+    api(token, :post, "/api/v1/applications/ledger/environments/production/sessions", %{
+      "level" => "read",
+      "verifier" => scram_verifier(password),
+      "publicKey" => EhosTunnel.Key.public_key(key),
+      "ttl" => 900
+    })
+  end
+
+  # Never a bare match on the response: its error would print the token.
+  defp api(token, method, path, body \\ nil) do
+    opts = [
+      method: method,
+      headers: [{"authorization", "Bearer #{token}"}, {"content-type", "application/json"}],
+      receive_timeout: 90_000,
+      retry: false
+    ]
+
+    opts = if body, do: Keyword.put(opts, :body, Jason.encode!(body)), else: opts
+
+    case request(path, opts) do
+      {:ok, %Req.Response{status: status, body: body}} -> {status, body}
+      {:error, exception} -> flunk("#{method} #{path} failed: #{Exception.message(exception)}")
+    end
+  end
+
+  defp scram_verifier(password) do
+    salt = :crypto.strong_rand_bytes(16)
+    iterations = 4096
+    salted = :crypto.pbkdf2_hmac(:sha256, password, salt, iterations, 32)
+    stored = :crypto.hash(:sha256, :crypto.mac(:hmac, :sha256, salted, "Client Key"))
+    server = :crypto.mac(:hmac, :sha256, salted, "Server Key")
+
+    "SCRAM-SHA-256$#{iterations}:#{Base.encode64(salt)}$" <>
+      "#{Base.encode64(stored)}:#{Base.encode64(server)}"
+  end
+
+  defp random(length),
+    do:
+      (length * 5)
+      |> div(8)
+      |> Kernel.+(1)
+      |> :crypto.strong_rand_bytes()
+      |> Base.encode32(case: :lower, padding: false)
+      |> binary_part(0, length)
+end
