@@ -73,6 +73,22 @@ defmodule Ehos.CITest do
     assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
   end
 
+  # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
+  # timeout and runs one module at a time.
+  test "every cluster test run reports its slowest modules and keeps its timeouts" do
+    %{"jobs" => %{"cluster" => %{"steps" => steps}}} = YamlElixir.read_from_file!(@workflow)
+
+    runs =
+      for %{"run" => run} <- steps, run =~ "mix test", do: run
+
+    assert length(runs) == 2
+
+    for run <- runs do
+      assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
+      refute run =~ ~r/--slowest|--trace/
+    end
+  end
+
   defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
 
   defp job_names do
