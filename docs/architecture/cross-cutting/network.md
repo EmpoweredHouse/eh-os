@@ -72,7 +72,8 @@ short:
 - **An environment denies by default.** A workload reaches its own namespace, DNS, the ingress
   controller, the log collector and the resource it is bound to. Inside one environment, every
   application's workload reaches every other. A utility service's pods open no connection to the
-  other pods of their environment. Of those pods, only the workload pods of the applications whose
+  other pods of their environment; one that names hosts outside reaches its own proxy, as an
+  application does. Of those pods, only the workload pods of the applications whose
   service agreement holds reach a utility service, on the ports it serves
   ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)). Whether a workload reaches the node, and the cloud's metadata
   service, no test has tried ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
@@ -172,9 +173,9 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 | The API of acme-dns | The rule of acme-dns admits a pod with the controller's labels in cert-manager's namespace. The node, and a pod on its network, still reach it | The same test in ehos-tools. Of the pods that the test tries, only the one with those labels in cert-manager's namespace reaches the API. The API does not answer on the node's address |
 | A workload to its environment and its resource | The deny by default of the environment | `test/cluster/environment_test.exs`, `binding_test.exs`, `data_test.exs` |
 | A utility service to the other pods of its environment | The environment's rules, by a label admission holds | `test/cluster/utility_service_test.exs` |
-| A pod of an environment to a utility service there | A rule per utility service that admits only the workload pods of the applications whose service agreement holds, by labels that admission holds. Admission does not hold the rule itself, and the node and a pod on its network are not held by it | `test/cluster/utility_service_test.exs`: an application reaches the service only while its service agreement holds, and a pod of no application never does; `test/ehos/operator/workload_test.exs` for the rule's shape |
+| A pod of an environment to a utility service there | A rule per utility service that admits only the workload pods of the applications whose service agreement holds, both sides agreed where the service names a host outside, by labels that admission holds. Admission does not hold the rule itself, and the node and a pod on its network are not held by it | `test/cluster/utility_service_test.exs`: an application reaches the service only while its service agreement holds, not while only the service's side has agreed to a service that names a host, and a pod of no application never does; `test/ehos/operator/workload_test.exs` for the rule's shape |
 | One application to another | The credential, not the network | `test/cluster/closing_test.exs`, for a credential of another audience |
-| A workload to a host outside | Its own proxy | `test/cluster/application_egress_test.exs` |
+| A workload to a host outside | Its own proxy; a utility service's too | `test/cluster/application_egress_test.exs`, `test/cluster/utility_service_test.exs` |
 | The governance plane, out | Its network rule and its proxy | `test/cluster/governance_egress_test.exs` |
 | The operator | Its network rule, and admission for the rules it writes | `test/cluster/operator_network_test.exs`, `environment_network_test.exs` |
 | The log collector, out | Its network rule, by port or by namespace | — |

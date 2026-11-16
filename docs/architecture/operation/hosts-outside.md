@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/950) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)
+**Records:** [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-23](../../ADR.md#g-23)
 
@@ -23,6 +23,14 @@ through a proxy of its own that admits the names it named and no other
   namespace the chart makes for proxies alone. It admits only that application's pods, and only the
   names its deployment carries, checking each in the TLS handshake as well as in the `CONNECT`
   line, so the name in that line cannot carry the connection to another host.
+- **For a utility service, its callers agree too.** A utility service names hosts as an application
+  does, and gets a proxy of its own. What an application sends the service can reach those hosts,
+  though the application's own authority does not name them. So a service agreement for a service
+  that names a host holds only once the application's side agrees, with the hosts shown, and a
+  promotion of the service that adds a host is approved only by someone who may approve for each
+  application that calls it there; that approval is each caller's agreement
+  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+  [kinds of workload](../application/workload-kinds.md)).
 - **From the server's address.** On a server of one node, what leaves through the proxy leaves
   from the server's public address, so the host outside can admit that address; an installation of
   several nodes gives no single address.
@@ -38,7 +46,9 @@ What runs: `ehos.yaml/v5` names the hosts, EHOS counts them in the application's
 the operator gives each application and environment that names one its proxy in `ehos-egress`, its
 workload the proxy's address and a rule to it alone
 ([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
-`test/cluster/application_egress_test.exs`). While a stalled rollout's last spec is put back, the
+`test/cluster/application_egress_test.exs`). A utility service gets its proxy the same way, and
+the operator admits a caller to the service only while both sides of the service agreement agree
+(`test/cluster/utility_service_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name. An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client
 attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
@@ -67,6 +77,11 @@ other providers yet.
   version in force, not against what runs.** So a deployment can put back hosts that a holder of the
   right approved for the failed one, without that right. A deployment that restores the hosts that
   run asks for the right, which it does not need ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
+
+- **A utility service's proxy bounds where, not what.** It holds the service to the hosts and ports
+  it names; what the service sends there of what a caller gave it is bounded by the service's code
+  alone, and the host sees the service's credentials and address, not the caller's
+  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
 
 ## Where the detail is
 

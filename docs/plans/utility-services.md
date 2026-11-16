@@ -17,25 +17,24 @@ accepted that day.
 | 0 · The decision | ☑ | D-175 in [#1575](https://github.com/EmpoweredHouse/eh-os/pull/1575) and [#1577](https://github.com/EmpoweredHouse/eh-os/pull/1577) |
 | 1 · `ehos.yaml/v8` says the kind and asks for services | ☑ | [#1578](https://github.com/EmpoweredHouse/eh-os/issues/1578), [#1588](https://github.com/EmpoweredHouse/eh-os/pull/1588) |
 | 2 · A manifest that offers nothing registers a utility service | ☑ | [#1589](https://github.com/EmpoweredHouse/eh-os/issues/1589), [#1592](https://github.com/EmpoweredHouse/eh-os/pull/1592) |
-| 3 · `ehosctl` makes and checks a utility service's repository | ☐ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917) |
+| 3 · `ehosctl` makes and checks a utility service's repository | ☑ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917), [EmpoweredHouse/ehos-tools#921](https://github.com/EmpoweredHouse/ehos-tools/pull/921), [#922](https://github.com/EmpoweredHouse/ehos-tools/pull/922), [#926](https://github.com/EmpoweredHouse/ehos-tools/pull/926), [#928](https://github.com/EmpoweredHouse/ehos-tools/pull/928), [#930](https://github.com/EmpoweredHouse/ehos-tools/pull/930); in eh-os [#1605](https://github.com/EmpoweredHouse/eh-os/pull/1605), [#1618](https://github.com/EmpoweredHouse/eh-os/pull/1618) |
 | 4 · A utility service is deployed and promoted | ☑ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599), [#1603](https://github.com/EmpoweredHouse/eh-os/pull/1603) |
 | 5 · A service agreement, and the network holds to it | ☑ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607), [#1615](https://github.com/EmpoweredHouse/eh-os/pull/1615), [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927) |
-| 6 · Hosts outside, shown and agreed by both sides | ☐ | |
+| 6 · Hosts outside, shown and agreed by both sides | ◐ | [#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619) |
 | 7 · On a server: one converter, two applications | ☐ | |
 
-**Current:** steps 1, 2, 4 and 5 are on `main`. EHOS deploys and promotes a utility service, and
+**Current:** steps 1 to 5 are on `main`. EHOS deploys and promotes a utility service, and
 a person who may deploy it in an environment gives a service agreement there: only the agreed
 applications reach the service, and each gets its address in `EHOS_SERVICE_<NAME>_URL`. A
-utility service that names a host outside the installation is still refused. `ehosctl verify`
-checks a utility service's repository
-([EmpoweredHouse/ehos-tools#921](https://github.com/EmpoweredHouse/ehos-tools/pull/921)), and
-`ehosctl services` gives service agreements
-([EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927)); the
-rest of step 3 is on
-[EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917).
+utility service that names a host outside the installation is still refused. `ehosctl` makes,
+checks and registers a utility service's repository and gives service agreements
+([EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917),
+[EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927)); no
+release of `ehosctl` carries those commands yet. Step 6 is under way in
+[#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619).
 
 **Next:** step 6, which removes the refusal of a utility service's hosts and adds the
-application's side of a service agreement for them. Its issue is opened when it starts.
+application's side of a service agreement for them.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.

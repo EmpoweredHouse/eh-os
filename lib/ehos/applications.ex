@@ -859,6 +859,20 @@ defmodule Ehos.Applications do
   def roles_in_force(pairs) when is_list(pairs),
     do: pairs |> versions_in_force() |> each_once(&roles/1)
 
+  @doc """
+  The hosts outside the installation that the version in force for each application × environment
+  pair lets its workload reach (D-135), each `host:port` as `egress/1` says it; a pair with no
+  version in force is not in the map. A utility service's hosts are what its callers reach through
+  it (D-175).
+  """
+  @spec egress_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [String.t()]}
+  def egress_in_force([]), do: %{}
+
+  def egress_in_force(pairs) when is_list(pairs),
+    do:
+      pairs |> versions_in_force() |> each_once(&(&1 |> ManifestVersion.authority() |> egress()))
+
   # The version in force for each pair that has one: the keys first, light, over every application
   # × environment the pairs name; then only the versions in force where a pair asks.
   defp versions_in_force(pairs) do

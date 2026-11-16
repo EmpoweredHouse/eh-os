@@ -46,9 +46,10 @@ GitHub (`docs/releases.md`).
 - The review of a deployment, in the console and in `POST /api/v1/deployments/preview`, shows the
   utility services that the deployment asks to call, and the kind of the workload.
 - EHOS deploys a utility service to an ephemeral environment of its own and promotes it to a
-  production environment, as it does an application. The same people approve the promotion. EHOS
-  refuses a utility service that names a host outside the installation in `needs.egress`, because
-  the applications that call it cannot agree to its hosts yet.
+  production environment, as it does an application. The same people approve the promotion.
+- A utility service can name hosts outside the installation in `needs.egress`. It reaches them, and
+  no other host outside, through a proxy of its own, as an application does. The hosts are part of
+  its authority: a change of them needs `ehos.application.register`.
 - The pods of a utility service carry the label `ehos.empowered.house/kind: service`. Only the
   operator, and the controllers that make its pods, can set or remove that label. These pods open
   no connection to the other pods of their environment. They still reach DNS, the log collector
@@ -64,6 +65,27 @@ GitHub (`docs/releases.md`).
   the service. EHOS then gives the application the address of the service in
   `EHOS_SERVICE_<NAME>_URL`, and starts its pods again for it. A change takes effect without a new
   deployment of either side. No other pod of the environment reaches a utility service.
+- Where the version in force of a utility service in an environment names a host outside, a service
+  agreement there holds only after the side of the application also agrees. A person who can
+  approve the releases of the application there agrees or withdraws on the environment tab of the
+  application, on **Approvals**, or with `POST` and `DELETE` on
+  `/api/v1/applications/:application/environments/:environment/services/:service`. EHOS records
+  each one. The side of the application agrees to the hosts that it is shown, and EHOS refuses the
+  agreement if they are no longer the hosts in force. If the hosts change other than by a
+  promotion, the service agreement stops holding until the side agrees again.
+  A service agreement that is withdrawn and given again needs the side of the application again.
+  One person who holds both rights can agree for both sides.
+- The hosts of a utility service show on its tab, on the tab of each application that asks for it,
+  on **Approvals**, in `GET …/environments/:environment/services`, and in
+  `GET …/environments/:environment/deployments` as `services_hosts`. The review of a deployment or a
+  promotion of an application that starts to ask for a utility service shows the hosts of the
+  service in that environment.
+- A promotion of a utility service that adds a host, or a port of a host, also decides for each
+  application with a service agreement there. The request lists the hosts and these applications.
+  The approver needs `ehos.release.approve` there for each application, or the approval is refused
+  as `callers_not_held`. An application that gets a service agreement after the request refuses
+  the approval as `callers_changed`; ask for the promotion again. An approval agrees for the side of
+  each application, so no application loses the service.
 - EHOS refuses to deploy or promote an application to a production environment when a utility
   service that it asks for has no deployment there. In an ephemeral environment of the
   application, EHOS deploys it and gives it no address of a service.

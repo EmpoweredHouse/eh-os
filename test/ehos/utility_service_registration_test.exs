@@ -114,24 +114,28 @@ defmodule Ehos.UtilityServiceRegistrationTest do
     assert %Application{kind: :service} = Applications.get_application_by_name(c.name)
   end
 
-  # Until step 6 of docs/plans/utility-services.md: no service has hosts before both sides can
-  # agree to them.
-  test "a utility service that names a host outside is refused, in a deployment and its preview",
-       c do
+  # D-175 (#1619): its hosts reach the cluster as an application's do, for its own proxy.
+  test "a utility service that names a host outside is deployed with the hosts in its spec", c do
+    mock_apply_application_ok()
+    test = self()
+
+    expect(Ehos.Deployments.ClusterMock, :apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
+
     hosts =
       c.name
       |> service()
-      |> Map.put("needs", %{"egress" => [%{"host" => "convert.example.org", "port" => 443}]})
+      |> Map.put("needs", %{"egress" => [%{"host" => "api.office.example.org", "port" => 443}]})
       |> Jason.encode!()
 
-    reason =
-      "needs.egress: EHOS does not deploy a utility service that reaches a host outside the " <>
-        "installation yet. The applications that call it cannot agree to its hosts yet"
+    assert {:ok, %{refusals: [], egress: [%{host: "api.office.example.org", port: 443}]}} =
+             Deployments.preview(c.admin, c.environment, hosts)
 
-    assert Deployments.deploy(c.admin, c.environment, @image, hosts) == {:error, [reason]}
-    assert {:ok, %{refusals: refusals}} = Deployments.preview(c.admin, c.environment, hosts)
-    assert reason in refusals
-    assert Applications.get_application_by_name(c.name) == nil
+    assert {:ok, _deployment} = Deployments.deploy(c.admin, c.environment, @image, hosts)
+    assert_receive {:written, %{"kind" => "service", "egress" => egress}}
+    assert egress == [%{"host" => "api.office.example.org", "port" => 443}]
   end
 
   test "an application's manifest under a utility service's name is refused by a deployment", c do

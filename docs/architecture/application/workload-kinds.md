@@ -64,15 +64,26 @@ is refused wherever EHOS takes one
 environment of its own and promotes it as an application, approved by the same people
 ([`Ehos.Deployments`](../../../lib/ehos/deployments.ex),
 [`test/ehos/utility_service_promotion_test.exs`](../../../test/ehos/utility_service_promotion_test.exs)).
-It refuses one that names a host outside the installation, since nothing yet lets the
-applications that call it agree to those hosts
-([`Ehos.Deployments.Checks.service_hosts/1`](../../../lib/ehos/deployments/checks.ex)). The operator
+A utility service that names hosts outside reaches them through a proxy of its own, as an
+application does ([reaching a host outside](../operation/hosts-outside.md),
+[`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). The operator
 marks a utility service's pods, and they open no connection to the other pods of their
 environment. A person who may deploy a utility service in an environment gives and withdraws a
 service agreement there, in the console, the API or `ehosctl`, which has it in no release yet.
 EHOS records each one
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
-[the agreements API](../../agreements-api.md#service-agreements)). While it holds, the operator
+[the agreements API](../../agreements-api.md#service-agreements)). Where the service's version in
+force there names a host, the service agreement holds only once a person who may approve the
+application's releases there agrees to those hosts too, and stops holding when the hosts change
+other than by a promotion, as a deployment outside production can change them; that side is given and withdrawn on the application's
+tab, on Approvals, in the API or with `ehosctl`, and is recorded. Both sides, Approvals, the API's
+listing and an application's deployments show the hosts of the service in that environment, and
+the review of a deployment or a promotion of an application that starts to ask for the service
+shows them. A promotion of the service that adds a host keeps the hosts and the callers on its
+request, and its approval reads them again under the environment's lock, needs an approver who
+may approve for each caller, and agrees for each caller's side, so none is cut off
+([`Ehos.Promotions.Callers`](../../../lib/ehos/promotions/callers.ex),
+[`test/ehos/service_hosts_promotion_test.exs`](../../../test/ehos/service_hosts_promotion_test.exs)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
 them the service's address; a change reaches the cluster without a deployment of either side
 ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
@@ -96,9 +107,13 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 
 ## What is not built
 
-- **A utility service with hosts outside.** EHOS refuses to deploy one until both sides can agree
-  to its hosts, so no service agreement needs the application's side yet, and no promotion keeps
-  its callers.
+- **The hosts as a bound on what a caller sends.** The proxy holds the service to the hosts and
+  ports it names, not to a path, a method or a body; the service's code alone bounds what it sends
+  there of what a caller gave it, and the host sees the service, not the caller
+  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+- **Hosts measured against what runs.** As for an application, a utility service's added hosts are
+  measured against its version in force, not against what its deployment in force reaches
+  ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
 - **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
   address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
 - **A utility service in another application's ephemeral environment.** Not designed: only the

@@ -45,7 +45,8 @@ defmodule EhosWeb.DeploymentController do
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
   application's page shows of the environment (`Ehos.Deployments.history_named/4`): the
-  deployment in force, with its state, the addresses of its public entries, and the deployments and
+  deployment in force, with its state, the addresses of its public entries, the hosts outside the
+  installation it reaches through each utility service it calls there (D-175), and the deployments and
   refusals before it, newest first, each with why it failed or was refused, at most `limit` of each
   (1 to 50, 50 when not given; 422 otherwise). 403, recorded as `deployment.read`, for a caller who
   holds neither `ehos.application.deploy` nor `ehos.application.register` for the application
@@ -73,6 +74,7 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Review
+  alias Ehos.Services.Agreements
   alias EhosWeb.DeployLive
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
@@ -194,6 +196,8 @@ defmodule EhosWeb.DeploymentController do
           environment: environment,
           in_force: history.in_force && past(history.in_force),
           addresses: history.addresses,
+          # D-175: the hosts outside it reaches through each utility service it calls there.
+          services_hosts: services_hosts(history.in_force, environment),
           before: Enum.map(history.before, &past/1)
         })
 
@@ -217,6 +221,17 @@ defmodule EhosWeb.DeploymentController do
         )
     end
   end
+
+  # The utility services the deployment in force asks for, each with the hosts its own version in
+  # force there names; a service that names none is not listed.
+  defp services_hosts(%{deployment: %{spec: %{"services" => [_ | _] = names}}}, environment_name) do
+    case Environments.get_environment_by_name(environment_name) do
+      nil -> []
+      environment -> Agreements.hosts_through(environment, Enum.filter(names, &is_binary/1))
+    end
+  end
+
+  defp services_hosts(_in_force, _environment_name), do: []
 
   # A deployment or a refusal as the application page lists it (`t:Ehos.Deployments.past/0`).
   defp past(%{kind: :deployment, deployment: deployment, by: by, at: at} = past) do
@@ -304,6 +319,7 @@ defmodule EhosWeb.DeploymentController do
       mail_in_force: preview.mail_in_force,
       compute: preview.compute,
       services: preview.services,
+      services_hosts: preview.services_hosts,
       room: preview.room,
       refusals: preview.refusals
     }

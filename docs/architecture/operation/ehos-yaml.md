@@ -89,9 +89,6 @@ decoded inside a manifest.
 
 - **A public entry is never refused.** The file asks, and EHOS decides, but today every public entry
   gets its address; nothing decides who may expose what ([G-19](../../ADR.md#g-19)).
-- **A utility service with hosts outside is refused.** A utility service that names a host outside
-  the installation is refused until both sides can agree to its hosts
-  ([the plan](../../plans/utility-services.md)).
 - **The check does not show the converted file.** It says which version a file is in and which is
   the newest, not what an older file means in the newest
   ([#146](https://github.com/EmpoweredHouse/eh-os/issues/146)).

@@ -22,6 +22,11 @@ defmodule Ehos.Deployments.Promotion do
   A promotion asked for as a break on purpose (D-132) keeps its `break_reason`, and in
   `breaks_readers` the applications there whose subscriptions it broke when it was requested.
 
+  A promotion of a utility service that adds a host outside, or a port of one, to its version in
+  force there keeps, when it is requested, the hosts it adds (`adds_hosts`, each `host:port`) and
+  the applications with a service agreement there (`callers`), whose side its approval agrees for
+  (D-175).
+
   The record is kept in `Ehos.Deployments`: a deployment names the promotion that brought it, and
   a candidate that stops being active withdraws its promotion in the same transaction
   (`Ehos.Deployments.withdraw_with_candidates/2`). Every decision about a promotion is
@@ -62,6 +67,9 @@ defmodule Ehos.Deployments.Promotion do
     # D-132: why it breaks its readers on purpose, and whose subscriptions it broke when asked.
     field :break_reason, :string
     field :breaks_readers, {:array, :binary_id}, default: []
+    # D-175: the hosts a utility service's promotion adds, and its callers there, when asked.
+    field :adds_hosts, {:array, :string}, default: []
+    field :callers, {:array, :binary_id}, default: []
     belongs_to :requested_by, Principal
     belongs_to :decided_by, Principal
     field :decided_at, :utc_datetime_usec
