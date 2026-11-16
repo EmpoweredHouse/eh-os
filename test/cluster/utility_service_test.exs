@@ -224,9 +224,14 @@ defmodule Ehos.Cluster.UtilityServiceTest do
           try:
               urllib.request.urlopen(url, timeout=10, context=context).read(1)
               print("reached", url)
-          # An HTTP answer, an error status included, came from the host: it was reached.
-          except urllib.error.HTTPError:
-              print("reached", url)
+          # The proxy refuses a tunnel it does not admit with an error page of its own, over TLS
+          # with its own certificate: an answer that carries its error is its refusal. Any other
+          # HTTP answer, an error status included, came from the host.
+          except urllib.error.HTTPError as answer:
+              if answer.headers.get("X-Squid-Error"):
+                  print("refused", url, answer.headers.get("X-Squid-Error"))
+              else:
+                  print("reached", url)
           # Anything else, a name that did not resolve included, is printed as it is; only the
           # proxy's own answer to the tunnel counts as its refusal below.
           except urllib.error.URLError as refused:
@@ -239,8 +244,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       """)
 
     assert output =~ "reached https://example.com/"
-    # Squid answers a tunnel to a host its rules do not admit with 403.
-    assert output =~ "refused https://www.iana.org/ Tunnel connection failed: 403"
+    # Squid refuses a tunnel to a host its rules do not admit: ERR_ACCESS_DENIED.
+    assert output =~ "refused https://www.iana.org/ ERR_ACCESS_DENIED"
     assert output =~ "refused direct"
   end
 
