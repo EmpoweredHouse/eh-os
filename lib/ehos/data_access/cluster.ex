@@ -158,12 +158,14 @@ defmodule Ehos.DataAccess.ClusterImpl do
 
   @impl true
   def review_token(token, audience) do
-    %{
+    review = %{
       "apiVersion" => "authentication.k8s.io/v1",
       "kind" => "TokenReview",
       "spec" => %{"token" => token, "audiences" => [audience]}
     }
-    |> K8s.Client.create()
+
+    # A review has no name: the API server keeps nothing of it.
+    K8s.Operation.build(:create, "authentication.k8s.io/v1", "TokenReview", [], review)
     |> submitted()
     |> reviewed(audience)
   end
