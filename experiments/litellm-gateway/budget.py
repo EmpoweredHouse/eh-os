@@ -98,7 +98,7 @@ if __name__ == "__main__":
     if "seq" in what:
         sequential()
     if "burst" in what:
-        print("max_tokens = 1000 (the fake answers with exactly 1000 output tokens)")
+        print(f"max_tokens = {MAXTOK['v']} (the fake answers with {OUT_TOK} output tokens)")
         asyncio.run(burst(30, False))
         asyncio.run(burst(30, True))
         asyncio.run(burst(100, False, 0.05))
