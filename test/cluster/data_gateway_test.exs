@@ -1,10 +1,11 @@
 defmodule Ehos.Cluster.DataGatewayTest do
   # D-149's tunnel, on the local cluster (#1623): a person's client reaches the session's instance
   # through the data gateway at data.<host>, with `ehosctl`'s own client (D-180), the session's
-  # key and the gateway CA EHOS hands out (D-181), and signs in with TLS end to end against the data CA EHOS handed out, so the gateway
-  # carries what it cannot read. The gateway closes the tunnel within its check's fifteen seconds
-  # when the session ends through EHOS's API or its person loses the binding (FM-20); it keeps an
-  # open tunnel while the governance plane is stopped, and refuses a new one then.
+  # key and the gateway CA EHOS hands out (D-181), and signs in with TLS end to end against the
+  # data CA EHOS handed out, so the gateway carries what it cannot read. The gateway closes the
+  # tunnel within its check's fifteen seconds when the session ends through EHOS's API or its
+  # person loses the binding (FM-20); it keeps an open tunnel while the governance plane is
+  # stopped, and refuses a new one then.
   #
   # The people are ledger's readers in production, bound and given credentials in the governance
   # pod (test/support/cluster/data_gateway_people.exs). Not async: a test stops the governance plane.

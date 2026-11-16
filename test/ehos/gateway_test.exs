@@ -4,7 +4,7 @@ defmodule Ehos.GatewayTest do
   use Ehos.DataCase, async: false
 
   alias Ehos.Gateway
-  alias Ehos.Gateway.{Checker, GovernanceMock, Settings, Tunnels}
+  alias Ehos.Gateway.{Checker, GovernanceMock, Router, Settings, Tunnels}
   alias EhosTunnel.ClientImpl, as: Client
 
   @moduletag :tmp_dir
@@ -191,9 +191,9 @@ defmodule Ehos.GatewayTest do
     conn = Plug.Test.conn(:get, "/v1/sessions/not-one/tunnel")
 
     conn =
-      Ehos.Gateway.Router.call(
+      Router.call(
         conn,
-        Ehos.Gateway.Router.init(
+        Router.init(
           settings: %Settings{
             governance: "",
             governance_ca: "",
