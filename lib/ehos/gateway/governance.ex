@@ -108,6 +108,8 @@ defmodule Ehos.Gateway.GovernanceImpl do
     end
   end
 
+  # The token's path is the chart's mount, from the release's configuration, never a request's.
+  # sobelow_skip ["Traversal.FileModule"]
   defp post(settings, path, body) do
     with {:ok, token} <- File.read(settings.token_file),
          {:ok, %Req.Response{status: status, body: answer}} <-
