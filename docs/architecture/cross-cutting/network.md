@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-10.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)
+**Records:** [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-2](../../ADR.md#g-2), [G-23](../../ADR.md#g-23)
 
@@ -82,6 +82,11 @@ short:
   only the instance its application is bound to, on the database's port, over TLS. Each application
   has its own schema and roles there, and EHOS's own database is apart from both
   ([resources and schemas](../operation/resources-and-schemas.md)).
+- **A database outside the installation**, decided and not built. A workload bound to one reaches
+  the address ranges the chart lists for it, on its port, directly and over TLS. It is the one
+  rule in an environment that names addresses and not pods, and admission holds it to the chart's
+  list ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). PostgreSQL starts TLS after a request in plain text, so a workload's proxy for
+  hosts outside cannot check the name and does not carry this connection.
 - **One application to another.** In its own environment, an application reaches the pods of every
   other application directly. From another environment, it reaches another only at its public
   address, through the ingress controller. Either way, the network does not keep them apart: only
@@ -200,6 +205,10 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
   enforces no rule leaves a utility service open to every pod of the cluster. A connection open
   when a service agreement is withdrawn can stay open: the rule refuses new ones
   ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
+- **Which environment reaches a database outside the installation**, once that is built.
+  Admission cannot read a resource binding, so it holds the rule to the ranges the chart lists and
+  not to the environments bound to them: the operator can open a listed range in any environment,
+  as it can open any environment to any instance today ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 - **One application to another, in the network.** Only the credential keeps one application from
   another, and in one environment nothing in the network does. No application calls another as
   itself ([G-2](../../ADR.md#g-2)).
