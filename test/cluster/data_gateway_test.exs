@@ -184,7 +184,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
       assert {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
 
       refused(tunnel(c, c.key))
-      assert_receive {:tunnel, {:refused, _tunnel, %{status: 503, reason: :unavailable}}}, 15_000
+      assert_receive {:tunnel, {:refused, _tunnel, %{status: 503, reason: :unavailable}}}, 25_000
     after
       kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])

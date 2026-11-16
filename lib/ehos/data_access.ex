@@ -1033,6 +1033,11 @@ defmodule Ehos.DataAccess do
 
   defp revoked_now(result, _opts), do: result
 
+  # With every place taken, the ends wait: the session is still open, so the next check of a
+  # tunnel of it, or the next resolve, finds it again.
+  defp started({:ok, _pid}), do: :ok
+  defp started({:error, :max_children}), do: :ok
+
   # On the default pool: what ends a session also writes its object, which the gateway's call
   # need not wait for.
   defp revoke(sessions, opts) do
@@ -1040,7 +1045,7 @@ defmodule Ehos.DataAccess do
 
     case Keyword.get(opts, :ending) do
       nil -> end_all.()
-      supervisor -> {:ok, _pid} = Task.Supervisor.start_child(supervisor, end_all)
+      supervisor -> started(Task.Supervisor.start_child(supervisor, end_all))
     end
 
     :ok
@@ -1107,17 +1112,19 @@ defmodule Ehos.DataAccess do
           lock: "FOR UPDATE"
       )
 
+    known = MapSet.new(sessions, & &1.id)
+    locked = MapSet.to_list(known)
+
+    # One statement, and lapsed slots of the locked sessions alone: a resolve removes the others'
+    # under their own session's lock, so no two transactions wait on each other's rows.
     _removed =
       Repo.delete_all(
         from t in Tunnel,
           where:
-            t.replica == ^replica and
-              ((t.id not in ^open_ids and t.inserted_at <= ^young) or t.id in ^closed_ids)
+            (t.replica == ^replica and
+               ((t.id not in ^open_ids and t.inserted_at <= ^young) or t.id in ^closed_ids)) or
+              (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
-
-    _lapsed = Repo.delete_all(from t in Tunnel, where: t.reported_at <= ^lapsed)
-
-    known = MapSet.new(sessions, & &1.id)
 
     rows =
       for %{tunnel: tunnel, session: session} <- open, MapSet.member?(known, session) do

@@ -17,6 +17,8 @@ defmodule Ehos.Gateway.Checker do
   alias Ehos.Gateway.{Governance, Tunnels}
 
   @interval :timer.seconds(15)
+  # Ehos.Gateway.Settings' bound on a pod's tunnels: entries of one check.
+  @most 2_000
 
   @doc """
   Starts the check. Options: `settings:`, the gateway's; `interval:` in milliseconds, fifteen
@@ -61,7 +63,13 @@ defmodule Ehos.Gateway.Checker do
       for {tunnel, session} <- Tunnels.open(state.tunnels),
           do: %{tunnel: tunnel, session: session}
 
-    closed = for {tunnel, session} <- state.closed, do: %{tunnel: tunnel, session: session}
+    # The body stays within what the governance plane takes: open and closed together are at most
+    # as many as a pod's most tunnels. A close left out goes at a later check, and a tunnel no
+    # longer reported open is released after its grace in any case.
+    closed =
+      state.closed
+      |> Enum.take(max(@most - length(open), 0))
+      |> Enum.map(fn {tunnel, session} -> %{tunnel: tunnel, session: session} end)
 
     case Governance.current().check(state.settings, open, closed) do
       {:ok, %{close: close, acknowledged: acknowledged}} ->

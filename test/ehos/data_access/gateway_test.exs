@@ -108,6 +108,32 @@ defmodule Ehos.DataAccess.GatewayTest do
     end
   end
 
+  describe "ending a revoked session after the answer" do
+    test "ends it under the supervisor it is given", c do
+      Hammox.expect(ClusterMock, :end_session, fn _name, _at -> :ok end)
+      ending = start_supervised!({Task.Supervisor, max_children: 5})
+      Repo.delete!(c.binding)
+
+      assert DataAccess.resolve_tunnel(request(c), ending: ending) == {:error, {:ended, :revoked}}
+
+      for pid <- Task.Supervisor.children(ending) do
+        ref = Process.monitor(pid)
+        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 1_000
+      end
+
+      assert %Session{end_reason: :revoked} = Repo.get(Session, c.session.id)
+    end
+
+    test "answers all the same when the supervisor is full, and leaves the end to the next check",
+         c do
+      ending = start_supervised!({Task.Supervisor, max_children: 0})
+      Repo.delete!(c.binding)
+
+      assert DataAccess.resolve_tunnel(request(c), ending: ending) == {:error, {:ended, :revoked}}
+      assert %Session{ended_at: nil} = Repo.get(Session, c.session.id)
+    end
+  end
+
   describe "a replica's check" do
     test "keeps what it reports open, releases and acknowledges what it closed, and closes nothing",
          c do

@@ -163,6 +163,7 @@ spec:
       reason: Forbidden
     - expression: >-
         !variables.gateway || request.resource.resource != 'certificaterequests' ||
+        request.operation != 'CREATE' ||
         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
       message: Only cert-manager's controller asks the gateway CA for a certificate.
       reason: Forbidden
@@ -267,8 +268,9 @@ spec:
       securityContext:
         {{- include "ehos.podSecurityContext" . | nindent 8 }}
       # A tunnel lives up to eight hours; a pod that stops closes its own, which ehosctl reports.
-      # It covers the preStop pause below and the listener's close of its tunnels.
-      terminationGracePeriodSeconds: 20
+      # It covers the preStop pause below and the listener's 15 seconds to close its tunnels, with
+      # a margin.
+      terminationGracePeriodSeconds: 25
       containers:
         - name: gateway
           image: {{ include "ehos.image" . }}

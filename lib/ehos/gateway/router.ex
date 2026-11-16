@@ -90,7 +90,10 @@ defmodule Ehos.Gateway.Router do
   end
 
   defp within_bound(conn) do
-    key = "gateway:" <> source(conn)
+    # Counted as the transport counts its connections: an IPv6 holder by its /64.
+    key =
+      "gateway:" <>
+        (conn.remote_ip |> EhosWeb.TLSTransport.counted_as() |> :inet.ntoa() |> to_string())
 
     case Ehos.RateLimit.current().hit(key, @window_ms, @per_source, 1) do
       {:allow, _count} ->

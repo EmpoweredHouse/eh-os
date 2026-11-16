@@ -71,6 +71,38 @@ defmodule Ehos.Gateway.TunnelsTest do
     for _ <- 1..3, do: check(checker)
   end
 
+  test "a check carries at most as many entries as a pod's most tunnels", c do
+    checker = :"checker_#{System.unique_integer([:positive])}"
+
+    settings = %Settings{
+      governance: "",
+      governance_ca: "",
+      token_file: "",
+      certificate: "",
+      replica: "g",
+      port: 8443,
+      health_port: 4001,
+      max_tunnels: 500,
+      connections_per_client: 20
+    }
+
+    start_supervised!(
+      {Checker, settings: settings, interval: :timer.hours(1), name: checker, tunnels: c.registry}
+    )
+
+    test = self()
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], closed ->
+      send(test, {:closed, length(closed)})
+      {:error, :unavailable}
+    end)
+
+    for n <- 1..2_001, do: :ok = Checker.closed(checker, "t-#{n}", "s")
+    check(checker)
+
+    assert_received {:closed, 2_000}
+  end
+
   # A check now, as its timer would run it, waited for.
   defp check(checker) do
     send(checker, :check)
