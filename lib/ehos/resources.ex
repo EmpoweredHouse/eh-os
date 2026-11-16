@@ -425,6 +425,9 @@ defmodule Ehos.Resources do
           {:ok, [{String.t(), :registered | :changed | :unchanged}]}
           | {:error, register_refusal()}
   def register(entries) do
+    # An entry with no location, as `config/dev.exs` lists an instance, has none.
+    entries = Enum.map(entries, &Map.merge(Map.from_keys(@location, nil), &1))
+
     Repo.transact(fn ->
       _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
 

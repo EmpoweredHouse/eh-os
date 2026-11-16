@@ -274,6 +274,24 @@ defmodule Ehos.ResourcesTest do
       assert Resources.register([moved]) == {:error, {:moved, [name]}}
     end
 
+    # config/dev.exs lists its instances with no location.
+    test "reads an entry with no location as an instance's, bound or not" do
+      name = "db-#{System.unique_integer([:positive])}"
+
+      instance = %{
+        name: name,
+        kind: "postgres",
+        provider: "cloudnativepg",
+        version: 18,
+        session_connections: 10
+      }
+
+      Resources.register([instance])
+      bound(name)
+
+      assert Resources.register([instance]) == {:ok, [{name, :unchanged}]}
+    end
+
     test "registers a new version of a database a resource binding names" do
       entry = external_entry()
       Resources.register([entry])
