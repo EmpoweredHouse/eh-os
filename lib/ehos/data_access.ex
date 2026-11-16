@@ -820,7 +820,7 @@ defmodule Ehos.DataAccess do
 
   # D-179: the gateway answers at `data.<host>`, the console's host.
   defp gateway_base do
-    %URI{host: host} = URI.parse(Ehos.Console.Settings.current().url())
+    %URI{host: host} = URI.parse(Ehos.Console.url())
     "wss://data.#{host}"
   end
 

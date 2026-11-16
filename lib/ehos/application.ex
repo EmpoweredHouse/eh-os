@@ -5,7 +5,7 @@ defmodule Ehos.Application do
   """
 
   use Application
-  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator, Ehos.Keeper]
+  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator, Ehos.Keeper, Ehos.Gateway]
 
   require Logger
 
@@ -141,6 +141,7 @@ defmodule Ehos.Application do
 
   def preflight(:operator, _credentials), do: :ok
   def preflight(:keeper, _credentials), do: :ok
+  def preflight(:gateway, _credentials), do: :ok
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
@@ -148,7 +149,7 @@ defmodule Ehos.Application do
   The processes a node starts, from `settings` alone (`settings/0`).
 
   The governance plane owns the database, the keys that sign credentials and the web endpoint.
-  The operator and the keeper each start only their own tree, so a node in either role has no
+  The operator, the keeper and the data gateway each start only their own tree, so a node in either role has no
   connection to EHOS's database and listens on no port.
   """
   @spec children(settings()) :: [Supervisor.module_spec()]
@@ -201,6 +202,7 @@ defmodule Ehos.Application do
 
   def children(%{role: :operator}), do: [Ehos.Operator]
   def children(%{role: :keeper}), do: [Ehos.Keeper]
+  def children(%{role: :gateway}), do: [Ehos.Gateway]
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []
