@@ -1,7 +1,7 @@
 defmodule Ehos.Cluster.DataGatewayTest do
   # D-149's tunnel, on the local cluster (#1623): a person's client reaches the session's instance
-  # through the data gateway at data.<host>, with `ehosctl`'s own client (D-180) and the session's
-  # key, and signs in with TLS end to end against the data CA EHOS handed out, so the gateway
+  # through the data gateway at data.<host>, with `ehosctl`'s own client (D-180), the session's
+  # key and the gateway CA EHOS hands out (D-181), and signs in with TLS end to end against the data CA EHOS handed out, so the gateway
   # carries what it cannot read. The gateway closes the tunnel within its check's fifteen seconds
   # when the session ends through EHOS's API or its person loses the binding (FM-20); it keeps an
   # open tunnel while the governance plane is stopped, and refuses a new one then.
@@ -156,15 +156,19 @@ defmodule Ehos.Cluster.DataGatewayTest do
     end
   end
 
-  # `ehosctl`'s client, verifying the gateway against the cluster's CA as it does the console.
+  # `ehosctl`'s client, verifying the gateway against the gateway CA the session's answer carried,
+  # and nothing else (D-181).
   defp tunnel(c, key) do
     test = self()
+
+    [{:Certificate, gateway_ca, :not_encrypted}] =
+      :public_key.pem_decode(c.session["gatewayCa"]["certificate"])
 
     {:ok, listener} =
       Client.listen(
         url: c.session["tunnel"]["url"],
         key: key,
-        cacertfile: ca_file(),
+        cacerts: [gateway_ca],
         on_event: fn event -> send(test, {:tunnel, event}) end
       )
 
