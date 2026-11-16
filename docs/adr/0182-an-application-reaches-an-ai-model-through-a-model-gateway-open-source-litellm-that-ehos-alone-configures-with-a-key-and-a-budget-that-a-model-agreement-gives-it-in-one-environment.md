@@ -1,0 +1,313 @@
+---
+status: proposed
+date: 2026-11-16
+decision-makers: []
+consulted: [D-19, D-51, D-52, D-55, D-56, D-60, D-81, D-99, D-125, D-135, D-136, D-140, D-149, D-175, G-1, "#1557"]
+---
+
+# D-182 · An application reaches an AI model through a model gateway, open-source LiteLLM that EHOS alone configures, with a key and a budget that a model agreement gives it in one environment
+
+*Proposed. Four questions under "Open before this is accepted" are not answered, and nothing was
+tested against a real provider. If accepted, it amends
+[D-51](0051-ehos-yaml-is-defined-by-ehos.md) and
+[D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md) (a new key under `needs`),
+[D-56](0056-what-a-workload-is-given-at-start.md) (two more variables at start),
+[D-55](0055-operator-realises-environments-and-deployments.md) and
+[D-136](0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)
+(one more peer an environment's pods may reach), and narrows [G-1](../ADR.md#g-1).*
+
+## Context and problem statement
+
+The vision names a model gateway among the shared platform services
+([VISION.md](../VISION.md), "Platform capabilities"), and [REQ-09](../REQUIREMENTS.md#req-09) asks
+that applications use one under the company's access and usage policies. Nothing is built: the
+architecture says that the gateway for models has no record and no code
+([replaceable seams](../architecture/cross-cutting/replaceable-seams.md), [G-1](../ADR.md#g-1)).
+
+An application that uses an AI model today does it on its own. It names the provider's host in
+`needs.egress` of its `ehos.yaml`
+([D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md))
+and keeps the provider's API key as a secret of its own
+([D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
+Three things follow:
+
+- The providers' keys are spread over the applications. Each one is a key to the company's whole
+  account at that provider.
+- Nobody can say which application, in which environment, spent what.
+- Nothing stops the spending. A loop in one application, or a pull request preview, spends until
+  the provider's own limit.
+
+The decision is how an application reaches a model so that these three stop being true, with the
+least that has to be built. The user set two limits on 12 November 2026: the first version is
+small, and EHOS does not take on each provider's API, with its streaming, images, audio and
+WebSocket variants, by hand. The first providers are Anthropic and OpenAI, and possibly Groq.
+
+An experiment tested open-source LiteLLM against these needs
+([#1557](https://github.com/EmpoweredHouse/eh-os/pull/1557), whose
+[README](https://github.com/EmpoweredHouse/eh-os/blob/709c001e76a2dd18d96b4f20aa7a3615c6880c83/experiments/litellm-gateway/README.md)
+holds the evidence; it is called "the experiment" below). It ran in Docker, in front of a fake
+provider, with no key of a real provider.
+
+## Decision drivers
+
+- **A provider's key is held in one place, and no application holds one.**
+- **Spending is attributed and bounded.** Each call is counted against one application in one
+  environment, and a budget that a person set refuses the call that would pass it.
+- **Asking is not having** ([P-6](../TESTING.md#a1-the-nine-properties)): an application that asks
+  for models gets none until someone answerable agrees, for one environment, and a withdrawn
+  agreement stops the next call ([FM-20](../TESTING.md#authority)).
+- **EHOS configures the path and is not on it** ([P-7](../TESTING.md#a1-the-nine-properties)): an
+  application that was given models keeps calling them while the governance plane is down.
+- **An application's code does not change with the gateway.** It uses the provider's own client
+  library, with another address and another key.
+- **Small.** EHOS writes no code that reads or translates a model call.
+- **The part that is not EHOS's can be replaced.** What an application sees is an address and a
+  key, and what a person sees is EHOS.
+
+## Considered options
+
+1. Open-source LiteLLM as the model gateway, which EHOS alone configures
+2. A model gateway of EHOS's own, written in Elixir, that passes each provider's API through
+3. LiteLLM as a utility service
+   ([D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md))
+4. Another gateway that exists: Bifrost, agentgateway or `llm_proxy`
+5. Nothing: an application keeps naming the provider's host and holding its key
+
+## Decision outcome
+
+Chosen option: **"1. Open-source LiteLLM as the model gateway, which EHOS alone configures"**,
+because it is the only one that meets the drivers without EHOS reading a model call, and the
+experiment showed each mechanism it rests on working in the open-source version.
+
+**The model gateway is a part of the installation, and it is off until the installation turns it
+on.**
+
+- The chart runs LiteLLM in a namespace of its own, one replica, with a PostgreSQL database for
+  LiteLLM's own records. An installation that does not turn the model gateway on runs none of it
+  and pays nothing for it.
+- The chart names LiteLLM's image by version and digest at its publisher's registry. EHOS's
+  release does not copy the image: the official image contains code under a licence that does not
+  allow distribution (the experiment, "What could make this design a bad idea").
+- The installation's values list the models it offers and the provider's host of each.
+- LiteLLM leaves the installation only through a proxy of its own that admits those hosts and no
+  other, as an application's proxy does (D-135). Its download of a price list and its telemetry
+  are turned off.
+- LiteLLM's sign-in page is turned off (`disable_env_credential_login`), and only the governance
+  plane holds its master key. No person signs in to LiteLLM, and no one configures it but EHOS.
+- A filter in front of LiteLLM lets an application's pod reach the routes that call a model and
+  no other. LiteLLM serves its admin routes on the same port, and the switch that separates them
+  is not in the open-source version.
+
+**A provider's key is given to EHOS, and no application sees it.**
+
+- A person who holds a new capability, `ehos.models.manage`, gives each provider's key through
+  EHOS. EHOS keeps it as it keeps a secret's value (D-99), and never shows it back
+  ([FM-24](../TESTING.md#environments-and-promotion)).
+
+**An application asks in `ehos.yaml`, and a person agrees for one environment.**
+
+- A new version of `ehos.yaml` adds `needs.models`, a list of the models the application calls,
+  by the names the installation offers. It is runtime, as `needs.people` and `needs.mail` are
+  ([D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md),
+  [D-140](0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)):
+  a deployment that asks is decided as any other, and only the calling waits.
+- A person who holds `ehos.models.manage` gives a **model agreement**: that one application, in
+  one environment, may call the models it names, up to a budget in US dollars. A model agreement
+  names no model that the deployment in force does not ask for. It lasts across deployments until
+  it is withdrawn. Giving it, changing its budget or its models, and withdrawing it are each
+  recorded in the audit record.
+- An ephemeral environment gets no model agreement on its own. One given in advance on an
+  environment template is not designed here.
+
+**EHOS makes one key for each model agreement, and the workload is given it at start.**
+
+- When a model agreement is given, EHOS makes a virtual key in LiteLLM through LiteLLM's admin
+  API, with the agreement's models and budget, under an alias EHOS chooses from the application's
+  and the environment's ids. EHOS keeps the key as it keeps a secret's value.
+- The workload is given the gateway's address and its key at start, as two environment variables
+  (D-56). It needs the governance plane for neither afterwards.
+- The operator writes a network rule that lets the pods of that application in that environment
+  reach the gateway, and only while the model agreement holds, as it does for a service agreement
+  (D-175).
+- A change to the agreement's budget or models changes the key in LiteLLM at once. Withdrawing
+  the agreement deletes the key and the rule. In the experiment the next call with a deleted key
+  was refused.
+- The open-source version cannot give a key a new value. EHOS replaces a key by making a new one,
+  deploying with it, and deleting the old one.
+
+**LiteLLM decides each call, and EHOS reads what was spent.**
+
+- LiteLLM refuses a call for a model that the key does not name, and a call once the budget is
+  reached. These are LiteLLM's answers, with its own status codes (403 and 422), not refusals of
+  EHOS, and [refusals.md](../refusals.md) does not list them.
+- EHOS reads each key's spend and budget from LiteLLM's API. The console and `ehosctl` show, for
+  each application and environment, the models, the budget and the spend, to whoever may see the
+  application there.
+- LiteLLM keeps one row for each call: the model, the tokens, the cost and the time. It keeps no
+  prompt and no answer. EHOS's audit record holds the agreements, not the calls.
+
+**The caller's contract still names it.** An application that calls a model declares the model's
+provider as an `external` dependency in its contract ([D-19](../ADR.md#d-19)), so a run that waits
+for the gateway is suspended, not in breach ([FM-14](../TESTING.md#outages)).
+
+**Not designed.**
+
+- The cost of one run of a process, through a correlation identifier. LiteLLM keeps a tag that a
+  call sends in a header, so this needs no gateway of EHOS's own.
+- Names that the company maps to models, and a fallback from one model to another.
+- A warning before a budget is reached, and a forecast.
+- A person's own tools, such as a coding agent, through the gateway.
+- A model that runs in the cluster, and a model agreement that limits the providers.
+- A model agreement on an environment template.
+- More than one replica. LiteLLM then needs Redis to count a budget across replicas.
+- Refusing a provider's host in `needs.egress` when the gateway is on.
+
+### Open before this is accepted
+
+1. **A real provider.** The experiment's questions 1 to 3 (the budget, unchanged client
+   libraries, the spend records) are repeated with real keys of Anthropic and OpenAI. Until then
+   the stream formats, the token counts and the prices are the vendor's claim.
+2. **Where LiteLLM's database is.** The experiment gave it a PostgreSQL instance of its own. A
+   database of its own in an instance that exists saves memory but opens a path from the
+   gateway's namespace to that instance, and EHOS's own database is apart and confined
+   ([D-60](0060-ehos-database-apart-and-confined.md)). This record assumes an instance of its
+   own until the other is shown to work with a role that can make no database and read no other.
+3. **What the filter in front of LiteLLM is**, and whether the network can also keep everything
+   but the governance plane from the admin routes.
+4. **How much the server needs.** One worker took about 800 MiB and, at 1 vCPU, about 90 to 120
+   calls a second against a fake provider that answered in 1 second. The vendor recommends 4 GiB.
+   The default server has 2 vCPUs and 8 GB ([INSTALLING.md](../INSTALLING.md)). What the chart
+   asks for, and what a server with the gateway on must have, is measured on a cluster.
+
+Two smaller ones: over what period a budget counts, which the experiment did not test, and how
+the providers' keys reach LiteLLM (its pod's environment at start, or its admin API).
+
+### Consequences
+
+- Good, because no application holds a provider's key, and a key that leaks from a workload is
+  worth one application's budget in one environment, until it is deleted.
+- Good, because what each application spent in each environment is one number that EHOS shows,
+  and a budget stops it.
+- Good, because EHOS reads no model call: streaming, images, the Responses API and each
+  provider's own API passed through LiteLLM with the official client libraries unchanged.
+- Good, because an application is given models as it is given mail or the people: it asks, a
+  person agrees, and the agreement is withdrawn in one place.
+- Good, because calls keep working while the governance plane is down
+  ([FM-11](../TESTING.md#outages)).
+- Good, because an application sees an address and a key, so another gateway behind them changes
+  no application.
+- Bad, because the key is a secret that can be copied. Whoever holds it calls models as that
+  application until the key is deleted. A workload's own credential
+  ([D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md))
+  would not have this, and the open-source version does not check one.
+- Bad, because a budget can be passed. LiteLLM reserves a call's cost from `max_tokens` and an
+  estimate of the input, so spend passed the budget by about one call in the experiment, and a
+  call that sends no `max_tokens` can pass it by more. Only the paid version can require
+  `max_tokens`.
+- Bad, because LiteLLM holds every provider's key, and its master key controls all of it. In
+  March 2026 two of its releases on PyPI stole credentials. The digest, the proxy that admits
+  only the providers' hosts, and the filter are the mitigations; they do not stop a release that
+  sends a key to a provider's own host.
+- Bad, because the installation gains a second runtime, about 800 MiB of memory, an image of
+  1.7 GB, and a database of 102 tables that LiteLLM migrates at start. LiteLLM released four
+  times on the day of the experiment, so following it is work.
+- Bad, because the chart names an image at its publisher's registry, so an installation with no
+  way out to that registry cannot turn the gateway on.
+- Bad, because one pod is a single point of failure for every application's model calls.
+- Bad, because a refused call carries LiteLLM's words and status codes, which EHOS does not
+  control and which can change with a release.
+- Bad, because nothing stops an application from naming a provider's host in `needs.egress` and
+  holding a key of its own. A person who registers its authority sees the host.
+- Bad, because the cost is LiteLLM's calculation from a price list in its image. It can differ
+  from the provider's invoice, and nothing reconciles them.
+- Bad, because an environment's pods reach one more namespace of the platform, and admission
+  must hold that peer as it holds the others (D-136).
+- Neutral: the spend of one call is in LiteLLM's database, not in EHOS's. EHOS reads it and keeps
+  no copy.
+
+### Confirmation
+
+None of these tests exists; each must be written, and [TESTING.md](../TESTING.md) gives them their
+identifiers.
+
+- An application that asks for models and has no model agreement is given no key and no address,
+  and a cluster test shows its pod cannot open a connection to the gateway (P-6).
+- A cluster test: with a model agreement, the provider's unchanged client library gets an answer
+  through the gateway, and a call for a model the agreement does not name is refused.
+- A cluster test: a call past the budget is refused, and after the budget is raised the next
+  call passes.
+- A cluster test: once the model agreement is withdrawn, the next call is refused (FM-20), and
+  the audit record holds the giving and the withdrawal.
+- A cluster test: an application's pod is refused on LiteLLM's admin routes and its sign-in
+  page, with the application's key and with none.
+- A cluster test: LiteLLM reaches a provider's host it was given and no other host outside the
+  installation.
+- A cluster test: with the governance plane stopped, an application that holds a key gets an
+  answer (FM-11).
+- No API route, console page or `ehosctl` command returns a provider's key or an application's
+  key (FM-24).
+- The spend that EHOS shows for an application in an environment equals the sum of LiteLLM's rows
+  for its key.
+
+## Pros and cons of the options
+
+### 1. Open-source LiteLLM, which EHOS alone configures
+
+- Good, because the experiment showed budgets, lists of models, unchanged client libraries, spend
+  through the API, a proxy that admits only named hosts, and a deleted key refused at once, all
+  in the open-source version.
+- Good, because EHOS builds an agreement, a key and a page, and no proxy.
+- Bad, because of the copyable key, the budget that trusts the caller, the size, and the trust
+  placed in one vendor's releases, as "Consequences" says.
+
+### 2. A model gateway of EHOS's own, in Elixir
+
+- Good, because it can check a workload's own credential, so no key can be copied, and it can
+  count a budget as EHOS chooses.
+- Good, because it adds no runtime and no vendor.
+- Bad, because EHOS must then read each provider's usage out of each kind of answer and stream,
+  for chat, images, audio and WebSocket, and follow each provider's changes. This is the work the
+  user ruled out for a first version.
+- Bad, because every model call then passes through code EHOS wrote, which holds every provider's
+  key.
+
+It stays possible later, in front of LiteLLM, if the copyable key becomes a problem.
+
+### 3. LiteLLM as a utility service (D-175)
+
+- Good, because nothing new is built: a utility service is deployed, promoted and agreed to
+  already.
+- Bad, because a utility service keeps no data and cannot tell its callers apart, and a budget
+  needs both.
+- Bad, because whoever may deploy the service would give the agreement, not whoever answers for
+  the company's spending, and nothing in EHOS would hold a budget or show a spend.
+- Bad, because each production environment would run a copy that holds every provider's key.
+
+### 4. Another gateway that exists
+
+- Good, because Bifrost (Go) and agentgateway (Rust) are smaller than LiteLLM and under one
+  licence, Apache-2.0.
+- Bad, because neither was tested, so nothing is known of their budgets, their spend records or
+  their behaviour behind the proxy.
+- Bad, because `llm_proxy` (Elixir) was tested and failed: its migrations failed on PostgreSQL,
+  its streaming failed, it did not use the proxy, and 30 calls at once spent nine times the
+  budget (the experiment, "Other gateways that were looked at").
+
+### 5. Nothing
+
+- Good, because it works today and costs nothing to build.
+- Bad, because each of the three problems in the context stays.
+
+## More information
+
+No issue. The discussion was with the user on 12 and 16 November 2026, and the evidence is the
+experiment in [#1557](https://github.com/EmpoweredHouse/eh-os/pull/1557), a parked pull request
+that is not merged.
+
+A change that gives the console something a person does gives it to `ehosctl` too: the model
+agreement and the providers' keys need their commands in
+[ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) when they are built.
+
+Revisit this decision when a key that a workload can copy is not acceptable, when the cost of a
+run of a process is needed and a tag is not enough, when LiteLLM's licence or its releases stop
+being acceptable, or when one replica no longer carries the load.
