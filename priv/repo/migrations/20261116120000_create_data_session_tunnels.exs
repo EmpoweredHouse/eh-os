@@ -19,5 +19,12 @@ defmodule Ehos.Repo.Migrations.CreateDataSessionTunnels do
 
     create index(:data_session_tunnels, [:session_id])
     create index(:data_session_tunnels, [:replica])
+
+    # When each replica's newest applied report arrived: a report older than that is stale, and
+    # brings back no slot.
+    create table(:data_gateway_replicas, primary_key: false) do
+      add :replica, :string, primary_key: true
+      add :reported_at, :utc_datetime_usec, null: false
+    end
   end
 end

@@ -1064,13 +1064,15 @@ defmodule Ehos.DataAccess do
   replaces what it reported before, what it reports closed releases its slot and is acknowledged,
   and a slot it has not reported yet stays until it lapses after thirty seconds. Each session with a tunnel open is checked as `resolve_tunnel/2` checks it, and
   the answer names those whose tunnels close, with why: a session ended or expired, or whose person
-  no longer may, which ends it as `revoked`. `opts` as for `resolve_tunnel/2`.
+  no longer may, which ends it as `revoked`. `opts` as for `resolve_tunnel/2`, and `received:`,
+  when the listener took the request, which the replicas of the governance plane read from clocks
+  that agree to well under a check's interval.
   """
   @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
-  def check_tunnels(report, opts \\ []) when is_map(report) do
+  def check_tunnels(report, opts) when is_map(report) do
     # When the listener took the request, by the governance plane's clock: a report received
     # before another but applied after it releases nothing that one reported.
-    received = Keyword.get_lazy(opts, :received, &DateTime.utc_now/0)
+    received = Keyword.fetch!(opts, :received)
 
     with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report, received) end) do
       revoke(revoked, opts)
@@ -1146,19 +1148,81 @@ defmodule Ehos.DataAccess do
               (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
 
-    rows =
-      for %{tunnel: tunnel, session: session} <- open, MapSet.member?(known, session) do
-        %{id: tunnel, session_id: session, replica: replica, reported_at: now, inserted_at: now}
-      end
+    refreshed(replica, open, known, received)
+    sessions
+  end
 
-    # Upserted in bulk: a tunnel lapsed while its replica was cut off counts again once reported.
-    _upserted =
+  # A slot reported open is marked reported at the report's arrival, never earlier than it was. A
+  # report older than one this replica already had applied refreshes the slots that still exist
+  # and brings back none: a tunnel it lists may have closed since, and its close been taken.
+  # Otherwise a slot lapsed while its replica was cut off counts again once reported.
+  defp refreshed(replica, open, known, received) do
+    ids =
+      for %{tunnel: tunnel, session: session} <- open, MapSet.member?(known, session), do: tunnel
+
+    if stale?(replica, received) do
+      Repo.update_all(
+        from(t in Tunnel,
+          where: t.replica == ^replica and t.id in ^ids,
+          update: [set: [reported_at: fragment("GREATEST(?, ?)", t.reported_at, ^received)]]
+        ),
+        []
+      )
+    else
+      rows =
+        for %{tunnel: tunnel, session: session} <- open, tunnel in ids do
+          %{
+            id: tunnel,
+            session_id: session,
+            replica: replica,
+            reported_at: received,
+            inserted_at: received
+          }
+        end
+
+      # Upserted in bulk, as the replica's report decides every row it names.
       Repo.insert_all(Tunnel, rows,
-        on_conflict: {:replace, [:reported_at, :replica]},
+        on_conflict:
+          from(t in Tunnel,
+            update: [
+              set: [
+                reported_at: fragment("GREATEST(?, EXCLUDED.reported_at)", t.reported_at),
+                replica: fragment("EXCLUDED.replica")
+              ]
+            ]
+          ),
         conflict_target: :id
       )
+    end
 
-    sessions
+    :ok
+  end
+
+  # Whether a newer report of the replica was applied already; the replica's row is locked, so its
+  # checks apply one at a time, and keeps the newest arrival.
+  defp stale?(replica, received) do
+    newest =
+      Repo.one(
+        from r in "data_gateway_replicas",
+          where: r.replica == ^replica,
+          select: type(r.reported_at, :utc_datetime_usec),
+          lock: "FOR UPDATE"
+      )
+
+    _kept =
+      Repo.insert_all(
+        "data_gateway_replicas",
+        [%{replica: replica, reported_at: DateTime.to_naive(received)}],
+        on_conflict:
+          from(r in "data_gateway_replicas",
+            update: [
+              set: [reported_at: fragment("GREATEST(?, EXCLUDED.reported_at)", r.reported_at)]
+            ]
+          ),
+        conflict_target: :replica
+      )
+
+    newest != nil and DateTime.compare(newest, received) == :gt
   end
 
   # D-116's check for each reported session, the person's right asked once for each person,
