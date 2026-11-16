@@ -1060,9 +1060,9 @@ defmodule Ehos.DataAccess do
   end
 
   @doc """
-  Takes a data gateway's replica's check, every fifteen seconds (D-149): what it reports open keeps
-  its slot, what it reports closed releases its slot and is acknowledged, and a slot reported
-  neither way for thirty seconds lapses. Each session with a tunnel open is checked as `resolve_tunnel/2` checks it, and
+  Takes a data gateway's replica's check, every fifteen seconds (D-149): what it reports open
+  replaces what it reported before, what it reports closed releases its slot and is acknowledged,
+  and a slot it has not reported yet stays until it lapses after thirty seconds. Each session with a tunnel open is checked as `resolve_tunnel/2` checks it, and
   the answer names those whose tunnels close, with why: a session ended or expired, or whose person
   no longer may, which ends it as `revoked`. `opts` as for `resolve_tunnel/2`.
   """
@@ -1078,6 +1078,9 @@ defmodule Ehos.DataAccess do
        when is_binary(replica) and is_list(open) and is_list(closed) do
     with {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
+      # A close wins over an open in the same report.
+      closing_ids = MapSet.new(closed, & &1.tunnel)
+      open = Enum.reject(open, &MapSet.member?(closing_ids, &1.tunnel))
       {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
       {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
       {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
@@ -1102,14 +1105,17 @@ defmodule Ehos.DataAccess do
   end
 
   # The reported sessions are locked first, in one order, as a resolve locks its session before
-  # its slots, so a check and a resolve never wait for each other the other way round. A slot is
-  # released when its replica reports it closed, which it does until the close is acknowledged,
-  # or when it lapses; never because a report leaves it out, since a tunnel resolved before a
-  # report may register after it. A replica's closes release its own slots alone.
+  # its slots, so a check and a resolve never wait for each other the other way round. What a
+  # replica reports replaces what it reported before: a slot it reported open once and leaves out
+  # now has closed. A slot it has never reported, whose `reported_at` is still its `inserted_at`,
+  # stays until it lapses, since a tunnel resolved before a report may register after it; both
+  # times are the governance plane's own, so no clock of the gateway's counts. A replica's report
+  # releases its own slots alone.
   defp reported(replica, open, closed) do
     now = DateTime.utc_now()
     lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
     closed_ids = Enum.map(closed, & &1.tunnel)
+    open_ids = Enum.map(open, & &1.tunnel)
 
     sessions =
       Repo.all(
@@ -1128,7 +1134,9 @@ defmodule Ehos.DataAccess do
       Repo.delete_all(
         from t in Tunnel,
           where:
-            (t.replica == ^replica and t.id in ^closed_ids) or
+            (t.replica == ^replica and
+               (t.id in ^closed_ids or
+                  (t.id not in ^open_ids and t.reported_at > t.inserted_at))) or
               (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
 

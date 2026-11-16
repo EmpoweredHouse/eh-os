@@ -163,34 +163,55 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{id: ^tunnel, replica: "gateway-0"}] = slots(c.session)
     end
 
-    test "keeps a slot a report leaves out until it lapses, as its tunnel may register later",
+    test "keeps a slot it has not reported yet until it lapses, as its tunnel may register later",
          c do
       {:ok, _} = DataAccess.resolve_tunnel(request(c))
       [slot] = slots(c.session)
-
-      Repo.update!(
-        Ecto.Changeset.change(slot, inserted_at: DateTime.add(DateTime.utc_now(), -25))
-      )
+      # Resolved 29 seconds ago and never reported since.
+      at = DateTime.add(DateTime.utc_now(), -29, :second)
+      Repo.update!(Ecto.Changeset.change(slot, inserted_at: at, reported_at: at))
 
       assert DataAccess.check_tunnels(%{"replica" => "gateway-0", "open" => [], "closed" => []}) ==
                {:ok, %{close: [], acknowledged: []}}
 
       assert [%Tunnel{}] = slots(c.session)
+    end
 
-      # Neither reported open nor closed for 30 seconds: it lapses at a check of its session.
-      Repo.update!(
-        Ecto.Changeset.change(slot, reported_at: DateTime.add(DateTime.utc_now(), -31))
-      )
+    test "releases a slot it reported open once and now leaves out", c do
+      tunnel = Ecto.UUID.generate()
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
+      report = fn open -> %{"replica" => "gateway-0", "open" => open, "closed" => []} end
 
-      fresh = Ecto.UUID.generate()
+      assert {:ok, _} = DataAccess.check_tunnels(report.([tunnel(tunnel, c.session)]))
+      assert [%Tunnel{id: ^tunnel}] = slots(c.session)
+
+      assert {:ok, _} = DataAccess.check_tunnels(report.([]))
+      assert slots(c.session) == []
+    end
+
+    test "keeps a lapsed slot that a check reports open, and lets a reported close win", c do
+      tunnel = Ecto.UUID.generate()
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
+      [slot] = slots(c.session)
+      lapsed = DateTime.add(DateTime.utc_now(), -31, :second)
+      Repo.update!(Ecto.Changeset.change(slot, inserted_at: lapsed, reported_at: lapsed))
+
+      assert {:ok, _} =
+               DataAccess.check_tunnels(%{
+                 "replica" => "gateway-0",
+                 "open" => [tunnel(tunnel, c.session)],
+                 "closed" => []
+               })
+
+      assert [%Tunnel{id: ^tunnel}] = slots(c.session)
 
       assert DataAccess.check_tunnels(%{
                "replica" => "gateway-0",
-               "open" => [tunnel(fresh, c.session)],
-               "closed" => []
-             }) == {:ok, %{close: [], acknowledged: []}}
+               "open" => [tunnel(tunnel, c.session)],
+               "closed" => [tunnel(tunnel, c.session)]
+             }) == {:ok, %{close: [], acknowledged: [tunnel]}}
 
-      assert [%Tunnel{id: ^fresh}] = slots(c.session)
+      assert slots(c.session) == []
     end
 
     test "names the sessions whose tunnels close: ended, expired, gone", c do

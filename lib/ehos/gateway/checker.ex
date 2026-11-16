@@ -59,13 +59,15 @@ defmodule Ehos.Gateway.Checker do
   end
 
   defp checked(state) do
+    # A tunnel closing as the report is taken is still registered: its close is reported, not it.
     open =
       for {tunnel, session} <- Tunnels.open(state.tunnels),
+          not Map.has_key?(state.closed, tunnel),
           do: %{tunnel: tunnel, session: session}
 
     # The body stays within what the governance plane takes: open and closed together are at most
-    # as many as a pod's most tunnels. A close left out goes at a later check, and its slot lapses
-    # in any case once no check reports it open.
+    # as many as a pod's most tunnels. A close left out goes at a later check, and its slot is
+    # released in any case once a check leaves the tunnel out.
     closed =
       state.closed
       |> Enum.take(max(@most - length(open), 0))
