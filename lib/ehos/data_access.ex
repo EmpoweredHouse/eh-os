@@ -1134,6 +1134,8 @@ defmodule Ehos.DataAccess do
 
     known = MapSet.new(sessions, & &1.id)
     locked = MapSet.to_list(known)
+    # After the sessions, before any slot: a replica's checks apply one at a time.
+    stale = stale?(replica, received)
 
     # One statement, and lapsed slots of the locked sessions alone: a resolve removes the others'
     # under their own session's lock, so no two transactions wait on each other's rows.
@@ -1148,7 +1150,7 @@ defmodule Ehos.DataAccess do
               (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
 
-    refreshed(replica, open, known, received)
+    refreshed(replica, open, known, received, stale)
     sessions
   end
 
@@ -1156,11 +1158,11 @@ defmodule Ehos.DataAccess do
   # report older than one this replica already had applied refreshes the slots that still exist
   # and brings back none: a tunnel it lists may have closed since, and its close been taken.
   # Otherwise a slot lapsed while its replica was cut off counts again once reported.
-  defp refreshed(replica, open, known, received) do
+  defp refreshed(replica, open, known, received, stale) do
     ids =
       for %{tunnel: tunnel, session: session} <- open, MapSet.member?(known, session), do: tunnel
 
-    if stale?(replica, received) do
+    if stale do
       Repo.update_all(
         from(t in Tunnel,
           where: t.replica == ^replica and t.id in ^ids,
@@ -1198,9 +1200,17 @@ defmodule Ehos.DataAccess do
     :ok
   end
 
-  # Whether a newer report of the replica was applied already; the replica's row is locked, so its
-  # checks apply one at a time, and keeps the newest arrival.
+  # Whether a newer report of the replica was applied already. The replica's row is made first,
+  # so there is always one to lock: its checks then apply one at a time, a first report's too. It
+  # keeps the newest arrival. A row of a replica silent for an hour, a pod long gone, is removed.
   defp stale?(replica, received) do
+    arrived = DateTime.to_naive(received)
+
+    {made, _} =
+      Repo.insert_all("data_gateway_replicas", [%{replica: replica, reported_at: arrived}],
+        on_conflict: :nothing
+      )
+
     newest =
       Repo.one(
         from r in "data_gateway_replicas",
@@ -1210,19 +1220,17 @@ defmodule Ehos.DataAccess do
       )
 
     _kept =
-      Repo.insert_all(
-        "data_gateway_replicas",
-        [%{replica: replica, reported_at: DateTime.to_naive(received)}],
-        on_conflict:
-          from(r in "data_gateway_replicas",
-            update: [
-              set: [reported_at: fragment("GREATEST(?, EXCLUDED.reported_at)", r.reported_at)]
-            ]
-          ),
-        conflict_target: :replica
+      Repo.update_all(
+        from(r in "data_gateway_replicas",
+          where: r.replica == ^replica and r.reported_at < ^arrived
+        ),
+        set: [reported_at: arrived]
       )
 
-    newest != nil and DateTime.compare(newest, received) == :gt
+    gone = NaiveDateTime.add(arrived, -3_600, :second)
+    _removed = Repo.delete_all(from r in "data_gateway_replicas", where: r.reported_at < ^gone)
+
+    made == 0 and DateTime.compare(newest, received) == :gt
   end
 
   # D-116's check for each reported session, the person's right asked once for each person,

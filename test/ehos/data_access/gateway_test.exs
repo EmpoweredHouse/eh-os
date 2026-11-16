@@ -231,6 +231,18 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert slots(c.session) == []
     end
 
+    test "lets an older report applied late refresh a slot, never move it back", c do
+      tunnel = Ecto.UUID.generate()
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
+      open = %{"replica" => "gateway-0", "open" => [tunnel(tunnel, c.session)], "closed" => []}
+      now = DateTime.utc_now()
+
+      assert {:ok, _} = check(open, now)
+      assert {:ok, _} = check(open, DateTime.add(now, -5, :second))
+
+      assert [%Tunnel{reported_at: ^now}] = slots(c.session)
+    end
+
     test "keeps a lapsed slot that a check reports open, and lets a reported close win", c do
       tunnel = Ecto.UUID.generate()
       {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
