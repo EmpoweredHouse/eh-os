@@ -389,7 +389,7 @@ The guides:
   how-to, the section after it, for the same reader. It starts with what EHOS does not do there,
   before the first step: no role binding in EHOS gives or takes this, and EHOS records none of
   it. Then: a role of the person's own, made by SQL or as a cloud identity, never one the
-  provider gives every user; made a member of one group of one schema `WITH SET FALSE`, granted
+  provider gives every user; made a member of one group of one schema `WITH INHERIT TRUE, SET FALSE`, granted
   as the administrator's own role; its connection limit; its default times, said as defaults the
   person can change; and how to take it back, also when a person leaves.
 - **"Why did the check fail?"** and **"Why does my deployment wait?"**, troubleshooting, in the
@@ -446,7 +446,7 @@ stumbled on, and how long it took, is on the step's issue, and is fixed before t
 - What the runs must settle, since nobody has checked it (D-170, "More information"): whether
   Cloud SQL's certificate verifies by name; which CA bundle each needs and how it rotates;
   whether the check's list can pass there; whether a cloud identity's role can be made a member
-  of a group `WITH SET FALSE`; whether the administrator's role there can be given the right to
+  of a group `WITH INHERIT TRUE, SET FALSE`; whether the administrator's role there can be given the right to
   grant a group; which roles a provider gives a user it makes itself.
 - The how-tos gain what differs on each cloud, as a section for each, with the cloud's own
   command beside each step, and the second how-to gains the cloud's way in for a person

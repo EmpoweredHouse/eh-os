@@ -234,8 +234,9 @@ another holds `ADMIN OPTION` on it and may not act as it, so the Job grants the 
 `SET` on the owner role to make the schema, and takes it back in the same transaction.
 It makes the
 schema's two group roles ([D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)), without login, with them; the grants Job grants to them as on a managed instance, and a
-removal that reclaims drops them with the two roles, marked the same way. EHOS makes no role a
-member of a group there. They are what the administrator grants to a person's own role, so a
+removal that reclaims drops them with the two roles, marked the same way. EHOS makes no person's
+role a member of a group there, and no role but the one the next sentences name. The groups are
+what the administrator grants to a person's own role, so a
 person gets one schema's tables, to read or to write, and not every schema's. From PostgreSQL 16
 only a role with `ADMIN OPTION` on a group may grant it, and the managing role, which made it,
 is the one that holds it. So the Job grants each group to the entry's `administratorRole`
@@ -313,8 +314,10 @@ binding to another resource stays its own record (D-54). EHOS's own database is 
 - Who reaches the data there is the administrator's and the provider's to decide and to record:
   the provider's identities, its tunnel, its log. The guide says how: a role of the person's
   own, made by SQL or as a cloud identity and never a role the provider gives every user, made a
-  member of one group of one schema without the right to take the group on (`WITH SET FALSE`),
-  so nothing the person makes belongs to the group; with a connection limit, which the person
+  member of one group of one schema `WITH INHERIT TRUE, SET FALSE`: the group's rights reach the
+  person also where their role is `NOINHERIT`, which a grant that names no `INHERIT` would follow
+  and so give nothing, and the person cannot take the group on, so nothing they make belongs to
+  the group; with a connection limit, which the person
   cannot lift; and with default times after which a statement and an idle transaction end, which
   stop a mistake and which the person can change.
 - The check reads who is a member of each group and puts it in the `EhosResource`'s status: for
@@ -448,8 +451,8 @@ To be written with the plan's steps; none exists yet.
   `EhosSession` written for such a binding gets no Secret and no role, is ended, and holds no
   rollout.
 - The provisioning, against a real PostgreSQL: the `administratorRole` can grant a group and is
-  given no read by its own grant; a role granted a group `WITH SET FALSE` makes nothing that
-  belongs to the group; and the check gives a group made before the role was named its grant.
+  given no read by its own grant; a role granted a group `WITH INHERIT TRUE, SET FALSE` reads
+  through it, also when it is `NOINHERIT`, and makes nothing that belongs to the group; and the check gives a group made before the role was named its grant.
 - The members the check reads are returned to a person with `ehos.resource.manage`, and not to
   one who may only read environments or to a deployment's credential.
 - A run on Cloud SQL and one on RDS, recorded on the step's issue.
@@ -546,7 +549,7 @@ is no superuser there can take `CONNECT` from `PUBLIC` on the databases the prov
 which of those the check must leave aside; whether a private address can be held to the
 addresses of the machines that run EHOS; whether each provider's password rules take a role made
 with a ready verifier; whether a cloud identity's role can be made a member of a group
-`WITH SET FALSE` there, and whether the administrator's role there, which is no superuser, can
+`WITH INHERIT TRUE, SET FALSE` there, and whether the administrator's role there, which is no superuser, can
 be given `ADMIN OPTION` on a group and grant with it; and which roles a provider gives a user it
 makes itself, since a group granted to one of those reaches more than one schema's tables. A check that cannot pass on a provider refuses every deployment there,
 so the check's list is settled by those runs before a release offers it.
