@@ -355,9 +355,9 @@ defmodule Ehos.Resources do
         {:error, "has a version that is not a PostgreSQL major version"}
 
       true ->
-        %{name: name, kind: kind, provider: provider, version: version}
-        |> located(item)
-        |> with_sessions(item)
+        with {:ok, entry} <-
+               located(%{name: name, kind: kind, provider: provider, version: version}, item),
+             do: with_sessions(entry, item)
     end
   end
 
@@ -389,24 +389,20 @@ defmodule Ehos.Resources do
        "is outside the installation and lacks a host, a port from 1 to 65535 or a database"}
 
   defp located(entry, item) do
-    if Enum.any?(@location, &Map.has_key?(item, location_key(&1))),
+    if Enum.any?(@location, &Map.has_key?(item, Atom.to_string(&1))),
       do: {:error, "names a host, a port or a database, which only a database outside has"},
       else: {:ok, Map.merge(entry, %{host: nil, port: nil, database: nil})}
   end
 
-  defp location_key(field), do: Atom.to_string(field)
-
   # D-149: how many connections people's data sessions may take on the instance.
-  defp with_sessions({:error, _why} = error, _item), do: error
-
-  defp with_sessions({:ok, entry}, %{"sessionConnections" => n})
+  defp with_sessions(entry, %{"sessionConnections" => n})
        when is_integer(n) and n in 0..999_999,
        do: {:ok, Map.put(entry, :session_connections, n)}
 
-  defp with_sessions({:ok, _entry}, %{"sessionConnections" => _n}),
+  defp with_sessions(_entry, %{"sessionConnections" => _n}),
     do: {:error, "has sessionConnections that is not a whole number from 0 to 999999"}
 
-  defp with_sessions({:ok, entry}, _item),
+  defp with_sessions(entry, _item),
     do: {:ok, Map.put(entry, :session_connections, @session_connections)}
 
   @doc """
