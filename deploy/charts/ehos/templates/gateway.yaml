@@ -116,6 +116,73 @@ spec:
     kind: Issuer
     group: cert-manager.io
 ---
+# D-181: nothing but the gateway's certificate and the internal listener's is issued from the
+# gateway CA, which `ehosctl` keeps as a trust anchor: a Certificate of that issuer names exactly
+# one of the two, is no CA and serves TLS alone; a CertificateRequest for it comes from
+# cert-manager's controller alone, which makes it from such a Certificate; and no Kubernetes
+# CertificateSigningRequest names its signer, as D-59 holds the data CA.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-ca-issuance
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates", "certificaterequests"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["*"]
+        resources: ["certificatesigningrequests"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: gateway
+      expression: >-
+        request.resource.group == 'cert-manager.io' &&
+        request.namespace == {{ $namespace | squote }} &&
+        object.spec.issuerRef.name == {{ $name | squote }} &&
+        object.spec.issuerRef.?kind.orValue('Issuer') == 'Issuer' &&
+        object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']
+  validations:
+    - expression: >-
+        !variables.gateway || request.resource.resource != 'certificates' ||
+        ((object.metadata.name == {{ printf "%s-tls" $name | squote }} &&
+          object.spec.?dnsNames.orValue([]) == [{{ $host | squote }}]) ||
+         (object.metadata.name == {{ $internal | squote }} &&
+          object.spec.?dnsNames.orValue([]) == [{{ printf "%s.%s.svc" $governanceName $namespace | squote }}])) &&
+        !object.spec.?isCA.orValue(false) &&
+        !has(object.spec.commonName) && !has(object.spec.ipAddresses) && !has(object.spec.uris) &&
+        !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
+        object.spec.?usages.orValue([]) == ['server auth']
+      message: The gateway CA issues the gateway's certificate and the internal listener's alone.
+      reason: Forbidden
+    - expression: >-
+        !variables.gateway || request.resource.resource != 'certificaterequests' ||
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+      message: Only cert-manager's controller asks the gateway CA for a certificate.
+      reason: Forbidden
+    - expression: >-
+        request.resource.group != 'certificates.k8s.io' ||
+        object.spec.signerName != {{ printf "issuers.cert-manager.io/%s.%s" $namespace $name | squote }}
+      message: Nobody is issued a certificate from the gateway CA by a signing request.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-ca-issuance
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  policyName: {{ $name }}-ca-issuance
+  validationActions: ["Deny"]
+---
 # D-179: the data CA's certificate, for the governance plane to hand to clients. trust-manager
 # copies the certificate alone, never the CA's key.
 apiVersion: trust.cert-manager.io/v1alpha1

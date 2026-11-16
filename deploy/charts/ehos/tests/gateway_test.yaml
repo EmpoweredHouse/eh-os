@@ -178,6 +178,21 @@ tests:
                 - port: 4444
                   protocol: TCP
 
+  - it: issues nothing but its two certificates from the gateway CA
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "== \\['data.ehos.example.com'\\]"
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: issuers.cert-manager.io/ehos-system.ehos-gateway
+
   - it: renders nothing when turned off, or where the console's TLS is not the governance plane's
     set:
       gateway.enabled: false
