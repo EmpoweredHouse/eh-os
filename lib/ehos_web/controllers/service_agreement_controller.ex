@@ -17,15 +17,16 @@ defmodule EhosWeb.ServiceAgreementController do
     service there;
   - `POST /api/v1/applications/:name/environments/:environment/services/:service` agrees for the
     application `:name`'s side that it may call the utility service `:service` there, which names
-    hosts outside, and `DELETE` on the same path withdraws that side, for someone who holds
+    hosts outside, with the body `{"hosts": [...]}`, the hosts the caller was shown, each
+    `host:port`; `DELETE` on the same path withdraws that side, for someone who holds
     `ehos.release.approve` for the application there.
 
   A refusal answers `{"error", "message"}` with `docs/refusals.md`'s code and the console's own
   sentence: 403 `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment of the
   application in force there asks to call the service, and 409 `too_many_callers` when the
-  service has as many service agreements there as EHOS gives, and 409 `no_hosts` when the
-  application's side is given or withdrawn for a service whose version in force there names no
-  host. A name is looked up only to be given to the
+  service has as many service agreements there as EHOS gives; 409 `no_hosts` when the
+  application's side is given for a service whose version in force there names no host, and
+  `hosts_changed` when the hosts it agrees to are not those in force there. A name is looked up only to be given to the
   context, which authorizes, decides and records before any answer depends on it; a name that is
   none is given as it was sent, which names nothing and is kept in the record.
   """
@@ -98,7 +99,12 @@ defmodule EhosWeb.ServiceAgreementController do
   @doc "Agrees for the application's side that it may call the utility service there (D-175)."
   @spec agree_for_application(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def agree_for_application(conn, params),
-    do: decide_side(conn, params, &Agreements.agree_for_application/4)
+    do:
+      decide_side(
+        conn,
+        params,
+        &Agreements.agree_for_application(&1, &2, &3, &4, params["hosts"])
+      )
 
   @doc "Withdraws the application's side of that service agreement."
   @spec withdraw_for_application(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -183,7 +189,7 @@ defmodule EhosWeb.ServiceAgreementController do
   defp refused(conn, :not_found, message), do: refuse(conn, :not_found, :not_found, message)
 
   defp refused(conn, reason, message)
-       when reason in [:not_requested, :too_many_callers, :no_hosts],
+       when reason in [:not_requested, :too_many_callers, :no_hosts, :hosts_changed],
        do: refuse(conn, :conflict, reason, message)
 
   defp request(request) do

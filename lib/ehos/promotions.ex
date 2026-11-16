@@ -678,6 +678,7 @@ defmodule Ehos.Promotions do
           Agreements.agreed_by_promotion(scope, promotion.application_id, environment.id, %{
             before: outcome.before,
             adds: outcome.adds,
+            after: outcome.after,
             callers: ids
           })
 

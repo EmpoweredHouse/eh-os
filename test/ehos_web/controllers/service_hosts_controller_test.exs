@@ -82,13 +82,20 @@ defmodule EhosWeb.ServiceHostsControllerTest do
     |> Jason.encode!()
   end
 
-  defp call(person, method, path) do
+  defp call(person, method, path, body \\ nil) do
     {:ok, %{token: token}} = ehos_credential(person)
 
-    build_conn()
-    |> put_req_header("authorization", "Bearer #{token}")
-    |> dispatch(@endpoint, method, path)
+    conn =
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+
+    if body,
+      do: dispatch(conn, @endpoint, method, path, Jason.encode!(body)),
+      else: dispatch(conn, @endpoint, method, path)
   end
+
+  @shown %{"hosts" => ["api.office.example.org:443"]}
 
   defp outcomes(action),
     do:
@@ -112,7 +119,7 @@ defmodule EhosWeb.ServiceHostsControllerTest do
              "holds" => false
            } = waiting
 
-    agreed = call(c.owner, :post, c.caller_base <> "/services/#{c.service}")
+    agreed = call(c.owner, :post, c.caller_base <> "/services/#{c.service}", @shown)
 
     assert json_response(agreed, 200) == %{
              "service" => c.service,
@@ -137,7 +144,7 @@ defmodule EhosWeb.ServiceHostsControllerTest do
     # No service agreement given yet.
     assert %{"error" => "not_found"} =
              c.owner
-             |> call(:post, c.caller_base <> "/services/#{c.service}")
+             |> call(:post, c.caller_base <> "/services/#{c.service}", @shown)
              |> json_response(404)
 
     call(c.administrator, :post, c.service_base <> "/callers/#{c.caller}")
@@ -146,14 +153,27 @@ defmodule EhosWeb.ServiceHostsControllerTest do
 
     assert %{"error" => "forbidden", "message" => message} =
              stranger
-             |> call(:post, c.caller_base <> "/services/#{c.service}")
+             |> call(:post, c.caller_base <> "/services/#{c.service}", @shown)
              |> json_response(403)
 
     assert message =~ "ehos.release.approve for #{c.caller}"
 
+    # Hosts that are not those in force, or none given, agree to nothing.
+    assert %{"error" => "hosts_changed"} =
+             c.owner
+             |> call(:post, c.caller_base <> "/services/#{c.service}", %{"hosts" => []})
+             |> json_response(409)
+
+    assert %{"error" => "hosts_changed"} =
+             c.owner
+             |> call(:post, c.caller_base <> "/services/#{c.service}")
+             |> json_response(409)
+
     assert outcomes("service.agree_application") == [
              {:refused, "not_found"},
-             {:refused, "forbidden"}
+             {:refused, "forbidden"},
+             {:refused, "hosts_changed"},
+             {:refused, "hosts_changed"}
            ]
   end
 

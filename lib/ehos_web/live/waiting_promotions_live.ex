@@ -104,6 +104,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
               id={"agree-side-#{side.environment.name}-#{side.application}-#{side.service}"}
               phx-click="agree_side"
               phx-value-service={side.service_id}
+              phx-value-hosts={Enum.join(side.hosts, ",")}
               phx-value-application={side.application_id}
               phx-value-environment={side.environment.id}
             >
@@ -150,7 +151,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
     [service, caller, environment] = named(shown)
 
     socket =
-      case decide(action, scope, ids(params)) do
+      case decide(action, scope, ids(params), shown_hosts(params)) do
         {:ok, _agreement} ->
           verb = String.trim_trailing(action, "_side")
           said = ServiceAgreementsView.side_agreed(verb, service, caller, environment)
@@ -164,10 +165,17 @@ defmodule EhosWeb.WaitingPromotionsLive do
     {:noreply, assign(socket, :service_sides, ServiceAgreements.for_approver(scope))}
   end
 
-  defp decide("agree_side", scope, [service_id, application_id, environment_id]),
-    do: ServiceAgreements.agree_for_application(scope, service_id, application_id, environment_id)
+  defp decide("agree_side", scope, [service_id, application_id, environment_id], shown),
+    do:
+      ServiceAgreements.agree_for_application(
+        scope,
+        service_id,
+        application_id,
+        environment_id,
+        shown
+      )
 
-  defp decide("withdraw_side", scope, [service_id, application_id, environment_id]),
+  defp decide("withdraw_side", scope, [service_id, application_id, environment_id], _shown),
     do:
       ServiceAgreements.withdraw_for_application(
         scope,
@@ -182,6 +190,12 @@ defmodule EhosWeb.WaitingPromotionsLive do
 
   defp named(side),
     do: [%{name: side.service}, %{name: side.application}, %{name: side.environment.name}]
+
+  # D-175: the hosts the page showed the person, which the decision holds to the hosts in force.
+  defp shown_hosts(%{"hosts" => hosts}) when is_binary(hosts),
+    do: String.split(hosts, ",", trim: true)
+
+  defp shown_hosts(_params), do: []
 
   defp shown?(side, params),
     do: [side.service_id, side.application_id, side.environment.id] == ids(params)

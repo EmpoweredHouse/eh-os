@@ -106,7 +106,7 @@ can be one person.
 | `GET /api/v1/applications/:name/environments/:environment/services` | 200 `{"application", "kind", "environment", "requests": [...]}`. For a utility service, each application that asks to call it there or is agreed to. For an application, each utility service that it asks to call there or is agreed for. |
 | `POST /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{"service", "application", "environment", "agreed": true}`. `:name` is the utility service and `:caller` the application. A service agreement given again stays as it is, and is recorded again. |
 | `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{…, "agreed": false}`. |
-| `POST /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{"service", "application", "environment", "application_agreed": true}`. `:name` is the application and `:service` the utility service. The application's side agrees to the hosts that the service names there. Given again for the same hosts, it stays as it is, and is recorded again. Given again after the hosts changed, it agrees to the hosts in force now. |
+| `POST /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{"service", "application", "environment", "application_agreed": true}`. `:name` is the application and `:service` the utility service. The body is `{"hosts": [...]}`: the hosts that the person was shown, each `host:port`, as `GET` lists them. The application's side agrees to them, and only if they are the hosts that the service names there now. Given again for the same hosts, it stays as it is, and is recorded again. Given again after the hosts changed, it agrees to the hosts in force now. |
 | `DELETE /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{…, "application_agreed": false}`. The service's side stays. |
 
 Each item of `requests` has these keys:
@@ -148,8 +148,11 @@ Refusals:
 - 409 `not_requested`: no deployment of the application in force there asks to call the service.
 - 409 `too_many_callers`: the utility service has 128 service agreements there, the most that EHOS
   gives.
-- 409 `no_hosts`: the side of the application is given or withdrawn, and the utility service names
-  no host there. The service agreement needs no side of the application.
+- 409 `no_hosts`: the side of the application is given, and the utility service names no host
+  there. The service agreement needs no side of the application. A side given before can still be
+  withdrawn.
+- 409 `hosts_changed`: the hosts in the body are not the hosts that the utility service names there
+  now. Read them again with `GET`, then agree to them.
 
 For the side of the application, 403 `forbidden` means that the person may not approve the releases
 of the application there, and 404 `not_found` also means that no service agreement is given, or,

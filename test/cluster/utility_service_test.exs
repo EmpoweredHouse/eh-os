@@ -215,7 +215,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
 
     {output, 0} =
       exec_python(ns, pod, """
-      import os, socket, ssl, urllib.request
+      import os, socket, ssl, urllib.error, urllib.request
       assert os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
       # The proxy decides by the name in the handshake; whether the image trusts the host's
       # certificate is not what is tried here.
@@ -224,8 +224,12 @@ defmodule Ehos.Cluster.UtilityServiceTest do
           try:
               urllib.request.urlopen(url, timeout=10, context=context).read(1)
               print("reached", url)
-          except Exception:
-              print("refused", url)
+          # An HTTP answer, an error status included, came from the host: it was reached.
+          except urllib.error.HTTPError:
+              print("reached", url)
+          # The proxy refused the tunnel or cut the handshake.
+          except urllib.error.URLError as refused:
+              print("refused", url, type(refused.reason).__name__)
       try:
           socket.create_connection(("1.1.1.1", 443), timeout=3).close()
           print("reached direct")

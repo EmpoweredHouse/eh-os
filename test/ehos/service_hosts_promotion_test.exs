@@ -263,6 +263,25 @@ defmodule Ehos.ServiceHostsPromotionTest do
     assert holds?(c, c.caller_app) and holds?(c, later)
   end
 
+  test "a host replaced by another is agreed to as the promoted version names them", c do
+    {_candidate, first} = requested(c, [@first])
+    {:ok, _} = Promotions.approve(c.approver, first.id)
+
+    {_candidate, promotion} = requested(c, [@second])
+    assert promotion.adds_hosts == ["files.office.example.org:443"]
+    {:ok, _} = Promotions.approve(c.approver, promotion.id)
+
+    agreement =
+      Repo.get_by!(Ehos.Services.Agreement,
+        service_id: c.service_app.id,
+        application_id: c.caller_app.id,
+        environment_id: c.production.id
+      )
+
+    assert agreement.application_hosts == ["files.office.example.org:443"]
+    assert holds?(c, c.caller_app)
+  end
+
   test "a port of a host added is a host added", c do
     {_candidate, first} = requested(c, [@first])
     {:ok, _} = Promotions.approve(c.approver, first.id)

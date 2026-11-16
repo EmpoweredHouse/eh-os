@@ -91,8 +91,19 @@ defmodule Ehos.Services.ApplicationSideTest do
   defp agree(c, scope),
     do: Agreements.agree(scope, c.service.id, c.caller.id, c.target.id)
 
+  # As a page does: with the hosts in force there, which it showed.
   defp agree_side(c, scope),
-    do: Agreements.agree_for_application(scope, c.service.id, c.caller.id, c.target.id)
+    do: agree_side(c, scope, hosts_now(c))
+
+  defp agree_side(c, scope, shown),
+    do: Agreements.agree_for_application(scope, c.service.id, c.caller.id, c.target.id, shown)
+
+  defp hosts_now(c) do
+    case Agreements.hosts_through(c.target, [c.service.name]) do
+      [%{hosts: hosts}] -> hosts
+      [] -> []
+    end
+  end
 
   defp withdraw_side(c, scope),
     do: Agreements.withdraw_for_application(scope, c.service.id, c.caller.id, c.target.id)
@@ -162,6 +173,19 @@ defmodule Ehos.Services.ApplicationSideTest do
 
       assert events("service.agree_application") == [{:refused, "forbidden"}]
       assert events("service.withdraw_application") == [{:refused, "forbidden"}]
+    end
+
+    test "is refused for the application's side for hosts that are not those in force", c do
+      {:ok, _agreement} = agree(c, c.deployer)
+
+      # A page showed the hosts before a deployment added one.
+      shown = hosts_now(c)
+      more = @hosts ++ [%{"host" => "files.office.example.org", "port" => 443}]
+      deploy(c.admin, c.target, service_manifest(c.service.name, more))
+
+      assert agree_side(c, c.owner, shown) == {:error, :hosts_changed}
+      refute holds?(c)
+      assert events("service.agree_application") == [{:refused, "hosts_changed"}]
     end
 
     test "is refused for the application's side while no service agreement is given", c do

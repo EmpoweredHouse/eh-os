@@ -217,6 +217,7 @@ defmodule Ehos.Promotions.Review do
         else: %{
           adds: promotion.adds_hosts,
           before: [],
+          after: [],
           callers:
             promotion.callers
             |> Applications.get_applications()

@@ -121,6 +121,7 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
             id={"agree-side-#{request.service}"}
             phx-click="agree_side"
             phx-value-service={request.service}
+            phx-value-hosts={Enum.join(request.hosts, ",")}
           >
             Agree to hosts
           </.button>
@@ -247,6 +248,11 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   the API says too.
   """
   @spec side_refusal(atom(), named(), named(), named()) :: String.t()
+  def side_refusal(:hosts_changed, service, _caller, environment),
+    do:
+      "The hosts of #{service.name} in #{environment.name} are not the ones you were shown. " <>
+        "Read the hosts again, then agree to them."
+
   def side_refusal(:forbidden, _service, caller, environment),
     do:
       "You cannot agree for #{caller.name} in #{environment.name}. Ask a person who manages " <>

@@ -14,7 +14,7 @@ defmodule Ehos.Services.Agreements do
   - `agree/4` gives one, for someone who holds `ehos.application.deploy` for the service there, and
     only to an application whose deployment in force there asks for the service;
   - `withdraw/4` withdraws one, for the same people, and keeps its row marked withdrawn;
-  - `agree_for_application/4` and `withdraw_for_application/4` give and withdraw the application's
+  - `agree_for_application/5` and `withdraw_for_application/4` give and withdraw the application's
     side, for someone who holds `ehos.release.approve` for the application there, where the
     service names a host outside;
   - `for_approver/1` lists the service agreements whose application's side a person may give or
@@ -409,7 +409,13 @@ defmodule Ehos.Services.Agreements do
   end
 
   @typedoc "Why a service agreement or its withdrawal was refused; each is recorded."
-  @type refusal :: :forbidden | :not_found | :not_requested | :too_many_callers | :no_hosts
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :not_requested
+          | :too_many_callers
+          | :no_hosts
+          | :hosts_changed
 
   @doc """
   Agrees, as a decision of `scope`, that the application `application_id` may call the utility
@@ -457,24 +463,28 @@ defmodule Ehos.Services.Agreements do
   @doc """
   Agrees, as a decision of `scope`, for the application's side of the service agreement that the
   application `application_id` may call the utility service `service_id` in the environment
-  `environment_id` (D-175): that what the application sends the service may reach the hosts outside
-  the installation that the service's version in force there names. The audit record keeps those
-  hosts. The service agreement holds from then on, while the application asks.
+  `environment_id` (D-175): that what the application sends the service may reach `shown`, the hosts
+  outside the installation the person was shown, each `host:port`, which are those the service's
+  version in force there names. The audit record keeps those hosts. The service agreement holds
+  from then on, while the application asks.
 
   Refused, and recorded: `:forbidden` without `ehos.release.approve` for the application there;
   `:not_found` as `withdraw/4` is, when no service agreement is given; `:no_hosts` when the
-  service's version in force there names no host, so the service's side alone holds. An
+  service's version in force there names no host, so the service's side alone holds;
+  `:hosts_changed` when `shown` are not the hosts in force there, so nobody agrees to a host they
+  were not shown. An
   application's side already given for every host in force is given again without a change, and
   recorded; one given for other hosts is given again for the hosts in force now.
   """
-  @spec agree_for_application(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+  @spec agree_for_application(Scope.t() | nil, String.t(), String.t(), String.t(), term()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
-  def agree_for_application(scope, service_id, application_id, environment_id) do
+  def agree_for_application(scope, service_id, application_id, environment_id, shown) do
     given = {service_id, application_id, environment_id}
 
     decide(scope, "service.agree_application", :application, given, fn
       service, caller, environment ->
-        with {:ok, agreement, hosts} <- with_hosts(service, caller, environment) do
+        with {:ok, agreement, hosts} <- with_hosts(service, caller, environment),
+             :ok <- as_shown(shown, hosts) do
           {:ok, application_agreed(agreement, scope.person.id, hosts), hosts: hosts}
         end
     end)
@@ -484,7 +494,7 @@ defmodule Ehos.Services.Agreements do
   Withdraws, as a decision of `scope`, the application's side of the service agreement (D-175),
   for someone who holds `ehos.release.approve` for the application there. The service's side stays;
   the service agreement holds again once the application's side agrees again. Refused, and
-  recorded, as `agree_for_application/4` is, and as `:not_found` when the application's side is
+  recorded, as `agree_for_application/5` is, and as `:not_found` when the application's side is
   not given. It is withdrawn whatever the hosts in force are now, none included.
   """
   @spec withdraw_for_application(Scope.t() | nil, String.t(), String.t(), String.t()) ::
@@ -503,6 +513,13 @@ defmodule Ehos.Services.Agreements do
             {:error, :not_found}
         end
     end)
+  end
+
+  # The hosts a person agrees to are those they were shown, in any order.
+  defp as_shown(shown, hosts) do
+    if is_list(shown) and Enum.sort(Enum.uniq(shown)) == Enum.sort(hosts),
+      do: :ok,
+      else: {:error, :hosts_changed}
   end
 
   # The service agreement given, and the hosts the service's version in force there names.
@@ -572,8 +589,9 @@ defmodule Ehos.Services.Agreements do
 
   @doc """
   Records, inside the approval of a promotion of the utility service that adds `adds` to the hosts
-  in force in the environment, `before`, that the approver `scope` agreed for the application's
-  side of each of `application_ids` to the added hosts (D-175), so no caller is cut off by it.
+  in force in the environment, `before`, and puts `after` in force, that the approver `scope`
+  agreed for the application's side of each of `callers` to the added hosts (D-175), so no caller
+  is cut off by it.
 
   A side that covered the hosts before, because there were none or because it had agreed to each,
   now covers the added ones too, as the approver's. A side that did not cover them still waits:
@@ -584,6 +602,7 @@ defmodule Ehos.Services.Agreements do
   @spec agreed_by_promotion(Scope.t(), Ecto.UUID.t(), Ecto.UUID.t(), %{
           before: [String.t()],
           adds: [String.t()],
+          after: [String.t()],
           callers: [Ecto.UUID.t()]
         }) :: [Ecto.UUID.t()]
   def agreed_by_promotion(_scope, _service_id, _environment_id, %{callers: []}), do: []
@@ -600,8 +619,8 @@ defmodule Ehos.Services.Agreements do
     |> Enum.filter(&(application_side(&1, added.before) != :waiting))
     |> Enum.map(fn agreement ->
       # The hosts in force once it is approved, as a side agreed by a person holds them: a host
-      # dropped before is not kept agreed to.
-      hosts = Enum.sort(Enum.uniq(added.before ++ added.adds))
+      # the promoted version drops is not kept agreed to.
+      hosts = Enum.sort(Enum.uniq(added.after))
 
       Repo.update!(
         Ecto.Changeset.change(agreement,

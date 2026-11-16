@@ -1009,7 +1009,13 @@ defmodule EhosWeb.ApplicationLive do
     decided =
       case action do
         "agree_side" ->
-          ServiceAgreements.agree_for_application(scope, service_id, caller.id, environment.id)
+          ServiceAgreements.agree_for_application(
+            scope,
+            service_id,
+            caller.id,
+            environment.id,
+            shown_hosts(params)
+          )
 
         "withdraw_side" ->
           ServiceAgreements.withdraw_for_application(scope, service_id, caller.id, environment.id)
@@ -1120,4 +1126,10 @@ defmodule EhosWeb.ApplicationLive do
 
     {:noreply, assign_defaults(socket)}
   end
+
+  # D-175: the hosts the page showed the person, which the decision holds to the hosts in force.
+  defp shown_hosts(%{"hosts" => hosts}) when is_binary(hosts),
+    do: String.split(hosts, ",", trim: true)
+
+  defp shown_hosts(_params), do: []
 end

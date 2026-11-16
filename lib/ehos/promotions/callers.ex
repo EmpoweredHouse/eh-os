@@ -22,18 +22,20 @@ defmodule Ehos.Promotions.Callers do
   alias Ehos.Services.Agreements
 
   @typedoc """
-  The hosts the candidate adds (`adds`) to those of the version in force there (`before`), each
-  `host:port`, and the applications with a service agreement there, by id and name.
+  The hosts the candidate adds (`adds`) to those of the version in force there (`before`), and all
+  of the candidate's (`after`), each `host:port`, and the applications with a service agreement
+  there, by id and name.
   """
   @type outcome :: %{
           adds: [String.t()],
           before: [String.t()],
+          after: [String.t()],
           callers: [%{id: Ecto.UUID.t(), name: String.t()}]
         }
 
   @doc "What a promotion that adds no host, or of an application, decides for no caller."
   @spec none() :: outcome()
-  def none, do: %{adds: [], before: [], callers: []}
+  def none, do: %{adds: [], before: [], after: [], callers: []}
 
   @doc """
   What promoting `version`, a manifest version of `application`, to `environment` decides for the
@@ -48,14 +50,17 @@ defmodule Ehos.Promotions.Callers do
         []
       )
 
-    case version |> ManifestVersion.authority() |> Applications.egress() |> Kernel.--(before) do
+    candidate = version |> ManifestVersion.authority() |> Applications.egress()
+
+    case candidate -- before do
       [] ->
-        %{none() | before: before}
+        %{none() | before: before, after: candidate}
 
       adds ->
         %{
           adds: Enum.sort(adds),
           before: before,
+          after: candidate,
           callers: Agreements.callers(service.id, environment.id)
         }
     end

@@ -131,6 +131,13 @@ agreement = fn admin, decide ->
   end
 end
 
+# The application's side agrees to the hosts the service names there, as its tab shows them.
+agreed_to_hosts = fn admin, service_id, caller_id, environment_id ->
+  environment = Environments.get_environment_by_name(given.production)
+  [%{hosts: hosts}] = Agreements.hosts_through(environment, [given.service])
+  Agreements.agree_for_application(admin, service_id, caller_id, environment_id, hosts)
+end
+
 removed = fn
   _admin, nil ->
     %{removed: false}
@@ -152,7 +159,7 @@ end
         "caller" -> caller.(admin)
         "agree" -> agreement.(admin, &Agreements.agree/4)
         "withdraw" -> agreement.(admin, &Agreements.withdraw/4)
-        "agree_application" -> agreement.(admin, &Agreements.agree_for_application/4)
+        "agree_application" -> agreement.(admin, agreed_to_hosts)
         "withdraw_application" -> agreement.(admin, &Agreements.withdraw_for_application/4)
         "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
