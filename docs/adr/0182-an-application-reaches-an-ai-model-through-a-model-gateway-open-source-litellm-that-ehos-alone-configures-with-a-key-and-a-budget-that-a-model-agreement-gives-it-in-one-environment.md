@@ -156,8 +156,9 @@ on.**
 - A change to the agreement's budget or models changes the key in LiteLLM. Withdrawing the
   agreement deletes the key and the rule. The rule is removed whether or not LiteLLM answers.
   EHOS shows the withdrawal as done only once LiteLLM confirmed the deletion, and until then as
-  not finished, and it tries the deletion again until LiteLLM confirms it. The same holds when a
-  deployment asks for fewer models. In the experiment, with one replica, the next call with a
+  not finished, and it tries the deletion again until LiteLLM confirms it or answers that the
+  key is not there; that answer was not tested. The same holds when a deployment asks for fewer
+  models. In the experiment, with one replica, the next call with a
   deleted key or past a lowered budget was refused; a change of a key's models was not tested.
 - The open-source version cannot give a key a new value: the route that does is in the paid
   version, which was read in LiteLLM's code, not run. EHOS replaces a key by making a new one,
