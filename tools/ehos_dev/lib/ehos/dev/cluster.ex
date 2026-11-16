@@ -21,7 +21,8 @@ defmodule Ehos.Dev.Cluster do
       unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, with more connections and memory for the PostgreSQL
-      instance `shared` than the chart gives, for the cluster tests, and waits until everything is
+      instance `shared` than the chart gives, a smaller CPU request for the keeper and for an
+      environment's container that names none, for the cluster tests, and waits until everything is
       ready and the console's certificate is issued. When `ehos-system` holds the Secret
       `ehos-pull-credential`, which the developer creates, the chart gives it to environments as
       their pull credential;
@@ -49,6 +50,14 @@ defmodule Ehos.Dev.Cluster do
   @shared_parameters %{"max_connections" => "230"}
   @shared_sessions 160
   @shared_memory "1536Mi"
+  # #1609: CI's one node has no CPU to spare (#919); since the keeper's 20m joined it, a grants
+  # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
+  # amount; its limit, and an installation's request, stay the chart's.
+  @keeper_cpu "1m"
+  # #919: every environment's container that asks for no CPU gets the LimitRange's request, 100m
+  # in the chart. The cluster tests leave about ten applications running on CI's one node, most
+  # asking for none, and the node ran out. The local cluster alone gives such a container this.
+  @environment_cpu "10m"
   @secret_dir "_build/ehos-build"
   @host "ehos.localhost"
   @namespace "ehos-system"
@@ -214,7 +223,8 @@ defmodule Ehos.Dev.Cluster do
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
     * `:values_file` — where `deploy/1` writes the chart values that size the instance `shared`
-      for the cluster tests. Defaults to `#{@values_file}`.
+      and the CPU requests of the keeper and of environments' containers for the cluster tests.
+      Defaults to `#{@values_file}`.
     * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools and
       EmpoweredHouse/eh-os-contract, which the image's build fetches `ehos_design` (D-72) and
       `eh_os_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
@@ -638,20 +648,43 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
-  # cluster tests. Helm replaces a list whole, so the file repeats every instance, read from the
-  # checkout's chart, whose images Renovate keeps; it is JSON, which Helm reads as YAML. The path
-  # is `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input
-  # from a request.
+  # cluster tests, the keeper's CPU request, and the CPU an environment's container gets when it
+  # asks for none. Helm replaces a list whole, so the file repeats every instance and every
+  # LimitRange item, read from the checkout's chart, whose images Renovate keeps; it merges a map,
+  # so the keeper's other resources and the environments' other settings stay the chart's. It is
+  # JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
+  # caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path) do
+    chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
+
     instances =
-      Ehos.Dev.path(@chart_values)
-      |> YamlElixir.read_from_file!()
+      chart
       |> get_in(["dataResources", "postgres"])
       |> Enum.map(&sized_for_tests/1)
 
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, Jason.encode!(%{"dataResources" => %{"postgres" => instances}}))
+
+    values = %{
+      "dataResources" => %{"postgres" => instances},
+      "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
+      "environments" => %{
+        "limits" => small_requests(get_in(chart, ["environments", "limits"])),
+        "ephemeral" => %{
+          "limits" => small_requests(get_in(chart, ["environments", "ephemeral", "limits"]))
+        }
+      }
+    }
+
+    File.write!(path, Jason.encode!(values))
+  end
+
+  # A LimitRange's items, as the chart gives them, with a container's default CPU request made
+  # small; Helm replaces a list whole, so each item is repeated.
+  defp small_requests(limits) do
+    Enum.map(limits, fn item ->
+      put_in(item, [Access.key("defaultRequest", %{}), "cpu"], @environment_cpu)
+    end)
   end
 
   defp sized_for_tests(%{"name" => "shared"} = instance) do

@@ -277,7 +277,8 @@ defmodule Ehos.Dev.ClusterTest do
       assert File.read!(ca_file) == @ca_pem
 
       # #1158: the chart's instances, from its values.yaml, with `shared` given more connections
-      # and memory for the cluster tests, in a file given before EHOS's own settings.
+      # and memory for the cluster tests, and the keeper a smaller CPU request, in a file given
+      # before EHOS's own settings.
       assert value_of(ehos, "-f") == values_file()
       assert Enum.find_index(ehos, &(&1 == "-f")) < Enum.find_index(ehos, &(&1 == "--set"))
 
@@ -286,8 +287,8 @@ defmodule Ehos.Dev.ClusterTest do
         |> YamlElixir.read_from_file!()
         |> get_in(["dataResources", "postgres"])
 
-      written =
-        values_file() |> File.read!() |> Jason.decode!() |> get_in(["dataResources", "postgres"])
+      values = values_file() |> File.read!() |> Jason.decode!()
+      written = get_in(values, ["dataResources", "postgres"])
 
       sized = fn
         %{"name" => "shared"} = instance ->
@@ -305,6 +306,31 @@ defmodule Ehos.Dev.ClusterTest do
       end
 
       assert written == Enum.map(chart, sized)
+      # #1609: the keeper asks CI's one node for a token of CPU; Helm merges it into the chart's.
+      assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
+
+      # #919: an environment's container that asks for no CPU gets 10m, its other defaults the
+      # chart's.
+      chart_environments =
+        Ehos.Dev.path("deploy/charts/ehos/values.yaml")
+        |> YamlElixir.read_from_file!()
+        |> Map.fetch!("environments")
+
+      small = fn limits ->
+        Enum.map(limits, &put_in(&1, ["defaultRequest", "cpu"], "10m"))
+      end
+
+      assert values["environments"] == %{
+               "limits" => small.(chart_environments["limits"]),
+               "ephemeral" => %{"limits" => small.(chart_environments["ephemeral"]["limits"])}
+             }
+
+      for limits <- [
+            values["environments"]["limits"],
+            values["environments"]["ephemeral"]["limits"]
+          ],
+          item <- limits,
+          do: assert(item["defaultRequest"]["cpu"] == "10m")
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
