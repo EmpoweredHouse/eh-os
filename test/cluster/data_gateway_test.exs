@@ -51,32 +51,72 @@ defmodule Ehos.Cluster.DataGatewayTest do
              c.session["database"]
 
     {port, _listener} = tunnel(c, c.key)
-    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
-    assert {:ok, %Postgrex.Result{rows: [[1]]}} = select_one(c, port)
+    conn = sign_in(c, port)
+    assert_received {:tunnel, {:open, _tunnel}}
+    assert {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
   end
 
   @tag index: 1
-  test "refuses another key, an identifier that is no session's, and a session that ended", c do
-    {_port, _listener} = tunnel(c, EhosTunnel.Key.generate())
+  test "refuses another key, a malformed identifier, one that is no session's, and an ended session",
+       c do
+    refused(tunnel(c, EhosTunnel.Key.generate()))
     assert_receive {:tunnel, {:refused, _tunnel, %{status: 403, reason: :refused}}}, 15_000
 
-    {_port, _listener} =
-      tunnel(%{c | session: put_in(c.session, ["tunnel", "url"], other_url(c))}, c.key)
-
+    refused(tunnel(with_url(c, other_url(c)), c.key))
     assert_receive {:tunnel, {:refused, _tunnel, %{status: 403, reason: :refused}}}, 15_000
+
+    refused(
+      tunnel(
+        with_url(c, String.replace(c.session["tunnel"]["url"], c.session["id"], "not-one")),
+        c.key
+      )
+    )
+
+    assert_receive {:tunnel, {:refused, _tunnel, %{status: 400, reason: :malformed}}}, 15_000
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
-    {_port, _listener} = tunnel(c, c.key)
+    refused(tunnel(c, c.key))
 
     assert_receive {:tunnel,
                     {:refused, _tunnel, %{status: 409, reason: :ended, end_reason: :ended}}},
                    15_000
   end
 
+  @tag index: 1
+  test "refuses a handshake without a client certificate, and plain HTTP", c do
+    [{:Certificate, gateway_ca, :not_encrypted}] =
+      :public_key.pem_decode(c.session["gatewayCa"]["certificate"])
+
+    %URI{host: host} = URI.parse(c.session["tunnel"]["url"])
+
+    refused =
+      case :ssl.connect(String.to_charlist(host), 443,
+             versions: [:"tlsv1.3"],
+             verify: :verify_peer,
+             cacerts: [gateway_ca],
+             server_name_indication: String.to_charlist(host),
+             active: false
+           ) do
+        {:ok, tls} -> :ssl.recv(tls, 0, 5_000)
+        error -> error
+      end
+
+    assert {:error, _alert} = refused
+
+    # The HTTP entry point upgrades nothing for the gateway's name: no tunnel without TLS.
+    path = URI.parse(c.session["tunnel"]["url"]).path
+
+    refute match?(
+             {:ok, %Req.Response{status: 101}},
+             Req.get("http://#{host}#{path}", retry: false, redirect: false)
+           )
+  end
+
   @tag index: 2
   test "closes the tunnel within fifteen seconds of the session ending through EHOS's API", c do
-    {_port, _listener} = tunnel(c, c.key)
-    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+    {port, _listener} = tunnel(c, c.key)
+    _conn = sign_in(c, port)
+    assert_received {:tunnel, {:open, _tunnel}}
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
 
@@ -86,8 +126,9 @@ defmodule Ehos.Cluster.DataGatewayTest do
   @tag index: 3
   @tag evidence: "FM-20"
   test "closes the tunnel within fifteen seconds of the person's binding being removed", c do
-    {_port, _listener} = tunnel(c, c.key)
-    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+    {port, _listener} = tunnel(c, c.key)
+    _conn = sign_in(c, port)
+    assert_received {:tunnel, {:open, _tunnel}}
 
     governance_eval!("test/support/cluster/data_gateway_unbind.exs", "DATA_GATEWAY_UNBOUND",
       binding: c.reader["binding"]
@@ -118,7 +159,8 @@ defmodule Ehos.Cluster.DataGatewayTest do
   @tag index: 5
   test "keeps an open tunnel while the governance plane is stopped, and refuses a new one", c do
     {port, _listener} = tunnel(c, c.key)
-    assert_receive {:tunnel, {:open, _tunnel}}, 15_000
+    conn = sign_in(c, port)
+    assert_received {:tunnel, {:open, _tunnel}}
 
     replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
 
@@ -136,17 +178,27 @@ defmodule Ehos.Cluster.DataGatewayTest do
         "--timeout=2m"
       ])
 
-      # Past a check of the gateway's, which the governance plane does not answer.
+      # Past a check of the gateway's, which the governance plane does not answer: the same
+      # connection still answers.
       Process.sleep(@check_ms)
-      assert {:ok, %Postgrex.Result{rows: [[1]]}} = select_one(c, port)
+      assert {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
 
-      {_port, _listener} = tunnel(c, c.key)
+      refused(tunnel(c, c.key))
       assert_receive {:tunnel, {:refused, _tunnel, %{status: 503, reason: :unavailable}}}, 15_000
     after
       kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])
     end
   end
+
+  # A local connection to the client's port, which makes it open its tunnel: nothing is sent, so
+  # the gateway's answer is all the test waits for.
+  defp refused({port, _listener}) do
+    {:ok, _socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+    :ok
+  end
+
+  defp with_url(c, url), do: %{c | session: put_in(c.session, ["tunnel", "url"], url)}
 
   defp receive_event do
     receive do
@@ -176,9 +228,10 @@ defmodule Ehos.Cluster.DataGatewayTest do
     {Client.port(listener), listener}
   end
 
-  # A sign-in and a statement over one tunnel, verifying the instance's certificate and its name
-  # against the data CA the session's answer carried: TLS runs end to end inside the tunnel.
-  defp select_one(c, port) do
+  # A sign-in over one tunnel, verifying the instance's certificate and its name against the data
+  # CA the session's answer carried: TLS runs end to end inside the tunnel. The connection stays
+  # open, so the tunnel does, until the test ends.
+  defp sign_in(c, port) do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
 
@@ -194,13 +247,12 @@ defmodule Ehos.Cluster.DataGatewayTest do
           cacerts: [ca],
           server_name_indication: String.to_charlist(c.session["database"]["host"])
         ],
+        pool_size: 1,
         backoff_type: :stop,
         sync_connect: true
       )
 
-    result = Postgrex.query(conn, "SELECT 1", [])
-    GenServer.stop(conn)
-    result
+    conn
   end
 
   defp other_url(c),
