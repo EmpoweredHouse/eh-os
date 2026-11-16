@@ -594,6 +594,18 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
     end
 
+    # The chart gives the operator no Role in ehos-data when it lists no instance, and nothing was
+    # made there for this binding, so its removal neither looks nor waits there.
+    test "is let go when deleted, without looking in ehos-data", %{cluster: cluster} do
+      run(:add, deployment())
+      mock_list_refused_in_data(cluster)
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+      refute_received {:read, _kind, "ehos-data", _name}
+    end
+
     test "fails the same way on every pass" do
       run(:add, deployment())
 
@@ -3274,6 +3286,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     stub(Ehos.Operator.SettingsMock, :environment, fn ->
       %{settings() | external_resources: external}
+    end)
+  end
+
+  # Listing anything in ehos-data is forbidden, as for an operator with no Role there.
+  defp mock_list_refused_in_data(cluster) do
+    stub(KubeMock, :list, fn
+      _conn, _api, _kind, "ehos-data", _labels ->
+        {:error, :forbidden}
+
+      _conn, _api, kind, namespace, labels ->
+        {:ok, listed(cluster, kind, namespace, labels)}
     end)
   end
 
