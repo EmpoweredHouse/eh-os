@@ -213,6 +213,14 @@ defmodule Ehos.DataAccess.GatewayTest do
                {:ok, %{certificate: pem, key_sha256: Base.encode64(:crypto.hash(:sha256, spki))}}
     end
 
+    test "answers the gateway CA the same way" do
+      pem = File.read!("test/support/fixtures/certificates/ca-ehos-localhost.pem")
+      Hammox.stub(Ehos.DataAccess.SettingsMock, :gateway_ca, fn -> {:ok, pem} end)
+
+      assert {:ok, %{certificate: ^pem, key_sha256: sha}} = DataAccess.gateway_ca()
+      assert byte_size(Base.decode64!(sha)) == 32
+    end
+
     test "is missing when the installation gives none, or not a certificate" do
       Hammox.stub(Ehos.DataAccess.SettingsMock, :data_ca, fn -> {:error, :missing} end)
       assert DataAccess.data_ca() == {:error, :missing}

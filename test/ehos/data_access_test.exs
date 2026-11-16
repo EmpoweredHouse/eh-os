@@ -578,17 +578,24 @@ defmodule Ehos.DataAccessTest do
 
     test "reads the chart's ceiling, eight hours unless it sets less, and refuses another" do
       assert DataAccess.from_env!(%{}) ==
-               [max_session_ttl: 28_800, data_namespace: "ehos-data", data_ca_file: nil]
+               [
+                 max_session_ttl: 28_800,
+                 data_namespace: "ehos-data",
+                 data_ca_file: nil,
+                 gateway_ca_file: nil
+               ]
 
       assert DataAccess.from_env!(%{
                "EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":7200}),
                "EHOS_DATA_NAMESPACE" => "data",
-               "EHOS_DATA_CA_FILE" => "/etc/ehos/data-ca/ca.crt"
+               "EHOS_DATA_CA_FILE" => "/etc/ehos/data-ca/ca.crt",
+               "EHOS_GATEWAY_CA_FILE" => "/etc/ehos/gateway-ca/ca.crt"
              }) ==
                [
                  max_session_ttl: 7_200,
                  data_namespace: "data",
-                 data_ca_file: "/etc/ehos/data-ca/ca.crt"
+                 data_ca_file: "/etc/ehos/data-ca/ca.crt",
+                 gateway_ca_file: "/etc/ehos/gateway-ca/ca.crt"
                ]
 
       assert_raise ArgumentError, fn ->

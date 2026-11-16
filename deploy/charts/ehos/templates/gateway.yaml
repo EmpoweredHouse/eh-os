@@ -3,15 +3,17 @@ The data gateway (D-149, D-179): in ehos-system, it carries a person's database 
 their client to the session's instance, one WebSocket per connection at data.<host>. Traefik passes
 that name through by SNI on the HTTPS entry point, with a PROXY v2 header, as it does the
 console's (console-route.yaml); the gateway ends TLS with a certificate of its own, from the
-console's issuer, and asks each client for the certificate of its session's key.
+gateway CA below, which `ehosctl` keeps from a person's first login as it keeps the data CA
+(D-181), and asks each client for the certificate of its session's key.
 
 It holds no database connection, no OpenBao access and no access to the cluster's API: its service
 account is bound to no role, and its one token is projected for the governance plane's internal
 listener, which asks the API server whose it is (TokenReview). It learns each tunnel's instance
 there, and checks its tunnels there every fifteen seconds.
 
-The internal listener's certificate comes from a CA of its own in ehos-system, which the gateway
-verifies; the data CA's certificate is copied to the governance plane, which hands it to clients.
+The internal listener's certificate comes from the same CA, which the gateway verifies it against by
+the governance plane's Service's name; the data CA's certificate is copied to the governance plane,
+which hands both CAs to clients.
 */ -}}
 {{- if include "ehos.gatewayEnabled" . }}
 {{- $namespace := include "ehos.namespace" . -}}
@@ -23,11 +25,10 @@ verifies; the data CA's certificate is copied to the governance plane, which han
 {{- $gateway := include "ehos.selectorLabels" (dict "context" . "component" "gateway") -}}
 {{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
 {{- $host := include "ehos.gatewayHost" . -}}
-{{- $issuer := include "ehos.consoleIssuer" . | fromJson -}}
 {{- $internal := printf "%s-internal" $governanceName -}}
 {{- $settings := dict
   "governance" (printf "https://%s.%s.svc:4444" $governanceName $namespace)
-  "governanceCa" "/etc/ehos/internal-ca/ca.crt"
+  "governanceCa" "/etc/ehos/gateway-ca/ca.crt"
   "tokenFile" "/var/run/ehos/governance/token"
   "certificate" "/etc/ehos/gateway-tls"
   "port" 8443
@@ -35,11 +36,13 @@ verifies; the data CA's certificate is copied to the governance plane, which han
   "maxTunnels" (int .Values.gateway.maxTunnels)
   "connectionsPerClient" (int .Values.gateway.connectionsPerClient)
 -}}
-# The internal listener's CA, made once and kept in ehos-system, and the listener's certificate.
+# D-181: the gateway CA, made once and kept in ehos-system. Its key does not change when it is
+# renewed, so what `ehosctl` kept from a person's first login stays good; it outlives an uninstall,
+# as the data CA does. It issues the gateway's certificate and the internal listener's, nothing else.
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
-  name: {{ $internal }}-root
+  name: {{ $name }}-ca-root
   namespace: {{ $namespace }}
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
@@ -50,35 +53,40 @@ spec:
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: {{ $internal }}-ca
+  name: {{ $name }}-ca
   namespace: {{ $namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway
 spec:
   isCA: true
-  commonName: EHOS internal listener CA
-  secretName: {{ $internal }}-ca
+  commonName: EHOS data gateway CA
+  secretName: {{ $name }}-ca
+  duration: 87600h
   privateKey:
     algorithm: ECDSA
     size: 256
+    rotationPolicy: Never
   issuerRef:
-    name: {{ $internal }}-root
+    name: {{ $name }}-ca-root
     kind: Issuer
     group: cert-manager.io
 ---
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
-  name: {{ $internal }}
+  name: {{ $name }}
   namespace: {{ $namespace }}
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway
 spec:
   ca:
-    secretName: {{ $internal }}-ca
+    secretName: {{ $name }}-ca
 ---
+# D-149: the internal listener's certificate, for the governance plane's Service's name.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -96,7 +104,7 @@ spec:
     algorithm: ECDSA
     size: 256
   issuerRef:
-    name: {{ $internal }}
+    name: {{ $name }}
     kind: Issuer
     group: cert-manager.io
 ---
@@ -120,9 +128,8 @@ spec:
     namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: {{ $namespace }}
-{{- if $issuer.name }}
 ---
-# D-179: the gateway's own certificate for data.<host>, from the console's issuer.
+# D-181: the gateway's own certificate for data.<host>, from the gateway CA.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -135,11 +142,14 @@ spec:
   secretName: {{ $name }}-tls
   dnsNames:
     - {{ $host | quote }}
+  usages: ["server auth"]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
   issuerRef:
+    name: {{ $name }}
+    kind: Issuer
     group: cert-manager.io
-    kind: {{ $issuer.kind }}
-    name: {{ $issuer.name }}
-{{- end }}
 ---
 # Bound to no role: its one token is projected for the internal listener's audience.
 apiVersion: v1
@@ -226,8 +236,8 @@ spec:
             - name: governance-token
               mountPath: /var/run/ehos/governance
               readOnly: true
-            - name: internal-ca
-              mountPath: /etc/ehos/internal-ca
+            - name: gateway-ca
+              mountPath: /etc/ehos/gateway-ca
               readOnly: true
             - name: gateway-tls
               mountPath: /etc/ehos/gateway-tls
@@ -245,10 +255,10 @@ spec:
                   audience: {{ include "ehos.internalAudience" . }}
                   path: token
                   expirationSeconds: 3600
-        # The internal listener's CA's certificate, without its key.
-        - name: internal-ca
+        # The gateway CA's certificate, without its key, which certified the internal listener.
+        - name: gateway-ca
           secret:
-            secretName: {{ $internal }}-ca
+            secretName: {{ $name }}-ca
             items:
               - key: ca.crt
                 path: ca.crt

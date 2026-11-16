@@ -44,7 +44,7 @@ tests:
                 name: ehos-acme-console
               solvers:
                 - selector:
-                    dnsNames: [ehos.client.example, data.ehos.client.example]
+                    dnsNames: [ehos.client.example]
                   dns01:
                     acmeDNS:
                       host: http://acme-dns.ehos-acme-dns.svc.cluster.local
@@ -105,7 +105,7 @@ tests:
           pattern: "'ehos-system' : 'ehos-addresses'"
       - matchRegex:
           path: spec.validations[2].expression
-          pattern: "name in \\['ehos.client.example', 'data.ehos.client.example'\\]"
+          pattern: "name == 'ehos.client.example'"
       - matchRegex:
           path: spec.validations[2].expression
           pattern: "\\\\.ehos\\\\\\\\.client\\\\\\\\.example\\$'"

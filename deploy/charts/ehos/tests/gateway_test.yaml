@@ -46,7 +46,7 @@ tests:
       - equal:
           path: spec.template.spec.volumes[2].secret
           value:
-            secretName: ehos-governance-internal-ca
+            secretName: ehos-gateway-ca
             items:
               - key: ca.crt
                 path: ca.crt
@@ -66,7 +66,7 @@ tests:
           path: automountServiceAccountToken
           value: false
 
-  - it: certifies data.<host> from the console's issuer
+  - it: certifies data.<host> from the gateway CA, never from an ACME or the console's issuer
     documentSelector:
       path: metadata.name
       value: ehos-gateway-tls
@@ -76,10 +76,29 @@ tests:
           value:
             secretName: ehos-gateway-tls
             dnsNames: [data.ehos.example.com]
+            usages: [server auth]
+            privateKey:
+              algorithm: ECDSA
+              size: 256
             issuerRef:
+              name: ehos-gateway
+              kind: Issuer
               group: cert-manager.io
-              kind: ClusterIssuer
-              name: ehos-local-ca
+
+  - it: keeps the gateway CA's key when it renews it, and keeps the CA on uninstall
+    documentSelector:
+      path: metadata.name
+      value: ehos-gateway-ca
+    asserts:
+      - equal:
+          path: spec.privateKey.rotationPolicy
+          value: Never
+      - equal:
+          path: spec.isCA
+          value: true
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
 
   - it: passes data.<host> through by SNI with a PROXY header, as the console's address
     documentSelector:

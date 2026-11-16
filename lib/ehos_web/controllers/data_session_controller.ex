@@ -11,7 +11,8 @@ defmodule EhosWeb.DataSessionController do
   - `GET /api/v1/sessions` lists the caller's own open sessions;
   - `GET /api/v1/sessions/:id` reads one, `opening` until its role is applied (D-177);
   - `DELETE /api/v1/sessions/:id` ends one;
-  - `GET /api/v1/data-ca` answers the data CA a client keeps from its first login (D-179).
+  - `GET /api/v1/data-ca` answers the data CA and the gateway CA a client keeps from its first
+    login (D-179, D-181).
 
   Opening one and reading one also answer how to reach it (D-179): the data gateway's URL for its
   tunnels, the instance's host, port and database with the role as its user, and the data CA.
@@ -91,11 +92,13 @@ defmodule EhosWeb.DataSessionController do
     end
   end
 
-  @doc "`GET /api/v1/data-ca`: the data CA's certificate and its key's SHA-256."
+  @doc "`GET /api/v1/data-ca`: the data CA's and the gateway CA's certificates and keys' SHA-256."
   @spec data_ca(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def data_ca(conn, _params) do
-    case DataAccess.data_ca() do
-      {:ok, ca} -> json(conn, %{dataCa: shown_ca(ca)})
+    with {:ok, data} <- DataAccess.data_ca(),
+         {:ok, gateway} <- DataAccess.gateway_ca() do
+      json(conn, %{dataCa: shown_ca(data), gatewayCa: shown_ca(gateway)})
+    else
       {:error, :missing} -> refuse(conn, :not_found, :not_found, message(:no_data_ca, nil, nil))
     end
   end
@@ -108,14 +111,13 @@ defmodule EhosWeb.DataSessionController do
     |> Map.merge(%{
       tunnel: connection.tunnel,
       database: connection.database,
-      dataCa:
-        case DataAccess.data_ca() do
-          {:ok, ca} -> shown_ca(ca)
-          {:error, :missing} -> nil
-        end
+      dataCa: shown_ca(DataAccess.data_ca()),
+      gatewayCa: shown_ca(DataAccess.gateway_ca())
     })
   end
 
+  defp shown_ca({:ok, ca}), do: shown_ca(ca)
+  defp shown_ca({:error, :missing}), do: nil
   defp shown_ca(ca), do: %{certificate: ca.certificate, keySha256: ca.key_sha256}
 
   defp shown(%Session{} = session, application, environment) do
@@ -205,7 +207,8 @@ defmodule EhosWeb.DataSessionController do
     do: "The cluster did not take the data session. Try again later."
 
   def message(:no_data_ca, _application, _environment),
-    do: "This installation gives no data CA, so no data session can be reached through it."
+    do:
+      "This installation gives no data CA or gateway CA, so no data session can be reached through it."
 
   def message(:ehos_unavailable, _application, _environment),
     do: "EHOS cannot open a data session now. Try again later."

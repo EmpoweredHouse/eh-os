@@ -130,13 +130,15 @@ defmodule Ehos.DataAccess do
   @spec from_env!(%{String.t() => String.t()}) :: [
           max_session_ttl: pos_integer(),
           data_namespace: String.t(),
-          data_ca_file: String.t() | nil
+          data_ca_file: String.t() | nil,
+          gateway_ca_file: String.t() | nil
         ]
   def from_env!(env) do
     [
       max_session_ttl: max_ttl!(env["EHOS_DATA_ACCESS"]),
       data_namespace: present(env["EHOS_DATA_NAMESPACE"]) || "ehos-data",
-      data_ca_file: present(env["EHOS_DATA_CA_FILE"])
+      data_ca_file: present(env["EHOS_DATA_CA_FILE"]),
+      gateway_ca_file: present(env["EHOS_GATEWAY_CA_FILE"])
     ]
   end
 
@@ -824,21 +826,35 @@ defmodule Ehos.DataAccess do
     "wss://data.#{host}"
   end
 
+  @typedoc "A CA a client keeps: its certificate in PEM, and the SHA-256 of its key in base64."
+  @type kept_ca :: %{certificate: String.t(), key_sha256: String.t()}
+
   @doc """
   The data CA's certificate in PEM, and the SHA-256 of its public key in base64, which a client
   keeps from its first login and compares each session's with (D-149, D-179). `{:error, :missing}`
   when the installation gives none, or gives what is not a certificate.
   """
-  @spec data_ca() ::
-          {:ok, %{certificate: String.t(), key_sha256: String.t()}} | {:error, :missing}
-  def data_ca do
-    with {:ok, pem} <- Settings.current().data_ca(),
-         [{:Certificate, der, :not_encrypted} | _rest] <- :public_key.pem_decode(pem) do
-      {:ok, %{certificate: pem, key_sha256: Base.encode64(:crypto.hash(:sha256, spki(der)))}}
-    else
-      _missing -> {:error, :missing}
+  @spec data_ca() :: {:ok, kept_ca()} | {:error, :missing}
+  def data_ca, do: kept(Settings.current().data_ca())
+
+  @doc """
+  The gateway CA's certificate and its key's SHA-256, which a client keeps as it keeps the data CA,
+  and verifies the data gateway against (D-181). `{:error, :missing}` as for `data_ca/0`.
+  """
+  @spec gateway_ca() :: {:ok, kept_ca()} | {:error, :missing}
+  def gateway_ca, do: kept(Settings.current().gateway_ca())
+
+  defp kept({:ok, pem}) do
+    case :public_key.pem_decode(pem) do
+      [{:Certificate, der, :not_encrypted} | _rest] ->
+        {:ok, %{certificate: pem, key_sha256: Base.encode64(:crypto.hash(:sha256, spki(der)))}}
+
+      _other ->
+        {:error, :missing}
     end
   end
+
+  defp kept({:error, :missing}), do: {:error, :missing}
 
   # The certificate's SubjectPublicKeyInfo, re-encoded as it was signed: field 7 of the plain
   # TBSCertificate record of public_key.hrl.

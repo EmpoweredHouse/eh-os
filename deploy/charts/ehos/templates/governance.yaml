@@ -301,12 +301,16 @@ spec:
               readOnly: true
             {{- end }}
             {{- if include "ehos.gatewayEnabled" . }}
-            # D-149: the internal listener's certificate, and the data CA a client keeps (D-179).
+            # D-149: the internal listener's certificate, and the data CA and the gateway CA a
+            # client keeps (D-179, D-181).
             - name: internal-tls
               mountPath: /etc/ehos/internal-tls
               readOnly: true
             - name: data-ca
               mountPath: /etc/ehos/data-ca
+              readOnly: true
+            - name: gateway-ca
+              mountPath: /etc/ehos/gateway-ca
               readOnly: true
             {{- end }}
             {{- if include "ehos.secretsEnabled" . }}
@@ -388,6 +392,13 @@ spec:
         - name: data-ca
           configMap:
             name: ehos-data-ca-governance
+        # The gateway CA's certificate, without its key (D-181).
+        - name: gateway-ca
+          secret:
+            secretName: {{ include "ehos.name" (dict "context" . "component" "gateway") }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
         {{- end }}
 ---
 apiVersion: v1
@@ -421,9 +432,23 @@ spec:
 D-117: the governance plane ends the console's TLS itself, with a certificate it holds in its own
 namespace. How Traefik reaches it is console-route.yaml.
 */}}
-{{- $consoleIssuer := include "ehos.consoleIssuer" $ | fromJson }}
-{{- $issuerKind := $consoleIssuer.kind }}
-{{- $issuer := $consoleIssuer.name }}
+{{- $tls := $.Values.governance.ingress.tls }}
+{{- $annotations := $.Values.governance.ingress.annotations | default dict }}
+{{- $issuerKind := "ClusterIssuer" }}
+{{- $issuer := $tls.clusterIssuer | default (get $annotations "cert-manager.io/cluster-issuer") }}
+{{- if and (not $issuer) (get $annotations "cert-manager.io/issuer") }}
+{{- $issuerKind = "Issuer" }}
+{{- $issuer = get $annotations "cert-manager.io/issuer" }}
+{{- end }}
+{{- /* D-158 (#1195): with public certificates, the console's certificate is the DNS-01 account's. */}}
+{{- if include "ehos.publicCertificates" $ }}
+{{- $acme := include "ehos.acmeConsoleIssuer" $ }}
+{{- if not (or (not $issuer) (and (eq $issuerKind "ClusterIssuer") (eq $issuer $acme))) }}
+{{- fail (printf "governance.ingress names the issuer %q for the console: with publicCertificates.enabled its certificate is %s's, so name it or none" $issuer $acme) }}
+{{- end }}
+{{- $issuerKind = "ClusterIssuer" }}
+{{- $issuer = $acme }}
+{{- end }}
 {{- if $issuer }}
 ---
 apiVersion: cert-manager.io/v1

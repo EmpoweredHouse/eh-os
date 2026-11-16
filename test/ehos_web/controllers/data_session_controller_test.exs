@@ -4,6 +4,7 @@ defmodule EhosWeb.DataSessionControllerTest do
   use EhosWeb.ConnCase, async: false
 
   @public_key Ehos.DataAccessFixtures.session_key().public_key
+  @ca File.read!("test/support/fixtures/certificates/ca-ehos-localhost.pem")
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures, only: [bind_role: 3, environment_fixture: 1]
@@ -25,6 +26,8 @@ defmodule EhosWeb.DataSessionControllerTest do
     end)
 
     Hammox.stub(ClusterMock, :end_session, fn _name, _at -> :ok end)
+    Hammox.stub(Ehos.DataAccess.SettingsMock, :data_ca, fn -> {:ok, @ca} end)
+    Hammox.stub(Ehos.DataAccess.SettingsMock, :gateway_ca, fn -> {:ok, @ca} end)
 
     # The operator's answer: the role is applied as soon as the object is written.
     Hammox.stub(ClusterMock, :create_session, fn name, spec ->
@@ -73,6 +76,20 @@ defmodule EhosWeb.DataSessionControllerTest do
     assert session["role"] =~ ~r/\Aehos_s_[a-z0-9]{20}\z/
     refute Jason.encode!(created) =~ "SCRAM"
 
+    # D-179, D-181: how to reach it, none of it a secret.
+    assert session["tunnel"] == %{
+             "url" => "wss://data.ehos.test/v1/sessions/#{id}/tunnel",
+             "protocol" => "ehos-tunnel.v1"
+           }
+
+    assert %{"port" => 5432, "name" => "apps", "user" => user, "host" => host} =
+             session["database"]
+
+    assert user == session["role"]
+    assert host =~ ~r/-rw\.ehos-data\.svc\z/
+    assert %{"certificate" => _, "keySha256" => _} = session["dataCa"]
+    assert %{"certificate" => _, "keySha256" => _} = session["gatewayCa"]
+
     assert %{"session" => %{"id" => ^id, "state" => "open"}} =
              conn |> as(c.person) |> get("/api/v1/sessions/#{id}") |> json_response(200)
 
@@ -89,6 +106,21 @@ defmodule EhosWeb.DataSessionControllerTest do
 
     assert %{"error" => "already_ended"} =
              conn |> as(c.person) |> delete("/api/v1/sessions/#{id}") |> json_response(409)
+  end
+
+  test "answers the data CA and the gateway CA a client keeps", %{conn: conn} = c do
+    assert %{"dataCa" => %{"certificate" => data}, "gatewayCa" => %{"certificate" => gateway}} =
+             conn |> as(c.person) |> get("/api/v1/data-ca") |> json_response(200)
+
+    assert data == @ca
+    assert gateway == @ca
+  end
+
+  test "answers no CA where the installation gives none", %{conn: conn} = c do
+    Hammox.stub(Ehos.DataAccess.SettingsMock, :gateway_ca, fn -> {:error, :missing} end)
+
+    assert %{"error" => "not_found"} =
+             conn |> as(c.person) |> get("/api/v1/data-ca") |> json_response(404)
   end
 
   test "refuses a person without the capability, with what to ask for", %{conn: conn} = c do

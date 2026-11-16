@@ -1,7 +1,8 @@
 defmodule Ehos.DataAccess.Settings do
   @moduledoc """
-  What the chart says of the data a session reaches: the namespace the instances run in, and the
-  data CA's certificate, which a client keeps and verifies each instance against (D-149, D-179).
+  What the chart says of the data a session reaches: the namespace the instances run in, the data
+  CA's certificate, which a client keeps and verifies each instance against (D-149, D-179), and
+  the gateway CA's, which it keeps and verifies the data gateway against (D-181).
 
   A test that needs another value stubs `Ehos.DataAccess.SettingsMock`; `Ehos.DataCase` stubs it
   with `Ehos.DataAccess.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
@@ -17,6 +18,9 @@ defmodule Ehos.DataAccess.Settings do
   """
   @callback data_ca() :: {:ok, String.t()} | {:error, :missing}
 
+  @doc "The gateway CA's certificate in PEM, read when asked; `{:error, :missing}` when none."
+  @callback gateway_ca() :: {:ok, String.t()} | {:error, :missing}
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -26,8 +30,9 @@ end
 
 defmodule Ehos.DataAccess.SettingsImpl do
   @moduledoc """
-  What the configuration set, `config :ehos, Ehos.DataAccess, data_namespace: …, data_ca_file: …`,
-  from `Ehos.DataAccess.from_env!/1`. The CA's file is the trust bundle the chart mounts.
+  What the configuration set, `config :ehos, Ehos.DataAccess, data_namespace: …, data_ca_file: …,
+  gateway_ca_file: …`, from `Ehos.DataAccess.from_env!/1`. The files are the certificates the
+  chart mounts.
   """
 
   @behaviour Ehos.DataAccess.Settings
@@ -36,8 +41,15 @@ defmodule Ehos.DataAccess.SettingsImpl do
   def data_namespace, do: setting(:data_namespace)
 
   @impl true
-  def data_ca do
-    with path when is_binary(path) <- setting(:data_ca_file),
+  def data_ca, do: read(:data_ca_file)
+
+  @impl true
+  def gateway_ca, do: read(:gateway_ca_file)
+
+  # The path is the chart's mount, from the release's configuration, never anything a request names.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read(key) do
+    with path when is_binary(path) <- setting(key),
          {:ok, pem} <- File.read(path) do
       {:ok, pem}
     else
