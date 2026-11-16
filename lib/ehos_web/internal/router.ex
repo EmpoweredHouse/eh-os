@@ -6,8 +6,9 @@ defmodule EhosWeb.Internal.Router do
     * `POST /internal/v1/tunnels` resolves a tunnel a client opens, `{"session", "key", "replica",
       "tunnel"}`: 200 with its `target` (`host`, `port`) and `expiresAt`, or a refusal, 403
       `refused`, 409 `ended` with its `endReason`, 429 `too_many`.
-    * `POST /internal/v1/checks` takes a replica's tunnels, `{"replica", "open", "closed"}`, each a
-      list of `{"tunnel", "session"}`: 200 with the sessions to `close`, each with its
+    * `POST /internal/v1/checks` takes a replica's tunnels, `{"replica", "asOf", "open",
+      "closed"}`, `asOf` when the replica took the report by its own clock (ISO 8601), each list of
+      `{"tunnel", "session"}`: 200 with the sessions to `close`, each with its
       `endReason`, and the closes `acknowledged`.
 
   Anything else, and a request whose token is not the gateway's, is answered 404 or 401 before any

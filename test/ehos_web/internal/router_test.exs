@@ -66,7 +66,13 @@ defmodule EhosWeb.Internal.RouterTest do
                 "expiresAt" => DateTime.to_iso8601(c.session.expires_at)
               }}
 
-    conn = call(c, "/internal/v1/checks", %{replica: "g-0", open: [], closed: []})
+    conn =
+      call(c, "/internal/v1/checks", %{
+        replica: "g-0",
+        asOf: DateTime.utc_now(),
+        open: [],
+        closed: []
+      })
 
     assert {conn.status, JSON.decode!(conn.resp_body)} ==
              {200, %{"close" => [], "acknowledged" => []}}
@@ -109,7 +115,14 @@ defmodule EhosWeb.Internal.RouterTest do
   test "refuses a request without the gateway's token before anything else", c do
     mock_review_token("system:serviceaccount:ehos-system:ehos-governance", 1)
 
-    conn = call(c, "/internal/v1/checks", %{replica: "g-0", open: [], closed: []})
+    conn =
+      call(c, "/internal/v1/checks", %{
+        replica: "g-0",
+        asOf: DateTime.utc_now(),
+        open: [],
+        closed: []
+      })
+
     assert {conn.status, JSON.decode!(conn.resp_body)} == {401, %{"refused" => "unauthenticated"}}
 
     conn = :post |> conn("/internal/v1/checks", "{}") |> Router.call(c.opts)

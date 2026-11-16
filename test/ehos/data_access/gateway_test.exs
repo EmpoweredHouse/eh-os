@@ -209,6 +209,48 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{id: ^tunnel}] = slots(c.session)
     end
 
+    test "orders a replica's reports by its own clock, whichever arrives first", c do
+      tunnel = Ecto.UUID.generate()
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
+      now = DateTime.utc_now()
+
+      # The later report names the tunnel and arrives first.
+      assert {:ok, _} =
+               check(
+                 %{
+                   "replica" => "gateway-0",
+                   "open" => [tunnel(tunnel, c.session)],
+                   "closed" => []
+                 },
+                 now
+               )
+
+      # The earlier one, taken before the tunnel registered, arrives after it.
+      assert {:ok, _} =
+               check(
+                 %{
+                   "replica" => "gateway-0",
+                   "open" => [],
+                   "closed" => [],
+                   "asOf" => now |> DateTime.add(-5, :second) |> DateTime.to_iso8601()
+                 },
+                 DateTime.add(now, 1, :second)
+               )
+
+      assert [%Tunnel{id: ^tunnel}] = slots(c.session)
+    end
+
+    test "refuses a report that does not say when it was taken" do
+      for as_of <- [nil, "not a time"] do
+        report =
+          %{"replica" => "gateway-0", "open" => [], "closed" => []}
+          |> then(&if(as_of, do: Map.put(&1, "asOf", as_of), else: &1))
+
+        assert DataAccess.check_tunnels(report, received: DateTime.utc_now()) ==
+                 {:error, :invalid}
+      end
+    end
+
     test "brings back no slot whose close was taken when an older report is applied late", c do
       tunnel = Ecto.UUID.generate()
       {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
@@ -362,9 +404,12 @@ defmodule Ehos.DataAccess.GatewayTest do
     end
   end
 
-  # A report as the internal listener hands it on, with the time it took the request.
-  defp check(report, received \\ DateTime.utc_now()),
-    do: DataAccess.check_tunnels(report, received: received)
+  # A report as the internal listener hands it on, with the time it took the request; taken then
+  # by the replica's clock unless it says otherwise.
+  defp check(report, received \\ DateTime.utc_now()) do
+    report = Map.put_new(report, "asOf", DateTime.to_iso8601(received))
+    DataAccess.check_tunnels(report, received: received)
+  end
 
   defp request(c, overrides \\ []) do
     %{

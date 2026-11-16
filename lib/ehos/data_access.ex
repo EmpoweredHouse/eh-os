@@ -885,8 +885,9 @@ defmodule Ehos.DataAccess do
   @type tunnel_refusal :: :refused | :too_many | {:ended, Session.end_reason()}
 
   @typedoc """
-  What a replica reports at its check: its name, the tunnels it has open, and those it closed since
-  its last check that were not acknowledged yet, each with its session.
+  What a replica reports at its check: its name, `asOf`, when it took the report by its own clock
+  (ISO 8601), the tunnels it has open, and those it closed since its last check that were not
+  acknowledged yet, each with its session.
   """
   @type tunnel_report :: %{optional(String.t()) => term()}
 
@@ -1080,16 +1081,25 @@ defmodule Ehos.DataAccess do
     end
   end
 
-  defp checked(%{"replica" => replica, "open" => open, "closed" => closed}, received)
-       when is_binary(replica) and is_list(open) and is_list(closed) do
-    with {:ok, open} <- tunnels(open),
+  defp checked(
+         %{"replica" => replica, "open" => open, "closed" => closed, "asOf" => as_of},
+         received
+       )
+       when is_binary(replica) and is_list(open) and is_list(closed) and is_binary(as_of) do
+    with {:ok, as_of, _offset} <- DateTime.from_iso8601(as_of),
+         {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
       # A close wins over an open in the same report.
       closing_ids = MapSet.new(closed, & &1.tunnel)
       open = Enum.reject(open, &MapSet.member?(closing_ids, &1.tunnel))
-      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed, received)} end)
+
+      {:ok, sessions} =
+        Repo.transact(fn -> {:ok, reported(replica, open, closed, as_of, received)} end)
+
       {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
       {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
+    else
+      _invalid -> {:error, :invalid}
     end
   end
 
@@ -1111,16 +1121,18 @@ defmodule Ehos.DataAccess do
   end
 
   # The reported sessions are locked first, in one order, as a resolve locks its session before
-  # its slots, so a check and a resolve never wait for each other the other way round. What a
-  # replica reports replaces what it reported before: a slot it reported open once and leaves out
-  # now has closed. A slot it has never reported, whose `reported_at` is still its `inserted_at`,
-  # stays until it lapses, since a tunnel resolved before a report may register after it; both
-  # times are the governance plane's own, so no clock of the gateway's counts. A report applied
-  # after a later one, which reported a slot open since it was received, does not release it. A
-  # replica's report releases its own slots alone.
-  defp reported(replica, open, closed, received) do
-    now = DateTime.utc_now()
-    lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
+  # its slots, then the replica's row, so a check and a resolve never wait for each other the
+  # other way round, and a replica's checks apply one at a time.
+  #
+  # What a replica reports replaces what it reported before: a slot that a report it took earlier
+  # named, and this one leaves out, has closed. A slot no report has named yet stays until it
+  # lapses, since a tunnel resolved before a report may register after it. Which report is earlier
+  # is told by the replica's own clock alone, never against another's: a report it took before
+  # one already applied is stale, releases nothing it leaves out and brings back no slot. What a
+  # replica reports closed is released in any case, and its report releases its own slots alone.
+  # A slot lapses by the governance plane's clock alone.
+  defp reported(replica, open, closed, as_of, received) do
+    lapsed = DateTime.add(DateTime.utc_now(), -@tunnel_lapse_seconds, :second)
     closed_ids = Enum.map(closed, & &1.tunnel)
     open_ids = Enum.map(open, & &1.tunnel)
 
@@ -1134,8 +1146,7 @@ defmodule Ehos.DataAccess do
 
     known = MapSet.new(sessions, & &1.id)
     locked = MapSet.to_list(known)
-    # After the sessions, before any slot: a replica's checks apply one at a time.
-    stale = stale?(replica, received)
+    stale = stale?(replica, as_of, received)
 
     # One statement, and lapsed slots of the locked sessions alone: a resolve removes the others'
     # under their own session's lock, so no two transactions wait on each other's rows.
@@ -1145,69 +1156,73 @@ defmodule Ehos.DataAccess do
           where:
             (t.replica == ^replica and
                (t.id in ^closed_ids or
-                  (t.id not in ^open_ids and t.reported_at > t.inserted_at and
-                     t.reported_at < ^received))) or
+                  (not (^stale) and t.id not in ^open_ids and t.as_of < ^as_of))) or
               (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
 
-    refreshed(replica, open, known, received, stale)
-    sessions
-  end
-
-  # A slot reported open is marked reported at the report's arrival, never earlier than it was. A
-  # report older than one this replica already had applied refreshes the slots that still exist
-  # and brings back none: a tunnel it lists may have closed since, and its close been taken.
-  # Otherwise a slot lapsed while its replica was cut off counts again once reported.
-  defp refreshed(replica, open, known, received, stale) do
     ids =
       for %{tunnel: tunnel, session: session} <- open, MapSet.member?(known, session), do: tunnel
 
-    if stale do
-      Repo.update_all(
-        from(t in Tunnel,
-          where: t.replica == ^replica and t.id in ^ids,
-          update: [set: [reported_at: fragment("GREATEST(?, ?)", t.reported_at, ^received)]]
-        ),
-        []
-      )
-    else
-      rows =
-        for %{tunnel: tunnel, session: session} <- open, tunnel in ids do
-          %{
-            id: tunnel,
-            session_id: session,
-            replica: replica,
-            reported_at: received,
-            inserted_at: received
-          }
-        end
+    if stale,
+      do: touched(replica, ids, received),
+      else: named(replica, open, ids, as_of, received)
 
-      # Upserted in bulk, as the replica's report decides every row it names.
-      Repo.insert_all(Tunnel, rows,
-        on_conflict:
-          from(t in Tunnel,
-            update: [
-              set: [
-                reported_at: fragment("GREATEST(?, EXCLUDED.reported_at)", t.reported_at),
-                replica: fragment("EXCLUDED.replica")
-              ]
-            ]
-          ),
-        conflict_target: :id
-      )
-    end
-
-    :ok
+    sessions
   end
 
-  # Whether a newer report of the replica was applied already. The replica's row is made first,
-  # so there is always one to lock: its checks then apply one at a time, a first report's too. It
-  # keeps the newest arrival. A row of a replica silent for an hour, a pod long gone, is removed.
-  defp stale?(replica, received) do
+  # A stale report keeps the slots that still exist from lapsing, and brings back none: a tunnel
+  # it names may have closed since, and its close been taken.
+  defp touched(replica, ids, received) do
+    Repo.update_all(
+      from(t in Tunnel,
+        where: t.replica == ^replica and t.id in ^ids,
+        update: [set: [reported_at: fragment("GREATEST(?, ?)", t.reported_at, ^received)]]
+      ),
+      []
+    )
+  end
+
+  # Upserted in bulk, as the replica's report decides every row it names: a slot lapsed while its
+  # replica was cut off counts again once named.
+  defp named(replica, open, ids, as_of, received) do
+    rows =
+      for %{tunnel: tunnel, session: session} <- open, tunnel in ids do
+        %{
+          id: tunnel,
+          session_id: session,
+          replica: replica,
+          reported_at: received,
+          as_of: as_of,
+          inserted_at: received
+        }
+      end
+
+    Repo.insert_all(Tunnel, rows,
+      on_conflict:
+        from(t in Tunnel,
+          update: [
+            set: [
+              reported_at: fragment("GREATEST(?, EXCLUDED.reported_at)", t.reported_at),
+              as_of: fragment("GREATEST(?, EXCLUDED.as_of)", t.as_of),
+              replica: fragment("EXCLUDED.replica")
+            ]
+          ]
+        ),
+      conflict_target: :id
+    )
+  end
+
+  # Whether the replica took a newer report already applied, by its own clock. Its row is made
+  # first, so there is always one to lock, a first report's too. It keeps the newest report's
+  # time, and when it arrived; a replica silent for an hour, a pod long gone, is removed.
+  defp stale?(replica, as_of, received) do
+    taken = DateTime.to_naive(as_of)
     arrived = DateTime.to_naive(received)
 
     {made, _} =
-      Repo.insert_all("data_gateway_replicas", [%{replica: replica, reported_at: arrived}],
+      Repo.insert_all(
+        "data_gateway_replicas",
+        [%{replica: replica, as_of: taken, reported_at: arrived}],
         on_conflict: :nothing
       )
 
@@ -1215,22 +1230,23 @@ defmodule Ehos.DataAccess do
       Repo.one(
         from r in "data_gateway_replicas",
           where: r.replica == ^replica,
-          select: type(r.reported_at, :utc_datetime_usec),
+          select: type(r.as_of, :utc_datetime_usec),
           lock: "FOR UPDATE"
       )
 
+    stale = made == 0 and DateTime.compare(newest, as_of) == :gt
+
     _kept =
-      Repo.update_all(
-        from(r in "data_gateway_replicas",
-          where: r.replica == ^replica and r.reported_at < ^arrived
-        ),
-        set: [reported_at: arrived]
-      )
+      if not stale,
+        do:
+          Repo.update_all(from(r in "data_gateway_replicas", where: r.replica == ^replica),
+            set: [as_of: taken, reported_at: arrived]
+          )
 
     gone = NaiveDateTime.add(arrived, -3_600, :second)
     _removed = Repo.delete_all(from r in "data_gateway_replicas", where: r.reported_at < ^gone)
 
-    made == 0 and DateTime.compare(newest, received) == :gt
+    stale
   end
 
   # D-116's check for each reported session, the person's right asked once for each person,

@@ -17,6 +17,7 @@ defmodule Ehos.DataAccess.Tunnel do
     belongs_to :session, Session
     field :replica, :string
     field :reported_at, :utc_datetime_usec
+    field :as_of, :utc_datetime_usec
 
     timestamps(type: :utc_datetime_usec, updated_at: false)
   end

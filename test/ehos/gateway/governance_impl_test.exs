@@ -21,6 +21,8 @@ defmodule Ehos.Gateway.GovernanceImplTest do
     end
 
     post "/internal/v1/checks" do
+      # The gateway says when it took the report, by its own clock.
+      {:ok, _at, 0} = DateTime.from_iso8601(conn.body_params["asOf"])
       {status, body} = answer(conn)
       conn |> put_resp_content_type("application/json") |> send_resp(status, body)
     end
@@ -127,11 +129,12 @@ defmodule Ehos.Gateway.GovernanceImplTest do
     assert GovernanceImpl.check(
              c.settings,
              [],
-             [%{tunnel: "t-1", session: "s-1"}]
+             [%{tunnel: "t-1", session: "s-1"}],
+             DateTime.utc_now()
            ) ==
              {:ok, %{close: [{"s-1", "expired"}], acknowledged: ["t-1"]}}
 
-    assert GovernanceImpl.check(%{c.settings | replica: "broken"}, [], []) ==
+    assert GovernanceImpl.check(%{c.settings | replica: "broken"}, [], [], DateTime.utc_now()) ==
              {:error, :unavailable}
   end
 
@@ -139,7 +142,8 @@ defmodule Ehos.Gateway.GovernanceImplTest do
     assert GovernanceImpl.check(
              %{c.settings | token_file: "/nonexistent"},
              [],
-             []
+             [],
+             DateTime.utc_now()
            ) ==
              {:error, :unavailable}
   end

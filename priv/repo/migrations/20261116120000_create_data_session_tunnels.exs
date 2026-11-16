@@ -13,6 +13,9 @@ defmodule Ehos.Repo.Migrations.CreateDataSessionTunnels do
 
       add :replica, :string, null: false
       add :reported_at, :utc_datetime_usec, null: false
+      # When the replica took the newest report that named it, by the replica's clock; none until
+      # a report names it.
+      add :as_of, :utc_datetime_usec
 
       timestamps(type: :utc_datetime_usec, updated_at: false)
     end
@@ -20,10 +23,12 @@ defmodule Ehos.Repo.Migrations.CreateDataSessionTunnels do
     create index(:data_session_tunnels, [:session_id])
     create index(:data_session_tunnels, [:replica])
 
-    # When each replica's newest applied report arrived: a report older than that is stale, and
-    # brings back no slot.
+    # When each replica took its newest applied report, by its own clock: a report it took before
+    # that is stale. When that report arrived, by the governance plane's, to remove a replica long
+    # gone.
     create table(:data_gateway_replicas, primary_key: false) do
       add :replica, :string, primary_key: true
+      add :as_of, :utc_datetime_usec, null: false
       add :reported_at, :utc_datetime_usec, null: false
     end
   end
