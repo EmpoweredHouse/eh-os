@@ -7,6 +7,8 @@ consulted: [cert-manager trust-manager v0.25.0, CloudNativePG 1.30 certificates,
 
 # D-59 · cert-manager issues each data resource's server certificate from a CA kept outside ehos-data, and trust-manager copies that CA's certificate, and EHOS's own, into every environment's namespace
 
+*Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* for a resource outside the installation, trust-manager copies the CA bundle the chart names for it, and cert-manager issues nothing for it.
+
 Amended by [D-61](0061-no-channel-binding-until-postgrex-has-it.md): workloads connect without
 channel binding, which Postgrex does not offer, and the relay below is an accepted risk.
 

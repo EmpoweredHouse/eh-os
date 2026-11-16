@@ -7,6 +7,8 @@ consulted: []
 
 # D-101 · A teardown deletes cluster objects after it commits, keeps a schema's name until its data is gone, and the operator drops only what is plainly ephemeral
 
+*Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* on a resource outside the installation, what a removal drops is held by the Job's own code, which drops only a role it marked when it made it. Admission reads no label there.
+
 ## Context and problem statement
 
 [D-100](0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)

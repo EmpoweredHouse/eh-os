@@ -4,7 +4,7 @@
 
 **Maturity:** [Decided](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)
+**Records:** [D-164](../../adr/0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
 
 <!-- /generated -->
 
@@ -102,7 +102,8 @@ cluster is outside EHOS, by design. Two rows are not in the picture either. The 
 admits SSH only from the addresses that `ehosctl server up` is given or finds. Where the console
 is behind the ingress controller, its listeners admit, of the cluster's pods, the ingress
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
-Security, can reach them too.
+Security, can reach them too. The rows of a database outside the installation are not in the
+picture: none of it is built.
 
 ### Where people come in
 
@@ -140,6 +141,17 @@ Security, can reach them too.
 | The keeper to the data instances | A connection to every pod of each instance, as `ehos_keeper`, which can end any connection but a superuser's, and drops what an ended session's role owns while the operator lends it that role | A client certificate CloudNativePG issues and no password; `pg_hba` admits the role from the keeper's pods alone; admission admits the role only with its two predefined roles, at most one session's role, 3 connections and nothing on a schema, and never its deletion; network rules let the keeper reach the instances on port 5432 and no other port of theirs, and the keeper holds no token for the cluster's API and listens on no port ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)) | `test/cluster/keeper_test.exs`, `deploy/charts/ehos/tests/keeper_test.yaml`, `data_test.yaml` | A compromised keeper, or whoever holds its certificate on its pod, can end every application's and replication's connections on every instance. A compromised operator can lend it a session's role that has not ended, so whoever also holds the certificate holds that session's group. The keeper's pod shares the rules of the namespace's pods that belong to no instance: it reaches DNS, the API server and those pods, and they reach it |
 | OpenBao to the data instances | Nothing intended: OpenBao keeps secrets' values and mounts no database engine | No network rule admits OpenBao to `ehos-data`, and OpenBao's own rule lets it reach only DNS and the API server | `deploy/charts/ehos/tests/openbao_test.yaml`, `data_test.yaml` | |
 | Whoever holds the Secret `ehos-sessions-<instance>` to every schema on that instance | Nothing intended once CloudNativePG has applied the operator's change: the managing role `ehos_sessions`, which 0.24.0 to 0.28.0 made and gave every schema there, then has no password and cannot sign in | The operator writes the role disarmed on every instance and drops it once the grants take back what it holds; admission admits it only disarmed ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)) | `test/cluster/sessions_role_test.exs`, `operator_data_access_test.exs` | Until CloudNativePG applies the change, the role signs in as before. A schema kept from a removed deployment, or a restore from a backup of those versions, keeps the role, disarmed, until the installation administrator runs the guide's statement. A connection open before the upgrade, and a role someone made with the role's password, stay until the administrator ends them; nothing records which roles it made |
+
+### To a database outside the installation
+
+Decided and not built ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). Each guard below is what the record decides. None runs yet, so no
+test shows one.
+
+| Boundary | What crosses | Guard | Shown by | Open |
+| --- | --- | --- | --- | --- |
+| A workload to a database outside the installation | SQL over TLS, directly to the address ranges the chart lists | A rule the operator writes with those ranges and the database's port, which admission holds to the chart's list; a role per schema; the authorities the chart names for that resource ([resources and schemas](../operation/resources-and-schemas.md#a-database-outside-the-installation)) | Not built | The operator can open a listed range in any environment. Two resources on one server are kept apart by passwords alone |
+| A Job of EHOS to that database | A connection as the managing role, which makes and drops roles and schemas in one database | The role is no superuser and holds no predefined role. Admission holds the Job to the pod EHOS's code makes. Neither the governance plane nor the operator reads the role's password | Not built | The managing role reaches every schema on that database. The cluster's controllers that read Secrets can read its password ([D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)) |
+| A person to that database | Whatever the provider admits | None in EHOS, by decision: the provider's identities, its way in and its log | Not applicable | No role binding gives or takes it, the audit record holds none of it, and a deployment does not end the connection |
 
 ### Where EHOS is built and installed
 
