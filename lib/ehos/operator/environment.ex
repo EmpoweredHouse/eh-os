@@ -299,36 +299,41 @@ defmodule Ehos.Operator.Environment do
 
   defp external_resources(_map), do: {:ok, %{}}
 
-  defp external_resource(%{
-         "name" => name,
-         "version" => version,
-         "host" => host,
-         "port" => port,
-         "database" => database,
-         "addressRanges" => [_ | _] = ranges,
-         "managingRoleSecret" => secret,
-         "administratorRole" => administrator
-       })
-       when is_binary(name) and name != "" and is_integer(version) and version > 0 and
-              is_binary(host) and host != "" and is_integer(port) and port in 1..65_535 and
-              is_binary(database) and database != "" and is_binary(secret) and secret != "" and
-              is_binary(administrator) do
-    if Enum.all?(ranges, &is_binary/1),
+  defp external_resource(item) when is_map(item) do
+    if Enum.all?(external_checks(), fn {key, check?} -> check?.(Map.get(item, key)) end),
       do:
-        {:ok, name,
+        {:ok, item["name"],
          %{
-           version: version,
-           host: host,
-           port: port,
-           database: database,
-           address_ranges: ranges,
-           managing_role_secret: secret,
-           administrator_role: if(administrator == "", do: nil, else: administrator)
+           version: item["version"],
+           host: item["host"],
+           port: item["port"],
+           database: item["database"],
+           address_ranges: item["addressRanges"],
+           managing_role_secret: item["managingRoleSecret"],
+           administrator_role:
+             if(item["administratorRole"] == "", do: nil, else: item["administratorRole"])
          }},
       else: :error
   end
 
   defp external_resource(_item), do: :error
+
+  # Each key of an entry, and what its value must be.
+  defp external_checks do
+    [
+      {"name", &text?/1},
+      {"version", &positive?/1},
+      {"host", &text?/1},
+      {"port", &(is_integer(&1) and &1 in 1..65_535)},
+      {"database", &text?/1},
+      {"addressRanges",
+       &(is_list(&1) and &1 != [] and Enum.all?(&1, fn range -> text?(range) end))},
+      {"managingRoleSecret", &text?/1},
+      {"administratorRole", &is_binary/1}
+    ]
+  end
+
+  defp text?(value), do: is_binary(value) and value != ""
 
   # D-113: whole seconds, idle at most absolute. The chart and the governance plane hold them to the
   # rest (a minute to 366 days); the operator only passes them on to the workloads.
