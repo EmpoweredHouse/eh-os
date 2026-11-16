@@ -13,6 +13,8 @@ defmodule Ehos.GatewayTest do
     Hammox.set_mox_global()
     Hammox.stub_with(Ehos.Gateway.InstanceMock, Ehos.Gateway.InstanceImpl)
 
+    Hammox.stub(Ehos.RateLimitMock, :hit, fn "gateway:127.0.0.1", 60_000, 60, 1 -> {:allow, 1} end)
+
     {server, client_ca} = certificates(dir)
     tunnels = :"tunnels_#{System.unique_integer([:positive])}"
     checker = :"checker_#{System.unique_integer([:positive])}"
@@ -170,6 +172,19 @@ defmodule Ehos.GatewayTest do
     assert_receive {:tunnel, {:refused, _tunnel, %{status: 429, reason: :too_many}}}, 5_000
   end
 
+  test "refuses a source address past its bound before asking the governance plane", c do
+    Hammox.stub(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, _increment ->
+      {:deny, 1_000}
+    end)
+
+    Hammox.expect(GovernanceMock, :resolve, 0, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    _socket = connect(c)
+    assert_receive {:tunnel, {:refused, _tunnel, %{status: 429, reason: :too_many}}}, 5_000
+  end
+
   test "refuses a handshake without a client certificate", c do
     %URI{port: port} = URI.parse(c.url)
 
@@ -185,6 +200,34 @@ defmodule Ehos.GatewayTest do
                {:ok, tls} -> :ssl.recv(tls, 0, 5_000)
                error -> error
              end)
+  end
+
+  test "refuses an upgrade WebSockAdapter would refuse before it reserves a slot" do
+    Hammox.expect(GovernanceMock, :resolve, 0, fn _settings, _session, _key, _tunnel ->
+      {:error, :refused}
+    end)
+
+    certificate = EhosTunnel.Certificate.self_signed(EhosTunnel.Key.generate())
+
+    conn =
+      Plug.Test.conn(:get, "/v1/sessions/#{Ecto.UUID.generate()}/tunnel")
+      |> Plug.Test.put_peer_data(%{address: {127, 0, 0, 1}, port: 50_000, ssl_cert: certificate})
+      |> Plug.Conn.put_req_header("upgrade", "websocket")
+      |> Plug.Conn.put_req_header("sec-websocket-protocol", "ehos-tunnel.v1")
+      |> Router.call(
+        Router.init(
+          settings: %Settings{
+            governance: "",
+            governance_ca: "",
+            token_file: "",
+            certificate: "",
+            replica: "g"
+          }
+        )
+      )
+
+    assert conn.status == 400
+    assert JSON.decode!(conn.resp_body)["error"]["reason"] == "malformed"
   end
 
   test "refuses a request that is not a tunnel's" do

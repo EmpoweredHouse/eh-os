@@ -14,7 +14,11 @@ defmodule Ehos.Gateway do
     * `settings_error:` — why those were refused, which stops the gateway from starting.
   """
 
-  use Boundary, top_level?: true, deps: [EhosWeb], exports: [Settings, Governance]
+  use Boundary,
+    top_level?: true,
+    deps: [Ehos, EhosWeb],
+    exports: [Settings, Governance]
+
   use Supervisor
 
   alias Ehos.Gateway.{Checker, Settings, Tunnels}
@@ -45,6 +49,8 @@ defmodule Ehos.Gateway do
 
     [
       {Registry, keys: :duplicate, name: EhosWeb.TLSTransport.clients()},
+      # D-149: each source address's requests, counted on this node.
+      {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       Tunnels,
       {EhosWeb.TLSCertificate, directory: settings.certificate, name: @certificate},
       {Checker, settings: settings},
@@ -71,9 +77,13 @@ defmodule Ehos.Gateway do
       ip: {0, 0, 0, 0, 0, 0, 0, 0},
       port: settings.port,
       http_2_options: [enabled: false],
+      # One request a connection: a tunnel is one, and a refused client opens another connection,
+      # which the transport counts against its address.
+      http_1_options: [max_requests: 1],
       thousand_island_options: [
         transport_module: Keyword.get(opts, :transport, EhosWeb.TLSTransport),
-        num_acceptors: 4,
+        # A bound per acceptor: the listener holds at most the tunnels and 50 more connections.
+        num_acceptors: 1,
         num_connections: settings.max_tunnels + 50,
         transport_options:
           settings.certificate

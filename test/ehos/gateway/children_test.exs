@@ -8,11 +8,15 @@ defmodule Ehos.Gateway.ChildrenTest do
     governance_ca: "/etc/ehos/gateway-ca/ca.crt",
     token_file: "/var/run/ehos/governance/token",
     certificate: "/etc/ehos/gateway-tls",
-    replica: "gw-0"
+    replica: "gw-0",
+    port: 8443,
+    health_port: 4001,
+    max_tunnels: 500,
+    connections_per_client: 20
   }
 
-  test "starts its registries, its certificate, its check, its probes and its listener" do
-    assert length(Ehos.Gateway.children(settings: @settings)) == 6
+  test "starts its registries, its counter, its certificate, its check, its probes and its listener" do
+    assert length(Ehos.Gateway.children(settings: @settings)) == 7
   end
 
   test "does not start on settings it could not read, and says why" do
@@ -26,7 +30,9 @@ defmodule Ehos.Gateway.ChildrenTest do
     island = options[:thousand_island_options]
 
     assert island[:transport_module] == EhosWeb.TLSTransport
+    assert island[:num_acceptors] == 1
     assert island[:num_connections] == 550
+    assert options[:http_1_options] == [max_requests: 1]
     assert island[:transport_options][:versions] == [:"tlsv1.3"]
     assert island[:transport_options][:verify] == :verify_peer
     assert island[:transport_options][:fail_if_no_peer_cert] == true

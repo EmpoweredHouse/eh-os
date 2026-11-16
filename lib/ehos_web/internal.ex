@@ -109,7 +109,8 @@ defmodule EhosWeb.Internal do
       port: settings.port,
       http_2_options: [enabled: false],
       thousand_island_options: [
-        num_acceptors: 2,
+        # A bound per acceptor, so one acceptor holds the listener to `connections`.
+        num_acceptors: 1,
         num_connections: settings.connections,
         transport_options:
           settings.directory

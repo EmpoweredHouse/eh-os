@@ -4,8 +4,8 @@ defmodule Ehos.Gateway.Router do
   WebSocket with the subprotocol `ehos-tunnel.v1`, for a client whose TLS certificate holds the
   session's key. The TLS handshake has already refused a client without a certificate.
 
-  Before the upgrade it refuses a malformed request (400) and a replica at its bound (429) with no
-  call; asks the governance plane to resolve the tunnel with the fingerprint of the client's key,
+  Before the upgrade it refuses a malformed request (400), a source address past its 60 requests a
+  minute (429) and a replica at its bound (429) with no call; asks the governance plane to resolve the tunnel with the fingerprint of the client's key,
   answering its refusal (403, 409 with the end reason, 429) or its silence (503); and connects to
   the session's instance, 502 when it cannot. The target is the governance plane's answer, never
   the request's. Each refusal is D-179's JSON body, from `EhosTunnel.Protocol`, the package `ehosctl` shares
@@ -21,6 +21,10 @@ defmodule Ehos.Gateway.Router do
   plug :dispatch
 
   @connect_ms 5_000
+  # D-149: requests are bounded per source address, before any call to the governance plane; a
+  # client opens at most 3 tunnels a session, and opens them again after a close.
+  @per_source 60
+  @window_ms :timer.minutes(1)
 
   @impl true
   def init(opts),
@@ -32,6 +36,7 @@ defmodule Ehos.Gateway.Router do
     with :ok <- websocket(conn),
          {:ok, session} <- session_id(id),
          {:ok, fingerprint} <- fingerprint(conn),
+         :ok <- within_bound(conn),
          :ok <- room(opts),
          tunnel = Ecto.UUID.generate(),
          {:ok, target} <- resolved(opts, session, fingerprint, tunnel),
@@ -50,6 +55,8 @@ defmodule Ehos.Gateway.Router do
       |> put_resp_header("sec-websocket-protocol", Protocol.subprotocol())
       |> WebSockAdapter.upgrade(Tunnel, state,
         max_frame_size: Protocol.max_frame_size(),
+        # Bandit's default is 8 MB a message: a fragmented one holds no more than a frame here.
+        max_fragmented_message_size: Protocol.max_frame_size(),
         compress: false,
         timeout: :infinity
       )
@@ -64,19 +71,34 @@ defmodule Ehos.Gateway.Router do
     refuse(conn, :malformed, "The data gateway serves GET /v1/sessions/<id>/tunnel alone.")
   end
 
+  # The whole upgrade is checked before any call, so a request WebSockAdapter would refuse after the
+  # resolve reserves no slot and opens no connection to the instance.
   defp websocket(conn) do
-    upgrade? = Enum.any?(get_req_header(conn, "upgrade"), &(String.downcase(&1) == "websocket"))
-
     protocols =
       conn
       |> get_req_header("sec-websocket-protocol")
       |> Enum.flat_map(&String.split(&1, ","))
       |> Enum.map(&String.trim/1)
 
-    if upgrade? and Protocol.subprotocol() in protocols,
-      do: :ok,
-      else:
+    with :ok <- WebSockAdapter.UpgradeValidation.validate_upgrade(conn),
+         true <- Protocol.subprotocol() in protocols do
+      :ok
+    else
+      _not_ours ->
         {:refuse, :malformed, "Open a WebSocket with the subprotocol #{Protocol.subprotocol()}."}
+    end
+  end
+
+  defp within_bound(conn) do
+    key = "gateway:" <> source(conn)
+
+    case Ehos.RateLimit.current().hit(key, @window_ms, @per_source, 1) do
+      {:allow, _count} ->
+        :ok
+
+      {:deny, _retry_after_ms} ->
+        {:refuse, :too_many, "This address opened too many tunnels in the last minute."}
+    end
   end
 
   defp session_id(id) do
