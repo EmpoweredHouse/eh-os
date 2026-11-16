@@ -59,9 +59,10 @@ role, and lends it an ended session's role that cannot be dropped because it own
 writes a session is decided and not built ([reaching an application's data](data-sessions.md)).
 
 A fifth kind is decided and not built: a **Resource** object says a database outside the
-installation that the chart lists. For one, the operator writes Jobs of EHOS's image in the data's
+installation that the chart lists. The chart writes it, and the governance plane only reads it.
+For one, the operator writes Jobs of EHOS's image in the data's
 namespace, which make and remove a deployment's schema and roles there and check the database,
-and it keeps what the check found in the object. It reads no password of that database, and
+and it keeps what the check found in the object. It never reads the managing role's password, and
 admission holds each Job to the pod EHOS's code makes
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [resources and schemas](resources-and-schemas.md#a-database-outside-the-installation)).
 

@@ -94,19 +94,22 @@ as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
-  the password of a **managing role**, a role the administrator makes there for EHOS. No person
+  the password of a **managing role**, a role the installation administrator makes there for EHOS. No person
   adds one in the console, so neither that password nor the reach of the network passes through
   the governance plane.
-- **The managing role is no superuser.** It may make roles, and make schemas in one database. It
-  holds no predefined role.
+- **The managing role is no superuser.** The installation administrator makes it so: it may make roles, and
+  make schemas in one database, and holds no predefined role. EHOS does not make it narrow; a
+  check reports whether it is.
 - **A Job does the work.** The operator still connects to no database. It writes a Job of EHOS's
   image in the data's namespace, which makes the schema, its two roles and its two group roles as
   the managing role. Another Job checks the resource on a schedule, and a deployment bound to a
-  resource whose check does not pass is refused. Admission holds each Job to the pod EHOS's code
-  makes, and only these Jobs mount the managing role's password
+  resource whose check does not pass is refused. What the check found is the operator's word, so
+  it guards against a mistake and not against a compromised operator. Admission holds each Job to
+  the pod EHOS's code makes. No pod of EHOS's but these Jobs mounts the managing role's password;
+  the cluster's administrator and the controllers that read every Secret can read it
   ([the operator](operator-and-cluster-objects.md)).
 - **The network.** A workload bound to it reaches the address ranges the chart lists, on the
-  database's port, and no other address outside
+  database's port, and directly no other address outside, once its rules are in place
   ([the network](../cross-cutting/network.md#inside-the-cluster)). It verifies the database
   against the authorities the chart names ([certificates](certificates.md#connections-to-a-database)).
 - **People.** EHOS opens no data session there. A person reaches such a database by its provider's
@@ -136,8 +139,11 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
 - **The managing role reaches every schema on that database.** So does a role the chart names to
   grant the group roles, since a role that may grant a group can give it to itself. EHOS shows the
   members of each group to whoever manages resources.
-- **Two resources on one server** are kept apart by their passwords alone, and the operator can
-  open a listed address range in any environment.
+- **Two resources on one server or subnet** are kept apart by their passwords alone, and the
+  operator can open a listed address range in any environment. A bound workload reaches whatever
+  else answers in a listed range on that port.
+- **A compromised operator** can run a Job for a resource binding nobody decided, and replace a
+  role's password there. What a Job drops is held by the Job's own code.
 - **The applications lose the connections kept for them** on an instance EHOS runs.
 
 ## Where what runs falls short

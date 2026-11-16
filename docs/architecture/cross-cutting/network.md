@@ -208,7 +208,7 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
 - **Which environment reaches a database outside the installation**, once that is built.
   Admission cannot read a resource binding, so it holds the rule to the ranges the chart lists and
   not to the environments bound to them: the operator can open a listed range in any environment,
-  as it can reach any instance today ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
+  as it can open any environment to any instance today ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 - **One application to another, in the network.** Only the credential keeps one application from
   another, and in one environment nothing in the network does. No application calls another as
   itself ([G-2](../../ADR.md#g-2)).

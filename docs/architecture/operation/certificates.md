@@ -69,7 +69,7 @@ against its own authority ([D-30](../../adr/0030-distribution-chart-waits-and-en
 
 A database outside the installation, decided and not built, has a certificate EHOS does not issue.
 An application bound to one verifies it against the authorities the chart names for that
-resource, which are copied to its environment in place of the data authority ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
+resource, which are mounted in its pods where the data authority is ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
 The connection is not bound to the TLS channel: whoever holds the data authority's key and sits on
 the network path can relay an application's login ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
