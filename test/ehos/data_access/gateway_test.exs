@@ -163,6 +163,24 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{id: ^tunnel, replica: "gateway-0"}] = slots(c.session)
     end
 
+    test "keeps a slot resolved after a delayed report was taken, however late it arrives", c do
+      {:ok, _} = DataAccess.resolve_tunnel(request(c))
+      [slot] = slots(c.session)
+      # Resolved 20 seconds ago, after a report taken 25 seconds ago that arrives only now.
+      resolved = DateTime.add(DateTime.utc_now(), -20, :second)
+      Repo.update!(Ecto.Changeset.change(slot, inserted_at: resolved))
+      taken = DateTime.utc_now() |> DateTime.add(-25, :second) |> DateTime.to_iso8601()
+
+      assert DataAccess.check_tunnels(%{
+               "replica" => "gateway-0",
+               "open" => [],
+               "closed" => [],
+               "asOf" => taken
+             }) == {:ok, %{close: [], acknowledged: []}}
+
+      assert [%Tunnel{}] = slots(c.session)
+    end
+
     test "forgets a tunnel of the replica it no longer reports, past the grace", c do
       {:ok, _} = DataAccess.resolve_tunnel(request(c))
       [slot] = slots(c.session)

@@ -124,15 +124,25 @@ defmodule Ehos.Gateway.GovernanceImplTest do
   end
 
   test "reports a check, and reads the sessions to close and the closes acknowledged", c do
-    assert GovernanceImpl.check(c.settings, [], [%{tunnel: "t-1", session: "s-1"}]) ==
+    assert GovernanceImpl.check(
+             c.settings,
+             [],
+             [%{tunnel: "t-1", session: "s-1"}],
+             DateTime.utc_now()
+           ) ==
              {:ok, %{close: [{"s-1", "expired"}], acknowledged: ["t-1"]}}
 
-    assert GovernanceImpl.check(%{c.settings | replica: "broken"}, [], []) ==
+    assert GovernanceImpl.check(%{c.settings | replica: "broken"}, [], [], DateTime.utc_now()) ==
              {:error, :unavailable}
   end
 
   test "is unavailable without its token's file", c do
-    assert GovernanceImpl.check(%{c.settings | token_file: "/nonexistent"}, [], []) ==
+    assert GovernanceImpl.check(
+             %{c.settings | token_file: "/nonexistent"},
+             [],
+             [],
+             DateTime.utc_now()
+           ) ==
              {:error, :unavailable}
   end
 end

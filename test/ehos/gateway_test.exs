@@ -110,7 +110,7 @@ defmodule Ehos.GatewayTest do
 
     test = self()
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, [], closed ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], closed, %DateTime{} ->
       send(test, {:checked, closed})
       {:ok, %{close: [], acknowledged: Enum.map(closed, & &1.tunnel)}}
     end)
@@ -130,7 +130,7 @@ defmodule Ehos.GatewayTest do
       {:ok, target(c)}
     end)
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, [%{session: session}], [] ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, [%{session: session}], [], %DateTime{} ->
       {:ok, %{close: [{session, "revoked"}], acknowledged: []}}
     end)
 
@@ -148,7 +148,7 @@ defmodule Ehos.GatewayTest do
       {:ok, target(c)}
     end)
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, _open, _closed ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, _open, _closed, %DateTime{} ->
       {:error, :unavailable}
     end)
 

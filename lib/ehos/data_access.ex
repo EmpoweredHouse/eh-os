@@ -886,7 +886,8 @@ defmodule Ehos.DataAccess do
 
   @typedoc """
   What a replica reports at its check: its name, the tunnels it has open, and those it closed since
-  its last check that were not acknowledged yet, each with its session.
+  its last check that were not acknowledged yet, each with its session, and optionally `asOf`, when
+  it took the report.
   """
   @type tunnel_report :: %{optional(String.t()) => term()}
 
@@ -1078,17 +1079,30 @@ defmodule Ehos.DataAccess do
     end
   end
 
-  defp checked(%{"replica" => replica, "open" => open, "closed" => closed}, received)
+  defp checked(%{"replica" => replica, "open" => open, "closed" => closed} = report, received)
        when is_binary(replica) and is_list(open) and is_list(closed) do
     with {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
-      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed, received)} end)
+      taken = taken(report["asOf"], received)
+      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed, taken)} end)
       {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
       {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
     end
   end
 
   defp checked(_report, _received), do: {:error, :invalid}
+
+  # The grace counts from the earlier of when the replica took its report and when the listener
+  # received it: a report delayed on its way keeps the slots resolved after it was taken, and a
+  # replica's clock ahead of the governance plane's gains nothing.
+  defp taken(as_of, received) when is_binary(as_of) do
+    case DateTime.from_iso8601(as_of) do
+      {:ok, at, _offset} -> Enum.min([at, received], DateTime)
+      _invalid -> received
+    end
+  end
+
+  defp taken(_as_of, received), do: received
 
   defp tunnels(list) do
     Enum.reduce_while(list, {:ok, []}, fn
@@ -1108,11 +1122,11 @@ defmodule Ehos.DataAccess do
   # The reported sessions are locked first, in one order, as a resolve locks its session before
   # its slots, so a check and a resolve never wait for each other the other way round. A tunnel
   # resolved just before the report was taken may be missing from it: one younger than the grace
-  # is kept for the next check, measured from when the report was received, not from when its
-  # locks were granted. A replica's closes release its own slots alone.
-  defp reported(replica, open, closed, received) do
+  # is kept for the next check, measured from when the report was taken (`taken/2`), not from when
+  # its locks were granted. A replica's closes release its own slots alone.
+  defp reported(replica, open, closed, taken) do
     now = DateTime.utc_now()
-    young = DateTime.add(received, -@tunnel_grace_seconds, :second)
+    young = DateTime.add(taken, -@tunnel_grace_seconds, :second)
     lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
     open_ids = Enum.map(open, & &1.tunnel)
     closed_ids = Enum.map(closed, & &1.tunnel)

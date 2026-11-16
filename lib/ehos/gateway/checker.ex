@@ -59,6 +59,9 @@ defmodule Ehos.Gateway.Checker do
   end
 
   defp checked(state) do
+    # When the report was taken: a slot resolved after it may be missing from it (D-149).
+    as_of = DateTime.utc_now()
+
     open =
       for {tunnel, session} <- Tunnels.open(state.tunnels),
           do: %{tunnel: tunnel, session: session}
@@ -71,7 +74,7 @@ defmodule Ehos.Gateway.Checker do
       |> Enum.take(max(@most - length(open), 0))
       |> Enum.map(fn {tunnel, session} -> %{tunnel: tunnel, session: session} end)
 
-    case Governance.current().check(state.settings, open, closed) do
+    case Governance.current().check(state.settings, open, closed, as_of) do
       {:ok, %{close: close, acknowledged: acknowledged}} ->
         Enum.each(close, fn {session, reason} ->
           Tunnels.end_session(state.tunnels, session, reason)
