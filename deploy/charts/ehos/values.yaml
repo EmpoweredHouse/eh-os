@@ -381,7 +381,7 @@ dataResources:
   # `administratorRole`, your own role there, not starting with `ehos_` or `pg_`. List a host
   # name that you control: a restore makes a new server, and you then point the name at it. Do
   # not change the `host`, `port` or `database` of an entry while a resource binding names it:
-  # EHOS then refuses to start.
+  # the new governance plane then does not start, though the operator has the new values.
   external: []
   # -- Takes a non-empty `external` list. This version of EHOS registers such a database, but
   # cannot make a schema there or remove one, so a deployment bound to it fails. Set it only to
