@@ -92,10 +92,11 @@ defmodule Ehos.Gateway.Tunnel do
   def terminate(reason, state) do
     _closed = :gen_tcp.close(state.socket)
     Checker.closed(Map.get(state, :checker, Checker), state.tunnel, state.session)
+    why = closed_reason(reason, state)
 
     Logger.info(
       "Tunnel #{state.tunnel} of session #{state.session} from #{state.source} closed " <>
-        "(#{closed_reason(reason, state)}): #{state.bytes_in} bytes in, #{state.bytes_out} out"
+        "(#{why}): #{state.bytes_in} bytes in, #{state.bytes_out} out"
     )
 
     :ok

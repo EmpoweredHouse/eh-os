@@ -116,6 +116,21 @@ defmodule EhosWeb.DataSessionControllerTest do
     assert gateway == @ca
   end
 
+  test "answers a session with no CA where the installation gives none", %{conn: conn} = c do
+    Hammox.stub(Ehos.DataAccess.SettingsMock, :data_ca, fn -> {:error, :missing} end)
+
+    assert %{"session" => %{"dataCa" => nil, "gatewayCa" => %{}}} =
+             conn |> as(c.person) |> post(base(c), Jason.encode!(body())) |> json_response(201)
+  end
+
+  test "answers no session it does not know", %{conn: conn} = c do
+    assert %{"error" => "not_found"} =
+             conn
+             |> as(c.person)
+             |> get("/api/v1/sessions/#{Ecto.UUID.generate()}")
+             |> json_response(404)
+  end
+
   test "answers no CA where the installation gives none", %{conn: conn} = c do
     Hammox.stub(Ehos.DataAccess.SettingsMock, :gateway_ca, fn -> {:error, :missing} end)
 

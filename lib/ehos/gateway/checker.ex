@@ -30,12 +30,12 @@ defmodule Ehos.Gateway.Checker do
 
   @doc "Takes in that the tunnel `tunnel` of `session` closed here, for the next check to report."
   @spec closed(GenServer.server(), String.t(), String.t()) :: :ok
-  def closed(server \\ __MODULE__, tunnel, session),
+  def closed(server, tunnel, session),
     do: GenServer.cast(server, {:closed, tunnel, session})
 
   @doc "Runs a check now, and answers once it is done, as a test asks."
   @spec check_now(GenServer.server()) :: :ok
-  def check_now(server \\ __MODULE__), do: GenServer.call(server, :check)
+  def check_now(server), do: GenServer.call(server, :check)
 
   @impl true
   def init(opts) do

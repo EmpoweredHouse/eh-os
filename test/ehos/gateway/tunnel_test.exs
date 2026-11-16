@@ -70,8 +70,11 @@ defmodule Ehos.Gateway.TunnelTest do
     assert Tunnel.handle_info(:unknown, c.state) == {:ok, c.state}
   end
 
-  test "closes the instance's connection when it ends", c do
-    assert Tunnel.terminate(:remote, c.state) == :ok
+  test "closes the instance's connection when it ends, whatever ended it", c do
+    for reason <- [:normal, :remote, {:remote, 1000, ""}, :shutdown, :timeout, {:error, :closed}] do
+      assert Tunnel.terminate(reason, c.state) == :ok
+    end
+
     assert {:error, :closed} = :gen_tcp.recv(c.instance, 0, 1_000)
   end
 end
