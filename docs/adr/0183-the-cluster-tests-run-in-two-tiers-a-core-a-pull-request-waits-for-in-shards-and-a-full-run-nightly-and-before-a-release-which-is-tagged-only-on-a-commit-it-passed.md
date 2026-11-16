@@ -93,25 +93,38 @@ without dropping any test before a release, and it combines with option 3 later.
   they are.
 - **The full run.** A job `Cluster full` runs the core, `:cluster_load`, `:cluster_failover` and
   `:public_certificates`, each tag group in its own shard: the certificate modules still need a
-  cluster of their own. It runs on `main` only: on a schedule each night, skipped when the last
-  full run on `main`'s head passed, and when started by hand. A `schedule` event is admitted on
-  `refs/heads/main` only, as D-74 admits a run by hand. On `main` it replaces the run that D-176
-  starts after a merge, and a merge in scope still starts the core there. A red full run on
-  `main` opens or updates the issue "Cluster fails on `main`", from the job that does it now,
-  which alone holds `issues: write`.
+  cluster of their own. It runs on `main` only: on a schedule each night, skipped when every
+  shard of the last full run on `main`'s head passed, and when started by hand with the input
+  `full`. A run by hand also takes the input `commit`: the job checks out that commit, checks
+  that it is on `main`, and names it in the run's `run-name`, since `workflow_dispatch` takes a
+  branch and `main` may move before the run starts. A `schedule` event is admitted on
+  `refs/heads/main` only, as D-74 admits a run by hand. A full run has a concurrency group of
+  its own, keyed by its commit, so the core runs that `Cluster on main` starts after a merge, and
+  a release's version commit starts one since it changes `deploy/charts/ehos/Chart.yaml`, neither
+  wait for it nor replace it. On `main` the full run replaces the run that D-176 starts after a
+  merge for the tagged modules, and a merge in scope still starts the core there. A red shard of
+  a full run on `main` opens or updates the issue "Cluster fails on `main`": the job that does it
+  now changes its `if` and `needs` to cover `schedule` and `Cluster full`, and alone holds
+  `issues: write`.
 - **On a pull request, by label.** A pull request that changes a tagged module, or what it
   tests, can run the full suite: the label `cluster-full` starts it. The trigger is
-  `pull_request` with type `labeled`, filtered to that label, in a concurrency group of its own,
-  so adding another label cancels no running Cluster. It is never `pull_request_target`, which
-  would run the pull request's code with the base's secrets and a token that writes. Under
-  `pull_request`, the run gets the same tokens as the core run on that branch.
-- **The release.** The release job refuses a tag whose commit has no successful `Cluster full`
-  run on `main`: a run of `.github/workflows/ci.yml` on `refs/heads/main` with the event
-  `schedule` or `workflow_dispatch`, never `pull_request`, whose `ci.yml` the pull request
-  defines. The job that checks gets `actions: read` to list the runs. This is one more check in
-  [releases.md](../releases.md#making-a-release), "Making a release", step 4. In eh-os the
-  release's version commit goes to `main` directly, and no path of `Cluster on main` starts a
-  run for it. So step 2 starts `Cluster full` by hand on that commit, beside the run by hand of
+  `pull_request` with type `labeled`. GitHub cannot filter it by label in `on:`, so `Cluster
+  full` runs only when `github.event.label.name` is `cluster-full`, and every other job of the
+  workflow skips a `labeled` event: another label starts no job. The `labeled` run's concurrency
+  group adds the label's name to the pull request's and does not cancel in progress, so no label
+  cancels a running core, its D-176 gate, or a running full run. It is never
+  `pull_request_target`, which would run the pull request's code with the base's secrets and a
+  token that writes. Under `pull_request`, the run gets the same tokens as the core run on that
+  branch.
+- **The release.** The release job refuses a tag whose commit has not passed a full run on
+  `main`: in a run of `.github/workflows/ci.yml` on `refs/heads/main`, with the event `schedule`
+  or `workflow_dispatch` and that commit as its head or its input `commit`, every shard job of
+  `Cluster full` has the conclusion `success`; `skipped` does not count, and neither does the
+  run's own conclusion. A `pull_request` run never counts: the pull request defines its
+  `ci.yml`. The job that checks gets `actions: read` to list the runs and their jobs. This is one
+  more check in [releases.md](../releases.md#making-a-release), "Making a release", step 4. In
+  eh-os the release's version commit goes to `main` directly, and no nightly run has tested it,
+  so step 2 starts `Cluster full` by hand with that commit as `commit`, beside the run by hand of
   the release job, and waits for it.
 - **Every Cluster step reports its slowest modules.** The formatter `Ehos.ModuleTimes` prints,
   when the run ends, the 25 modules that took longest, `setup_all` included. ExUnit's own
@@ -139,8 +152,8 @@ without dropping any test before a release, and it combines with option 3 later.
   tested, about the time of the longest shard. The version commit changes only the version and
   the changelog, so a red run there points at `main` as it was, which the nightly run already
   reports.
-- Bad, because ExUnit's partitions split by module, not by time. One slow module can make one
-  shard much longer than the others. Mitigated by the 3-minute bound for the core and by the
+- Bad, because ExUnit's partitions split by test file, not by time; here a file holds one module.
+  One slow module can make one shard much longer than the others. Mitigated by the 3-minute bound for the core and by the
   report in each run.
 - Neutral: D-177's confirmation, the 50 sessions opened together, runs in the full tier. It still
   runs before every release.
@@ -154,9 +167,9 @@ without dropping any test before a release, and it combines with option 3 later.
   `--slowest-modules` or `--trace`.
 - A test fails when a module under `test/cluster/` has not exactly one of the tags `:cluster`,
   `:cluster_load`, `:cluster_failover` and `:public_certificates`, and when a module that
-  `threat-model.md` cites has any tag but `:cluster`.
-- `release.yml` stops before it publishes when the tag's commit has no successful
-  `Cluster full` run on `main`, and when the only such run is a pull request's. The pull request
+  `threat-model.md` cites has a tier tag but `:cluster`.
+- `release.yml` stops before it publishes when a shard of `Cluster full` on the tag's commit was
+  skipped or failed, and when the only full run of that commit is a pull request's. The pull request
   that adds the check runs the release job by hand on a commit without such a run and shows that
   it stops.
 - The first pull requests after the change show the core's time per shard in their runs. If a
