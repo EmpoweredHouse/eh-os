@@ -18,10 +18,10 @@ words, starting with "None:".
 | Method | Route | `ehosctl` |
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
-| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest; `ehosctl verify` in the repository of a utility service, to refuse the name when its `kind` is `application` (D-175, EmpoweredHouse/ehos-tools#917) |
+| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` to find a version given by a short digest; `ehosctl verify` in the repository of a utility service, to refuse the name when its `kind` is `application` (D-175, EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | POST | /api/v1/applications/:name/builds | `ehosctl builds register` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498), which the template's CI calls on a pull request and on `main` (EmpoweredHouse/ehos-tools#569, in no `ehos_app` release yet) |
 | GET | /api/v1/applications/:name/builds | `ehosctl builds list` (ehosctl 0.28.0, EmpoweredHouse/ehos-tools#498) |
-| GET | /api/v1/applications/:name/builds/:id/openapi | EmpoweredHouse/ehos-tools#917: a command that downloads a utility service's OpenAPI file |
+| GET | /api/v1/applications/:name/builds/:id/openapi | `ehosctl builds openapi`, which downloads a utility service's OpenAPI file (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions` |
 | POST | /api/v1/applications/:name/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promote`, with a reason for breaking readers on purpose (D-132) |
 | GET | /api/v1/promotions | EmpoweredHouse/ehos-tools#246, `ehosctl promotions --waiting` |
@@ -65,11 +65,11 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail withdraw` |
-| GET | /api/v1/applications/:name/environments/:environment/services | EmpoweredHouse/ehos-tools#923, `ehosctl services list` |
-| POST | /api/v1/applications/:name/environments/:environment/callers/:caller | EmpoweredHouse/ehos-tools#923, `ehosctl services agree` |
-| DELETE | /api/v1/applications/:name/environments/:environment/callers/:caller | EmpoweredHouse/ehos-tools#923, `ehosctl services withdraw` |
+| GET | /api/v1/applications/:name/environments/:environment/services | `ehosctl services list` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
+| POST | /api/v1/applications/:name/environments/:environment/callers/:caller | `ehosctl services agree` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
+| DELETE | /api/v1/applications/:name/environments/:environment/callers/:caller | `ehosctl services withdraw` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
-| POST | /api/v1/applications/manifests | `ehosctl apps register` |
+| POST | /api/v1/applications/manifests | `ehosctl apps register`; given a utility service's `ehos.yaml`, it writes the manifest itself and sends that (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | GET | /api/v1/audit | `ehosctl audit` |
 | POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498; `ehosctl deploy --build --create-env` first makes the ephemeral environment it deploys to when there is none, as the deploy page does (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |

@@ -138,8 +138,8 @@ who registered it, and null for an agent.
 `GET /api/v1/applications/:name/builds/:id/openapi` gives the OpenAPI file of a utility service's
 build, as the bundle held it, to a person who may read the service's builds. The answer is
 `application/octet-stream`, with `content-disposition: attachment` and the file name
-`<name>-<path>`, so a browser saves it and does not show it. A command of `ehosctl` that
-downloads it is to come ([ehosctl.md](ehosctl.md)).
+`<name>-<path>`, so a browser saves it and does not show it. `ehosctl builds openapi`, in no release
+yet, downloads it ([ehosctl.md](ehosctl.md)).
 
 | Status | When |
 | --- | --- |
