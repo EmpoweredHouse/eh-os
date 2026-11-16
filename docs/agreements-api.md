@@ -91,13 +91,23 @@ asked for; a refused listing is not recorded, as the page's is not.
 
 A service agreement says that one application may call one utility service in one environment.
 `ehosctl services list`, `services agree` and `services withdraw` make these calls
-([EmpoweredHouse/ehos-tools#923](https://github.com/EmpoweredHouse/ehos-tools/issues/923)).
+([EmpoweredHouse/ehos-tools#923](https://github.com/EmpoweredHouse/ehos-tools/issues/923)), and
+`services agree-hosts` and `services withdraw-hosts` the calls of the application's side
+([EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934)).
+
+A utility service can send data to hosts outside the installation. What an application sends the
+service can then reach those hosts. Where the version in force of the service in an environment
+names a host, a service agreement there holds only after both sides agree: a person who may deploy
+the service, and a person who may approve the releases of the application there. The two sides
+can be one person.
 
 | Call | Answer |
 | --- | --- |
 | `GET /api/v1/applications/:name/environments/:environment/services` | 200 `{"application", "kind", "environment", "requests": [...]}`. For a utility service, each application that asks to call it there or is agreed to. For an application, each utility service that it asks to call there or is agreed for. |
 | `POST /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{"service", "application", "environment", "agreed": true}`. `:name` is the utility service and `:caller` the application. A service agreement given again stays as it is, and is recorded again. |
 | `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{…, "agreed": false}`. |
+| `POST /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{"service", "application", "environment", "application_agreed": true}`. `:name` is the application and `:service` the utility service. The body is `{"hosts": [...]}`: the hosts that the person was shown, each `host:port`, as `GET` lists them. The application's side agrees to them, and only if they are the hosts that the service names there now. Given again for the same hosts, it stays as it is, and is recorded again. Given again after the hosts changed, it agrees to the hosts in force now. |
+| `DELETE /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{…, "application_agreed": false}`. The service's side stays. |
 
 Each item of `requests` has these keys:
 
@@ -107,11 +117,20 @@ Each item of `requests` has these keys:
 | `asks` | Whether a deployment of the application in force there asks to call the service. |
 | `deployed` | Whether the service has a deployment in force there. |
 | `agreed`, `agreed_at`, `by` | Whether a service agreement is given, when, and by whom. |
-| `holds` | Whether the service agreement is given and the application still asks. |
+| `hosts` | The hosts outside the installation, each `host:port`, that the version in force of the service there names. |
+| `application_side`, `application_by` | `not_needed` when the service names no host there. `agreed` when the side of the application agreed to these hosts, with who agreed. Otherwise `waiting`. |
+| `holds` | Whether the service agreement is given, the application still asks, and the side of the application agreed where it must. |
 | `variable` | The variable in which the application gets the address of the service. |
 
-To list, a person needs `ehos.application.deploy` or `ehos.application.register` for `:name` there.
-To agree or withdraw, a person needs `ehos.application.deploy` for the utility service there.
+To list, a person needs `ehos.application.deploy`, `ehos.application.register` or
+`ehos.release.approve` for `:name` there. To agree or withdraw the service agreement, a person needs
+`ehos.application.deploy` for the utility service there. To agree or withdraw the side of the
+application, a person needs `ehos.release.approve` for the application there.
+
+If a promotion of the utility service adds a host there, its approver also agrees for the side of
+each application with a service agreement there. The approver needs `ehos.release.approve` there
+for each of these applications. The promotion lists the hosts that it adds and these applications
+when a person asks for it, so the service agreements hold after the approval.
 
 While a service agreement holds, EHOS gives the pods of the application the address of the
 service, and the network lets them open connections to the service. A change takes effect without
@@ -129,6 +148,16 @@ Refusals:
 - 409 `not_requested`: no deployment of the application in force there asks to call the service.
 - 409 `too_many_callers`: the utility service has 128 service agreements there, the most that EHOS
   gives.
+- 409 `no_hosts`: the side of the application is given, and the utility service names no host
+  there. The service agreement needs no side of the application. A side given before can still be
+  withdrawn.
+- 409 `hosts_changed`: the hosts in the body are not the hosts that the utility service names there
+  now. Read them again with `GET`, then agree to them.
 
-EHOS records each one as `service.agree` or `service.withdraw`, allowed or refused. A refused
+For the side of the application, 403 `forbidden` means that the person may not approve the releases
+of the application there, and 404 `not_found` also means that no service agreement is given, or,
+for a withdrawal, that the side of the application is not given.
+
+EHOS records each one as `service.agree`, `service.withdraw`, `service.agree_application` or
+`service.withdraw_application`, allowed or refused. A refused
 listing is not recorded.

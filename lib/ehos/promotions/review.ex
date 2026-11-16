@@ -20,7 +20,8 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments.Promotion
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Promotions
-  alias Ehos.Promotions.{ReaderCheck, Readers}
+  alias Ehos.Promotions.{Callers, ReaderCheck, Readers}
+  alias Ehos.Services.Agreements
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -121,7 +122,9 @@ defmodule Ehos.Promotions.Review do
       breaks: [],
       breaks_held: false,
       requester_can_deploy: nil,
-      mail_relay: []
+      mail_relay: [],
+      callers: nil,
+      services_hosts: []
     }
   end
 
@@ -153,14 +156,7 @@ defmodule Ehos.Promotions.Review do
     authority = Applications.authority_change(asked, promotion.authority_digest)
 
     readers = readers_side(scope, promotion, requested?)
-
-    refusals =
-      if requested? do
-        {:ok, parsed} = parsed(promotion.manifest_version)
-        Deployments.refusals(environment, application, parsed) ++ readers.refused
-      else
-        []
-      end
+    {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
     diff = Applications.diff(from, to)
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -189,8 +185,57 @@ defmodule Ehos.Promotions.Review do
       breaks: readers.breaks,
       breaks_held: readers.held,
       # Asked only of a promotion that waits: nil once it is decided.
-      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
+      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
+      callers: callers_side(scope, promotion, requested?),
+      services_hosts: services_hosts
     }
+  end
+
+  # While it waits: why production would refuse it, and the hosts the candidate reaches through each
+  # utility service it starts to ask for there (D-175). A decided promotion's manifest is not
+  # parsed again.
+  defp waiting(_promotion, _readers, false = _requested?), do: {[], []}
+
+  defp waiting(
+         %Promotion{application: application, environment: environment} = promotion,
+         readers,
+         true
+       ) do
+    {:ok, parsed} = parsed(promotion.manifest_version)
+    asked = Enum.map(parsed.manifest.runtime.services, & &1.name)
+
+    {Deployments.refusals(environment, application, parsed) ++ readers.refused,
+     Agreements.hosts_started(environment, application, asked)}
+  end
+
+  # D-175: the callers a promotion of a utility service that adds a host decides for. While it
+  # waits, as its approval would read them now; once decided, as its request kept them.
+  defp callers_side(scope, %Promotion{environment: environment} = promotion, requested?) do
+    outcome =
+      if requested?,
+        do: Callers.check(environment, promotion.application, promotion.manifest_version),
+        else: %{
+          adds: promotion.adds_hosts,
+          before: [],
+          after: [],
+          callers:
+            promotion.callers
+            |> Applications.get_applications()
+            |> Enum.map(&%{id: &1.id, name: &1.name})
+            |> Enum.sort_by(& &1.name)
+        }
+
+    if outcome.adds == [] do
+      nil
+    else
+      %{
+        adds: outcome.adds,
+        named: Callers.named(scope, environment, outcome),
+        held: Readers.approves_each?(scope, environment, Callers.ids(outcome)),
+        changed:
+          requested? and Callers.unkept(outcome, promotion.adds_hosts, promotion.callers) != []
+      }
+    end
   end
 
   # D-132: the readers it would break and what the check cannot tell, worked out now for this
@@ -350,6 +395,7 @@ defmodule Ehos.Promotions.Review do
       review.promotion.state == :requested,
       not (review.self and review.four_eyes),
       review.breaks == [] or review.breaks_held,
+      is_nil(review.callers) or (review.callers.held and not review.callers.changed),
       not review.changed and review.refusals == [],
       review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held

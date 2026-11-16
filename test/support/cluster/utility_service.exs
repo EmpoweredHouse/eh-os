@@ -24,7 +24,11 @@
 #   environment. Prints production's deployment.
 # - `"agree"` and `"withdraw"`, with `service`, `caller` and `production`: gives or withdraws the
 #   service agreement that `caller` may call `service` there, as the service's tab does (D-175).
-#   Prints whether it was, or why it was refused, so a run that finds none to withdraw goes on.
+#   Prints whether it was, or why it was refused, so a run that finds none to withdraw, or no
+#   service or caller yet, goes on.
+# - `"agree_application"` and `"withdraw_application"`, with the same: gives or withdraws the
+#   application's side of that service agreement, as the caller's tab does (D-175, #1619): the
+#   service names a host outside, so the service agreement holds only once that side agrees.
 # - `"remove"`, with `ephemeral`: removes that environment. Prints whether it was, or why it was
 #   refused, so a test's exit does not fail on it.
 
@@ -115,14 +119,23 @@ caller = fn admin ->
 end
 
 agreement = fn admin, decide ->
-  service = Applications.get_application_by_name(given.service)
-  calling = Applications.get_application_by_name(given.caller)
-  production = Environments.get_environment_by_name(given.production)
-
-  case decide.(admin, service.id, calling.id, production.id) do
-    {:ok, _agreement} -> %{decided: true}
+  # Before the first run's service or caller exists, there is nothing to decide.
+  with %{} = service <- Applications.get_application_by_name(given.service),
+       %{} = calling <- Applications.get_application_by_name(given.caller),
+       %{} = production <- Environments.get_environment_by_name(given.production),
+       {:ok, _agreement} <- decide.(admin, service.id, calling.id, production.id) do
+    %{decided: true}
+  else
+    nil -> %{refused: ":not_found"}
     {:error, reason} -> %{refused: inspect(reason)}
   end
+end
+
+# The application's side agrees to the hosts the service names there, as its tab shows them.
+agreed_to_hosts = fn admin, service_id, caller_id, environment_id ->
+  environment = Environments.get_environment_by_name(given.production)
+  [%{hosts: hosts}] = Agreements.hosts_through(environment, [given.service])
+  Agreements.agree_for_application(admin, service_id, caller_id, environment_id, hosts)
 end
 
 removed = fn
@@ -146,6 +159,8 @@ end
         "caller" -> caller.(admin)
         "agree" -> agreement.(admin, &Agreements.agree/4)
         "withdraw" -> agreement.(admin, &Agreements.withdraw/4)
+        "agree_application" -> agreement.(admin, agreed_to_hosts)
+        "withdraw_application" -> agreement.(admin, &Agreements.withdraw_for_application/4)
         "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
 

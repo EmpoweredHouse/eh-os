@@ -301,6 +301,15 @@ defmodule EhosWeb.Router do
              ServiceAgreementController,
              :withdraw
 
+      # D-175: the calling application's side, where the utility service names a host outside.
+      post "/applications/:name/environments/:environment/services/:service",
+           ServiceAgreementController,
+           :agree_for_application
+
+      delete "/applications/:name/environments/:environment/services/:service",
+             ServiceAgreementController,
+             :withdraw_for_application
+
       # D-110 (#530): the GitHub accounts people claimed, confirmed by a people manager.
       get "/github-accounts", GitHubAccountController, :waiting
       post "/github-accounts/:id/confirm", GitHubAccountController, :confirm

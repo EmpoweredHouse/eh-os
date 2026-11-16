@@ -126,6 +126,10 @@ defmodule Ehos.Deployments do
     deployments in force there ask;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
+  - `services`, the utility services it asks for, by name, and `services_hosts`, the hosts
+    outside that it reaches through each that it starts to ask for there, as the service's version
+    in force there names them (D-175): a service agreement for such a service holds only once the
+    application's side agrees to them;
   - `room`, whether the environment has room for it, with one more pod for a rollout, and whose
     quota it is counted against, as a refusal names it (D-143); why not is in `refusals`;
   - `refusals`, why the deployment would be refused, empty when it would not.
@@ -149,6 +153,7 @@ defmodule Ehos.Deployments do
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
           services: [String.t()],
+          services_hosts: [%{service: String.t(), hosts: [String.t()]}],
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
@@ -605,11 +610,10 @@ defmodule Ehos.Deployments do
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- Checks.its_own(environment, known),
-         # D-175: a registered workload never changes its kind, and a utility service names no
-         # host outside yet. After the capability, so the refusal tells only a person who may
-         # deploy the application there what it was registered as.
+         # D-175: a registered workload never changes its kind. After the capability, so the
+         # refusal tells only a person who may deploy the application there what it was
+         # registered as.
          :ok <- Applications.same_kind(known, parsed),
-         :ok <- Checks.service_hosts(parsed),
          # D-175: a utility service it calls in production runs there.
          :ok <- Checks.services_deployed(environment, runtime),
          :ok <- as_previewed(known, environment, opts),

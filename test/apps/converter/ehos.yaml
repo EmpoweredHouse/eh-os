@@ -15,3 +15,8 @@ needs:
   compute:
     cpu: 10m
     memory: 64Mi
+  # One host outside, which it reaches through a proxy of its own: an application that calls it
+  # does so only once its own side agrees to this host (D-175).
+  egress:
+    - host: example.com
+      port: 443

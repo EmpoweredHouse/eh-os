@@ -13,6 +13,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Repo
+  alias Ehos.Services.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -98,6 +99,9 @@ defmodule Ehos.Deployments.Preview do
       # D-175: the utility services it asks for, by name; it reaches one only while a service
       # agreement for it holds there.
       services: Enum.map(runtime.services, & &1.name),
+      # D-175: the hosts outside that it reaches through each utility service it starts to ask for.
+      services_hosts:
+        Agreements.hosts_started(environment, application, Enum.map(runtime.services, & &1.name)),
       room: %{fits: room == [], whose: whose},
       refusals:
         refusals(environment, application, parsed, needs, room) ++
@@ -140,13 +144,12 @@ defmodule Ehos.Deployments.Preview do
       Checks.unresolved_secrets(application, environment, runtime) ++ room
   end
 
-  # D-175: a manifest of the other kind than the one its name was registered as, or a utility
-  # service's that names a host outside, which is not deployed yet.
+  # D-175: a manifest of the other kind than the one its name was registered as.
   defp kind(application, parsed) do
-    for check <- [Applications.same_kind(application, parsed), Checks.service_hosts(parsed)],
-        {:error, reasons} <- [check],
-        reason <- reasons,
-        do: reason
+    case Applications.same_kind(application, parsed) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
   end
 
   # D-175: a utility service it asks for that is not deployed in its production environment.

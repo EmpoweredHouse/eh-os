@@ -151,6 +151,11 @@ defmodule Ehos.Audit do
       "Agree that an application may call a utility service in an environment (D-175)",
     "service.withdraw" =>
       "Withdraw a service agreement that an application may call a utility service (D-175)",
+    "service.agree_application" =>
+      "Agree for an application that it may call a utility service that reaches hosts outside " <>
+        "the installation, in an environment (D-175)",
+    "service.withdraw_application" =>
+      "Withdraw the agreement of an application to the hosts of a utility service it calls (D-175)",
     "domain.read" =>
       "Read the domains mapped to applications (recorded only when refused, D-155)",
     "domain.map" => "Map a domain of the company to an application's entry (D-155)",

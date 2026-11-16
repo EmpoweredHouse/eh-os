@@ -69,6 +69,8 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/services | `ehosctl services list` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
 | POST | /api/v1/applications/:name/environments/:environment/callers/:caller | `ehosctl services agree` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
 | DELETE | /api/v1/applications/:name/environments/:environment/callers/:caller | `ehosctl services withdraw` (EmpoweredHouse/ehos-tools#923, in no ehosctl release yet) |
+| POST | /api/v1/applications/:name/environments/:environment/services/:service | `ehosctl services agree-hosts` (EmpoweredHouse/ehos-tools#934, in no ehosctl release yet) |
+| DELETE | /api/v1/applications/:name/environments/:environment/services/:service | `ehosctl services withdraw-hosts` (EmpoweredHouse/ehos-tools#934, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register`; given a utility service's `ehos.yaml`, it writes the manifest itself and sends that (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
 | GET | /api/v1/audit | `ehosctl audit` |
@@ -232,8 +234,10 @@ when an action has no row, a row names no action, or a route named here is not t
 | secret.delete | `DELETE /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
 | secret.read | `GET /api/v1/applications/:name/environments/:environment/secrets`, and a template's defaults under `/templates/:template`, recorded only when refused |
 | secret.set | `PUT /api/v1/applications/:name/environments/:environment/secrets/:secret`, and a template's default under `/templates/:template` |
+| service.agree_application | `POST /api/v1/applications/:name/environments/:environment/services/:service`, and the approval of a promotion of a utility service that adds a host agrees for each caller |
 | service.agree | `POST /api/v1/applications/:name/environments/:environment/callers/:caller` |
 | service.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` |
+| service.withdraw_application | `DELETE /api/v1/applications/:name/environments/:environment/services/:service` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
 | session.reset_request | None: "Forgot your password?" is asked and its link opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
