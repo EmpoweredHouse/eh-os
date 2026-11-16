@@ -217,6 +217,9 @@ defmodule Ehos.Services.ApplicationSideTest do
       assert {service, caller} == {c.service.name, c.caller.name}
       assert Agreements.for_approver(c.deployer) == []
 
+      # An administrator approves for every application, at the whole platform.
+      assert [%{application: ^caller}] = Agreements.for_approver(c.admin)
+
       {:ok, _agreement} = agree_side(c, c.owner)
       assert [%{application_side: :agreed}] = Agreements.for_approver(c.owner)
     end

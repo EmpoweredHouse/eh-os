@@ -106,7 +106,7 @@ can be one person.
 | `GET /api/v1/applications/:name/environments/:environment/services` | 200 `{"application", "kind", "environment", "requests": [...]}`. For a utility service, each application that asks to call it there or is agreed to. For an application, each utility service that it asks to call there or is agreed for. |
 | `POST /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{"service", "application", "environment", "agreed": true}`. `:name` is the utility service and `:caller` the application. A service agreement given again stays as it is, and is recorded again. |
 | `DELETE /api/v1/applications/:name/environments/:environment/callers/:caller` | 200 `{…, "agreed": false}`. |
-| `POST /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{"service", "application", "environment", "application_agreed": true}`. `:name` is the application and `:service` the utility service. The application's side agrees to the hosts that the service names there. Given again, it stays as it is, and is recorded again. |
+| `POST /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{"service", "application", "environment", "application_agreed": true}`. `:name` is the application and `:service` the utility service. The application's side agrees to the hosts that the service names there. Given again for the same hosts, it stays as it is, and is recorded again. Given again after the hosts changed, it agrees to the hosts in force now. |
 | `DELETE /api/v1/applications/:name/environments/:environment/services/:service` | 200 `{…, "application_agreed": false}`. The service's side stays. |
 
 Each item of `requests` has these keys:

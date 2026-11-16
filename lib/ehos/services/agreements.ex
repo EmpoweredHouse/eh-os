@@ -326,7 +326,9 @@ defmodule Ehos.Services.Agreements do
   # The hosts in force are read before the service agreements, and only the pairs read first are
   # decided: a promotion that commits in between moves the hosts and the application's sides
   # together, so the sides read after it cover the hosts read before it, and no caller is cut off
-  # for a pass. A pair given in between is decided on the next pass.
+  # for a pass by it. A side agreed again, or a deployment outside production, in between is
+  # decided against the hosts read before, and settled on the next pass. A pair given in between is
+  # decided on the next pass.
   defp holding(pairs) do
     hosts = Applications.egress_in_force(pairs)
     known = MapSet.new(pairs)
@@ -597,7 +599,9 @@ defmodule Ehos.Services.Agreements do
     )
     |> Enum.filter(&(application_side(&1, added.before) != :waiting))
     |> Enum.map(fn agreement ->
-      hosts = Enum.sort(Enum.uniq(agreement.application_hosts ++ added.before ++ added.adds))
+      # The hosts in force once it is approved, as a side agreed by a person holds them: a host
+      # dropped before is not kept agreed to.
+      hosts = Enum.sort(Enum.uniq(added.before ++ added.adds))
 
       Repo.update!(
         Ecto.Changeset.change(agreement,
