@@ -21,32 +21,33 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3b · Two group roles on every binding | ☑ merged on 13 November 2026 (`d5862d41`), before CI's Cluster job on it ended; Cluster run on `main` by hand | [#1565](https://github.com/EmpoweredHouse/eh-os/issues/1565); PR #1567 |
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
 | 3d · The keeper | ☑ merged on 14 November 2026 (`f5e26bd7`); its keeper tests passed on CI's Cluster job, which failed in `RolloutTest` for want of CPU on its node ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)); [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600); PR #1602 |
-| 4 · A session: decided, recorded, ended | ◐ the API's sessions merged on 15 November 2026 (`f307f962`), Cluster passed; a deployment ending its sessions first is next | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PR #1608 |
+| 4 · A session: decided, recorded, ended | ☑ merged on 16 November 2026 (`73518f0b`), Cluster passed on both pull requests | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PRs #1608, #1617 |
 | 5 · The data gateway | ☐ | |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
 | 7 · The console's sessions | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 3d is merged: the keeper, a fourth role of the image in `ehos-data`, ends a
-session's connections on every pod of an instance at its end, with the governance plane and the
-operator stopped, and drops what an ended session's role owns
-([#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600)). It finds every pod through a
-headless Service per instance ([D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md),
-amending D-171). Steps 3a to 3c before it: OpenBao keeps secrets' values only, every binding has
-a read and a write group role, and the operator makes a session's role from an `EhosSession`.
-Steps 4 to 9 stand. A database outside the installation (D-170) waits for this stage to close
-([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
+**Current:** step 4 is merged: EHOS's API opens, lists and ends a person's data session
+([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). The governance plane decides it
+from `ehos.data.read` or `ehos.data.write`, in production only from a role binding there, keeps
+and records it, writes its `EhosSession` and answers once the role is applied: a session alone
+signs in within 2 seconds, each of 50 together within 30 (D-177). A deployment ends the sessions
+on its application × environment first, and the operator holds its rollout until their roles are
+ended and the keeper has had its time. No person reaches a session yet: the data gateway and
+`ehosctl`'s commands are steps 5 and 6. A database outside the installation (D-170) waits for
+this stage to close ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
 
 **Next:**
 
-1. Step 4's second pull request: a deployment ends the sessions on its application ×
-   environment first, and the operator holds its rollout until their ends are applied and the
-   keeper's interval has passed (decided on #1606, with its constraint on an object written after
-   a deployment's end). EHOS's API already opens, lists and ends a session (PR #1608); #1594 and
-   #1595 are step 3c's follow-ups, #1601 and #1604 step 3d's.
-2. Before a write session reaches a person, the user decides #1075 (what a write session may
-   execute), which with D-171 is a grant to the write group.
+1. Step 5, the data gateway. Its tunnels are checked every fifteen seconds, which is where a role
+   binding removed ends a session (D-116's check).
+2. Step 6 in ehos-tools, `ehosctl db connect` and `db tunnel`
+   ([EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924)).
+3. Before a write session reaches a person, the user decides #1075 (what a write session may
+   execute), which with D-171 is a grant to the write group; and whether D-169 is amended for data
+   sessions' bounded refusals (#1606). Follow-ups: #1594, #1595 (step 3c's), #1601, #1604 (step
+   3d's), #1609 (CI's Cluster job's CPU).
 
 ## Context
 
