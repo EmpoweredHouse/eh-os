@@ -15,15 +15,15 @@ and [releases.md](../releases.md) ([D-91](0091-every-component-releases-the-same
 
 CI's Cluster job took 24 minutes a run when D-74 was written, 48 to 58 minutes on 15 October 2026
 (#501), and 110 to 122 minutes in every run that passed between 12 and 16 November 2026. Runs that
-failed did so after about 100 minutes. The other code jobs, Check, Conformance and Image, take
-10 to 15 minutes and run beside it.
+failed did so after about 100 minutes. The other code jobs run beside it: Check takes 10 to 15
+minutes, Conformance and Image less than 6.
 
 One run on 16 November (CI run 43866365004) spent its time as follows:
 
 | Part | Time |
 | --- | --- |
 | Setup: compile, fetch `ehosctl` and ehos-ledger, bring up the cluster | about 10 minutes |
-| `mix test --only cluster`: 274 tests in 58 modules | 84 minutes, `284.4s async, 4747.4s sync` |
+| `mix test --only cluster`: 274 tests | 84 minutes, `284.4s async, 4747.4s sync` |
 | `mix test --only public_certificates`: 29 tests, after the others | 21 minutes |
 
 Since D-176, a pull request that touches what Cluster installs or runs cannot merge until this
@@ -72,26 +72,52 @@ without dropping any test before a release, and it combines with option 3 later.
 - **Tags.** A cluster test module that measures a budget under load is tagged `:cluster_load`;
   one that stops, restarts or scales down a part of the platform is tagged `:cluster_failover`;
   `:public_certificates` keeps its meaning. A module takes one of these tags only when its time
-  in the full run's report is above 3 minutes. The rest stay `:cluster` alone and form the core.
-  The first list is chosen from the `--slowest-modules` report that CI prints from this record's
-  pull request onward. It is not chosen by guess.
-- **The core on a pull request.** The Cluster job runs
-  `mix test --only cluster --exclude cluster_load --exclude cluster_failover` in a matrix of
+  in the full run's report is above 3 minutes. The rest stay `:cluster` and form the core. The
+  first list is chosen from the report of `Ehos.ModuleTimes` (below), not by guess.
+- **One tag per module.** `Ehos.ClusterCase` tags every module that uses it `:cluster`, and an
+  `--only cluster` run includes a module with that tag whatever it excludes: ExUnit's include
+  wins over its exclude. So a module of another tier does not carry `:cluster`.
+  `Ehos.ClusterCase` takes the tier as an option (`use Ehos.ClusterCase, tier: :cluster_load`)
+  and sets that tag in place of `:cluster`, as `public_certificates_test.exs` already avoids
+  `:cluster` today.
+- **What the threat model cites stays in the core.** A module that
+  [the threat model](../architecture/cross-cutting/threat-model.md) cites as the proof of a guard,
+  such as `keeper_test.exs` for the keeper's access to the data instances, stays `:cluster`
+  whatever its time: a pull request that weakens that guard must fail before it merges. A module
+  that a property of [TESTING.md](../TESTING.md) cites may move, and the property's row then says
+  that the full run shows it.
+- **The core on a pull request.** The Cluster job runs `mix test --only cluster` in a matrix of
   shards, with ExUnit's `--partitions N` and `MIX_TEST_PARTITION`. Each shard brings up its own
   cluster. N is chosen from the measured times so that each shard ends within about 20 minutes.
   D-176's gate waits for all shards. Its paths, its job names and its rule for drafts stay as
   they are.
 - **The full run.** A job `Cluster full` runs the core, `:cluster_load`, `:cluster_failover` and
   `:public_certificates`, each tag group in its own shard: the certificate modules still need a
-  cluster of their own. It runs on `main` on a schedule each night, when started by hand, and on
-  the commit of a release's pull request. On `main` it replaces the run that D-176 starts after a
-  merge. A merge in scope still starts the core on `main`. A red full run on `main` opens or
-  updates the issue "Cluster fails on `main`", as D-176's job does now.
+  cluster of their own. It runs on `main` only: on a schedule each night, skipped when the last
+  full run on `main`'s head passed, and when started by hand. A `schedule` event is admitted on
+  `refs/heads/main` only, as D-74 admits a run by hand. On `main` it replaces the run that D-176
+  starts after a merge, and a merge in scope still starts the core there. A red full run on
+  `main` opens or updates the issue "Cluster fails on `main`", from the job that does it now,
+  which alone holds `issues: write`.
+- **On a pull request, by label.** A pull request that changes a tagged module, or what it
+  tests, can run the full suite: the label `cluster-full` starts it. The trigger is
+  `pull_request` with type `labeled`, filtered to that label, in a concurrency group of its own,
+  so adding another label cancels no running Cluster. It is never `pull_request_target`, which
+  would run the pull request's code with the base's secrets and a token that writes. Under
+  `pull_request`, the run gets the same tokens as the core run on that branch.
 - **The release.** The release job refuses a tag whose commit has no successful `Cluster full`
-  run. This is one more check in [releases.md](../releases.md#making-a-release), "Making a
-  release", step 4. Step 2 waits for that run on the release's commit, beside Publish index.
-- **Every run prints `--slowest-modules`.** When a module grows past the bound, it is seen in
-  the run that grew it.
+  run on `main`: a run of `.github/workflows/ci.yml` on `refs/heads/main` with the event
+  `schedule` or `workflow_dispatch`, never `pull_request`, whose `ci.yml` the pull request
+  defines. The job that checks gets `actions: read` to list the runs. This is one more check in
+  [releases.md](../releases.md#making-a-release), "Making a release", step 4. In eh-os the
+  release's version commit goes to `main` directly, and no path of `Cluster on main` starts a
+  run for it. So step 2 starts `Cluster full` by hand on that commit, beside the run by hand of
+  the release job, and waits for it.
+- **Every Cluster step reports its slowest modules.** The formatter `Ehos.ModuleTimes` prints,
+  when the run ends, the 25 modules that took longest, `setup_all` included. ExUnit's own
+  `--slowest-modules` is not used: it turns on `--trace`, which sets every test's timeout to
+  `:infinity` and runs one module at a time. When a module grows past the bound, it is seen in the
+  run that grew it.
 
 ### Consequences
 
@@ -101,16 +127,18 @@ without dropping any test before a release, and it combines with option 3 later.
 - Good, because every test still runs on every release's commit, and on `main` every night.
 - Good, because a test's tier is written in the test, and the workflow names only tags.
 - Bad, because a pull request that breaks a load budget, failover or the certificates is found
-  on `main`, up to a day later, not before its merge. Mitigated by the nightly issue. Also, a pull
-  request that changes one of those modules or what it tests can be given the label
-  `cluster-full`, which runs the full job on it, and the author adds the label when the change
-  is in that area. `CONTRIBUTING.md` says so.
+  on `main`, up to a day later, not before its merge. Mitigated by the nightly issue, by the label
+  `cluster-full`, which the author adds when the change is in that area (`CONTRIBUTING.md` says
+  so), and by keeping in the core every module the threat model cites as a guard's proof.
 - Bad, because shards cost minutes: each shard repeats the setup, about 10 minutes. Four shards
-  use about 30 minutes more than one run of the core. Mitigated by caching the build and the
-  images, and later by option 3.
-- Bad, because a release can wait for a full run of about two hours on its commit when the
-  nightly run did not test that commit. Mitigated by tagging a commit that a nightly run already
-  passed, which the release's pull request can wait for.
+  use about 30 minutes more than one run of the core. The nightly full run adds about two hours
+  of runner time, plus the setup of each of its shards, on each night that `main` changed: less
+  than D-176's run after each merge in scope on a day of several merges, more on a quiet one.
+  Mitigated by caching the build and the images, and later by option 3.
+- Bad, because a release waits for a full run on its version commit, which no nightly run has
+  tested, about the time of the longest shard. The version commit changes only the version and
+  the changelog, so a red run there points at `main` as it was, which the nightly run already
+  reports.
 - Bad, because ExUnit's partitions split by module, not by time. One slow module can make one
   shard much longer than the others. Mitigated by the 3-minute bound for the core and by the
   report in each run.
@@ -119,14 +147,18 @@ without dropping any test before a release, and it combines with option 3 later.
 
 ### Confirmation
 
-- `test/ci_test.exs` fails when the Cluster job on a pull request does not exclude
-  `cluster_load` and `cluster_failover`, when `Cluster full` does not run every tag, when D-176's
-  gate does not need every shard, and when a Cluster step lacks `--slowest-modules`.
-- A test in `test/ci_test.exs` fails when a module under `test/cluster/` has none of the tags
-  `:cluster`, `:cluster_load`, `:cluster_failover` or `:public_certificates`.
+- `test/ci_test.exs` fails when `Cluster full` does not run every tag, when it runs on any event
+  but `schedule` and `workflow_dispatch` on `main`, when the label's trigger is not
+  `pull_request` or shares the pull request's concurrency group, when D-176's gate does not need
+  every shard, and when a Cluster step lacks the formatter `Ehos.ModuleTimes` or uses
+  `--slowest-modules` or `--trace`.
+- A test fails when a module under `test/cluster/` has not exactly one of the tags `:cluster`,
+  `:cluster_load`, `:cluster_failover` and `:public_certificates`, and when a module that
+  `threat-model.md` cites has any tag but `:cluster`.
 - `release.yml` stops before it publishes when the tag's commit has no successful
-  `Cluster full` run. The pull request that adds the check runs the release job by hand on a
-  commit without such a run and shows that it stops.
+  `Cluster full` run on `main`, and when the only such run is a pull request's. The pull request
+  that adds the check runs the release job by hand on a commit without such a run and shows that
+  it stops.
 - The first pull requests after the change show the core's time per shard in their runs. If a
   shard takes more than 30 minutes, the list of tags or N changes.
 
@@ -168,15 +200,15 @@ without dropping any test before a release, and it combines with option 3 later.
 
 - Good, because a pull request runs only what it can break.
 - Bad, because the platform's parts meet in most cluster tests. A map from files to modules is
-  kept by hand, and a missing entry skips a test without anyone seeing it. D-74 rejects that:
-  "forgetting to list a directory costs minutes, never a missed failure."
+  kept by hand, and a missing entry skips a test without anyone seeing it. One of D-74's drivers
+  says: "forgetting to list a directory costs minutes, never a missed failure."
 
 ## More information
 
 No issue yet. The discussion took place in a session with the user on 16 November 2026. It
 continues #501, which asked to measure each module's time in CI and to run independent modules at
-once. The pull request that adds this record also adds `--slowest-modules` to both Cluster steps,
-so the first list of tags comes from a measured run.
+once. The pull request that adds this record also adds the formatter `Ehos.ModuleTimes` to both
+Cluster steps, so the first list of tags comes from a measured run.
 
 `async: true` for cluster modules that share nothing, and a self-hosted runner for the shards,
 are the next steps after this one. Each needs its own change and, for the runner, its own record.
