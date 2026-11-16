@@ -8,6 +8,10 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # environment then; no other pod of the environment ever does. The service's log lines are read
   # through EHOS's API under its name.
   #
+  # (#1619) The converter names one host outside, example.com: it reaches that host through a
+  # proxy of its own and no other host outside, and the caller reaches it only once both sides of
+  # its service agreement agree.
+  #
   # Production is `services`, an environment of its own, so that the other tests keep theirs. The
   # service's ephemeral environment counts against the installation's six (D-98) while the module
   # runs, and is removed when it ends; the caller's is removed once the caller is promoted.
@@ -37,6 +41,10 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       Cluster.build_and_push(cluster, "converter", Ehos.Dev.path(@source), [])
 
     image = "#{cluster.registry}:#{cluster.registry_port}/converter@#{digest}"
+
+    # A run before this one may have left its service agreement given: a promotion that adds a
+    # host would then decide for the caller too, which the service's owner may not.
+    _withdrawn = agreement("withdraw")
 
     on_exit(fn ->
       for ephemeral <- [@ephemeral, @caller_ephemeral] do
@@ -151,6 +159,14 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     refute probe(ns, service, 8080, dir) =~ "reached"
     assert agreement("agree") == %{"decided" => true}
 
+    # D-175 (#1619): the converter names a host outside, so the service's side alone holds nothing:
+    # the operator writes no rule for the caller, which stays refused, until the caller's side
+    # agrees. Waited for as long as a rule takes to reach the cluster, so a rule written would show.
+    Process.sleep(:timer.seconds(30))
+    assert caller_reaches(ns, service) == "blocked"
+    refute given_address?(hd(pods(ns, @caller)))
+    assert agreement("agree_application") == %{"decided" => true}
+
     # Random and of one length, so no line of an earlier run holds it, even as a prefix.
     marker = "convert-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
 
@@ -189,6 +205,37 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     await("#{@caller} could still open a connection after the withdrawal", 120, fn ->
       caller_reaches(ns, service) == "blocked"
     end)
+  end
+
+  # D-175's Confirmation (#1619): the converter's own pod reaches the host it names through its
+  # proxy, and no other host outside, through the proxy or directly.
+  test "it reaches a host it names, and no other host outside the installation",
+       %{namespace: ns} do
+    [pod] = pods(ns)
+
+    {output, 0} =
+      exec_python(ns, pod, """
+      import os, socket, ssl, urllib.request
+      assert os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+      # The proxy decides by the name in the handshake; whether the image trusts the host's
+      # certificate is not what is tried here.
+      context = ssl._create_unverified_context()
+      for url in ["https://example.com/", "https://www.iana.org/"]:
+          try:
+              urllib.request.urlopen(url, timeout=10, context=context).read(1)
+              print("reached", url)
+          except Exception:
+              print("refused", url)
+      try:
+          socket.create_connection(("1.1.1.1", 443), timeout=3).close()
+          print("reached direct")
+      except OSError:
+          print("refused direct")
+      """)
+
+    assert output =~ "reached https://example.com/"
+    assert output =~ "refused https://www.iana.org/"
+    assert output =~ "refused direct"
   end
 
   # Whether a running pod of the caller opens a connection to the converter's pod: `reached`,
