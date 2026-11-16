@@ -17,9 +17,7 @@ defmodule Ehos.Gateway.Tunnel do
   require Logger
 
   alias Ehos.Gateway.{Checker, Tunnels}
-
-  @ping_ms :timer.seconds(30)
-  @idle_ms :timer.seconds(90)
+  alias EhosTunnel.Protocol
 
   @typedoc "What the router hands the tunnel at the upgrade."
   @type state :: %{
@@ -35,7 +33,7 @@ defmodule Ehos.Gateway.Tunnel do
   def init(state) do
     :ok = Tunnels.register(Map.get(state, :tunnels, Tunnels), state.tunnel, state.session)
     :ok = :inet.setopts(state.socket, active: :once)
-    Process.send_after(self(), :tick, @ping_ms)
+    Process.send_after(self(), :tick, Protocol.ping_interval())
     Process.send_after(self(), {:session_ended, "expired"}, until(state.expires_at))
 
     Logger.info("Tunnel #{state.tunnel} of session #{state.session} opened from #{state.source}")
@@ -46,13 +44,18 @@ defmodule Ehos.Gateway.Tunnel do
   @impl true
   def handle_in({data, opcode: :binary}, state) do
     case :gen_tcp.send(state.socket, data) do
-      :ok -> {:ok, %{state | bytes_in: state.bytes_in + byte_size(data), seen: now()}}
-      {:error, _reason} -> {:stop, :normal, 1000, %{state | reason: "instance closed"}}
+      :ok ->
+        {:ok, %{state | bytes_in: state.bytes_in + byte_size(data), seen: now()}}
+
+      {:error, _reason} ->
+        {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance closed"}}
     end
   end
 
   def handle_in({_data, opcode: :text}, state),
-    do: {:stop, :normal, {1003, "binary frames only"}, %{state | reason: "text frame"}}
+    do:
+      {:stop, :normal, {Protocol.close_code(:text_frame), "binary frames only"},
+       %{state | reason: "text frame"}}
 
   @impl true
   def handle_control({_data, opcode: _ping_or_pong}, state), do: {:ok, %{state | seen: now()}}
@@ -64,19 +67,21 @@ defmodule Ehos.Gateway.Tunnel do
   end
 
   def handle_info({closed, socket}, %{socket: socket} = state) when closed in [:tcp_closed],
-    do: {:stop, :normal, 1000, %{state | reason: "instance closed"}}
+    do: {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance closed"}}
 
   def handle_info({:tcp_error, socket, _reason}, %{socket: socket} = state),
-    do: {:stop, :normal, 1000, %{state | reason: "instance failed"}}
+    do: {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance failed"}}
 
   def handle_info({:session_ended, reason}, state),
-    do: {:stop, :normal, {4001, reason}, %{state | reason: "session " <> reason}}
+    do:
+      {:stop, :normal, {Protocol.close_code(:session_ended), reason},
+       %{state | reason: "session " <> reason}}
 
   def handle_info(:tick, state) do
-    if now() - state.seen > @idle_ms do
-      {:stop, :normal, {1000, "idle"}, %{state | reason: "idle"}}
+    if now() - state.seen > Protocol.silence_timeout() do
+      {:stop, :normal, {Protocol.close_code(:normal), "idle"}, %{state | reason: "idle"}}
     else
-      Process.send_after(self(), :tick, @ping_ms)
+      Process.send_after(self(), :tick, Protocol.ping_interval())
       {:push, {:ping, ""}, state}
     end
   end

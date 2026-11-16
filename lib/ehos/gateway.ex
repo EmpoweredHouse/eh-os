@@ -57,44 +57,40 @@ defmodule Ehos.Gateway do
   @doc """
   The tunnels' listener: TLS 1.3 alone, ended by the gateway with its own certificate, after the
   PROXY header the ingress controller sends (`EhosWeb.TLSTransport`), asking every client for a
-  certificate and refusing a handshake without one (D-179).
+  certificate and refusing a handshake without one (D-179). `opts` takes `transport:`, the
+  listener's transport, `EhosWeb.TLSTransport` unless given; `certificate:`, the name of the
+  certificate's keeper; and `router:`, the router's options beside the settings.
   """
-  @spec listener_options(Settings.t()) :: keyword()
-  def listener_options(settings) do
+  @spec listener_options(Settings.t(), keyword()) :: keyword()
+  def listener_options(settings, opts \\ []) do
+    certificate = Keyword.get(opts, :certificate, @certificate)
+
     [
-      plug: {Ehos.Gateway.Router, settings: settings},
-      scheme: :http,
+      plug: {Ehos.Gateway.Router, [settings: settings] ++ Keyword.get(opts, :router, [])},
+      scheme: :https,
       ip: {0, 0, 0, 0, 0, 0, 0, 0},
       port: settings.port,
       http_2_options: [enabled: false],
       thousand_island_options: [
-        transport_module: EhosWeb.TLSTransport,
+        transport_module: Keyword.get(opts, :transport, EhosWeb.TLSTransport),
         num_acceptors: 4,
         num_connections: settings.max_tunnels + 50,
         transport_options:
-          EhosWeb.TLSCertificate.ssl_options(settings.certificate, @certificate) ++
-            client_certificate()
+          settings.certificate
+          |> EhosWeb.TLSCertificate.ssl_options(certificate)
+          # Renegotiation is TLS 1.2's, which this listener does not speak.
+          |> Keyword.delete(:client_renegotiation)
+          |> Kernel.++(client_certificate())
       ]
     ]
   end
 
   @doc """
-  The TLS options that ask a client for its certificate and take any one, self-signed included:
-  the handshake proves the client holds its key, and the key alone is what the governance plane
-  checks (D-179). TLS 1.3 alone.
+  The TLS options that ask a client for its certificate and take one signed by its own key: the
+  handshake proves the client holds the key, and the key alone is what the governance plane
+  checks (D-179, `EhosTunnel.Certificate.gateway_ssl_options/0`). TLS 1.3 alone.
   """
   @spec client_certificate() :: keyword()
-  def client_certificate do
-    [
-      versions: [:"tlsv1.3"],
-      verify: :verify_peer,
-      fail_if_no_peer_cert: true,
-      verify_fun: {&any_certificate/3, nil}
-    ]
-  end
-
-  defp any_certificate(_certificate, {:bad_cert, _reason}, state), do: {:valid, state}
-  defp any_certificate(_certificate, {:extension, _extension}, state), do: {:unknown, state}
-  defp any_certificate(_certificate, :valid, state), do: {:valid, state}
-  defp any_certificate(_certificate, :valid_peer, state), do: {:valid, state}
+  def client_certificate,
+    do: [versions: [:"tlsv1.3"]] ++ EhosTunnel.Certificate.gateway_ssl_options()
 end

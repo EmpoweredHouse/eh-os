@@ -1,0 +1,309 @@
+defmodule Ehos.GatewayTest do
+  # Not async: the gateway's listener, its tunnels and its check are processes of their own that
+  # call the governance plane's mock, so the mock is global.
+  use ExUnit.Case, async: false
+
+  alias Ehos.Gateway
+  alias Ehos.Gateway.{Checker, GovernanceMock, Settings, Tunnels}
+  alias EhosTunnel.ClientImpl, as: Client
+
+  @moduletag :tmp_dir
+
+  setup %{tmp_dir: dir} do
+    Hammox.set_mox_global()
+
+    {server, client_ca} = certificates(dir)
+    tunnels = :"tunnels_#{System.unique_integer([:positive])}"
+    checker = :"checker_#{System.unique_integer([:positive])}"
+    certificate = :"certificate_#{System.unique_integer([:positive])}"
+
+    settings = %Settings{
+      governance: "https://governance.invalid:4444",
+      governance_ca: "unused",
+      token_file: "unused",
+      certificate: server,
+      replica: "gateway-0",
+      port: 0,
+      max_tunnels: 2
+    }
+
+    start_supervised!({Tunnels, name: tunnels})
+
+    start_supervised!(
+      {Checker, settings: settings, interval: :timer.hours(1), name: checker, tunnels: tunnels}
+    )
+
+    start_supervised!({EhosWeb.TLSCertificate, directory: server, name: certificate})
+
+    options =
+      Gateway.listener_options(settings,
+        transport: ThousandIsland.Transports.SSL,
+        certificate: certificate,
+        router: [tunnels: tunnels, checker: checker]
+      )
+
+    bandit = start_supervised!({Bandit, Keyword.put(options, :ip, :loopback)})
+    {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
+    instance = echo_instance()
+    key = EhosTunnel.Key.generate()
+    session = Ecto.UUID.generate()
+
+    %{
+      url: "wss://localhost:#{port}#{EhosTunnel.Protocol.path(session)}",
+      client_ca: client_ca,
+      instance: instance,
+      key: key,
+      session: session,
+      tunnels: tunnels,
+      checker: checker,
+      settings: settings
+    }
+  end
+
+  test "carries bytes both ways for the session's key, to the instance the governance plane names",
+       c do
+    test = self()
+    fingerprint = c.key |> EhosTunnel.Key.spki() |> EhosTunnel.Key.fingerprint()
+
+    Hammox.expect(GovernanceMock, :resolve, fn _settings, session, given, _tunnel ->
+      send(test, {:resolved, session, given})
+      {:ok, target(c)}
+    end)
+
+    socket = connect(c)
+    assert_receive {:tunnel, {:open, _tunnel}}, 5_000
+    :ok = :gen_tcp.send(socket, "SELECT 1")
+    assert {:ok, "SELECT 1"} = :gen_tcp.recv(socket, 0, 5_000)
+
+    session = c.session
+    assert_received {:resolved, ^session, ^fingerprint}
+    assert [{_tunnel, ^session}] = Tunnels.open(c.tunnels)
+  end
+
+  test "answers the governance plane's refusals with D-179's statuses and words", c do
+    for {answer, refusal} <- [
+          {{:error, :refused}, %{status: 403, reason: :refused, end_reason: nil}},
+          {{:error, {:ended, "revoked"}}, %{status: 409, reason: :ended, end_reason: :revoked}},
+          {{:error, :too_many}, %{status: 429, reason: :too_many, end_reason: nil}},
+          {{:error, :unavailable}, %{status: 503, reason: :unavailable, end_reason: nil}}
+        ] do
+      Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel -> answer end)
+
+      _socket = connect(c)
+      assert_receive {:tunnel, {:refused, _tunnel, given}}, 5_000
+      assert Map.take(given, [:status, :reason, :end_reason]) == refusal
+    end
+
+    assert Tunnels.open(c.tunnels) == []
+  end
+
+  test "answers 502 when the instance cannot be reached, and reports the tunnel closed", c do
+    Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
+      {:ok, %{target(c) | port: closed_port()}}
+    end)
+
+    test = self()
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], closed ->
+      send(test, {:checked, closed})
+      {:ok, %{close: [], acknowledged: Enum.map(closed, & &1.tunnel)}}
+    end)
+
+    _socket = connect(c)
+
+    assert_receive {:tunnel, {:refused, _tunnel, %{status: 502, reason: :instance_unreachable}}},
+                   5_000
+
+    :ok = Checker.check_now(c.checker)
+    session = c.session
+    assert_received {:checked, [%{session: ^session}]}
+  end
+
+  test "closes a session's tunnels with 4001 and its end reason when the check says so", c do
+    Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, [%{session: session}], [] ->
+      {:ok, %{close: [{session, "revoked"}], acknowledged: []}}
+    end)
+
+    _socket = connect(c)
+    assert_receive {:tunnel, {:open, _tunnel}}, 5_000
+
+    :ok = Checker.check_now(c.checker)
+
+    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, 5_000
+  end
+
+  test "keeps open tunnels while the governance plane does not answer its check", c do
+    Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, _open, _closed ->
+      {:error, :unavailable}
+    end)
+
+    socket = connect(c)
+    assert_receive {:tunnel, {:open, _tunnel}}, 5_000
+    :ok = Checker.check_now(c.checker)
+
+    :ok = :gen_tcp.send(socket, "still")
+    assert {:ok, "still"} = :gen_tcp.recv(socket, 0, 5_000)
+  end
+
+  test "refuses past the replica's bound before asking the governance plane", c do
+    Hammox.expect(GovernanceMock, :resolve, 2, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    for _ <- 1..2 do
+      _socket = connect(c)
+      assert_receive {:tunnel, {:open, _tunnel}}, 5_000
+    end
+
+    _socket = connect(c)
+    assert_receive {:tunnel, {:refused, _tunnel, %{status: 429, reason: :too_many}}}, 5_000
+  end
+
+  test "refuses a handshake without a client certificate", c do
+    %URI{port: port} = URI.parse(c.url)
+
+    assert {:error, _alert} =
+             :ssl.connect(~c"localhost", port,
+               versions: [:"tlsv1.3"],
+               verify: :verify_peer,
+               cacerts: c.client_ca,
+               server_name_indication: ~c"localhost",
+               active: false
+             )
+             |> then(fn
+               {:ok, tls} -> :ssl.recv(tls, 0, 5_000)
+               error -> error
+             end)
+  end
+
+  test "refuses a request that is not a tunnel's" do
+    conn = Plug.Test.conn(:get, "/v1/sessions/not-one/tunnel")
+
+    conn =
+      Ehos.Gateway.Router.call(
+        conn,
+        Ehos.Gateway.Router.init(
+          settings: %Settings{
+            governance: "",
+            governance_ca: "",
+            token_file: "",
+            certificate: "",
+            replica: "g"
+          }
+        )
+      )
+
+    assert conn.status == 400
+    assert JSON.decode!(conn.resp_body)["error"]["reason"] == "malformed"
+  end
+
+  # One local connection through a client of the gateway: `ehosctl`'s own (D-180).
+  defp connect(c) do
+    test = self()
+
+    {:ok, listener} =
+      Client.listen(
+        url: c.url,
+        key: c.key,
+        cacerts: c.client_ca,
+        on_event: fn event -> send(test, {:tunnel, event}) end
+      )
+
+    {:ok, socket} =
+      :gen_tcp.connect(~c"127.0.0.1", Client.port(listener), [:binary, active: false])
+
+    socket
+  end
+
+  defp target(c) do
+    %{
+      host: "127.0.0.1",
+      port: c.instance,
+      expires_at: DateTime.add(DateTime.utc_now(), 3_600, :second)
+    }
+  end
+
+  # An instance that sends back what it is sent.
+  defp echo_instance do
+    {:ok, listen} =
+      :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
+
+    {:ok, port} = :inet.port(listen)
+    accept = fn accept -> echo_accept(listen, accept) end
+    pid = spawn(fn -> accept.(accept) end)
+    :ok = :gen_tcp.controlling_process(listen, pid)
+    port
+  end
+
+  defp echo_accept(listen, accept) do
+    case :gen_tcp.accept(listen) do
+      {:ok, socket} ->
+        pid = spawn(fn -> echo(socket) end)
+        :ok = :gen_tcp.controlling_process(socket, pid)
+        accept.(accept)
+
+      {:error, _closed} ->
+        :ok
+    end
+  end
+
+  defp echo(socket) do
+    case :gen_tcp.recv(socket, 0) do
+      {:ok, data} ->
+        :ok = :gen_tcp.send(socket, data)
+        echo(socket)
+
+      {:error, _closed} ->
+        :ok
+    end
+  end
+
+  defp closed_port do
+    {:ok, listen} = :gen_tcp.listen(0, [])
+    {:ok, port} = :inet.port(listen)
+    :ok = :gen_tcp.close(listen)
+    port
+  end
+
+  # The gateway's certificate for localhost, from a CA the client trusts, as the console's would be.
+  defp certificates(dir) do
+    san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"localhost"}]}
+
+    data =
+      :public_key.pkix_test_data(%{
+        server_chain: %{
+          root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
+          peer: [digest: :sha256, key: {:namedCurve, :secp256r1}, extensions: [san]]
+        },
+        client_chain: %{
+          root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
+          peer: [digest: :sha256, key: {:namedCurve, :secp256r1}]
+        }
+      })
+
+    server = data[:server_config]
+    {:ECPrivateKey, key} = server[:key]
+    directory = Path.join(dir, "gateway-tls")
+    File.mkdir_p!(directory)
+
+    File.write!(
+      Path.join(directory, "tls.crt"),
+      :public_key.pem_encode([{:Certificate, server[:cert], :not_encrypted}])
+    )
+
+    File.write!(
+      Path.join(directory, "tls.key"),
+      :public_key.pem_encode([{:ECPrivateKey, key, :not_encrypted}])
+    )
+
+    {directory, data[:client_config][:cacerts]}
+  end
+end
