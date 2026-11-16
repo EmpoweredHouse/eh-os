@@ -3,7 +3,8 @@ defmodule Ehos.Gateway.Checker do
   The replica's check, every fifteen seconds (D-149): it reports the tunnels open here and those
   closed since its last check to the governance plane, closes the tunnels of each session the
   answer names, with the session's end reason (D-179's 4001), and forgets the closes the answer
-  acknowledged. A close is reported again at every check until it is acknowledged.
+  acknowledged. A close is reported again at every check until it is acknowledged; at most 2000
+  wait, and a slot whose close is not kept is released when a report leaves its tunnel out.
 
   While the governance plane does not answer, the tunnels open here stay open, each to the end it
   was given when it was resolved; new tunnels are refused then, since resolving one needs an
@@ -52,6 +53,11 @@ defmodule Ehos.Gateway.Checker do
   end
 
   @impl true
+  # The closes waiting for an answer are bounded: past the bound one is not kept, and its slot is
+  # released all the same, when a report leaves the tunnel out or when the slot lapses.
+  def handle_cast({:closed, _tunnel, _session}, state) when map_size(state.closed) >= @most,
+    do: {:noreply, state}
+
   def handle_cast({:closed, tunnel, session}, state),
     do: {:noreply, %{state | closed: Map.put(state.closed, tunnel, session)}}
 

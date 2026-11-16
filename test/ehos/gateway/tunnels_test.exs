@@ -145,6 +145,18 @@ defmodule Ehos.Gateway.TunnelsTest do
     check(checker)
 
     assert_received {:sizes, 2_000, 500}
+
+    # More closes than are answered, interval after interval: the closes kept stay bounded.
+    for round <- 1..3 do
+      for n <- 1..1_000, do: :ok = Checker.closed(checker, "r#{round}-#{n}", "s")
+
+      Hammox.expect(GovernanceMock, :check, fn _settings, _open, closed, %DateTime{} ->
+        {:ok, %{close: [], acknowledged: Enum.map(closed, & &1.tunnel)}}
+      end)
+
+      check(checker)
+      assert map_size(:sys.get_state(checker).closed) <= 2_000
+    end
   end
 
   # A check now, as its timer would run it, waited for.
