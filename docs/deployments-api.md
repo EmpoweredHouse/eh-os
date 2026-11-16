@@ -43,6 +43,7 @@ gave.
               "build": "…", "failure": null, "promotion": "…", "next": null,
               "by": "ada@example.com", "at": "2026-10-12T09:14:03.120000Z"},
  "addresses": ["https://ledger.production.ehos.example.com"],
+ "services_hosts": [{"service": "invoice-pdf", "hosts": ["api.office.example.org:443"]}],
  "before": [
    {"kind": "deployment", "id": "…", "state": "superseded", "image": "…",
     "manifest_digest": "sha256:…", "failure": null, "promotion": "…",
@@ -56,6 +57,9 @@ gave.
 - `in_force` is the latest deployment the cluster has or is being given, or null when nothing of the
   application is deployed there; `addresses` are its public entries', empty when it serves nothing
   public.
+- `services_hosts` lists each utility service that the deployment in force asks to call and whose
+  version in force there names hosts outside the installation, with those hosts. What the
+  application sends such a service can reach them.
 - `before` holds the other deployments and the deployments refused, newest first, at most `limit`
   of each: a whole number from 1 to 50, and 50 when it is not given. A terminal that waits for one
   deployment asks for few. A refusal is listed once the decision knew the application, which is once the manifest named
