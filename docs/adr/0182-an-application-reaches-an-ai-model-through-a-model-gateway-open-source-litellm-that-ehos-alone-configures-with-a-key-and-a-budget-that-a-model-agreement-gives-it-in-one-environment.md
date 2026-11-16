@@ -58,7 +58,8 @@ provider, with no key of a real provider.
 
 - **A provider's key is held in one place, and no application needs to hold one.**
 - **Spending is attributed and bounded.** Each call is counted against one application in one
-  environment, and a budget that a person set refuses the call that would pass it.
+  environment, and a budget that a person set refuses a call that would pass it, as closely as
+  a count made before the call can.
 - **Asking is not having** ([P-6](../TESTING.md#a1-the-nine-properties)): an application that asks
   for models gets none until someone answerable agrees, for one environment, and a withdrawn
   agreement stops the next call ([FM-20](../TESTING.md#authority)).
@@ -83,7 +84,9 @@ provider, with no key of a real provider.
 
 Chosen option: **"1. Open-source LiteLLM as the model gateway, which EHOS alone configures"**,
 because it is the only one that meets the drivers without EHOS reading a model call, and the
-experiment showed each mechanism it rests on working in the open-source version.
+experiment showed each mechanism it rests on working in the open-source version. It meets the
+driver on spending only as far as LiteLLM's estimate of a call's cost goes: "Consequences" says
+by how much a budget can be passed.
 
 **The model gateway is a part of the installation, and it is off until the installation turns it
 on.**
@@ -153,8 +156,9 @@ on.**
 - A change to the agreement's budget or models changes the key in LiteLLM. Withdrawing the
   agreement deletes the key and the rule. The rule is removed whether or not LiteLLM answers.
   EHOS shows the withdrawal as done only once LiteLLM confirmed the deletion, and until then as
-  not finished; the same holds when a deployment asks for fewer models. In the experiment, with one replica, the next call with a deleted key
-  or past a lowered budget was refused; a change of a key's models was not tested.
+  not finished, and it tries the deletion again until LiteLLM confirms it. The same holds when a
+  deployment asks for fewer models. In the experiment, with one replica, the next call with a
+  deleted key or past a lowered budget was refused; a change of a key's models was not tested.
 - The open-source version cannot give a key a new value: the route that does is in the paid
   version, which was read in LiteLLM's code, not run. EHOS replaces a key by making a new one,
   deploying with it, and deleting the old one. LiteLLM counts spend and budget for each key, so
@@ -234,6 +238,9 @@ Two smaller ones:
 - Over what period a budget counts, which the experiment did not test.
 - What replacing a key does to the spend and the budget: a new key starts at no spend, so EHOS
   either carries the old key's spend into the new key's budget or the replacement resets it.
+  While the new deployment rolls out, the old key and the new one both take calls, so carrying
+  the spend over does not hold the two to one budget. How they share what is left is part of
+  the question.
 
 ### Consequences
 
@@ -281,7 +288,8 @@ Two smaller ones:
   model, at no cost to the caller's budget, and nothing removes old rows. A loop can fill the
   database's volume. A call refused for the budget was not checked.
 - Bad, because a restore of LiteLLM's database brings back a key that no model agreement has,
-  and nothing finds it. Nothing tries again a deletion that LiteLLM did not confirm.
+  and nothing finds it. A key whose deletion LiteLLM has not confirmed yet still works for a
+  caller that the network admits, until a later try succeeds.
 - Bad, because giving a model agreement, or replacing its key, restarts the application in that
   environment, production included, by a person who may not deploy there. Giving the key only at
   the next deployment would avoid it, and would make a second person finish every agreement.
