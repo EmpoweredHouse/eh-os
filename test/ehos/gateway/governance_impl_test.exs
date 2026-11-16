@@ -21,6 +21,8 @@ defmodule Ehos.Gateway.GovernanceImplTest do
     end
 
     post "/internal/v1/checks" do
+      # The gateway says when it took the report, in UTC.
+      {:ok, _at, 0} = DateTime.from_iso8601(conn.body_params["asOf"])
       {status, body} = answer(conn)
       conn |> put_resp_content_type("application/json") |> send_resp(status, body)
     end

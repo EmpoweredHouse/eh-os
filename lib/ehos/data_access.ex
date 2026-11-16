@@ -74,9 +74,10 @@ defmodule Ehos.DataAccess do
   @lock 0x45484441
   @role_alphabet ~c"abcdefghijklmnopqrstuvwxyz0123456789"
   # D-149: a replica's tunnels not reported for this long lapse; one resolved this recently may be
-  # missing from a report taken just before it.
+  # missing from a report taken just before it, since a gateway registers a tunnel only once the
+  # resolve has answered (up to 10 seconds) and the instance has taken its connection (up to 5).
   @tunnel_lapse_seconds 30
-  @tunnel_grace_seconds 10
+  @tunnel_grace_seconds 20
   @instance_port 5432
   @database "apps"
 

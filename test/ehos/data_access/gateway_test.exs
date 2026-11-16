@@ -163,13 +163,13 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{id: ^tunnel, replica: "gateway-0"}] = slots(c.session)
     end
 
-    test "keeps a slot resolved after a delayed report was taken, however late it arrives", c do
+    test "keeps a slot resolved after a delayed report was taken", c do
       {:ok, _} = DataAccess.resolve_tunnel(request(c))
       [slot] = slots(c.session)
-      # Resolved 20 seconds ago, after a report taken 25 seconds ago that arrives only now.
-      resolved = DateTime.add(DateTime.utc_now(), -20, :second)
+      # Resolved 25 seconds ago, after a report taken 28 seconds ago that arrives only now.
+      resolved = DateTime.add(DateTime.utc_now(), -25, :second)
       Repo.update!(Ecto.Changeset.change(slot, inserted_at: resolved))
-      taken = DateTime.utc_now() |> DateTime.add(-25, :second) |> DateTime.to_iso8601()
+      taken = DateTime.utc_now() |> DateTime.add(-28, :second) |> DateTime.to_iso8601()
 
       assert DataAccess.check_tunnels(%{
                "replica" => "gateway-0",
@@ -181,10 +181,42 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{}] = slots(c.session)
     end
 
+    test "takes no report's time later than its arrival: a fresh slot stays", c do
+      {:ok, _} = DataAccess.resolve_tunnel(request(c))
+      ahead = DateTime.utc_now() |> DateTime.add(60, :second) |> DateTime.to_iso8601()
+
+      assert DataAccess.check_tunnels(%{
+               "replica" => "gateway-0",
+               "open" => [],
+               "closed" => [],
+               "asOf" => ahead
+             }) == {:ok, %{close: [], acknowledged: []}}
+
+      assert [%Tunnel{}] = slots(c.session)
+    end
+
+    test "counts from the arrival when it cannot read the report's time", c do
+      for as_of <- ["not a time", "2026-11-16T12:00:00"] do
+        {:ok, _} = DataAccess.resolve_tunnel(request(c))
+        [slot] = slots(c.session)
+        old = DateTime.add(DateTime.utc_now(), -21, :second)
+        Repo.update!(Ecto.Changeset.change(slot, inserted_at: old))
+
+        assert DataAccess.check_tunnels(%{
+                 "replica" => "gateway-0",
+                 "open" => [],
+                 "closed" => [],
+                 "asOf" => as_of
+               }) == {:ok, %{close: [], acknowledged: []}}
+
+        assert slots(c.session) == []
+      end
+    end
+
     test "forgets a tunnel of the replica it no longer reports, past the grace", c do
       {:ok, _} = DataAccess.resolve_tunnel(request(c))
       [slot] = slots(c.session)
-      old = DateTime.add(DateTime.utc_now(), -11, :second)
+      old = DateTime.add(DateTime.utc_now(), -21, :second)
       Repo.update!(Ecto.Changeset.change(slot, inserted_at: old))
 
       assert DataAccess.check_tunnels(%{"replica" => "gateway-0", "open" => [], "closed" => []}) ==
