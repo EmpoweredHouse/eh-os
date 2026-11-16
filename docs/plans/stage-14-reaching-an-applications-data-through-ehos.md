@@ -22,7 +22,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
 | 3d · The keeper | ☑ merged on 14 November 2026 (`f5e26bd7`); its keeper tests passed on CI's Cluster job, which failed in `RolloutTest` for want of CPU on its node ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)); [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600); PR #1602 |
 | 4 · A session: decided, recorded, ended | ☑ merged on 16 November 2026 (`73518f0b`), Cluster passed on both pull requests | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PRs #1608, #1617 |
-| 5 · The data gateway | ◐ started on 16 November 2026; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md) proposed | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623) |
+| 5 · The data gateway | ◐ started on 16 November 2026; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md) accepted by the user | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623) |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
 | 7 · The console's sessions | ☐ | |
 | 8 · The closing test | ☐ | |

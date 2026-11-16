@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-116, D-149, D-158, D-171, "#1606", "RFC 6455", "RFC 8446", "RFC 5280"]
 ---
 
