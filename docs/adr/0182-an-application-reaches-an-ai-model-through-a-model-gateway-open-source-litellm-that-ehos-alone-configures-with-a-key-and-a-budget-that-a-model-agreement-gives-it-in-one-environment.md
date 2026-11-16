@@ -253,7 +253,8 @@ Two smaller ones:
 - Bad, because the key is a secret that can be copied. Whoever holds it calls models as that
   application until the key is deleted. A workload's own credential
   ([D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md))
-  would not have this, and the open-source version does not check one.
+  would bound what a call carries to ten minutes, though the client key that takes it can be
+  copied too, and the open-source version does not check one.
 - Bad, because a budget can be passed. LiteLLM reserves a call's cost from `max_tokens` and an
   estimate of the input, so spend passed the budget by about one call in the experiment, and a
   call that sends no `max_tokens` can pass it by more. When the fake provider sent more tokens
@@ -345,8 +346,9 @@ gateway is on the path of a database session
 It passes each provider's own API through and translates nothing, so an application still uses
 the provider's client library. For each call it would:
 
-1. Check the workload's own credential, the short-lived one a workload already takes to read the
-   people (D-81, [D-33](0033-credential-format-and-keys.md)), against EHOS's keys.
+1. Check the workload's own credential, the ten-minute one that a workload which asks for the
+   people or for mail already takes (D-81, D-140, [D-33](0033-credential-format-and-keys.md)),
+   against EHOS's keys. A workload that asks for models would be let take one too.
 2. Find the model agreement, and refuse a model it does not name or a call past its budget, as a
    refusal of EHOS, in EHOS's words.
 3. Put the provider's key in place of the credential, and send the call on, unchanged, through
@@ -372,24 +374,43 @@ role that is on a data path and apart from the governance plane.
 - **A count that reserves before the call.** A count that adds only after the answer lets calls
   made together all pass: `llm_proxy`, tested that way, spent nine times its budget.
 - **A price list**, for each model, kept current by EHOS's releases.
-- **A store of its own** for the counts and the rows, so that calls go on while the governance
-  plane is down (P-7), and a way for EHOS to read it.
+- **A store of its own** for the model agreements, the counts and the rows, so that counting
+  does not need the governance plane, with a way for the governance plane to write the
+  agreements there and read the counts. That is one more destination for it (D-125).
 - **The handling of long answers**: streams that last minutes, a limit on a call's size and time,
   and what is counted when a stream breaks before its last event.
 
 **Pros and cons.**
 
-- Good, because nothing can be copied that lasts: the workload proves itself with its own key,
-  and a credential lasts minutes.
-- Good, because there is no master key, no admin API to keep from applications, no sign-in page,
-  and no second database that a vendor migrates.
+- Good, because what a call carries lasts ten minutes, so a credential that leaks from a log or
+  from the network expires. The client key that the workload takes it with
+  ([D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)) lasts,
+  is a file in the pod, and can be copied, as LiteLLM's key can.
+- Good, because there is no vendor's master key, admin API or sign-in page to keep from
+  applications, and no second database that a vendor migrates. The governance plane still needs
+  a way to write to the gateway's store.
 - Good, because it adds no runtime, no vendor's releases to follow, no licence to read, and no
   image from another registry. An installation with no way out to a registry can turn it on.
-- Good, because a refusal is EHOS's own, a refused call can be recorded as other refusals are
-  ([FM-21](../TESTING.md#authority)), and the budget's rule is EHOS's to choose: it can require
+- Good, because a refusal is EHOS's own, and the budget's rule is EHOS's to choose: it can require
   `max_tokens`, count by the month, or count by a run of a process.
 - Good, because a first version can admit two kinds of call, Anthropic's messages and one of
   OpenAI's, and need two readers.
+- Bad, because calls stop within ten minutes of the governance plane stopping: it alone issues
+  the workload's credential, and D-81 records that as a deviation from P-7. Option 1 does not
+  have this. A gateway that accepted something longer-lived would accept something that can be
+  copied.
+- Bad, because a refused call is recorded as other refusals are
+  ([FM-21](../TESTING.md#authority)) only up to a bound
+  ([D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)),
+  and only once it reaches the audit record, which the gateway does not write itself.
+- Bad, because how the providers' keys reach the role is open as in option 1: a third reader of
+  OpenBao, in a role that opens a port (D-99), or a Secret outside an environment (D-55), which
+  the cluster's Secret readers read.
+- Bad, because a gateway that is taken over is handed, on each call, a credential that EHOS's API
+  accepts for ten minutes, unless the gateway gets an audience of its own (a change to D-33).
+- Bad, because the count trusts what the caller lets it see. A stream that is closed early, or
+  one that does not ask for its usage, is charged at its reservation or not at all, and a
+  reservation needs an estimate of the input for each provider.
 - Bad, because every other kind of call is a reader EHOS writes, tests against recorded answers
   and keeps current: images, audio, realtime, the next API a provider adds. Until a reader
   exists, an application that needs that kind of call names the provider's host and holds a key
@@ -401,16 +422,17 @@ role that is on a data path and apart from the governance plane.
   ([D-164](0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)).
 - Bad, because the cost EHOS shows is then EHOS's own calculation, from a price list it must
   keep.
-- Bad, because its size is not known. Its memory, its speed and the work to build it were not
-  measured, where LiteLLM's were.
+- Bad, because its size is not known. Its memory and its speed were not measured, where
+  LiteLLM's were, and the work to build it was not estimated.
 
 **Why it is not chosen, and what would change that.** The user's two limits decide it: a small
 first version, and no provider's API handled by hand. Option 2 installs less and writes more;
 option 1 installs more and writes less. Option 2 becomes the better one if the first
-applications need only the two kinds of call above, and a key that can be copied, or what LiteLLM
-adds to a server, is not acceptable. A middle way stays open too: this gateway in front of
-LiteLLM, checking the credential and the agreement while LiteLLM translates and counts, which
-removes the copyable key and keeps LiteLLM's size.
+applications need only the two kinds of call above, and what LiteLLM adds to a server, or a key
+that every call carries for as long as its agreement lasts, is not acceptable. A middle way stays
+open too: this gateway in front of LiteLLM, checking the credential and the agreement while
+LiteLLM translates and counts. It replaces the key that a call carries with one that lasts ten
+minutes, keeps LiteLLM's size, and stops with the governance plane as option 2 does.
 
 ### 3. LiteLLM as a utility service (D-175)
 
@@ -446,6 +468,7 @@ A change that gives the console something a person does gives it to `ehosctl` to
 agreement and the providers' keys need their commands in
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) when they are built.
 
-Revisit this decision when a key that a workload can copy is not acceptable, when the cost of a
+Revisit this decision when a key that every call carries for as long as its agreement lasts is
+not acceptable, when the cost of a
 run of a process is needed and a tag is not enough, when LiteLLM's licence or its releases stop
 being acceptable, or when one replica no longer carries the load.
