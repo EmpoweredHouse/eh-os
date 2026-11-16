@@ -1,6 +1,8 @@
 defmodule EhosWeb.InternalTest do
   use ExUnit.Case, async: true
 
+  @moduletag :tmp_dir
+
   alias EhosWeb.Internal
 
   @given %{
@@ -54,5 +56,40 @@ defmodule EhosWeb.InternalTest do
     assert {EhosWeb.Internal.Router, router} = options[:plug]
     assert router[:repo] == Ehos.DataAccess.GatewayPool
     assert router[:account] == "system:serviceaccount:ehos-system:ehos-gateway"
+  end
+
+  # The options the listener is given, not only their shape: TLS 1.3 alone refuses an option of
+  # TLS 1.2's, and the governance plane would not start.
+  test "its listener starts with its certificate, over TLS 1.3 alone", %{tmp_dir: dir} do
+    san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"localhost"}]}
+
+    %{cert: cert, key: {:ECPrivateKey, key}} =
+      :public_key.pkix_test_data(%{
+        root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
+        peer: [digest: :sha256, key: {:namedCurve, :secp256r1}, extensions: [san]]
+      })
+      |> Map.new()
+
+    File.write!(
+      Path.join(dir, "tls.crt"),
+      :public_key.pem_encode([{:Certificate, cert, :not_encrypted}])
+    )
+
+    File.write!(
+      Path.join(dir, "tls.key"),
+      :public_key.pem_encode([{:ECPrivateKey, key, :not_encrypted}])
+    )
+
+    settings =
+      Internal.from_env!(%{
+        "EHOS_INTERNAL_LISTENER" => JSON.encode!(%{@given | "directory" => dir, "port" => 4444})
+      })
+
+    start_supervised!(
+      {EhosWeb.TLSCertificate, directory: dir, name: EhosWeb.Internal.Certificate}
+    )
+
+    options = settings |> Internal.listener_options() |> Keyword.merge(port: 0, ip: :loopback)
+    assert {:ok, _pid} = start_supervised({Bandit, options})
   end
 end

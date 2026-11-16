@@ -112,8 +112,11 @@ defmodule EhosWeb.Internal do
         num_acceptors: 2,
         num_connections: settings.connections,
         transport_options:
-          EhosWeb.TLSCertificate.ssl_options(settings.directory, @certificate) ++
-            [versions: [:"tlsv1.3"]]
+          settings.directory
+          |> EhosWeb.TLSCertificate.ssl_options(@certificate)
+          # Renegotiation is TLS 1.2's: `:ssl` refuses the option beside TLS 1.3 alone.
+          |> Keyword.delete(:client_renegotiation)
+          |> Kernel.++(versions: [:"tlsv1.3"])
       ]
     ]
   end
