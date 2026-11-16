@@ -90,7 +90,12 @@ pod is reachable, and reaches out, for a moment before its network rules are in 
 ## A database outside the installation
 
 The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
-as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). None of it runs today.
+as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). What runs today, behind a development
+flag of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
+with where it is, and the operator takes from the chart which resources are outside. A deployment
+bound to one fails before the operator reads or writes anything for it
+([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The rest of
+this section does not run yet.
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
@@ -152,9 +157,10 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **Only CloudNativePG.** A database the company already runs cannot be registered as a resource
-  yet: [a database outside the installation](#a-database-outside-the-installation) is decided and
-  not built ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
+- **Only CloudNativePG serves a deployment.** A database the company already runs can be listed
+  and registered, behind a development flag of the chart, and a deployment bound to it fails: EHOS
+  makes no schema there yet ([a database outside the installation](#a-database-outside-the-installation),
+  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
 
 ## Where the detail is
 
