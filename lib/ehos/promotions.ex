@@ -675,12 +675,11 @@ defmodule Ehos.Promotions do
 
       true ->
         agreed =
-          Agreements.agreed_by_promotion(
-            scope,
-            promotion.application_id,
-            environment.id,
-            {outcome.before, ids}
-          )
+          Agreements.agreed_by_promotion(scope, promotion.application_id, environment.id, %{
+            before: outcome.before,
+            adds: outcome.adds,
+            callers: ids
+          })
 
         # The record names only the callers the approver may see, as it does the others.
         seen = Enum.filter(agreed, &(&1 in recorded["applications"]))

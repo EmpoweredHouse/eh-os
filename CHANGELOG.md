@@ -70,8 +70,10 @@ GitHub (`docs/releases.md`).
   approve the releases of the application there agrees or withdraws on the environment tab of the
   application, on **Approvals**, or with `POST` and `DELETE` on
   `/api/v1/applications/:application/environments/:environment/services/:service`. EHOS records
-  each one. A service agreement that is withdrawn and given again needs the side of the application
-  again. One person who holds both rights can agree for both sides.
+  each one. The side of the application agrees to the hosts that it is shown. If a host comes into
+  force that it did not agree to, the service agreement stops holding until the side agrees again.
+  A service agreement that is withdrawn and given again needs the side of the application again.
+  One person who holds both rights can agree for both sides.
 - The hosts of a utility service show on its tab, on the tab of each application that asks for it,
   on **Approvals**, in `GET …/environments/:environment/services`, and in
   `GET …/environments/:environment/deployments` as `services_hosts`. The review of a deployment or a

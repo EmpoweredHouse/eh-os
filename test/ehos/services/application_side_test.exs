@@ -227,6 +227,57 @@ defmodule Ehos.Services.ApplicationSideTest do
     end
   end
 
+  describe "hosts that come into force by a deployment, not a promotion" do
+    # An ephemeral environment of no application takes deployments of both: no promotion, and so
+    # no caller's decision, comes between a service's hosts and its callers there.
+    test "a host the application's side did not agree to makes it wait again", c do
+      {:ok, _agreement} = agree(c, c.deployer)
+      {:ok, _agreement} = agree_side(c, c.owner)
+      assert holds?(c)
+
+      more = @hosts ++ [%{"host" => "files.office.example.org", "port" => 443}]
+      deploy(c.admin, c.target, service_manifest(c.service.name, more))
+
+      refute holds?(c)
+      assert %{application_side: :waiting} = request(c, c.owner, c.caller)
+
+      # Agreed again, it covers the hosts in force now.
+      assert {:ok, agreement} = agree_side(c, c.owner)
+
+      assert agreement.application_hosts ==
+               ["api.office.example.org:443", "files.office.example.org:443"]
+
+      assert holds?(c)
+    end
+
+    test "the first host makes a service agreement that held wait for the application's side",
+         c do
+      deploy(c.admin, c.target, service_manifest(c.service.name, []))
+      {:ok, _agreement} = agree(c, c.deployer)
+      assert holds?(c)
+
+      deploy(c.admin, c.target, service_manifest(c.service.name, @hosts))
+      refute holds?(c)
+    end
+
+    test "the application's side is withdrawn when the service names no host any more", c do
+      {:ok, _agreement} = agree(c, c.deployer)
+      {:ok, _agreement} = agree_side(c, c.owner)
+      deploy(c.admin, c.target, service_manifest(c.service.name, []))
+
+      assert {:ok, %Agreement{application_agreed_at: nil, application_hosts: []}} =
+               withdraw_side(c, c.owner)
+    end
+  end
+
+  test "a person who approves only the service's releases reads none of its callers", c do
+    approver = person_fixture()
+    bind_role(approver, "ehos.process_owner", {:application, c.service.id})
+    scope = Scope.for_person(approver)
+
+    assert Agreements.requests(scope, c.service, c.target) == {:error, :forbidden}
+  end
+
   describe "a utility service that names no host" do
     setup c do
       deploy(c.admin, c.target, service_manifest(c.service.name, []))

@@ -6,7 +6,10 @@ defmodule Ehos.ServiceHostsPromotionTest do
   # service's own promotion needs; it is refused, and the promotion stays requested, when the
   # approver lacks one or a caller came after the request; one that passes is each caller's side's
   # agreement to the added hosts, so none is cut off. A dropped host needs nothing of the kind.
-  use Ehos.DataCase, async: true
+  # Not async: each test makes several ephemeral environments, which take one lock of the
+  # installation's, and beside the async modules that do too the wait passes the statement's
+  # timeout.
+  use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -101,10 +104,27 @@ defmodule Ehos.ServiceHostsPromotionTest do
     |> Jason.encode!()
   end
 
-  # A candidate of `name`, running in an ephemeral environment of its own.
+  # A candidate of `name`, running in an ephemeral environment of its own: the one it has, so a
+  # test that promotes several versions stays within the ephemeral environments one application
+  # may have. A candidate deployed before there is superseded, its promotion decided already.
   defp candidate(c, name, manifest) do
     _ = Applications.submit_manifest(c.admin, manifest)
+    deploy_to = own_ephemeral(name) || created_ephemeral(c, name)
+    {:ok, deployment} = Deployments.deploy(c.admin, deploy_to, @image, manifest)
+    activated(deployment)
+  end
 
+  defp own_ephemeral(name) do
+    with %{id: id} <- Applications.get_application_by_name(name) do
+      Repo.one(
+        from e in Ehos.Environments.Environment,
+          where: e.application_id == ^id and is_nil(e.removed_at),
+          limit: 1
+      )
+    end
+  end
+
+  defp created_ephemeral(c, name) do
     {:ok, ephemeral} =
       Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
         "name" => "try-#{System.unique_integer([:positive])}",
@@ -112,8 +132,7 @@ defmodule Ehos.ServiceHostsPromotionTest do
         "template" => c.template.name
       })
 
-    {:ok, deployment} = Deployments.deploy(c.admin, ephemeral, @image, manifest)
-    activated(deployment)
+    ephemeral
   end
 
   defp activated(deployment) do
@@ -276,6 +295,24 @@ defmodule Ehos.ServiceHostsPromotionTest do
 
     refute holds?(c, later)
     assert holds?(c, c.caller_app)
+  end
+
+  test "a side kept from hosts that were dropped names who agreed to the hosts added since", c do
+    {_candidate, first} = requested(c, [@first])
+    {:ok, _} = Promotions.approve(c.approver, first.id)
+    {_candidate, dropped} = requested(c, [])
+    {:ok, _} = Promotions.approve(c.approver, dropped.id)
+
+    approver = person_fixture()
+    bind_role(approver, "ehos.administrator")
+    {_candidate, promotion} = requested(c, [@second])
+    {:ok, _} = Promotions.approve(Scope.for_person(approver), promotion.id)
+
+    assert holds?(c, c.caller_app)
+    {:ok, [request]} = Agreements.requests(c.admin, c.service_app, c.production)
+    assert request.application_by == approver.email
+    assert [{:allowed, nil, %{"callers" => %{"agreed" => [agreed]}}}] = approvals(promotion.id)
+    assert agreed == c.caller_app.id
   end
 
   test "the review of an application that starts to ask for the service shows its hosts", c do

@@ -102,7 +102,8 @@ defmodule Ehos.Services.Agreements do
   @doc """
   What `application`'s tab of `environment` shows of service agreements, for someone who holds
   `ehos.application.deploy` or `ehos.application.register` for it there, as the tab's deployments
-  are, or `ehos.release.approve`, who gives the application's side: for a utility service, the
+  are, or, for an application's tab, `ehos.release.approve`, who gives its side: for a utility
+  service, the
   applications that ask for it there or are agreed to; for an application, the services it asks
   for there or is agreed for. In the order of the other side's name. The hosts are those of the
   service's version in force in this environment only.
@@ -113,10 +114,15 @@ defmodule Ehos.Services.Agreements do
     at = {:application, application.id, environment.id}
     person = scope && scope.person
 
-    if Enum.any?([@deploy, @register, @approve], &Authority.allowed?(person, &1, at)),
+    if Enum.any?(reading(application), &Authority.allowed?(person, &1, at)),
       do: {:ok, read_requests(application, environment)},
       else: {:error, :forbidden}
   end
+
+  # A person who approves an application's releases there gives its side, so reads its tab; one who
+  # approves a utility service's reads none of its callers, which they may not open (D-132).
+  defp reading(%Application{kind: :service}), do: [@deploy, @register]
+  defp reading(%Application{}), do: [@deploy, @register, @approve]
 
   defp read_requests(application, environment) do
     asked = asked(environment_id: environment.id)
@@ -217,9 +223,14 @@ defmodule Ehos.Services.Agreements do
       else: from([g] in query, where: g.application_id == ^application.id)
   end
 
-  # D-175: the application's side is needed where the service names a host, and only then.
+  # D-175: the application's side is needed where the service names a host, and only then; it is
+  # given for the hosts it agreed to, so a host in force that it did not agree to makes it wait
+  # again, whatever path put that host in force.
   defp application_side(_agreement, []), do: :not_needed
-  defp application_side(%Agreement{application_agreed_at: %DateTime{}}, _hosts), do: :agreed
+
+  defp application_side(%Agreement{application_agreed_at: %DateTime{}} = agreement, hosts),
+    do: if(hosts -- agreement.application_hosts == [], do: :agreed, else: :waiting)
+
   defp application_side(_agreement, _hosts), do: :waiting
 
   defp label(labels, id) do
@@ -296,6 +307,30 @@ defmodule Ehos.Services.Agreements do
   """
   @spec holding() :: [holding()]
   def holding do
+    pairs =
+      Repo.all(
+        from g in Agreement,
+          join: e in assoc(g, :environment),
+          where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
+          distinct: true,
+          select: {g.service_id, g.environment_id}
+      )
+
+    holding(pairs)
+  end
+
+  # The poller asks each pass: where no service agreement is given, nothing else is read, and the
+  # deployments read are those of the environments where one is.
+  defp holding([]), do: []
+
+  # The hosts in force are read before the service agreements, and only the pairs read first are
+  # decided: a promotion that commits in between moves the hosts and the application's sides
+  # together, so the sides read after it cover the hosts read before it, and no caller is cut off
+  # for a pass. A pair given in between is decided on the next pass.
+  defp holding(pairs) do
+    hosts = Applications.egress_in_force(pairs)
+    known = MapSet.new(pairs)
+
     given =
       Repo.all(
         from g in Agreement,
@@ -305,27 +340,14 @@ defmodule Ehos.Services.Agreements do
           where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
           select: {g, s.name, a.name}
       )
+      |> Enum.filter(fn {g, _s, _a} -> {g.service_id, g.environment_id} in known end)
 
-    holding(given)
-  end
-
-  # The poller asks each pass: where no service agreement is given, nothing else is read, and the
-  # deployments read are those of the environments where one is.
-  defp holding([]), do: []
-
-  defp holding(given) do
     where = [
       environment_ids: given |> Enum.map(fn {g, _s, _a} -> g.environment_id end) |> Enum.uniq()
     ]
 
     asked = asked(where)
     deployed = deployed(where)
-
-    hosts =
-      given
-      |> Enum.map(fn {g, _s, _a} -> {g.service_id, g.environment_id} end)
-      |> Enum.uniq()
-      |> Applications.egress_in_force()
 
     given
     |> Enum.filter(fn {g, service, _caller} ->
@@ -440,7 +462,8 @@ defmodule Ehos.Services.Agreements do
   Refused, and recorded: `:forbidden` without `ehos.release.approve` for the application there;
   `:not_found` as `withdraw/4` is, when no service agreement is given; `:no_hosts` when the
   service's version in force there names no host, so the service's side alone holds. An
-  application's side already given is given again without a change, and recorded.
+  application's side already given for every host in force is given again without a change, and
+  recorded; one given for other hosts is given again for the hosts in force now.
   """
   @spec agree_for_application(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
@@ -450,7 +473,7 @@ defmodule Ehos.Services.Agreements do
     decide(scope, "service.agree_application", :application, given, fn
       service, caller, environment ->
         with {:ok, agreement, hosts} <- with_hosts(service, caller, environment) do
-          {:ok, application_agreed(agreement, scope.person.id), hosts: hosts}
+          {:ok, application_agreed(agreement, scope.person.id, hosts), hosts: hosts}
         end
     end)
   end
@@ -460,7 +483,7 @@ defmodule Ehos.Services.Agreements do
   for someone who holds `ehos.release.approve` for the application there. The service's side stays;
   the service agreement holds again once the application's side agrees again. Refused, and
   recorded, as `agree_for_application/4` is, and as `:not_found` when the application's side is
-  not given.
+  not given. It is withdrawn whatever the hosts in force are now, none included.
   """
   @spec withdraw_for_application(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
@@ -469,15 +492,13 @@ defmodule Ehos.Services.Agreements do
 
     decide(scope, "service.withdraw_application", :application, given, fn
       service, caller, environment ->
-        case with_hosts(service, caller, environment) do
-          {:ok, %Agreement{application_agreed_at: nil}, _hosts} ->
-            {:error, :not_found}
-
-          {:ok, agreement, hosts} ->
+        case agreement(service.id, caller.id, environment.id) do
+          %Agreement{application_agreed_at: %DateTime{}} = agreement ->
+            hosts = agreement.application_hosts
             {:ok, application_withdrawn(agreement), hosts: hosts}
 
-          refused ->
-            refused
+          _none ->
+            {:error, :not_found}
         end
     end)
   end
@@ -486,7 +507,7 @@ defmodule Ehos.Services.Agreements do
   defp with_hosts(service, caller, environment) do
     with %Agreement{} = agreement <-
            agreement(service.id, caller.id, environment.id) || {:error, :not_found},
-         [_ | _] = hosts <- hosts_in_force(service.id, environment.id) || {:error, :no_hosts} do
+         [_ | _] = hosts <- hosts_in_force(service.id, environment.id) do
       {:ok, agreement, hosts}
     else
       [] -> {:error, :no_hosts}
@@ -502,24 +523,29 @@ defmodule Ehos.Services.Agreements do
         []
       )
 
-  defp application_agreed(%Agreement{application_agreed_at: %DateTime{}} = agreement, _by),
-    do: agreement
+  defp application_agreed(agreement, by, hosts) do
+    case application_side(agreement, hosts) do
+      :agreed ->
+        agreement
 
-  defp application_agreed(agreement, by),
-    do:
-      Repo.update!(
-        Ecto.Changeset.change(agreement,
-          application_agreed_by_id: by,
-          application_agreed_at: DateTime.utc_now()
+      :waiting ->
+        Repo.update!(
+          Ecto.Changeset.change(agreement,
+            application_agreed_by_id: by,
+            application_agreed_at: DateTime.utc_now(),
+            application_hosts: hosts
+          )
         )
-      )
+    end
+  end
 
   defp application_withdrawn(agreement),
     do:
       Repo.update!(
         Ecto.Changeset.change(agreement,
           application_agreed_by_id: nil,
-          application_agreed_at: nil
+          application_agreed_at: nil,
+          application_hosts: []
         )
       )
 
@@ -543,42 +569,45 @@ defmodule Ehos.Services.Agreements do
   end
 
   @doc """
-  Records, inside the approval of a promotion of the utility service that adds hosts in the
-  environment, that the approver `scope` agreed for the application's side of each of
-  `application_ids` (D-175): the approval is that side's agreement to the added hosts, so no caller
-  is cut off by it. Where the service named no host before (`hosts_before` empty), the application's
-  side had not been needed, and is given now. Where it named hosts, a side already given stays, and
-  one still waiting waits: the approval agreed to the added hosts, not to those before. Returns the
-  ids whose side it gave.
+  Records, inside the approval of a promotion of the utility service that adds `adds` to the hosts
+  in force in the environment, `before`, that the approver `scope` agreed for the application's
+  side of each of `application_ids` to the added hosts (D-175), so no caller is cut off by it.
+
+  A side that covered the hosts before, because there were none or because it had agreed to each,
+  now covers the added ones too, as the approver's. A side that did not cover them still waits:
+  the approval agreed to the added hosts, not to those before. Returns the ids whose side it gave,
+  sorted. Only `Ehos.Promotions`' approval calls it, once it has checked that the approver holds
+  `ehos.release.approve` there for each application.
   """
-  @spec agreed_by_promotion(
-          Scope.t(),
-          Ecto.UUID.t(),
-          Ecto.UUID.t(),
-          {[String.t()], [Ecto.UUID.t()]}
-        ) ::
-          [Ecto.UUID.t()]
-  def agreed_by_promotion(_scope, _service_id, _environment_id, {[_ | _], _application_ids}),
-    do: []
+  @spec agreed_by_promotion(Scope.t(), Ecto.UUID.t(), Ecto.UUID.t(), %{
+          before: [String.t()],
+          adds: [String.t()],
+          callers: [Ecto.UUID.t()]
+        }) :: [Ecto.UUID.t()]
+  def agreed_by_promotion(_scope, _service_id, _environment_id, %{callers: []}), do: []
 
-  def agreed_by_promotion(_scope, _service_id, _environment_id, {[], []}), do: []
-
-  def agreed_by_promotion(%Scope{person: person}, service_id, environment_id, {[], ids}) do
+  def agreed_by_promotion(%Scope{person: person}, service_id, environment_id, added) do
     now = DateTime.utc_now()
 
-    {_count, given} =
-      Repo.update_all(
-        from(g in Agreement,
-          where:
-            g.service_id == ^service_id and g.environment_id == ^environment_id and
-              g.application_id in ^ids and is_nil(g.withdrawn_at) and
-              is_nil(g.application_agreed_at),
-          select: g.application_id
-        ),
-        set: [application_agreed_by_id: person.id, application_agreed_at: now]
-      )
+    Repo.all(
+      from g in Agreement,
+        where:
+          g.service_id == ^service_id and g.environment_id == ^environment_id and
+            g.application_id in ^added.callers and is_nil(g.withdrawn_at)
+    )
+    |> Enum.filter(&(application_side(&1, added.before) != :waiting))
+    |> Enum.map(fn agreement ->
+      hosts = Enum.sort(Enum.uniq(agreement.application_hosts ++ added.before ++ added.adds))
 
-    Enum.sort(given)
+      Repo.update!(
+        Ecto.Changeset.change(agreement,
+          application_agreed_by_id: person.id,
+          application_agreed_at: now,
+          application_hosts: hosts
+        )
+      ).application_id
+    end)
+    |> Enum.sort()
   end
 
   @typedoc """
@@ -607,14 +636,15 @@ defmodule Ehos.Services.Agreements do
     held = Authority.scopes(person, @approve)
 
     given =
-      Repo.all(
-        from g in Agreement,
-          join: s in assoc(g, :service),
-          join: a in assoc(g, :application),
-          join: e in assoc(g, :environment),
-          where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
-          select: {g, s.name, a.name, e}
+      from(g in Agreement,
+        join: s in assoc(g, :service),
+        join: a in assoc(g, :application),
+        join: e in assoc(g, :environment),
+        where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
+        select: {g, s.name, a.name, e}
       )
+      |> of_applications(held)
+      |> Repo.all()
       |> Enum.filter(fn {g, _s, _a, _e} ->
         Enum.any?(
           held,
@@ -655,6 +685,17 @@ defmodule Ehos.Services.Agreements do
 
   def for_approver(_scope), do: []
 
+  # Only the rows of the applications the scopes reach, read from the database; each scope's
+  # environment is checked after.
+  defp of_applications(query, held) do
+    if :platform in held do
+      query
+    else
+      ids = for scope <- held, tuple_size(scope) >= 2, uniq: true, do: elem(scope, 1)
+      from([g] in query, where: g.application_id in ^ids)
+    end
+  end
+
   # Marked, not deleted. Two withdrawals take the application's row one after the other, so the
   # second reads it withdrawn already, and is refused as one with no service agreement.
   defp withdrawn(agreement),
@@ -678,7 +719,9 @@ defmodule Ehos.Services.Agreements do
     ]
 
     Audit.decide(scope, action, entry, fn ->
-      with :ok <- allowed(scope, capability, at),
+      # D-47: before the role bindings are read, so one being removed is waited for and then seen.
+      with :ok <- Authority.lock_bindings(:shared),
+           :ok <- allowed(scope, capability, at),
            {service_id, application_id, environment_id} <- ids || :not_found,
            %Environment{} = environment <-
              Environments.lock_current(environment_id, :share) || :not_found,
@@ -820,7 +863,8 @@ defmodule Ehos.Services.Agreements do
                 agreed_by_id: ^scope.person.id,
                 inserted_at: ^now,
                 application_agreed_by_id: nil,
-                application_agreed_at: nil
+                application_agreed_at: nil,
+                application_hosts: []
               ]
             ]
           ),

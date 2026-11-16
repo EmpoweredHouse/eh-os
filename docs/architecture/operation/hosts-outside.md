@@ -47,7 +47,7 @@ the operator gives each application and environment that names one its proxy in 
 workload the proxy's address and a rule to it alone
 ([`EgressProxy`](../../../lib/ehos/operator/egress_proxy.ex),
 `test/cluster/application_egress_test.exs`). A utility service gets its proxy the same way, and
-the operator writes a caller's rule to it only while both sides of the service agreement agree
+the operator admits a caller to the service only while both sides of the service agreement agree
 (`test/cluster/utility_service_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name. An application made
 from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client

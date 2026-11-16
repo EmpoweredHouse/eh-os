@@ -118,7 +118,7 @@ Each item of `requests` has these keys:
 | `deployed` | Whether the service has a deployment in force there. |
 | `agreed`, `agreed_at`, `by` | Whether a service agreement is given, when, and by whom. |
 | `hosts` | The hosts outside the installation, each `host:port`, that the version in force of the service there names. |
-| `application_side`, `application_by` | `not_needed` when the service names no host there, else `waiting` or `agreed`, with who agreed. |
+| `application_side`, `application_by` | `not_needed` when the service names no host there. `agreed` when the side of the application agreed to each of the hosts, with who agreed. Otherwise `waiting`. |
 | `holds` | Whether the service agreement is given, the application still asks, and the side of the application agreed where it must. |
 | `variable` | The variable in which the application gets the address of the service. |
 

@@ -156,7 +156,8 @@ defmodule Ehos.Promotions.Review do
     authority = Applications.authority_change(asked, promotion.authority_digest)
 
     readers = readers_side(scope, promotion, requested?)
-    {:ok, parsed} = parsed(promotion.manifest_version)
+    # Parsed only while it waits: a decided promotion's manifest is not read again.
+    parsed = if requested?, do: elem(parsed(promotion.manifest_version), 1)
 
     refusals =
       if requested?,
@@ -192,15 +193,15 @@ defmodule Ehos.Promotions.Review do
       # Asked only of a promotion that waits: nil once it is decided.
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
       callers: callers_side(scope, promotion, requested?),
-      services_hosts: services_hosts(environment, application, parsed, requested?)
+      services_hosts: services_hosts(environment, application, parsed)
     }
   end
 
   # D-175: the hosts the candidate reaches through each utility service it starts to ask for there,
   # while it waits.
-  defp services_hosts(_environment, _application, _parsed, false = _requested?), do: []
+  defp services_hosts(_environment, _application, nil = _parsed), do: []
 
-  defp services_hosts(environment, application, parsed, true = _requested?),
+  defp services_hosts(environment, application, parsed),
     do:
       Agreements.hosts_started(
         environment,

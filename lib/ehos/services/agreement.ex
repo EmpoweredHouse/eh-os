@@ -10,10 +10,11 @@ defmodule Ehos.Services.Agreement do
   agreed and the time.
 
   Where the utility service's version in force there names a host outside, it holds only once the
-  application's side has agreed too: `application_agreed_by` and `application_agreed_at`, a person
-  who holds `ehos.release.approve` for the application there, or the approval of a promotion that
-  added the hosts. Withdrawing the application's side clears them, and so does giving the service
-  agreement again after a withdrawal.
+  application's side has agreed to those hosts: `application_agreed_by` and `application_agreed_at`,
+  a person who holds `ehos.release.approve` for the application there, or the approver of a
+  promotion that added hosts, and `application_hosts`, each `host:port` agreed to. Withdrawing the
+  application's side clears them, and so does giving the service agreement again after a
+  withdrawal.
   """
 
   use Ecto.Schema
@@ -34,6 +35,7 @@ defmodule Ehos.Services.Agreement do
     field :withdrawn_at, :utc_datetime_usec
     belongs_to :application_agreed_by, Principal
     field :application_agreed_at, :utc_datetime_usec
+    field :application_hosts, {:array, :string}, default: []
 
     timestamps(type: :utc_datetime_usec, updated_at: false)
   end
