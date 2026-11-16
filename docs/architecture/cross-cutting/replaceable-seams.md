@@ -34,8 +34,10 @@ another registry, and is what moves EHOS between a laptop, a server and a cloud
 
 The ingress controller, the certificate issuer and the registry are configured, not swapped: the
 installation names its own registry and its own certificate issuer, and expects Traefik and
-cert-manager. Two seams the old design named, a gateway for models and one for outside systems, have
-no record and no code ([G-1](../../ADR.md#g-1)).
+cert-manager. Two seams the old design named have no code ([G-1](../../ADR.md#g-1)): a gateway for
+models, which a proposed record designs
+([D-182](../../adr/0182-an-application-reaches-an-ai-model-through-a-model-gateway-open-source-litellm-that-ehos-alone-configures-with-a-key-and-a-budget-that-a-model-agreement-gives-it-in-one-environment.md)),
+and a gateway for outside systems, which has no record.
 
 ## Why it holds even unproven
 
