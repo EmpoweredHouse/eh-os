@@ -320,30 +320,41 @@ defmodule Ehos.Services.Agreements do
     holding(pairs)
   end
 
+  defp consistent(pairs, tries) do
+    before = Applications.egress_in_force(pairs)
+    given = given()
+    after_given = Applications.egress_in_force(pairs)
+
+    if before == after_given or tries == 1,
+      do: {after_given, given},
+      else: consistent(pairs, tries - 1)
+  end
+
+  defp given do
+    Repo.all(
+      from g in Agreement,
+        join: s in assoc(g, :service),
+        join: a in assoc(g, :application),
+        join: e in assoc(g, :environment),
+        where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
+        select: {g, s.name, a.name}
+    )
+  end
+
   # The poller asks each pass: where no service agreement is given, nothing else is read, and the
   # deployments read are those of the environments where one is.
   defp holding([]), do: []
 
-  # The hosts in force are read before the service agreements, and only the pairs read first are
-  # decided: a promotion that commits in between moves the hosts and the application's sides
-  # together, so the sides read after it cover the hosts read before it, and no caller is cut off
-  # for a pass by it. A side agreed again, or a deployment outside production, in between is
-  # decided against the hosts read before, and settled on the next pass. A pair given in between is
-  # decided on the next pass.
+  # The service agreements and the hosts in force they are decided against are read as one state:
+  # the hosts before and after the agreements, again until both reads agree, at most 3 times. A
+  # promotion commits the hosts and the application's sides together, so agreements read between
+  # two equal reads of the hosts were written for those hosts, and no caller is cut off for a pass
+  # by a promotion that commits meanwhile. Only the pairs read first are decided: a pair given
+  # since is decided on the next pass.
   defp holding(pairs) do
-    hosts = Applications.egress_in_force(pairs)
+    {hosts, given} = consistent(pairs, 3)
     known = MapSet.new(pairs)
-
-    given =
-      Repo.all(
-        from g in Agreement,
-          join: s in assoc(g, :service),
-          join: a in assoc(g, :application),
-          join: e in assoc(g, :environment),
-          where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
-          select: {g, s.name, a.name}
-      )
-      |> Enum.filter(fn {g, _s, _a} -> {g.service_id, g.environment_id} in known end)
+    given = Enum.filter(given, fn {g, _s, _a} -> {g.service_id, g.environment_id} in known end)
 
     where = [
       environment_ids: given |> Enum.map(fn {g, _s, _a} -> g.environment_id end) |> Enum.uniq()
