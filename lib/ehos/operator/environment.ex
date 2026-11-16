@@ -212,6 +212,13 @@ defmodule Ehos.Operator.Environment do
   end
 
   @doc """
+  Whether the chart lists the resource `name` as a database outside the installation (D-170). Only
+  the chart says so, never a deployment's spec.
+  """
+  @spec outside?(t(), String.t()) :: boolean()
+  def outside?(%__MODULE__{external_resources: external}, name), do: Map.has_key?(external, name)
+
+  @doc """
   Reads the settings from the chart's JSON (`EHOS_ENVIRONMENT_SETTINGS`), with the operator's own
   service account and the `ClusterRole` it binds in each namespace, EHOS's image, and the path of
   the mounted pull credential (`pull_credential:`, nil when the installation has none).

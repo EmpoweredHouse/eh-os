@@ -19,7 +19,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       certificate_removed: 5
     ]
 
-  alias Ehos.Operator.{Binding, Kube, SessionRole, Workload}
+  alias Ehos.Operator.{Binding, Environment, Kube, SessionRole, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
 
   @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
@@ -514,7 +514,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
   defp outside?(%Binding{resource: name}) do
     case Target.settings() do
-      {:ok, settings} -> Map.has_key?(settings.external_resources, name)
+      {:ok, settings} -> Environment.outside?(settings, name)
       {:error, _reason, _message} -> false
     end
   end

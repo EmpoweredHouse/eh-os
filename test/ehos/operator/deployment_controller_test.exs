@@ -606,6 +606,20 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:read, _kind, "ehos-data", _name}
     end
 
+    test "is let go when deleted in an ephemeral environment that asks its data dropped", %{
+      cluster: cluster
+    } do
+      environment_object(cluster, "ephemeral")
+      run(:add, deployment())
+      mock_list_refused_in_data(cluster)
+
+      run(:modify, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute_received {:read, _kind, "ehos-data", _name}
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
     test "fails the same way on every pass" do
       run(:add, deployment())
 

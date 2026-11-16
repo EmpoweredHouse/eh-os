@@ -52,14 +52,14 @@ defmodule Ehos.Operator.DeploymentController.Data do
 
   # D-170: the chart says which resources are outside the installation, never the deployment's
   # spec, which the governance plane writes.
-  defp in_installation(%Binding{resource: resource}, %Environment{external_resources: external})
-       when is_map_key(external, resource),
-       do:
-         {:error, "OutsideInstallation",
-          "The resource #{resource} is a database outside the installation. This version of " <>
-            "EHOS does not make a schema there yet, so the deployment cannot get its data."}
-
-  defp in_installation(_binding, _settings), do: :ok
+  defp in_installation(%Binding{resource: resource}, settings) do
+    if Environment.outside?(settings, resource),
+      do:
+        {:error, "OutsideInstallation",
+         "The resource #{resource} is a database outside the installation. This version of " <>
+           "EHOS does not make a schema there yet, so the deployment cannot get its data."},
+      else: :ok
+  end
 
   # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
   # another's schema, which the definition and the governance plane already refuse, would
