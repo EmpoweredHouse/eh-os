@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-12
 decision-makers: [Emil]
 consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115, D-116, D-117, D-135, D-136, D-149, D-150, D-171, D-177, D-178, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
@@ -7,7 +7,7 @@ consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115,
 
 # D-170 · A PostgreSQL database outside the installation is a resource the chart lists, provisioned by a Job as a managing role that is no superuser, and reached only at the address ranges the chart names
 
-Amends, once accepted: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
+Amends: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
 resources have a second provider; [D-55](0055-operator-realises-environments-and-deployments.md),
 whose operator writes one more kind of Job and realises one more object;
 [D-56](0056-what-a-workload-is-given-at-start.md) and
@@ -334,7 +334,7 @@ This narrows D-87's "reaching an application's data is EHOS's decision", D-116's
 D-149's three rules to the instances EHOS runs, and leaves D-171's rule for a session on a
 database outside unused.
 
-**The threat model.** Once this record is accepted, the
+**The threat model.** With this record accepted, the
 [threat model](../architecture/cross-cutting/threat-model.md) gains the boundary to a database
 outside the installation, and the rows this record touches change with it.
 

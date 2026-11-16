@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -87,6 +87,38 @@ columns, views and functions' bodies; notification channels, which any role may 
 extensions installed; the instance's connections; what is running and the locks taken. A new
 pod is reachable, and reaches out, for a moment before its network rules are in place ([G-23](../../ADR.md#g-23)).
 
+## A database outside the installation
+
+The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
+as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). None of it runs today.
+
+- **The chart lists it.** The installation administrator names its address, the certificate
+  authorities it is verified against, the address ranges it answers at, and the Secret that holds
+  the password of a **managing role**, a role the installation administrator makes there for EHOS. No person
+  adds one in the console, so neither that password nor the reach of the network passes through
+  the governance plane.
+- **The managing role is no superuser.** The installation administrator makes it so: it may make roles, and
+  make schemas in one database, and holds no predefined role. EHOS does not make it narrow; a
+  check reports whether it is.
+- **A Job does the work.** The operator still connects to no database. It writes a Job of EHOS's
+  image in the data's namespace, which makes the schema, its two roles and its two group roles as
+  the managing role. Another Job checks the resource on a schedule, and a deployment bound to a
+  resource whose check does not pass is refused. What the check found is the operator's word, so
+  it guards against a mistake and not against a compromised operator. Admission holds each Job to
+  the pod EHOS's code makes. No pod of EHOS's but these Jobs mounts the managing role's password;
+  the cluster's administrator and the controllers that read every Secret can read it
+  ([the operator](operator-and-cluster-objects.md)).
+- **The network.** A workload bound to it reaches the address ranges the chart lists, on the
+  database's port, and no other address outside directly, once its rules are in place
+  ([the network](../cross-cutting/network.md#inside-the-cluster)). It verifies the database
+  against the authorities the chart names ([certificates](certificates.md#connections-to-a-database)).
+- **People.** EHOS opens no data session there. A person reaches such a database by its provider's
+  means, and the installation administrator grants one of the schema's two group roles to the
+  person's own role ([reaching an application's data](data-sessions.md)).
+
+An application does not change: `ehos.yaml` names a kind of need, never a provider
+([what must stay replaceable](../cross-cutting/replaceable-seams.md)).
+
 ## EHOS's own database
 
 EHOS's own database is never a resource and never bound. It is apart from applications' data. When
@@ -100,14 +132,29 @@ unrecorded ([installation and upgrade](../platform/installation-and-upgrade.md#w
 A person has no governed way in to look at an application's data; one is
 [decided, not built](data-sessions.md).
 
+On a database outside the installation, as decided ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)):
+
+- **Who reaches the data there is outside EHOS.** No role binding gives or takes it, the audit
+  record holds none of it, and a deployment does not end a person's connection.
+- **The managing role reaches every schema on that database.** So does a role the chart names to
+  grant the group roles, since a role that may grant a group can give it to itself. EHOS shows the
+  members of each group to whoever manages resources.
+- **Two resources on one server or subnet** are kept apart by their passwords alone, and the
+  operator can open a listed address range in any environment. A bound workload reaches whatever
+  else answers in a listed range on that port.
+- **A compromised operator** can run a Job for a resource binding nobody decided, and replace a
+  role's password there. What a Job drops is held by the Job's own code.
+- **The applications lose the connections kept for them** on an instance EHOS runs.
+
 ## Where what runs falls short
 
 - **An instance's connections are not counted.** Each role has a connection limit, and nothing adds
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **Only CloudNativePG.** A database the company already runs cannot be registered as a resource.
-  [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), proposed, would register one.
+- **Only CloudNativePG.** A database the company already runs cannot be registered as a resource
+  yet: [a database outside the installation](#a-database-outside-the-installation) is decided and
+  not built ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
 
 ## Where the detail is
 
