@@ -23,7 +23,7 @@ defmodule EhosWeb.Internal.Router do
   plug :received
   plug :gateway_only
   plug :match
-  plug Plug.Parsers, parsers: [:json], json_decoder: Jason, length: 262_144
+  plug Plug.Parsers, parsers: [:json], json_decoder: Jason, length: 524_288
   plug :dispatch
 
   @impl true

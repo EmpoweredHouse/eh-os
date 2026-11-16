@@ -11,7 +11,7 @@ defmodule Ehos.Gateway.Settings do
     * optionally `port` (8443), `healthPort` (4001), `maxTunnels` (500, at most 2000), the most
       tunnels the replica holds at once, and `connectionsPerClient` (20), the most connections one
       source address holds. Every tunnel is one entry of each check, whose body the governance
-      plane takes up to 256 KB.
+      plane takes up to 512 KB.
   """
 
   @enforce_keys [:governance, :governance_ca, :token_file, :certificate, :replica]

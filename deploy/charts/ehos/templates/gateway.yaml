@@ -19,7 +19,7 @@ which hands both CAs to clients.
 {{- $gatewaySettings := include "ehos.gatewaySettings" . | fromJson -}}
 {{- $maxTunnels := int $gatewaySettings.maxTunnels -}}
 {{- if or (lt $maxTunnels 1) (gt $maxTunnels 2000) -}}
-{{- fail "gateway.maxTunnels must be from 1 to 2000: each tunnel is an entry of the gateway's check, which the governance plane takes up to 256 KB" -}}
+{{- fail "gateway.maxTunnels must be from 1 to 2000: each tunnel is an entry of the gateway's check, which the governance plane takes up to 512 KB" -}}
 {{- end -}}
 {{- $perClient := int $gatewaySettings.connectionsPerClient -}}
 {{- if or (lt $perClient 1) (gt $perClient 1000) -}}

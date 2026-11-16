@@ -105,6 +105,48 @@ defmodule Ehos.Gateway.TunnelsTest do
     assert_received {:closed, 2_000}
   end
 
+  test "a check keeps a share for closes when the pod holds its most tunnels", c do
+    checker = :"checker_#{System.unique_integer([:positive])}"
+
+    settings = %Settings{
+      governance: "",
+      governance_ca: "",
+      token_file: "",
+      certificate: "",
+      replica: "g",
+      port: 8443,
+      health_port: 4001,
+      max_tunnels: 2_000,
+      connections_per_client: 20
+    }
+
+    start_supervised!(
+      {Checker, settings: settings, interval: :timer.hours(1), name: checker, tunnels: c.registry}
+    )
+
+    test = self()
+
+    for n <- 1..2_000 do
+      spawn_link(fn ->
+        :ok = Tunnels.register(c.registry, "open-#{n}", "s")
+        send(test, :registered)
+        Process.sleep(:infinity)
+      end)
+    end
+
+    for _ <- 1..2_000, do: assert_receive(:registered)
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, open, closed, %DateTime{} ->
+      send(test, {:sizes, length(open), length(closed)})
+      {:error, :unavailable}
+    end)
+
+    for n <- 1..600, do: :ok = Checker.closed(checker, "t-#{n}", "s")
+    check(checker)
+
+    assert_received {:sizes, 2_000, 500}
+  end
+
   # A check now, as its timer would run it, waited for.
   defp check(checker) do
     send(checker, :check)
