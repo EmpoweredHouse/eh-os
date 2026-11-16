@@ -109,7 +109,7 @@ as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql
   the cluster's administrator and the controllers that read every Secret can read it
   ([the operator](operator-and-cluster-objects.md)).
 - **The network.** A workload bound to it reaches the address ranges the chart lists, on the
-  database's port, and directly no other address outside, once its rules are in place
+  database's port, and no other address outside directly, once its rules are in place
   ([the network](../cross-cutting/network.md#inside-the-cluster)). It verifies the database
   against the authorities the chart names ([certificates](certificates.md#connections-to-a-database)).
 - **People.** EHOS opens no data session there. A person reaches such a database by its provider's
