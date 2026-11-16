@@ -8,9 +8,10 @@ defmodule Ehos.Gateway.Settings do
     * `tokenFile` — the projected service-account token the gateway presents there;
     * `certificate` — the directory of the gateway's own certificate for `data.<host>`
       (`tls.crt`, `tls.key`);
-    * optionally `port` (8443), `healthPort` (4001), `maxTunnels` (500), the most tunnels the
-      replica holds at once, and `connectionsPerClient` (20), the most connections one source
-      address holds.
+    * optionally `port` (8443), `healthPort` (4001), `maxTunnels` (500, at most 2000), the most
+      tunnels the replica holds at once, and `connectionsPerClient` (20), the most connections one
+      source address holds. Every tunnel is one entry of each check, whose body the governance
+      plane takes up to 256 KB.
   """
 
   @enforce_keys [:governance, :governance_ca, :token_file, :certificate, :replica]
@@ -20,10 +21,10 @@ defmodule Ehos.Gateway.Settings do
     :token_file,
     :certificate,
     :replica,
-    port: 8443,
-    health_port: 4001,
-    max_tunnels: 500,
-    connections_per_client: 20
+    :port,
+    :health_port,
+    :max_tunnels,
+    :connections_per_client
   ]
 
   @type t :: %__MODULE__{
@@ -84,20 +85,20 @@ defmodule Ehos.Gateway.Settings do
       connections_per_client: Map.get(given, "connectionsPerClient", 20)
     }
 
-    if Enum.all?(
-         [
-           settings.port,
-           settings.health_port,
-           settings.max_tunnels,
-           settings.connections_per_client
-         ],
-         &(is_integer(&1) and &1 in 1..65_535)
-       ),
-       do: {:ok, settings},
-       else:
-         {:error,
-          "EHOS_GATEWAY: port, healthPort, maxTunnels and connectionsPerClient are whole numbers"}
+    if valid?(settings),
+      do: {:ok, settings},
+      else:
+        {:error,
+         "EHOS_GATEWAY: port and healthPort are ports, maxTunnels 1 to 2000, connectionsPerClient 1 to 1000"}
   end
+
+  defp valid?(settings) do
+    port?(settings.port) and port?(settings.health_port) and
+      in?(settings.max_tunnels, 1..2_000) and in?(settings.connections_per_client, 1..1_000)
+  end
+
+  defp port?(value), do: in?(value, 1..65_535)
+  defp in?(value, range), do: is_integer(value) and value in range
 
   defp settings(_given, _replica) do
     {:error,

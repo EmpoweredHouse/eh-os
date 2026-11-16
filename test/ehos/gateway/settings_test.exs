@@ -47,9 +47,11 @@ defmodule Ehos.Gateway.SettingsTest do
                Map.put(env, "EHOS_GATEWAY", JSON.encode!(%{@given | "governance" => "http://x"}))
              )
 
-    assert {:error, "EHOS_GATEWAY: port" <> _} =
-             Settings.from_env(
-               Map.put(env, "EHOS_GATEWAY", JSON.encode!(Map.put(@given, "port", "8443")))
-             )
+    for {key, value} <- [{"port", "8443"}, {"maxTunnels", 2_001}, {"connectionsPerClient", 0}] do
+      assert {:error, "EHOS_GATEWAY: port" <> _} =
+               Settings.from_env(
+                 Map.put(env, "EHOS_GATEWAY", JSON.encode!(Map.put(@given, key, value)))
+               )
+    end
   end
 end

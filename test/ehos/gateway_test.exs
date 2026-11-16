@@ -27,7 +27,9 @@ defmodule Ehos.GatewayTest do
       certificate: server,
       replica: "gateway-0",
       port: 0,
-      max_tunnels: 2
+      max_tunnels: 2,
+      health_port: 4001,
+      connections_per_client: 20
     }
 
     start_supervised!({Tunnels, name: tunnels})
@@ -118,7 +120,7 @@ defmodule Ehos.GatewayTest do
     assert_receive {:tunnel, {:refused, _tunnel, %{status: 502, reason: :instance_unreachable}}},
                    5_000
 
-    :ok = Checker.check_now(c.checker)
+    check(c.checker)
     session = c.session
     assert_received {:checked, [%{session: ^session}]}
   end
@@ -136,7 +138,7 @@ defmodule Ehos.GatewayTest do
     assert_receive {:tunnel, {:open, _tunnel}}, 5_000
     registered(c)
 
-    :ok = Checker.check_now(c.checker)
+    check(c.checker)
 
     assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, 5_000
   end
@@ -152,7 +154,7 @@ defmodule Ehos.GatewayTest do
 
     socket = connect(c)
     assert_receive {:tunnel, {:open, _tunnel}}, 5_000
-    :ok = Checker.check_now(c.checker)
+    check(c.checker)
 
     :ok = :gen_tcp.send(socket, "still")
     assert {:ok, "still"} = :gen_tcp.recv(socket, 0, 5_000)
@@ -221,7 +223,11 @@ defmodule Ehos.GatewayTest do
             governance_ca: "",
             token_file: "",
             certificate: "",
-            replica: "g"
+            replica: "g",
+            port: 8443,
+            health_port: 4001,
+            max_tunnels: 500,
+            connections_per_client: 20
           }
         )
       )
@@ -242,7 +248,11 @@ defmodule Ehos.GatewayTest do
             governance_ca: "",
             token_file: "",
             certificate: "",
-            replica: "g"
+            replica: "g",
+            port: 8443,
+            health_port: 4001,
+            max_tunnels: 500,
+            connections_per_client: 20
           }
         )
       )
@@ -366,5 +376,12 @@ defmodule Ehos.GatewayTest do
     )
 
     {directory, data[:client_config][:cacerts]}
+  end
+
+  # A check now, as its timer would run it, waited for.
+  defp check(checker) do
+    send(checker, :check)
+    _state = :sys.get_state(checker)
+    :ok
   end
 end

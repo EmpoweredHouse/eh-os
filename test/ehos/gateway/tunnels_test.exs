@@ -43,7 +43,11 @@ defmodule Ehos.Gateway.TunnelsTest do
       governance_ca: "",
       token_file: "",
       certificate: "",
-      replica: "g"
+      replica: "g",
+      port: 8443,
+      health_port: 4001,
+      max_tunnels: 500,
+      connections_per_client: 20
     }
 
     start_supervised!(
@@ -64,6 +68,13 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     :ok = Checker.closed(checker, "t-9", "s-9")
 
-    for _ <- 1..3, do: :ok = Checker.check_now(checker)
+    for _ <- 1..3, do: check(checker)
+  end
+
+  # A check now, as its timer would run it, waited for.
+  defp check(checker) do
+    send(checker, :check)
+    _state = :sys.get_state(checker)
+    :ok
   end
 end

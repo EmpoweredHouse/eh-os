@@ -33,10 +33,6 @@ defmodule Ehos.Gateway.Checker do
   def closed(server, tunnel, session),
     do: GenServer.cast(server, {:closed, tunnel, session})
 
-  @doc "Runs a check now, and answers once it is done, as a test asks."
-  @spec check_now(GenServer.server()) :: :ok
-  def check_now(server), do: GenServer.call(server, :check)
-
   @impl true
   def init(opts) do
     state = %{
@@ -53,9 +49,6 @@ defmodule Ehos.Gateway.Checker do
   @impl true
   def handle_cast({:closed, tunnel, session}, state),
     do: {:noreply, %{state | closed: Map.put(state.closed, tunnel, session)}}
-
-  @impl true
-  def handle_call(:check, _from, state), do: {:reply, :ok, checked(state)}
 
   @impl true
   def handle_info(:check, state) do

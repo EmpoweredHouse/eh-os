@@ -95,7 +95,11 @@ defmodule Ehos.Gateway.GovernanceImplTest do
         governance_ca: ca,
         token_file: token,
         certificate: "unused",
-        replica: "check"
+        replica: "check",
+        port: 8443,
+        health_port: 4001,
+        max_tunnels: 500,
+        connections_per_client: 20
       }
     }
   end

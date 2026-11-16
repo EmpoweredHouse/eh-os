@@ -287,7 +287,7 @@ gateway:
   # -- How many gateway pods run. A session's tunnels may go through any of them; a deployment of
   # the gateway closes the tunnels of the pod it replaces, which `ehosctl` reports.
   replicas: 2
-  # -- The most tunnels one gateway pod holds at once; one more is refused with 429.
+  # -- The most tunnels one gateway pod holds at once, from 1 to 2000; one more is refused with 429.
   maxTunnels: 500
   # -- The most connections one source address holds at one gateway pod, as the ingress
   # controller's PROXY header names it.

@@ -16,6 +16,14 @@ the governance plane's Service's name; the data CA's certificate is copied to th
 which hands both CAs to clients.
 */ -}}
 {{- if include "ehos.gatewayEnabled" . }}
+{{- $maxTunnels := int .Values.gateway.maxTunnels -}}
+{{- if or (lt $maxTunnels 1) (gt $maxTunnels 2000) -}}
+{{- fail "gateway.maxTunnels must be from 1 to 2000: each tunnel is an entry of the gateway's check, which the governance plane takes up to 256 KB" -}}
+{{- end -}}
+{{- $perClient := int .Values.gateway.connectionsPerClient -}}
+{{- if or (lt $perClient 1) (gt $perClient 1000) -}}
+{{- fail "gateway.connectionsPerClient must be from 1 to 1000" -}}
+{{- end -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $controller := include "ehos.ingressNamespace" . -}}
 {{- $data := include "ehos.dataNamespace" . -}}
@@ -192,7 +200,8 @@ spec:
       securityContext:
         {{- include "ehos.podSecurityContext" . | nindent 8 }}
       # A tunnel lives up to eight hours; a pod that stops closes its own, which ehosctl reports.
-      terminationGracePeriodSeconds: 15
+      # It covers the preStop pause below and the listener's close of its tunnels.
+      terminationGracePeriodSeconds: 20
       containers:
         - name: gateway
           image: {{ include "ehos.image" . }}
@@ -206,6 +215,12 @@ spec:
                   fieldPath: metadata.name
             - name: EHOS_GATEWAY
               value: {{ $settings | toJson | quote }}
+          # A terminating pod leaves the Service's endpoints as it is sent SIGTERM, and Traefik
+          # learns of it a little later: the pause keeps it taking tunnels until then.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           ports:
             - name: tunnels
               containerPort: 8443
@@ -218,14 +233,17 @@ spec:
               port: health
             periodSeconds: 2
             failureThreshold: 30
+            timeoutSeconds: 1
           livenessProbe:
             httpGet:
               path: /health/live
               port: health
+            timeoutSeconds: 1
           readinessProbe:
             httpGet:
               path: /health/ready
               port: health
+            timeoutSeconds: 1
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
           securityContext:
