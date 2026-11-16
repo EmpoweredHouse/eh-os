@@ -385,15 +385,17 @@ defmodule Ehos.Dev.ClusterTest do
       assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
       assert "imagePullSecrets[0].name=ehos-pull-credential" in release_install
 
-      # D-171: ehos-data, where the release's keeper pulls its image, holds the credential first.
-      assert Enum.find_index(
-               calls,
-               &match?(
-                 {"kubectl",
-                  [_, _, "annotate", "secret", "ehos-pull-credential", "-n", "ehos-data" | _]},
-                 &1
+      # D-171: ehos-data, where the release's keeper pulls its image, holds the credential first,
+      # copied once: the build, from the cluster's registry, pulls with none.
+      assert [copied] =
+               for(
+                 {{"kubectl",
+                   [_, _, "annotate", "secret", "ehos-pull-credential", "-n", "ehos-data" | _]},
+                  index} <- Enum.with_index(calls),
+                 do: index
                )
-             ) <
+
+      assert copied <
                Enum.find_index(calls, &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
 
       # #1158: the release gets the build's values for `shared`, so the upgrade does not restart it.
@@ -1072,25 +1074,8 @@ defmodule Ehos.Dev.ClusterTest do
           Agent.update(agent, &%{&1 | exists: true})
           {"", 0}
 
-        # D-171: ehos_platform reads the credential it wrote, to copy it into ehos-data.
-        match?(
-          {"kubectl",
-           [
-             _,
-             _,
-             "get",
-             "secret",
-             "ehos-pull-credential",
-             "-n",
-             "ehos-system",
-             "--ignore-not-found" | _
-           ]},
-          {program, args}
-        ) ->
-          {Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}})), 0}
-
         match?({"kubectl", [_, _, "get", "secret", "ehos-pull-credential" | _]}, {program, args}) ->
-          pull_credential(pull?)
+          pull_credential(pull?, args)
 
         match?({"kubectl", [_, _, "get", "secret" | _]}, {program, args}) ->
           {ca_output, 0}
@@ -1135,6 +1120,22 @@ defmodule Ehos.Dev.ClusterTest do
       )
     end
   end
+
+  # D-171: the credential `up --from-release` wrote, which ehos_platform reads to copy it into
+  # ehos-data; then whether ehos-system holds the one a developer made, as kubectl answers.
+  defp pull_credential(_pull?, [
+         _,
+         _,
+         "get",
+         "secret",
+         _,
+         "-n",
+         "ehos-system",
+         "--ignore-not-found" | _
+       ]),
+       do: {Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}})), 0}
+
+  defp pull_credential(pull?, _args), do: pull_credential(pull?)
 
   # Whether ehos-system holds the pull credential a developer made, as kubectl answers.
   defp pull_credential(true), do: {"secret/ehos-pull-credential\n", 0}
