@@ -336,16 +336,81 @@ identifiers.
 
 ### 2. A model gateway of EHOS's own, in Elixir
 
-- Good, because it can check a workload's own credential, so no key can be copied, and it can
-  count a budget as EHOS chooses.
-- Good, because it adds no runtime and no vendor.
-- Bad, because EHOS must then read each provider's usage out of each kind of answer and stream,
-  for chat, images, audio and WebSocket, and follow each provider's changes. This is the work the
-  user ruled out for a first version.
-- Bad, because every model call then passes through code EHOS wrote, which holds every provider's
-  key.
+Nothing of this option was written or run. It is described from EHOS's code and from the
+providers' documentation.
 
-It stays possible later, in front of LiteLLM, if the copyable key becomes a problem.
+**What it would be.** One more role of EHOS's image, on the path of every model call, as the data
+gateway is on the path of a database session
+([D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)).
+It passes each provider's own API through and translates nothing, so an application still uses
+the provider's client library. For each call it would:
+
+1. Check the workload's own credential, the short-lived one a workload already takes to read the
+   people (D-81, [D-33](0033-credential-format-and-keys.md)), against EHOS's keys.
+2. Find the model agreement, and refuse a model it does not name or a call past its budget, as a
+   refusal of EHOS, in EHOS's words.
+3. Put the provider's key in place of the credential, and send the call on, unchanged, through
+   its proxy.
+4. Read what the call used from the provider's answer, price it from a list EHOS keeps, and add
+   it to the count of that agreement.
+
+**What EHOS already has.** The libraries are in its lock file: Bandit serves, Req and Finch call
+and stream, and `mint_web_socket` carries a WebSocket. The workload's credential, the agreement
+per environment and its audit rows follow D-81 and D-140. The data gateway is the pattern for a
+role that is on a data path and apart from the governance plane.
+
+**What it would have to write.**
+
+- **A reader of usage for each kind of call it admits.** This is the part that grows. Anthropic's
+  stream gives the input tokens in its first event and a cumulative count in a later one, and its
+  documentation says that new kinds of event may come
+  ([streaming messages](https://platform.claude.com/docs/en/build-with-claude/streaming)).
+  OpenAI's Responses API has events of its own and a WebSocket mode beside HTTP
+  ([streaming responses](https://developers.openai.com/api/docs/guides/streaming-responses)).
+  Images, audio and realtime each say what they used in another way. A kind of call with no
+  reader is either not admitted or not counted.
+- **A count that reserves before the call.** A count that adds only after the answer lets calls
+  made together all pass: `llm_proxy`, tested that way, spent nine times its budget.
+- **A price list**, for each model, kept current by EHOS's releases.
+- **A store of its own** for the counts and the rows, so that calls go on while the governance
+  plane is down (P-7), and a way for EHOS to read it.
+- **The handling of long answers**: streams that last minutes, a limit on a call's size and time,
+  and what is counted when a stream breaks before its last event.
+
+**Pros and cons.**
+
+- Good, because nothing can be copied that lasts: the workload proves itself with its own key,
+  and a credential lasts minutes.
+- Good, because there is no master key, no admin API to keep from applications, no sign-in page,
+  and no second database that a vendor migrates.
+- Good, because it adds no runtime, no vendor's releases to follow, no licence to read, and no
+  image from another registry. An installation with no way out to a registry can turn it on.
+- Good, because a refusal is EHOS's own, a refused call can be recorded as other refusals are
+  ([FM-21](../TESTING.md#authority)), and the budget's rule is EHOS's to choose: it can require
+  `max_tokens`, count by the month, or count by a run of a process.
+- Good, because a first version can admit two kinds of call, Anthropic's messages and one of
+  OpenAI's, and need two readers.
+- Bad, because every other kind of call is a reader EHOS writes, tests against recorded answers
+  and keeps current: images, audio, realtime, the next API a provider adds. Until a reader
+  exists, an application that needs that kind of call names the provider's host and holds a key
+  of its own, as today.
+- Bad, because a provider that changes an answer breaks the count, or the call, until EHOS
+  releases. LiteLLM's four releases on one day are this work, done by someone else.
+- Bad, because code that EHOS wrote then holds every provider's key and reads every call. A
+  defect there is EHOS's, and it is a new boundary for the threat model
+  ([D-164](0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)).
+- Bad, because the cost EHOS shows is then EHOS's own calculation, from a price list it must
+  keep.
+- Bad, because its size is not known. Its memory, its speed and the work to build it were not
+  measured, where LiteLLM's were.
+
+**Why it is not chosen, and what would change that.** The user's two limits decide it: a small
+first version, and no provider's API handled by hand. Option 2 installs less and writes more;
+option 1 installs more and writes less. Option 2 becomes the better one if the first
+applications need only the two kinds of call above, and a key that can be copied, or what LiteLLM
+adds to a server, is not acceptable. A middle way stays open too: this gateway in front of
+LiteLLM, checking the credential and the agreement while LiteLLM translates and counts, which
+removes the copyable key and keeps LiteLLM's size.
 
 ### 3. LiteLLM as a utility service (D-175)
 
