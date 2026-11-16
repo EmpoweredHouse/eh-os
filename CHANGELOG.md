@@ -9,8 +9,6 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-## [0.29.0] - 2026-11-16
-
 ### Added
 
 - The data gateway carries a person's data session to its database, at `data.<host>`: one
@@ -24,6 +22,18 @@ GitHub (`docs/releases.md`).
   `GET /api/v1/data-ca` answers the two CAs, which `ehosctl` keeps from its first login.
   `ehosctl` has no command for a data session yet.
 
+### Changed
+
+- **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
+  `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
+  client sent another.
+- A data session ends with the reason `revoked` when its person no longer holds the role binding
+  for it, or is disabled.
+
+## [0.29.0] - 2026-11-16
+
+### Added
+
 - A deployment, and a rotation of a secret, ends the database sessions on its application in its
   environment before its workload changes, and EHOS records each end. The operator applies the
   new workload once the roles of those sessions have lost their sign-in and are being dropped, and
@@ -35,7 +45,7 @@ GitHub (`docs/releases.md`).
   SCRAM-SHA-256 verifier of a password that the person's client made, never the password. EHOS
   answers when the database accepts the session. EHOS records each opening, refusal and end. A
   person opens at most 10 sessions in an hour and one at a time on an application in an
-  environment. `ehosctl` has no command for it yet.
+  environment. No tunnel reaches a session yet, and `ehosctl` has no command for it yet.
 - Two platform roles: `ehos.data_reader` opens sessions that read an application's data, and
   `ehos.data_writer`, bound only in one environment of one application, opens sessions that also
   write its rows. `ehos.application_administrator` now reads data too. In a production
@@ -133,12 +143,6 @@ GitHub (`docs/releases.md`).
   of the connections that each instance reserves.
 
 ### Changed
-
-- **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
-  `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
-  client sent another.
-- A data session ends with the reason `revoked` when its person no longer holds the role binding
-  for it, or is disabled.
 
 - A deployment or a promotion that EHOS refuses `no_room` now says how to make room: whom to ask
   to raise the quota or the limits of the environment, or the ceiling of the installation, or that
