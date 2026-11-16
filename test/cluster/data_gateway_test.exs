@@ -52,7 +52,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
     {port, _listener} = tunnel(c, c.key)
     conn = sign_in(c, port)
-    assert_received {:tunnel, {:open, _tunnel}}
+    assert_receive {:tunnel, {:open, _tunnel}}
     assert {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
   end
 
@@ -116,7 +116,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
   test "closes the tunnel within fifteen seconds of the session ending through EHOS's API", c do
     {port, _listener} = tunnel(c, c.key)
     _conn = sign_in(c, port)
-    assert_received {:tunnel, {:open, _tunnel}}
+    assert_receive {:tunnel, {:open, _tunnel}}
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
 
@@ -128,7 +128,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
   test "closes the tunnel within fifteen seconds of the person's binding being removed", c do
     {port, _listener} = tunnel(c, c.key)
     _conn = sign_in(c, port)
-    assert_received {:tunnel, {:open, _tunnel}}
+    assert_receive {:tunnel, {:open, _tunnel}}
 
     governance_eval!("test/support/cluster/data_gateway_unbind.exs", "DATA_GATEWAY_UNBOUND",
       binding: c.reader["binding"]
@@ -160,7 +160,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
   test "keeps an open tunnel while the governance plane is stopped, and refuses a new one", c do
     {port, _listener} = tunnel(c, c.key)
     conn = sign_in(c, port)
-    assert_received {:tunnel, {:open, _tunnel}}
+    assert_receive {:tunnel, {:open, _tunnel}}
 
     replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
 
@@ -230,7 +230,8 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
   # A sign-in over one tunnel, verifying the instance's certificate and its name against the data
   # CA the session's answer carried: TLS runs end to end inside the tunnel. The connection stays
-  # open, so the tunnel does, until the test ends.
+  # open, so the tunnel does, until the test ends. `start_link/1` answers before the connection is
+  # made, so the sign-in is proven by a first query, which waits for it.
   defp sign_in(c, port) do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
@@ -249,9 +250,11 @@ defmodule Ehos.Cluster.DataGatewayTest do
         ],
         pool_size: 1,
         backoff_type: :stop,
-        sync_connect: true
+        queue_target: 10_000,
+        queue_interval: 20_000
       )
 
+    {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
     conn
   end
 
