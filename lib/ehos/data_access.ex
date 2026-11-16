@@ -1213,8 +1213,10 @@ defmodule Ehos.DataAccess do
   end
 
   # Whether the replica took a newer report already applied, by its own clock. Its row is made
-  # first, so there is always one to lock, a first report's too. It keeps the newest report's
-  # time, and when it arrived; a replica silent for an hour, a pod long gone, is removed.
+  # first, so there is always one to lock, a first report's too. It keeps the newest applied
+  # report's time, and when it arrived. A row not refreshed for an hour is removed: a pod long
+  # gone, or one whose every report has been stale that long, as after its clock ran ahead,
+  # which so starts its order again. Rows another check holds are left for a later one.
   defp stale?(replica, as_of, received) do
     taken = DateTime.to_naive(as_of)
     arrived = DateTime.to_naive(received)
@@ -1234,7 +1236,7 @@ defmodule Ehos.DataAccess do
           lock: "FOR UPDATE"
       )
 
-    stale = made == 0 and DateTime.compare(newest, as_of) == :gt
+    stale = made == 0 and newest != nil and DateTime.compare(newest, as_of) == :gt
 
     _kept =
       if not stale,
@@ -1244,7 +1246,15 @@ defmodule Ehos.DataAccess do
           )
 
     gone = NaiveDateTime.add(arrived, -3_600, :second)
-    _removed = Repo.delete_all(from r in "data_gateway_replicas", where: r.reported_at < ^gone)
+
+    old =
+      from r in "data_gateway_replicas",
+        where: r.reported_at < ^gone and r.replica != ^replica,
+        select: r.replica,
+        lock: "FOR UPDATE SKIP LOCKED"
+
+    _removed =
+      Repo.delete_all(from r in "data_gateway_replicas", where: r.replica in subquery(old))
 
     stale
   end

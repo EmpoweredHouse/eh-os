@@ -240,6 +240,29 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Tunnel{id: ^tunnel}] = slots(c.session)
     end
 
+    test "lets a stale report release what it reports closed, and nothing it leaves out", c do
+      {closing, kept} = {Ecto.UUID.generate(), Ecto.UUID.generate()}
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: closing))
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: kept))
+      now = DateTime.utc_now()
+      both = [tunnel(closing, c.session), tunnel(kept, c.session)]
+
+      assert {:ok, _} = check(%{"replica" => "gateway-0", "open" => both, "closed" => []}, now)
+
+      assert {:ok, %{acknowledged: [^closing]}} =
+               check(
+                 %{
+                   "replica" => "gateway-0",
+                   "open" => [],
+                   "closed" => [tunnel(closing, c.session)],
+                   "asOf" => now |> DateTime.add(-5, :second) |> DateTime.to_iso8601()
+                 },
+                 DateTime.add(now, 1, :second)
+               )
+
+      assert [%Tunnel{id: ^kept}] = slots(c.session)
+    end
+
     test "refuses a report that does not say when it was taken" do
       for as_of <- [nil, "not a time"] do
         report =
