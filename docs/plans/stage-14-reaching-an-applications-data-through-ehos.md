@@ -439,8 +439,8 @@ Built as written below, and taken back by step 3a: [D-171](../adr/0171-a-person-
   opening one takes, and ends the open ones (D-149). A session's locks last until the keeper has
   ended its connections, so what the deployment waits for, and how it knows, is decided on the
   issue. A session written while a removal runs is ended under the same lock (#1535).
-- A session on a resource outside the installation is refused, saying so, until D-170's plan
-  reaches it.
+- A session on a resource outside the installation is refused, saying so. D-170, proposed, would
+  keep it so: a person reaches such a database by its provider's means.
 - `/api/v1` routes to open, list and end sessions, and their rows in `docs/ehosctl.md`, which the
   router's test holds.
 - Tests: granted and refused at each scope, and refused for an agent; the limits, the hourly one

@@ -20,21 +20,28 @@ accepted that day.
 | 3 · `ehosctl` makes and checks a utility service's repository | ☑ | [EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917), [EmpoweredHouse/ehos-tools#921](https://github.com/EmpoweredHouse/ehos-tools/pull/921), [#922](https://github.com/EmpoweredHouse/ehos-tools/pull/922), [#926](https://github.com/EmpoweredHouse/ehos-tools/pull/926), [#928](https://github.com/EmpoweredHouse/ehos-tools/pull/928), [#930](https://github.com/EmpoweredHouse/ehos-tools/pull/930); in eh-os [#1605](https://github.com/EmpoweredHouse/eh-os/pull/1605), [#1618](https://github.com/EmpoweredHouse/eh-os/pull/1618) |
 | 4 · A utility service is deployed and promoted | ☑ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599), [#1603](https://github.com/EmpoweredHouse/eh-os/pull/1603) |
 | 5 · A service agreement, and the network holds to it | ☑ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607), [#1615](https://github.com/EmpoweredHouse/eh-os/pull/1615), [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927) |
-| 6 · Hosts outside, shown and agreed by both sides | ◐ | [#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619) |
+| 6 · Hosts outside, shown and agreed by both sides | ☑ | [#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619), [#1621](https://github.com/EmpoweredHouse/eh-os/pull/1621), [EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934), [EmpoweredHouse/ehos-tools#943](https://github.com/EmpoweredHouse/ehos-tools/pull/943), [#944](https://github.com/EmpoweredHouse/ehos-tools/pull/944) |
 | 7 · On a server: one converter, two applications | ☐ | |
 
-**Current:** steps 1 to 5 are on `main`. EHOS deploys and promotes a utility service, and
+**Current:** steps 1 to 6 are on `main`. EHOS deploys and promotes a utility service, and
 a person who may deploy it in an environment gives a service agreement there: only the agreed
 applications reach the service, and each gets its address in `EHOS_SERVICE_<NAME>_URL`. A
-utility service that names a host outside the installation is still refused. `ehosctl` makes,
-checks and registers a utility service's repository and gives service agreements
+utility service reaches the hosts outside the installation that it names, through a proxy of its
+own, and no other host. Where it names a host, a service agreement holds only once a person who
+may approve the application's releases there agrees too, and a promotion that adds a host is
+also its callers' decision. `ehosctl` makes, checks and registers a utility service's
+repository, gives service agreements, shows a service's hosts and gives the application's side
 ([EmpoweredHouse/ehos-tools#917](https://github.com/EmpoweredHouse/ehos-tools/issues/917),
-[EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927)); no
-release of `ehosctl` carries those commands yet. Step 6 is under way in
-[#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619).
+[EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927),
+[EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934)). No
+release of EHOS, `ehosctl` or `eh_os_contract_auth` carries the track yet.
 
-**Next:** step 6, which removes the refusal of a utility service's hosts and adds the
-application's side of a service agreement for them.
+**Next:** step 7, on an installation. Before it: a release of EHOS with steps 1 to 6, of
+`eh_os_contract_auth` with the `ehos.yaml/v8` schema
+([EmpoweredHouse/eh-os-contract#634](https://github.com/EmpoweredHouse/eh-os-contract/issues/634)),
+and of `ehosctl`, whose tag is the first version of the shared workflow; ehos-tools' Actions
+access must admit the organization's repositories; and a decision on
+[#1593](https://github.com/EmpoweredHouse/eh-os/issues/1593).
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
