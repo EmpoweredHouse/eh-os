@@ -192,18 +192,21 @@ defmodule Ehos.Promotions.Review do
       # Asked only of a promotion that waits: nil once it is decided.
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
       callers: callers_side(scope, promotion, requested?),
-      services_hosts:
-        if(requested?,
-          do:
-            Agreements.hosts_started(
-              environment,
-              application,
-              Enum.map(parsed.manifest.runtime.services, & &1.name)
-            ),
-          else: []
-        )
+      services_hosts: services_hosts(environment, application, parsed, requested?)
     }
   end
+
+  # D-175: the hosts the candidate reaches through each utility service it starts to ask for there,
+  # while it waits.
+  defp services_hosts(_environment, _application, _parsed, false = _requested?), do: []
+
+  defp services_hosts(environment, application, parsed, true = _requested?),
+    do:
+      Agreements.hosts_started(
+        environment,
+        application,
+        Enum.map(parsed.manifest.runtime.services, & &1.name)
+      )
 
   # D-175: the callers a promotion of a utility service that adds a host decides for. While it
   # waits, as its approval would read them now; once decided, as its request kept them.

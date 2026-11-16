@@ -146,34 +146,11 @@ defmodule EhosWeb.WaitingPromotionsLive do
   # The names it says are those of the row the page showed, and none for a row it did not.
   def handle_event(action, params, socket) when action in ["agree_side", "withdraw_side"] do
     scope = socket.assigns.current_scope
-    [service_id, application_id, environment_id] = ids(params)
-
-    decided =
-      case action do
-        "agree_side" ->
-          ServiceAgreements.agree_for_application(
-            scope,
-            service_id,
-            application_id,
-            environment_id
-          )
-
-        "withdraw_side" ->
-          ServiceAgreements.withdraw_for_application(
-            scope,
-            service_id,
-            application_id,
-            environment_id
-          )
-      end
-
     shown = Enum.find(socket.assigns.service_sides, &shown?(&1, params))
-    service = %{name: (shown && shown.service) || ""}
-    caller = %{name: (shown && shown.application) || ""}
-    environment = %{name: (shown && shown.environment.name) || ""}
+    [service, caller, environment] = named(shown)
 
     socket =
-      case decided do
+      case decide(action, scope, ids(params)) do
         {:ok, _agreement} ->
           verb = String.trim_trailing(action, "_side")
           said = ServiceAgreementsView.side_agreed(verb, service, caller, environment)
@@ -186,6 +163,25 @@ defmodule EhosWeb.WaitingPromotionsLive do
 
     {:noreply, assign(socket, :service_sides, ServiceAgreements.for_approver(scope))}
   end
+
+  defp decide("agree_side", scope, [service_id, application_id, environment_id]),
+    do: ServiceAgreements.agree_for_application(scope, service_id, application_id, environment_id)
+
+  defp decide("withdraw_side", scope, [service_id, application_id, environment_id]),
+    do:
+      ServiceAgreements.withdraw_for_application(
+        scope,
+        service_id,
+        application_id,
+        environment_id
+      )
+
+  # The service, the application and the environment of the row the page showed, as a sentence
+  # names them; none for a row it did not show.
+  defp named(nil), do: [%{name: ""}, %{name: ""}, %{name: ""}]
+
+  defp named(side),
+    do: [%{name: side.service}, %{name: side.application}, %{name: side.environment.name}]
 
   defp shown?(side, params),
     do: [side.service_id, side.application_id, side.environment.id] == ids(params)
