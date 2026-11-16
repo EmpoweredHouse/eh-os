@@ -56,15 +56,15 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     closed = [%{tunnel: "t-9", session: "s-9"}]
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, [], ^closed, %DateTime{} ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], ^closed ->
       {:error, :unavailable}
     end)
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, [], ^closed, %DateTime{} ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], ^closed ->
       {:ok, %{close: [], acknowledged: ["t-9"]}}
     end)
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, [], [], %DateTime{} ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], [] ->
       {:ok, %{close: [], acknowledged: []}}
     end)
 
@@ -94,7 +94,7 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     test = self()
 
-    Hammox.expect(GovernanceMock, :check, fn _settings, [], closed, %DateTime{} ->
+    Hammox.expect(GovernanceMock, :check, fn _settings, [], closed ->
       send(test, {:closed, length(closed)})
       {:error, :unavailable}
     end)

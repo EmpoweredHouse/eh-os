@@ -7,10 +7,8 @@ defmodule EhosWeb.Internal.Router do
       "tunnel"}`: 200 with its `target` (`host`, `port`) and `expiresAt`, or a refusal, 403
       `refused`, 409 `ended` with its `endReason`, 429 `too_many`.
     * `POST /internal/v1/checks` takes a replica's tunnels, `{"replica", "open", "closed"}`, each a
-      list of `{"tunnel", "session"}`, and optionally `"asOf"`, when the replica took the report
-      (ISO 8601 with an offset; a slot's grace counts from the earlier of it and the request's
-      arrival): 200 with the sessions to `close`, each with its `endReason`, and the closes
-      `acknowledged`.
+      list of `{"tunnel", "session"}`: 200 with the sessions to `close`, each with its
+      `endReason`, and the closes `acknowledged`.
 
   Anything else, and a request whose token is not the gateway's, is answered 404 or 401 before any
   work.
@@ -21,7 +19,6 @@ defmodule EhosWeb.Internal.Router do
   alias Ehos.DataAccess
   alias Ehos.DataAccess.GatewayTokens
 
-  plug :received
   plug :gateway_only
   plug :match
   plug Plug.Parsers, parsers: [:json], json_decoder: Jason, length: 262_144
@@ -80,17 +77,7 @@ defmodule EhosWeb.Internal.Router do
     end
   end
 
-  defp on(conn),
-    do:
-      Keyword.put(
-        Keyword.take(conn.assigns.internal, [:repo, :ending]),
-        :received,
-        conn.private.received
-      )
-
-  # D-149: when the request arrived, before its token is reviewed, which a check's grace counts
-  # from.
-  defp received(conn, _opts), do: put_private(conn, :received, DateTime.utc_now())
+  defp on(conn), do: Keyword.take(conn.assigns.internal, [:repo, :ending])
 
   defp json(conn, status, body) do
     conn

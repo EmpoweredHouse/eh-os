@@ -73,11 +73,10 @@ defmodule Ehos.DataAccess do
   # An arbitrary key for PostgreSQL's advisory locks, "EHDA" in ASCII, with what each names.
   @lock 0x45484441
   @role_alphabet ~c"abcdefghijklmnopqrstuvwxyz0123456789"
-  # D-149: a replica's tunnels not reported for this long lapse; one resolved this recently may be
-  # missing from a report taken just before it, since a gateway registers a tunnel only once the
-  # resolve has answered (up to 10 seconds) and the instance has taken its connection (up to 5).
+  # D-149: a slot neither reported open nor reported closed for this long lapses, so a replica that
+  # died, or a tunnel that never registered, holds none. The governance plane's clock alone
+  # measures it.
   @tunnel_lapse_seconds 30
-  @tunnel_grace_seconds 20
   @instance_port 5432
   @database "apps"
 
@@ -887,8 +886,7 @@ defmodule Ehos.DataAccess do
 
   @typedoc """
   What a replica reports at its check: its name, the tunnels it has open, and those it closed since
-  its last check that were not acknowledged yet, each with its session, and optionally `asOf`, when
-  it took the report.
+  its last check that were not acknowledged yet, each with its session.
   """
   @type tunnel_report :: %{optional(String.t()) => term()}
 
@@ -1062,48 +1060,31 @@ defmodule Ehos.DataAccess do
   end
 
   @doc """
-  Takes a data gateway's replica's check, every fifteen seconds (D-149): what it reports open
-  replaces what it reported before, and what it reports closed releases its slot and is
-  acknowledged. Each session with a tunnel open is checked as `resolve_tunnel/2` checks it, and
+  Takes a data gateway's replica's check, every fifteen seconds (D-149): what it reports open keeps
+  its slot, what it reports closed releases its slot and is acknowledged, and a slot reported
+  neither way for thirty seconds lapses. Each session with a tunnel open is checked as `resolve_tunnel/2` checks it, and
   the answer names those whose tunnels close, with why: a session ended or expired, or whose person
   no longer may, which ends it as `revoked`. `opts` as for `resolve_tunnel/2`.
   """
   @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
   def check_tunnels(report, opts \\ []) when is_map(report) do
-    # When the listener took the request, before any wait: a slot resolved after it cannot be
-    # missing from the report.
-    received = Keyword.get_lazy(opts, :received, &DateTime.utc_now/0)
-
-    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report, received) end) do
+    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report) end) do
       revoke(revoked, opts)
       {:ok, %{close: close, acknowledged: acknowledged}}
     end
   end
 
-  defp checked(%{"replica" => replica, "open" => open, "closed" => closed} = report, received)
+  defp checked(%{"replica" => replica, "open" => open, "closed" => closed})
        when is_binary(replica) and is_list(open) and is_list(closed) do
     with {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
-      taken = taken(report["asOf"], received)
-      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed, taken)} end)
+      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
       {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
       {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
     end
   end
 
-  defp checked(_report, _received), do: {:error, :invalid}
-
-  # The grace counts from the earlier of when the replica took its report and when the listener
-  # received it: a report delayed on its way keeps the slots resolved after it was taken, and a
-  # replica's clock ahead of the governance plane's gains nothing.
-  defp taken(as_of, received) when is_binary(as_of) do
-    case DateTime.from_iso8601(as_of) do
-      {:ok, at, _offset} -> Enum.min([at, received], DateTime)
-      _invalid -> received
-    end
-  end
-
-  defp taken(_as_of, received), do: received
+  defp checked(_report), do: {:error, :invalid}
 
   defp tunnels(list) do
     Enum.reduce_while(list, {:ok, []}, fn
@@ -1121,15 +1102,13 @@ defmodule Ehos.DataAccess do
   end
 
   # The reported sessions are locked first, in one order, as a resolve locks its session before
-  # its slots, so a check and a resolve never wait for each other the other way round. A tunnel
-  # resolved just before the report was taken may be missing from it: one younger than the grace
-  # is kept for the next check, measured from when the report was taken (`taken/2`), not from when
-  # its locks were granted. A replica's closes release its own slots alone.
-  defp reported(replica, open, closed, taken) do
+  # its slots, so a check and a resolve never wait for each other the other way round. A slot is
+  # released when its replica reports it closed, which it does until the close is acknowledged,
+  # or when it lapses; never because a report leaves it out, since a tunnel resolved before a
+  # report may register after it. A replica's closes release its own slots alone.
+  defp reported(replica, open, closed) do
     now = DateTime.utc_now()
-    young = DateTime.add(taken, -@tunnel_grace_seconds, :second)
     lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
-    open_ids = Enum.map(open, & &1.tunnel)
     closed_ids = Enum.map(closed, & &1.tunnel)
 
     sessions =
@@ -1149,8 +1128,7 @@ defmodule Ehos.DataAccess do
       Repo.delete_all(
         from t in Tunnel,
           where:
-            (t.replica == ^replica and
-               ((t.id not in ^open_ids and t.inserted_at <= ^young) or t.id in ^closed_ids)) or
+            (t.replica == ^replica and t.id in ^closed_ids) or
               (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
 

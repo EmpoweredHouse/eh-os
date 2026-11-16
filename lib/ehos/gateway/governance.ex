@@ -34,11 +34,10 @@ defmodule Ehos.Gateway.Governance do
               | {:error, :refused | :too_many | :unavailable | {:ended, String.t()}}
 
   @doc """
-  Reports the replica's open tunnels and the closes not acknowledged yet, as they were at
-  `as_of`; answers the sessions whose tunnels close, with their end reasons, and the closes
-  acknowledged.
+  Reports the replica's open tunnels and the closes not acknowledged yet; answers the sessions
+  whose tunnels close, with their end reasons, and the closes acknowledged.
   """
-  @callback check(Settings.t(), open :: [tunnel()], closed :: [tunnel()], as_of :: DateTime.t()) ::
+  @callback check(Settings.t(), open :: [tunnel()], closed :: [tunnel()]) ::
               {:ok, %{close: [{String.t(), String.t()}], acknowledged: [String.t()]}}
               | {:error, :unavailable}
 
@@ -93,8 +92,8 @@ defmodule Ehos.Gateway.GovernanceImpl do
   defp target(_host, _port, _expires_at), do: {:error, :unavailable}
 
   @impl true
-  def check(settings, open, closed, as_of) do
-    body = %{replica: settings.replica, open: open, closed: closed, asOf: as_of}
+  def check(settings, open, closed) do
+    body = %{replica: settings.replica, open: open, closed: closed}
 
     case post(settings, "/internal/v1/checks", body) do
       {:ok, 200, %{"close" => close, "acknowledged" => acknowledged}}
