@@ -1,8 +1,12 @@
 defmodule Ehos.Resources.Resource do
   @moduledoc """
   Something real that satisfies a kind of need (D-54): a PostgreSQL instance EHOS
-  manages as a CloudNativePG `Cluster` in `ehos-data`, which the chart installs and EHOS registers
-  when it starts.
+  manages as a CloudNativePG `Cluster` in `ehos-data`, which the chart installs, or a PostgreSQL
+  database outside the installation, which the chart lists (D-170). EHOS registers each when it
+  starts.
+
+  `provider` says which: `cloudnativepg` or `external`. Only an `external` one has a `host`, a
+  `port` and a `database`, the one database EHOS is given there; none of them is secret.
 
   `session_connections` is how many connections people's database sessions may take on it
   (D-149), as the chart says.
@@ -24,6 +28,9 @@ defmodule Ehos.Resources.Resource do
     field :kind, :string
     field :provider, :string
     field :version, :integer
+    field :host, :string
+    field :port, :integer
+    field :database, :string
     field :session_connections, :integer, default: 10
     field :serves, Ecto.Enum, values: [:production, :non_production]
     field :serves_set_at, :utc_datetime

@@ -4,7 +4,8 @@ defmodule Ehos.Resources do
   (D-54, D-57).
 
   A resource is registered from the chart's list when EHOS is installed or upgraded
-  (`register/1`, run by `bin/migrate`): each managed PostgreSQL instance in `ehos-data`.
+  (`register/1`, run by `bin/migrate`): each managed PostgreSQL instance in `ehos-data`, and each
+  PostgreSQL database outside the installation, with where it is (D-170).
   A person holding `ehos.resource.manage` then sets, once, whether it serves production
   environments or non-production ones (`classify/3`), and a resource whose class is not set is
   bound nowhere.
@@ -56,7 +57,7 @@ defmodule Ehos.Resources do
   @manage Authority.capability!("ehos.resource.manage")
 
   # The kinds of resource there are, and the providers of each.
-  @kinds %{"postgres" => ["cloudnativepg"]}
+  @kinds %{"postgres" => ["cloudnativepg", "external"]}
 
   # D-149: how many connections people's database sessions may take on an instance, the chart's
   # default, for a list from before the chart passed it on.
@@ -83,14 +84,35 @@ defmodule Ehos.Resources do
   # together register the chart's list one after the other.
   @register_lock 0x45485253
 
-  @typedoc "A resource as the chart lists it."
+  # What a resource's location is made of (D-170). Only an `external` one has it.
+  @location [:host, :port, :database]
+
+  # What the chart gives a resource, which a registration keeps up to date.
+  @registered [:kind, :provider, :version, :session_connections | @location]
+
+  # A lowercase DNS name with a dot, whose last label starts with a letter, so not an address.
+  @host ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+
+  @typedoc """
+  A resource as the chart lists it. `host`, `port` and `database` are an `external` one's, and nil
+  for an instance in `ehos-data`.
+  """
   @type entry :: %{
           name: String.t(),
           kind: String.t(),
           provider: String.t(),
           version: pos_integer(),
+          host: String.t() | nil,
+          port: 1..65_535 | nil,
+          database: String.t() | nil,
           session_connections: non_neg_integer()
         }
+
+  @typedoc """
+  Why the chart's list was not registered: it moved these resources, which resource bindings
+  name, to another `host`, `port` or `database` (D-170).
+  """
+  @type register_refusal :: {:moved, [String.t()]}
 
   @typedoc "Why a decision about a resource or a binding was refused."
   @type refusal ::
@@ -283,6 +305,8 @@ defmodule Ehos.Resources do
   Reads the chart's list of resources, `EHOS_DATA_RESOURCES`: a JSON list of objects, each with a
   `name`, a `kind`, a `provider` and the major `version` it runs, and how many connections
   people's database sessions may take on it, `sessionConnections`, 10 when it is not given (D-149).
+  An `external` one also has its `host`, a DNS name, its `port` and its `database`, as the chart
+  checked them, and an instance in `ehos-data` has none of them (D-170).
   The error says which entry is wrong and why.
   """
   @spec settings(String.t()) :: {:ok, [entry()]} | {:error, String.t()}
@@ -331,41 +355,120 @@ defmodule Ehos.Resources do
         {:error, "has a version that is not a PostgreSQL major version"}
 
       true ->
-        with_sessions(%{name: name, kind: kind, provider: provider, version: version}, item)
+        %{name: name, kind: kind, provider: provider, version: version}
+        |> located(item)
+        |> with_sessions(item)
     end
   end
 
   defp entry(_item, _entries), do: {:error, "lacks a name, a kind, a provider or a version"}
 
-  # D-149: how many connections people's data sessions may take on the instance.
-  defp with_sessions(entry, %{"sessionConnections" => n}) when is_integer(n) and n in 0..999_999,
-    do: {:ok, Map.put(entry, :session_connections, n)}
+  # D-170: where a database outside the installation is, in the forms the chart holds it to: a
+  # lowercase DNS name that is not an address, and a name PostgreSQL takes unquoted.
+  defp located(%{provider: "external"} = entry, %{
+         "host" => host,
+         "port" => port,
+         "database" => db
+       })
+       when is_binary(host) and is_integer(port) and port in 1..65_535 and is_binary(db) do
+    cond do
+      not (byte_size(host) <= 253 and host =~ @host) ->
+        {:error, "has a host that is not a lowercase DNS name"}
 
-  defp with_sessions(_entry, %{"sessionConnections" => _n}),
+      not (db =~ ~r/\A[a-z_][a-z0-9_]{0,62}\z/) ->
+        {:error, "has a database that is not a lowercase PostgreSQL name"}
+
+      true ->
+        {:ok, Map.merge(entry, %{host: host, port: port, database: db})}
+    end
+  end
+
+  defp located(%{provider: "external"}, _item),
+    do:
+      {:error,
+       "is outside the installation and lacks a host, a port from 1 to 65535 or a database"}
+
+  defp located(entry, item) do
+    if Enum.any?(@location, &Map.has_key?(item, location_key(&1))),
+      do: {:error, "names a host, a port or a database, which only a database outside has"},
+      else: {:ok, Map.merge(entry, %{host: nil, port: nil, database: nil})}
+  end
+
+  defp location_key(field), do: Atom.to_string(field)
+
+  # D-149: how many connections people's data sessions may take on the instance.
+  defp with_sessions({:error, _why} = error, _item), do: error
+
+  defp with_sessions({:ok, entry}, %{"sessionConnections" => n})
+       when is_integer(n) and n in 0..999_999,
+       do: {:ok, Map.put(entry, :session_connections, n)}
+
+  defp with_sessions({:ok, _entry}, %{"sessionConnections" => _n}),
     do: {:error, "has sessionConnections that is not a whole number from 0 to 999999"}
 
-  defp with_sessions(entry, _item),
+  defp with_sessions({:ok, entry}, _item),
     do: {:ok, Map.put(entry, :session_connections, @session_connections)}
 
   @doc """
   Registers each resource the chart lists, as the installation (`Scope.release/0`): a new one is
-  inserted with no class, and one whose kind, provider or version changed is updated. Each is
-  recorded as `resource.register`; one that is unchanged records nothing. A resource the chart no
-  longer lists stays registered, since bindings may name it.
-  """
-  @spec register([entry()]) :: [{String.t(), :registered | :changed | :unchanged}]
-  def register(entries) do
-    {:ok, results} =
-      Repo.transact(fn ->
-        _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
-        {:ok, Enum.map(entries, &register_one/1)}
-      end)
+  inserted with no class, and one whose kind, provider, version or location changed is updated.
+  Each is recorded as `resource.register`; one that is unchanged records nothing. A resource the
+  chart no longer lists stays registered, since bindings may name it.
 
-    results
+  The list is refused as a whole, and nothing of it registered, when it gives a resource that a
+  resource binding names another `host`, `port` or `database`, a provider's change included
+  (D-170): the binding's workloads would reach a database where their schema is not. The refusal
+  is recorded as `resource.register`, with the resources it names, and a changed `version` alone
+  still registers.
+  """
+  @spec register([entry()]) ::
+          {:ok, [{String.t(), :registered | :changed | :unchanged}]}
+          | {:error, register_refusal()}
+  def register(entries) do
+    Repo.transact(fn ->
+      _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
+
+      case moved(entries) do
+        [] -> {:ok, Enum.map(entries, &register_one/1)}
+        names -> {:error, {:moved, names}}
+      end
+    end)
+    |> register_refused()
+  end
+
+  defp register_refused({:error, {:moved, names}} = refusal) do
+    _ =
+      Audit.refused(Scope.release(), "resource.register", :moved,
+        details: listed_details("resources", names)
+      )
+
+    refusal
+  end
+
+  defp register_refused(registered), do: registered
+
+  # The names of the resources that a resource binding names and that `entries` locate elsewhere,
+  # in the list's order.
+  defp moved(entries) do
+    names = Enum.map(entries, & &1.name)
+
+    bound =
+      Repo.all(
+        from r in Resource,
+          where: r.name in ^names,
+          where: r.id in subquery(from b in Binding, select: b.resource_id),
+          select: {r.name, map(r, ^@location)}
+      )
+      |> Map.new()
+
+    for %{name: name} = entry <- entries,
+        Map.has_key?(bound, name),
+        Map.take(entry, @location) != bound[name],
+        do: name
   end
 
   defp register_one(%{name: name} = entry) do
-    fields = Map.take(entry, [:kind, :provider, :version, :session_connections])
+    fields = Map.take(entry, @registered)
 
     case Repo.get_by(Resource, name: name) do
       nil ->
@@ -374,20 +477,14 @@ defmodule Ehos.Resources do
         {name, :registered}
 
       %Resource{} = resource ->
-        if Map.take(resource, [:kind, :provider, :version, :session_connections]) == fields do
+        if Map.take(resource, @registered) == fields do
           {name, :unchanged}
         else
           changed = resource |> Ecto.Changeset.change(fields) |> Repo.update!()
 
           _ =
             Audit.allowed!(Scope.release(), "resource.register",
-              details:
-                Map.put(details(changed), "previous", %{
-                  "kind" => resource.kind,
-                  "provider" => resource.provider,
-                  "version" => resource.version,
-                  "session_connections" => resource.session_connections
-                })
+              details: Map.put(details(changed), "previous", registered_details(resource))
             )
 
           {name, :changed}
@@ -1016,16 +1113,19 @@ defmodule Ehos.Resources do
   end
 
   defp details(%Resource{} = resource) do
-    %{
-      "resource_id" => resource.id,
-      "name" => resource.name,
-      "kind" => resource.kind,
-      "provider" => resource.provider,
-      "version" => resource.version,
-      "session_connections" => resource.session_connections
-    }
+    resource
+    |> registered_details()
+    |> Map.merge(%{"resource_id" => resource.id, "name" => resource.name})
     |> then(
       &if(resource.serves, do: Map.put(&1, "serves", Atom.to_string(resource.serves)), else: &1)
     )
+  end
+
+  # What the chart gives a resource, with its location only where it has one (D-170).
+  defp registered_details(%Resource{} = resource) do
+    resource
+    |> Map.take(@registered)
+    |> Enum.reject(fn {field, value} -> field in @location and is_nil(value) end)
+    |> Map.new(fn {field, value} -> {Atom.to_string(field), value} end)
   end
 end
