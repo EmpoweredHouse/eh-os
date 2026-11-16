@@ -12,6 +12,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
   use Ehos.ClusterCase, async: false
 
   alias EhosTunnel.ClientImpl, as: Client
+  alias EhosTunnel.Protocol
 
   @moduletag evidence: "D-149"
   @moduletag timeout: :timer.minutes(10)
@@ -90,25 +91,41 @@ defmodule Ehos.Cluster.DataGatewayTest do
     %URI{host: host} = URI.parse(c.session["tunnel"]["url"])
 
     refused =
-      case :ssl.connect(String.to_charlist(host), 443,
-             versions: [:"tlsv1.3"],
-             verify: :verify_peer,
-             cacerts: [gateway_ca],
-             server_name_indication: String.to_charlist(host),
-             active: false
+      case :ssl.connect(
+             String.to_charlist(host),
+             443,
+             [
+               versions: [:"tlsv1.3"],
+               verify: :verify_peer,
+               cacerts: [gateway_ca],
+               server_name_indication: String.to_charlist(host),
+               active: false
+             ],
+             10_000
            ) do
         {:ok, tls} -> :ssl.recv(tls, 0, 5_000)
         error -> error
       end
 
-    assert {:error, _alert} = refused
+    # A timeout would mean the handshake was accepted and the gateway sent nothing: no refusal.
+    assert {:error, reason} = refused
+    refute reason == :timeout
 
-    # The HTTP entry point upgrades nothing for the gateway's name: no tunnel without TLS.
+    # The HTTP entry point upgrades nothing for the gateway's name, even a valid WebSocket
+    # upgrade: no tunnel without TLS.
     path = URI.parse(c.session["tunnel"]["url"]).path
+
+    upgrade = [
+      connection: "upgrade",
+      upgrade: "websocket",
+      "sec-websocket-version": "13",
+      "sec-websocket-key": Base.encode64(:crypto.strong_rand_bytes(16)),
+      "sec-websocket-protocol": Protocol.subprotocol()
+    ]
 
     refute match?(
              {:ok, %Req.Response{status: 101}},
-             Req.get("http://#{host}#{path}", retry: false, redirect: false)
+             Req.get("http://#{host}#{path}", headers: upgrade, retry: false, redirect: false)
            )
   end
 
