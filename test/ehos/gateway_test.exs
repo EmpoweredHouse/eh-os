@@ -309,7 +309,7 @@ defmodule Ehos.GatewayTest do
 
     {:ok, port} = :inet.port(listen)
     accept = fn accept -> echo_accept(listen, accept) end
-    # Linked to the test, which closes the listener as it ends.
+    # Linked to the test, so it and the listener it owns end with it.
     pid = spawn_link(fn -> accept.(accept) end)
     :ok = :gen_tcp.controlling_process(listen, pid)
     port

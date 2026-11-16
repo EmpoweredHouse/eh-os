@@ -124,8 +124,8 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert %Session{end_reason: :revoked} = Repo.get(Session, c.session.id)
     end
 
-    test "ends it before the answer when the supervisor is full, so no end is lost", c do
-      Hammox.expect(ClusterMock, :end_session, fn _name, _at -> :ok end)
+    test "ends its row before the answer when the supervisor is full, and leaves its object to the watch",
+         c do
       ending = start_supervised!({Task.Supervisor, max_children: 0})
       Repo.delete!(c.binding)
 

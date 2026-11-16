@@ -769,9 +769,7 @@ defmodule Ehos.DataAccess do
   # A session ended by EHOS itself, not by a person's request: the wait, the operator, a
   # deployment. Recorded once, by whichever replica ends its row.
   defp finish(%Session{} = session, reason, scope, details) do
-    at = {:application, session.application_id, session.environment_id}
-
-    case Repo.transact(fn -> finished(session, reason, scope, at, details) end) do
+    case finish_row(session, reason, scope, details) do
       {:ok, ended} ->
         _ = if reason != :refused, do: end_object(ended)
         {:ok, ended}
@@ -779,6 +777,12 @@ defmodule Ehos.DataAccess do
       {:error, :already_ended} ->
         {:error, :already_ended}
     end
+  end
+
+  # The row's end and its record alone; the object's end is the caller's, or the watch's.
+  defp finish_row(%Session{} = session, reason, scope, details) do
+    at = {:application, session.application_id, session.environment_id}
+    Repo.transact(fn -> finished(session, reason, scope, at, details) end)
   end
 
   defp finished(session, reason, scope, at, details) do
@@ -1033,10 +1037,14 @@ defmodule Ehos.DataAccess do
 
   defp revoked_now(result, _opts), do: result
 
-  # With every place taken, the ends run here, before the answer: once its tunnels close, nothing
-  # may report the session again, so an end left for later could be lost.
-  defp started({:ok, _pid}, _end_all), do: :ok
-  defp started({:error, :max_children}, end_all), do: end_all.()
+  # With every place taken, the rows end here, before the answer: once its tunnels close, nothing
+  # may report the session again, so an end left for later could be lost. Their objects are left
+  # to the watch's next pass (`reconcile/2`), so the answer waits for no call to the cluster.
+  defp started({:ok, _pid}, _sessions), do: :ok
+
+  defp started({:error, :max_children}, sessions) do
+    Enum.each(sessions, &finish_row(&1, :revoked, Scope.governance(), %{}))
+  end
 
   # On the default pool: what ends a session also writes its object, which the gateway's call
   # need not wait for.
@@ -1045,7 +1053,7 @@ defmodule Ehos.DataAccess do
 
     case Keyword.get(opts, :ending) do
       nil -> end_all.()
-      supervisor -> started(Task.Supervisor.start_child(supervisor, end_all), end_all)
+      supervisor -> started(Task.Supervisor.start_child(supervisor, end_all), sessions)
     end
 
     :ok
@@ -1060,8 +1068,9 @@ defmodule Ehos.DataAccess do
   """
   @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
   def check_tunnels(report, opts \\ []) when is_map(report) do
-    # Taken before any wait: a slot resolved after this cannot be missing from the report.
-    received = DateTime.utc_now()
+    # When the listener took the request, before any wait: a slot resolved after it cannot be
+    # missing from the report.
+    received = Keyword.get_lazy(opts, :received, &DateTime.utc_now/0)
 
     with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report, received) end) do
       revoke(revoked, opts)

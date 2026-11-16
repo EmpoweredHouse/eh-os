@@ -47,8 +47,8 @@ defmodule Ehos.Gateway.Tunnel do
       :ok ->
         {:ok, %{state | bytes_in: state.bytes_in + byte_size(data), seen: now()}}
 
-      {:error, _reason} ->
-        {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance closed"}}
+      {:error, reason} ->
+        {:stop, :normal, Protocol.close_code(:normal), %{state | reason: unsent(reason)}}
     end
   end
 
@@ -101,6 +101,9 @@ defmodule Ehos.Gateway.Tunnel do
 
     :ok
   end
+
+  defp unsent(:timeout), do: "instance not reading"
+  defp unsent(_reason), do: "instance closed"
 
   defp closed_reason(:normal, state), do: Map.get(state, :reason, "closed")
   defp closed_reason(:remote, _state), do: "client closed"
