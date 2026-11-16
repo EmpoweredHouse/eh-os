@@ -156,13 +156,7 @@ defmodule Ehos.Promotions.Review do
     authority = Applications.authority_change(asked, promotion.authority_digest)
 
     readers = readers_side(scope, promotion, requested?)
-    # Parsed only while it waits: a decided promotion's manifest is not read again.
-    parsed = if requested?, do: elem(parsed(promotion.manifest_version), 1)
-
-    refusals =
-      if requested?,
-        do: Deployments.refusals(environment, application, parsed) ++ readers.refused,
-        else: []
+    {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
     diff = Applications.diff(from, to)
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -193,21 +187,26 @@ defmodule Ehos.Promotions.Review do
       # Asked only of a promotion that waits: nil once it is decided.
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
       callers: callers_side(scope, promotion, requested?),
-      services_hosts: services_hosts(environment, application, parsed)
+      services_hosts: services_hosts
     }
   end
 
-  # D-175: the hosts the candidate reaches through each utility service it starts to ask for there,
-  # while it waits.
-  defp services_hosts(_environment, _application, nil = _parsed), do: []
+  # While it waits: why production would refuse it, and the hosts the candidate reaches through each
+  # utility service it starts to ask for there (D-175). A decided promotion's manifest is not
+  # parsed again.
+  defp waiting(_promotion, _readers, false = _requested?), do: {[], []}
 
-  defp services_hosts(environment, application, parsed),
-    do:
-      Agreements.hosts_started(
-        environment,
-        application,
-        Enum.map(parsed.manifest.runtime.services, & &1.name)
-      )
+  defp waiting(
+         %Promotion{application: application, environment: environment} = promotion,
+         readers,
+         true
+       ) do
+    {:ok, parsed} = parsed(promotion.manifest_version)
+    asked = Enum.map(parsed.manifest.runtime.services, & &1.name)
+
+    {Deployments.refusals(environment, application, parsed) ++ readers.refused,
+     Agreements.hosts_started(environment, application, asked)}
+  end
 
   # D-175: the callers a promotion of a utility service that adds a host decides for. While it
   # waits, as its approval would read them now; once decided, as its request kept them.
