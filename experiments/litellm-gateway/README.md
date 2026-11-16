@@ -367,7 +367,8 @@ Prerequisites: Docker and the images above. Run each command in this directory.
    `PG_PASSWORD=<random hex>`. Git ignores this file.
 2. Start the services with the fake provider:
    `FAKE_IN_TOK=1000 docker compose up -d --wait postgres squid fake client litellm`.
-   The `--wait` option returns when LiteLLM answers its readiness route, after 3 minutes at most.
+   The `--wait` option returns when LiteLLM answers its readiness route. It fails after 90 failed
+   checks.
    Use `--wait` again each time that you start or recreate `litellm`.
 3. Run a script in the client container, for example
    `docker compose exec client python /exp/budget.py seq`.
