@@ -1068,26 +1068,30 @@ defmodule Ehos.DataAccess do
   """
   @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
   def check_tunnels(report, opts \\ []) when is_map(report) do
-    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report) end) do
+    # When the listener took the request, by the governance plane's clock: a report received
+    # before another but applied after it releases nothing that one reported.
+    received = Keyword.get_lazy(opts, :received, &DateTime.utc_now/0)
+
+    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report, received) end) do
       revoke(revoked, opts)
       {:ok, %{close: close, acknowledged: acknowledged}}
     end
   end
 
-  defp checked(%{"replica" => replica, "open" => open, "closed" => closed})
+  defp checked(%{"replica" => replica, "open" => open, "closed" => closed}, received)
        when is_binary(replica) and is_list(open) and is_list(closed) do
     with {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
       # A close wins over an open in the same report.
       closing_ids = MapSet.new(closed, & &1.tunnel)
       open = Enum.reject(open, &MapSet.member?(closing_ids, &1.tunnel))
-      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
+      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed, received)} end)
       {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
       {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
     end
   end
 
-  defp checked(_report), do: {:error, :invalid}
+  defp checked(_report, _received), do: {:error, :invalid}
 
   defp tunnels(list) do
     Enum.reduce_while(list, {:ok, []}, fn
@@ -1109,9 +1113,10 @@ defmodule Ehos.DataAccess do
   # replica reports replaces what it reported before: a slot it reported open once and leaves out
   # now has closed. A slot it has never reported, whose `reported_at` is still its `inserted_at`,
   # stays until it lapses, since a tunnel resolved before a report may register after it; both
-  # times are the governance plane's own, so no clock of the gateway's counts. A replica's report
-  # releases its own slots alone.
-  defp reported(replica, open, closed) do
+  # times are the governance plane's own, so no clock of the gateway's counts. A report applied
+  # after a later one, which reported a slot open since it was received, does not release it. A
+  # replica's report releases its own slots alone.
+  defp reported(replica, open, closed, received) do
     now = DateTime.utc_now()
     lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
     closed_ids = Enum.map(closed, & &1.tunnel)
@@ -1136,7 +1141,8 @@ defmodule Ehos.DataAccess do
           where:
             (t.replica == ^replica and
                (t.id in ^closed_ids or
-                  (t.id not in ^open_ids and t.reported_at > t.inserted_at))) or
+                  (t.id not in ^open_ids and t.reported_at > t.inserted_at and
+                     t.reported_at < ^received))) or
               (t.session_id in ^locked and t.reported_at <= ^lapsed)
       )
 

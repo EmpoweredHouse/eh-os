@@ -19,6 +19,7 @@ defmodule EhosWeb.Internal.Router do
   alias Ehos.DataAccess
   alias Ehos.DataAccess.GatewayTokens
 
+  plug :received
   plug :gateway_only
   plug :match
   plug Plug.Parsers, parsers: [:json], json_decoder: Jason, length: 262_144
@@ -77,7 +78,15 @@ defmodule EhosWeb.Internal.Router do
     end
   end
 
-  defp on(conn), do: Keyword.take(conn.assigns.internal, [:repo, :ending])
+  defp on(conn) do
+    conn.assigns.internal
+    |> Keyword.take([:repo, :ending])
+    |> Keyword.put(:received, conn.private.received)
+  end
+
+  # D-149: when the request arrived, before its token is reviewed: a check applied after a later
+  # one releases nothing that one reported (`Ehos.DataAccess.check_tunnels/2`).
+  defp received(conn, _opts), do: put_private(conn, :received, DateTime.utc_now())
 
   defp json(conn, status, body) do
     conn

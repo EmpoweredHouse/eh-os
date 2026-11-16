@@ -189,6 +189,29 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert slots(c.session) == []
     end
 
+    test "releases nothing a later report confirmed when an earlier one is applied after it", c do
+      tunnel = Ecto.UUID.generate()
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
+      earlier = DateTime.add(DateTime.utc_now(), -5, :second)
+
+      # The later report, which has the tunnel, is applied first.
+      assert {:ok, _} =
+               DataAccess.check_tunnels(%{
+                 "replica" => "gateway-0",
+                 "open" => [tunnel(tunnel, c.session)],
+                 "closed" => []
+               })
+
+      # The earlier one, taken before the tunnel registered, arrives late.
+      assert {:ok, _} =
+               DataAccess.check_tunnels(
+                 %{"replica" => "gateway-0", "open" => [], "closed" => []},
+                 received: earlier
+               )
+
+      assert [%Tunnel{id: ^tunnel}] = slots(c.session)
+    end
+
     test "keeps a lapsed slot that a check reports open, and lets a reported close win", c do
       tunnel = Ecto.UUID.generate()
       {:ok, _} = DataAccess.resolve_tunnel(request(c, tunnel: tunnel))
