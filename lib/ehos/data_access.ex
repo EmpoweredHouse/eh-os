@@ -1033,10 +1033,10 @@ defmodule Ehos.DataAccess do
 
   defp revoked_now(result, _opts), do: result
 
-  # With every place taken, the ends wait: the session is still open, so the next check of a
-  # tunnel of it, or the next resolve, finds it again.
-  defp started({:ok, _pid}), do: :ok
-  defp started({:error, :max_children}), do: :ok
+  # With every place taken, the ends run here, before the answer: once its tunnels close, nothing
+  # may report the session again, so an end left for later could be lost.
+  defp started({:ok, _pid}, _end_all), do: :ok
+  defp started({:error, :max_children}, end_all), do: end_all.()
 
   # On the default pool: what ends a session also writes its object, which the gateway's call
   # need not wait for.
@@ -1045,7 +1045,7 @@ defmodule Ehos.DataAccess do
 
     case Keyword.get(opts, :ending) do
       nil -> end_all.()
-      supervisor -> started(Task.Supervisor.start_child(supervisor, end_all))
+      supervisor -> started(Task.Supervisor.start_child(supervisor, end_all), end_all)
     end
 
     :ok
@@ -1060,23 +1060,26 @@ defmodule Ehos.DataAccess do
   """
   @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
   def check_tunnels(report, opts \\ []) when is_map(report) do
-    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report) end) do
+    # Taken before any wait: a slot resolved after this cannot be missing from the report.
+    received = DateTime.utc_now()
+
+    with {:ok, close, revoked, acknowledged} <- on_pool(opts, fn -> checked(report, received) end) do
       revoke(revoked, opts)
       {:ok, %{close: close, acknowledged: acknowledged}}
     end
   end
 
-  defp checked(%{"replica" => replica, "open" => open, "closed" => closed})
+  defp checked(%{"replica" => replica, "open" => open, "closed" => closed}, received)
        when is_binary(replica) and is_list(open) and is_list(closed) do
     with {:ok, open} <- tunnels(open),
          {:ok, closed} <- tunnels(closed) do
-      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
+      {:ok, sessions} = Repo.transact(fn -> {:ok, reported(replica, open, closed, received)} end)
       {close, revoked} = closing(Enum.uniq(Enum.map(open, & &1.session)), sessions)
       {:ok, close, revoked, Enum.map(closed, & &1.tunnel)}
     end
   end
 
-  defp checked(_report), do: {:error, :invalid}
+  defp checked(_report, _received), do: {:error, :invalid}
 
   defp tunnels(list) do
     Enum.reduce_while(list, {:ok, []}, fn
@@ -1096,10 +1099,11 @@ defmodule Ehos.DataAccess do
   # The reported sessions are locked first, in one order, as a resolve locks its session before
   # its slots, so a check and a resolve never wait for each other the other way round. A tunnel
   # resolved just before the report was taken may be missing from it: one younger than the grace
-  # is kept for the next check. A replica's closes release its own slots alone.
-  defp reported(replica, open, closed) do
+  # is kept for the next check, measured from when the report was received, not from when its
+  # locks were granted. A replica's closes release its own slots alone.
+  defp reported(replica, open, closed, received) do
     now = DateTime.utc_now()
-    young = DateTime.add(now, -@tunnel_grace_seconds, :second)
+    young = DateTime.add(received, -@tunnel_grace_seconds, :second)
     lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
     open_ids = Enum.map(open, & &1.tunnel)
     closed_ids = Enum.map(closed, & &1.tunnel)

@@ -33,7 +33,9 @@ defmodule Ehos.Gateway.InstanceImpl do
       :gen_tcp.connect(
         String.to_charlist(host),
         port,
-        [:binary, active: false, nodelay: true],
+        # A database that stops reading makes a send fail within 30 seconds, and closes the
+        # socket, so the tunnel can still close at its end.
+        [:binary, active: false, nodelay: true, send_timeout: 30_000, send_timeout_close: true],
         timeout
       )
 end

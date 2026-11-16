@@ -16,11 +16,12 @@ the governance plane's Service's name; the data CA's certificate is copied to th
 which hands both CAs to clients.
 */ -}}
 {{- if include "ehos.gatewayEnabled" . }}
-{{- $maxTunnels := int .Values.gateway.maxTunnels -}}
+{{- $gatewaySettings := include "ehos.gatewaySettings" . | fromJson -}}
+{{- $maxTunnels := int $gatewaySettings.maxTunnels -}}
 {{- if or (lt $maxTunnels 1) (gt $maxTunnels 2000) -}}
 {{- fail "gateway.maxTunnels must be from 1 to 2000: each tunnel is an entry of the gateway's check, which the governance plane takes up to 256 KB" -}}
 {{- end -}}
-{{- $perClient := int .Values.gateway.connectionsPerClient -}}
+{{- $perClient := int $gatewaySettings.connectionsPerClient -}}
 {{- if or (lt $perClient 1) (gt $perClient 1000) -}}
 {{- fail "gateway.connectionsPerClient must be from 1 to 1000" -}}
 {{- end -}}
@@ -41,8 +42,8 @@ which hands both CAs to clients.
   "certificate" "/etc/ehos/gateway-tls"
   "port" 8443
   "healthPort" 4001
-  "maxTunnels" (int .Values.gateway.maxTunnels)
-  "connectionsPerClient" (int .Values.gateway.connectionsPerClient)
+  "maxTunnels" $maxTunnels
+  "connectionsPerClient" $perClient
 -}}
 # D-181: the gateway CA, made once and kept in ehos-system. Its key does not change when it is
 # renewed, so what `ehosctl` kept from a person's first login stays good; it outlives an uninstall,
@@ -247,7 +248,7 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway
 spec:
-  replicas: {{ .Values.gateway.replicas }}
+  replicas: {{ int $gatewaySettings.replicas }}
   selector:
     matchLabels:
       {{- $gateway | nindent 6 }}
@@ -314,7 +315,7 @@ spec:
               port: health
             timeoutSeconds: 1
           resources:
-            {{- toYaml .Values.gateway.resources | nindent 12 }}
+            {{- toYaml $gatewaySettings.resources | nindent 12 }}
           securityContext:
             {{- include "ehos.containerSecurityContext" . | nindent 12 }}
           volumeMounts:
@@ -331,7 +332,7 @@ spec:
               readOnly: true
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
-        {{- include "ehos.tmpVolume" (dict "resources" .Values.gateway.resources "default" "64Mi") | nindent 8 }}
+        {{- include "ehos.tmpVolume" (dict "resources" $gatewaySettings.resources "default" "64Mi") | nindent 8 }}
         # A token for the internal listener's audience alone, which the kubelet renews; it opens
         # nothing of the API server's.
         - name: governance-token

@@ -44,7 +44,7 @@ defmodule EhosWeb.Internal.RouterTest do
       })
 
     opts = Router.init(audience: @audience, account: @account, tokens: tokens)
-    %{opts: opts, session: session, key: key, resource: resource}
+    %{opts: opts, session: session, key: key, resource: resource, token: token()}
   end
 
   test "resolves a tunnel for the gateway's token, reviewing the token once", c do
@@ -120,7 +120,7 @@ defmodule EhosWeb.Internal.RouterTest do
     :post
     |> conn(path, JSON.encode!(body))
     |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer " <> token())
+    |> put_req_header("authorization", "Bearer " <> c.token)
     |> Router.call(c.opts)
   end
 

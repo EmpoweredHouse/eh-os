@@ -32,7 +32,7 @@ GitHub (`docs/releases.md`).
   SCRAM-SHA-256 verifier of a password that the person's client made, never the password. EHOS
   answers when the database accepts the session. EHOS records each opening, refusal and end. A
   person opens at most 10 sessions in an hour and one at a time on an application in an
-  environment. No tunnel reaches a session yet, and `ehosctl` has no command for it yet.
+  environment. `ehosctl` has no command for it yet.
 - Two platform roles: `ehos.data_reader` opens sessions that read an application's data, and
   `ehos.data_writer`, bound only in one environment of one application, opens sessions that also
   write its rows. `ehos.application_administrator` now reads data too. In a production

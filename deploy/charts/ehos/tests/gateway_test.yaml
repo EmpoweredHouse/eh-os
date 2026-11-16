@@ -219,6 +219,20 @@ tests:
           path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
           value: 1
 
+  - it: runs with the chart's defaults when an upgrade reuses values from before the gateway
+    set:
+      gateway: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[2].value
+          pattern: '"maxTunnels":500'
+
   - it: renders nothing without the console's TLS
     set:
       governance.ingress.tls.secretName: null
