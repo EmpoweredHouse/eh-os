@@ -12,7 +12,8 @@ defmodule Ehos.ModuleTimes do
   `:infinity` and runs one module at a time: the cluster tests would then lose their timeouts and
   run longer than they do. This formatter changes nothing in how the tests run.
 
-  An async module's time includes the time it waited for the modules that ran beside it.
+  An async module's time includes the time it waited for the modules that ran beside it, and a
+  parameterized module's is the sum of its runs. A module none of whose tests ran is left out.
   """
 
   use Boundary, top_level?: true, check: [out: false]
@@ -26,14 +27,13 @@ defmodule Ehos.ModuleTimes do
 
   @doc false
   @impl true
-  def handle_cast({:module_started, %ExUnit.TestModule{name: name}}, state) do
-    {:noreply, put_in(state.started[name], System.monotonic_time(:millisecond))}
+  def handle_cast({:module_started, %ExUnit.TestModule{} = module}, state) do
+    {:noreply, put_in(state.started[key(module)], System.monotonic_time(:millisecond))}
   end
 
-  def handle_cast({:module_finished, %ExUnit.TestModule{name: name}}, state) do
-    {started, still_started} = Map.pop(state.started, name)
-    took = System.monotonic_time(:millisecond) - started
-    {:noreply, %{state | started: still_started, times: Map.put(state.times, name, took)}}
+  def handle_cast({:module_finished, %ExUnit.TestModule{} = module}, state) do
+    {started, still_started} = Map.pop(state.started, key(module))
+    {:noreply, %{state | started: still_started, times: took(state.times, module, started)}}
   end
 
   def handle_cast({:suite_finished, _times}, state) do
@@ -42,6 +42,23 @@ defmodule Ehos.ModuleTimes do
   end
 
   def handle_cast(_event, state), do: {:noreply, state}
+
+  # A parameterized module runs once per set of parameters, under one name.
+  defp key(%ExUnit.TestModule{name: name, parameters: parameters}), do: {name, parameters}
+
+  # A module whose tests were all excluded or skipped, as most are in an `--only` run, ran nothing.
+  defp took(times, _module, nil = _started), do: times
+
+  defp took(times, %ExUnit.TestModule{name: name, tests: tests}, started) do
+    if Enum.any?(tests, &ran?/1),
+      do: Map.update(times, name, elapsed(started), &(&1 + elapsed(started))),
+      else: times
+  end
+
+  defp ran?(%ExUnit.Test{state: {tag, _reason}}) when tag in [:excluded, :skipped], do: false
+  defp ran?(%ExUnit.Test{}), do: true
+
+  defp elapsed(started), do: System.monotonic_time(:millisecond) - started
 
   @doc """
   The report of the `count` modules that took longest, from a map of each module to its time in
