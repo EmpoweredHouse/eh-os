@@ -17,9 +17,10 @@ tested against a real provider. If accepted, it amends
 (one more peer an environment's pods may reach),
 [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)
 (one more destination the governance plane names, LiteLLM's admin API), and narrows
-[G-1](../ADR.md#g-1). Whether it amends
+[G-1](../ADR.md#g-1). It keeps two new kinds of value where
 [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
-depends on an open question below.*
+keeps the secrets people supply. Whether it amends D-99 further, or D-55 further, depends on open
+question 5.*
 
 ## Context and problem statement
 
@@ -107,15 +108,17 @@ on.**
   ([the governance plane's trust boundary](../architecture/cross-cutting/governance-plane-trust.md)).
 - A filter in front of LiteLLM lets an application's pod reach a named list of paths and no
   other: those the experiment showed counted against a budget (messages, chat completions,
-  responses, image generation), each by its full path and not by a prefix. LiteLLM serves its
+  responses, image generation, and the same for Anthropic through LiteLLM's pass-through), each
+  by its method and full path and not by a prefix. LiteLLM serves its
   admin routes on the same port, and the switch that separates them is not in the open-source
   version. Audio and realtime are not admitted until they are tested.
 
 **A provider's key is given to EHOS, and no application sees it.**
 
 - A person who holds a new capability, `ehos.models.manage`, at the whole platform, gives each
-  provider's key through EHOS. EHOS keeps it as it keeps a secret's value (D-99), and never shows it back
-  ([FM-24](../TESTING.md#environments-and-promotion)).
+  provider's key through EHOS. No interface of EHOS shows it back
+  ([FM-24](../TESTING.md#environments-and-promotion)). Where EHOS keeps it, and how it reaches
+  LiteLLM, is open question 5.
 
 **An application asks in `ehos.yaml`, and a person agrees for one environment.**
 
@@ -142,13 +145,15 @@ on.**
 - The workload is given the gateway's address and its key at start, as two environment variables
   (D-56). It needs the governance plane for neither afterwards. A workload that is already
   running when the model agreement is given has neither, so giving one decides a new deployment
-  from the last one's spec, as the rotation of a secret does (D-135).
+  from the last one's spec, as the rotation of a secret does (D-99, D-135). The application
+  there restarts.
 - The operator writes a network rule that lets the pods of that application in that environment
   reach the filter's pods on its port, and nothing else in the gateway's namespace, and only
   while the model agreement holds, as it does for a service agreement (D-175).
 - A change to the agreement's budget or models changes the key in LiteLLM. Withdrawing the
-  agreement deletes the key and the rule, and EHOS shows the withdrawal as done only once LiteLLM
-  confirmed the deletion. In the experiment, with one replica, the next call with a deleted key
+  agreement deletes the key and the rule. The rule is removed whether or not LiteLLM answers.
+  EHOS shows the withdrawal as done only once LiteLLM confirmed the deletion, and until then as
+  not finished; the same holds when a deployment asks for fewer models. In the experiment, with one replica, the next call with a deleted key
   or past a lowered budget was refused; a change of a key's models was not tested.
 - The open-source version cannot give a key a new value: the route that does is in the paid
   version, which was read in LiteLLM's code, not run. EHOS replaces a key by making a new one,
@@ -203,7 +208,8 @@ for the gateway is suspended, not in breach ([FM-14](../TESTING.md#outages)).
 3. **What the filter in front of LiteLLM is**, whether the network can also keep everything
    but the governance plane from the admin routes, and whether the filter and LiteLLM serve TLS
    under a certificate authority their callers verify. An application's key crosses the pod
-   network on each call, and the master key on each call of the governance plane. One call to a
+   network on each call, the master key on each call of the governance plane, and, by one answer
+   to question 5, a provider's key. One call to a
    route that names no model, such as a list of files or batches, shows whether one application
    can read what another stored at the provider: every application calls with the same
    provider's key.
@@ -270,10 +276,14 @@ Two smaller ones:
 - Bad, because one pod is a single point of failure for every application's model calls, and
   one application that calls in a loop can take it from all the others, in every environment: a
   key has no limit on how often it calls.
-- Bad, because LiteLLM writes a row for every call, a refused one included, at no cost to the
-  caller's budget, and nothing removes old rows. A loop can fill the database's volume.
-- Bad, because a deletion that LiteLLM did not confirm, or a restore of its database, leaves a
-  key that no model agreement has, and nothing finds it.
+- Bad, because LiteLLM writes a row for every call that succeeds and for a call refused for its
+  model, at no cost to the caller's budget, and nothing removes old rows. A loop can fill the
+  database's volume. A call refused for the budget was not checked.
+- Bad, because a restore of LiteLLM's database brings back a key that no model agreement has,
+  and nothing finds it. Nothing tries again a deletion that LiteLLM did not confirm.
+- Bad, because giving a model agreement, or replacing its key, restarts the application in that
+  environment, production included, by a person who may not deploy there. Giving the key only at
+  the next deployment would avoid it, and would make a second person finish every agreement.
 - Bad, because a refused call carries LiteLLM's words and status codes, which EHOS does not
   control and which can change with a release.
 - Bad, because nothing stops an application from naming a provider's host in `needs.egress` and
