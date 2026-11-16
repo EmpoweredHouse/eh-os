@@ -403,7 +403,7 @@ role that is on a data path and apart from the governance plane.
   ([FM-21](../TESTING.md#authority)) only up to a bound
   ([D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)),
   and only once it reaches the audit record, which the gateway does not write itself.
-- Bad, because how the providers' keys reach the role is open as in option 1: a third reader of
+- Bad, because how the providers' keys reach the role is open as in option 1: a second reader of
   OpenBao, in a role that opens a port (D-99), or a Secret outside an environment (D-55), which
   the cluster's Secret readers read.
 - Bad, because a gateway that is taken over is handed, on each call, a credential that EHOS's API
@@ -432,7 +432,8 @@ applications need only the two kinds of call above, and what LiteLLM adds to a s
 that every call carries for as long as its agreement lasts, is not acceptable. A middle way stays
 open too: this gateway in front of LiteLLM, checking the credential and the agreement while
 LiteLLM translates and counts. It replaces the key that a call carries with one that lasts ten
-minutes, keeps LiteLLM's size, and stops with the governance plane as option 2 does.
+minutes, keeps LiteLLM's size, stops with the governance plane as option 2 does, and holds every
+agreement's LiteLLM key itself.
 
 ### 3. LiteLLM as a utility service (D-175)
 
