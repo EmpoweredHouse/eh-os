@@ -63,6 +63,7 @@ defmodule Ehos.Review do
           mail_in_force: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
           services: [String.t()],
+          services_hosts: [%{service: String.t(), hosts: [String.t()]}],
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }

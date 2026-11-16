@@ -3,8 +3,10 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   Shows service agreements on an environment's tab of an application's page (D-175): on a utility
   service's, the applications that ask to call it there, with "Agree" and "Withdraw" for whoever may
   deploy it there; on an application's, the utility services it asks to call there, and whether it
-  may. The sentences of a decision and of its refusal are here, and the API says them too
-  (`EhosWeb.ServiceAgreementController`).
+  may. Both show the hosts outside the installation that the service's version in force there
+  names, and the application's side, which agrees to them; on an application's, with "Agree" and
+  "Withdraw" for that side for whoever may approve its releases there. The sentences of a decision
+  and of its refusal are here, and the API says them too (`EhosWeb.ServiceAgreementController`).
   """
 
   use EhosWeb, :html
@@ -28,12 +30,17 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
         These applications ask to call {@application.name} in {@environment.name}. An application can open a connection to {@application.name} only after a person who can deploy {@application.name} here agrees. Then EHOS gives the application the address of {@application.name}. The call carries no credential, so {@application.name} cannot tell its callers apart.
       </:description>
 
+      <.hosts_notice service={@application.name} requests={@requests} />
+
       <.table id="service-callers-list" rows={@requests} row_id={&"service-caller-#{&1.application}"}>
         <:col :let={request} label="Application">
           <span class="font-mono">{request.application}</span>
         </:col>
         <:col :let={request} label="Service agreement">
           <.agreement_state request={request} />
+        </:col>
+        <:col :let={request} label="Application's side">
+          <.side_state request={request} />
         </:col>
         <:col :let={request} :if={@deploy?} label="">
           <.button
@@ -66,8 +73,13 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   attr :application, :map, required: true
   attr :environment, :map, required: true
   attr :requests, :list, required: true
+  attr :approve?, :boolean, default: false
 
-  @doc "The utility services the application asks to call there, and whether it may."
+  @doc """
+  The utility services the application asks to call there, and whether it may, with the hosts each
+  names there, and "Agree" and "Withdraw" for the application's side for whoever may approve its
+  releases there.
+  """
   @spec services(map()) :: Phoenix.LiveView.Rendered.t()
   def services(assigns) do
     ~H"""
@@ -75,6 +87,10 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
       <:description>
         {@application.name} asks to call these utility services in {@environment.name}. It can call one only while a service agreement holds. A person who can deploy the utility service here agrees on the page of the utility service. While the service agreement holds, EHOS gives {@application.name} the address of the service in the variable that the table shows.
       </:description>
+
+      <.notice :if={Enum.any?(@requests, &(&1.hosts != []))} id="services-called-hosts">
+        Some of these services send data to hosts outside the installation. What {@application.name} sends such a service can reach these hosts, though the authority of {@application.name} does not name them. Such a service agreement holds only after a person who can approve releases of {@application.name} here also agrees.
+      </.notice>
 
       <.table id="services-called-list" rows={@requests} row_id={&"service-called-#{&1.service}"}>
         <:col :let={request} label="Utility service">
@@ -90,11 +106,85 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
         <:col :let={request} label="Service agreement">
           <.agreement_state request={request} />
         </:col>
+        <:col :let={request} label="Hosts it reaches through the service">
+          <.hosts hosts={request.hosts} />
+        </:col>
+        <:col :let={request} label="Application's side">
+          <.side_state request={request} />
+        </:col>
         <:col :let={request} label="Address">
           <code class="text-xs">{Ehos.Cluster.service_variable(request.service)}</code>
         </:col>
+        <:col :let={request} :if={@approve?} label="">
+          <.button
+            :if={request.agreement && request.application_side == :waiting}
+            id={"agree-side-#{request.service}"}
+            phx-click="agree_side"
+            phx-value-service={request.service}
+          >
+            Agree to hosts
+          </.button>
+          <.button
+            :if={request.agreement && request.application_side == :agreed}
+            id={"withdraw-side-#{request.service}"}
+            phx-click="withdraw_side"
+            phx-value-service={request.service}
+          >
+            Withdraw agreement to hosts
+          </.button>
+        </:col>
       </.table>
     </.section>
+    """
+  end
+
+  attr :service, :string, required: true
+  attr :requests, :list, required: true
+
+  # D-175: the hosts that the service's version in force here names, which its callers reach
+  # through it: the same for every row of its tab.
+  defp hosts_notice(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :hosts,
+        Enum.find_value(assigns.requests, [], &(&1.hosts != [] && &1.hosts))
+      )
+
+    ~H"""
+    <.notice :if={@hosts != []} id="service-hosts">
+      {@service} sends data to these hosts outside the installation: <.hosts hosts={@hosts} />
+      What an application sends {@service} can reach these hosts. A service agreement holds only after a person who can approve releases of the application here also agrees.
+    </.notice>
+    """
+  end
+
+  attr :hosts, :list, required: true
+
+  @doc "Hosts outside the installation, each `host:port`, or \"none\"."
+  @spec hosts(map()) :: Phoenix.LiveView.Rendered.t()
+  def hosts(assigns) do
+    ~H"""
+    <span :if={@hosts == []} class="text-fg-tertiary">none</span>
+    <span :for={host <- @hosts} class="block font-mono text-xs">{host}</span>
+    """
+  end
+
+  attr :request, :map, required: true
+
+  defp side_state(assigns) do
+    ~H"""
+    <%= case @request.application_side do %>
+      <% :not_needed -> %>
+        <span class="text-fg-tertiary">not needed</span>
+      <% :waiting -> %>
+        <.badge kind={:neutral}>waits</.badge>
+      <% :agreed -> %>
+        <.badge kind={:accent}>agreed</.badge>
+        <span :if={@request.application_by} class="mt-1 block text-fg-tertiary">
+          by {@request.application_by}
+        </span>
+    <% end %>
     """
   end
 
@@ -103,6 +193,8 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   defp agreement_state(assigns) do
     ~H"""
     <%= cond do %>
+      <% @request.agreement && @request.asks && @request.application_side == :waiting -> %>
+        <.badge kind={:neutral}>agreed, waits for the application's side</.badge>
       <% @request.holds and @request.deployed -> %>
         <.badge kind={:accent}>agreed</.badge>
       <% @request.holds -> %>
@@ -135,6 +227,41 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
       "You withdrew the service agreement. EHOS changes the network rules, and " <>
         "#{caller.name} cannot open a new connection to #{service.name} in " <>
         "#{environment.name}. EHOS starts the pods of #{caller.name} again without the address."
+
+  @doc "What a page says of the application's side given (`\"agree\"`) or withdrawn (D-175)."
+  @spec side_agreed(String.t(), named(), named(), named()) :: String.t()
+  def side_agreed("agree", service, caller, environment),
+    do:
+      "You agreed for #{caller.name} to the hosts of #{service.name} in #{environment.name}. " <>
+        "While #{caller.name} asks, it can call #{service.name}, and EHOS starts its pods " <>
+        "again with the address."
+
+  def side_agreed("withdraw", service, caller, environment),
+    do:
+      "You withdrew the agreement of #{caller.name} to the hosts of #{service.name} in " <>
+        "#{environment.name}. #{caller.name} cannot open a new connection to #{service.name}, " <>
+        "and EHOS starts its pods again without the address."
+
+  @doc """
+  What a page says of a refused agreement or withdrawal of the application's side (D-175), which
+  the API says too.
+  """
+  @spec side_refusal(atom(), named(), named(), named()) :: String.t()
+  def side_refusal(:forbidden, _service, caller, environment),
+    do:
+      "You cannot agree for #{caller.name} in #{environment.name}. Ask a person who manages " <>
+        "role bindings for a role that grants ehos.release.approve for #{caller.name} there."
+
+  def side_refusal(:no_hosts, service, _caller, environment),
+    do:
+      "#{service.name} sends data to no host outside the installation in #{environment.name}, " <>
+        "so its service agreements need no agreement of the application."
+
+  def side_refusal(:not_found, _service, _caller, _environment),
+    do:
+      "The utility service, the application, the environment or the service agreement does " <>
+        "not exist, or the application has not agreed. A person who can deploy the service " <>
+        "there gives the service agreement first."
 
   @doc """
   What the tab says of a refused service agreement or withdrawal (D-175), which the API says too.

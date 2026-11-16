@@ -6,12 +6,19 @@ defmodule EhosWeb.WaitingPromotionsLive do
   promotions page (`EhosWeb.PromotionsLive`). The menu calls it Approvals, for what it holds; when
   it holds nothing, it says where promotions are asked for and listed, linked for whoever may open
   the applications.
+
+  Below them, the service agreements whose application's side the person may give or withdraw
+  (D-175): an application calls a utility service that sends data to hosts outside the
+  installation, and the service agreement holds only once someone who may approve the
+  application's releases there agrees to those hosts.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: "ehos.release.approve", scope: :anywhere
 
   alias Ehos.Promotions
+  alias Ehos.Services.Agreements, as: ServiceAgreements
+  alias EhosWeb.ApplicationLive.ServiceAgreements, as: ServiceAgreementsView
 
   @impl true
   def render(assigns) do
@@ -64,6 +71,57 @@ defmodule EhosWeb.WaitingPromotionsLive do
           </span>
         </:empty>
       </.table>
+
+      <.section
+        :if={@service_sides != []}
+        id="service-sides"
+        title="Hosts that utility services reach for your applications"
+      >
+        <:description>
+          Each application here calls a utility service that sends data to hosts outside the installation. What the application sends the service can reach these hosts, though the authority of the application does not name them. The application can call the service only after you, or another person who can approve its releases, agree to the hosts. If you withdraw, the application cannot open a new connection to the service.
+        </:description>
+
+        <.table
+          id="service-sides-list"
+          rows={@service_sides}
+          row_id={&"service-side-#{&1.environment.name}-#{&1.application}-#{&1.service}"}
+        >
+          <:col :let={side} label="Application">{side.application}</:col>
+          <:col :let={side} label="Environment">{side.environment.name}</:col>
+          <:col :let={side} label="Utility service">{side.service}</:col>
+          <:col :let={side} label="Hosts">
+            <ServiceAgreementsView.hosts hosts={side.hosts} />
+          </:col>
+          <:col :let={side} label="Your side">
+            <span :if={side.application_side == :waiting}>waits</span>
+            <span :if={side.application_side == :agreed}>
+              agreed{if side.application_by, do: " by #{side.application_by}"}
+            </span>
+          </:col>
+          <:col :let={side} label="">
+            <.button
+              :if={side.application_side == :waiting}
+              id={"agree-side-#{side.environment.name}-#{side.application}-#{side.service}"}
+              phx-click="agree_side"
+              phx-value-service={side.service_id}
+              phx-value-application={side.application_id}
+              phx-value-environment={side.environment.id}
+            >
+              Agree to hosts
+            </.button>
+            <.button
+              :if={side.application_side == :agreed}
+              id={"withdraw-side-#{side.environment.name}-#{side.application}-#{side.service}"}
+              phx-click="withdraw_side"
+              phx-value-service={side.service_id}
+              phx-value-application={side.application_id}
+              phx-value-environment={side.environment.id}
+            >
+              Withdraw agreement to hosts
+            </.button>
+          </:col>
+        </.table>
+      </.section>
     </Layouts.app>
     """
   end
@@ -76,9 +134,68 @@ defmodule EhosWeb.WaitingPromotionsLive do
      socket
      |> assign(:page_title, "Approvals")
      |> assign(:waiting, Promotions.waiting(scope))
+     |> assign(:service_sides, ServiceAgreements.for_approver(scope))
      |> assign(
        :applications?,
        EhosWeb.Authorize.permits?(scope.person, EhosWeb.ApplicationsLive.__authorize__())
      )}
+  end
+
+  @impl true
+  # D-175: an event can carry any ids, or none; the decision checks them and records a refusal.
+  # The names it says are those of the row the page showed, and none for a row it did not.
+  def handle_event(action, params, socket) when action in ["agree_side", "withdraw_side"] do
+    scope = socket.assigns.current_scope
+    [service_id, application_id, environment_id] = ids(params)
+
+    decided =
+      case action do
+        "agree_side" ->
+          ServiceAgreements.agree_for_application(
+            scope,
+            service_id,
+            application_id,
+            environment_id
+          )
+
+        "withdraw_side" ->
+          ServiceAgreements.withdraw_for_application(
+            scope,
+            service_id,
+            application_id,
+            environment_id
+          )
+      end
+
+    shown = Enum.find(socket.assigns.service_sides, &shown?(&1, params))
+    service = %{name: (shown && shown.service) || ""}
+    caller = %{name: (shown && shown.application) || ""}
+    environment = %{name: (shown && shown.environment.name) || ""}
+
+    socket =
+      case decided do
+        {:ok, _agreement} ->
+          verb = String.trim_trailing(action, "_side")
+          said = ServiceAgreementsView.side_agreed(verb, service, caller, environment)
+          put_flash(socket, :info, said)
+
+        {:error, reason} ->
+          said = ServiceAgreementsView.side_refusal(reason, service, caller, environment)
+          put_flash(socket, :error, said)
+      end
+
+    {:noreply, assign(socket, :service_sides, ServiceAgreements.for_approver(scope))}
+  end
+
+  defp shown?(side, params),
+    do: [side.service_id, side.application_id, side.environment.id] == ids(params)
+
+  defp ids(params) do
+    for key <- ["service", "application", "environment"] do
+      case params do
+        %{^key => value} when is_binary(value) -> value
+        _other -> ""
+      end
+    end
   end
 end

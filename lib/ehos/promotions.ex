@@ -33,6 +33,12 @@ defmodule Ehos.Promotions do
     stop publishing a name another application there subscribes to is refused as
     `:would_be_refused`, unless it was asked for as a break on purpose and the approver holds
     `ehos.release.approve` there for each application it breaks (`:readers_not_held` otherwise).
+    A promotion of a utility service that adds a host outside, or a port of one, to its version in
+    force there is a decision of its callers too (D-175, `Ehos.Promotions.Callers`): the request
+    keeps the hosts it adds and the applications with a service agreement there; the approval,
+    under the same lock, is refused as `:callers_changed` when it finds a host or a caller the
+    request did not keep, and as `:callers_not_held` unless the approver holds
+    `ehos.release.approve` there for each caller. One that passes agrees for each caller's side.
     When that decision is refused, the approval is, and the promotion stays requested.
   - `refuse/3`, by a holder of `ehos.release.approve` there, with a reason.
   - `withdraw/2`, by its requester or a holder of `ehos.application.deploy` there. A candidate that
@@ -61,6 +67,7 @@ defmodule Ehos.Promotions do
       Ehos.Principals,
       Ehos.Repo,
       Ehos.Secrets,
+      Ehos.Services,
       Ehos.Text
     ]
 
@@ -80,9 +87,10 @@ defmodule Ehos.Promotions do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Installation
-  alias Ehos.Promotions.{Overview, ReaderCheck, Readers, Review, WaitingMail}
+  alias Ehos.Promotions.{Callers, Overview, ReaderCheck, Readers, Review, WaitingMail}
   alias Ehos.Repo
   alias Ehos.Secrets
+  alias Ehos.Services.Agreements
 
   @deploy "ehos.application.deploy"
   @approve "ehos.release.approve"
@@ -102,6 +110,8 @@ defmodule Ehos.Promotions do
           | :requester_cannot_deploy
           | :invalid_break_reason
           | :readers_not_held
+          | :callers_changed
+          | :callers_not_held
           | {:already_requested, Ecto.UUID.t() | nil}
           | Deployments.refusal()
 
@@ -123,6 +133,12 @@ defmodule Ehos.Promotions do
     readers_not_held:
       "the promotion breaks its readers on purpose, and only someone who holds " <>
         "ehos.release.approve there for each application it breaks may approve it",
+    callers_changed:
+      "since the promotion was requested, the utility service has a caller or a host to add that " <>
+        "the request did not name; ask for the promotion again",
+    callers_not_held:
+      "the promotion adds a host that the utility service's callers reach through it, and only " <>
+        "someone who holds ehos.release.approve there for each of them may approve it",
     requester_cannot_deploy:
       "the requester no longer holds ehos.application.deploy there, so the promotion cannot be " <>
         "approved; ask for it again",
@@ -360,20 +376,23 @@ defmodule Ehos.Promotions do
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          readers = ReaderCheck.check(environment.id, application, candidate),
          :ok <- would_be_allowed(scope, environment, application, parsed, readers, asked.break) do
-      same_or_replacing(scope, {application, environment, candidate}, readers, asked)
+      # D-175: the hosts a utility service's promotion adds and its callers there, kept as they
+      # are now, under the application's row, which every service agreement for it takes.
+      version = Repo.preload(candidate, :manifest_version).manifest_version
+      callers = Callers.check(environment, application, version)
+      asked = asked |> Map.put(:readers, readers) |> Map.put(:callers, callers)
+      same_or_replacing(scope, {application, environment, candidate}, asked)
     end
   end
 
-  defp same_or_replacing(scope, {application, environment, candidate}, readers, asked) do
+  defp same_or_replacing(scope, {application, environment, candidate}, asked) do
     in_force = Applications.version_in_force(application, environment)
     waiting = waiting_there(application, environment)
-
-    asked = Map.put(asked, :readers, readers)
 
     case Enum.find(
            waiting,
            &(again?(&1, scope, candidate, in_force && in_force.digest) and
-               same_break?(&1, asked))
+               same_break?(&1, asked) and same_callers?(&1, asked))
          ) do
       %Promotion{} = same ->
         {:ok, {:waiting, same}, details: %{"promotion_id" => same.id, "already_waiting" => true}}
@@ -455,7 +474,9 @@ defmodule Ehos.Promotions do
         requested_by_id: scope.person.id,
         # D-132: a break on purpose of nothing is an ordinary request.
         break_reason: broken_on_purpose(asked),
-        breaks_readers: if(asked.break, do: Readers.broken_readers(asked.readers), else: [])
+        breaks_readers: if(asked.break, do: Readers.broken_readers(asked.readers), else: []),
+        adds_hosts: asked.callers.adds,
+        callers: Callers.ids(asked.callers)
       })
 
     {:ok, {:made, promotion},
@@ -464,9 +485,15 @@ defmodule Ehos.Promotions do
        "candidate_environment" => candidate.environment.name,
        "in_force" => promotion.in_force_digest,
        "withdrew" => withdrew,
-       "readers" => Readers.recorded(scope, environment, asked.readers)
+       "readers" => Readers.recorded(scope, environment, asked.readers),
+       "callers" => Callers.recorded(scope, environment, asked.callers)
      }}
   end
+
+  # D-175: a request is the one waiting only when it keeps the same hosts and callers, so a caller
+  # given a service agreement since is kept by a new request, which its approval can then pass.
+  defp same_callers?(promotion, %{callers: callers}),
+    do: promotion.adds_hosts == callers.adds and promotion.callers == Callers.ids(callers)
 
   # D-132: a request is the one waiting only when it breaks the same readers for the same reason.
   defp same_break?(promotion, asked) do
@@ -599,7 +626,7 @@ defmodule Ehos.Promotions do
              parsed,
              promotion.in_force_digest,
              candidate,
-             &readers_hold(scope, promotion, candidate, &1)
+             &others_hold(scope, promotion, candidate, &1)
            ),
          {:ok, approved} <-
            decided(promotion, :approved,
@@ -619,9 +646,50 @@ defmodule Ehos.Promotions do
     end
   end
 
-  # D-132: run by the deployment's decision under the environment's lock, so it sees every
-  # deployment decided there before it. A break on purpose is approved only by someone who may
-  # approve the promotions of every application it breaks.
+  # Run by the deployment's decision under the environment's lock and the application's row, so it
+  # sees every deployment decided there before it, and every service agreement for a utility
+  # service: what the promotion does to the applications that read it (D-132), and to those that
+  # call it (D-175).
+  defp others_hold(scope, promotion, candidate, environment) do
+    with {:ok, readers} <- readers_hold(scope, promotion, candidate, environment),
+         {:ok, callers} <- callers_hold(scope, promotion, environment),
+         do: {:ok, Map.merge(readers, callers)}
+  end
+
+  # D-175: the hosts the promotion adds and the callers there, read again; the approver decides for
+  # each caller's side, and an approval that passes is that side's agreement to the added hosts.
+  defp callers_hold(scope, promotion, environment) do
+    outcome = Callers.check(environment, promotion.application, promotion.manifest_version)
+    recorded = Callers.recorded(scope, environment, outcome)
+    ids = Callers.ids(outcome)
+
+    cond do
+      outcome.adds == [] ->
+        {:ok, %{}}
+
+      Callers.unkept(outcome, promotion.adds_hosts, promotion.callers) != [] ->
+        {:error, :callers_changed, details: %{"callers" => recorded}}
+
+      not Readers.approves_each?(scope, environment, ids) ->
+        {:error, :callers_not_held, details: %{"callers" => recorded}}
+
+      true ->
+        agreed =
+          Agreements.agreed_by_promotion(
+            scope,
+            promotion.application_id,
+            environment.id,
+            {outcome.before, ids}
+          )
+
+        # The record names only the callers the approver may see, as it does the others.
+        seen = Enum.filter(agreed, &(&1 in recorded["applications"]))
+        {:ok, %{"callers" => Map.put(recorded, "agreed", seen)}}
+    end
+  end
+
+  # D-132: a break on purpose is approved only by someone who may approve the promotions of every
+  # application it breaks.
   defp readers_hold(scope, promotion, candidate, environment) do
     outcome = ReaderCheck.check(environment.id, promotion.application, candidate)
     recorded = Readers.recorded(scope, environment, outcome)
@@ -911,7 +979,13 @@ defmodule Ehos.Promotions do
     (D-143); whether production has room for it is among `refusals`;
   - `mail_relay`, of the hosts outside the installation it adds there, those that are the
     installation's mail relay, as `Ehos.Mailer.Relay` finds them while it waits for a decision
-    (D-141); empty to someone who does not act there and once it is decided.
+    (D-141); empty to someone who does not act there and once it is decided;
+  - `callers`, for a promotion of a utility service that adds a host there (D-175): the hosts it
+    adds (`adds`), its callers there named as D-132 names readers (`named`), whether the reader
+    holds `ehos.release.approve` there for each (`held`), and whether a host or a caller is not
+    among those the request kept (`changed`), which refuses the approval; nil otherwise;
+  - `services_hosts`, the hosts outside that the candidate reaches through each utility service it
+    starts to ask for there, as `Ehos.Services.Agreements.hosts_started/3` says, while it waits.
   """
   @type review :: map()
 

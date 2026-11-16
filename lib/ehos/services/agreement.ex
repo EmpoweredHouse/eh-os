@@ -8,6 +8,12 @@ defmodule Ehos.Services.Agreement do
 
   A withdrawal sets `withdrawn_at` and keeps the row; agreeing again clears it, with the person who
   agreed and the time.
+
+  Where the utility service's version in force there names a host outside, it holds only once the
+  application's side has agreed too: `application_agreed_by` and `application_agreed_at`, a person
+  who holds `ehos.release.approve` for the application there, or the approval of a promotion that
+  added the hosts. Withdrawing the application's side clears them, and so does giving the service
+  agreement again after a withdrawal.
   """
 
   use Ecto.Schema
@@ -26,6 +32,8 @@ defmodule Ehos.Services.Agreement do
     belongs_to :environment, Environment
     belongs_to :agreed_by, Principal
     field :withdrawn_at, :utc_datetime_usec
+    belongs_to :application_agreed_by, Principal
+    field :application_agreed_at, :utc_datetime_usec
 
     timestamps(type: :utc_datetime_usec, updated_at: false)
   end

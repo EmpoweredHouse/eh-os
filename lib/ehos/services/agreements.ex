@@ -9,12 +9,24 @@ defmodule Ehos.Services.Agreements do
   agreement holds (`holding/0`), which the governance plane writes into both deployments' objects.
 
   - `requests/3` lists, for the environment tab of a utility service or of an application, each
-    service agreement asked for or given there in which it is either side;
+    service agreement asked for or given there in which it is either side, with the hosts outside
+    the installation that the service's version in force there names;
   - `agree/4` gives one, for someone who holds `ehos.application.deploy` for the service there, and
     only to an application whose deployment in force there asks for the service;
   - `withdraw/4` withdraws one, for the same people, and keeps its row marked withdrawn;
+  - `agree_for_application/4` and `withdraw_for_application/4` give and withdraw the application's
+    side, for someone who holds `ehos.release.approve` for the application there, where the
+    service names a host outside;
+  - `for_approver/1` lists the service agreements whose application's side a person may give or
+    withdraw;
   - `holding/0` lists every service agreement that holds, with the address of the service, for
     the deployments' writer and their poller.
+
+  Where the service's version in force there names a host, a service agreement holds only once
+  the application's side has agreed too: what the application sends the service can reach those
+  hosts, which the application's own authority does not name. The two sides may be one person.
+  A promotion of the service that adds a host agrees for the application's side of each caller
+  (`callers/2`, `agreed_by_promotion/4`).
 
   A service agreement is keyed by the service's, the application's and the environment's ids, so
   an environment created again under a removed one's name inherits none. Each one given and each
@@ -35,6 +47,7 @@ defmodule Ehos.Services.Agreements do
   alias Ehos.Services.Agreement
   alias Ehos.Workloads
 
+  @approve "ehos.release.approve"
   @deploy "ehos.application.deploy"
   @max_callers Ehos.Cluster.max_callers()
   @register "ehos.application.register"
@@ -48,8 +61,10 @@ defmodule Ehos.Services.Agreements do
   A service agreement asked for or given in an environment: the utility service and the
   application, by name and id; whether a deployment of the application in force there asks for the
   service (`asks`); whether the service has a deployment in force there (`deployed`); the
-  agreement, if one is given, with who gave it; and whether it holds now, so the network admits the
-  application (`holds`).
+  agreement, if one is given, with who gave it; the hosts outside the installation that the
+  service's version in force there names, each `host:port` (`hosts`); the application's side:
+  `:not_needed` where the service names no host, else `:waiting` or `:agreed`, with who agreed
+  (`application_by`); and whether it holds now, so the network admits the application (`holds`).
   """
   @type request :: %{
           service: String.t(),
@@ -61,8 +76,14 @@ defmodule Ehos.Services.Agreements do
           deployed: boolean(),
           agreement: Agreement.t() | nil,
           by: String.t() | nil,
+          hosts: [String.t()],
+          application_side: application_side(),
+          application_by: String.t() | nil,
           holds: boolean()
         }
+
+  @typedoc "Whether a service agreement needs the application's side, and whether it is given."
+  @type application_side :: :not_needed | :waiting | :agreed
 
   @typedoc """
   A service agreement that holds: the service and the application, by id and name, the
@@ -81,9 +102,10 @@ defmodule Ehos.Services.Agreements do
   @doc """
   What `application`'s tab of `environment` shows of service agreements, for someone who holds
   `ehos.application.deploy` or `ehos.application.register` for it there, as the tab's deployments
-  are: for a utility service, the applications that ask for it there or are agreed to; for an
-  application, the services it asks for there or is agreed for. In the order of the other side's
-  name.
+  are, or `ehos.release.approve`, who gives the application's side: for a utility service, the
+  applications that ask for it there or are agreed to; for an application, the services it asks
+  for there or is agreed for. In the order of the other side's name. The hosts are those of the
+  service's version in force in this environment only.
   """
   @spec requests(Scope.t() | nil, Application.t(), Environment.t()) ::
           {:ok, [request()]} | {:error, :forbidden}
@@ -91,7 +113,7 @@ defmodule Ehos.Services.Agreements do
     at = {:application, application.id, environment.id}
     person = scope && scope.person
 
-    if Authority.allowed?(person, @deploy, at) or Authority.allowed?(person, @register, at),
+    if Enum.any?([@deploy, @register, @approve], &Authority.allowed?(person, &1, at)),
       do: {:ok, read_requests(application, environment)},
       else: {:error, :forbidden}
   end
@@ -100,7 +122,12 @@ defmodule Ehos.Services.Agreements do
     asked = asked(environment_id: environment.id)
     deployed = deployed(environment_id: environment.id)
     agreements = Repo.all(agreements_query(application, environment))
-    labels = agreements |> Enum.map(fn {g, _s, _a} -> g.agreed_by_id end) |> Principals.labels()
+
+    labels =
+      agreements
+      |> Enum.flat_map(fn {g, _s, _a} -> [g.agreed_by_id, g.application_agreed_by_id] end)
+      |> Enum.reject(&is_nil/1)
+      |> Principals.labels()
 
     agreed =
       Map.new(agreements, fn {g, service, caller} ->
@@ -112,10 +139,20 @@ defmodule Ehos.Services.Agreements do
       |> Map.new(fn {key, {_g, service, caller}} -> {key, {service.id, caller}} end)
       |> Map.merge(asking(application, environment, asked))
 
+    hosts =
+      pairs
+      |> Enum.flat_map(fn {_key, {service_id, _caller}} ->
+        if is_binary(service_id), do: [{service_id, environment.id}], else: []
+      end)
+      |> Enum.uniq()
+      |> Applications.egress_in_force()
+
     pairs
     |> Enum.map(fn {{service_name, caller_id} = key, {service_id, caller}} ->
       agreement = with {g, _s, _a} <- Map.get(agreed, key), do: g
       asks = MapSet.member?(asked, {caller_id, environment.id, service_name})
+      its_hosts = Map.get(hosts, {service_id, environment.id}, [])
+      side = application_side(agreement, its_hosts)
 
       %{
         service: service_name,
@@ -127,7 +164,12 @@ defmodule Ehos.Services.Agreements do
         deployed: is_binary(service_id) and Map.has_key?(deployed, {service_id, environment.id}),
         agreement: agreement,
         by: agreement && label(labels, agreement.agreed_by_id),
-        holds: agreement != nil and asks
+        hosts: its_hosts,
+        application_side: side,
+        application_by:
+          agreement && agreement.application_agreed_by_id &&
+            label(labels, agreement.application_agreed_by_id),
+        holds: agreement != nil and asks and side != :waiting
       }
     end)
     |> Enum.sort_by(&if(application.kind == :service, do: &1.application, else: &1.service))
@@ -174,6 +216,11 @@ defmodule Ehos.Services.Agreements do
       do: from([g] in query, where: g.service_id == ^application.id),
       else: from([g] in query, where: g.application_id == ^application.id)
   end
+
+  # D-175: the application's side is needed where the service names a host, and only then.
+  defp application_side(_agreement, []), do: :not_needed
+  defp application_side(%Agreement{application_agreed_at: %DateTime{}}, _hosts), do: :agreed
+  defp application_side(_agreement, _hosts), do: :waiting
 
   defp label(labels, id) do
     case Map.fetch(labels, id) do
@@ -240,7 +287,9 @@ defmodule Ehos.Services.Agreements do
 
   @doc """
   Every service agreement that holds (D-175): given and not withdrawn, in an environment not
-  removed, while a deployment of the application in force there asks for the service. Each with the
+  removed, while a deployment of the application in force there asks for the service, and, where
+  the service's version in force there names a host outside, once the application's side has
+  agreed. Each with the
   address of the service there, from its newest deployment in force, or nil when it has none or
   serves nothing: such a service agreement still admits the application, and gives it no address.
   The governance plane writes them into the objects of both sides' deployments.
@@ -272,9 +321,16 @@ defmodule Ehos.Services.Agreements do
     asked = asked(where)
     deployed = deployed(where)
 
+    hosts =
+      given
+      |> Enum.map(fn {g, _s, _a} -> {g.service_id, g.environment_id} end)
+      |> Enum.uniq()
+      |> Applications.egress_in_force()
+
     given
     |> Enum.filter(fn {g, service, _caller} ->
-      MapSet.member?(asked, {g.application_id, g.environment_id, service})
+      MapSet.member?(asked, {g.application_id, g.environment_id, service}) and
+        application_side(g, Map.get(hosts, {g.service_id, g.environment_id}, [])) != :waiting
     end)
     |> Enum.map(fn {g, service, caller} ->
       %{
@@ -288,8 +344,48 @@ defmodule Ehos.Services.Agreements do
     end)
   end
 
+  @typedoc "A utility service and the hosts outside its version in force names, in one environment."
+  @type hosts_through :: %{service: String.t(), hosts: [String.t()]}
+
+  @doc """
+  Of the utility services `names`, those whose version in force in `environment` names a host
+  outside the installation, with those hosts, in the order of their names (D-175): the hosts an
+  application that calls them reaches through them there. A name that is no utility service, or
+  one with no version in force there, is left out.
+  """
+  @spec hosts_through(Environment.t(), [String.t()]) :: [hosts_through()]
+  def hosts_through(_environment, []), do: []
+
+  def hosts_through(%Environment{} = environment, names) do
+    services = Applications.get_services_by_name(Enum.uniq(names))
+    hosts = Applications.egress_in_force(Enum.map(services, &{&1.id, environment.id}))
+
+    for service <- Enum.sort_by(services, & &1.name),
+        its_hosts = Map.get(hosts, {service.id, environment.id}, []),
+        its_hosts != [],
+        do: %{service: service.name, hosts: its_hosts}
+  end
+
+  @doc """
+  What the review of a deployment or a promotion of `application` to `environment` that asks for
+  the utility services `names` says of hosts (D-175): `hosts_through/2` of those that no deployment
+  of the application in force there asks for yet, which the application starts to ask for. A
+  service it already asks for was shown when it started to.
+  """
+  @spec hosts_started(Environment.t(), Application.t() | nil, [String.t()]) :: [hosts_through()]
+  def hosts_started(environment, nil, names), do: hosts_through(environment, names)
+
+  def hosts_started(%Environment{} = environment, %Application{} = application, names) do
+    already =
+      for {application_id, _environment_id, name} <- asked(environment_id: environment.id),
+          application_id == application.id,
+          do: name
+
+    hosts_through(environment, names -- already)
+  end
+
   @typedoc "Why a service agreement or its withdrawal was refused; each is recorded."
-  @type refusal :: :forbidden | :not_found | :not_requested | :too_many_callers
+  @type refusal :: :forbidden | :not_found | :not_requested | :too_many_callers | :no_hosts
 
   @doc """
   Agrees, as a decision of `scope`, that the application `application_id` may call the utility
@@ -306,7 +402,7 @@ defmodule Ehos.Services.Agreements do
   @spec agree(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
   def agree(scope, service_id, application_id, environment_id) do
-    decide(scope, "service.agree", {service_id, application_id, environment_id}, fn
+    decide(scope, "service.agree", :service, {service_id, application_id, environment_id}, fn
       service, caller, environment ->
         cond do
           not requested?(service, caller, environment) -> {:error, :not_requested}
@@ -325,7 +421,7 @@ defmodule Ehos.Services.Agreements do
   @spec withdraw(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
   def withdraw(scope, service_id, application_id, environment_id) do
-    decide(scope, "service.withdraw", {service_id, application_id, environment_id}, fn
+    decide(scope, "service.withdraw", :service, {service_id, application_id, environment_id}, fn
       service, caller, environment ->
         case agreement(service.id, caller.id, environment.id) do
           nil -> {:error, :not_found}
@@ -333,6 +429,231 @@ defmodule Ehos.Services.Agreements do
         end
     end)
   end
+
+  @doc """
+  Agrees, as a decision of `scope`, for the application's side of the service agreement that the
+  application `application_id` may call the utility service `service_id` in the environment
+  `environment_id` (D-175): that what the application sends the service may reach the hosts outside
+  the installation that the service's version in force there names. The audit record keeps those
+  hosts. The service agreement holds from then on, while the application asks.
+
+  Refused, and recorded: `:forbidden` without `ehos.release.approve` for the application there;
+  `:not_found` as `withdraw/4` is, when no service agreement is given; `:no_hosts` when the
+  service's version in force there names no host, so the service's side alone holds. An
+  application's side already given is given again without a change, and recorded.
+  """
+  @spec agree_for_application(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, Agreement.t()} | {:error, refusal()}
+  def agree_for_application(scope, service_id, application_id, environment_id) do
+    given = {service_id, application_id, environment_id}
+
+    decide(scope, "service.agree_application", :application, given, fn
+      service, caller, environment ->
+        with {:ok, agreement, hosts} <- with_hosts(service, caller, environment) do
+          {:ok, application_agreed(agreement, scope.person.id), hosts: hosts}
+        end
+    end)
+  end
+
+  @doc """
+  Withdraws, as a decision of `scope`, the application's side of the service agreement (D-175),
+  for someone who holds `ehos.release.approve` for the application there. The service's side stays;
+  the service agreement holds again once the application's side agrees again. Refused, and
+  recorded, as `agree_for_application/4` is, and as `:not_found` when the application's side is
+  not given.
+  """
+  @spec withdraw_for_application(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, Agreement.t()} | {:error, refusal()}
+  def withdraw_for_application(scope, service_id, application_id, environment_id) do
+    given = {service_id, application_id, environment_id}
+
+    decide(scope, "service.withdraw_application", :application, given, fn
+      service, caller, environment ->
+        case with_hosts(service, caller, environment) do
+          {:ok, %Agreement{application_agreed_at: nil}, _hosts} ->
+            {:error, :not_found}
+
+          {:ok, agreement, hosts} ->
+            {:ok, application_withdrawn(agreement), hosts: hosts}
+
+          refused ->
+            refused
+        end
+    end)
+  end
+
+  # The service agreement given, and the hosts the service's version in force there names.
+  defp with_hosts(service, caller, environment) do
+    with %Agreement{} = agreement <-
+           agreement(service.id, caller.id, environment.id) || {:error, :not_found},
+         [_ | _] = hosts <- hosts_in_force(service.id, environment.id) || {:error, :no_hosts} do
+      {:ok, agreement, hosts}
+    else
+      [] -> {:error, :no_hosts}
+      {:error, _reason} = refused -> refused
+    end
+  end
+
+  defp hosts_in_force(service_id, environment_id),
+    do:
+      Map.get(
+        Applications.egress_in_force([{service_id, environment_id}]),
+        {service_id, environment_id},
+        []
+      )
+
+  defp application_agreed(%Agreement{application_agreed_at: %DateTime{}} = agreement, _by),
+    do: agreement
+
+  defp application_agreed(agreement, by),
+    do:
+      Repo.update!(
+        Ecto.Changeset.change(agreement,
+          application_agreed_by_id: by,
+          application_agreed_at: DateTime.utc_now()
+        )
+      )
+
+  defp application_withdrawn(agreement),
+    do:
+      Repo.update!(
+        Ecto.Changeset.change(agreement,
+          application_agreed_by_id: nil,
+          application_agreed_at: nil
+        )
+      )
+
+  @doc """
+  The applications with a service agreement for the utility service in the environment, holding
+  or not, as `%{id, name}` in the order of their names (D-175): the callers a promotion of the
+  service that adds a host decides for. Read under the caller's locks: a promotion's approval takes
+  the service's row, which every service agreement for it takes.
+  """
+  @spec callers(Ecto.UUID.t(), Ecto.UUID.t()) :: [%{id: Ecto.UUID.t(), name: String.t()}]
+  def callers(service_id, environment_id) do
+    Repo.all(
+      from g in Agreement,
+        join: a in assoc(g, :application),
+        where:
+          g.service_id == ^service_id and g.environment_id == ^environment_id and
+            is_nil(g.withdrawn_at),
+        order_by: a.name,
+        select: %{id: a.id, name: a.name}
+    )
+  end
+
+  @doc """
+  Records, inside the approval of a promotion of the utility service that adds hosts in the
+  environment, that the approver `scope` agreed for the application's side of each of
+  `application_ids` (D-175): the approval is that side's agreement to the added hosts, so no caller
+  is cut off by it. Where the service named no host before (`hosts_before` empty), the application's
+  side had not been needed, and is given now. Where it named hosts, a side already given stays, and
+  one still waiting waits: the approval agreed to the added hosts, not to those before. Returns the
+  ids whose side it gave.
+  """
+  @spec agreed_by_promotion(
+          Scope.t(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          {[String.t()], [Ecto.UUID.t()]}
+        ) ::
+          [Ecto.UUID.t()]
+  def agreed_by_promotion(_scope, _service_id, _environment_id, {[_ | _], _application_ids}),
+    do: []
+
+  def agreed_by_promotion(_scope, _service_id, _environment_id, {[], []}), do: []
+
+  def agreed_by_promotion(%Scope{person: person}, service_id, environment_id, {[], ids}) do
+    now = DateTime.utc_now()
+
+    {_count, given} =
+      Repo.update_all(
+        from(g in Agreement,
+          where:
+            g.service_id == ^service_id and g.environment_id == ^environment_id and
+              g.application_id in ^ids and is_nil(g.withdrawn_at) and
+              is_nil(g.application_agreed_at),
+          select: g.application_id
+        ),
+        set: [application_agreed_by_id: person.id, application_agreed_at: now]
+      )
+
+    Enum.sort(given)
+  end
+
+  @typedoc """
+  A service agreement whose application's side a person may give or withdraw: the service, the
+  application and the environment, the hosts, and whether the application's side is given.
+  """
+  @type for_approval :: %{
+          service: String.t(),
+          service_id: Ecto.UUID.t(),
+          application: String.t(),
+          application_id: Ecto.UUID.t(),
+          environment: Environment.t(),
+          hosts: [String.t()],
+          application_side: :waiting | :agreed,
+          application_by: String.t() | nil
+        }
+
+  @doc """
+  The service agreements given, not withdrawn, in environments not removed, for a utility service
+  whose version in force there names a host, of each application for which `scope` holds
+  `ehos.release.approve` there (D-175): those whose application's side waits first, then those
+  given, each in the order of the environment's, the application's and the service's names.
+  """
+  @spec for_approver(Scope.t() | nil) :: [for_approval()]
+  def for_approver(%Scope{person: %{} = person}) do
+    held = Authority.scopes(person, @approve)
+
+    given =
+      Repo.all(
+        from g in Agreement,
+          join: s in assoc(g, :service),
+          join: a in assoc(g, :application),
+          join: e in assoc(g, :environment),
+          where: is_nil(g.withdrawn_at) and is_nil(e.removed_at),
+          select: {g, s.name, a.name, e}
+      )
+      |> Enum.filter(fn {g, _s, _a, _e} ->
+        Enum.any?(
+          held,
+          &Authority.contains?(&1, {:application, g.application_id, g.environment_id})
+        )
+      end)
+
+    hosts =
+      given
+      |> Enum.map(fn {g, _s, _a, _e} -> {g.service_id, g.environment_id} end)
+      |> Enum.uniq()
+      |> Applications.egress_in_force()
+
+    labels =
+      given
+      |> Enum.map(fn {g, _s, _a, _e} -> g.application_agreed_by_id end)
+      |> Enum.reject(&is_nil/1)
+      |> Principals.labels()
+
+    for {g, service, caller, environment} <- given,
+        its_hosts = Map.get(hosts, {g.service_id, g.environment_id}, []),
+        its_hosts != [] do
+      %{
+        service: service,
+        service_id: g.service_id,
+        application: caller,
+        application_id: g.application_id,
+        environment: environment,
+        hosts: its_hosts,
+        application_side: application_side(g, its_hosts),
+        application_by: g.application_agreed_by_id && label(labels, g.application_agreed_by_id)
+      }
+    end
+    |> Enum.sort_by(
+      &{&1.application_side != :waiting, &1.environment.name, &1.application, &1.service}
+    )
+  end
+
+  def for_approver(_scope), do: []
 
   # Marked, not deleted. Two withdrawals take the application's row one after the other, so the
   # second reads it withdrawn already, and is refused as one with no service agreement.
@@ -343,19 +664,21 @@ defmodule Ehos.Services.Agreements do
   # service's and the application's rows, which a deployment of each takes, in the order a
   # deployment takes them: a service agreement is decided against what is in force, and not in the
   # middle of a deployment of either. The service's row first: no decision takes an application's
-  # row and then a service's, so two decisions never wait for each other.
-  defp decide(scope, action, given, decided) do
+  # row and then a service's, so two decisions never wait for each other. The service's side is
+  # decided by whoever may deploy the service there; the application's side by whoever may approve
+  # the application's releases there.
+  defp decide(scope, action, side, given, decided) do
     ids = ids(given)
-    at = at(given)
+    {capability, at} = authorized(side, given)
 
     entry = [
-      capability: @deploy,
+      capability: capability,
       scope: at,
       details: details(given)
     ]
 
     Audit.decide(scope, action, entry, fn ->
-      with :ok <- allowed(scope, at),
+      with :ok <- allowed(scope, capability, at),
            {service_id, application_id, environment_id} <- ids || :not_found,
            %Environment{} = environment <-
              Environments.lock_current(environment_id, :share) || :not_found,
@@ -366,18 +689,22 @@ defmodule Ehos.Services.Agreements do
            # D-98: an ephemeral environment belongs to one application, so it never holds both.
            true <- Environments.of_application?(environment, service.id) || :not_found,
            true <- Environments.of_application?(environment, caller.id) || :not_found,
-           {:ok, value} <- decided.(service, caller, environment) do
-        # An allowed decision names the service's workload there as its subject, so its record
-        # shows each service agreement given and withdrawn.
-        workload = Workloads.get(service.id, environment.id)
+           {:ok, value, more} <- with_more(decided.(service, caller, environment)) do
+        # An allowed decision names the workload there of the side that decided as its subject, so
+        # its record shows each service agreement given and withdrawn, and each application's side.
+        workload = Workloads.get(subject(side, service, caller).id, environment.id)
 
         {:ok, value,
          subject_id: workload && workload.id,
-         details: %{
-           "service" => service.name,
-           "application" => caller.name,
-           "environment" => environment.name
-         }}
+         details:
+           Map.merge(
+             %{
+               "service" => service.name,
+               "application" => caller.name,
+               "environment" => environment.name
+             },
+             Map.new(more, fn {key, said} -> {Atom.to_string(key), said} end)
+           )}
       else
         :not_found -> {:error, :not_found}
         %Application{} -> {:error, :not_found}
@@ -385,6 +712,17 @@ defmodule Ehos.Services.Agreements do
       end
     end)
   end
+
+  defp subject(:service, service, _caller), do: service
+  defp subject(:application, _service, caller), do: caller
+
+  # What a decision adds to its record, such as the hosts the application's side agreed to.
+  defp with_more({:ok, value}), do: {:ok, value, []}
+  defp with_more({:ok, value, more}), do: {:ok, value, more}
+  defp with_more(refused), do: refused
+
+  defp authorized(:service, given), do: {@deploy, at(given, 0)}
+  defp authorized(:application, given), do: {@approve, at(given, 1)}
 
   # An event can carry any bytes: only ids in their text form are looked up, and anything else
   # names nothing. Ecto.UUID.cast/1 alone would also take sixteen raw bytes as an id.
@@ -397,16 +735,20 @@ defmodule Ehos.Services.Agreements do
 
   defp id?(id), do: is_binary(id) and byte_size(id) == 36 and Ecto.UUID.cast(id) != :error
 
-  # Where the decision is authorized: the service in the environment, as far as their ids name
-  # them, so that a person who may deploy the service there hears that a caller who is none is not
-  # found. A caller's id takes no part: whoever may deploy the service there decides for any.
-  defp at({service_id, _application_id, environment_id}) do
-    cond do
-      id?(service_id) and id?(environment_id) ->
-        {:application, String.downcase(service_id), String.downcase(environment_id)}
+  # Where the decision is authorized: the side that decides, the service (0) or the application
+  # (1), in the environment, as far as their ids name them, so that a person who may decide for that
+  # side there hears that the other side, when it is none, is not found. The other side's id takes
+  # no part: whoever may decide for one side there decides for any other.
+  defp at(given, side) do
+    id = elem(given, side)
+    environment_id = elem(given, 2)
 
-      id?(service_id) ->
-        {:application, String.downcase(service_id)}
+    cond do
+      id?(id) and id?(environment_id) ->
+        {:application, String.downcase(id), String.downcase(environment_id)}
+
+      id?(id) ->
+        {:application, String.downcase(id)}
 
       true ->
         :platform
@@ -420,8 +762,8 @@ defmodule Ehos.Services.Agreements do
       "environment_id" => Audit.given(environment_id)
     }
 
-  defp allowed(scope, at) do
-    if Authority.allowed?(scope && scope.person, @deploy, at),
+  defp allowed(scope, capability, at) do
+    if Authority.allowed?(scope && scope.person, capability, at),
       do: :ok,
       else: {:error, :forbidden}
   end
@@ -471,7 +813,16 @@ defmodule Ehos.Services.Agreements do
         on_conflict:
           from(g in Agreement,
             where: not is_nil(g.withdrawn_at),
-            update: [set: [withdrawn_at: nil, agreed_by_id: ^scope.person.id, inserted_at: ^now]]
+            # D-175: given again, it needs the application's side again.
+            update: [
+              set: [
+                withdrawn_at: nil,
+                agreed_by_id: ^scope.person.id,
+                inserted_at: ^now,
+                application_agreed_by_id: nil,
+                application_agreed_at: nil
+              ]
+            ]
           ),
         conflict_target: [:service_id, :application_id, :environment_id]
       )

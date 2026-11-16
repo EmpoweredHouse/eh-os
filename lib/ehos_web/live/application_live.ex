@@ -252,6 +252,7 @@ defmodule EhosWeb.ApplicationLive do
         application={@application}
         environment={@environment}
         requests={@service_agreements}
+        approve?={@approve?}
       />
 
       <.default_form
@@ -365,6 +366,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:graph?, false)
      |> assign(:description, nil)
      |> assign(:deploy?, false)
+     |> assign(:approve?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
      |> assign(:mail, nil)
@@ -676,6 +678,15 @@ defmodule EhosWeb.ApplicationLive do
           {:application, application.id, environment.id}
         )
       )
+      # D-175: who may agree for the application's side to a utility service's hosts.
+      |> assign(
+        :approve?,
+        Authority.allowed?(
+          scope.person,
+          "ehos.release.approve",
+          {:application, application.id, environment.id}
+        )
+      )
       |> stream(:past, history.before, reset: true)
     else
       # A binding removed since the page opened.
@@ -983,6 +994,51 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   def handle_event(action, _params, socket) when action in ["agree_caller", "withdraw_caller"],
+    do: {:noreply, socket}
+
+  # D-175: on an application's tab, the application's side of a service agreement for a utility
+  # service that names hosts. An event can name any service, or none; the decision checks it and
+  # records a refusal.
+  def handle_event(action, params, %{assigns: %{environment: %{} = environment}} = socket)
+      when action in ["agree_side", "withdraw_side"] do
+    %{current_scope: scope, application: caller} = socket.assigns
+    name = if is_map(params) and is_binary(params["service"]), do: params["service"], else: ""
+    service = Applications.get_application_by_name(name)
+    service_id = (service && service.id) || name
+
+    decided =
+      case action do
+        "agree_side" ->
+          ServiceAgreements.agree_for_application(scope, service_id, caller.id, environment.id)
+
+        "withdraw_side" ->
+          ServiceAgreements.withdraw_for_application(scope, service_id, caller.id, environment.id)
+      end
+
+    said = %{name: name}
+    verb = String.trim_trailing(action, "_side")
+
+    socket =
+      case decided do
+        {:ok, _agreement} ->
+          put_flash(
+            socket,
+            :info,
+            ServiceAgreementsView.side_agreed(verb, said, caller, environment)
+          )
+
+        {:error, reason} ->
+          put_flash(
+            socket,
+            :error,
+            ServiceAgreementsView.side_refusal(reason, said, caller, environment)
+          )
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event(action, _params, socket) when action in ["agree_side", "withdraw_side"],
     do: {:noreply, socket}
 
   # D-99: the value goes to OpenBao and is kept in no assign: the form is emptied whatever happens.

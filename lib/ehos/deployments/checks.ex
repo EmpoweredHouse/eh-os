@@ -150,24 +150,6 @@ defmodule Ehos.Deployments.Checks do
 
   def not_production(_scope, _environment, _about, _action), do: :ok
 
-  # D-175 (#1599): a utility service's hosts outside reach whatever its callers send, so they wait
-  # until both sides can agree to them: step 6 of docs/plans/utility-services.md lifts this.
-  @spec service_hosts(Manifest.parsed()) :: :ok | {:error, [String.t()]}
-  def service_hosts(parsed) do
-    case {Manifest.kind(parsed.manifest), parsed.manifest.runtime.egress} do
-      {:service, [_ | _]} ->
-        {:error,
-         [
-           "needs.egress: EHOS does not deploy a utility service that reaches a host outside " <>
-             "the installation yet. The applications that call it cannot agree to its hosts " <>
-             "yet"
-         ]}
-
-      _application_or_none ->
-        :ok
-    end
-  end
-
   # D-175: an application calls a utility service in a production environment only where the service
   # runs, so one it asks for has a deployment in force there. An ephemeral environment of the
   # application holds no service, and its deployment runs without the address (D-98).
