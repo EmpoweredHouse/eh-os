@@ -320,14 +320,17 @@ defmodule Ehos.Services.Agreements do
     holding(pairs)
   end
 
-  defp consistent(pairs, tries) do
-    before = Applications.egress_in_force(pairs)
+  # Each try's last read of the hosts is the next try's first.
+  defp consistent(pairs, tries),
+    do: consistent(pairs, Applications.egress_in_force(pairs), tries)
+
+  defp consistent(pairs, before, tries) do
     given = given()
     after_given = Applications.egress_in_force(pairs)
 
     if before == after_given or tries == 1,
       do: {after_given, given},
-      else: consistent(pairs, tries - 1)
+      else: consistent(pairs, after_given, tries - 1)
   end
 
   defp given do
@@ -349,8 +352,10 @@ defmodule Ehos.Services.Agreements do
   # the hosts before and after the agreements, again until both reads agree, at most 3 times. A
   # promotion commits the hosts and the application's sides together, so agreements read between
   # two equal reads of the hosts were written for those hosts, and no caller is cut off for a pass
-  # by a promotion that commits meanwhile. Only the pairs read first are decided: a pair given
-  # since is decided on the next pass.
+  # by a promotion that commits meanwhile. Equal hosts are not an unchanged state: two promotions
+  # that put the same hosts back meanwhile leave their callers waiting for one pass, never admitted
+  # for hosts their side did not agree to; and hosts in another order are read again. Only the
+  # pairs read first are decided: a pair given since is decided on the next pass.
   defp holding(pairs) do
     {hosts, given} = consistent(pairs, 3)
     known = MapSet.new(pairs)
