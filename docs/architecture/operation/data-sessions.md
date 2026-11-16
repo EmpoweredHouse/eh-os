@@ -100,8 +100,22 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 ## What runs today
 
-No person reaches an application's database through EHOS yet: the data gateway, which carries a
-session's connection, and `ehosctl`'s commands are not built.
+No person reaches an application's database through EHOS yet: `ehosctl`'s commands are not built.
+
+The data gateway carries a session's connections
+(`deploy/charts/ehos/templates/gateway.yaml`, `Ehos.Gateway`). It answers at its own address on
+the HTTPS entry point, with a certificate from the gateway CA, and refuses a TLS handshake without a
+client certificate. For each connection it asks the governance plane's internal listener for the
+session with the fingerprint of the client's key, and connects only to the instance named in the
+answer. The listener takes the gateway by its projected token, as the API server reviews it, and
+runs on a database pool of its own (`EhosWeb.Internal`). Every 15 seconds the gateway reports its
+tunnels there; a tunnel of a session that ended, expired or whose person lost the right closes, and
+that last session ends as `revoked`. A session has at most three tunnels through every gateway pod
+together. While the governance plane does not answer, open tunnels stay to the session's end and
+new ones are refused (`test/ehos/gateway_test.exs`, `test/cluster/data_gateway_test.exs`). Network
+rules let only the ingress controller reach the gateway, only the gateway reach the internal
+listener, and the gateway reach nothing but DNS, that listener and the instances' PostgreSQL
+(`test/cluster/data_gateway_network_test.exs`).
 
 EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)). The
 governance plane decides it in the order the record gives and records it under one lock; outside

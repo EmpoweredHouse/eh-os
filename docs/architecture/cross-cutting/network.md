@@ -38,8 +38,9 @@ admits ICMP for the path's packet size. It admits no other connection in:
 2. **The Kubernetes API, through SSH alone.** No firewall rule admits the API server's port. The
    workstation reaches it through a tunnel over SSH, on its own loopback address.
 3. **Ports 80 and 443, from anyone.** They reach the ingress controller, which serves the console,
-   EHOS's API and each public entry of an application
-   ([reachability](../application/reachability.md)). As the installer sets it, port 80 only
+   EHOS's API, the data gateway and each public entry of an application
+   ([reachability](../application/reachability.md),
+   [data sessions](../operation/data-sessions.md)). As the installer sets it, port 80 only
    redirects to HTTPS, except for the challenges below.
 4. **Port 53, from anyone, to acme-dns**, on an installation with public certificates only. There
    Let's Encrypt checks the console's address over DNS, at acme-dns, and an application's address
@@ -109,6 +110,11 @@ short:
   may make a pod in either, and the same test asks it of every namespace. The namespaces of the
   environments, the data, the addresses and the proxies are restricted, and refuse a pod on the
   node's network.
+- **The data gateway** admits, of the cluster's pods, only those with the ingress controller's
+  labels, on its tunnels' port. It reaches DNS, the governance plane's internal listener and the
+  instances' PostgreSQL port, and nothing else. Of the cluster's pods, only the gateway's reach that
+  listener (`test/cluster/data_gateway_network_test.exs`). The node, and a pod on its network,
+  reach the gateway and the listener too, as they reach the console's listeners.
 - **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
   them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
   metrics server, volume provisioner and service load balancer are among them too. Nothing limits
