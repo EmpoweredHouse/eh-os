@@ -379,6 +379,8 @@ defmodule EhosWeb.Router do
       get "/sessions", DataSessionController, :mine
       get "/sessions/:id", DataSessionController, :show
       delete "/sessions/:id", DataSessionController, :delete
+      # D-179 (#1623): the data CA, which `ehosctl login` keeps.
+      get "/data-ca", DataSessionController, :data_ca
     end
 
     scope prefix, EhosWeb do

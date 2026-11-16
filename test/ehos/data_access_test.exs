@@ -3,6 +3,8 @@ defmodule Ehos.DataAccessTest do
   # so the mocks are global and the sandbox shared.
   use Ehos.DataCase, async: false
 
+  @public_key Ehos.DataAccessFixtures.session_key().public_key
+
   import Ehos.AccountsFixtures, only: [person_fixture: 0]
   import Ehos.AuthorityFixtures, only: [bind_role: 3, environment_fixture: 1]
   import Ehos.ResourcesFixtures, only: [resource_fixture: 1]
@@ -73,7 +75,7 @@ defmodule Ehos.DataAccessTest do
                "level" => "read",
                "role" => session.role,
                "verifier" => verifier(),
-               "publicKey" => "cHVibGlj",
+               "publicKey" => @public_key,
                "end" => session.expires_at |> DateTime.truncate(:second) |> DateTime.to_iso8601()
              }
 
@@ -180,8 +182,17 @@ defmodule Ehos.DataAccessTest do
 
       assert {:error, {:invalid, "ttl", _rule}} = open(c, person, c.staging, %{"ttl" => 30_000})
 
-      assert {:error, {:invalid, "publicKey", _rule}} =
-               open(c, person, c.staging, %{"publicKey" => "not base64!"})
+      # D-179: a P-256 SubjectPublicKeyInfo and nothing else.
+      ed25519 = :public_key.generate_key({:namedCurve, :ed25519})
+      {:ECPrivateKey, _, _, ed_params, ed_point, _} = ed25519
+
+      {:SubjectPublicKeyInfo, ed_der, _} =
+        :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {{:ECPoint, ed_point}, ed_params})
+
+      for value <- ["not base64!", "cHVibGlj", Base.encode64(ed_der), 42, nil] do
+        assert {:error, {:invalid, "publicKey", _rule}} =
+                 open(c, person, c.staging, %{"publicKey" => value})
+      end
 
       assert {:error, {:invalid, "level", _rule}} =
                open(c, person, c.staging, %{"level" => "ddl"})
@@ -566,10 +577,19 @@ defmodule Ehos.DataAccessTest do
     end
 
     test "reads the chart's ceiling, eight hours unless it sets less, and refuses another" do
-      assert DataAccess.from_env!(%{}) == [max_session_ttl: 28_800]
+      assert DataAccess.from_env!(%{}) ==
+               [max_session_ttl: 28_800, data_namespace: "ehos-data", data_ca_file: nil]
 
-      assert DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":7200})}) ==
-               [max_session_ttl: 7_200]
+      assert DataAccess.from_env!(%{
+               "EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":7200}),
+               "EHOS_DATA_NAMESPACE" => "data",
+               "EHOS_DATA_CA_FILE" => "/etc/ehos/data-ca/ca.crt"
+             }) ==
+               [
+                 max_session_ttl: 7_200,
+                 data_namespace: "data",
+                 data_ca_file: "/etc/ehos/data-ca/ca.crt"
+               ]
 
       assert_raise ArgumentError, fn ->
         DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":60})})
@@ -654,7 +674,7 @@ defmodule Ehos.DataAccessTest do
         watch: c.watch
       )
 
-  defp request, do: %{"level" => "read", "verifier" => verifier(), "publicKey" => "cHVibGlj"}
+  defp request, do: %{"level" => "read", "verifier" => verifier(), "publicKey" => @public_key}
 
   defp verifier do
     salt = Base.encode64(String.duplicate("s", 16))
@@ -695,7 +715,7 @@ defmodule Ehos.DataAccessTest do
         level: :read,
         role: "ehos_s_" <> String.pad_leading("#{System.unique_integer([:positive])}", 20, "0"),
         verifier: if(ended?, do: nil, else: verifier()),
-        public_key: "cHVibGlj",
+        public_key: @public_key,
         opened_at: now,
         applied_at: now,
         expires_at: DateTime.add(now, 3_600, :second)

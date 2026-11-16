@@ -57,6 +57,7 @@ defmodule Ehos.Application do
           server?: boolean(),
           health_port: pos_integer() | nil,
           tls: %{directory: Path.t(), port: pos_integer()} | nil,
+          internal: EhosWeb.Internal.settings() | nil,
           starts: starts()
         }
 
@@ -96,6 +97,7 @@ defmodule Ehos.Application do
         if(server? and tls != [],
           do: %{directory: Keyword.fetch!(tls, :directory), port: Keyword.fetch!(tls, :port)}
         ),
+      internal: if(server?, do: Application.get_env(:ehos, :internal_listener)),
       starts:
         :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
     }
@@ -151,6 +153,7 @@ defmodule Ehos.Application do
   """
   @spec children(settings()) :: [Supervisor.module_spec()]
   def children(%{role: :governance} = settings) do
+    # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
@@ -185,6 +188,7 @@ defmodule Ehos.Application do
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++
+      EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
       started_if(settings.starts.environment_expirer, Expirer) ++

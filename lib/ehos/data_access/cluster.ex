@@ -41,6 +41,15 @@ defmodule Ehos.DataAccess.Cluster do
   """
   @callback watch_sessions(receiver :: pid()) :: {:ok, pid()} | {:error, Ehos.Cluster.error()}
 
+  @doc """
+  Asks the API server who `token`, a projected service-account token, belongs to, for
+  `audience` (a `TokenReview`): the service account's user name, such as
+  `system:serviceaccount:ehos-system:ehos-gateway`. `{:error, :unauthenticated}` when the API
+  server does not take it for that audience, as when its pod is gone (D-149).
+  """
+  @callback review_token(token :: String.t(), audience :: String.t()) ::
+              {:ok, String.t()} | {:error, :unauthenticated | Ehos.Cluster.error()}
+
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
   def timeout, do: 5_000
@@ -144,6 +153,42 @@ defmodule Ehos.DataAccess.ClusterImpl do
   defp run(operation) do
     with {:ok, conn} <- EnvironmentsCluster.conn() do
       Client.current().run(conn, operation, Cluster.timeout())
+    end
+  end
+
+  @impl true
+  def review_token(token, audience) do
+    %{
+      "apiVersion" => "authentication.k8s.io/v1",
+      "kind" => "TokenReview",
+      "spec" => %{"token" => token, "audiences" => [audience]}
+    }
+    |> K8s.Client.create()
+    |> submitted()
+    |> reviewed(audience)
+  end
+
+  defp reviewed(
+         {:ok,
+          %{
+            "status" => %{
+              "authenticated" => true,
+              "user" => %{"username" => username},
+              "audiences" => audiences
+            }
+          }},
+         audience
+       )
+       when is_binary(username) and is_list(audiences) do
+    if audience in audiences, do: {:ok, username}, else: {:error, :unauthenticated}
+  end
+
+  defp reviewed({:ok, _not_authenticated}, _audience), do: {:error, :unauthenticated}
+  defp reviewed({:error, _reason} = error, _audience), do: error
+
+  defp submitted(operation) do
+    with {:ok, conn} <- EnvironmentsCluster.conn() do
+      Client.current().submit(conn, operation, Cluster.timeout())
     end
   end
 

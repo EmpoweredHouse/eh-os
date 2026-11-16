@@ -3,6 +3,8 @@ defmodule EhosWeb.DataSessionControllerTest do
   # call. Not async: the watch of the sessions runs under its own name, calling the cluster's mock.
   use EhosWeb.ConnCase, async: false
 
+  @public_key Ehos.DataAccessFixtures.session_key().public_key
+
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures, only: [bind_role: 3, environment_fixture: 1]
   import Ehos.ResourcesFixtures, only: [resource_fixture: 1]
@@ -148,7 +150,7 @@ defmodule EhosWeb.DataSessionControllerTest do
     %{
       "level" => "read",
       "verifier" => "SCRAM-SHA-256$4096:#{salt}$#{key}:#{key}",
-      "publicKey" => "cHVibGlj"
+      "publicKey" => @public_key
     }
   end
 end

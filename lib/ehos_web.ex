@@ -12,7 +12,7 @@ defmodule EhosWeb do
 
   use Boundary,
     deps: [Ehos, Ehos.Cluster],
-    exports: [Endpoint, Health, Telemetry, TLSCertificate, TLSTransport]
+    exports: [Endpoint, Health, Internal, Telemetry, TLSCertificate, TLSTransport]
 
   @doc "The top-level paths under `priv/static` the endpoint serves, which `~p` checks."
   @spec static_paths() :: [String.t()]

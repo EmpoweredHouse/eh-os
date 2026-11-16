@@ -26,11 +26,12 @@ defmodule Ehos.DataAccess do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Console,
       Ehos.Environments,
       Ehos.Repo,
       Ehos.Resources
     ],
-    exports: [Session, Watch]
+    exports: [GatewayTokens, Session, Settings, Watch]
 
   import Ecto.Query, warn: false
 
@@ -41,7 +42,7 @@ defmodule Ehos.DataAccess do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DataAccess.{Cluster, Session, Watch}
+  alias Ehos.DataAccess.{Cluster, Session, Settings, Tunnel, Watch}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
@@ -61,8 +62,7 @@ defmodule Ehos.DataAccess do
   @per_hour 10
   # D-171: a session's role takes at most 3 connections, which its instance's share counts.
   @connections_per_session 3
-  # D-149: a session's key, as the kind's schema takes it.
-  @public_key ~r/\A[A-Za-z0-9+\/]+={0,2}\z/
+  # D-149: a session's key, at most as long as the kind's schema takes it.
   @max_public_key 1_024
   # The governance plane's clock and the API server's may differ: an end at the ceiling is written
   # this much inside it, which the admission policy measures from the object's creation.
@@ -73,6 +73,12 @@ defmodule Ehos.DataAccess do
   # An arbitrary key for PostgreSQL's advisory locks, "EHDA" in ASCII, with what each names.
   @lock 0x45484441
   @role_alphabet ~c"abcdefghijklmnopqrstuvwxyz0123456789"
+  # D-149: a replica's tunnels not reported for this long lapse; one resolved this recently may be
+  # missing from a report taken just before it.
+  @tunnel_lapse_seconds 30
+  @tunnel_grace_seconds 10
+  @instance_port 5432
+  @database "apps"
 
   @typedoc "Why a call was refused."
   @type refusal ::
@@ -115,25 +121,42 @@ defmodule Ehos.DataAccess do
     do: :ehos |> Elixir.Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:max_session_ttl)
 
   @doc """
-  The settings `EHOS_DATA_ACCESS` gives: `{"maxSessionTtl": <seconds>}`, from one hour to eight,
-  eight when it is unset. Raises `ArgumentError` on anything else, so the governance plane does
-  not start on a ceiling it cannot read.
+  The settings the chart gives: `EHOS_DATA_ACCESS`, `{"maxSessionTtl": <seconds>}`, from one hour
+  to eight, eight when it is unset; `EHOS_DATA_NAMESPACE`, the instances' namespace, `ehos-data`
+  when unset; and `EHOS_DATA_CA_FILE`, the data CA's certificate the chart mounts, none when unset
+  (D-179). Raises `ArgumentError` on a ceiling it cannot read, so the governance plane does not
+  start on one.
   """
-  @spec from_env!(%{String.t() => String.t()}) :: [max_session_ttl: pos_integer()]
+  @spec from_env!(%{String.t() => String.t()}) :: [
+          max_session_ttl: pos_integer(),
+          data_namespace: String.t(),
+          data_ca_file: String.t() | nil
+        ]
   def from_env!(env) do
-    case Jason.decode(env["EHOS_DATA_ACCESS"] || "{}") do
+    [
+      max_session_ttl: max_ttl!(env["EHOS_DATA_ACCESS"]),
+      data_namespace: present(env["EHOS_DATA_NAMESPACE"]) || "ehos-data",
+      data_ca_file: present(env["EHOS_DATA_CA_FILE"])
+    ]
+  end
+
+  defp max_ttl!(value) do
+    case Jason.decode(value || "{}") do
       {:ok, %{"maxSessionTtl" => ttl}}
       when is_integer(ttl) and ttl in 3_600..@default_max_ttl//1 ->
-        [max_session_ttl: ttl]
+        ttl
 
       {:ok, map} when map == %{} ->
-        [max_session_ttl: @default_max_ttl]
+        @default_max_ttl
 
       _other ->
         raise ArgumentError,
               "EHOS_DATA_ACCESS: maxSessionTtl must be a whole number of seconds from 3600 to 28800"
     end
   end
+
+  defp present(""), do: nil
+  defp present(value), do: value
 
   ## Opening
 
@@ -315,13 +338,19 @@ defmodule Ehos.DataAccess do
          "a SCRAM-SHA-256 verifier of the password your client made, never the password"}
   end
 
-  defp public_key(value) do
-    if is_binary(value) and byte_size(value) in 1..@max_public_key//1 and
-         Regex.match?(@public_key, value),
-       do: :ok,
-       else:
-         {:invalid, "publicKey", "the session's public key in base64, at most 1024 characters"}
+  # D-179: an ECDSA P-256 key as its SubjectPublicKeyInfo in base64, which a gateway's tunnel can
+  # be opened with; no other, so no session is opened that no tunnel could use.
+  defp public_key(value) when is_binary(value) and byte_size(value) <= @max_public_key do
+    case EhosTunnel.Key.decode_public_key(value) do
+      {:ok, _der} -> :ok
+      {:error, _reason} -> {:invalid, "publicKey", public_key_rule()}
+    end
   end
+
+  defp public_key(_value), do: {:invalid, "publicKey", public_key_rule()}
+
+  defp public_key_rule,
+    do: "the session's ECDSA P-256 public key, its SubjectPublicKeyInfo in base64 (D-179)"
 
   defp invalid(scope, entry, field, rule) do
     _recorded =
@@ -760,6 +789,354 @@ defmodule Ehos.DataAccess do
         )
 
       {:ok, ended}
+    end
+  end
+
+  @doc """
+  What a client needs to reach `session` (D-179), none of it a secret: the gateway's URL for its
+  tunnels and their subprotocol, and the instance's host name, port and database, with the
+  session's role as its user. `session` has its resource loaded or is loaded here.
+  """
+  @spec connection(Session.t()) :: %{
+          tunnel: %{url: String.t(), protocol: String.t()},
+          database: %{host: String.t(), port: pos_integer(), name: String.t(), user: String.t()}
+        }
+  def connection(%Session{} = session) do
+    %Session{resource: resource} = Repo.preload(session, :resource)
+
+    %{
+      tunnel: %{
+        url: EhosTunnel.Protocol.url(gateway_base(), session.id),
+        protocol: EhosTunnel.Protocol.subprotocol()
+      },
+      database: %{
+        host: instance_host(resource),
+        port: @instance_port,
+        name: @database,
+        user: session.role
+      }
+    }
+  end
+
+  # D-179: the gateway answers at `data.<host>`, the console's host.
+  defp gateway_base do
+    %URI{host: host} = URI.parse(Ehos.Console.Settings.current().url())
+    "wss://data.#{host}"
+  end
+
+  @doc """
+  The data CA's certificate in PEM, and the SHA-256 of its public key in base64, which a client
+  keeps from its first login and compares each session's with (D-149, D-179). `{:error, :missing}`
+  when the installation gives none, or gives what is not a certificate.
+  """
+  @spec data_ca() ::
+          {:ok, %{certificate: String.t(), key_sha256: String.t()}} | {:error, :missing}
+  def data_ca do
+    with {:ok, pem} <- Settings.current().data_ca(),
+         [{:Certificate, der, :not_encrypted} | _rest] <- :public_key.pem_decode(pem) do
+      {:ok, %{certificate: pem, key_sha256: Base.encode64(:crypto.hash(:sha256, spki(der)))}}
+    else
+      _missing -> {:error, :missing}
+    end
+  end
+
+  # The certificate's SubjectPublicKeyInfo, re-encoded as it was signed: field 7 of the plain
+  # TBSCertificate record of public_key.hrl.
+  defp spki(certificate_der) do
+    {:Certificate, tbs, _algorithm, _signature} =
+      :public_key.pkix_decode_cert(certificate_der, :plain)
+
+    :public_key.der_encode(:SubjectPublicKeyInfo, elem(tbs, 7))
+  end
+
+  ## The data gateway
+
+  @typedoc """
+  What a data gateway's replica asks when a client opens a tunnel (D-149): the session's
+  identifier, the SHA-256 of the client's key in base64, the replica's name and the tunnel's own
+  identifier, which the replica made.
+  """
+  @type tunnel_request :: %{optional(String.t()) => term()}
+
+  @typedoc "Where a tunnel goes, and until when: the instance's read-write service, from the session."
+  @type target :: %{host: String.t(), port: pos_integer(), expires_at: DateTime.t()}
+
+  @typedoc "Why a tunnel was refused."
+  @type tunnel_refusal :: :refused | :too_many | {:ended, Session.end_reason()}
+
+  @typedoc """
+  What a replica reports at its check: its name, the tunnels it has open, and those it closed since
+  its last check that were not acknowledged yet, each with its session.
+  """
+  @type tunnel_report :: %{optional(String.t()) => term()}
+
+  @typedoc "What a check answers: the sessions whose tunnels close, and the closes taken in."
+  @type check_answer :: %{
+          close: [%{session: Ecto.UUID.t(), end_reason: Session.end_reason()}],
+          acknowledged: [Ecto.UUID.t()]
+        }
+
+  @doc """
+  The most tunnels a session has open through every gateway at once: its role's connection limit
+  (D-116).
+  """
+  @spec tunnels_per_session() :: pos_integer()
+  def tunnels_per_session, do: @connections_per_session
+
+  @doc """
+  Resolves a tunnel a client opens at a data gateway (D-149): the session's instance and its end,
+  when the key is the session's, the session is open and its person still may, and the session
+  has fewer than three tunnels open. A slot is reserved for the tunnel under the session's lock.
+
+  Anything that is not the session's key, or no such session, is `:refused` with nothing reserved,
+  so an identifier alone tells nothing. A person who no longer holds the capability, or is
+  disabled, has the session ended as `revoked`, recorded so. `opts` takes `repo:`, the pool the
+  gateway's calls run on (`Ehos.DataAccess.GatewayPool`), the default pool unless given.
+  """
+  @spec resolve_tunnel(tunnel_request(), keyword()) ::
+          {:ok, target()} | {:error, tunnel_refusal()}
+  def resolve_tunnel(request, opts \\ []) when is_map(request) do
+    on_pool(opts, fn -> resolved(request) end)
+  end
+
+  defp resolved(%{"session" => id, "key" => key, "replica" => replica, "tunnel" => tunnel})
+       when is_binary(key) and is_binary(replica) and byte_size(replica) in 1..253//1 do
+    with {:ok, id} <- uuid(id),
+         {:ok, tunnel} <- uuid(tunnel),
+         {:ok, fingerprint} <- Base.decode64(key) do
+      Repo.transact(fn -> reserved(id, fingerprint, replica, tunnel) end)
+      |> revoked_now()
+    else
+      _malformed -> {:error, :refused}
+    end
+  end
+
+  defp resolved(_request), do: {:error, :refused}
+
+  defp reserved(id, fingerprint, replica, tunnel) do
+    session = Repo.one(from s in Session, where: s.id == ^id, lock: "FOR UPDATE")
+
+    with :ok <- key_of(session, fingerprint),
+         :ok <- open_now(session),
+         :ok <- still_holds(session),
+         :ok <- slot_free(session) do
+      now = DateTime.utc_now()
+
+      _inserted =
+        Repo.insert!(
+          %Tunnel{id: tunnel, session_id: session.id, replica: replica, reported_at: now},
+          on_conflict: :nothing
+        )
+
+      {:ok, target(session)}
+    end
+  end
+
+  # D-149: the key first, so a client without it learns nothing of the session, and takes no slot.
+  defp key_of(%Session{public_key: public_key}, fingerprint) do
+    with {:ok, der} <- Base.decode64(public_key),
+         true <- Plug.Crypto.secure_compare(:crypto.hash(:sha256, der), fingerprint) do
+      :ok
+    else
+      _other -> {:error, :refused}
+    end
+  end
+
+  defp key_of(nil, _fingerprint), do: {:error, :refused}
+
+  defp open_now(%Session{ended_at: %DateTime{}, end_reason: reason}),
+    do: {:error, {:ended, reason}}
+
+  defp open_now(%Session{applied_at: nil}), do: {:error, :refused}
+
+  defp open_now(%Session{expires_at: expires_at}) do
+    if DateTime.compare(expires_at, DateTime.utc_now()) == :gt,
+      do: :ok,
+      else: {:error, {:ended, :expired}}
+  end
+
+  # D-116's check: the person still holds the capability of the session's level there, the
+  # production rule of D-149 included, and is not disabled, which holds nothing.
+  defp still_holds(%Session{} = session) do
+    if holds_now?(session), do: :ok, else: {:error, {:revoke, session}}
+  end
+
+  defp holds_now?(%Session{} = session) do
+    with %Person{} = person <- Ehos.Accounts.get_person(session.person_id),
+         %Environment{} = env <- Environments.get_environment(session.environment_id) do
+      capability = if session.level == :write, do: @write, else: @read
+      holds?(person, capability, env, {:application, session.application_id, env.id})
+    else
+      _gone -> false
+    end
+  end
+
+  # D-149: a replica's slots not reported for thirty seconds lapse, so a replica that died holds
+  # none; they are removed as they are counted.
+  defp slot_free(%Session{id: id}) do
+    lapsed = DateTime.add(DateTime.utc_now(), -@tunnel_lapse_seconds, :second)
+
+    _removed =
+      Repo.delete_all(from t in Tunnel, where: t.session_id == ^id and t.reported_at <= ^lapsed)
+
+    if Repo.aggregate(from(t in Tunnel, where: t.session_id == ^id), :count) <
+         @connections_per_session,
+       do: :ok,
+       else: {:error, :too_many}
+  end
+
+  defp target(%Session{} = session) do
+    resource = Repo.get!(Resource, session.resource_id)
+
+    %{
+      host: instance_host(resource),
+      port: @instance_port,
+      expires_at: session.expires_at
+    }
+  end
+
+  @doc """
+  The host name of `resource`'s read-write service, which its server certificate carries and a
+  data gateway connects to (D-179).
+  """
+  @spec instance_host(Resource.t()) :: String.t()
+  def instance_host(%Resource{name: name}),
+    do: "#{name}-rw.#{Settings.current().data_namespace()}.svc"
+
+  @doc "The port a session's instance listens on."
+  @spec instance_port() :: pos_integer()
+  def instance_port, do: @instance_port
+
+  # Outside the transaction that found it, since an end writes the session's object.
+  defp revoked_now({:error, {:revoke, session}}) do
+    _ended = finish(session, :revoked, Scope.governance(), %{})
+    {:error, {:ended, :revoked}}
+  end
+
+  defp revoked_now(result), do: result
+
+  @doc """
+  Takes a data gateway's replica's check, every fifteen seconds (D-149): what it reports open
+  replaces what it reported before, and what it reports closed releases its slot and is
+  acknowledged. Each session with a tunnel open is checked as `resolve_tunnel/2` checks it, and
+  the answer names those whose tunnels close, with why: a session ended or expired, or whose person
+  no longer may, which ends it as `revoked`. `opts` as for `resolve_tunnel/2`.
+  """
+  @spec check_tunnels(tunnel_report(), keyword()) :: {:ok, check_answer()} | {:error, :invalid}
+  def check_tunnels(report, opts \\ []) when is_map(report) do
+    on_pool(opts, fn -> checked(report) end)
+  end
+
+  defp checked(%{"replica" => replica, "open" => open, "closed" => closed})
+       when is_binary(replica) and is_list(open) and is_list(closed) do
+    with {:ok, open} <- tunnels(open),
+         {:ok, closed} <- tunnels(closed) do
+      {:ok, _} = Repo.transact(fn -> {:ok, reported(replica, open, closed)} end)
+
+      close =
+        open
+        |> Enum.map(& &1.session)
+        |> Enum.uniq()
+        |> Enum.flat_map(&closing/1)
+
+      {:ok, %{close: close, acknowledged: Enum.map(closed, & &1.tunnel)}}
+    end
+  end
+
+  defp checked(_report), do: {:error, :invalid}
+
+  defp tunnels(list) do
+    Enum.reduce_while(list, {:ok, []}, fn
+      %{"tunnel" => tunnel, "session" => session}, {:ok, acc} ->
+        with {:ok, tunnel} <- uuid(tunnel),
+             {:ok, session} <- uuid(session) do
+          {:cont, {:ok, [%{tunnel: tunnel, session: session} | acc]}}
+        else
+          _malformed -> {:halt, {:error, :invalid}}
+        end
+
+      _other, _acc ->
+        {:halt, {:error, :invalid}}
+    end)
+  end
+
+  # A tunnel resolved just before the report was taken may be missing from it: one younger than
+  # the grace is kept for the next check.
+  defp reported(replica, open, closed) do
+    now = DateTime.utc_now()
+    young = DateTime.add(now, -@tunnel_grace_seconds, :second)
+    open_ids = Enum.map(open, & &1.tunnel)
+    lapsed = DateTime.add(now, -@tunnel_lapse_seconds, :second)
+
+    _removed =
+      Repo.delete_all(
+        from t in Tunnel,
+          where:
+            (t.replica == ^replica and t.id not in ^open_ids and t.inserted_at <= ^young) or
+              t.id in ^Enum.map(closed, & &1.tunnel) or t.reported_at <= ^lapsed
+      )
+
+    known =
+      Repo.all(from s in Session, where: s.id in ^Enum.map(open, & &1.session), select: s.id)
+
+    rows =
+      for %{tunnel: tunnel, session: session} <- open, session in known do
+        %{id: tunnel, session_id: session, replica: replica, reported_at: now, inserted_at: now}
+      end
+
+    # Upserted in bulk: a tunnel lapsed while its replica was cut off counts again once reported.
+    _upserted =
+      Repo.insert_all(Tunnel, rows,
+        on_conflict: {:replace, [:reported_at, :replica]},
+        conflict_target: :id
+      )
+
+    :ok
+  end
+
+  defp closing(session_id) do
+    with %Session{} = session <- Repo.get(Session, session_id),
+         {:error, reason} <- tunnel_may_stay(session) do
+      [%{session: session_id, end_reason: reason}]
+    else
+      nil -> [%{session: session_id, end_reason: :gone}]
+      :ok -> []
+    end
+  end
+
+  defp tunnel_may_stay(%Session{ended_at: %DateTime{}, end_reason: reason}), do: {:error, reason}
+
+  defp tunnel_may_stay(%Session{} = session) do
+    cond do
+      DateTime.compare(session.expires_at, DateTime.utc_now()) != :gt ->
+        {:error, :expired}
+
+      holds_now?(session) ->
+        :ok
+
+      true ->
+        _ended = finish(session, :revoked, Scope.governance(), %{})
+        {:error, :revoked}
+    end
+  end
+
+  defp uuid(value) when is_binary(value) and byte_size(value) == 36, do: Ecto.UUID.cast(value)
+  defp uuid(_value), do: :error
+
+  # D-149: the gateway's calls run on a pool of their own, so they never take the console's.
+  defp on_pool(opts, fun) do
+    case Keyword.get(opts, :repo) do
+      nil ->
+        fun.()
+
+      pool ->
+        previous = Repo.put_dynamic_repo(pool)
+
+        try do
+          fun.()
+        after
+          Repo.put_dynamic_repo(previous)
+        end
     end
   end
 
