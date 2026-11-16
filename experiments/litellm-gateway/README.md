@@ -54,7 +54,11 @@ The first providers are Anthropic and OpenAI, and possibly Groq.
 Nothing is decided. When the work starts again:
 
 1. Repeat questions 1 to 3 below with real keys of the providers.
-2. Write the decision record.
+2. Run LiteLLM in a database of its own, in a PostgreSQL instance that already exists. Show that the migrations at start, the spend records and the budgets still
+   work. Measure the memory that this saves.
+3. Give the database role of LiteLLM no right to create databases and no access to another database.
+   Show that LiteLLM still starts and migrates. Show that the role cannot read another database.
+4. Write the decision record.
 
 ## What was tested
 
@@ -239,6 +243,24 @@ These results are for one replica.
 - LiteLLM keeps its data in PostgreSQL: 102 tables, from 220 Prisma migrations that run at start.
   LiteLLM stores a hash of each key. One replica does not need Redis.
 
+#### Where can the database of LiteLLM be? (not tested)
+
+In this experiment, LiteLLM had a PostgreSQL instance of its own. To use less memory, LiteLLM could
+use a database or a schema in an instance that already exists. Prisma takes a schema in the
+database URL (`?schema=`). The experiment did not test this.
+
+A schema in the database of EHOS is not advised, for three reasons:
+
+- A process that holds the keys of the providers would connect to the database that holds the
+  authority, the agreements and the audit of EHOS.
+- The 220 migrations of LiteLLM would run in a database that EHOS migrates.
+- The spend rows, one for each request, would grow in that database.
+
+A database of its own, with a role of its own, in an instance that already exists, saves the same
+memory. Nobody checked which instance holds the database of EHOS today, or if a second database can
+go in it. The two databases still share the connections and the disk of the instance. LiteLLM also
+needs a network path from its namespace to that instance. The decision record must name that path.
+
 ## How much does LiteLLM need?
 
 ### Without a limit
@@ -302,6 +324,7 @@ in front.
   was available.
 - The audio endpoints, and realtime after its first message.
 - More than one replica, and Redis.
+- LiteLLM in a schema or a database of an instance of PostgreSQL that already exists.
 - LiteLLM in the k3d cluster, with network policies of Kubernetes.
 - The download from `huggingface.co` was refused, not turned off.
 - Responses that take 10 to 60 seconds. They keep more connections open at the same request rate.
@@ -397,6 +420,8 @@ To run the load test at 1 vCPU and 2 GiB:
 
 - Repeat questions 1 to 3 with real keys of the providers. Use `config-real.yaml`, `litellm-real.env`
   and `LITELLM_KEYS=./.env.real`.
+- Run LiteLLM in a database of its own, in a PostgreSQL instance that already exists. Limit its
+  role as "What is next" says.
 - Write the decision record about the model gateway with the `ehos-dev:write-adr` skill.
 - Read the [mail agreement](../../docs/architecture/glossary.md) in the glossary: the model agreement
   follows its pattern.
