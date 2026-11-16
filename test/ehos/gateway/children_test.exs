@@ -1,0 +1,35 @@
+defmodule Ehos.Gateway.ChildrenTest do
+  use ExUnit.Case, async: true
+
+  alias Ehos.Gateway.Settings
+
+  @settings %Settings{
+    governance: "https://ehos-governance.ehos-system.svc:4444",
+    governance_ca: "/etc/ehos/gateway-ca/ca.crt",
+    token_file: "/var/run/ehos/governance/token",
+    certificate: "/etc/ehos/gateway-tls",
+    replica: "gw-0"
+  }
+
+  test "starts its registries, its certificate, its check, its probes and its listener" do
+    assert length(Ehos.Gateway.children(settings: @settings)) == 6
+  end
+
+  test "does not start on settings it could not read, and says why" do
+    assert_raise RuntimeError, "cannot start the data gateway: EHOS_GATEWAY is not set", fn ->
+      Ehos.Gateway.children(settings_error: "EHOS_GATEWAY is not set")
+    end
+  end
+
+  test "its listener asks each client for a certificate, over TLS 1.3 alone, after the PROXY header" do
+    options = Ehos.Gateway.listener_options(@settings)
+    island = options[:thousand_island_options]
+
+    assert island[:transport_module] == EhosWeb.TLSTransport
+    assert island[:num_connections] == 550
+    assert island[:transport_options][:versions] == [:"tlsv1.3"]
+    assert island[:transport_options][:verify] == :verify_peer
+    assert island[:transport_options][:fail_if_no_peer_cert] == true
+    refute Keyword.has_key?(island[:transport_options], :client_renegotiation)
+  end
+end
