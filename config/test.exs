@@ -94,6 +94,7 @@ config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsMock
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceMock
+config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
 
 # D-160: the history `mix ehos.release.file` reads is a mock, which its test expects.

@@ -14,7 +14,7 @@ defmodule Ehos.Gateway.Router do
 
   use Plug.Router, copy_opts_to_assign: :gateway
 
-  alias Ehos.Gateway.{Checker, Governance, Tunnel, Tunnels}
+  alias Ehos.Gateway.{Checker, Governance, Instance, Tunnel, Tunnels}
   alias EhosTunnel.Protocol
 
   plug :match
@@ -124,12 +124,7 @@ defmodule Ehos.Gateway.Router do
 
   # A tunnel the instance refuses is reported closed, so the slot it was given is released.
   defp connected(opts, target, tunnel, session) do
-    case :gen_tcp.connect(
-           String.to_charlist(target.host),
-           target.port,
-           [:binary, active: false, nodelay: true],
-           @connect_ms
-         ) do
+    case Instance.current().connect(target.host, target.port, @connect_ms) do
       {:ok, socket} ->
         {:ok, socket}
 

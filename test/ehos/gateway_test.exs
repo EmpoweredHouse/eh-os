@@ -1,7 +1,7 @@
 defmodule Ehos.GatewayTest do
   # Not async: the gateway's listener, its tunnels and its check are processes of their own that
   # call the governance plane's mock, so the mock is global.
-  use ExUnit.Case, async: false
+  use Ehos.DataCase, async: false
 
   alias Ehos.Gateway
   alias Ehos.Gateway.{Checker, GovernanceMock, Settings, Tunnels}
@@ -11,6 +11,7 @@ defmodule Ehos.GatewayTest do
 
   setup %{tmp_dir: dir} do
     Hammox.set_mox_global()
+    Hammox.stub_with(Ehos.Gateway.InstanceMock, Ehos.Gateway.InstanceImpl)
 
     {server, client_ca} = certificates(dir)
     tunnels = :"tunnels_#{System.unique_integer([:positive])}"
@@ -72,6 +73,7 @@ defmodule Ehos.GatewayTest do
 
     socket = connect(c)
     assert_receive {:tunnel, {:open, _tunnel}}, 5_000
+    registered(c)
     :ok = :gen_tcp.send(socket, "SELECT 1")
     assert {:ok, "SELECT 1"} = :gen_tcp.recv(socket, 0, 5_000)
 
@@ -130,6 +132,7 @@ defmodule Ehos.GatewayTest do
 
     _socket = connect(c)
     assert_receive {:tunnel, {:open, _tunnel}}, 5_000
+    registered(c)
 
     :ok = Checker.check_now(c.checker)
 
@@ -203,6 +206,21 @@ defmodule Ehos.GatewayTest do
 
     assert conn.status == 400
     assert JSON.decode!(conn.resp_body)["error"]["reason"] == "malformed"
+  end
+
+  # The client hears of the upgrade a moment before the tunnel's process registers itself.
+  defp registered(c, tries \\ 50) do
+    cond do
+      Tunnels.open(c.tunnels) != [] ->
+        :ok
+
+      tries == 0 ->
+        flunk("the tunnel never registered")
+
+      true ->
+        Process.sleep(10)
+        registered(c, tries - 1)
+    end
   end
 
   # One local connection through a client of the gateway: `ehosctl`'s own (D-180).
