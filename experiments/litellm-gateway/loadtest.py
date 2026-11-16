@@ -1,6 +1,7 @@
 """Closed-loop load test: N concurrent clients for D seconds per step, through one virtual key with a budget.
 
-The fake upstream answers after DELAY_MS (1 s), so gateway overhead = latency - 1 s.
+The fake upstream answers after DELAY_MS, which compose gives the client too, so gateway overhead =
+latency - DELAY_MS. A stream counts as a success only when it ends normally and has no error frame.
 Usage: python loadtest.py plain|stream|messages-stream CONC[,CONC...] SECONDS
 """
 
@@ -13,6 +14,17 @@ import httpx
 
 GW = "http://litellm:4000"
 MK = {"Authorization": "Bearer " + os.environ["LITELLM_MASTER_KEY"]}
+DELAY_MS = int(os.environ["DELAY_MS"])
+
+
+def stream_outcome(kind, status, body):
+    """LiteLLM can end a failed stream with an error frame and HTTP 200; count that as a failure."""
+    if status != 200:
+        return status
+    if '"error"' in body or "event: error" in body:
+        return "200-error-frame"
+    done = "[DONE]" if kind == "stream" else "message_stop"
+    return 200 if done in body else "200-incomplete"
 
 
 async def step(c, key, kind, conc, secs):
@@ -39,8 +51,8 @@ async def step(c, key, kind, conc, secs):
                          {"model": "claude-sonnet-4-5", "max_tokens": 1000, "stream": True,
                           "messages": [{"role": "user", "content": "hi"}]}))
                     async with c.stream("POST", url, headers=hdr, json=body) as r:
-                        await r.aread()
-                        code = r.status_code
+                        text = (await r.aread()).decode(errors="replace")
+                        code = stream_outcome(kind, r.status_code, text)
             except Exception as e:  # noqa: BLE001
                 code = type(e).__name__
             codes[code] = codes.get(code, 0) + 1
@@ -54,7 +66,7 @@ async def step(c, key, kind, conc, secs):
     el = time.monotonic() - t0
     lat.sort()
     n = len(lat)
-    q = lambda p: lat[min(n - 1, int(n * p))] * 1000 - 1000 if n else float("nan")  # noqa: E731
+    q = lambda p: lat[min(n - 1, int(n * p))] * 1000 - DELAY_MS if n else float("nan")  # noqa: E731
     print(f"{kind:15} conc={conc:4} ok={n:6} rps={n / el:7.1f} errors={errs:5} "
           f"overhead p50={q(.5):7.1f}ms p95={q(.95):7.1f}ms p99={q(.99):7.1f}ms codes={codes}", flush=True)
 

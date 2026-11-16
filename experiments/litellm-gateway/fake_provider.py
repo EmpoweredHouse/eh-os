@@ -127,9 +127,16 @@ class H(BaseHTTPRequestHandler):
         self._sse_start()
         self._sse("response.created", {"type": "response.created", "sequence_number": 0,
                   "response": {**resp, "status": "in_progress", "output": [], "usage": None}})
-        self._sse("response.output_text.delta", {"type": "response.output_text.delta", "sequence_number": 1,
+        # The SDK's stream accumulator needs the item and its content part before the first delta.
+        self._sse("response.output_item.added", {"type": "response.output_item.added", "sequence_number": 1,
+                  "output_index": 0, "item": {"type": "message", "id": "msg_" + rid, "status": "in_progress",
+                                              "role": "assistant", "content": []}})
+        self._sse("response.content_part.added", {"type": "response.content_part.added", "sequence_number": 2,
+                  "item_id": "msg_" + rid, "output_index": 0, "content_index": 0,
+                  "part": {"type": "output_text", "text": "", "annotations": []}})
+        self._sse("response.output_text.delta", {"type": "response.output_text.delta", "sequence_number": 3,
                   "item_id": "msg_" + rid, "output_index": 0, "content_index": 0, "delta": "fake responses stream"})
-        self._sse("response.completed", {"type": "response.completed", "sequence_number": 2, "response": resp})
+        self._sse("response.completed", {"type": "response.completed", "sequence_number": 4, "response": resp})
 
 
 if __name__ == "__main__":

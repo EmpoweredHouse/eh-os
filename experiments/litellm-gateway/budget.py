@@ -9,8 +9,10 @@ import httpx
 
 GW = "http://litellm:4000"
 MK = {"Authorization": "Bearer " + os.environ["LITELLM_MASTER_KEY"]}
+# The fake provider's token counts; compose gives the client the same values as the fake.
 IN_TOK = int(os.environ.get("IN_TOK", "1000"))
-COST = IN_TOK * 3e-6 + 1000 * 15e-6  # claude-sonnet-4-5 with the fake's 1000/1000 tokens
+OUT_TOK = int(os.environ.get("OUT_TOK", "1000"))
+COST = IN_TOK * 3e-6 + OUT_TOK * 15e-6  # claude-sonnet-4-5 prices
 
 
 def short(r):

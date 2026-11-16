@@ -19,7 +19,7 @@ services:
   fake:
     image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
     entrypoint: ["python", "-u", "/fake/fake_provider.py"]
-    environment: {DELAY_MS: "${FAKE_DELAY_MS:-300}", IN_TOK: "${FAKE_IN_TOK:-1000}"}
+    environment: {DELAY_MS: "${FAKE_DELAY_MS:-300}", IN_TOK: "${FAKE_IN_TOK:-1000}", OUT_TOK: "${FAKE_OUT_TOK:-1000}"}
     volumes: ["./fake_provider.py:/fake/fake_provider.py:ro"]
     networks: [internal]
   litellm:
@@ -35,9 +35,17 @@ services:
     volumes: ["${LITELLM_CONFIG:-./config.yaml}:/etc/litellm/config.yaml:ro"]
     networks: [internal]
     depends_on: {postgres: {condition: service_healthy}}
+    # Ready once LiteLLM answers its readiness route; `docker compose up --wait` waits for this.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/readiness', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
   client:
     image: ghcr.io/berriai/litellm-database:v1.108.5@sha256:5e5f6cddbbf15e44538081caec703dc56501c91ad2f574cb1ad4fc68714bcce7
     entrypoint: ["sleep", "infinity"]
-    environment: {LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"}
+    # The same settings as the fake provider, so that the scripts compute costs and overhead from them.
+    environment: {LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}", DELAY_MS: "${FAKE_DELAY_MS:-300}",
+                  IN_TOK: "${FAKE_IN_TOK:-1000}", OUT_TOK: "${FAKE_OUT_TOK:-1000}"}
     volumes: ["./:/exp"]
     networks: [internal]

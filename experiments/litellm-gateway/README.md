@@ -366,11 +366,13 @@ Prerequisites: Docker and the images above. Run each command in this directory.
 1. Make a file `.env` with `LITELLM_MASTER_KEY=sk-master-<random hex>` and
    `PG_PASSWORD=<random hex>`. Git ignores this file.
 2. Start the services with the fake provider:
-   `FAKE_IN_TOK=1000 docker compose up -d postgres squid fake client litellm`.
+   `FAKE_IN_TOK=1000 docker compose up -d --wait postgres squid fake client litellm`.
+   The `--wait` option returns when LiteLLM answers its readiness route, after 3 minutes at most.
+   Use `--wait` again each time that you start or recreate `litellm`.
 3. Run a script in the client container, for example
    `docker compose exec client python /exp/budget.py seq`.
 
-The scripts need these settings of the fake provider. Recreate the `fake` service after a change.
+The scripts need these settings of the fake provider. Recreate the `fake` and `client` services after a change.
 
 | Script | Settings |
 | --- | --- |
@@ -396,7 +398,7 @@ Read the capture with `docker logs litellm-exp-tcpdump`. Remove it with
 
 To run the load test at 1 vCPU and 2 GiB:
 
-1. `FAKE_DELAY_MS=1000 FAKE_IN_TOK=200 LITELLM_ENV=./litellm-load.env docker compose -f compose.yaml -f compose.load.yaml up -d postgres squid fake client litellm`
+1. `FAKE_DELAY_MS=1000 FAKE_IN_TOK=200 LITELLM_ENV=./litellm-load.env docker compose -f compose.yaml -f compose.load.yaml up -d --wait postgres squid fake client litellm`
 2. `docker compose exec client python /exp/loadtest.py plain 10,50,100,200,400 30`
 3. `docker compose exec client python /exp/loadtest.py stream 10,50,100,150 30`
 4. `docker compose exec client python /exp/loadtest.py messages-stream 50,100 30`
