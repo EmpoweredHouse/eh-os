@@ -18,9 +18,9 @@ starts.
 
 On 16 November 2026 the user chose that a person reaches a database outside the installation by
 its provider's means, and that EHOS opens no data session there. D-170 says so now, and the step
-that built such sessions is gone. With that, steps 1 to 4 wait for no part Stage 14 builds. Two
-things in step 5 do: what `ehosctl db connect` prints, and the sentence on the console's list of
-sessions, which follow Stage 14's steps 6 and 7. The order is the user's to change.
+that built such sessions is gone. With that, steps 1 to 4 wait for no part Stage 14 builds. Three
+things do: what `ehosctl db connect` prints (steps 5 and 6), and the sentence on the console's
+list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is the user's to change.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
@@ -195,7 +195,7 @@ why. EHOS still makes the schema's two group roles, so the administrator gives a
 schema, to read or to write, and not the database.
 
 - A session's guards rest on what EHOS holds only on its own instances: their network rules, one
-  data CA that `ehosctl` keeps, CloudNativePG making a role within two seconds (D-177), and a
+  data CA that `ehosctl` keeps, CloudNativePG making the role of a session opened alone within two seconds (D-177), and a
   keeper that signs in with a certificate (D-171, D-178).
 - What ends a session at its time would stay up and hold a password all the time: the managing
   role's, or that of a role with `pg_signal_backend` on a server the company may share. Without
@@ -248,7 +248,10 @@ of the chart's schema.
 - The `EhosResource` definition, which the chart writes from `dataResources.external`; the operator's
   controller for it; the bundle of its CA (decision 5).
 - The check Job in `ehos-data` (decision 6): `Ehos.Operator.ResourceCheck`, beside `Grants` and
-  `Reclaim`, with its statements tested against a real PostgreSQL. A network rule for the Job's
+  `Reclaim`, with its statements tested against a real PostgreSQL. It also checks the
+  `administratorRole`, makes its grant on every group again, and reads each group's members into
+  the status, bounded as D-170 says; the step says how a Job's result reaches the operator at
+  that size. A network rule for the Job's
   pod to the listed ranges, beside what every pod in `ehos-data` reaches already. How the chart
   writes an `EhosResource` when it ships the definition itself, and what computes a range's
   overlap with the cluster's own, shown on a new cluster.
@@ -274,13 +277,14 @@ wrong CA, a superuser or PostgreSQL 15 reports why not.
   today.
 - The provisioning Job makes the schema's two group roles with the two roles, the grants Job
   grants to them as on a managed instance, and nothing of EHOS makes a role their member. The Job
-  grants each group to the entry's `administratorRole`, with the right to grant it and nothing
-  else (D-170).
+  grants each group to the entry's `administratorRole`, with the right to grant it; the role can
+  then give itself the group, which D-170 says. The Job takes the role's name from what the
+  chart rendered, and admission holds it there.
 - `Ehos.DataAccess` already refuses a data session for any provider but CloudNativePG
   (`outside_installation`), recorded, before it writes an `EhosSession`. The step changes what
-  the refusal says, which today ends "EHOS cannot open a data session there yet", in
-  `EhosWeb.DataSessionController` and in `docs/refusals.md`, and adds its test, which needs the
-  provider step 1 adds.
+  the refusal says, which today ends "EHOS cannot open a data session there yet" in
+  `EhosWeb.DataSessionController`, gives `outside_installation` its sentence in
+  `docs/refusals.md`, and adds its test, which needs the provider step 1 adds.
 - The operator makes no Secret and no role for an `EhosSession` whose resource binding is on an
   `external` resource, ends it, and holds no rollout for one (D-170).
 - New reasons a deployment waits or fails for, each in `docs/refusals.md`: the database does not
@@ -297,7 +301,8 @@ schema as the runtime role, and cannot reach another range. The development flag
   leaves the teardown waiting with its reason, and the schema's name is kept until the data is
   gone.
 - A deployment removed from a production environment keeps its schema and roles, as on
-  CloudNativePG.
+  CloudNativePG. The step says how an administrator drops them later without the managing role's
+  password, and what takes back the grant of a role that is no longer the `administratorRole`.
 - An upgrade that takes a database a resource binding names out of the chart's list, or changes
   its `host`, `port` or `database`, is refused before the chart's objects change (D-170): a hook
   of the chart before the upgrade, or the installer's command, each reading the resource
@@ -324,8 +329,9 @@ Console (`ehos-dev:voice` for every string, `docs/DESIGN.md` for the page):
   does not restore it. Backups and restore are its provider's and the administrator's." The page has no button that asks for a check: the
   governance plane only reads an `EhosResource` (D-170), and the operator checks every hour and
   when the chart's entry changes. The page says that EHOS does not decide or record who reaches
-  this database's data, and shows the two groups of each schema there with their members as the
-  check last read them.
+  this database's data, and shows the two groups of each schema there. Their members, as the
+  check last read them, are shown to whoever holds `ehos.resource.manage` alone: the page's
+  other readers, and the API's, do not get them.
 - **Where `ehos.data.read` and `ehos.data.write` are bound**: for an environment bound to a
   database outside, the page says that the role binding opens nothing there, and that taking it
   away takes nothing away.
@@ -387,7 +393,7 @@ The guides:
   as the administrator's own role; its connection limit; its default times, said as defaults the
   person can change; and how to take it back, also when a person leaves.
 - **"Why did the check fail?"** and **"Why does my deployment wait?"**, troubleshooting, in the
-  table `docs/INSTALLING.md` ends with: each message of the check and each reason of a
+  table of `docs/INSTALLING.md`'s "Troubleshooting": each message of the check and each reason of a
   deployment as it is printed, its cause and its fix. Each has its row in `docs/refusals.md`.
 - **One picture** on the concept's page, `docs/architecture/operation/resources-and-schemas.md`:
   the server, the database outside, what signs in there (a bound workload, EHOS's Jobs) and what

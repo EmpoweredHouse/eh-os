@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-12
 decision-makers: [Emil]
-consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115, D-116, D-135, D-136, D-149, D-150, D-171, D-177, D-178, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
+consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115, D-116, D-117, D-135, D-136, D-149, D-150, D-171, D-177, D-178, G-23, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
 # D-170 · A PostgreSQL database outside the installation is a resource the chart lists, provisioned by a Job as a managing role that is no superuser, and reached only at the address ranges the chart names
@@ -76,7 +76,7 @@ instances and does not hold on another's:
   role signs in by the data gateway's way or from an environment's pod, and from nowhere else;
 - one data CA, which `ehosctl` is to keep from a person's first login and take no other in place
   of (D-149; the data gateway and `ehosctl`'s commands are not built yet);
-- CloudNativePG, which makes a session's role from an object within two seconds
+- CloudNativePG, which makes the role of a session opened alone within two seconds
   ([D-177](0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md));
 - a keeper that signs in with a certificate, from its own pods alone, and ends a session's
   connections at its time
@@ -157,13 +157,13 @@ one under `dataResources.external`, beside `dataResources.postgres`:
   the prefix the operator may write (`ehos-role-`) and the one EHOS 0.24.0 to 0.28.0 wrote
   (`ehos-sessions-`);
 - `administratorRole`, optional: the administrator's own role there, which is given the right to
-  grant each schema's two groups (below).
+  grant each schema's two groups (below). The chart refuses a name that starts with `ehos_`.
 
 The chart refuses one name in both lists, `dataResources.postgres` and `dataResources.external`.
 
 Only the resource's name crosses the governance plane: a deployment's spec names it, as today,
-and the operator and every Job take the host, the port, the database, the CA and the ranges from
-what the chart rendered for that name.
+and the operator and every Job take the host, the port, the database, the CA, the ranges and the
+`administratorRole` from what the chart rendered for that name.
 
 `Ehos.Resources.register/1` registers it as it registers an instance, with `host`, `port` and
 `database`, which hold no secret. No person registers a resource, as today. The resource's class ([D-57](0057-several-production-environments-and-resources-apart.md)), its
@@ -239,9 +239,15 @@ member of a group there. They are what the administrator grants to a person's ow
 person gets one schema's tables, to read or to write, and not every schema's. From PostgreSQL 16
 only a role with `ADMIN OPTION` on a group may grant it, and the managing role, which made it,
 is the one that holds it. So the Job grants each group to the entry's `administratorRole`
-`WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`: the administrator grants a group as themselves,
-reads nothing through it, and never signs in as the managing role. Without an
-`administratorRole` nobody can grant a group, and a person has no way to one schema alone. The Job sets
+`WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`: the administrator grants a group as themselves and
+never signs in as the managing role. The grant gives that role no read, and whoever holds it can
+give themselves one with a statement, or the group to any role: it is the database's
+administrator's, and it reaches every schema there. The check makes the grant again each hour
+on every group, so a role named later gets it, and refuses a resource whose `administratorRole`
+is not there, is the managing role, or is a role the provider gives every user. A role taken
+out of the value keeps what it was granted; the plan's step says what takes it back, with what
+that role granted, without a person signing in as the managing role. Without an
+`administratorRole` only the managing role can grant a group, and nothing of EHOS does. The Job sets
 `createrole_self_grant` empty on its connection, so the managing role inherits no role it makes.
 It sends each password as the SCRAM-SHA-256
 verifier it computes, never in clear, since a statement can reach the logs of a server EHOS does
@@ -260,7 +266,8 @@ that does not exist yet, marked. The operator still connects to no database.
 
 **Admission in `ehos-data`.** A Job there is admitted only as the pod EHOS's code makes, the
 whole of it: EHOS's image; a command EHOS names (the check, the provisioning); the host, the
-port, the database and the CA the chart rendered for the resource it names; beyond those, only
+port, the database, the CA and the `administratorRole` the chart rendered for the resource it
+names; beyond those, only
 the variables EHOS's code sets, by name, each held to a pattern, with no other variable,
 argument or volume; no Secret but the roles', that resource's `managingRoleSecret` and the
 installation's pull credential; one container, no init container, no service account's token;
@@ -310,8 +317,11 @@ binding to another resource stays its own record (D-54). EHOS's own database is 
   so nothing the person makes belongs to the group; with a connection limit, which the person
   cannot lift; and with default times after which a statement and an idle transaction end, which
   stop a mistake and which the person can change.
-- The check reads who is a member of each group and puts it in the `EhosResource`'s status, and
-  the console shows it on the resource's page. It is the operator's word, read once an hour.
+- The check reads who is a member of each group and puts it in the `EhosResource`'s status: for
+  each group how many, and up to twenty names, each with whether it may grant the group, inherits
+  it or may take it on. The console and the API show it to whoever holds `ehos.resource.manage`
+  and to nobody else: a name there can be a person's address. It is the operator's word, read
+  once an hour, of direct members alone.
 - The console says, on the resource's page, where an environment is bound to it, and where
   `ehos.data.read` and `ehos.data.write` are bound for such an environment, that EHOS does not
   decide or record who reaches this database's data.
@@ -369,6 +379,11 @@ outside the installation, and the rows this record touches change with it.
   operator, which read the Secrets of every namespace
   ([D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md)).
   The administrator rotates it by changing the role and the Secret.
+- Bad, because the `administratorRole` reaches every application's data on that database: with
+  the right to grant a group it can grant one to itself, and with the provider's `CREATEROLE` it
+  can change or drop a group, its mark too. It is one more credential worth every schema, beside
+  the managing role's, though the database's administrator holds the server already. A grant it
+  makes to itself shows in the members the check reads.
 - Bad, because the managing role administers every role it makes, so whoever holds its password
   reaches every application's data on that database. On a managed instance no role of EHOS's
   does: CloudNativePG makes the application's roles.
@@ -424,16 +439,19 @@ To be written with the plan's steps; none exists yet.
   takes a connection without TLS, and `PUBLIC` holding `CONNECT` on another database each fail it,
   and a deployment bound to that resource is refused and recorded
   ([FM-28](../TESTING.md#environments-and-promotion)).
-- The chart's tests: each refused range, each refused name of a `managingRoleSecret`, and no
+- The chart's tests: each refused range, each refused name of a `managingRoleSecret` and of an
+  `administratorRole`, one name in both lists, and no
   rule from the data gateway or the keeper to a listed range.
 - A request for a data session on an application × environment bound to an `external` resource
   is refused and recorded with its reason, and no `EhosSession` is written
   (`test/ehos/data_access_test.exs`); and, as the governance plane's account on a cluster, an
   `EhosSession` written for such a binding gets no Secret and no role, is ended, and holds no
   rollout.
-- The provisioning, against a real PostgreSQL: the `administratorRole` can grant a group and
-  reads nothing through it, and a role granted a group `WITH SET FALSE` makes nothing that
-  belongs to the group.
+- The provisioning, against a real PostgreSQL: the `administratorRole` can grant a group and is
+  given no read by its own grant; a role granted a group `WITH SET FALSE` makes nothing that
+  belongs to the group; and the check gives a group made before the role was named its grant.
+- The members the check reads are returned to a person with `ehos.resource.manage`, and not to
+  one who may only read environments or to a deployment's credential.
 - A run on Cloud SQL and one on RDS, recorded on the step's issue.
 
 ## Pros and cons of the options
@@ -507,7 +525,7 @@ To be written with the plan's steps; none exists yet.
 - Good, because one decision, one record and one command cover every database.
 - Bad, because a session's role signs in from wherever the provider's network admits, past the
   gateway and its check every fifteen seconds; `ehosctl` would take a cloud's CA on the
-  governance plane's word; a Job cannot make a role within D-177's two seconds; and what ends a
+  governance plane's word; a Job is unlikely to make a role within D-177's two seconds for a session opened alone; and what ends a
   session at its time would hold, all the time, the managing role's password or that of a role
   with `pg_signal_backend` on a server the company may share.
 
