@@ -276,7 +276,8 @@ wrong CA, a superuser or PostgreSQL 15 reports why not.
   bundle and the ranges from the resource. `POOL_SIZE` (D-120) comes from the role's limit as
   today.
 - The provisioning Job makes the schema's two group roles with the two roles, the grants Job
-  grants to them as on a managed instance, and nothing of EHOS makes a role their member. The Job
+  grants to them as on a managed instance, and nothing of EHOS makes a role their member but the role the
+  next sentence names. The Job
   grants each group to the entry's `administratorRole`, with the right to grant it; the role can
   then give itself the group, which D-170 says. The Job takes the role's name from what the
   chart rendered, and admission holds it there.

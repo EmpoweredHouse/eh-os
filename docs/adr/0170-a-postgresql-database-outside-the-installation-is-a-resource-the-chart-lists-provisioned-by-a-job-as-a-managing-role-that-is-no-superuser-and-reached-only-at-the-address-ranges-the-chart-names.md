@@ -234,8 +234,9 @@ another holds `ADMIN OPTION` on it and may not act as it, so the Job grants the 
 `SET` on the owner role to make the schema, and takes it back in the same transaction.
 It makes the
 schema's two group roles ([D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)), without login, with them; the grants Job grants to them as on a managed instance, and a
-removal that reclaims drops them with the two roles, marked the same way. EHOS makes no person's
-role a member of a group there, and no role but the one the next sentences name. The groups are
+removal that reclaims drops them with the two roles, marked the same way. EHOS makes no role a
+member of a group there but the managing role, which made the group and holds it by that, and
+the one the next sentences name. The groups are
 what the administrator grants to a person's own role, so a
 person gets one schema's tables, to read or to write, and not every schema's. From PostgreSQL 16
 only a role with `ADMIN OPTION` on a group may grant it, and the managing role, which made it,
