@@ -224,12 +224,13 @@ defmodule Ehos.Services.Agreements do
   end
 
   # D-175: the application's side is needed where the service names a host, and only then; it is
-  # given for the hosts it agreed to, so a host in force that it did not agree to makes it wait
-  # again, whatever path put that host in force.
+  # given for the hosts it agreed to, so hosts in force that are not those make it wait again,
+  # whatever path put them in force. A promotion keeps the sides it covered equal to the hosts it
+  # puts in force (`agreed_by_promotion/4`, `narrowed_by_promotion/4`).
   defp application_side(_agreement, []), do: :not_needed
 
   defp application_side(%Agreement{application_agreed_at: %DateTime{}} = agreement, hosts),
-    do: if(hosts -- agreement.application_hosts == [], do: :agreed, else: :waiting)
+    do: if(same_hosts?(hosts, agreement.application_hosts), do: :agreed, else: :waiting)
 
   defp application_side(_agreement, _hosts), do: :waiting
 
@@ -515,12 +516,15 @@ defmodule Ehos.Services.Agreements do
     end)
   end
 
-  # The hosts a person agrees to are those they were shown, in any order.
+  # The hosts a person agrees to are those they were shown, in any order. A version names at most
+  # 32 hosts, so a longer list is refused before it is sorted under the decision's locks.
   defp as_shown(shown, hosts) do
-    if is_list(shown) and Enum.sort(Enum.uniq(shown)) == Enum.sort(hosts),
+    if is_list(shown) and length(shown) <= 32 and same_hosts?(shown, hosts),
       do: :ok,
       else: {:error, :hosts_changed}
   end
+
+  defp same_hosts?(these, those), do: MapSet.new(these) == MapSet.new(those)
 
   # The service agreement given, and the hosts the service's version in force there names.
   defp with_hosts(service, caller, environment) do
@@ -707,6 +711,28 @@ defmodule Ehos.Services.Agreements do
   end
 
   def for_approver(_scope), do: []
+
+  @doc """
+  Records, inside the approval of a promotion of the utility service that adds no host but drops
+  some of `before`, the hosts in force there, to put `promoted` in force, that each side that agreed
+  to `before` now agrees to `promoted`, a part of them (D-175). It agrees to nothing new, so it needs
+  nothing of the callers; a host the promoted version drops is no longer agreed to, and a later
+  deployment that names it again waits for the application's side. Only `Ehos.Promotions`'
+  approval calls it.
+  """
+  @spec narrowed_by_promotion(Ecto.UUID.t(), Ecto.UUID.t(), [String.t()], [String.t()]) :: :ok
+  def narrowed_by_promotion(service_id, environment_id, before, promoted) do
+    Repo.all(
+      from g in Agreement,
+        where:
+          g.service_id == ^service_id and g.environment_id == ^environment_id and
+            is_nil(g.withdrawn_at) and not is_nil(g.application_agreed_at)
+    )
+    |> Enum.filter(&(application_side(&1, before) == :agreed))
+    |> Enum.each(
+      &Repo.update!(Ecto.Changeset.change(&1, application_hosts: Enum.sort(Enum.uniq(promoted))))
+    )
+  end
 
   # Only the rows of the applications the scopes reach, read from the database; each scope's
   # environment is checked after.

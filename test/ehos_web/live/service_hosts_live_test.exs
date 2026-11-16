@@ -39,15 +39,7 @@ defmodule EhosWeb.ServiceHostsLiveTest do
         admin,
         target,
         @image,
-        Jason.encode!(%{
-          "schema" => "ehos.manifest/v9",
-          "ehos_yaml" => "ehos.yaml/v8",
-          "kind" => "service",
-          "application" => service_name,
-          "serves" => [%{"name" => "http", "port" => 8080}],
-          "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"},
-          "needs" => %{"egress" => [%{"host" => "api.office.example.org", "port" => 443}]}
-        })
+        service_manifest(service_name, [%{"host" => "api.office.example.org", "port" => 443}])
       )
 
     asking =
@@ -69,10 +61,23 @@ defmodule EhosWeb.ServiceHostsLiveTest do
 
     %{
       conn: log_in_person(conn, administrator),
+      admin: admin,
       target: target,
       service: service,
       caller: caller
     }
+  end
+
+  defp service_manifest(name, egress) do
+    Jason.encode!(%{
+      "schema" => "ehos.manifest/v9",
+      "ehos_yaml" => "ehos.yaml/v8",
+      "kind" => "service",
+      "application" => name,
+      "serves" => [%{"name" => "http", "port" => 8080}],
+      "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"},
+      "needs" => %{"egress" => egress}
+    })
   end
 
   test "the service's tab shows its hosts and that the application's side waits", c do
@@ -97,6 +102,31 @@ defmodule EhosWeb.ServiceHostsLiveTest do
     view |> element("#withdraw-side-#{c.service.name}") |> render_click()
     assert render(view) =~ "You withdrew the agreement of #{c.caller.name}"
     assert has_element?(view, "#agree-side-#{c.service.name}")
+  end
+
+  test "a page shown before the hosts changed agrees to nothing", c do
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/#{c.caller.name}?#{[environment: c.target.name]}")
+
+    more = [
+      %{"host" => "api.office.example.org", "port" => 443},
+      %{"host" => "files.office.example.org", "port" => 443}
+    ]
+
+    {:ok, _} =
+      Deployments.deploy(c.admin, c.target, @image, service_manifest(c.service.name, more))
+
+    # The page refreshes when the deployment lands; a page that had not yet sends the hosts it
+    # showed before.
+    render_click(view, "agree_side", %{
+      "service" => c.service.name,
+      "hosts" => "api.office.example.org:443"
+    })
+
+    assert render(view) =~ "are not the ones you were shown"
+
+    assert {:ok, [%{application_side: :waiting}]} =
+             Agreements.requests(c.admin, c.caller, c.target)
   end
 
   test "a process owner of the application agrees on Approvals", c do

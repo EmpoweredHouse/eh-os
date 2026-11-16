@@ -74,8 +74,8 @@ EHOS records each one
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
 [the agreements API](../../agreements-api.md#service-agreements)). Where the service's version in
 force there names a host, the service agreement holds only once a person who may approve the
-application's releases there agrees to those hosts too, and stops holding when a host comes into
-force that the side did not agree to, as a deployment outside production can do; that side is given and withdrawn on the application's
+application's releases there agrees to those hosts too, and stops holding when the hosts change
+other than by a promotion, as a deployment outside production can change them; that side is given and withdrawn on the application's
 tab, on Approvals, in the API or with `ehosctl`, and is recorded. Both sides, Approvals, the API's
 listing and an application's deployments show the hosts of the service in that environment, and
 the review of a deployment or a promotion of an application that starts to ask for the service

@@ -287,6 +287,34 @@ defmodule Ehos.Services.ApplicationSideTest do
       refute holds?(c)
     end
 
+    test "a host dropped and named again waits for the application's side", c do
+      more = @hosts ++ [%{"host" => "files.office.example.org", "port" => 443}]
+      deploy(c.admin, c.target, service_manifest(c.service.name, more))
+      {:ok, _agreement} = agree(c, c.deployer)
+      {:ok, _agreement} = agree_side(c, c.owner)
+      assert holds?(c)
+
+      deploy(c.admin, c.target, service_manifest(c.service.name, @hosts))
+      refute holds?(c)
+      {:ok, _agreement} = agree_side(c, c.owner)
+      assert holds?(c)
+
+      deploy(c.admin, c.target, service_manifest(c.service.name, more))
+      refute holds?(c)
+    end
+
+    test "the hosts shown are compared as a set, and a list longer than a version names is refused",
+         c do
+      {:ok, _agreement} = agree(c, c.deployer)
+      [host] = hosts_now(c)
+
+      assert agree_side(c, c.owner, List.duplicate("other.example.org:443", 33) ++ [host]) ==
+               {:error, :hosts_changed}
+
+      assert {:ok, _agreement} = agree_side(c, c.owner, [host, host])
+      assert holds?(c)
+    end
+
     test "the application's side is withdrawn when the service names no host any more", c do
       {:ok, _agreement} = agree(c, c.deployer)
       {:ok, _agreement} = agree_side(c, c.owner)

@@ -664,7 +664,18 @@ defmodule Ehos.Promotions do
     ids = Callers.ids(outcome)
 
     cond do
+      outcome.adds == [] and outcome.before == outcome.after ->
+        {:ok, %{}}
+
       outcome.adds == [] ->
+        :ok =
+          Agreements.narrowed_by_promotion(
+            promotion.application_id,
+            environment.id,
+            outcome.before,
+            outcome.after
+          )
+
         {:ok, %{}}
 
       Callers.unkept(outcome, promotion.adds_hosts, promotion.callers) != [] ->
