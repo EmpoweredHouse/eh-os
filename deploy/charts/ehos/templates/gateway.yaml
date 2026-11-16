@@ -1,0 +1,429 @@
+{{- /*
+The data gateway (D-149, D-179): in ehos-system, it carries a person's database session from
+their client to the session's instance, one WebSocket per connection at data.<host>. Traefik passes
+that name through by SNI on the HTTPS entry point, with a PROXY v2 header, as it does the
+console's (console-route.yaml); the gateway ends TLS with a certificate of its own, from the
+console's issuer, and asks each client for the certificate of its session's key.
+
+It holds no database connection, no OpenBao access and no access to the cluster's API: its service
+account is bound to no role, and its one token is projected for the governance plane's internal
+listener, which asks the API server whose it is (TokenReview). It learns each tunnel's instance
+there, and checks its tunnels there every fifteen seconds.
+
+The internal listener's certificate comes from a CA of its own in ehos-system, which the gateway
+verifies; the data CA's certificate is copied to the governance plane, which hands it to clients.
+*/ -}}
+{{- if include "ehos.gatewayEnabled" . }}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $controller := include "ehos.ingressNamespace" . -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "gateway") -}}
+{{- $governanceName := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
+{{- $gateway := include "ehos.selectorLabels" (dict "context" . "component" "gateway") -}}
+{{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
+{{- $host := include "ehos.gatewayHost" . -}}
+{{- $issuer := include "ehos.consoleIssuer" . | fromJson -}}
+{{- $internal := printf "%s-internal" $governanceName -}}
+{{- $settings := dict
+  "governance" (printf "https://%s.%s.svc:4444" $governanceName $namespace)
+  "governanceCa" "/etc/ehos/internal-ca/ca.crt"
+  "tokenFile" "/var/run/ehos/governance/token"
+  "certificate" "/etc/ehos/gateway-tls"
+  "port" 8443
+  "healthPort" 4001
+  "maxTunnels" (int .Values.gateway.maxTunnels)
+  "connectionsPerClient" (int .Values.gateway.connectionsPerClient)
+-}}
+# The internal listener's CA, made once and kept in ehos-system, and the listener's certificate.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $internal }}-root
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $internal }}-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  isCA: true
+  commonName: EHOS internal listener CA
+  secretName: {{ $internal }}-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $internal }}-root
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $internal }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  ca:
+    secretName: {{ $internal }}-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $internal }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  secretName: {{ $internal }}
+  dnsNames:
+    - {{ printf "%s.%s.svc" $governanceName $namespace }}
+  usages: ["server auth"]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $internal }}
+    kind: Issuer
+    group: cert-manager.io
+---
+# D-179: the data CA's certificate, for the governance plane to hand to clients. trust-manager
+# copies the certificate alone, never the CA's key.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-data-ca-governance
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  sources:
+    - secret:
+        name: ehos-data-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $namespace }}
+{{- if $issuer.name }}
+---
+# D-179: the gateway's own certificate for data.<host>, from the console's issuer.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-tls
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  secretName: {{ $name }}-tls
+  dnsNames:
+    - {{ $host | quote }}
+  issuerRef:
+    group: cert-manager.io
+    kind: {{ $issuer.kind }}
+    name: {{ $issuer.name }}
+{{- end }}
+---
+# Bound to no role: its one token is projected for the internal listener's audience.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- $gateway | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      # A tunnel lives up to eight hours; a pod that stops closes its own, which ehosctl reports.
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: gateway
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: gateway
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: EHOS_GATEWAY
+              value: {{ $settings | toJson | quote }}
+          ports:
+            - name: tunnels
+              containerPort: 8443
+            # The probes' own listener, in the pod spec only.
+            - name: health
+              containerPort: 4001
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: governance-token
+              mountPath: /var/run/ehos/governance
+              readOnly: true
+            - name: internal-ca
+              mountPath: /etc/ehos/internal-ca
+              readOnly: true
+            - name: gateway-tls
+              mountPath: /etc/ehos/gateway-tls
+              readOnly: true
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.gateway.resources "default" "64Mi") | nindent 8 }}
+        # A token for the internal listener's audience alone, which the kubelet renews; it opens
+        # nothing of the API server's.
+        - name: governance-token
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken:
+                  audience: {{ include "ehos.internalAudience" . }}
+                  path: token
+                  expirationSeconds: 3600
+        # The internal listener's CA's certificate, without its key.
+        - name: internal-ca
+          secret:
+            secretName: {{ $internal }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        # The gateway's certificate and key, readable by the owner and the group only.
+        - name: gateway-tls
+          secret:
+            secretName: {{ $name }}-tls
+            defaultMode: 288
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  selector:
+    {{- $gateway | nindent 4 }}
+  ports:
+    - name: tunnels
+      port: 443
+      targetPort: tunnels
+---
+# D-149: the gateway's address, in the ingress controller's namespace, as the console's
+# (console-route.yaml): an ExternalName Service to the gateway's, and its name passed through by SNI
+# on the HTTPS entry point with a PROXY v2 header.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s.%s.svc.cluster.local" $name $namespace }}
+  ports:
+    - name: tunnels
+      port: 443
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransportTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  proxyProtocol:
+    version: 2
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: {{ printf "HostSNI(`%s`)" $host | quote }}
+      services:
+        - name: {{ $name }}
+          port: tunnels
+          serversTransport: {{ $name }}
+  tls:
+    passthrough: true
+---
+# D-149: the ingress controller alone reaches the gateway, on its tunnels' port; the gateway reaches
+# the cluster's DNS, the governance plane's internal listener and the instances' PostgreSQL, and
+# nothing else. Its health port is the kubelet's, whose probes NetworkPolicy does not filter on k3s.
+# kube-router evaluates after a Service's translation, so the rules name pods and their own ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-network
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  podSelector:
+    matchLabels:
+      {{- $gateway | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $controller }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 8443
+          protocol: TCP
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $governance | nindent 14 }}
+      ports:
+        - port: 4444
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $data }}
+          podSelector:
+            matchLabels:
+              cnpg.io/podRole: instance
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+# D-149: the internal listener admits the gateway's pods alone. The gateway runs only where the
+# console's TLS is the governance plane's, so ingress-controller.yaml's rule already selects these
+# pods and admits the ingress controller to the console's two ports; nothing else reaches them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "governance-internal-ingress") }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  podSelector:
+    matchLabels:
+      {{- $governance | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- $gateway | nindent 14 }}
+      ports:
+        - port: 4444
+          protocol: TCP
+---
+# D-149: the gateway's pods reach every instance's PostgreSQL, and nothing else of an instance's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-from-gateway
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace }}
+          podSelector:
+            matchLabels:
+              {{- $gateway | nindent 14 }}
+      ports:
+        - port: 5432
+          protocol: TCP
+{{- end }}

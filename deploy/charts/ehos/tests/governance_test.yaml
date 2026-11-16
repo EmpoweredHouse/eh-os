@@ -825,6 +825,28 @@ tests:
             - name: https
               port: 443
               targetPort: https
+            # D-149: the data gateway's calls, where it runs.
+            - name: internal
+              port: 4444
+              targetPort: internal
+
+  - it: carries no internal port where the data gateway does not run
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      gateway.enabled: false
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: http
+            - name: https
+              port: 443
+              targetPort: https
 
   - it: asks cert-manager for the console's certificate from the issuer the installer names
     set:

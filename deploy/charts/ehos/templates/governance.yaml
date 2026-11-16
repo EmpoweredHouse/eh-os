@@ -128,6 +128,38 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ $namespace }}
+{{- if include "ehos.gatewayEnabled" . }}
+---
+# D-149 (#1623): who a token presented to the internal listener belongs to, as the API server says.
+# A TokenReview reads nothing and is kept nowhere; `create` on it is all this grants.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-token-review
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-token-review
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-token-review
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -213,6 +245,11 @@ spec:
             # (docs/architecture/cross-cutting/properties.md).
             - name: health
               containerPort: 4001
+            {{- if include "ehos.gatewayEnabled" . }}
+            # D-149: the data gateway's calls, on a listener of their own.
+            - name: internal
+              containerPort: 4444
+            {{- end }}
           startupProbe:
             httpGet:
               path: /health/live
@@ -261,6 +298,15 @@ spec:
             # #464: the password the store asks of whoever reads it (D-94).
             - name: telemetry-store
               mountPath: /etc/ehos/telemetry-store
+              readOnly: true
+            {{- end }}
+            {{- if include "ehos.gatewayEnabled" . }}
+            # D-149: the internal listener's certificate, and the data CA a client keeps (D-179).
+            - name: internal-tls
+              mountPath: /etc/ehos/internal-tls
+              readOnly: true
+            - name: data-ca
+              mountPath: /etc/ehos/data-ca
               readOnly: true
             {{- end }}
             {{- if include "ehos.secretsEnabled" . }}
@@ -328,6 +374,21 @@ spec:
         {{- if include "ehos.secretsEnabled" . }}
         {{- include "ehos.secretsVolume" . | nindent 8 }}
         {{- end }}
+        {{- if include "ehos.gatewayEnabled" . }}
+        - name: internal-tls
+          secret:
+            secretName: {{ $name }}-internal
+            defaultMode: 288
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        # Only the certificate, which trust-manager copies here (gateway.yaml).
+        - name: data-ca
+          configMap:
+            name: ehos-data-ca-governance
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -349,29 +410,20 @@ spec:
       port: 443
       targetPort: https
     {{- end }}
+    {{- if include "ehos.gatewayEnabled" . }}
+    - name: internal
+      port: 4444
+      targetPort: internal
+    {{- end }}
 {{- $tlsSecret := ($.Values.governance.ingress.tls | default dict).secretName }}
 {{- if and .Values.governance.ingress.enabled $tlsSecret }}
 {{- /*
 D-117: the governance plane ends the console's TLS itself, with a certificate it holds in its own
 namespace. How Traefik reaches it is console-route.yaml.
 */}}
-{{- $tls := $.Values.governance.ingress.tls }}
-{{- $annotations := $.Values.governance.ingress.annotations | default dict }}
-{{- $issuerKind := "ClusterIssuer" }}
-{{- $issuer := $tls.clusterIssuer | default (get $annotations "cert-manager.io/cluster-issuer") }}
-{{- if and (not $issuer) (get $annotations "cert-manager.io/issuer") }}
-{{- $issuerKind = "Issuer" }}
-{{- $issuer = get $annotations "cert-manager.io/issuer" }}
-{{- end }}
-{{- /* D-158 (#1195): with public certificates, the console's certificate is the DNS-01 account's. */}}
-{{- if include "ehos.publicCertificates" $ }}
-{{- $acme := include "ehos.acmeConsoleIssuer" $ }}
-{{- if not (or (not $issuer) (and (eq $issuerKind "ClusterIssuer") (eq $issuer $acme))) }}
-{{- fail (printf "governance.ingress names the issuer %q for the console: with publicCertificates.enabled its certificate is %s's, so name it or none" $issuer $acme) }}
-{{- end }}
-{{- $issuerKind = "ClusterIssuer" }}
-{{- $issuer = $acme }}
-{{- end }}
+{{- $consoleIssuer := include "ehos.consoleIssuer" $ | fromJson }}
+{{- $issuerKind := $consoleIssuer.kind }}
+{{- $issuer := $consoleIssuer.name }}
 {{- if $issuer }}
 ---
 apiVersion: cert-manager.io/v1

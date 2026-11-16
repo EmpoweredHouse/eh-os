@@ -1,0 +1,174 @@
+suite: the data gateway (D-149, D-179)
+templates:
+  - templates/gateway.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+tests:
+  - it: runs the image as the gateway in ehos-system, with only a token for the internal listener
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: ehos-gateway
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].env[0]
+          value:
+            name: EHOS_ROLE
+            value: gateway
+      - equal:
+          path: spec.template.spec.containers[0].env[2].name
+          value: EHOS_GATEWAY
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[2].value
+          pattern: '"governance":"https://ehos-governance.ehos-system.svc:4444"'
+      - equal:
+          path: spec.template.spec.volumes[1].projected.sources
+          value:
+            - serviceAccountToken:
+                audience: ehos-governance-internal
+                path: token
+                expirationSeconds: 3600
+      - equal:
+          path: spec.template.spec.volumes[2].secret
+          value:
+            secretName: ehos-governance-internal-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: has a service account bound to no role, with no token mounted by default
+    documentSelector:
+      path: kind
+      value: ServiceAccount
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: certifies data.<host> from the console's issuer
+    documentSelector:
+      path: metadata.name
+      value: ehos-gateway-tls
+    asserts:
+      - equal:
+          path: spec
+          value:
+            secretName: ehos-gateway-tls
+            dnsNames: [data.ehos.example.com]
+            issuerRef:
+              group: cert-manager.io
+              kind: ClusterIssuer
+              name: ehos-local-ca
+
+  - it: passes data.<host> through by SNI with a PROXY header, as the console's address
+    documentSelector:
+      path: kind
+      value: IngressRouteTCP
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            entryPoints: [websecure]
+            routes:
+              - match: HostSNI(`data.ehos.example.com`)
+                services:
+                  - name: ehos-gateway
+                    port: tunnels
+                    serversTransport: ehos-gateway
+            tls:
+              passthrough: true
+
+  - it: admits only the ingress controller, and reaches only DNS, the internal listener and 5432
+    documentSelector:
+      path: metadata.name
+      value: ehos-gateway-network
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - port: 8443
+              protocol: TCP
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: ehos-ingress
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: governance
+            ports:
+              - port: 4444
+                protocol: TCP
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - port: 5432
+              protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+
+  - it: admits the gateway alone to the internal listener
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-internal-ingress
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: gateway
+              ports:
+                - port: 4444
+                  protocol: TCP
+
+  - it: renders nothing when turned off, or where the console's TLS is not the governance plane's
+    set:
+      gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing without the console's TLS
+    set:
+      governance.ingress.tls.secretName: null
+    asserts:
+      - hasDocuments:
+          count: 0

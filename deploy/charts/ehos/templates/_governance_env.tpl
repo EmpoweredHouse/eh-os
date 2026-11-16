@@ -70,6 +70,15 @@ the migrations and `runtime` for the server: only the database role differs (D-3
   value: "4000"
 - name: HEALTH_PORT
   value: "4001"
+{{- if include "ehos.gatewayEnabled" . }}
+{{- /* D-149, D-179: the data gateway's internal listener, and the data CA a client keeps. */}}
+- name: EHOS_INTERNAL_LISTENER
+  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) | toJson | quote }}
+- name: EHOS_DATA_CA_FILE
+  value: /etc/ehos/data-ca/ca.crt
+- name: EHOS_DATA_NAMESPACE
+  value: {{ include "ehos.dataNamespace" . | quote }}
+{{- end }}
 - name: POOL_SIZE
   value: {{ .Values.governance.database.poolSize | quote }}
 {{- /* D-90: what the installation is, for its page. */}}

@@ -1339,3 +1339,57 @@ pinger_enable off
 max_filedescriptors 1024
 shutdown_lifetime 1 seconds
 {{- end -}}
+
+{{/*
+The issuer of the console's certificate, as JSON `{"kind", "name"}`, or `{}` when the chart makes
+no certificate for it (D-117, D-158): `governance.ingress.tls.clusterIssuer`, or the issuer
+`governance.ingress.annotations` names; with public certificates, the console's DNS-01 account,
+which refuses any other. The data gateway's certificate comes from the same issuer (D-179).
+*/}}
+{{- define "ehos.consoleIssuer" -}}
+{{- $tls := .Values.governance.ingress.tls | default dict -}}
+{{- $annotations := .Values.governance.ingress.annotations | default dict -}}
+{{- $kind := "ClusterIssuer" -}}
+{{- $issuer := $tls.clusterIssuer | default (get $annotations "cert-manager.io/cluster-issuer") -}}
+{{- if and (not $issuer) (get $annotations "cert-manager.io/issuer") -}}
+{{- $kind = "Issuer" -}}
+{{- $issuer = get $annotations "cert-manager.io/issuer" -}}
+{{- end -}}
+{{- if include "ehos.publicCertificates" . -}}
+{{- $acme := include "ehos.acmeConsoleIssuer" . -}}
+{{- if not (or (not $issuer) (and (eq $kind "ClusterIssuer") (eq $issuer $acme))) -}}
+{{- fail (printf "governance.ingress names the issuer %q for the console: with publicCertificates.enabled its certificate is %s's, so name it or none" $issuer $acme) -}}
+{{- end -}}
+{{- $kind = "ClusterIssuer" -}}
+{{- $issuer = $acme -}}
+{{- end -}}
+{{- if $issuer -}}
+{{- dict "kind" $kind "name" $issuer | toJson -}}
+{{- else -}}
+{}
+{{- end -}}
+{{- end -}}
+
+{{/*
+"true" when the data gateway runs (D-149): `gateway.enabled`, data instances to reach, and the
+console's TLS ended by the governance plane, whose address is passed through as the gateway's is;
+empty otherwise.
+*/}}
+{{- define "ehos.gatewayEnabled" -}}
+{{- $gateway := .Values.gateway | default dict -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- $tls := (.Values.governance.ingress.tls | default dict).secretName -}}
+{{- if and (ne (toString $gateway.enabled) "false") $instances .Values.governance.ingress.enabled $tls -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/* The data gateway's host name, `data.<host>` (D-179). */}}
+{{- define "ehos.gatewayHost" -}}
+{{- printf "data.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
+{{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}
+{{- define "ehos.internalAudience" -}}
+ehos-governance-internal
+{{- end -}}

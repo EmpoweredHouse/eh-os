@@ -56,6 +56,11 @@ spec:
       - selector:
           dnsNames:
             - {{ $host | quote }}
+            {{- if include "ehos.gatewayEnabled" . }}
+            # D-179: the data gateway's name, with an acme-dns account of its own in the account
+            # Secret, and its own CNAME at _acme-challenge.data.<host>.
+            - {{ include "ehos.gatewayHost" . | quote }}
+            {{- end }}
         dns01:
           acmeDNS:
             host: {{ $public.console.acmeDNS.host | quote }}
@@ -168,11 +173,11 @@ spec:
          !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
          variables.names.size() > 0 &&
          (variables.issuer == {{ $console | squote }}
-           ? variables.names.all(name, name == {{ $host | squote }})
+           ? variables.names.all(name, name in [{{ $host | squote }}, {{ include "ehos.gatewayHost" . | squote }}])
            : variables.names.all(name, name.matches({{ $addressPattern | squote }}) ||
                {{ $mapped }})))
       message: >-
-        A certificate from {{ $console }} names {{ $host }} alone, and one from {{ $issuer }}
+        A certificate from {{ $console }} names {{ $host }} or {{ include "ehos.gatewayHost" . }}, and one from {{ $issuer }}
         names <label>.<label>.{{ $host }} or a name under environments.domains.allowed, never
         {{ $host }} or under it; each serves TLS only, and is no CA.
       reason: Forbidden
