@@ -40,14 +40,12 @@ Steps 4 to 9 stand. A database outside the installation (D-170) waits for this s
 
 **Next:**
 
-1. CI's Cluster job: `RolloutTest`'s grants Job finds no CPU on the node since the keeper runs
-   ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)).
-2. Step 4's second pull request: a deployment ends the sessions on its application ×
+1. Step 4's second pull request: a deployment ends the sessions on its application ×
    environment first, and the operator holds its rollout until their ends are applied and the
    keeper's interval has passed (decided on #1606, with its constraint on an object written after
    a deployment's end). EHOS's API already opens, lists and ends a session (PR #1608); #1594 and
    #1595 are step 3c's follow-ups, #1601 and #1604 step 3d's.
-3. Before a write session reaches a person, the user decides #1075 (what a write session may
+2. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group.
 
 ## Context
