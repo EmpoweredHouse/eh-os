@@ -368,6 +368,24 @@ dataResources:
       # at once used 178 Mi of it on a pilot application's server (20 October 2026); six are #734.
       parameters:
         shared_buffers: 64MB
+  # -- PostgreSQL databases outside the installation, such as Cloud SQL or RDS, that EHOS
+  # registers as resources. Each entry is a `name`, as an instance's and not one of theirs; the
+  # major `version`, 16 or later; the `host`, a DNS name that the server's certificate carries,
+  # not an address; the `port`, 5432 unless given; the `database` EHOS is given there, a lowercase
+  # PostgreSQL name; the `ca`, the certificates that signed the server's, in PEM; the
+  # `addressRanges`, the IPv4 subnets the database answers from, each /20 or narrower, with its
+  # address bits after the prefix at zero, and not loopback or link-local; the
+  # `managingRoleSecret`, the name of a `kubernetes.io/basic-auth` Secret that you make in
+  # `ehos-data`, not starting with `ehos-role-` or `ehos-sessions-`; and optionally the
+  # `administratorRole`, your own role there, not starting with `ehos_` or `pg_`. List a host
+  # name that you control: a restore makes a new server, and you then point the name at it. Do
+  # not change the `host`, `port` or `database` of an entry while a resource binding names it:
+  # EHOS then refuses to start.
+  external: []
+  # -- Takes a non-empty `external` list. This version of EHOS registers such a database, but
+  # cannot make a schema there or remove one, so a deployment bound to it fails. Set it only to
+  # develop EHOS.
+  externalUnderDevelopment: false
   ca:
     # -- The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be
     # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and
