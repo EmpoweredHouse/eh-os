@@ -6,6 +6,7 @@ defmodule Ehos.DeploymentPollerTest do
   # one test sets the application's environment.
   use Ehos.DataCase, async: false
 
+  import Ehos.MigrationsFixtures
   import Ehos.OpenBao
   import ExUnit.CaptureLog
   import Hammox
@@ -46,6 +47,14 @@ defmodule Ehos.DeploymentPollerTest do
     assert Ehos.Repo.all(Ehos.Secrets.Deletion) == []
   end
 
+  @tag evidence: "#1593"
+  test "a pass does nothing while an upgrade rolls out past this release" do
+    mock_deployment_objects_never()
+    apply_unknown_migration()
+
+    assert Poller.pass() == {:ok, []}
+  end
+
   test "is started on a governance node when enabled, and not otherwise" do
     assert Poller in Ehos.Application.children(governance(poller: true))
     refute Poller in Ehos.Application.children(governance(poller: false))
@@ -75,4 +84,7 @@ defmodule Ehos.DeploymentPollerTest do
 
   defp mock_deployment_objects_none,
     do: stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+  defp mock_deployment_objects_never,
+    do: expect(ClusterMock, :deployment_objects, 0, fn -> {:ok, %{}} end)
 end
