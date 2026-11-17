@@ -55,6 +55,13 @@ GitHub (`docs/releases.md`).
   `upgrade_in_progress`, and the console shows the same sentence on the page. Before, that server
   decided by the rules of the earlier version.
 
+### Security
+
+- Plug 1.20.4, from 1.20.3, for EEF-CVE-2026-120287: the multipart parser counted a part with no
+  headers as 0 bytes towards its length limit. A request with many such parts could make a node
+  read and parse much more than the limit. EHOS parses multipart bodies on its public endpoint
+  before it checks who sends them.
+
 ## [0.29.0] - 2026-11-16
 
 ### Added
