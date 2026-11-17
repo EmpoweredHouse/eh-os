@@ -40,6 +40,11 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosresources"]
     verbs: ["get", "list", "watch"]
+  # D-186: it deletes an EhosResource its settings have not listed for an hour, which the chart
+  # writes as a hook and Helm does not delete.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehosresources"]
+    verbs: ["delete"]
   # It owns their status (D-28).
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status", "ehosresources/status"]

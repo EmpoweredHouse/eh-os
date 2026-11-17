@@ -15,6 +15,11 @@ defmodule Ehos.Operator.ResourceController do
   It reports one condition, `Fit`: `True` when every line of the check passed, and no listed
   range overlaps the cluster's own addresses (`Ehos.Operator.ClusterRanges`); `False` with the
   first line that failed; `Unknown` while it waits for a check.
+
+  An object whose name the settings have not listed for an hour, which `notListedSince` in its
+  status records, it deletes (D-186): the chart writes the object as a hook, which Helm does not
+  delete when the entry leaves the list. The hour keeps it from deleting, during an upgrade, an
+  object the chart wrote for an entry that the operator of the release before does not know yet.
   """
 
   use Bonny.ControllerV2
@@ -51,10 +56,10 @@ defmodule Ehos.Operator.ResourceController do
     with {:ok, settings} <- settings(),
          {:ok, entry} <- listed(settings, object),
          {:ok, jobs} <- jobs(axn.conn, object) do
-      checked(axn, entry, settings, jobs)
+      axn |> listed_again() |> checked(entry, settings, jobs)
     else
       {:unknown, reason, message} -> fit(axn, "Unknown", reason, message)
-      {:unfit, reason, message} -> fit(axn, "False", reason, message)
+      {:not_listed, message} -> not_listed(axn, message, DateTime.utc_now())
     end
   end
 
@@ -71,7 +76,7 @@ defmodule Ehos.Operator.ResourceController do
   defp listed(settings, %{"metadata" => %{"name" => name}, "spec" => spec}) do
     case Map.fetch(settings.external_resources, name) do
       :error ->
-        {:unfit, "NotListed",
+        {:not_listed,
          "The installation's values do not list #{name}, so the operator does not check it."}
 
       {:ok, entry} ->
@@ -315,6 +320,49 @@ defmodule Ehos.Operator.ResourceController do
     end
   end
 
+  # D-186: deleted an hour after the settings stopped listing it, as its status records.
+  defp not_listed(axn, message, now) do
+    since = get_in(axn.resource, ["status", "notListedSince"])
+
+    case since && DateTime.from_iso8601(since) do
+      {:ok, at, _offset} ->
+        if DateTime.diff(now, at) >= @every_seconds,
+          do: object_deleted(axn),
+          else: axn |> fit("False", "NotListed", message) |> not_listed_since(since)
+
+      _none ->
+        axn |> fit("False", "NotListed", message) |> not_listed_since(iso8601(now))
+    end
+  end
+
+  defp listed_again(%Axn{resource: %{"status" => %{"notListedSince" => _since}}} = axn),
+    do: Axn.update_status(axn, &Map.delete(&1, "notListedSince"))
+
+  defp listed_again(axn), do: axn
+
+  defp not_listed_since(axn, since),
+    do: Axn.update_status(axn, &Map.put(&1, "notListedSince", since))
+
+  defp object_deleted(%Axn{resource: %{"metadata" => %{"name" => name}}} = axn) do
+    case Kube.current().delete(
+           axn.conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosResource",
+           Ehos.Cluster.namespace(),
+           name
+         ) do
+      result when result in [:ok, {:error, :not_found}] ->
+        Logger.info("EhosResource #{name}: not listed for an hour, deleted.")
+
+      {:error, reason} ->
+        Logger.warning("Deleting EhosResource #{name}: #{Ehos.Cluster.describe(reason)}")
+    end
+
+    axn
+  end
+
+  defp iso8601(at), do: at |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+
   defp fit(axn, status, reason, message) do
     condition = %{
       "type" => "Fit",
@@ -324,14 +372,12 @@ defmodule Ehos.Operator.ResourceController do
       "observedGeneration" => get_in(axn.resource, ["metadata", "generation"])
     }
 
-    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    now = iso8601(DateTime.utc_now())
 
     Axn.update_status(axn, fn status ->
-      Map.put(
-        status,
-        "conditions",
-        Condition.put(Map.get(status, "conditions", []), condition, now)
-      )
+      status
+      |> Map.delete("notListedSince")
+      |> Map.put("conditions", Condition.put(Map.get(status, "conditions", []), condition, now))
     end)
   end
 
