@@ -253,8 +253,8 @@ defmodule Ehos.Cluster.DataGatewayTest do
   # open, so the tunnel does, until the test ends or the tunnel closes. With `backoff_type: :stop`,
   # the connection stops when its tunnel closes, so it runs under the test's supervisor, as a child
   # never restarted, and not linked to the test: linked, it ended the test before the tunnel's
-  # close reached it (#1651). It answers before the connection is made, so a first query, which
-  # waits for it, proves the sign-in.
+  # close reached it (#1651). `start_supervised!/1` answers before the connection is made, so a
+  # first query, which waits for it, proves the sign-in.
   defp sign_in(c, port) do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
