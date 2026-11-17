@@ -827,17 +827,13 @@ D-170: the PostgreSQL databases outside the installation, checked, as a JSON lis
 name, the major version it runs, the one database EHOS is given there (`host`, `port`,
 `database`), the certificates that signed its server's (`ca`), the IPv4 ranges it answers from,
 the Secret in ehos-data that holds the managing role, and the administrator's own role, "" when
-none is given. The chart takes a list with an entry only with `externalUnderDevelopment`: until
-EHOS can make a schema there and drop one, no released chart offers it.
+none is given.
 */}}
 {{- define "ehos.dataExternal" -}}
 {{- $resources := .Values.dataResources | default dict -}}
 {{- $given := $resources.external | default list -}}
 {{- if not (kindIs "slice" $given) -}}
 {{- fail "dataResources.external must be a list of databases outside the installation" -}}
-{{- end -}}
-{{- if and $given (ne (toString $resources.externalUnderDevelopment) "true") -}}
-{{- fail "dataResources.external: this version of EHOS cannot make a schema on a database outside the installation, nor remove one. Remove the list, or set dataResources.externalUnderDevelopment to develop it (D-170)" -}}
 {{- end -}}
 {{- $names := dict -}}
 {{- range (include "ehos.dataInstances" . | fromJsonArray) -}}

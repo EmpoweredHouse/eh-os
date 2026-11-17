@@ -189,12 +189,12 @@ the new key, and once every workload has restarted with both certificates, remov
 
 A company can run an application's PostgreSQL database outside the installation, for example on
 Cloud SQL or RDS. `dataResources.external` lists each such database, and EHOS registers it as a
-resource on each install and upgrade. This version of EHOS does not make a schema there yet, so
-the chart takes the list only with `dataResources.externalUnderDevelopment: true`.
+resource on each install and upgrade. EHOS checks each database every hour, makes each bound
+application's schema and roles there, and drops them when an ephemeral environment is taken down.
+EHOS takes no backup of such a database and does not restore it: the provider and you do.
 
 ```yaml
 dataResources:
-  externalUnderDevelopment: true
   external:
     - name: billing
       version: 17
@@ -224,9 +224,37 @@ The chart refuses an entry when one of these is true:
 Give a host name that you control, not the endpoint of the provider. A restore makes a new server
 with a new endpoint, and you then point your name at it.
 
-Do not change the `host`, the `port` or the `database` of an entry while a resource binding names
-it. If you do, the new governance plane does not start, and the old one continues to serve. The
-operator gets the new values all the same. Put the entry back as it was, and upgrade again.
+Do not take an entry away, or change its `host`, its `port` or its `database`, while a resource
+binding names it. Before an upgrade changes anything, a Job of the chart checks the new list
+against the resource bindings, and the upgrade is refused with the names it would move. Put each
+entry back as it was, and upgrade again. Do not upgrade with `--no-hooks`: the Job then does not
+run, the operator gets the new values, and only the new governance plane refuses to start. An
+entry that no binding names can leave the list; its `EhosResource` goes an hour later.
+
+If you change or remove `administratorRole`, the check takes back each group from the role it
+named before, with every grant of a group that role made, within the hour.
+
+A deployment removed from a production environment keeps its schema, its two roles and its two
+groups there. To drop them, run these statements as the database's administrator, as the role
+that made the managing role, with the deployment's schema in place of `ehos_app_env`. They name
+no password:
+
+```sql
+GRANT "ehos_manager" TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
+SET ROLE "ehos_manager";
+GRANT "ehos_app_env_owner" TO "ehos_manager" WITH INHERIT FALSE, SET TRUE;
+SET ROLE "ehos_app_env_owner";
+DROP SCHEMA "ehos_app_env" CASCADE;
+ALTER DEFAULT PRIVILEGES FOR ROLE "ehos_app_env_owner" GRANT EXECUTE ON ROUTINES TO PUBLIC;
+SET ROLE "ehos_manager";
+REVOKE "ehos_app_env_owner" FROM "ehos_manager";
+DROP ROLE "ehos_app_env_read", "ehos_app_env_write", "ehos_app_env_app", "ehos_app_env_owner";
+RESET ROLE;
+REVOKE "ehos_manager" FROM CURRENT_USER;
+```
+
+`ehos_manager` is the managing role that `managingRoleSecret` names. EHOS's binding stays: a
+later deployment of that application there is refused, since its data is gone.
 
 ## What it installs
 
@@ -248,13 +276,14 @@ operator gets the new values all the same. Put the entry back as it was, and upg
   an entry, keeps the namespace, the instances with their data, and their network rules: delete
   one with `kubectl` once nothing is bound to it. After an uninstall the admission policies are
   gone, and the kept rules still admit any namespace labelled as the operator's.
-- For each database outside the installation that `dataResources.external` lists, nothing but
-  its entry in the register. The chart takes the list only with
-  `dataResources.externalUnderDevelopment`, because this version of EHOS cannot make a schema on
-  such a database or remove one: a deployment bound to it fails, and its condition `DataReady`
-  says why. With such a database and no instance, `ehos-data` has a rule that denies all traffic
-  and nothing else. The chart refuses an entry that is not correct, with a sentence that names
-  the entry ([Databases outside the installation](#databases-outside-the-installation)).
+- For each database outside the installation that `dataResources.external` lists: its
+  `EhosResource` in EHOS's namespace, its CA in `ehos-data` and in a trust-manager `Bundle`, and
+  network rules that let the check and provisioning Jobs reach its address ranges on its port.
+  With such a database and no instance, `ehos-data` has a rule that denies all traffic beside
+  these. The chart refuses an entry that is not correct, with a sentence that names the entry
+  ([Databases outside the installation](#databases-outside-the-installation)).
+- For an upgrade, a Job that runs before Helm changes anything and refuses a list that moves a
+  database a resource binding names. Helm deletes it once it succeeded.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment and a Service. Migrations run in an init container before

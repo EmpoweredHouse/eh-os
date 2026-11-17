@@ -103,7 +103,7 @@ admits SSH only from the addresses that `ehosctl server up` is given or finds. W
 is behind the ingress controller, its listeners admit, of the cluster's pods, the ingress
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
 Security, can reach them too. The rows of a database outside the installation are not in the
-picture: they run behind a development flag.
+picture yet.
 
 ### Where people come in
 
@@ -147,10 +147,10 @@ picture: they run behind a development flag.
 
 ### To a database outside the installation
 
-Decided ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)), and built behind a development flag of the chart as far as the check
+Decided ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-186](../../adr/0186-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)) and built: the check
 of the database, a deployment's schema and roles there, what an ephemeral environment's teardown
-drops there, and the admission of the rules and Jobs. What refuses an upgrade that moves a
-database a resource binding names, before the chart's objects change, is not built.
+drops there, the refusal of an upgrade that moves a database a resource binding names, and the
+admission of the rules and Jobs.
 
 | Boundary | What crosses | Guard | Shown by | Open |
 | --- | --- | --- | --- | --- |

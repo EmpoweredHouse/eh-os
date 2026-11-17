@@ -86,8 +86,15 @@ tests:
             apiGroups: ["ehos.empowered.house"]
             resources: ["ehosresources"]
             verbs: ["get", "list", "watch"]
+      # D-186: and deletes one its settings have not listed for an hour, nothing else of EHOS's.
       - equal:
-          path: rules[2].resources
+          path: rules[2]
+          value:
+            apiGroups: ["ehos.empowered.house"]
+            resources: ["ehosresources"]
+            verbs: ["delete"]
+      - equal:
+          path: rules[3].resources
           value: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status", "ehosresources/status"]
 
   - it: holds no permission over pods, secrets, network policies or namespaces

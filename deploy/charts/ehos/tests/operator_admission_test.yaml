@@ -411,7 +411,6 @@ tests:
   - it: lets the operator write in ehos-data the check Job of a listed database, and no other Job
     documentIndex: 0
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - name: billing
           version: 17
@@ -446,7 +445,6 @@ tests:
   - it: lets the operator write in ehos-data a provisioning Job with the chart's values and the binding's names
     documentIndex: 0
     set:
-      dataResources.externalUnderDevelopment: true
       environments.databaseRoles.ownerConnectionLimit: 4
       dataResources.external:
         - name: billing
@@ -538,7 +536,6 @@ tests:
   - it: admits in an environment's rule only the ranges the chart lists, each with its port
     documentIndex: 8
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - name: billing
           version: 17
