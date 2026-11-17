@@ -17,8 +17,10 @@ binding** that says which resource an environment uses, and the **schema** EHOS 
 
 ## Resources
 
-A **resource** is something real that satisfies a kind of need. Today there is one kind, a
-PostgreSQL instance that CloudNativePG runs inside the installation. By default the chart installs two
+A **resource** is something real that satisfies a kind of need. Today there is one kind,
+PostgreSQL. The chart's instances run inside the installation, by CloudNativePG; a database outside
+the installation is a second provider, behind a development flag
+([below](#a-database-outside-the-installation)). By default the chart installs two instances
 ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
 
 - `shared`, for production environments;
@@ -63,7 +65,9 @@ Neither group may change the schema, call a routine the migrations made, or give
 another role. A person's session will get a role that is a member of one group
 ([reaching an application's data](data-sessions.md)); until then, no role is a member of either.
 
-The operator makes the roles and the groups through CloudNativePG's own objects, and a short job
+On an instance, the operator makes the roles and the groups through CloudNativePG's own objects;
+on a database outside the installation, a Job does
+([below](#a-database-outside-the-installation)). A short job
 run as the owner role grants the runtime role and the groups their rights. The runtime role alone
 gets the routines the migrations make. The job runs again for an instance made again under its
 name, which has none of these rights. It also takes back what an earlier design's role,
@@ -80,7 +84,8 @@ address at start ([what a workload is given at start](../application/given-at-st
   `trial`, where candidates' databases live, does not reach `shared`, production's
   ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
 - **Encryption.** A connection is only over TLS, verified against the installation's data
-  certificate authority ([certificates](certificates.md)).
+  certificate authority, or, for a database outside the installation, against the authorities the
+  chart names for it alone ([certificates](certificates.md)).
 
 What they share, because they share an instance ([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): the catalogue, so every schema's tables,
 columns, views and functions' bodies; notification channels, which any role may listen on; the
@@ -116,8 +121,8 @@ run yet.
   the managing role. The Job reads PostgreSQL for whose a schema is: a role of the binding's names
   must carry the comment the Job writes when it makes it, and be one the managing role made
   ([`Ehos.Operator.Provision`](../../../lib/ehos/operator/provision.ex)). Another Job checks the
-  resource on a schedule, and a deployment bound to a resource whose check does not pass is
-  refused. What the check found is the operator's word, so
+  resource on a schedule, and a deployment bound to a resource whose check does not pass waits
+  until it passes; the governance plane does not refuse it yet. What the check found is the operator's word, so
   it guards against a mistake and not against a compromised operator. Admission holds each Job to
   the pod EHOS's code makes. No pod of EHOS's but these Jobs mounts the managing role's password;
   the cluster's administrator and the controllers that read every Secret can read it
