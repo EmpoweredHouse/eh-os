@@ -487,15 +487,23 @@ defmodule Ehos.Deployments.Realisation do
   # withdrawn since the pass read them, and already written by another writer, is not put back.
   defp written_again(deployment, still?) do
     _locked = Locks.locked(deployment.object)
-    {:ok, if(still?.(deployment), do: written(deployment), else: :ok)}
+
+    case still?.(deployment) do
+      true -> {:ok, written(deployment)}
+      false -> {:ok, :ok}
+      {:error, _reason} = unread -> {:ok, unread}
+    end
   end
 
   # A stalled decision is written again only while its object still carries it: a later decision's
   # writer, which takes the same lock, may have written over it, and a later one that failed leaves
-  # it there.
-  defp still_carried?(%Deployment{id: id, spec: spec}) do
-    name = Cluster.name(spec["application"], spec["environment"])
-    match?({:ok, %{"deployment" => ^id}}, Cluster.current().deployment_spec(name))
+  # it there. An object that cannot be read is not written, and said so as a write that failed.
+  defp still_carried?(%Deployment{id: id, object: object}) do
+    case Cluster.current().deployment_spec(object) do
+      {:ok, %{"deployment" => ^id}} -> true
+      {:ok, _other} -> false
+      {:error, _reason} = unread -> unread
+    end
   end
 
   defp in_force?(%Deployment{} = deployment) do

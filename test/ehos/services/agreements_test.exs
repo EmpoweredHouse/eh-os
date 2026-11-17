@@ -554,6 +554,22 @@ defmodule Ehos.Services.AgreementsTest do
       refute_received {:written, _spec}
     end
 
+    @tag evidence: "D-185"
+    test "is said not to reach a stalled service while its object cannot be read", c do
+      stalled = stalled_service(c)
+      object = stalled_object(stalled, Map.put(stalled.spec, "callers", [c.caller.name]), 3)
+      {:ok, _withdrawn} = withdraw(c)
+      stub(ClusterMock, :deployment_spec, fn _name -> {:error, :timeout} end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert Deployments.reconcile(object, pending_after: 30_000) == []
+        end)
+
+      refute_received {:written, _spec}
+      assert log =~ "does not carry #{stalled.id}'s spec"
+    end
+
     # The operator names the stalled decision on its next pass; until then a write would move the
     # generation past the only mark it has, and it would roll the stalled decision out again.
     @tag evidence: "D-185"

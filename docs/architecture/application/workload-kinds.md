@@ -123,8 +123,12 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   cannot be promoted. Unit tests show both orders
   ([`test/ehos/services/agreements_test.exs`](../../../test/ehos/services/agreements_test.exs),
   [`test/ehos/operator/deployment_controller_test.exs`](../../../test/ehos/operator/deployment_controller_test.exs)).
-  A caller put back with its last available version keeps the service's address, which the
-  service's rule refuses ([#1611](https://github.com/EmpoweredHouse/eh-os/issues/1611)).
+  On an object stalled by an operator that did not name the stalled deployment, as one before
+  [D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md),
+  it waits for the operator's next pass to name it; while the object cannot be read, it waits,
+  and EHOS logs why. A caller put back with its last available version keeps the service's
+  address, which the service's rule refuses
+  ([#1611](https://github.com/EmpoweredHouse/eh-os/issues/1611)).
 - **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
   is already open stays open
   ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
