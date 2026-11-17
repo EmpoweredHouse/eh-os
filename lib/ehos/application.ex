@@ -63,6 +63,8 @@ defmodule Ehos.Application do
 
   @impl true
   def start(_type, _args) do
+    # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
+    :ok = Ehos.Audit.NewerDatabaseLog.add()
     settings = settings()
     started(settings, preflight(settings.role))
   end

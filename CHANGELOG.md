@@ -81,6 +81,9 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- While an upgrade of EHOS rolls out, a console page that a server of the earlier version refuses
+  is logged as one line. Before, the report of the page's stop held the form's fields and the
+  page's state, such as the email address of a person being invited.
 - Plug 1.20.4, from 1.20.3, for EEF-CVE-2026-120287: the multipart parser counted a part with no
   headers as 0 bytes towards its length limit. A request with many such parts could make a node
   read and parse much more than the limit. EHOS parses multipart bodies on its public endpoint
