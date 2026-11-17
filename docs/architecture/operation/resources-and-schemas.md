@@ -102,8 +102,9 @@ checks each one with a Job, every hour and when its entry changes, and keeps wha
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
 two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
 as on an instance; a bound session is ended without a role. When an ephemeral environment is
-taken down, a Job drops its schema as the owner role, then the second Job drops the two roles and
-the two groups, and the operator deletes their passwords; production keeps its data, as on an
+taken down, the second Job checks that the binding's roles are ones it marked to drop, a Job
+drops the schema as the owner role, the second Job then drops the two roles and the two groups,
+and the operator deletes their passwords; production keeps its data, as on an
 instance ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). What
 refuses an upgrade that moves a database a resource binding names before the chart's objects
 change, and the governance plane's refusal of a deployment whose check does not pass, do not run
@@ -124,9 +125,10 @@ yet; the first is [proposed](../../adr/0186-a-hook-before-the-upgrade-refuses-mo
   the managing role. The Job reads PostgreSQL for whose a schema is: a role of the binding's names
   must carry the comment the Job writes when it makes it, and be one the managing role made
   ([`Ehos.Operator.Provision`](../../../lib/ehos/operator/provision.ex)). For a binding whose
-  data goes with its deployment, the Job also marks each role it makes as one to drop, and a
-  removal drops only roles so marked, and none while the schema is there, with PostgreSQL's plain
-  drop, which refuses a role that still owns anything. Once a deployment of the binding had its
+  data goes with its deployment, the Job also marks each role it makes as one to drop, and takes
+  no role without the mark for it, so such a binding never takes over data kept for another. A
+  removal drops only roles so marked, and none while the binding's schema is there, with
+  PostgreSQL's plain drop, which refuses a role that still owns anything. Once a deployment of the binding had its
   data ready, the governance plane says so in each later one, and the Job makes no schema that is
   not there: a name that now points at another database gets no empty schema. Another Job checks the
   resource on a schedule, and a deployment bound to a resource whose check does not pass waits

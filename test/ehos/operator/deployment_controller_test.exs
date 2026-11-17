@@ -15,6 +15,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     DeploymentController,
     Environment,
     KubeMock,
+    ProvisionJob,
     Rollout,
     SettingsMock,
     Workload
@@ -904,8 +905,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                data_ready(run(:reconcile, deployment()))
 
       assert message ==
-               "The provisioning Job #{earlier} of the same application is still running; the " <>
-                 "provisioning Job waits for it."
+               "The Job #{earlier}, which provisions or removes the same application's data, " <>
+                 "is still running; the provisioning Job waits for it."
 
       refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
     end
@@ -997,53 +998,48 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:read, _kind, "ehos-data", _name}
     end
 
-    # D-100, D-170: the schema by the reclaim Job as its owner, then the roles and the groups by
-    # the provisioning Job asked to remove, then their passwords in ehos-data.
+    # D-100, D-170: the provisioning Job asked to remove finds the binding's schema there; the
+    # reclaim Job drops it as its owner; a second removal Job drops the roles and the groups; then
+    # their passwords in ehos-data go.
     test "takes its data down in an ephemeral environment: the schema, then the roles, then the passwords",
          %{cluster: cluster} do
-      environment_object(cluster, "ephemeral")
-      checked(cluster)
-      run(:add, deployment() |> reclaiming())
-      provisioning = provisioning_job(cluster)
+      provisioned_to_remove(cluster)
 
-      assert %{"name" => "EHOS_RECLAIM", "value" => "delete"} in job_env(provisioning)
+      assert %{"name" => "EHOS_RECLAIM", "value" => "delete"} in job_env(
+               provisioning_job(cluster)
+             )
 
-      provisioning_finished(
-        cluster,
-        provisioning,
-        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
-      )
-
-      flush_writes()
-
-      # The reclaim Job first, and nothing in ehos-data before it succeeded.
-      assert %{"reason" => "Reclaiming"} = removed_pass()
-      [container] = reclaim_job(cluster)["spec"]["template"]["spec"]["containers"]
-      assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Reclaim.run()"]
-      assert %{"name" => "PGHOST", "value" => "billing-db.example.com"} in container["env"]
-      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
-
-      reclaim_job_status(cluster, %{"succeeded" => 1})
+      # The first removal Job, before anything is dropped.
       assert %{"reason" => "Reclaiming", "message" => message} = removed_pass()
-      assert message =~ "The removal Job ehos-provision-ledger-"
-      removal = removal_job(cluster)
+      assert message == "The removal Job #{removal_name(:before_reclaim)} is starting."
+      refute reclaim_job(cluster)
+      first = removal_job(cluster, :before_reclaim)
 
-      assert Enum.take(job_env(removal), -3) == [
+      assert Enum.take(job_env(first), -3) == [
                %{"name" => "EHOS_APPLICATION", "value" => "ledger"},
                %{"name" => "EHOS_ENVIRONMENT", "value" => "production"},
                %{"name" => "EHOS_ACTION", "value" => "remove"}
              ]
 
-      refute Enum.any?(
-               job_env(removal),
-               &(Map.has_key?(&1, "valueFrom") and &1["name"] =~ "EHOS_")
-             )
+      refute Enum.any?(job_env(first), &(Map.has_key?(&1, "valueFrom") and &1["name"] =~ "EHOS_"))
 
+      provisioning_finished(cluster, first, schema_not_dropped())
+
+      # The reclaim Job, as the owner role, on the database outside.
+      assert %{"reason" => "Reclaiming"} = removed_pass()
+      [container] = reclaim_job(cluster)["spec"]["template"]["spec"]["containers"]
+      assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Reclaim.run()"]
+      assert %{"name" => "PGHOST", "value" => "billing-db.example.com"} in container["env"]
+      refute removal_job(cluster, :after_reclaim)
+
+      reclaim_job_status(cluster, %{"succeeded" => 1})
+      assert %{"reason" => "Reclaiming", "message" => message} = removed_pass()
+      assert message == "The removal Job #{removal_name(:after_reclaim)} is starting."
       assert fetch(cluster, "Secret", "ehos-data", @app_secret)
 
       provisioning_finished(
         cluster,
-        removal,
+        removal_job(cluster, :after_reclaim),
         ~s({"removed":true,"reason":"Removed","message":"Dropped."})
       )
 
@@ -1055,71 +1051,75 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
     end
 
+    # A binding whose provisioning never made its roles or its schema has nothing there for a
+    # reclaim Job to sign in to.
+    test "runs no reclaim Job where the binding has no schema there", %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+      removed_pass()
+
+      provisioning_finished(
+        cluster,
+        removal_job(cluster, :before_reclaim),
+        ~s({"removed":true,"reason":"Removed","message":"Dropped."})
+      )
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute reclaim_job(cluster)
+      refute fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
     test "starts no removal while a provisioning of the application runs", %{cluster: cluster} do
       environment_object(cluster, "ephemeral")
       checked(cluster)
       run(:add, deployment() |> reclaiming())
       provisioning = provisioning_job(cluster)["metadata"]["name"]
-      removed_pass()
-      reclaim_job_status(cluster, %{"succeeded" => 1})
 
-      assert %{"reason" => "Reclaiming", "message" => message} = removed_pass()
+      assert removed_pass() |> Map.take(["reason", "message"]) == %{
+               "reason" => "Reclaiming",
+               "message" =>
+                 "The Job #{provisioning}, which provisions or removes the same application's " <>
+                   "data, is still running; the removal Job waits for it."
+             }
 
-      assert message ==
-               "The provisioning Job #{provisioning} of the same application is still running; " <>
-                 "the removal Job waits for it."
-
-      refute removal_job(cluster)
+      refute removal_job(cluster, :before_reclaim)
+      refute reclaim_job(cluster)
     end
 
-    # D-170: a role it did not mark keeps all four, and so their passwords.
-    test "waits, with the Job's reason, and keeps the passwords, when the removal is refused", %{
+    # D-170: a role it did not mark keeps all four, the schema, and their passwords.
+    test "waits, with the Job's reason, and drops nothing, when the removal is refused", %{
       cluster: cluster
     } do
-      environment_object(cluster, "ephemeral")
-      checked(cluster)
-      run(:add, deployment() |> reclaiming())
-
-      provisioning_finished(
-        cluster,
-        provisioning_job(cluster),
-        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
-      )
-
-      removed_pass()
-      reclaim_job_status(cluster, %{"succeeded" => 1})
+      provisioned_to_remove(cluster)
       removed_pass()
 
       provisioning_finished(
         cluster,
-        removal_job(cluster),
+        removal_job(cluster, :before_reclaim),
         ~s({"removed":false,"reason":"RoleKept","message":"The role ehos_ledger_production_app is kept."})
       )
 
-      assert %{"reason" => "RoleKept", "message" => message} = removed_pass()
+      assert removed_pass() |> Map.take(["reason", "message"]) == %{
+               "reason" => "RoleKept",
+               "message" =>
+                 "The role ehos_ledger_production_app is kept. EHOS tries again within 5 minutes."
+             }
 
-      assert message ==
-               "The role ehos_ledger_production_app is kept. EHOS tries again within 5 minutes."
-
+      refute reclaim_job(cluster)
       assert fetch(cluster, "Secret", "ehos-data", @app_secret)
       refute_received {:finalizers, []}
     end
 
     test "says a removal Job that ended without a result failed", %{cluster: cluster} do
-      environment_object(cluster, "ephemeral")
-      checked(cluster)
-      run(:add, deployment() |> reclaiming())
+      provisioned_to_remove(cluster)
+      removed_pass()
 
       provisioning_finished(
         cluster,
-        provisioning_job(cluster),
-        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+        removal_job(cluster, :before_reclaim),
+        "** (RuntimeError) stopped"
       )
-
-      removed_pass()
-      reclaim_job_status(cluster, %{"succeeded" => 1})
-      removed_pass()
-      provisioning_finished(cluster, removal_job(cluster), "** (RuntimeError) stopped")
 
       assert %{"reason" => "RemovalFailed"} = removed_pass()
       refute_received {:finalizers, []}
@@ -1129,9 +1129,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "waits with the database's reason when the reclaim Job cannot reach it", %{
       cluster: cluster
     } do
-      environment_object(cluster, "ephemeral")
-      checked(cluster)
-      run(:add, deployment() |> reclaiming())
+      provisioned_to_remove(cluster)
+      removed_pass()
+      provisioning_finished(cluster, removal_job(cluster, :before_reclaim), schema_not_dropped())
       removed_pass()
 
       update(cluster, "EhosResource", "ehos-system", "shared", fn resource ->
@@ -1146,12 +1146,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       reclaim_job_status(cluster, %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
 
-      assert %{"reason" => "DatabaseUnreachable", "message" => message} = removed_pass()
-
-      assert message ==
-               "The reclaim Job cannot reach the database outside the installation: The " <>
-                 "database does not answer at billing-db.example.com:5432. The teardown waits, " <>
-                 "and the reclaim Job runs again."
+      assert removed_pass() |> Map.take(["reason", "message"]) == %{
+               "reason" => "DatabaseUnreachable",
+               "message" =>
+                 "The reclaim Job cannot reach the database outside the installation: The " <>
+                   "database does not answer at billing-db.example.com:5432. The teardown waits, " <>
+                   "and the reclaim Job runs again."
+             }
 
       refute reclaim_job(cluster)
       refute_received {:finalizers, []}
@@ -1160,9 +1161,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "says a reclaim Job failed when the database's check found it answering", %{
       cluster: cluster
     } do
-      environment_object(cluster, "ephemeral")
-      checked(cluster)
-      run(:add, deployment() |> reclaiming())
+      provisioned_to_remove(cluster)
+      removed_pass()
+      provisioning_finished(cluster, removal_job(cluster, :before_reclaim), schema_not_dropped())
       removed_pass()
       reclaim_job_status(cluster, %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
 
@@ -1198,16 +1199,38 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp job_env(job), do: hd(job["spec"]["template"]["spec"]["containers"])["env"]
 
-  defp removal_job(cluster) do
-    cluster
-    |> Agent.get(& &1)
-    |> Enum.find_value(fn
-      {{"Job", "ehos-data", "ehos-provision-ledger-" <> _}, job} ->
-        if %{"name" => "EHOS_ACTION", "value" => "remove"} in job_env(job), do: job
+  defp removal_name(phase) do
+    settings = external_settings()
 
-      _other ->
-        nil
-    end)
+    ProvisionJob.removal_name(
+      @binding,
+      settings.external_resources["shared"],
+      settings,
+      phase
+    )
+  end
+
+  defp removal_job(cluster, phase),
+    do: fetch(cluster, "Job", "ehos-data", removal_name(phase))
+
+  defp schema_not_dropped,
+    do:
+      ~s({"removed":false,"reason":"SchemaNotDropped","message":"The schema ehos_ledger_production is still there."})
+
+  # A deployment in an ephemeral environment that asks its data dropped, provisioned on the
+  # database outside.
+  defp provisioned_to_remove(cluster) do
+    environment_object(cluster, "ephemeral")
+    checked(cluster)
+    run(:add, deployment() |> reclaiming())
+
+    provisioning_finished(
+      cluster,
+      provisioning_job(cluster),
+      ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+    )
+
+    flush_writes()
   end
 
   # One pass of a deleted deployment that asks its data dropped, and the Removed condition it

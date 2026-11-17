@@ -64,8 +64,8 @@ Job of EHOS's image in the data's namespace that checks the database, reads the 
 its pod's log, and keeps it in the object. For a deployment bound to one, once the check passes,
 it writes a second Job there that makes the schema and its roles as the managing role, and reads
 that Job's result from its log too. When an ephemeral environment is taken down, the same Job,
-asked to remove, drops the roles the first one marked to drop, once the reclaim Job has dropped
-the schema, and the operator deletes the roles' passwords. It never reads the managing role's
+asked to remove, checks the roles before the reclaim Job drops the schema, drops those it marked
+to drop after it, and the operator deletes the roles' passwords. It never reads the managing role's
 password or the roles', and admission holds each Job to the pod EHOS's code makes. This runs
 behind a development flag of the chart
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [resources and schemas](resources-and-schemas.md#a-database-outside-the-installation)).

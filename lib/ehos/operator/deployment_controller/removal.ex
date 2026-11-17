@@ -57,8 +57,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   Drops `resource`'s data, where its spec asks it and its environment is ephemeral.
 
   D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. On a
-  database outside the installation, the reclaim Job drops the schema, then
-  `Removal.External` its roles, groups and passwords (D-170). On an instance, first the
+  database outside the installation, `Removal.External` drops the schema, its roles, groups and
+  passwords, the schema by the reclaim Job (D-170). On an instance, first the
   workload stops (#642); then its entry in the apps Database, so CloudNativePG does not make the
   schema again; then the schema, by the reclaim Job as its owner, in the environment's namespace,
   which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles
@@ -103,14 +103,16 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   end
 
   # D-170: on a database outside the installation the roles are not objects the operator can read,
-  # so the provisioning Job, asked to remove, drops only those it marked when it made them, and
-  # nothing before the reclaim Job dropped the schema.
+  # so the provisioning Job, asked to remove, checks them, runs the reclaim Job only for a schema
+  # of the binding's, and drops only the roles it marked when it made them.
   defp outside_reclaimed(conn, binding, resource) do
     with :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
          {:ok, settings} <- Target.settings(),
-         :ok <- schema_dropped(conn, binding, settings),
-         do: External.roles_dropped(conn, binding, settings)
+         do:
+           External.dropped(conn, binding, settings, fn ->
+             schema_dropped(conn, binding, settings)
+           end)
   end
 
   # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none

@@ -200,7 +200,9 @@ spec:
     # makes, the whole of it: one pod, run once, within five minutes; EHOS's image and its one
     # command for that Job, with no probe or hook that would run another; the variables it sets,
     # from the chart's values for the resource its label names and, for a provisioning, the
-    # binding's names and its two roles' passwords, with no other variable or argument; that
+    # binding's names, its two roles' passwords and, each only when set, that its data is dropped
+    # with its deployment and that an earlier one had it ready, or, for a removal, the binding's
+    # names and that it removes; with no other variable or argument; that
     # resource's CA and a scratch directory, and no other volume; one container, no init
     # container, no service account's token, no name of its own for a host, and no class or node
     # of its choice; the pull credentials the keeper pulls with there, or none; the one label the

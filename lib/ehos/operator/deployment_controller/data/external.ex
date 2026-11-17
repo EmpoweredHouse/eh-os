@@ -223,8 +223,8 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   defp started_after({earlier, _job}, _conn, _job_now, words),
     do:
       {:error, words.waiting,
-       "The provisioning Job #{earlier} of the same application is still running; the " <>
-         "#{words.kind} Job waits for it."}
+       "The Job #{earlier}, which provisions or removes the same application's data, is " <>
+         "still running; the #{words.kind} Job waits for it."}
 
   defp started(result, name, words) when result in [:ok, {:error, :already_exists}],
     do: {:error, words.waiting, "The #{words.kind} Job #{name} is starting."}

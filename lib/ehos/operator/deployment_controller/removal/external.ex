@@ -1,11 +1,17 @@
 defmodule Ehos.Operator.DeploymentController.Removal.External do
   @moduledoc """
-  Drops a binding's roles, groups and passwords on a PostgreSQL database outside the installation,
-  for `Ehos.Operator.DeploymentController.Removal`, once the reclaim Job has dropped its schema
-  (D-100, D-170): the provisioning Job, asked to remove (`Ehos.Operator.ProvisionJob.removal_job/3`),
-  drops the two roles and the two groups, only those it marked to drop, then the roles' password
-  Secrets in `ehos-data` go. The operator connects to no database here, and reads no Secret in
-  `ehos-data`.
+  Drops a binding's schema, roles, groups and passwords on a PostgreSQL database outside the
+  installation, for `Ehos.Operator.DeploymentController.Removal` (D-100, D-170):
+
+    1. the provisioning Job, asked to remove (`Ehos.Operator.ProvisionJob.removal_job/4`), checks
+       that each of the binding's roles there is one it marked to drop, and drops them when the
+       binding has no schema there: a binding whose roles were never made, or whose schema never
+       was, is then done, and no Job tries to sign in as a role that is not there;
+    2. otherwise the reclaim Job drops the schema as its owner role;
+    3. a second removal Job drops the two roles and the two groups;
+    4. the roles' password Secrets in `ehos-data` go.
+
+  The operator connects to no database here, and reads no Secret in `ehos-data`.
 
   A Secret is deleted only once the Job dropped the roles, or found none of the binding's: a role
   of the same name that is another binding's, which its comment says, keeps the Job from dropping
@@ -28,22 +34,39 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   }
 
   @doc """
-  Drops `binding`'s roles and groups, and then their passwords in `ehos-data`: `:ok` once all are
-  gone, or why the removal waits. Each step is safe to run again, so a pass that stopped is
-  finished by the next.
+  Drops `binding`'s schema, roles and groups, and then their passwords in `ehos-data`: `:ok` once
+  all are gone, or why the removal waits. `reclaimed` runs the reclaim Job, and answers `:ok` once
+  it succeeded. Each step is safe to run again, so a pass that stopped is finished by the next.
   """
-  @spec roles_dropped(K8s.Conn.t(), Binding.t(), Ehos.Operator.Environment.t()) ::
+  @spec dropped(K8s.Conn.t(), Binding.t(), Ehos.Operator.Environment.t(), (-> Objects.result())) ::
           Objects.result()
-  def roles_dropped(conn, binding, settings) do
+  def dropped(conn, binding, settings, reclaimed) do
     entry = Map.fetch!(settings.external_resources, binding.resource)
-    job = ProvisionJob.removal_job(binding, entry, settings)
+    first = ProvisionJob.removal_job(binding, entry, settings, :before_reclaim)
 
-    with {:finished, result} <- External.ran(conn, job, @removal),
-         :ok <- removed(result, job["metadata"]["name"]) do
+    with {:finished, result} <- External.ran(conn, first, @removal),
+         :ok <-
+           schema_first(result, first, fn ->
+             after_reclaim(
+               conn,
+               ProvisionJob.removal_job(binding, entry, settings, :after_reclaim),
+               reclaimed
+             )
+           end) do
       each([:owner, :app], fn role ->
         deleted(conn, "v1", "Secret", @data, Binding.secret_name(binding, role), "NotReclaimed")
       end)
     end
+  end
+
+  # The binding's owner role owns its schema there: the reclaim Job drops it, then the roles go.
+  defp schema_first({:ok, %{"reason" => "SchemaNotDropped"}}, _job, then), do: then.()
+  defp schema_first(result, job, _then), do: removed(result, job["metadata"]["name"])
+
+  defp after_reclaim(conn, job, reclaimed) do
+    with :ok <- reclaimed.(),
+         {:finished, result} <- External.ran(conn, job, @removal),
+         do: removed(result, job["metadata"]["name"])
   end
 
   defp removed({:ok, %{"removed" => true}}, _name), do: :ok

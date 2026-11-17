@@ -13,8 +13,9 @@ defmodule Ehos.Operator.ProvisionJob do
   for that resource selects. The admission policy admits a Job there only as this module writes
   it.
 
-  The same command, asked to remove (`removal_job/3`), drops the binding's roles and groups once
-  the reclaim Job has dropped its schema (D-100, D-170). It mounts no role's password.
+  The same command, asked to remove (`removal_job/4`), drops the binding's roles and groups once
+  the reclaim Job has dropped its schema, and, run before it, says whether there is a schema of the
+  binding's to drop (D-100, D-170). It mounts no role's password.
   """
 
   alias Ehos.Cluster.Room
@@ -79,12 +80,16 @@ defmodule Ehos.Operator.ProvisionJob do
     named(binding, digest)
   end
 
+  @typedoc "When a removal Job runs: before the reclaim Job, or after it."
+  @type phase :: :before_reclaim | :after_reclaim
+
   @doc """
-  The name of the Job that removes `binding`'s roles and groups: the application's, and a digest
-  of the binding and where the database is, apart from every provisioning's.
+  The name of the Job that removes `binding`'s roles and groups in `phase`: the application's, and
+  a digest of the binding, where the database is and the phase, apart from every provisioning's.
   """
-  @spec removal_name(Binding.t(), Environment.external_resource(), Environment.t()) :: String.t()
-  def removal_name(binding, entry, settings) do
+  @spec removal_name(Binding.t(), Environment.external_resource(), Environment.t(), phase()) ::
+          String.t()
+  def removal_name(binding, entry, settings, phase) do
     named(
       binding,
       :crypto.hash(
@@ -92,6 +97,7 @@ defmodule Ehos.Operator.ProvisionJob do
         Enum.join(
           [
             "remove",
+            phase,
             binding.application,
             binding.environment,
             binding.resource,
@@ -114,9 +120,7 @@ defmodule Ehos.Operator.ProvisionJob do
     prefix(binding) <> digest
   end
 
-  @doc "The prefix every provisioning and removal Job of `binding`'s application is named with."
-  @spec prefix(Binding.t()) :: String.t()
-  def prefix(binding), do: "ehos-provision-#{String.slice(binding.application, 0, 36)}-"
+  defp prefix(binding), do: "ehos-provision-#{String.slice(binding.application, 0, 36)}-"
 
   @doc """
   The provisioning Job for `binding` on the database outside the installation `entry`, as the
@@ -136,14 +140,16 @@ defmodule Ehos.Operator.ProvisionJob do
 
   @doc """
   The Job that drops `binding`'s two roles and two groups on the database outside the installation
-  `entry`, once the reclaim Job has dropped its schema (D-100, D-170).
+  `entry`, in `phase`: before the reclaim Job, it drops them only when the binding has no schema
+  there, and says so otherwise; after it, it drops them (D-100, D-170).
   """
-  @spec removal_job(Binding.t(), Environment.external_resource(), Environment.t()) :: map()
-  def removal_job(binding, entry, settings) do
+  @spec removal_job(Binding.t(), Environment.external_resource(), Environment.t(), phase()) ::
+          map()
+  def removal_job(binding, entry, settings, phase) do
     built(
       binding,
       settings,
-      removal_name(binding, entry, settings),
+      removal_name(binding, entry, settings, phase),
       chart_variables(entry, settings) ++
         [
           %{"name" => "EHOS_APPLICATION", "value" => binding.application},

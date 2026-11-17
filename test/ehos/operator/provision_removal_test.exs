@@ -90,9 +90,11 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
       kept = %{binding | reclaim: false}
       provisioned(managing, %{request | binding: kept})
 
-      assert Enum.all?(roles(binding), fn [_name, comment] ->
-               not String.ends_with?(comment, Provision.drop_mark())
-             end)
+      assert roles(binding) ==
+               for(
+                 role <- [:app, :owner, :read, :write],
+                 do: [Binding.role_name(binding, role), Binding.comment(binding, role)]
+               )
     end
 
     # A removed production environment's data is kept; an ephemeral environment of the same name
@@ -192,7 +194,33 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
       reclaimed(binding)
       removed(managing, binding)
 
+      assert removed(managing, binding) == %{
+               "provisioned" => true,
+               "reason" => "Removed",
+               "message" => "The roles and the groups of #{binding.schema} are dropped."
+             }
+    end
+
+    # Before the reclaim Job: a binding whose provisioning made nothing there is done.
+    test "is done where the binding has no role and no schema", %{
+      managing: managing,
+      binding: binding
+    } do
       assert %{"provisioned" => true, "reason" => "Removed"} = removed(managing, binding)
+    end
+
+    # A schema of the binding's name that another role owns is not the binding's data.
+    test "drops the roles while a schema of the name that another role owns stays",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      reclaimed(binding)
+      other = "removal_other_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{other} NOLOGIN")
+      Repo.query!("CREATE SCHEMA #{binding.schema} AUTHORIZATION #{other}")
+
+      assert %{"provisioned" => true, "reason" => "Removed"} = removed(managing, binding)
+      assert roles(binding) == []
+      assert schema?(binding.schema)
     end
 
     test "drops nothing while the schema is there",
@@ -210,22 +238,23 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
       assert length(roles(binding)) == 4
     end
 
-    test "drops none of the roles when one was not made to be dropped",
+    # Before the reclaim Job, so a schema of roles not made to be dropped is never dropped.
+    test "drops none of the roles, and says so while the schema is there, when one was not made to be dropped",
          %{managing: managing, binding: binding, request: request} do
       provisioned(managing, %{request | binding: %{binding | reclaim: false}})
-      reclaimed(binding)
       names = for role <- [:app, :owner, :read, :write], do: Binding.role_name(binding, role)
 
       assert removed(managing, binding) == %{
                "provisioned" => false,
                "reason" => "RoleKept",
                "message" =>
-                 "The role #{Enum.join(names, ", ")} is not one EHOS made to be dropped with " <>
-                   "#{binding.application} in pr-1: it is kept, and so are the binding's other " <>
-                   "roles. The administrator of the database drops it."
+                 "The roles #{Enum.join(names, ", ")} are not made by EHOS to be dropped with " <>
+                   "#{binding.application} in pr-1: EHOS keeps them, the binding's other roles " <>
+                   "and its schema. The administrator of the database drops them."
              }
 
       assert length(roles(binding)) == 4
+      assert schema?(binding.schema)
     end
 
     # A role of the same name another made, its comment copied, is not the managing role's own.

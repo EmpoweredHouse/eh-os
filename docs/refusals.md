@@ -135,15 +135,15 @@ environment keeps its data, and none of these applies.
 
 | Code | Sentence |
 | --- | --- |
-| `Reclaiming` | The reclaim Job `<job>` is starting, or is running. The removal Job `<job>` is starting, or is running. Before it starts: The provisioning Job `<job>` of the same application is still running; the removal Job waits for it. Once it ended: The removal Job `<job>`'s result cannot be read now: `<what the cluster answered>` |
+| `Reclaiming` | The removal Job `<job>` is starting, or is running. The reclaim Job `<job>` is starting, or is running. Before a removal Job starts: The Job `<job>`, which provisions or removes the same application's data, is still running; the removal Job waits for it. Once it ended: The removal Job `<job>`'s result cannot be read now: `<what the cluster answered>` |
 | `ReclaimUnschedulable` | The removal Job `<job>` cannot be scheduled: `<what the scheduler said>` |
 | `NotReclaimed` | The operator could not make or read the removal Job, or delete a password: `<what the cluster answered>` |
 | `DatabaseUnreachable` | The reclaim Job cannot reach the database outside the installation: `<what the check found>` The teardown waits, and the reclaim Job runs again. From the removal Job: the sentence of the same code above. |
 | `CertificateNotVerified`, `ManagingRoleRefused` | The sentences of the same codes above, from the removal Job. |
 | `ReclaimFailed` | The reclaim Job `<job>` failed; it runs again. The database's last check found that it answers, so the reclaim Job's log says why. |
-| `SchemaNotDropped` | The schema `<schema>` is still there: its roles are dropped only once the reclaim Job has dropped it. EHOS tries again within 5 minutes. |
-| `RoleKept` | The role `<role>` is not one EHOS made to be dropped with `<application>` in `<environment>`: it is kept, and so are the binding's other roles. The administrator of the database drops it. EHOS tries again within 5 minutes. |
-| `RemovalFailed` | The removal Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused, such as the drop of a role that still owns something: The server refused a statement: `<what the server said>`. The provisioning Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the removal. EHOS tries again within 5 minutes. |
+| `SchemaNotDropped`, after the reclaim Job | The schema `<schema>` is still there: its roles are dropped only once the reclaim Job has dropped it. EHOS tries again within 5 minutes. Before the reclaim Job, this code is not a reason: the operator then starts the reclaim Job. |
+| `RoleKept` | The role `<role>` is not made by EHOS to be dropped with `<application>` in `<environment>`: EHOS keeps it, the binding's other roles and its schema. The administrator of the database drops it. EHOS tries again within 5 minutes. With several roles, the sentence names them all and says "them". |
+| `RemovalFailed` | The removal Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused, such as the drop of a role that still owns something: The server refused a statement: `<what the server said>`. The removal Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the removal. EHOS tries again within 5 minutes. |
 
 ## Where the codes come from
 
