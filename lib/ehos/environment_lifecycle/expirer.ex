@@ -20,6 +20,7 @@ defmodule Ehos.EnvironmentLifecycle.Expirer do
 
   require Logger
 
+  alias Ehos.Audit
   alias Ehos.EnvironmentLifecycle
 
   @defaults [interval: :timer.minutes(1)]
@@ -38,7 +39,7 @@ defmodule Ehos.EnvironmentLifecycle.Expirer do
   @spec pass() :: [{String.t(), term()}]
   def pass do
     # #1593: while an upgrade rolls out past this release, the newer one decides what expires.
-    if Ehos.Audit.upgrade_in_progress?(), do: [], else: expire_due()
+    if Audit.upgrade_in_progress?(), do: [], else: expire_due()
   end
 
   defp expire_due do

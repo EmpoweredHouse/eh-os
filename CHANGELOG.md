@@ -12,10 +12,10 @@ GitHub (`docs/releases.md`).
 ### Fixed
 
 - While an upgrade of EHOS rolls out, a server of the earlier version that still answers makes no
-  decision that EHOS records once the new version has changed the database: no deployment, build,
-  promotion, registration, other change or credential. Its background work that deploys and
-  expires also stops. EHOS's API answers 503 with the code `upgrade_in_progress`, and the console
-  shows the same sentence on the page. A sign-in to the console still works. Before, that server
+  decision once the new version has changed the database: no deployment, build, promotion,
+  registration, other change or credential. A sign-in to the console is the one exception. Its
+  background work that deploys and expires also stops. EHOS's API answers 503 with the code
+  `upgrade_in_progress`, and the console shows the same sentence on the page. Before, that server
   decided by the rules of the earlier version.
 
 ## [0.29.0] - 2026-11-16
