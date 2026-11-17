@@ -349,6 +349,29 @@ defmodule Ehos.Operator.ProvisionTest do
     setup :verify_on_exit!
 
     @tag :tmp_dir
+    test "prints that nothing answers at a closed port", %{tmp_dir: dir} do
+      config = Repo.config()
+      ca = Path.join(dir, "ca.crt")
+      File.write!(ca, "")
+
+      variables =
+        Map.merge(variables(password(), password()), %{
+          "PGHOST" => config[:hostname],
+          "PGPORT" => "1",
+          "PGDATABASE" => config[:database],
+          "PGUSER" => config[:username],
+          "PGPASSWORD" => config[:password],
+          "PGSSLROOTCERT" => ca
+        })
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
+      line = String.trim(capture_io(&Provision.run/0))
+
+      assert %{"provisioned" => false, "reason" => "DatabaseUnreachable"} =
+               line |> String.replace_prefix(Provision.marker(), "") |> Jason.decode!()
+    end
+
+    @tag :tmp_dir
     test "prints that a server without TLS cannot be provisioned", %{tmp_dir: dir} do
       config = Repo.config()
       ca = Path.join(dir, "ca.crt")
@@ -375,6 +398,25 @@ defmodule Ehos.Operator.ProvisionTest do
                "message" =>
                  "The server does not offer TLS. Correct the ca or the host of its entry."
              }
+    end
+  end
+
+  describe "a refused statement" do
+    test "says another refusal than a privilege's as a failed provisioning, without the statement" do
+      error = %Postgrex.Error{
+        postgres: %{code: :duplicate_object, message: "role exists"},
+        query: "CREATE ROLE x PASSWORD 'SCRAM-SHA-256$4096:...'"
+      }
+
+      assert Provision.statement_refused(error) == %{
+               "provisioned" => false,
+               "reason" => "ProvisioningFailed",
+               "message" =>
+                 "The server refused a statement: role exists. The provisioning Job's log says which."
+             }
+
+      assert Provision.statement_refused(%Postgrex.Error{message: "closed"})["message"] ==
+               "The connection failed during the provisioning."
     end
   end
 

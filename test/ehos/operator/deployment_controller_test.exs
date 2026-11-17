@@ -823,6 +823,46 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
     end
 
+    test "says the check cannot be read, a Job that cannot be made, and one that runs", %{
+      cluster: cluster
+    } do
+      mock_get_of(cluster, "EhosResource", {:error, :timeout})
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+
+      mock_get(cluster)
+      checked(cluster)
+      mock_create_of(cluster, "Job", {:error, :timeout})
+      assert %{"reason" => "ProvisioningNotStarted"} = data_ready(run(:reconcile, deployment()))
+
+      mock_cluster(cluster, self())
+      run(:reconcile, deployment())
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~
+               ~r/\AThe provisioning Job ehos-provision-ledger-[0-9a-f]{10} is running\.\z/
+    end
+
+    test "waits while the Job's result cannot be read", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      stub(KubeMock, :log, fn _conn, _namespace, _pod, _bytes -> {:error, :timeout} end)
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~ "result cannot be read now"
+    end
+
     test "says a Job that ended without a result failed", %{cluster: cluster} do
       checked(cluster)
       run(:add, deployment())
