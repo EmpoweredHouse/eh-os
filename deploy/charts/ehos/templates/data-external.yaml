@@ -27,7 +27,7 @@ D-170: what the chart writes for each PostgreSQL database outside the installati
 apiVersion: ehos.empowered.house/v1alpha1
 kind: EhosResource
 metadata:
-  name: {{ .name }}
+  name: {{ .name | quote }}
   namespace: {{ $namespace }}
   annotations:
     helm.sh/hook: post-install,post-upgrade
@@ -35,7 +35,7 @@ metadata:
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: data
-    ehos.empowered.house/resource: {{ .name }}
+    ehos.empowered.house/resource: {{ .name | quote }}
 spec:
   provider: external
   version: {{ .version }}
@@ -58,7 +58,7 @@ metadata:
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: data
-    ehos.empowered.house/resource: {{ .name }}
+    ehos.empowered.house/resource: {{ .name | quote }}
 data:
   ca.crt: {{ .ca | quote }}
 ---
@@ -69,7 +69,7 @@ metadata:
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: data
-    ehos.empowered.house/resource: {{ .name }}
+    ehos.empowered.house/resource: {{ .name | quote }}
 spec:
   sources:
     - inLine: {{ .ca | quote }}
@@ -89,11 +89,11 @@ metadata:
   labels:
     {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: data
-    ehos.empowered.house/resource: {{ .name }}
+    ehos.empowered.house/resource: {{ .name | quote }}
 spec:
   podSelector:
     matchLabels:
-      ehos.empowered.house/resource-check: {{ .name }}
+      ehos.empowered.house/resource-check: {{ .name | quote }}
   policyTypes: ["Egress"]
   egress:
     {{- include "ehos.dnsEgress" $ | nindent 4 }}
