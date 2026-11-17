@@ -21,6 +21,11 @@ GitHub (`docs/releases.md`).
   subprotocol), `database` (the host, port, database and user), `dataCa` and `gatewayCa`.
   `GET /api/v1/data-ca` answers the two CAs, which `ehosctl` keeps from its first login.
   `ehosctl` has no command for a data session yet.
+- The console shows open data sessions. The tab of an environment on the page of an application
+  lists the sessions there: every session for a person who manages role bindings there, and
+  their own for anyone else who may open one. The new page **My data sessions** (`/me/sessions`)
+  lists the open sessions of the person who is signed in. **End data session** on each row ends
+  the session, as `DELETE /api/v1/sessions/:id` does.
 
 ### Changed
 
@@ -29,6 +34,15 @@ GitHub (`docs/releases.md`).
   client sent another.
 - A data session ends with the reason `revoked` when its person no longer holds the role binding
   for it, or is disabled.
+
+### Fixed
+
+- While an upgrade of EHOS rolls out, a server of the earlier version that still answers makes no
+  decision once the new version has changed the database: no deployment, build, promotion,
+  registration, other change or credential. A sign-in to the console is the one exception. Its
+  background work that deploys and expires also stops. EHOS's API answers 503 with the code
+  `upgrade_in_progress`, and the console shows the same sentence on the page. Before, that server
+  decided by the rules of the earlier version.
 
 ## [0.29.0] - 2026-11-16
 

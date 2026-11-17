@@ -567,25 +567,50 @@ defmodule Ehos.DataAccess do
     given = given(application, environment, %{})
 
     with {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
-      at = {:application, app.id, env.id}
-      principal = principal(scope)
+      listed(scope, open_sessions(scope, app, env), {:application, app.id, env.id}, given)
+    end
+  end
 
-      query =
-        from s in Session,
-          where: s.application_id == ^app.id and s.environment_id == ^env.id,
-          where: is_nil(s.ended_at),
-          order_by: [desc: s.opened_at]
+  defp listed(scope, :none, at, given),
+    do: refused(scope, "data.session.read", capability: @manage, scope: at, details: given)
 
-      cond do
-        Authority.allowed?(principal, @manage, at) ->
-          {:ok, Repo.all(query)}
+  defp listed(_scope, {_whose, sessions}, _at, _given), do: {:ok, sessions}
 
-        match?(%Person{}, principal) and Authority.scopes(principal, @read) != [] ->
-          {:ok, Repo.all(from s in query, where: s.person_id == ^principal.id)}
+  @doc """
+  The open sessions on `application` in `environment` that `list/3` lists for `scope`, and whose:
+  `:every` session for whoever manages role bindings there, their `:own` for a person who may open
+  one anywhere, `:none` for anyone else. It records nothing, so the console asks it before it
+  shows the list, and says only what `list/3` would answer.
+  """
+  @spec open_sessions(Scope.t() | nil, Application.t(), Environment.t()) ::
+          {:every | :own, [Session.t()]} | :none
+  def open_sessions(scope, %Application{id: application_id}, %Environment{id: environment_id}) do
+    query =
+      from s in Session,
+        where: s.application_id == ^application_id and s.environment_id == ^environment_id,
+        where: is_nil(s.ended_at),
+        order_by: [desc: s.opened_at]
 
-        true ->
-          refused(scope, "data.session.read", capability: @manage, scope: at, details: given)
-      end
+    case listing(principal(scope), {:application, application_id, environment_id}) do
+      :none -> :none
+      :every -> {:every, Repo.all(query)}
+      {:own, person_id} -> {:own, Repo.all(from s in query, where: s.person_id == ^person_id)}
+    end
+  end
+
+  # Whose sessions there `principal` may list: every one's for whoever manages role bindings
+  # there, their own for a person who may open one anywhere, and nobody's otherwise. Each listed
+  # session is one they may also end (`may_see/3`).
+  defp listing(principal, at) do
+    cond do
+      Authority.allowed?(principal, @manage, at) ->
+        :every
+
+      match?(%Person{}, principal) and Authority.scopes(principal, @read) != [] ->
+        {:own, principal.id}
+
+      true ->
+        :none
     end
   end
 

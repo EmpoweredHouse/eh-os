@@ -185,6 +185,49 @@ source, delete the Secret `ehos-data-ca` in cert-manager's namespace so cert-man
 key, delete each `<instance>-server` Secret in `ehos-data` so the instances get certificates from
 the new key, and once every workload has restarted with both certificates, remove the old one.
 
+## Databases outside the installation
+
+A company can run an application's PostgreSQL database outside the installation, for example on
+Cloud SQL or RDS. `dataResources.external` lists each such database, and EHOS registers it as a
+resource on each install and upgrade. This version of EHOS does not make a schema there yet, so
+the chart takes the list only with `dataResources.externalUnderDevelopment: true`.
+
+```yaml
+dataResources:
+  externalUnderDevelopment: true
+  external:
+    - name: billing
+      version: 17
+      host: billing-db.example.com
+      port: 5432
+      database: apps
+      ca: |
+        -----BEGIN CERTIFICATE-----
+        ...
+        -----END CERTIFICATE-----
+      addressRanges: ["10.20.0.0/24"]
+      managingRoleSecret: billing-managing-role
+      administratorRole: alice@example.com
+```
+
+The chart refuses an entry when one of these is true:
+
+- The name is also in `dataResources.postgres`, or the list has it two times.
+- The `version` is before 16.
+- The `host` is an address, not a DNS name.
+- An address range is not IPv4, is loopback, is in `169.254.0.0/16`, is wider than `/20`, or has
+  address bits after its prefix.
+- The `managingRoleSecret` starts with `ehos-role-` or `ehos-sessions-`, or with the name of an
+  instance in `dataResources.postgres` and a dash.
+- The `administratorRole` starts with `ehos_` or `pg_`, or is `public`.
+
+Give a host name that you control, not the endpoint of the provider. A restore makes a new server
+with a new endpoint, and you then point your name at it.
+
+Do not change the `host`, the `port` or the `database` of an entry while a resource binding names
+it. If you do, the new governance plane does not start, and the old one continues to serve. The
+operator gets the new values all the same. Put the entry back as it was, and upgrade again.
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
@@ -205,6 +248,13 @@ the new key, and once every workload has restarted with both certificates, remov
   an entry, keeps the namespace, the instances with their data, and their network rules: delete
   one with `kubectl` once nothing is bound to it. After an uninstall the admission policies are
   gone, and the kept rules still admit any namespace labelled as the operator's.
+- For each database outside the installation that `dataResources.external` lists, nothing but
+  its entry in the register. The chart takes the list only with
+  `dataResources.externalUnderDevelopment`, because this version of EHOS cannot make a schema on
+  such a database or remove one: a deployment bound to it fails, and its condition `DataReady`
+  says why. With such a database and no instance, `ehos-data` has a rule that denies all traffic
+  and nothing else. The chart refuses an entry that is not correct, with a sentence that names
+  the entry ([Databases outside the installation](#databases-outside-the-installation)).
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment and a Service. Migrations run in an init container before
@@ -307,6 +357,8 @@ Kubernetes: `>=1.33.0-0`
 | dataResources.apiServer | object | `{"cidrs":["0.0.0.0/0"],"ports":[{"port":6443,"protocol":"TCP"}]}` | Where the instances reach the Kubernetes API, whose Service each instance's manager uses. The instances, the log collector, OpenBao and the operator read the API server's own addresses from the cluster when the chart is installed or upgraded, so a control plane whose address changes needs it applied again: until then an instance that restarts cannot read its Cluster and does not come back, and the operator stops making what is decided. A render without the cluster (`helm template`, Argo CD) gives them these instead. The API server's own addresses and port, not the Service's: kube-router evaluates a rule after the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's addresses to narrow it. |
 | dataResources.ca.duration | string | `"87600h"` | How long the data CA's certificate lasts. cert-manager renews it with the same key, so certificates it signed still verify; a new key is a rotation the chart's README describes. |
 | dataResources.ca.namespace | string | `"cert-manager"` | The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and trust-manager's trust namespace, which copies the CA's certificate from there. Anyone who may create an Issuer there, or a ClusterIssuer, can issue from the same key: keep both to the cluster's administrators. |
+| dataResources.external | list | `[]` | PostgreSQL databases outside the installation, such as Cloud SQL or RDS, that EHOS registers as resources. Each entry is a `name`, as an instance's and not one of theirs; the major `version`, 16 or later; the `host`, a DNS name that the server's certificate carries, not an address; the `port`, 5432 unless given; the `database` EHOS is given there, a lowercase PostgreSQL name; the `ca`, the certificates that signed the server's, in PEM; the `addressRanges`, the IPv4 subnets the database answers from, each /20 or narrower, with its address bits after the prefix at zero, and not loopback or link-local; the `managingRoleSecret`, the name of a `kubernetes.io/basic-auth` Secret that you make in `ehos-data`, not starting with `ehos-role-`, `ehos-sessions-` or an instance's name and a dash, which name the Secrets of EHOS and of the instances; and optionally the `administratorRole`, your own role there, not starting with `ehos_` or `pg_`. List a host name that you control: a restore makes a new server, and you then point the name at it. Do not change the `host`, `port` or `database` of an entry while a resource binding names it: the new governance plane then does not start, though the operator has the new values. |
+| dataResources.externalUnderDevelopment | bool | `false` | Takes a non-empty `external` list. This version of EHOS registers such a database, but cannot make a schema there or remove one, so a deployment bound to it fails. Set it only to develop EHOS. |
 | dataResources.postgres | list | `[{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"shared","resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}},"storageClass":"","storageSize":"1Gi","version":18},{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"trial","parameters":{"shared_buffers":"64MB"},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}},"storageClass":"","storageSize":"1Gi","version":18}]` | The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters, starting with a letter, not with `ehos-`), the major `version` its image runs, its `imageName` by digest, and its `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database, and optionally `parameters`, PostgreSQL's settings for it (CloudNativePG's `postgresql.parameters`), such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords; CloudNativePG refuses those it fixes itself. D-149: `reservedConnections`, 40 unless given, the connections the instance keeps for its applications' roles and EHOS's keeper (D-171), whose 3 count among them, and `sessionConnections`, 10 unless given, how many people's database sessions may take once EHOS opens them: with `superuser_reserved_connections` they must fit within `max_connections`, 3 and 100 unless `parameters` sets them, leaving at least one unreserved. Changing `reservedConnections` restarts the instance. EHOS also keeps `authentication_timeout` at 5s, `max_prepared_transactions` at 0 and `log_connections` on each sign-in's role, so `parameters` may not set them, and refuses a `version` before 16. An application gets a schema on one of them, with two roles. A second instance, for a region or for one application, is another entry. An entry removed stays registered, since bindings may name it, and its Cluster and data are kept, as they are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it. |
 | environments.allowedImagePrefixes | list | `["ghcr.io/empoweredhouse/"]` | Where a pod in an environment may pull its image from, each prefix ending in a slash. Every image must also be pinned by digest. An admission policy refuses any other pod there, whoever creates it. |
 | environments.caCertificate | string | `""` | The certificate, in PEM, of the CA that certifies EHOS's address, when it is the installation's own (D-45): trust-manager copies it into every environment's namespace as the ConfigMap `ehos-ca`, which a workload mounts as `EHOS_CA_FILE` (D-56, D-59). Empty: the address is certified by a CA the image already trusts, and no ConfigMap is made. |

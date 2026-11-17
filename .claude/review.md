@@ -140,6 +140,12 @@ Look for these on purpose; each one has already happened here.
   is safe only after the approver's `ehos.release.approve` for each caller is checked under the
   environment's lock (#1619).
 
+- A guard that the operator adds to a deployment's pass (`Ehos.Operator.DeploymentController.Data`)
+  is also needed on its removal (`Removal.sessions_ended/2`, `reclaimed/2`), which reads and writes
+  in `ehos-data` for the same binding. #1634's first round guarded only provisioning for a database
+  outside the installation, and the removal of such a deployment would have held its finalizer on
+  a list that the operator has no right to make there.
+
 **TLS and the console's address**
 
 - TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.

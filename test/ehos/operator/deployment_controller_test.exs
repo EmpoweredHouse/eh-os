@@ -568,6 +568,66 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
   end
 
+  # D-170: the chart says which resources are outside the installation, and the operator takes
+  # the provider from there alone. Until it provisions there, a deployment bound to one fails, and
+  # nothing of the instance's is read or written.
+  describe "a database outside the installation" do
+    setup %{cluster: cluster} do
+      mock_settings_listing("shared")
+      mock_get_recording(cluster, self())
+      :ok
+    end
+
+    test "fails the deployment's data with its reason, and reads and writes nothing in ehos-data",
+         %{cluster: cluster} do
+      result = run(:add, deployment())
+
+      assert %{"status" => "False", "reason" => "OutsideInstallation", "message" => message} =
+               data_ready(result)
+
+      assert message ==
+               "The resource shared is a database outside the installation. This version of " <>
+                 "EHOS does not make a schema there yet, so the deployment cannot get its data."
+
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+      refute_received {:read, _kind, "ehos-data", _name}
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+    end
+
+    # The chart gives the operator no Role in ehos-data when it lists no instance, and nothing was
+    # made there for this binding, so its removal neither looks nor waits there.
+    test "is let go when deleted, without looking in ehos-data", %{cluster: cluster} do
+      run(:add, deployment())
+      mock_list_refused_in_data(cluster)
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+      refute_received {:read, _kind, "ehos-data", _name}
+    end
+
+    test "is let go when deleted in an ephemeral environment that asks its data dropped", %{
+      cluster: cluster
+    } do
+      environment_object(cluster, "ephemeral")
+      run(:add, deployment())
+      mock_list_refused_in_data(cluster)
+
+      run(:modify, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute_received {:read, _kind, "ehos-data", _name}
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    test "fails the same way on every pass" do
+      run(:add, deployment())
+
+      assert %{"reason" => "OutsideInstallation"} = data_ready(run(:reconcile, deployment()))
+      refute_received {:read, "Cluster", "ehos-data", "shared"}
+    end
+  end
+
   describe "a password" do
     test "is kept while its copy is there, and not written twice", %{cluster: cluster} do
       run(:add, deployment())
@@ -3222,6 +3282,44 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     after
       0 -> []
     end
+  end
+
+  # The chart lists `name` as a database outside the installation (D-170).
+  defp mock_settings_listing(name) do
+    external = %{
+      name => %{
+        version: 17,
+        host: "billing-db.example.com",
+        port: 5432,
+        database: "apps",
+        address_ranges: ["10.20.0.0/24"],
+        managing_role_secret: "billing-managing-role",
+        administrator_role: nil
+      }
+    }
+
+    stub(Ehos.Operator.SettingsMock, :environment, fn ->
+      %{settings() | external_resources: external}
+    end)
+  end
+
+  # Listing anything in ehos-data is forbidden, as for an operator with no Role there.
+  defp mock_list_refused_in_data(cluster) do
+    stub(KubeMock, :list, fn
+      _conn, _api, _kind, "ehos-data", _labels ->
+        {:error, :forbidden}
+
+      _conn, _api, kind, namespace, labels ->
+        {:ok, listed(cluster, kind, namespace, labels)}
+    end)
+  end
+
+  # As mock_get/1, and each read is sent to `test`.
+  defp mock_get_recording(cluster, test) do
+    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+      send(test, {:read, kind, namespace, name})
+      found(fetch(cluster, kind, namespace, name))
+    end)
   end
 
   defp mock_get(cluster) do

@@ -35,7 +35,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 
 | What | Why | How |
 | --- | --- | --- |
-| `ehosctl` 0.19.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools`, with a token that reads ehos-tools while it is private ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| `ehosctl` 0.19.0 or later, and 0.41.0 or later for EHOS 0.29.0 and later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools`, with a token that reads ehos-tools while it is private ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
 | A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN`, as for installing `ehosctl` |
 | **On Oracle:** an account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
@@ -209,6 +209,12 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
   this guide.
 
 ## 3 · Install EHOS
+
+> **EHOS 0.29.0 and later need `ehosctl` 0.41.0 or later.** Check with `ehosctl --version` before
+> you install or upgrade. From 0.29.0, the keeper of the databases runs in the namespace
+> `ehos-data` and downloads the image of EHOS with the pull credential there. An older `ehosctl`
+> does not put the pull credential in that namespace, or Helm refuses the namespace. The
+> installation then stops while Helm waits for the keeper.
 
 ```bash
 # the newest release
@@ -844,11 +850,16 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
-- **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`. It prints
+- **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`, with
+  `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). It prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
-  the governance database, since there are no backups yet (#249). An EHOS installed with
-  `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
+  the governance database, since there are no backups yet (#249). While a new version rolls out,
+  a server of the earlier version still answers. Once the new version has changed the database,
+  that server refuses each change and each credential, except a sign-in to the console: try again
+  when the upgrade has finished. For the same reason, an older version installed with
+  `--allow-downgrade` over a database that a newer one changed refuses them until you upgrade
+  again. An EHOS installed with `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past

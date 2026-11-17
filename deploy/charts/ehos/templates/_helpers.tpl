@@ -280,6 +280,18 @@ to 8h. A chart before it has no dataAccess, so it is 8h.
 {{- end -}}
 
 {{/*
+D-170: the names of the Secrets a pod of EHOS's image in ehos-data pulls with, as the keeper does:
+imagePullSecrets, whose copies there the installer makes. A JSON list, which is also a CEL list.
+*/}}
+{{- define "ehos.dataPullSecrets" -}}
+{{- $names := list -}}
+{{- range (.Values.imagePullSecrets | default list) -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end -}}
+
+{{/*
 What the operator makes for every environment (D-55), as the JSON it reads at start. These values
 arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
 refuses rather than start an operator with no quota or network rules to apply.
@@ -289,6 +301,13 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- $environments := .Values.environments | default dict -}}
 {{- include "ehos.productionLimitsCover" (dict "limits" $environments.limits "quota" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- $collector := include "ehos.telemetryCollectorPeer" . -}}
+{{- /* D-170: the operator takes a resource's provider and connection from here, never from the
+governance plane. The CA is left out: the operator does not read it. */ -}}
+{{- $external := list -}}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
+{{- $external = append $external (omit . "ca") -}}
+{{- end -}}
+{{- $dataPullSecrets := include "ehos.dataPullSecrets" . | fromJsonArray -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
@@ -305,6 +324,8 @@ refuses rather than start an operator with no quota or network rules to apply.
       "signIn" (include "ehos.signInLimits" . | fromJson)
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
       "dataSessionMaxTtl" (include "ehos.dataSessionMaxTtl" . | int64)
+      "externalResources" $external
+      "dataPullSecrets" $dataPullSecrets
       "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
 {{- end -}}
@@ -802,6 +823,172 @@ here, and must fit beside the superuser's within max_connections, PostgreSQL's d
 {{- end -}}
 
 {{/*
+D-170: the PostgreSQL databases outside the installation, checked, as a JSON list: each with its
+name, the major version it runs, the one database EHOS is given there (`host`, `port`,
+`database`), the certificates that signed its server's (`ca`), the IPv4 ranges it answers from,
+the Secret in ehos-data that holds the managing role, and the administrator's own role, "" when
+none is given. The chart takes a list with an entry only with `externalUnderDevelopment`: until
+EHOS can make a schema there and drop one, no released chart offers it.
+*/}}
+{{- define "ehos.dataExternal" -}}
+{{- $resources := .Values.dataResources | default dict -}}
+{{- $given := $resources.external | default list -}}
+{{- if not (kindIs "slice" $given) -}}
+{{- fail "dataResources.external must be a list of databases outside the installation" -}}
+{{- end -}}
+{{- if and $given (ne (toString $resources.externalUnderDevelopment) "true") -}}
+{{- fail "dataResources.external: this version of EHOS cannot make a schema on a database outside the installation, nor remove one. Remove the list, or set dataResources.externalUnderDevelopment to develop it (D-170)" -}}
+{{- end -}}
+{{- $names := dict -}}
+{{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
+{{- $_ := set $names .name "dataResources.postgres" -}}
+{{- end -}}
+{{- $databases := list -}}
+{{- range $given -}}
+{{- if not (kindIs "map" .) -}}
+{{- fail "dataResources.external: each entry must be a map with a name, a version, a host, a database, a ca, addressRanges and a managingRoleSecret" -}}
+{{- end -}}
+{{- $name := required "dataResources.external[].name is required" .name -}}
+{{- if not (and (kindIs "string" $name) (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $name)) -}}
+{{- fail (printf "dataResources.external: %q must be a DNS label starting with a letter, of at most 50 characters (D-54)" (toString $name)) -}}
+{{- end -}}
+{{- if hasPrefix "ehos-" $name -}}
+{{- fail (printf "dataResources.external: %q must not start with ehos-, which names EHOS's own objects in ehos-data" $name) -}}
+{{- end -}}
+{{- if eq (get $names $name) "dataResources.postgres" -}}
+{{- fail (printf "dataResources.external: %q is also in dataResources.postgres; a resource has one name in both lists (D-170)" $name) -}}
+{{- end -}}
+{{- if hasKey $names $name -}}
+{{- fail (printf "dataResources.external: %q is listed twice" $name) -}}
+{{- end -}}
+{{- $_ := set $names $name "dataResources.external" -}}
+{{- $version := required (printf "dataResources.external %s: version, the major version of PostgreSQL it runs, is required" $name) .version -}}
+{{- if not (and (or (kindIs "float64" $version) (kindIs "int64" $version) (kindIs "int" $version)) (eq (float64 (int $version)) (float64 $version)) (ge (int $version) 1) (le (int $version) 999)) -}}
+{{- fail (printf "dataResources.external %s: version must be a PostgreSQL major version from 1 to 999, such as 17" $name) -}}
+{{- end -}}
+{{- if lt (int $version) 16 -}}
+{{- fail (printf "dataResources.external %s: version must be 16 or later, which keeps connections for the applications (D-149)" $name) -}}
+{{- end -}}
+{{- /* The name that the server's certificate carries, and that the administrator controls: a
+restore makes a new instance, and the name then points at it (D-170). An address is refused, since
+a managed database changes it when it fails over. The last label starts with a letter, so an IPv4
+address is never a name here. */ -}}
+{{- $host := required (printf "dataResources.external %s: host, the DNS name of the database's server, is required" $name) .host -}}
+{{- if not (and (kindIs "string" $host) (le (len $host) 253) (regexMatch `^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$` $host)) -}}
+{{- fail (printf "dataResources.external %s: host must be a lowercase DNS name with a dot and no trailing dot, such as db.example.com, not an address" $name) -}}
+{{- end -}}
+{{- $port := 5432 -}}
+{{- if and (hasKey . "port") (not (kindIs "invalid" .port)) -}}
+{{- $port = include "ehos.wholeNumber" (dict "value" .port "what" (printf "dataResources.external %s: port" $name)) | int -}}
+{{- end -}}
+{{- if or (lt $port 1) (gt $port 65535) -}}
+{{- fail (printf "dataResources.external %s: port must be from 1 to 65535" $name) -}}
+{{- end -}}
+{{- /* An identifier PostgreSQL takes unquoted, so a connection's URI and every statement name it
+as it is. */ -}}
+{{- $database := required (printf "dataResources.external %s: database, the database EHOS is given on the server, is required" $name) .database -}}
+{{- if not (and (kindIs "string" $database) (regexMatch "^[a-z_][a-z0-9_]{0,62}$" $database)) -}}
+{{- fail (printf "dataResources.external %s: database must be a lowercase PostgreSQL name of at most 63 characters: letters, digits and _, not starting with a digit" $name) -}}
+{{- end -}}
+{{- $ca := required (printf "dataResources.external %s: ca, the certificates that signed the server's, in PEM, is required" $name) .ca -}}
+{{- if not (and (kindIs "string" $ca) (contains "-----BEGIN CERTIFICATE-----" $ca)) -}}
+{{- fail (printf "dataResources.external %s: ca must hold one or more certificates in PEM" $name) -}}
+{{- end -}}
+{{- if contains "PRIVATE KEY" $ca -}}
+{{- fail (printf "dataResources.external %s: ca holds a private key; give the certificates alone" $name) -}}
+{{- end -}}
+{{- $ranges := list -}}
+{{- if not (and (kindIs "slice" .addressRanges) .addressRanges) -}}
+{{- fail (printf "dataResources.external %s: addressRanges must list the IPv4 ranges the database answers from, such as 10.20.0.0/24" $name) -}}
+{{- end -}}
+{{- range .addressRanges -}}
+{{- $range := include "ehos.ipv4Range" (dict "range" . "what" (printf "dataResources.external %s: addressRanges" $name)) -}}
+{{- if has $range $ranges -}}
+{{- fail (printf "dataResources.external %s: addressRanges lists %s twice" $name $range) -}}
+{{- end -}}
+{{- $ranges = append $ranges $range -}}
+{{- end -}}
+{{- /* A Secret the administrator makes in ehos-data. The operator writes the passwords' Secrets
+under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
+{{- $secret := required (printf "dataResources.external %s: managingRoleSecret, the Secret in ehos-data that holds the managing role, is required" $name) .managingRoleSecret -}}
+{{- if not (and (kindIs "string" $secret) (le (len $secret) 253) (regexMatch `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$` $secret)) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must be the name of a Secret: lowercase letters, digits, - and ." $name) -}}
+{{- end -}}
+{{- if or (hasPrefix "ehos-role-" $secret) (hasPrefix "ehos-sessions-" $secret) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not start with ehos-role- or ehos-sessions-, which name the operator's Secrets in ehos-data" $name) -}}
+{{- end -}}
+{{- /* CloudNativePG names an instance's own Secrets after it, its superuser's among them: a Job
+that signs in with one would send that password to a server outside. */ -}}
+{{- range $listed, $list := $names -}}
+{{- if and (eq $list "dataResources.postgres") (hasPrefix (printf "%s-" $listed) $secret) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not start with %s-, which names the Secrets of the instance %s" $name $listed $listed) -}}
+{{- end -}}
+{{- end -}}
+{{- /* A role on a cloud can be an identity's name, such as alice@example.com (D-170). EHOS's
+roles start with ehos_, PostgreSQL's own with pg_, and public names every role. */ -}}
+{{- $administrator := "" -}}
+{{- if and (hasKey . "administratorRole") (not (kindIs "invalid" .administratorRole)) -}}
+{{- $administrator = .administratorRole -}}
+{{- if not (and (kindIs "string" $administrator) (regexMatch `^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,62}$` $administrator)) -}}
+{{- fail (printf "dataResources.external %s: administratorRole must be a role's name of at most 63 characters: letters, digits, _ . @ + and -" $name) -}}
+{{- end -}}
+{{- if regexMatch "^(?i)(ehos_|pg_|public$)" $administrator -}}
+{{- fail (printf "dataResources.external %s: administratorRole must not start with ehos_ or pg_, nor be public: those name EHOS's roles and PostgreSQL's own" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- $databases = append $databases (dict
+      "name" $name
+      "version" (int $version)
+      "host" $host
+      "port" $port
+      "database" $database
+      "ca" $ca
+      "addressRanges" $ranges
+      "managingRoleSecret" $secret
+      "administratorRole" $administrator) -}}
+{{- end -}}
+{{- toJson $databases -}}
+{{- end -}}
+
+{{/*
+An IPv4 range a database outside the installation answers from (D-170), `range`, named by `what`
+when it is refused: not loopback, not in the link-local range, where a cloud serves its instances'
+metadata, no wider than /20, and written with its address bits after the prefix at zero, as an
+environment's network rule writes it, so admission compares the two as text.
+*/}}
+{{- define "ehos.ipv4Range" -}}
+{{- $range := .range -}}
+{{- if not (and (kindIs "string" $range) (regexMatch `^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}/(3[0-2]|[12]?[0-9])$` $range)) -}}
+{{- fail (printf "%s: %q is not an IPv4 range, such as 10.20.0.0/24" .what (toString $range)) -}}
+{{- end -}}
+{{- $parts := splitList "/" $range -}}
+{{- $octets := splitList "." (first $parts) -}}
+{{- $prefix := last $parts | int -}}
+{{- if lt $prefix 20 -}}
+{{- fail (printf "%s: %s is wider than /20; list the database's own subnets" .what $range) -}}
+{{- end -}}
+{{- if eq (index $octets 0) "127" -}}
+{{- fail (printf "%s: %s is loopback" .what $range) -}}
+{{- end -}}
+{{- if and (eq (index $octets 0) "169") (eq (index $octets 1) "254") -}}
+{{- fail (printf "%s: %s is in the link-local range 169.254.0.0/16, where a cloud serves its instances' metadata" .what $range) -}}
+{{- end -}}
+{{- $address := 0 | int64 -}}
+{{- range $octets -}}
+{{- $address = add (mul $address 256) (int64 .) -}}
+{{- end -}}
+{{- $size := 1 | int64 -}}
+{{- range until (sub 32 $prefix | int) -}}
+{{- $size = mul $size 2 -}}
+{{- end -}}
+{{- $base := sub $address (mod $address $size) -}}
+{{- if ne $base $address -}}
+{{- fail (printf "%s: %s has address bits after its prefix; write it as %d.%d.%d.%d/%d" .what $range (div $base 16777216) (mod (div $base 65536) 256) (mod (div $base 256) 256) (mod $base 256) $prefix) -}}
+{{- end -}}
+{{- $range -}}
+{{- end -}}
+
+{{/*
 A whole number of zero or more, given as a number or as its digits, as text: `value`, named by
 `what` when it is not one.
 */}}
@@ -879,6 +1066,11 @@ Ehos.Resources.settings/1).
 {{- $entries := list -}}
 {{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
 {{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version) "sessionConnections" (int .sessionConnections)) -}}
+{{- end -}}
+{{- /* D-170: where the database is holds no secret, and a person sees it. EHOS opens no person's
+session there, so none takes a connection. */ -}}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "external" "version" (int .version) "host" .host "port" (int .port) "database" .database "sessionConnections" 0) -}}
 {{- end -}}
 {{- toJson $entries -}}
 {{- end -}}

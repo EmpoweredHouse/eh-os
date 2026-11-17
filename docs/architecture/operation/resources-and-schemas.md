@@ -90,7 +90,14 @@ pod is reachable, and reaches out, for a moment before its network rules are in 
 ## A database outside the installation
 
 The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
-as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). None of it runs today.
+as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). What runs today, behind a development
+flag of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
+with where it is, and the operator takes from the chart which resources are outside. The operator
+checks each one with a Job, every hour and when its entry changes, and keeps what the check found
+in its object. A deployment bound to one fails before the operator reads or writes anything for it
+([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The Job that
+makes a schema there, the rule that lets a workload reach it, and the refusal of a deployment
+whose check does not pass do not run yet.
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
@@ -98,8 +105,10 @@ as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql
   adds one in the console, so neither that password nor the reach of the network passes through
   the governance plane.
 - **The managing role is no superuser.** The installation administrator makes it so: it may make roles, and
-  make schemas in one database, and holds no predefined role. EHOS does not make it narrow; a
-  check reports whether it is.
+  make schemas in one database, and holds no predefined role. EHOS does not make it narrow; the
+  check reports whether it is, and whether the database requires TLS and runs PostgreSQL 16 or
+  later. A range that covers the cluster's own nodes, pods or services fails the check, since the
+  chart cannot see those ranges.
 - **A Job does the work.** The operator still connects to no database. It writes a Job of EHOS's
   image in the data's namespace, which makes the schema, its two roles and its two group roles as
   the managing role. Another Job checks the resource on a schedule, and a deployment bound to a
@@ -152,9 +161,10 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **Only CloudNativePG.** A database the company already runs cannot be registered as a resource
-  yet: [a database outside the installation](#a-database-outside-the-installation) is decided and
-  not built ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
+- **Only CloudNativePG serves a deployment.** A database the company already runs can be listed,
+  registered and checked, behind a development flag of the chart, and a deployment bound to it
+  fails: EHOS makes no schema there yet ([a database outside the installation](#a-database-outside-the-installation),
+  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
 
 ## Where the detail is
 

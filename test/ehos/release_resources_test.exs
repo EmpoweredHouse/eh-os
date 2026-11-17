@@ -3,6 +3,9 @@ defmodule Ehos.ReleaseResourcesTest do
   # configuration, after the migrations.
   use Ehos.DataCase, async: true
 
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+
   alias Ehos.Release
   alias Ehos.Resources
 
@@ -25,6 +28,33 @@ defmodule Ehos.ReleaseResourcesTest do
 
     assert Enum.map(Resources.list_resources(), & &1.name) |> Enum.sort() ==
              listed |> Enum.map(& &1.name) |> Enum.sort()
+  end
+
+  # D-170: the last check before the new governance plane starts; it does not start.
+  test "fails when the chart moves a database a resource binding names" do
+    name = "ext-#{System.unique_integer([:positive])}"
+
+    entry = %{
+      name: name,
+      kind: "postgres",
+      provider: "external",
+      version: 17,
+      host: "billing-db.example.com",
+      port: 5432,
+      database: "apps",
+      session_connections: 0
+    }
+
+    assert Release.register_resources([entry]) == :ok
+
+    default_binding_fixture(
+      environment_fixture(%{type: "production"}),
+      Resources.get_resource_by_name(name)
+    )
+
+    assert_raise RuntimeError, ~r/the database of #{name}, which resource bindings name/, fn ->
+      Release.register_resources([%{entry | host: "billing-db2.example.com"}])
+    end
   end
 
   test "registers nothing when the chart lists nothing" do

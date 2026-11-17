@@ -37,6 +37,7 @@ defmodule Ehos do
       Applications.ManifestVersion,
       Audit,
       Audit.Event,
+      Audit.NewerDatabase,
       DataAccess,
       DataAccess.GatewayTokens,
       DataAccess.Session,

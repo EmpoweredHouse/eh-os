@@ -304,7 +304,10 @@ written.
   one run only, so two runs on one database insert the same names, and a migration test's locks
   deadlock with the other run's tests (#1418, #1423). `Ehos.TestRunLock` makes a second run wait
   for the first and name it. To run suites at the same time, a run of the cluster tests included,
-  give each its own `MIX_TEST_PARTITION`, and with it its own database.
+  give each its own `MIX_TEST_PARTITION`, and with it its own database. A database that another
+  branch migrated holds a migration this checkout does not ship, so EHOS refuses every decision as
+  an upgrade in progress (`Ehos.Repo.Migrations`); `Ehos.Repo.MigrationsTest` names the
+  migrations. Give each checkout its own partition, or run `MIX_ENV=test mix ecto.reset`.
 - Mocks exist only at boundaries we own a behaviour for. We do not mock what we do not own; we wrap
   it in a behaviour first. Mocks are Hammox's, every one declared in `test/support/mocks.ex`, which
   is compiled before the tests, so a behaviour read at compile time finds its mock.

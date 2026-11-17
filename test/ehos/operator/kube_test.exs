@@ -132,6 +132,56 @@ defmodule Ehos.Operator.KubeTest do
              ["a=b", "app.kubernetes.io/managed-by=ehos-operator"]
   end
 
+  # D-170: the cluster's own addresses, which a range outside must not cover.
+  test "lists every object of a kind, in every namespace", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {conn.method, conn.request_path, conn.query_string})
+        respond(conn, 200, %{"items" => [%{"metadata" => %{"name" => "p"}}]})
+      end)
+
+    assert list_every(conn, "v1", "Pod") == {:ok, [%{"metadata" => %{"name" => "p"}}]}
+    assert_received {"GET", "/api/v1/pods", ""}
+  end
+
+  # D-170: a check Job's result is the last line of its pod's log, read up to a bound.
+  test "reads a pod's log, at most the bytes it is given", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {conn.method, conn.request_path, conn.query_string})
+
+        conn
+        |> Plug.Conn.put_resp_content_type("text/plain")
+        |> Plug.Conn.send_resp(200, "starting\nehos-resource-check {}\n")
+      end)
+
+    assert log(conn, "ehos-data", "ehos-check-a-0", 1024) ==
+             {:ok, "starting\nehos-resource-check {}\n"}
+
+    assert_received {"GET", "/api/v1/namespaces/ehos-data/pods/ehos-check-a-0/log", query}
+    assert URI.decode_query(query) == %{"limitBytes" => "1024"}
+  end
+
+  test "reads no log from an answer that is an object, or from a pod that is gone", context do
+    conn =
+      connect(context, fn conn ->
+        case conn.request_path do
+          "/api/v1/namespaces/ehos-data/pods/gone/log" -> status(conn, 404, "NotFound", "gone")
+          _object -> respond(conn, 200, %{"kind" => "Status"})
+        end
+      end)
+
+    assert log(conn, "ehos-data", "ehos-check-a-0", 1024) == {:error, :not_a_log}
+    assert log(conn, "ehos-data", "gone", 1024) == {:error, :not_found}
+
+    assert Ehos.Cluster.describe(:not_a_log) ==
+             "the Kubernetes API answered a pod's log with an object"
+  end
+
   test "merges changes with a patch that carries the object's version, a list replaced whole",
        context do
     test = self()

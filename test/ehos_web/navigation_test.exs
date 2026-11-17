@@ -40,7 +40,7 @@ defmodule EhosWeb.NavigationTest do
     view = settings(conn, person_fixture())
 
     assert links(view) ==
-             ~w(nav-my-roles nav-credentials nav-github-accounts nav-my-activity nav-ehos-yaml)
+             ~w(nav-my-roles nav-credentials nav-github-accounts nav-my-activity nav-my-data-sessions nav-ehos-yaml)
 
     assert has_element?(view, "#log-out")
   end

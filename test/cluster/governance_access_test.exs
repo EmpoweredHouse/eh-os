@@ -67,11 +67,12 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
 
       # D-171: it patches an EhosSession too, to move its end (#1606); Ehos.Cluster.SessionRoleTest
       # shows what the admission policy lets it write there.
+      # D-170: an EhosResource is the chart's to write; the governance plane only reads it.
       for {{verb, resource, _namespace, opts}, allowed} <- can_i_each(governance, checks, dir) do
-        if opts == [] do
+        if opts == [] and resource != "ehosresources.ehos.empowered.house" do
           assert allowed, "the governance plane may not #{verb} #{resource}"
         else
-          refute allowed, "the governance plane may #{verb} #{resource}/status"
+          refute allowed, "the governance plane may #{verb} #{resource}#{status_of(opts)}"
         end
       end
 
@@ -209,4 +210,7 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
       end
     end
   end
+
+  defp status_of([]), do: ""
+  defp status_of(_status), do: "/status"
 end

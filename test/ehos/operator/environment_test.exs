@@ -476,6 +476,75 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.tmp_size_limit == "512Mi"
       # D-116: eight hours from a chart that says nothing.
       assert settings.data_session_max_ttl == 28_800
+      # D-170: no database outside the installation from a chart before the list.
+      assert settings.external_resources == %{}
+    end
+
+    # D-170: the operator takes a resource's provider and where it is from the chart alone.
+    test "read the databases outside the installation by name, and refuse a wrong entry" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      entry = %{
+        "name" => "billing",
+        "version" => 17,
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps",
+        "addressRanges" => ["10.20.0.0/24"],
+        "managingRoleSecret" => "billing-managing-role",
+        "administratorRole" => ""
+      }
+
+      assert {:ok, %{external_resources: external}} =
+               read.(Map.put(base, "externalResources", [entry]))
+
+      assert external == %{
+               "billing" => %{
+                 version: 17,
+                 host: "billing-db.example.com",
+                 port: 5432,
+                 database: "apps",
+                 address_ranges: ["10.20.0.0/24"],
+                 managing_role_secret: "billing-managing-role",
+                 administrator_role: nil
+               }
+             }
+
+      assert {:ok,
+              %{external_resources: %{"billing" => %{administrator_role: "alice@example.com"}}}} =
+               read.(
+                 Map.put(base, "externalResources", [
+                   Map.put(entry, "administratorRole", "alice@example.com")
+                 ])
+               )
+
+      for {list, message} <- [
+            {[entry, entry], "externalResources lists billing twice"},
+            {[Map.delete(entry, "host")], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "addressRanges", [])], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "port", 0)], "externalResources has an entry that lacks"},
+            {%{}, "externalResources is not a list"}
+          ] do
+        assert {:error, reason} = read.(Map.put(base, "externalResources", list))
+        assert reason =~ message
+      end
+    end
+
+    # D-170: what a pod of EHOS's image in ehos-data pulls with, as the keeper does.
+    test "read the pull credentials of ehos-data, none from a chart before them" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      assert {:ok, %{data_pull_secrets: []}} = read.(base)
+
+      assert {:ok, %{data_pull_secrets: ["ehos-pull-credential"]}} =
+               read.(Map.put(base, "dataPullSecrets", ["ehos-pull-credential"]))
+
+      for wrong <- [[""], "ehos-pull-credential", [1]] do
+        assert {:error, reason} = read.(Map.put(base, "dataPullSecrets", wrong))
+        assert reason =~ "dataPullSecrets is not a list of names"
+      end
     end
 
     test "read the longest a database session lasts, and refuse one above eight hours" do

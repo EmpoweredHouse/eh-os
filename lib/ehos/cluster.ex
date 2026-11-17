@@ -3,7 +3,7 @@ defmodule Ehos.Cluster do
   EHOS's objects in the Kubernetes API: the contract between the governance plane, which writes
   them, and the operator, which realises them (D-23, D-28).
 
-  Four kinds, all namespaced in `ehos-system`, in the group `ehos.empowered.house`:
+  Five kinds, all namespaced in `ehos-system`, in the group `ehos.empowered.house`:
 
     * `EhosEnvironment` — a separate instance of the platform (`Ehos.Cluster.V1Alpha1.EhosEnvironment`)
     * `EhosApplication` — a workload EHOS knows about (`Ehos.Cluster.V1Alpha1.EhosApplication`)
@@ -11,8 +11,11 @@ defmodule Ehos.Cluster do
       (`Ehos.Cluster.V1Alpha1.EhosDeployment`)
     * `EhosSession` — a person's database session on one application in one environment, from
       which the operator makes the session's role (`Ehos.Cluster.V1Alpha1.EhosSession`, D-171)
+    * `EhosResource` — a PostgreSQL database outside the installation, which the chart writes and
+      the operator checks (`Ehos.Cluster.V1Alpha1.EhosResource`, D-170)
 
-  The governance plane writes `spec`; the operator writes `status`. The YAML the distribution
+  The governance plane writes `spec`, but the chart writes an `EhosResource`'s; the operator
+  writes `status`. The YAML the distribution
   installs is generated from these definitions by `mix ehos.gen.crds`.
   """
 
@@ -28,6 +31,7 @@ defmodule Ehos.Cluster do
       V1Alpha1.EhosApplication,
       V1Alpha1.EhosDeployment,
       V1Alpha1.EhosEnvironment,
+      V1Alpha1.EhosResource,
       V1Alpha1.EhosSession
     ]
 
@@ -313,7 +317,8 @@ defmodule Ehos.Cluster do
       crd("EhosEnvironment", ["ehosenv"], V1Alpha1.EhosEnvironment),
       crd("EhosApplication", ["ehosapp"], V1Alpha1.EhosApplication),
       crd("EhosDeployment", ["ehosdeploy"], V1Alpha1.EhosDeployment),
-      crd("EhosSession", ["ehossession"], V1Alpha1.EhosSession)
+      crd("EhosSession", ["ehossession"], V1Alpha1.EhosSession),
+      crd("EhosResource", ["ehosresource"], V1Alpha1.EhosResource)
     ]
   end
 
@@ -353,6 +358,7 @@ defmodule Ehos.Cluster do
           | {:invalid, String.t()}
           | :timeout
           | :not_a_list
+          | :not_a_log
           | term()
 
   @doc """
@@ -375,6 +381,7 @@ defmodule Ehos.Cluster do
   def describe({:invalid, message}), do: message
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
   def describe(:not_a_list), do: "the Kubernetes API answered a list with no items"
+  def describe(:not_a_log), do: "the Kubernetes API answered a pod's log with an object"
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   # A middleware's error carries the request, whose headers hold the operator's token and whose
   # body may hold a password: only the error itself is said.

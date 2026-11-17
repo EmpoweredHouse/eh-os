@@ -3,7 +3,7 @@ defmodule Ehos.Repo do
   EHOS's Ecto repository, on PostgreSQL. A context queries the tables it owns through it.
   """
 
-  use Boundary, exports: [Prune]
+  use Boundary, exports: [Migrations, Prune]
 
   use Ecto.Repo,
     otp_app: :ehos,

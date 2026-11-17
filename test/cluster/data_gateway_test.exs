@@ -250,46 +250,44 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
   # A sign-in over one tunnel, verifying the instance's certificate and its name against the data
   # CA the session's answer carried: TLS runs end to end inside the tunnel. The connection stays
-  # open, so the tunnel does, until the test ends. `start_link/1` answers before the connection is
-  # made, so the sign-in is proven by a first query, which waits for it.
+  # open, so the tunnel does, until the test ends or the gateway closes the tunnel. The connection
+  # stops when the tunnel closes (`backoff_type: :stop`), so it is a temporary child of the test's
+  # supervisor, not linked to the test: a close the test waits for must not end the test. Starting
+  # answers before the connection is made, so the sign-in is proven by a first query, which waits
+  # for it.
   defp sign_in(c, port) do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
 
-    {:ok, conn} =
-      Postgrex.start_link(
-        hostname: "127.0.0.1",
-        port: port,
-        username: c.session["database"]["user"],
-        password: c.password,
-        database: c.session["database"]["name"],
-        ssl: [
-          verify: :verify_peer,
-          cacerts: [ca],
-          server_name_indication: String.to_charlist(c.session["database"]["host"])
-        ],
-        pool_size: 1,
-        backoff_type: :stop,
-        queue_target: 10_000,
-        queue_interval: 20_000
-      )
+    # A failed start's error carries the child's spec, the password with it: only its reason is shown.
+    conn =
+      case start_supervised(
+             {Postgrex,
+              hostname: "127.0.0.1",
+              port: port,
+              username: c.session["database"]["user"],
+              password: c.password,
+              database: c.session["database"]["name"],
+              ssl: [
+                verify: :verify_peer,
+                cacerts: [ca],
+                server_name_indication: String.to_charlist(c.session["database"]["host"])
+              ],
+              pool_size: 1,
+              backoff_type: :stop,
+              queue_target: 10_000,
+              queue_interval: 20_000},
+             restart: :temporary
+           ) do
+        {:ok, conn} ->
+          conn
 
-    # #1651: with `backoff_type: :stop`, the connection stops when a test closes the tunnel, and
-    # linked, it took the test with it before the tunnel's event arrived. Unlinked, it ends alone;
-    # the listener, linked to the test, still closes the tunnel when the test ends, and the
-    # connection is stopped then, if the tunnel was open, before it could reconnect elsewhere.
-    true = Process.unlink(conn)
-    on_exit(fn -> stop(conn) end)
+        {:error, {reason, _child}} ->
+          flunk("The connection did not start: #{Exception.format_exit(reason)}")
+      end
 
     {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
     conn
-  end
-
-  # The connection may have stopped already, when its tunnel closed.
-  defp stop(conn) do
-    GenServer.stop(conn)
-  catch
-    :exit, _gone -> :ok
   end
 
   defp other_url(c),

@@ -17,7 +17,7 @@ tests:
     asserts:
       - lengthEqual:
           path: rules
-          count: 2
+          count: 3
       - equal:
           path: rules[0].apiGroups
           value: ["ehos.empowered.house"]
@@ -32,6 +32,13 @@ tests:
             apiGroups: ["ehos.empowered.house"]
             resources: ["ehossessions"]
             verbs: ["get", "list", "watch", "create", "patch", "delete"]
+      # D-170: a database outside the installation, which the chart writes: read, never written.
+      - equal:
+          path: rules[2]
+          value:
+            apiGroups: ["ehos.empowered.house"]
+            resources: ["ehosresources"]
+            verbs: ["get", "list", "watch"]
 
   # D-90: beyond EHOS objects, only `list` on nodes, quotas and the metrics API, cluster-wide.
   - it: may only list nodes, quotas and metrics beyond EHOS objects

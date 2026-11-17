@@ -32,6 +32,20 @@ defmodule Ehos.Operator.Kube do
   @callback list(K8s.Conn.t(), String.t(), String.t(), String.t(), labels :: map()) ::
               {:ok, [map()]} | {:error, error()}
 
+  @doc """
+  Lists every object of a kind, in every namespace, for what the operator must see whole: the
+  cluster's nodes, pods and service ranges, whose addresses a range outside must not cover (D-170).
+  """
+  @callback list_every(K8s.Conn.t(), String.t(), String.t()) ::
+              {:ok, [map()]} | {:error, error()}
+
+  @doc """
+  The log of the pod `name` in `namespace`, at most `limit_bytes` of it: a check Job's, whose last
+  line holds its result (D-170).
+  """
+  @callback log(K8s.Conn.t(), String.t(), String.t(), limit_bytes :: pos_integer()) ::
+              {:ok, String.t()} | {:error, error()}
+
   @doc "Deletes an object, named as for `get`, and what it owns with it."
   @callback delete(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               :ok | {:error, error()}
@@ -116,6 +130,25 @@ defmodule Ehos.Operator.KubeImpl do
       api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
 
     operation |> read(conn) |> Ehos.Cluster.items()
+  end
+
+  @impl true
+  def list_every(conn, api_version, kind) do
+    api_version |> K8s.Client.list(kind, namespace: :all) |> read(conn) |> Ehos.Cluster.items()
+  end
+
+  @impl true
+  def log(conn, namespace, name, limit_bytes) do
+    operation =
+      "v1"
+      |> K8s.Client.get("pods/log", namespace: namespace, name: name)
+      |> K8s.Operation.put_query_param(:limitBytes, Integer.to_string(limit_bytes))
+
+    case read(operation, conn) do
+      {:ok, text} when is_binary(text) -> {:ok, text}
+      {:ok, _other} -> {:error, :not_a_log}
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.
