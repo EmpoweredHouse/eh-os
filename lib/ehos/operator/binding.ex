@@ -154,7 +154,7 @@ defmodule Ehos.Operator.Binding do
   CloudNativePG reloads it, or the provisioning Job reads it (D-170), or its copy in the
   environment's namespace, which also holds the role's connection as `uri` (`uri/4`).
   """
-  @spec password(t(), role(), String.t(), String.t(), settings()) :: map()
+  @spec password(t(), role(), String.t(), String.t(), located()) :: map()
   def password(binding, role, password, namespace, settings) do
     {labels, data} =
       if namespace == @data,
@@ -174,6 +174,12 @@ defmodule Ehos.Operator.Binding do
         Map.merge(data, %{"username" => role_name(binding, role), "password" => password})
     }
   end
+
+  @typedoc """
+  What says where a binding's database is: the installation's settings, or any map with their
+  `external_resources` (D-170).
+  """
+  @type located :: %{required(:external_resources) => map(), optional(atom()) => term()}
 
   @typedoc """
   Where a binding's database is (D-170): its host, port and database, the `ConfigMap` that holds
@@ -198,8 +204,7 @@ defmodule Ehos.Operator.Binding do
       iex> Ehos.Operator.Binding.location(binding, %{external_resources: %{}})
       %{host: "shared-rw.ehos-data.svc", port: 5432, database: "apps", ca: "ehos-data-ca", ranges: nil}
   """
-  @spec location(t(), %{required(:external_resources) => map(), optional(atom()) => term()}) ::
-          location()
+  @spec location(t(), located()) :: location()
   def location(%__MODULE__{resource: resource}, %{external_resources: external}) do
     case Map.fetch(external, resource) do
       {:ok, entry} ->
@@ -232,7 +237,7 @@ defmodule Ehos.Operator.Binding do
       iex> Ehos.Operator.Binding.uri(binding, :app, "secret", %{external_resources: %{}})
       "postgresql://ehos_ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
   """
-  @spec uri(t(), role(), String.t(), %{required(:external_resources) => map()}) :: String.t()
+  @spec uri(t(), role(), String.t(), located()) :: String.t()
   def uri(binding, role, password, settings) do
     %{host: host, port: port, database: database} = location(binding, settings)
     "postgresql://#{role_name(binding, role)}:#{password}@#{host}:#{port}/#{database}"
@@ -436,7 +441,7 @@ defmodule Ehos.Operator.Binding do
   on its port alone (D-170), each range as the chart lists it, which admission compares it with.
   An environment denies all egress otherwise.
   """
-  @spec network_policy(t(), %{required(:external_resources) => map()}) :: map()
+  @spec network_policy(t(), located()) :: map()
   def network_policy(binding, settings) do
     %{
       "apiVersion" => "networking.k8s.io/v1",
