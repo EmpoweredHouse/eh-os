@@ -271,6 +271,11 @@ defmodule Ehos.Cluster.DataGatewayTest do
         queue_interval: 20_000
       )
 
+    # #1651: with `backoff_type: :stop`, the connection stops when a test closes the tunnel, and
+    # linked, it took the test with it before the tunnel's event arrived. Unlinked, it ends alone;
+    # the listener, linked to the test, still closes the tunnel when the test ends.
+    true = Process.unlink(conn)
+
     {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
     conn
   end
