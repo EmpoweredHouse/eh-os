@@ -208,6 +208,24 @@ defmodule Ehos.Operator.ProvisionTest do
              provisioned(managing, %{request | binding: other})
   end
 
+  # Another role that may make roles on the server makes one of the binding's names, copies its
+  # comment and grants it to the managing role WITH ADMIN: it would keep its own ADMIN OPTION, and
+  # so reach the schema EHOS made with it.
+  test "refuses a role another made and granted to the managing role, its comment copied",
+       %{managing: managing, request: %{binding: binding} = request} do
+    forger = "provision_forger_#{System.unique_integer([:positive])}"
+    owner = Binding.role_name(binding, :owner)
+    Repo.query!("CREATE ROLE #{forger} NOLOGIN CREATEROLE")
+    Repo.query!("SET LOCAL ROLE #{forger}")
+    Repo.query!("CREATE ROLE #{owner} NOLOGIN")
+    Repo.query!("COMMENT ON ROLE #{owner} IS '#{Binding.comment(binding, :owner)}'")
+    Repo.query!("GRANT #{owner} TO #{managing} WITH ADMIN TRUE")
+    Repo.query!("RESET ROLE")
+
+    assert %{"provisioned" => false, "reason" => "RoleTaken"} = provisioned(managing, request)
+    assert schema_owner(binding.schema) == []
+  end
+
   test "refuses a schema another role owns, and changes nothing",
        %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
     owner = Binding.role_name(binding, :owner)

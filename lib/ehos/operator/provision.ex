@@ -230,8 +230,11 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
-  # D-170: a role of the binding's names that is there is one the managing role made, which so
-  # holds ADMIN OPTION on it, for this binding, which its comment says. Answers those found.
+  # D-170: a role of the binding's names that is there is one the managing role made for this
+  # binding, which its comment says. From PostgreSQL 16, CREATE ROLE gives its maker ADMIN OPTION
+  # on the role, recorded as granted by the bootstrap superuser, oid 10, which no other role can
+  # name as a grant's grantor: so a role another made and then granted to the managing role WITH
+  # ADMIN, its comment copied, is not taken for one it made. Answers those found.
   defp claimed(query, binding, roles) do
     rows =
       query.(
@@ -239,7 +242,7 @@ defmodule Ehos.Operator.Provision do
         SELECT r.rolname, pg_catalog.shobj_description(r.oid, 'pg_authid'),
           EXISTS (
             SELECT FROM pg_catalog.pg_auth_members a
-            WHERE a.roleid = r.oid AND a.admin_option
+            WHERE a.roleid = r.oid AND a.admin_option AND a.grantor = 10
               AND a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
           )
         FROM pg_catalog.pg_roles r WHERE r.rolname = ANY($1)
