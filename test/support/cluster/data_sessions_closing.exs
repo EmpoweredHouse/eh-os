@@ -12,11 +12,10 @@
 # - `"people"`, with `run` (a number unique to the test run) and `people`, a map of a name to the
 #   role it is bound on ledger, `"ehos.data_reader"`, `"ehos.data_writer"` or `nil` for none, and
 #   `elsewhere`, the names bound `ehos.data_reader` on ledger in the environment `data-closing`
-#   rather than in `production`, and `tokens`, the names that also get a credential for EHOS's
-#   own API, which the test opens a session with itself: each invited, with a password they set themselves, as the
+#   rather than in `production`: each invited, with a password they set themselves, as the
 #   settings page sets it, since only a password signs a terminal in (D-89), and bound by the
-#   administrator as the console binds. Prints each one's id, address, password and credential:
-#   both are credentials, and the test never prints them.
+#   administrator as the console binds. Prints each one's id, address and password: the password
+#   is a credential, and the test never prints it.
 # - `"end"`, with `session_id`: that session ended by the administrator, who manages role
 #   bindings everywhere, through `Ehos.DataAccess.end_session/2`, the function the console's
 #   **End data session** calls. Prints the session's state and why it ended.
@@ -28,7 +27,6 @@ alias Ehos.Accounts
 alias Ehos.Accounts.Scope
 alias Ehos.Applications
 alias Ehos.Audit.Event
-alias Ehos.Credentials
 alias Ehos.Credentials.Keys
 alias Ehos.DataAccess
 alias Ehos.DataAccess.Session
@@ -100,13 +98,7 @@ end
                 end
               end
 
-              token =
-                if name in given.tokens do
-                  {:ok, issued} = Credentials.issue(Scope.for_person(person), :ehos)
-                  issued.token
-                end
-
-              {name, %{id: person.id, email: person.email, password: password, token: token}}
+              {name, %{id: person.id, email: person.email, password: password}}
             end
 
           %{people: people}
