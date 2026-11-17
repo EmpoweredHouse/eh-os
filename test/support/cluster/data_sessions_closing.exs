@@ -55,6 +55,35 @@ row = fn struct ->
   |> Map.reject(fn {_field, value} -> match?(%Ecto.Association.NotLoaded{}, value) end)
 end
 
+password_set = fn person, password, name ->
+  case Accounts.update_person_password(Scope.for_person(person), %{
+         "password" => password,
+         "password_confirmation" => password
+       }) do
+    {:ok, _changed} -> :ok
+    {:error, _refused} -> raise "#{name}'s password was not set"
+  end
+end
+
+# A person bound nothing keeps what an invitation binds.
+bound = fn
+  _admin, _person, nil, _where ->
+    :ok
+
+  admin, person, role, where ->
+    case RoleBindings.bind(admin, person.id, role, where) do
+      {:ok, _binding} -> :ok
+      {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
+    end
+end
+
+ended = fn admin, session_id ->
+  case DataAccess.end_session(admin, session_id) do
+    {:ok, session} -> %{state: "ended", end_reason: session.end_reason}
+    {:error, reason} -> %{refused: inspect(reason)}
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -76,27 +105,9 @@ end
               # Well past the 12 characters a password needs, and nothing a form encoding mangles.
               password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-              case Accounts.update_person_password(Scope.for_person(person), %{
-                     "password" => password,
-                     "password_confirmation" => password
-                   }) do
-                {:ok, _changed} -> :ok
-                {:error, _refused} -> raise "#{name}'s password was not set"
-              end
-
+              :ok = password_set.(person, password, name)
               environment = if name in given.elsewhere, do: other, else: production
-
-              if role do
-                case RoleBindings.bind(
-                       admin,
-                       person.id,
-                       role,
-                       {:application, ledger.id, environment.id}
-                     ) do
-                  {:ok, _binding} -> :ok
-                  {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
-                end
-              end
+              :ok = bound.(admin, person, role, {:application, ledger.id, environment.id})
 
               {name, %{id: person.id, email: person.email, password: password}}
             end
@@ -104,10 +115,7 @@ end
           %{people: people}
 
         "end" ->
-          case DataAccess.end_session(admin, given.session_id) do
-            {:ok, session} -> %{state: "ended", end_reason: session.end_reason}
-            {:error, reason} -> %{refused: inspect(reason)}
-          end
+          ended.(admin, given.session_id)
 
         "records" ->
           ids = given.person_ids

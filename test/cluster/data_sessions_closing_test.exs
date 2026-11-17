@@ -967,16 +967,15 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   defp psql_16! do
     case System.find_executable("psql") do
-      nil ->
-        flunk("psql is not on the PATH: ehosctl db connect starts it")
+      nil -> flunk("psql is not on the PATH: ehosctl db connect starts it")
+      psql -> psql |> System.cmd(["--version"]) |> elem(0) |> at_least_16!()
+    end
+  end
 
-      psql ->
-        {version, 0} = System.cmd(psql, ["--version"])
-
-        case Regex.run(~r/(\d+)(?:\.\d+)?/, version) do
-          [_, major] when major >= "16" and byte_size(major) >= 2 -> :ok
-          _other -> flunk("ehosctl db connect needs psql 16 or later: #{String.trim(version)}")
-        end
+  defp at_least_16!(version) do
+    case Regex.run(~r/(\d+)(?:\.\d+)?/, version) do
+      [_, major] when byte_size(major) >= 2 and major >= "16" -> :ok
+      _other -> flunk("ehosctl db connect needs psql 16 or later: #{String.trim(version)}")
     end
   end
 end
