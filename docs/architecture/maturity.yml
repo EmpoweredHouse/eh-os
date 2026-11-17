@@ -104,7 +104,7 @@ concepts:
     area: application
     title: Kinds of workload
     badge: built
-    records: [D-19, D-22, D-64, D-175]
+    records: [D-19, D-22, D-64, D-175, D-185]
     pulls: [1588, 1592, 1603, 1615, 1621]
     releases: [0.29.0]
   ownership-and-schema:
@@ -294,7 +294,7 @@ concepts:
     title: A deployment and its lifecycle
     badge: built
     interim: true
-    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146]
+    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146, D-185]
     stages: [5]
     pulls: [484, 527, 1007, 1063]
     gaps: [G-5]

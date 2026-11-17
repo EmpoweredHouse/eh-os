@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1621) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
+**Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md), [D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md)
 
 <!-- /generated -->
 
@@ -87,8 +87,9 @@ may approve for each caller, and agrees for each caller's side, so none is cut o
 [`test/ehos/service_hosts_promotion_test.exs`](../../../test/ehos/service_hosts_promotion_test.exs)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
 them the service's address; a change reaches the cluster without a deployment of either side,
-except while the service's rollout is stalled, as below
-([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
+also while the service's rollout is stalled
+([D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md),
+[the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
 refuses to deploy an application to a production environment where a utility service it asks for
 has no deployment, and in an ephemeral environment of its own gives it no address
@@ -116,9 +117,17 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **Hosts measured against what runs.** As for an application, a utility service's added hosts are
   measured against its version in force, not against what its deployment in force reaches
   ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
-- **A withdrawal and a stalled rollout of the service.** EHOS leaves a stalled service's object as
-  it is, and the operator keeps the callers of the service's last available version. A withdrawn
-  application then reaches the service until a deployment of the service ends the stall
+- **A withdrawal and a stalled rollout of the service.** A withdrawal reaches a stalled service
+  after a pass of the poller and one of the operator, as at any other time, but no test on a
+  cluster shows it: an agreement holds only where a promotion deploys, and a version that stalls
+  cannot be promoted. Unit tests show both orders
+  ([`test/ehos/services/agreements_test.exs`](../../../test/ehos/services/agreements_test.exs),
+  [`test/ehos/operator/deployment_controller_test.exs`](../../../test/ehos/operator/deployment_controller_test.exs)).
+  On an object stalled by an operator that did not name the stalled deployment, as one before
+  [D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md),
+  it waits for the operator's next pass to name it; while the object cannot be read, it waits,
+  and EHOS logs why. A caller put back with its last available version keeps the service's
+  address, which the service's rule refuses
   ([#1611](https://github.com/EmpoweredHouse/eh-os/issues/1611)).
 - **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
   is already open stays open

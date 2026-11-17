@@ -833,6 +833,10 @@ spec:
                   description: The generation whose rollout stalled, which is not applied again (D-65).
                   format: int64
                   type: integer
+                stalledDeployment:
+                  description: 'The deployment whose rollout stalled: a spec that carries it stays stalled whatever its generation (D-185).'
+                  maxLength: 64
+                  type: string
               type: object
           required:
             - spec

@@ -265,6 +265,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               description:
                 "The generation whose rollout stalled, which is not applied again (D-65)."
             },
+            stalledDeployment: %{
+              type: :string,
+              maxLength: 64,
+              description:
+                "The deployment whose rollout stalled: a spec that carries it stays stalled " <>
+                  "whatever its generation (D-185)."
+            },
             domains: %{
               type: :array,
               maxItems: 16,
