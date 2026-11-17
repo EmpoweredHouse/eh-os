@@ -1503,6 +1503,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       admitted = fn ->
         rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
+
         [%{"from" => [%{"podSelector" => %{"matchExpressions" => [callers]}}]}] =
           rule["spec"]["ingress"]
 
