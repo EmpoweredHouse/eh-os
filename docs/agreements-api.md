@@ -123,9 +123,10 @@ Each item of `requests` has these keys:
 | `variable` | The variable in which the application gets the address of the service. |
 
 To list, a person needs `ehos.application.deploy` or `ehos.application.register` for `:name`
-there. If `:name` is not a utility service, `ehos.release.approve` for it there is enough too. To agree or withdraw the service agreement, a person needs
-`ehos.application.deploy` for the utility service there. To agree or withdraw the side of the
-application, a person needs `ehos.release.approve` for the application there.
+there. If `:name` is not a utility service, `ehos.release.approve` for it there is enough too.
+To agree or withdraw the service agreement, a person needs `ehos.application.deploy` for the
+utility service there. To agree or withdraw the side of the application, a person needs
+`ehos.release.approve` for the application there.
 
 If a promotion of the utility service adds a host there, its approver also agrees for the side of
 each application with a service agreement there. The approver needs `ehos.release.approve` there
