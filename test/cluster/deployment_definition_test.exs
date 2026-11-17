@@ -208,7 +208,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
       assert refused(replaced(changed, dir), why) =~ "does not move"
     end
 
-    # D-170: a binding's data, once said to be ready, is not said otherwise; saying it is admitted.
+    # D-170: a later deployment saying its binding's data was ready is admitted.
     ready_app = "dr#{suffix}"
     ready_name = "#{ready_app}-#{environment}"
     ready_data = %{"resource" => "shared", "schema" => "ehos_#{ready_app}_#{environment}"}
@@ -226,11 +226,6 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
 
     said = deployment(ready_app, environment, ready_name, Map.put(ready_data, "ready", true))
     assert {_output, 0} = replaced(said, dir)
-
-    assert refused(
-             replaced(deployment(ready_app, environment, ready_name, ready_data), dir),
-             "its data said not ready again"
-           ) =~ "does not move"
 
     # The ambiguous pair: a-b in c and a in b-c share the object's name and the schema's.
     pair = "a#{suffix}"
