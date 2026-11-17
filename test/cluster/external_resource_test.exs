@@ -8,8 +8,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # The release is upgraded to list four databases there: one fit, one listed with another CA,
   # one whose managing role is the server's superuser, one on PostgreSQL 15. The operator checks
   # each, and its object says why it is fit or not. Then, as the operator's account, admission
-  # admits in ehos-data only the check Job as EHOS's code makes it, and in an environment's rule
-  # only a listed range on its port.
+  # admits in ehos-data only the check Job and the provisioning Job as EHOS's code makes them, and
+  # in an environment's rule only a listed range on its port. A deployment bound to the fit one
+  # gets its schema and roles there, and ehos-ledger migrates and serves from it (D-170, step 3).
   #
   # Sync, as every module that changes the release: ExUnit runs it after the async modules, and the
   # release is rolled back when it ends.
@@ -18,10 +19,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   import Ehos.ClusterAcme, only: [openssl!: 1]
 
   alias Ehos.ClusterRelease
+  alias Ehos.Dev.Cluster
   alias Ehos.Operator.ResourceCheckJob
 
   @moduletag evidence: "D-170"
-  @moduletag timeout: :timer.minutes(20)
+  @moduletag timeout: :timer.minutes(30)
 
   @network "k3d-ehos"
   @data "ehos-data"
@@ -70,7 +72,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
     ClusterRelease.upgrade!(["-f", values])
 
-    %{range: range, entries: Map.new(entries, &{&1["name"], &1}), dir: dir}
+    %{
+      range: range,
+      address: hd(addresses),
+      entries: Map.new(entries, &{&1["name"], &1}),
+      dir: dir
+    }
   end
 
   describe "the check" do
@@ -257,6 +264,225 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     end
   end
 
+  # D-170: a binding on the database outside, as the governance plane writes its deployment. The
+  # image is none that runs: the data comes before the workload, and is all this reads.
+  describe "a deployment bound to the database outside" do
+    setup %{dir: dir} do
+      suffix = System.unique_integer([:positive])
+      environment = "cluster-test-outside-#{suffix}"
+      app = "out#{suffix}"
+      schema = "ehos_#{app}_#{String.replace(environment, "-", "_")}"
+      ns = "ehos-env-#{environment}"
+
+      kubectl!(["-n", namespace(), "apply", "-f", write!(environment(environment), dir)])
+
+      await("#{ns} was not made", 90, fn ->
+        match?({_output, 0}, kubectl(["get", "namespace", ns]))
+      end)
+
+      deployment = %{
+        "apiVersion" => "ehos.empowered.house/v1alpha1",
+        "kind" => "EhosDeployment",
+        "metadata" => %{"name" => "#{app}-#{environment}"},
+        "spec" => %{
+          "application" => app,
+          "environment" => environment,
+          "image" => "ghcr.io/empoweredhouse/#{app}@sha256:" <> String.duplicate("a", 64),
+          "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+          "data" => %{"resource" => "stand-in-fit", "schema" => schema}
+        }
+      }
+
+      kubectl!([
+        "--as",
+        service_account("governance"),
+        "-n",
+        namespace(),
+        "apply",
+        "-f",
+        write!(deployment, dir)
+      ])
+
+      on_exit(fn ->
+        kubectl(["-n", namespace(), "delete", "ehosdeployment", "#{app}-#{environment}"])
+        kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+      end)
+
+      await("#{app} was not provisioned on stand-in-fit", 300, fn ->
+        data_ready("#{app}-#{environment}") == "Provisioned"
+      end)
+
+      %{
+        app: app,
+        schema: schema,
+        env_namespace: ns,
+        owner: {"#{schema}_owner", password!(ns, schema, "owner")},
+        runtime: {"#{schema}_app", password!(ns, schema, "app")}
+      }
+    end
+
+    test "migrates as its owner role, serves as its runtime role, and cannot change its schema " <>
+           "as the runtime role",
+         %{schema: schema, owner: owner, runtime: runtime, address: address} do
+      table = "#{schema}.entries"
+
+      assert {_output, 0} =
+               stand_in_sql(address, owner, "CREATE TABLE #{table} (id bigserial, amount int)")
+
+      assert {_output, 0} =
+               stand_in_sql(address, runtime, "INSERT INTO #{table} (amount) VALUES (7)")
+
+      assert {output, 0} = stand_in_sql(address, runtime, "SELECT sum(amount) FROM #{table}")
+      assert last_line(output) == "7"
+
+      for {why, query} <- [
+            {"CREATE TABLE", "CREATE TABLE #{schema}.more (id int)"},
+            {"ALTER TABLE", "ALTER TABLE #{table} ADD COLUMN note text"},
+            {"DROP TABLE", "DROP TABLE #{table}"}
+          ] do
+        assert {output, status} = stand_in_sql(address, runtime, query)
+        assert status != 0, "#{why} as the runtime role was allowed: #{output}"
+      end
+    end
+
+    test "leaves the managing role no right to act as a role it made, and the groups to dba",
+         %{schema: schema} do
+      memberships =
+        stand_in_superuser!("""
+        SELECT g.rolname || ':' || m.rolname || ':' || a.admin_option || a.inherit_option ||
+          a.set_option
+        FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid
+        JOIN pg_roles m ON m.oid = a.member
+        WHERE g.rolname LIKE '#{schema}%' ORDER BY 1
+        """)
+        |> String.split("\n", trim: true)
+
+      assert memberships == [
+               "#{schema}_app:manager:truefalsefalse",
+               "#{schema}_owner:manager:truefalsefalse",
+               "#{schema}_read:dba:truefalsefalse",
+               "#{schema}_read:manager:truefalsefalse",
+               "#{schema}_write:dba:truefalsefalse",
+               "#{schema}_write:manager:truefalsefalse"
+             ]
+
+      assert stand_in_superuser!(
+               "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = '#{schema}'"
+             ) == "#{schema}_owner"
+    end
+
+    test "reaches the listed range on its port from the application's pods alone, and no other " <>
+           "address",
+         %{app: app, env_namespace: ns, address: address, dir: dir} do
+      labels = %{"ehos.empowered.house/application" => app}
+
+      assert probe(ns, address, 5432, dir, labels, as: replicaset_controller()) =~ "reached"
+      assert probe(ns, address, 5432, dir) =~ "blocked"
+
+      # The node answers on the API server's port, outside the listed range.
+      node = node_address!()
+      assert probe(ns, node, 6443, dir, labels, as: replicaset_controller()) =~ "blocked"
+    end
+  end
+
+  # D-170: ehos-ledger, deployed through the governance plane to an environment whose default
+  # PostgreSQL is the database outside: its migration runs as the schema's owner, and it serves
+  # as the runtime role.
+  describe "ledger on the database outside" do
+    @ledger_image Ehos.Dev.ServerCheck.ledger_image()
+
+    setup do
+      require_pull_credential!(@ledger_image)
+      environment = "outside-#{System.unique_integer([:positive])}"
+      ns = "ehos-env-#{environment}"
+      on_exit(fn -> outside_eval!(action: "remove", environment: environment) end)
+
+      outside_eval!(
+        action: "deploy",
+        environment: environment,
+        resource: "stand-in-fit",
+        image: @ledger_image,
+        manifest: File.read!(Ehos.Dev.ServerCheck.ledger_manifest())
+      )
+
+      await("the operator did not make ledger's workload in #{ns}", 420, fn ->
+        match?({_output, 0}, kubectl(["-n", ns, "get", "deployment", "ledger"]))
+      end)
+
+      kubectl!(["-n", ns, "rollout", "status", "deployment/ledger", "--timeout=6m"])
+
+      %{schema: "ehos_ledger_" <> String.replace(environment, "-", "_")}
+    end
+
+    test "migrates as its owner role and serves as its runtime role", %{schema: schema} do
+      owners =
+        stand_in_superuser!(
+          "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = '#{schema}'"
+        )
+
+      assert owners == "#{schema}_owner"
+
+      await("ledger did not connect as #{schema}_app", 60, fn ->
+        stand_in_superuser!(
+          "SELECT count(*) > 0 FROM pg_stat_activity WHERE usename = '#{schema}_app'"
+        ) == "t"
+      end)
+    end
+  end
+
+  # D-170: the provisioning Job, as admission holds it, beside the check Job.
+  describe "admission of the provisioning Job" do
+    setup %{entries: entries} do
+      %{job: provision_job(entries["stand-in-fit"])}
+    end
+
+    test "admits it as EHOS's code makes it", %{job: job, dir: dir} do
+      assert create_as(operator(), @data, job, dir) == :allowed
+    end
+
+    test "refuses another command, administrator, password Secret, limit or binding's names", %{
+      job: job,
+      dir: dir
+    } do
+      container = ["spec", "template", "spec", "containers", Access.at(0)]
+
+      set = fn job, name, value ->
+        update_in(job, container ++ ["env"], fn env ->
+          Enum.map(env, fn
+            %{"name" => ^name} = variable -> value.(variable)
+            variable -> variable
+          end)
+        end)
+      end
+
+      refused = [
+        put_in(job, container ++ ["command"], [
+          "/app/bin/ehos",
+          "eval",
+          "Ehos.Operator.ResourceCheck.run()"
+        ]),
+        set.(job, "EHOS_ADMINISTRATOR_ROLE", &%{&1 | "value" => "postgres"}),
+        set.(job, "EHOS_OWNER_CONNECTION_LIMIT", &%{&1 | "value" => "500"}),
+        set.(job, "EHOS_RUNTIME_PASSWORD", fn variable ->
+          put_in(variable, ["valueFrom", "secretKeyRef", "name"], "stand-in-manager")
+        end),
+        # Another binding's names, whose passwords are not the ones it names.
+        set.(job, "EHOS_APPLICATION", &%{&1 | "value" => "other"}),
+        set.(job, "EHOS_ENVIRONMENT", &%{&1 | "value" => "Not A Label"}),
+        update_in(job, container ++ ["env"], &(&1 ++ [%{"name" => "PGOPTIONS", "value" => "x"}])),
+        put_in(job, container ++ ["startupProbe"], %{
+          "exec" => %{"command" => ["/app/bin/ehos", "eval", "System.halt(0)"]}
+        }),
+        put_in(job, ["metadata", "labels", "ehos.empowered.house/resource-check"], "stand-in-fit")
+      ]
+
+      for manifest <- refused do
+        assert create_as(operator(), @data, manifest, dir) == {:denied, @writes},
+               inspect(manifest, pretty: true)
+      end
+    end
+  end
+
   describe "admission of an environment's rule" do
     setup do
       name = "cluster-test-#{System.unique_integer([:positive])}"
@@ -309,6 +535,80 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     end
   end
 
+  defp outside_eval!(bindings),
+    do: governance_eval!("test/support/cluster/outside_deployment.exs", "OUTSIDE", bindings)
+
+  defp data_ready(deployment) do
+    kubectl!([
+      "-n",
+      namespace(),
+      "get",
+      "ehosdeployment",
+      deployment,
+      "-o",
+      ~s|jsonpath={.status.conditions[?(@.type=="DataReady")].reason}|
+    ])
+    |> last_line()
+  end
+
+  # The copy in the environment's namespace, which the workload is given.
+  defp password!(ns, schema, role) do
+    kubectl!([
+      "-n",
+      ns,
+      "get",
+      "secret",
+      "ehos-role-" <> String.replace("#{schema}_#{role}", "_", "-"),
+      "-o",
+      "jsonpath={.data.password}"
+    ])
+    |> last_line()
+    |> Base.decode64!()
+  end
+
+  # Runs `query` as `{role, password}` on the PostgreSQL 16 stand-in, over TCP and TLS to its own
+  # address. The password and the query reach the container on stdin, one line each.
+  defp stand_in_sql(address, {role, password}, query) do
+    [{name, _image, _host, _index} | _older] = @servers
+
+    remote =
+      "read -r PGPASSWORD; read -r QUERY; export PGPASSWORD; PGCONNECT_TIMEOUT=5 exec psql " <>
+        ~s|"host=#{address} user=#{role} dbname=ehos sslmode=require" | <>
+        ~s|-v ON_ERROR_STOP=1 -tAc "$QUERY"|
+
+    System.cmd(
+      "sh",
+      [
+        "-c",
+        ~s|printf '%s\\n%s\\n' "$PASSWORD" "$QUERY" \| docker exec -i #{name} sh -c '#{remote}'|
+      ],
+      env: [{"PASSWORD", password}, {"QUERY", query}],
+      stderr_to_stdout: true
+    )
+  end
+
+  # As the stand-in's superuser, on its local socket.
+  defp stand_in_superuser!(query) do
+    [{name, _image, _host, _index} | _older] = @servers
+
+    {output, 0} =
+      System.cmd("docker", ["exec", name, "psql", "-U", "postgres", "-d", "ehos", "-tAc", query],
+        stderr_to_stdout: true
+      )
+
+    String.trim(output)
+  end
+
+  defp node_address! do
+    kubectl!([
+      "get",
+      "nodes",
+      "-o",
+      ~s|jsonpath={.items[0].status.addresses[?(@.type=="InternalIP")].address}|
+    ])
+    |> last_line()
+  end
+
   # The object's status once the operator has written a check's result.
   defp await_checked(name) do
     await("#{name} was not checked", 300, fn -> checked(name) end)
@@ -359,6 +659,42 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     ResourceCheckJob.job(entry["name"], "uid", listed, 1, now, settings)
+  end
+
+  # The provisioning Job of a binding on `entry`, as the operator makes it with the image the
+  # cluster runs.
+  defp provision_job(entry) do
+    image =
+      kubectl_stdout!([
+        "-n",
+        namespace(),
+        "get",
+        "deployment",
+        "ehos-operator",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}"
+      ])
+
+    settings = %{Ehos.OperatorSettings.environment() | image: image, pull_credential: nil}
+
+    listed = %{
+      version: entry["version"],
+      host: entry["host"],
+      port: 5432,
+      database: entry["database"],
+      address_ranges: entry["addressRanges"],
+      managing_role_secret: entry["managingRoleSecret"],
+      administrator_role: entry["administratorRole"]
+    }
+
+    binding = %Ehos.Operator.Binding{
+      application: "ledger",
+      environment: "admission",
+      resource: entry["name"],
+      schema: "ehos_ledger_admission"
+    }
+
+    Ehos.Operator.ProvisionJob.job(binding, listed, settings, %{owner: "a", app: "b"})
   end
 
   defp secret(env, name) do
