@@ -10,7 +10,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   import Ehos.OpenBao
   import Hammox
 
-  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
+  alias Ehos.Operator.{
+    Binding,
+    DeploymentController,
+    Environment,
+    KubeMock,
+    Rollout,
+    SettingsMock,
+    Workload
+  }
 
   @moduletag evidence: "D-54"
   @moduletag :capture_log
@@ -837,7 +845,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     })
   end
 
-  defp external_settings, do: Ehos.Operator.SettingsMock.environment()
+  defp external_settings, do: SettingsMock.environment()
 
   defp provisioning_job(cluster) do
     [{_key, job}] =
@@ -3544,7 +3552,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       }
     }
 
-    stub(Ehos.Operator.SettingsMock, :environment, fn ->
+    stub(SettingsMock, :environment, fn ->
       %{settings() | external_resources: external}
     end)
   end

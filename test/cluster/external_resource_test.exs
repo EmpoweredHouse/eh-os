@@ -19,8 +19,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   import Ehos.ClusterAcme, only: [openssl!: 1]
 
   alias Ehos.ClusterRelease
-  alias Ehos.Dev.Cluster
-  alias Ehos.Operator.ResourceCheckJob
+  alias Ehos.Dev.ServerCheck
+  alias Ehos.Operator.{Binding, ProvisionJob, ResourceCheckJob}
 
   @moduletag evidence: "D-170"
   @moduletag timeout: :timer.minutes(30)
@@ -389,7 +389,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # PostgreSQL is the database outside: its migration runs as the schema's owner, and it serves
   # as the runtime role.
   describe "ledger on the database outside" do
-    @ledger_image Ehos.Dev.ServerCheck.ledger_image()
+    @ledger_image ServerCheck.ledger_image()
 
     setup do
       require_pull_credential!(@ledger_image)
@@ -402,7 +402,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         environment: environment,
         resource: "stand-in-fit",
         image: @ledger_image,
-        manifest: File.read!(Ehos.Dev.ServerCheck.ledger_manifest())
+        manifest: File.read!(ServerCheck.ledger_manifest())
       )
 
       await("the operator did not make ledger's workload in #{ns}", 420, fn ->
@@ -687,14 +687,14 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       administrator_role: entry["administratorRole"]
     }
 
-    binding = %Ehos.Operator.Binding{
+    binding = %Binding{
       application: "ledger",
       environment: "admission",
       resource: entry["name"],
       schema: "ehos_ledger_admission"
     }
 
-    Ehos.Operator.ProvisionJob.job(binding, listed, settings, %{owner: "a", app: "b"})
+    ProvisionJob.job(binding, listed, settings, %{owner: "a", app: "b"})
   end
 
   defp secret(env, name) do

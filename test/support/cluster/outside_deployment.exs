@@ -61,47 +61,47 @@ bound = fn admin, there, resource ->
   there
 end
 
+environment_for = fn name ->
+  case Environments.get_environment_by_name(name) do
+    nil ->
+      {:ok, created} =
+        Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: name, type: "ephemeral"})
+
+      created
+
+    existing ->
+      kept.(existing)
+  end
+end
+
+decided = fn
+  {:ok, deployment} ->
+    Jason.encode!(Map.take(deployment, [:id, :state, :failure, :image, :object]))
+
+  refused ->
+    raise "the deployment was refused: #{inspect(refused)}"
+end
+
+removed = fn
+  nil ->
+    Jason.encode!(%{removed: false})
+
+  there ->
+    {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(Scope.release(), there, nil)
+    Jason.encode!(%{removed: true})
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     case given.action do
       "deploy" ->
         admin = Scope.for_person(administrator.())
         resource = classified.(admin, given.resource)
-
-        there =
-          case Environments.get_environment_by_name(given.environment) do
-            nil ->
-              {:ok, created} =
-                Ehos.EnvironmentLifecycle.create(Scope.release(), %{
-                  name: given.environment,
-                  type: "ephemeral"
-                })
-
-              created
-
-            existing ->
-              kept.(existing)
-          end
-
-        bound.(admin, there, resource)
-
-        case Deployments.deploy(admin, there, given.image, given.manifest) do
-          {:ok, deployment} ->
-            Jason.encode!(Map.take(deployment, [:id, :state, :failure, :image, :object]))
-
-          refused ->
-            raise "the deployment was refused: #{inspect(refused)}"
-        end
+        there = bound.(admin, environment_for.(given.environment), resource)
+        decided.(Deployments.deploy(admin, there, given.image, given.manifest))
 
       "remove" ->
-        case Environments.get_environment_by_name(given.environment) do
-          nil ->
-            Jason.encode!(%{removed: false})
-
-          there ->
-            {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(Scope.release(), there, nil)
-            Jason.encode!(%{removed: true})
-        end
+        removed.(Environments.get_environment_by_name(given.environment))
     end
   end)
 

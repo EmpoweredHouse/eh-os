@@ -86,15 +86,14 @@ defmodule Ehos.Operator.Provision do
       |> Keyword.put(:parameters, application_name: "ehos-provision", statement_timeout: "20000")
 
     with :ok <- reached(options),
-         {:ok, conn} <- Postgrex.start_link(options) do
-      case Postgrex.transaction(conn, &transaction(&1, request)) do
-        {:ok, result} -> result
-        {:error, %{} = result} -> result
-        {:error, _rollback} -> statement_refused(%Postgrex.Error{})
-      end
+         {:ok, conn} <- Postgrex.start_link(options),
+         {:ok, result} <- Postgrex.transaction(conn, &transaction(&1, request)) do
+      result
     else
+      # A refusal, or what the transaction rolled back with.
+      {:error, %{"reason" => _reason} = result} -> result
       {:error, _reason} -> statement_refused(%Postgrex.Error{})
-      refusal -> refusal
+      %{"reason" => _reason} = refusal -> refusal
     end
   end
 

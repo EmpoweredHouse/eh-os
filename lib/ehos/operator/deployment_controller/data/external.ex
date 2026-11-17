@@ -39,14 +39,15 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
       name = provisioning["metadata"]["name"]
       grants = Binding.job_name(binding, settings, name)
 
-      if granted == grants do
-        {:ok, grants}
-      else
-        with :ok <- provisioned(conn, provisioning),
-             do:
-               GrantsRun.run(conn, binding, Binding.grants_job(binding, settings, name), granted)
-      end
+      if granted == grants,
+        do: {:ok, grants},
+        else: granted_after(conn, binding, settings, provisioning, granted)
     end
+  end
+
+  defp granted_after(conn, binding, settings, %{"metadata" => %{"name" => name}} = job, granted) do
+    with :ok <- provisioned(conn, job),
+         do: GrantsRun.run(conn, binding, Binding.grants_job(binding, settings, name), granted)
   end
 
   # D-170: the check's word, which the operator wrote: a managing role it found unfit runs nothing.

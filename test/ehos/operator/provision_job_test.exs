@@ -3,7 +3,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
   # admits it in ehos-data.
   use ExUnit.Case, async: true
 
-  alias Ehos.Operator.{Binding, ProvisionJob}
+  alias Ehos.Operator.{Binding, Environment, ProvisionJob}
 
   @moduletag evidence: "D-170"
 
@@ -79,7 +79,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
 
     assert pod["volumes"] == [
              %{"name" => "resource-ca", "configMap" => %{"name" => "ehos-data-ca-billing-db"}},
-             Ehos.Operator.Environment.tmp_volume(settings())
+             Environment.tmp_volume(settings())
            ]
   end
 
