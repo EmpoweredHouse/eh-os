@@ -464,6 +464,17 @@ tests:
           path: spec.variables[?(@.name == "checkJob")].expression
           pattern: "!has\\(object.spec.template.spec.hostAliases\\) &&\\s+!has\\(object.spec.template.spec.dnsConfig\\)"
 
+  # The check Job's clauses are its own: a proxy's Deployment has no deadline or tries.
+  - it: holds a proxy's Deployment in ehos-egress to none of a check Job's clauses
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[14].expression
+          pattern: "activeDeadlineSeconds|backoffLimit|restartPolicy"
+      - matchRegex:
+          path: spec.validations[14].expression
+          pattern: "request.resource.resource != 'deployments'"
+
   - it: lists no check Job when the chart lists no database outside the installation
     documentIndex: 0
     asserts:

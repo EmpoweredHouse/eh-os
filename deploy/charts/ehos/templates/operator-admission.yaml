@@ -138,7 +138,13 @@ spec:
         !has(object.spec.template.spec.priorityClassName) &&
         !has(object.spec.template.spec.runtimeClassName) &&
         !has(object.spec.template.spec.nodeName) &&
+        !has(object.spec.template.spec.nodeSelector) &&
+        !has(object.spec.template.spec.affinity) &&
+        !has(object.spec.template.spec.tolerations) &&
+        !has(object.spec.template.spec.hostname) &&
+        !has(object.spec.template.spec.subdomain) &&
         !has(object.spec.template.spec.shareProcessNamespace) &&
+        object.spec.template.spec.restartPolicy == 'Never' &&
         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
         object.spec.template.spec.?serviceAccountName.orValue('default') == 'default' &&
         object.spec.template.spec.?imagePullSecrets.orValue([]).all(secret,
@@ -671,20 +677,7 @@ spec:
            'ehos.empowered.house/environment': string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
          object.spec.selector.?matchExpressions.orValue([]).size() == 0 &&
          object.spec.template.metadata.?labels.orValue({}) == object.spec.selector.matchLabels &&
-         object.spec.?parallelism.orValue(1) == 1 && object.spec.?completions.orValue(1) == 1 &&
-        object.spec.?backoffLimit.orValue(6) == 0 &&
-        object.spec.?activeDeadlineSeconds.orValue(0) > 0 &&
-        object.spec.activeDeadlineSeconds <= 300 &&
-        object.spec.?completionMode.orValue('NonIndexed') == 'NonIndexed' &&
-        !has(object.spec.podFailurePolicy) && !has(object.spec.successPolicy) &&
-        !has(object.spec.template.spec.hostAliases) &&
-        !has(object.spec.template.spec.dnsConfig) &&
-        object.spec.template.spec.?dnsPolicy.orValue('ClusterFirst') == 'ClusterFirst' &&
-        !has(object.spec.template.spec.priorityClassName) &&
-        !has(object.spec.template.spec.runtimeClassName) &&
-        !has(object.spec.template.spec.nodeName) &&
-        !has(object.spec.template.spec.shareProcessNamespace) &&
-        object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
          object.spec.template.spec.?volumes.orValue([]).all(volume,
            has(volume.configMap) || has(volume.emptyDir)) &&
          (object.spec.template.spec.containers +
