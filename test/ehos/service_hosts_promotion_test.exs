@@ -362,6 +362,7 @@ defmodule Ehos.ServiceHostsPromotionTest do
                  %{
                    application: asking,
                    asks: true,
+                   deployed: true,
                    agreed: false,
                    holds: false,
                    application_side: :not_needed
@@ -369,6 +370,7 @@ defmodule Ehos.ServiceHostsPromotionTest do
                  %{
                    application: c.caller,
                    asks: true,
+                   deployed: true,
                    agreed: true,
                    holds: true,
                    application_side: :not_needed
@@ -383,6 +385,33 @@ defmodule Ehos.ServiceHostsPromotionTest do
 
       assert {:ok, %{service_callers: callers}} = Promotions.review(c.owner, promotion.id)
       assert callers == %{named: [], others: "an application you may not open"}
+
+      # A reader who may approve for one caller sees that one by name, and the other once.
+      later = second_caller(c)
+      bind_role(c.owner.person, "ehos.process_owner", {:application, later.id})
+
+      assert {:ok, %{service_callers: callers}} = Promotions.review(c.owner, promotion.id)
+
+      assert callers == %{
+               named: [
+                 %{
+                   application: later.name,
+                   asks: true,
+                   deployed: true,
+                   agreed: true,
+                   holds: true,
+                   application_side: :not_needed
+                 }
+               ],
+               others: "an application you may not open"
+             }
+    end
+
+    test "are not listed once the promotion is decided", c do
+      {_candidate, promotion} = requested(c, [])
+      {:ok, _} = Promotions.approve(c.approver, promotion.id)
+
+      assert {:ok, %{service_callers: nil}} = Promotions.review(c.approver, promotion.id)
     end
 
     test "are not shown to a reader who does not act in production", c do

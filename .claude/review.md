@@ -138,7 +138,10 @@ Look for these on purpose; each one has already happened here.
   of `Ehos.Services.Agreements.agreed_by_promotion/4` from anywhere but
   `Ehos.Promotions.callers_hold/3`, which gives an application's side of a service agreement and
   is safe only after the approver's `ehos.release.approve` for each caller is checked under the
-  environment's lock (#1619).
+  environment's lock (#1619). So is a call of `Ehos.Services.Agreements.requests_of/2` from
+  anywhere but `Ehos.Promotions.Review`, which lists every caller of a utility service with no
+  check of who reads, and is safe only because the review names each caller as D-132 names readers
+  (#1645).
 
 - A guard that the operator adds to a deployment's pass (`Ehos.Operator.DeploymentController.Data`)
   is also needed on its removal (`Removal.sessions_ended/2`, `reclaimed/2`), which reads and writes

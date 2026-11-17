@@ -391,7 +391,7 @@ defmodule EhosWeb.PromotionsLive do
       >
         The candidate ran in {@review.promotion.candidate.environment.name}. {@review.promotion.application.name} is a utility service: a program with no contract. If you approve,
         you confirm that the candidate does what the applications that call it need. EHOS does not
-        check what they send it or what it answers.
+        check what these applications send {@review.promotion.application.name}, or what {@review.promotion.application.name} answers.
       </.notice>
 
       <.notice
@@ -817,13 +817,15 @@ defmodule EhosWeb.PromotionsLive do
 
   defp service_callers?(%{named: named, others: others}), do: named != [] or others != nil
 
-  # The words of the service's tab for a service agreement (`ServiceAgreements`).
+  # The words of the service's tab for a service agreement (`ServiceAgreements`), in its order.
   defp caller_state(%{agreed: true, asks: true, application_side: :waiting}),
     do: "agreed, waits for the application's side"
 
-  defp caller_state(%{holds: true}), do: "agreed"
+  defp caller_state(%{holds: true, deployed: true}), do: "agreed"
+  defp caller_state(%{holds: true}), do: "agreed, service not deployed here"
   defp caller_state(%{agreed: true}), do: "agreed, no longer asked"
-  defp caller_state(_caller), do: "asks, not agreed"
+  defp caller_state(%{deployed: true}), do: "asks, not agreed"
+  defp caller_state(_caller), do: "asks, service not deployed here"
 
   defp kind(:approved), do: :accent
   defp kind(:refused), do: :error

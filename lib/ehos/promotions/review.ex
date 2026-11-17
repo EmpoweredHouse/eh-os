@@ -189,16 +189,20 @@ defmodule Ehos.Promotions.Review do
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
       callers: callers_side(scope, promotion, requested?),
       services_hosts: services_hosts,
-      service_callers: service_callers(scope, promotion)
+      service_callers: service_callers(scope, promotion, requested?)
     }
   end
 
-  # D-175 (#1645): what a promotion of a utility service puts in front of its callers there: each
-  # application that asks to call it or is agreed to now, with its service agreement, as the
-  # service's tab lists them, named as D-132 names readers; nil for an application.
-  defp service_callers(_scope, %Promotion{application: %{kind: :application}}), do: nil
+  # D-175 (#1645): what a promotion of a utility service puts in front of its callers there, while
+  # it waits: each application that asks to call it or is agreed to, with its service agreement,
+  # as the service's tab lists them, named as D-132 names readers; nil for an application, and
+  # once it is decided, when the callers now no longer say what the decision was about.
+  defp service_callers(_scope, _promotion, false = _requested?), do: nil
 
-  defp service_callers(scope, %Promotion{application: service, environment: environment}) do
+  defp service_callers(_scope, %Promotion{application: %{kind: :application}}, _requested?),
+    do: nil
+
+  defp service_callers(scope, %Promotion{application: service, environment: environment}, true) do
     requests = Agreements.requests_of(service, environment)
     seen = Readers.seen(scope, environment, Enum.map(requests, & &1.application_id))
     {open, hidden} = Enum.split_with(requests, &MapSet.member?(seen, &1.application_id))
@@ -210,6 +214,7 @@ defmodule Ehos.Promotions.Review do
           &%{
             application: &1.application,
             asks: &1.asks,
+            deployed: &1.deployed,
             agreed: &1.agreement != nil,
             holds: &1.holds,
             application_side: &1.application_side

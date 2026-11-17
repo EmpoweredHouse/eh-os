@@ -17,6 +17,9 @@ defmodule Ehos.Services.Agreements do
   - `agree_for_application/5` and `withdraw_for_application/4` give and withdraw the application's
     side, for someone who holds `ehos.release.approve` for the application there, where the
     service names a host outside;
+  - `requests_of/2` lists the callers of a utility service as `requests/3` does, with no check of
+    who reads them, for the review of its promotion alone, which names each caller only to someone
+    who may see it;
   - `for_approver/1` lists the service agreements whose application's side a person may give or
     withdraw;
   - `holding/0` lists every service agreement that holds, with the address of the service, for

@@ -78,7 +78,7 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
     refute render(view) =~ "specifications"
     refute render(view) =~ "subscribe"
     refute render(view) =~ "Capabilities added"
-    assert has_element?(view, "#service-caller-#{c.caller}", "agreed")
+    assert caller_state(view, c.caller) == "#{c.caller}: agreed"
     refute has_element?(view, "#callers-agreed")
   end
 
@@ -99,6 +99,8 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
     assert has_element?(view, "#not-verified", "specifications")
     refute has_element?(view, "#not-verified[data-kind=service]")
     refute has_element?(view, "#service-callers")
+    assert render(view) =~ "Capabilities added"
+    assert render(view) =~ "Roles that gain capabilities"
   end
 
   test "the API gives the kind of the application and its callers there", c do
@@ -112,6 +114,7 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
                %{
                  "application" => c.caller,
                  "asks" => true,
+                 "deployed" => true,
                  "agreed" => true,
                  "holds" => true,
                  "application_side" => "not_needed"
@@ -119,6 +122,17 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
              ],
              "others" => nil
            }
+  end
+
+  # The text of a caller's line, as one reads it.
+  defp caller_state(view, caller) do
+    view
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("#service-caller-#{caller}")
+    |> LazyHTML.text()
+    |> String.split()
+    |> Enum.join(" ")
   end
 
   defp review(c, name, promotion),
