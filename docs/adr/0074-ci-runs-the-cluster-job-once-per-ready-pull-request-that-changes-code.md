@@ -15,6 +15,8 @@ consulted: []
 bypass, has `main` require the commit status `Cluster gate` from GitHub Actions, which passes for a pull request that touches what Cluster installs or runs only once
 Cluster passed on its head, and a merge that touches those paths starts Cluster on `main` by hand.
 
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the Cluster job runs in shards: on a pull request the core, the modules tagged `:cluster`, and on `main` each night, by hand with `full` or on a pull request with the label `cluster-full`, every tier.
+
 Takes up what [D-25](0025-one-repository-for-specification-and-code.md) left open: "CI can skip
 code jobs for changes under `docs/` alone".
 

@@ -10,7 +10,12 @@ defmodule Ehos.Cluster.SeedTest do
   # plane's decision, shown by test/ehos/deployment_decisions_test.exs; this shows what the
   # operator does with one. The image is `ehos-ledger`'s, by digest; its seed is a command the
   # release already runs, `eval`, as `/app/bin/migrate` does.
-  use Ehos.ClusterCase, async: false
+  #
+  # Async: its environments, schemas and roles are its own. Its environments are written to the
+  # cluster, not made through the governance plane, which counts ledger's ephemeral environments
+  # (D-98) in its own database: it takes none of them. On `shared` it holds a migration's, a
+  # seed's and one workload's connections, never all; the test that fills them is not async.
+  use Ehos.ClusterCase, async: true
 
   alias Ehos.Dev.ServerCheck
 

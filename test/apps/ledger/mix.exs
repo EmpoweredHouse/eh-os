@@ -1,6 +1,6 @@
 defmodule Ledger.MixProject do
-  # The application Stage 4's closing test runs beside EHOS on the local cluster
-  # (test/cluster/closing_test.exs): one v2 contract on `ehos-contract`, and `eh_os_contract_auth`
+  # The application `mix ehos.cluster ledger` runs beside EHOS on the local cluster, which Stage 4's
+  # closing test ran until D-183: one v2 contract on `ehos-contract`, and `eh_os_contract_auth`
   # verifying the credentials EHOS issues. It is built into its own image and never into EHOS.
   use Mix.Project
 

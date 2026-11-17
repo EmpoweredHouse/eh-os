@@ -12,6 +12,8 @@ Amends
 ("Confirmation": the time from the request that opens a session to its first sign-in; "More
 information": the first "Revisit if").
 
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the 50 sessions opened together are measured in the full run, `:cluster_load` (`test/cluster/data_session_test.exs`, `test/cluster/session_role_load_test.exs`), each night and before a release, not on a pull request.
+
 ## Context and problem statement
 
 D-171 makes a session's role through CloudNativePG: the operator writes a `DatabaseRole` from the

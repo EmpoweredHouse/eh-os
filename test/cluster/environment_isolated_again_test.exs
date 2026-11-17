@@ -7,7 +7,7 @@ defmodule Ehos.Cluster.EnvironmentIsolatedAgainTest do
   #
   # Not async: while the policy is gone, no environment's pods are held to their deny-by-default,
   # and a pod another test made then would be admitted unchecked.
-  use Ehos.ClusterCase, async: false
+  use Ehos.ClusterCase, async: false, tier: :cluster_full
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-148"

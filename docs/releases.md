@@ -69,7 +69,9 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
    `## [Unreleased]` to a new `## [X.Y.Z] - YYYY-MM-DD`, leaving `## [Unreleased]` empty.
 2. **It is merged**, and CI on `main` passes. In eh-os that includes Publish index, whose image the
    release names, and a run by hand of the release job on that commit shows the notes the tag will
-   publish.
+   publish. In eh-os, every tier of the cluster tests must also pass on that commit. A nightly run
+   has not tested it yet, so start that run by hand and wait for it to pass:
+   `gh workflow run CI --ref main -f full=true -f commit=<the commit's whole SHA>`.
 3. **The maintainer tags the merge commit and pushes the tag.**
 4. **The repository's release job runs on the tag.** It stops, publishing nothing, if:
    - the tag is not of its component's form;
@@ -78,6 +80,8 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
    - the changelog has no section for it, or an empty one;
    - in eh-os, no image index was published for the commit, or the index says it was built from
      another. If the tag came before CI on `main` finished, the job is run again once it has;
+   - in eh-os, no run of CI on `main` passed every tier of the cluster tests on the commit, with
+     every shard successful. A run of a pull request does not count;
    - in eh-os, the chart's version differs from `mix.exs`'s, `deploy/tofu` lacks a provider's
      module or the cloud-init template, or GHCR gives the chart another digest than the one
      `release.json` names.

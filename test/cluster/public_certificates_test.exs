@@ -6,8 +6,8 @@ defmodule Ehos.Cluster.PublicCertificatesTest do
   # the governance plane keeps running; and admission holds each account to its names.
   #
   # The cluster runs the installation's own CA for every other cluster test, so this module is
-  # excluded from `mix test --only cluster` and runs after it, in a step of its own:
-  # `mix test --only public_certificates`. It upgrades the release with public certificates, and
+  # excluded from `mix test --only cluster` and runs on a cluster of its own, in the full run's
+  # shard `mix test --only public_certificates` (D-183). It upgrades the release with public certificates, and
   # rolls it back to the revision it found when it ends.
   #
   # Unbound stands in for the company's DNS and the resolver Let's Encrypt asks: it holds the

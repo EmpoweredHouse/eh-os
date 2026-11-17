@@ -10,13 +10,12 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster status   # EHOS's pods
       $ mix ehos.cluster down     # delete the cluster and its registry, once you confirm
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
-      $ mix ehos.cluster ledger   # build and deploy the closing test's application beside EHOS
+      $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
   is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
-  `Ehos.Dev.Ledger` for `ledger`, which the closing test (`test/cluster/closing_test.exs`) also
-  runs itself.
+  `Ehos.Dev.Ledger` for `ledger`.
 
   `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its

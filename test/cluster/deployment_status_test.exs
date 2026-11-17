@@ -12,7 +12,7 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
   # which takes it down whole (D-133); one a dead run left expires.
   #
   # Not async: the image is pulled and migrated, and one rollout waits out its progress deadline.
-  use Ehos.ClusterCase, async: false
+  use Ehos.ClusterCase, async: false, tier: :cluster_failover
 
   @moduletag timeout: :timer.minutes(20)
 

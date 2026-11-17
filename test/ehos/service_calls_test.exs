@@ -14,9 +14,10 @@ defmodule Ehos.ServiceCallsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Deployments
-  alias Ehos.Deployments.{Deployment, Promotion}
+  alias Ehos.Deployments.{Calling, Deployment, Promotion}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
+  alias Ehos.Services.Agreements
 
   @moduletag evidence: "D-175"
   @moduletag :capture_log
@@ -84,9 +85,10 @@ defmodule Ehos.ServiceCallsTest do
     |> Jason.encode!()
   end
 
-  # A candidate of `name`, deployed and running in an ephemeral environment of its own.
-  defp candidate(c, name, manifest) do
-    {:ok, _version, :created} = Applications.submit_manifest(c.admin, manifest)
+  # A candidate of `name`, deployed and running in an ephemeral environment of its own;
+  # `submitted` is `:known` for a manifest submitted before.
+  defp candidate(c, name, manifest, submitted \\ :created) do
+    {:ok, _version, ^submitted} = Applications.submit_manifest(c.admin, manifest)
 
     {:ok, ephemeral} =
       Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
@@ -128,6 +130,46 @@ defmodule Ehos.ServiceCallsTest do
     candidate(c, c.caller, caller_manifest(c.caller, c.service))
 
     assert_received {:written, spec}
+    assert spec["services"] == [c.service]
+    refute Map.has_key?(spec, "calls")
+  end
+
+  # D-175, "Not designed": a service agreement holds in the environment it was given in, and an
+  # ephemeral environment holds none (D-98), so a candidate deployed there after its application's
+  # service agreement holds in production is given no address. Nor is it admitted: the service's
+  # rule names its callers by label and no namespace (Ehos.Operator.WorkloadTest), so it admits no
+  # pod of another environment's namespace.
+  test "a candidate is given no address in an ephemeral environment while its application's " <>
+         "service agreement holds in production",
+       c do
+    service = candidate(c, c.service, service_manifest(c.service))
+    {:ok, %Promotion{deployment: service_there}} = promoted(c, c.service, service)
+    first = candidate(c, c.caller, caller_manifest(c.caller, c.service))
+    {:ok, %Promotion{deployment: caller_there}} = promoted(c, c.caller, first)
+
+    {:ok, _agreement} =
+      Agreements.agree(
+        c.admin,
+        service_there.application_id,
+        caller_there.application_id,
+        c.production.id
+      )
+
+    links = Calling.links()
+
+    assert %{"calls" => [%{"service" => service_name}]} =
+             Calling.with_calls(caller_there.spec, caller_there, links)
+
+    assert service_name == c.service
+
+    assert Calling.with_calls(service_there.spec, service_there, links)["callers"] == [c.caller]
+
+    flush_written()
+    next = candidate(c, c.caller, caller_manifest(c.caller, c.service), :known)
+    %{environment: ephemeral} = Repo.preload(next, :environment)
+
+    assert_received {:written, spec}
+    assert {spec["application"], spec["environment"]} == {c.caller, ephemeral.name}
     assert spec["services"] == [c.service]
     refute Map.has_key?(spec, "calls")
   end

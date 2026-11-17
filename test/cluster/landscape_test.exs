@@ -35,7 +35,7 @@ defmodule Ehos.Cluster.LandscapeTest do
   #
   # Not async: three deployments roll out, and one waits out its progress deadline. Nothing it
   # prints holds a credential or a password: a failure message reaches CI's log.
-  use Ehos.ClusterCase, async: false
+  use Ehos.ClusterCase, async: false, tier: :cluster_full
 
   import Ehos.Ehosctl
 

@@ -53,14 +53,18 @@ defmodule Ehos.CITest do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
 
     assert jobs["cluster-gate-opens"]["needs"] == "changes"
-    assert jobs["cluster-gate-closes"]["needs"] == ~w(changes cluster-gate-opens cluster)
+
+    assert jobs["cluster-gate-closes"]["needs"] ==
+             ~w(changes cluster-gate-opens cluster-plan cluster)
 
     assert steps_run(jobs["cluster-gate-opens"]) =~
-             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false ]]; then\n  state=success)
+             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false && "$FULL" != true ]]; then\n  state=success)
 
     for clause <- [
           "needs.cluster.result != 'skipped'",
-          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'"
+          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'",
+          # D-183: a labelled pull request runs every tier, and its gate waits for them.
+          "|| contains(github.event.pull_request.labels.*.name, 'cluster-full')"
         ],
         do: assert(jobs["cluster-gate-closes"]["if"] =~ clause)
 
@@ -71,6 +75,101 @@ defmodule Ehos.CITest do
         do: assert(steps_run(jobs[job]) =~ "context='Cluster gate'")
 
     assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
+  end
+
+  # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
+  # timeout and runs one module at a time.
+  test "every cluster shard reports its slowest modules and keeps its timeouts" do
+    %{"jobs" => %{"cluster" => %{"steps" => steps}}} = YamlElixir.read_from_file!(@workflow)
+
+    assert [run] = for(%{"run" => run} <- steps, run =~ "mix test", do: run)
+    assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
+    assert run =~ ~s(--only "$ONLY")
+    refute run =~ ~r/--slowest|--trace/
+  end
+
+  # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
+  # tier, and the tiers are the tags a cluster test module may carry (test/ehos/cluster_tiers_test.exs).
+  test "the full run has a shard for every tier, and a pull request's run the core alone" do
+    plan = steps_run(jobs()["cluster-plan"])
+
+    assert shard_tags(plan, "core") == ["cluster"]
+
+    other_tiers = for tier <- Ehos.ClusterCase.tiers() -- [:cluster], do: to_string(tier)
+
+    assert Enum.sort(shard_tags(plan, "tiers")) ==
+             Enum.sort(["public_certificates" | other_tiers])
+
+    assert plan =~
+             ~S{if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then shards=$full; fi}
+
+    assert plan =~ ~s(if [[ "$FULL" == true ]]; then shards=$full; fi)
+
+    assert jobs()["cluster"]["strategy"]["matrix"]["include"] =~
+             "needs.cluster-plan.outputs.shards"
+
+    assert jobs()["cluster"]["strategy"]["fail-fast"] == false
+  end
+
+  test "the full run starts each night, by hand with full, or on a pull request labelled cluster-full" do
+    %{"on" => on} = YamlElixir.read_from_file!(@workflow)
+
+    assert [%{"cron" => _}] = on["schedule"]
+    # A label starts no run of its own: one would make each job's check run again, skipped, and
+    # hide a failed one on the pull request's page. A labelled pull request's next push runs it.
+    refute "labeled" in on["pull_request"]["types"]
+    assert Map.keys(on["workflow_dispatch"]["inputs"]) |> Enum.sort() == ~w(commit full)
+
+    assert jobs()["cluster"]["if"] =~
+             ~r/\(github.event_name == 'workflow_dispatch' \|\| github.event_name == 'schedule'\)\s+&& github.ref == 'refs\/heads\/main'/
+
+    assert steps_run(jobs()["cluster-plan"]) =~
+             ~S(if [[ "$FULL" != true || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]])
+  end
+
+  # D-183: the schedule is for Cluster alone, and a full run by hand has a group of its own.
+  test "the schedule starts no job but the cluster's" do
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
+
+    for {name, job} <- jobs(), name not in cluster_jobs do
+      assert job["if"] =~ "github.event_name != 'schedule'" or
+               job["if"] =~ ~r/github.event_name == 'pull_request'/,
+             "#{name} runs on the schedule"
+    end
+
+    %{"concurrency" => concurrency} = YamlElixir.read_from_file!(@workflow)
+    assert concurrency["group"] =~ "inputs.commit || github.sha"
+  end
+
+  test "a release stops unless every tier of the cluster tests passed on its commit" do
+    %{"jobs" => %{"package" => package}} =
+      YamlElixir.read_from_file!(".github/workflows/release.yml")
+
+    check =
+      Enum.find(
+        package["steps"],
+        &(&1["name"] == "Every tier of the cluster tests passed on the commit")
+      )
+
+    assert package["permissions"]["actions"] == "read"
+    assert check["run"] =~ ~s(.event == \\"schedule\\")
+    assert check["run"] =~ ~s(.path == \\".github/workflows/ci.yml\\")
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$COMMIT" "$head")
+    assert check["env"]["EVERY_SHARD_PASSED"] =~ ~s{all(.conclusion == "success")}
+    assert check["run"] =~ ~s(--jq "$EVERY_SHARD_PASSED")
+
+    # The night is skipped on the same test the release passes.
+    [plan] = jobs()["cluster-plan"]["steps"]
+    assert plan["env"]["EVERY_SHARD_PASSED"] == check["env"]["EVERY_SHARD_PASSED"]
+    refute check["run"] =~ "pull_request"
+  end
+
+  defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
+
+  defp shard_tags(plan, variable) do
+    [json] = Regex.run(~r/^\s*#{variable}='(\[.*?\])'/ms, plan, capture: :all_but_first)
+    json |> JSON.decode!() |> Enum.map(& &1["only"]) |> Enum.uniq()
   end
 
   defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))

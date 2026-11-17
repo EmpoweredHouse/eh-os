@@ -996,7 +996,12 @@ defmodule Ehos.Promotions do
     holds `ehos.release.approve` there for each (`held`), and whether a host or a caller is not
     among those the request kept (`changed`), which refuses the approval; nil otherwise;
   - `services_hosts`, the hosts outside that the candidate reaches through each utility service it
-    starts to ask for there, as `Ehos.Services.Agreements.hosts_started/3` says, while it waits.
+    starts to ask for there, as `Ehos.Services.Agreements.hosts_started/3` says, while it waits;
+  - `service_callers`, for a promotion of a utility service that waits (D-175): the applications
+    that ask to call it there or are agreed to, each with its service agreement as the service's
+    tab lists it (`named`), those the reader may see as D-132 names readers, and, once, "an application
+    you may not open" where there are others (`others`), else nil; nil for an application, once
+    it is decided, and to someone who does not act there.
   """
   @type review :: map()
 

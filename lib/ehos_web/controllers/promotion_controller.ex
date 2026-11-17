@@ -136,7 +136,11 @@ defmodule EhosWeb.PromotionController do
       # D-175: a utility service's promotion that adds a host decides for its callers, and an
       # application that starts to ask for a utility service reaches its hosts.
       callers: review.callers,
-      services_hosts: review.services_hosts
+      services_hosts: review.services_hosts,
+      # D-175 (#1645): what the application is, so a utility service's review says what an approver
+      # confirms for a program with no contract, and its callers there with their agreements.
+      kind: promotion.application.kind,
+      service_callers: review.service_callers
     }
   end
 

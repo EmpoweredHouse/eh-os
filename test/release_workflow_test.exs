@@ -12,7 +12,13 @@ defmodule Ehos.ReleaseWorkflowTest do
   end
 
   test "the jobs that check out and compile hold read access only", %{workflow: workflow} do
-    assert permissions(workflow, "package") == %{"contents" => "read", "packages" => "read"}
+    # D-183: Package reads CI's runs on main, for the full cluster run of the commit.
+    assert permissions(workflow, "package") == %{
+             "actions" => "read",
+             "contents" => "read",
+             "packages" => "read"
+           }
+
     assert permissions(workflow, "prepare") == %{"contents" => "read"}
   end
 

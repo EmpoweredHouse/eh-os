@@ -2,55 +2,52 @@ defmodule Ehos.Cluster.DatabaseReplicationTest do
   # #1491: a database the chart keeps still replicates under its own network rule when it runs
   # more than one instance. Each rule admits traffic between the database's own instances
   # (governance-db.yaml, data.yaml), which a replica's join and its streaming need; the cluster runs
-  # one instance of each, so this test adds a second, sees it stream from the primary, and takes it
-  # away again. It holds that the rules admit replication, not that they admit every port.
+  # one instance of each, so this test adds a second to the governance database, sees it stream
+  # from the primary, and takes it away again. It holds that the rules admit replication, not that
+  # they admit every port. The data instances' rule needs no test of its own: keeper_test.exs runs
+  # `trial` at two instances for its module and reads a session's role on the standby, which only
+  # replication brings there.
   #
   # Not async: while a replica joins, CloudNativePG reports the Cluster as not healthy, which the
-  # async tests of these databases would see. ExUnit runs every async module before the first that
-  # is not.
-  use Ehos.ClusterCase, async: false
+  # async tests of the governance database would see. ExUnit runs every async module before the
+  # first that is not. In the failover tier (D-183): it scales a platform part.
+  use Ehos.ClusterCase, async: false, tier: :cluster_failover
 
   # A replica's volume, its copy of the primary, and the scale back, each waited for: the sum of
   # the waits below, so that a stall fails with the wait's own message.
   @moduletag timeout: :timer.minutes(18)
 
-  # D-60 is the governance database's rule, D-54 the data instances'.
-  for {ns, cluster, record} <- [
-        {Ehos.Cluster.namespace(), "ehos-governance-db", "D-60"},
-        {"ehos-data", "trial", "D-54"}
-      ] do
-    @ns ns
-    @cluster cluster
+  @ns Ehos.Cluster.namespace()
+  @cluster "ehos-governance-db"
 
-    @tag evidence: record
-    test "#{cluster} streams to a second instance" do
-      ns = @ns
+  @tag evidence: "D-60"
+  test "the governance database streams to a second instance" do
+    ns = @ns
 
-      # Waited for, so that a failure here leaves the next module a healthy database.
-      on_exit(fn ->
-        scale(ns, @cluster, 1)
-        await_healthy(ns, @cluster, 1)
-      end)
-
-      await_healthy(ns, @cluster, 1)
-      scale(ns, @cluster, 2)
-      await_healthy(ns, @cluster, 2)
-
-      primary = primary!(ns, @cluster)
-
-      states =
-        await("a replica of #{@cluster} did not stream", 120, fn ->
-          case replication(ns, primary) do
-            [_ | _] = states -> if Enum.all?(states, &(&1 == "streaming")), do: states
-            [] -> nil
-          end
-        end)
-
-      assert states == ["streaming"]
-
+    # Waited for, so that a failure here leaves the next module a healthy database.
+    on_exit(fn ->
       scale(ns, @cluster, 1)
       await_healthy(ns, @cluster, 1)
-    end
+    end)
+
+    await_healthy(ns, @cluster, 1)
+    scale(ns, @cluster, 2)
+    await_healthy(ns, @cluster, 2)
+
+    primary = primary!(ns, @cluster)
+
+    states =
+      await("a replica of #{@cluster} did not stream", 120, fn ->
+        case replication(ns, primary) do
+          [_ | _] = states -> if Enum.all?(states, &(&1 == "streaming")), do: states
+          [] -> nil
+        end
+      end)
+
+    assert states == ["streaming"]
+
+    scale(ns, @cluster, 1)
+    await_healthy(ns, @cluster, 1)
   end
 
   defp scale(ns, cluster, instances) do
