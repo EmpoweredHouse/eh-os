@@ -24,7 +24,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 4 · A session: decided, recorded, ended | ☑ merged on 16 November 2026 (`73518f0b`), Cluster passed on both pull requests | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PRs #1608, #1617 |
 | 5 · The data gateway | ☑ merged on 17 November 2026 (`c4125e0b`), before CI's Cluster job on it ended; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md) and [D-181](../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md) accepted by the user | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623); PR #1626 |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
-| 7 · The console's sessions | ◐ started on 17 November 2026 | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647) |
+| 7 · The console's sessions | ◐ in review since 17 November 2026; Cluster does not run for it (no path it installs or runs) | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647); PR #1650 |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
@@ -34,10 +34,14 @@ database inside it ([#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623)
 tunnel only from the client that holds the session's key, and its check every fifteen seconds
 closes the tunnels of a session that ended or whose person lost the role binding. Its cluster
 tests had not finished on CI when it merged. No person reaches a session yet: `ehosctl`'s commands
-are step 6.
+are step 6. Step 7, the console's sessions, is in review: an environment's tab lists the open
+data sessions there and a person's page lists their own, each ended as the API ends it
+([#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647)).
 
 **Next:**
 
+0. Merge PR #1650 (step 7) once its checks pass, then mark step 7 ☑ here and close #1647 with
+   its closing comment.
 1. Check that CI's Cluster job passes `test/cluster/data_gateway_test.exs` and
    `test/cluster/data_gateway_network_test.exs`; they had not run to the end when step 5 merged.
 2. Step 6 in ehos-tools, `ehosctl db connect` and `db tunnel`
