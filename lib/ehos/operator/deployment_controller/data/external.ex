@@ -82,10 +82,13 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
       %{"status" => "False", "message" => message} ->
         {:error, "ResourceNotFit",
-         "The check of the database #{resource} does not pass: #{message}"}
+         "The check of the database #{resource} does not pass: #{message} The administrator " <>
+           "of the installation fixes what the check says."}
 
       _unknown ->
-        {:error, "ResourceNotChecked", "The database #{resource} waits for its check."}
+        {:error, "ResourceNotChecked",
+         "EHOS has not checked the database #{resource} yet. The deployment waits for the " <>
+           "check, which runs when its entry changes."}
     end
   end
 
@@ -129,13 +132,13 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   defp reported({:ok, %{"provisioned" => true}}, _name), do: :ok
 
   defp reported({:ok, %{"reason" => reason, "message" => message}}, _name),
-    do: {:error, reason, message <> " The provisioning runs again within five minutes."}
+    do: {:error, reason, message <> " EHOS tries again within 5 minutes."}
 
   defp reported(:error, name),
     do:
       {:error, "ProvisioningFailed",
-       "The provisioning Job #{name} ended without a result; its pod's log says why. It runs " <>
-         "again within five minutes."}
+       "The provisioning Job #{name} ended without a result; its pod's log says why. EHOS " <>
+         "tries again within 5 minutes."}
 
   defp reported({:unread, why}, name),
     do:

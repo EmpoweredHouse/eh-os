@@ -595,7 +595,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message ==
                "The check of the database shared does not pass: certificate: The server's " <>
-                 "certificate does not verify."
+                 "certificate does not verify. The administrator of the installation fixes " <>
+                 "what the check says."
 
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
@@ -699,8 +700,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                data_ready(run(:reconcile, deployment()))
 
       assert message ==
-               "The schema ehos_ledger_production is owned by another role. The provisioning " <>
-                 "runs again within five minutes."
+               "The schema ehos_ledger_production is owned by another role. EHOS tries again " <>
+                 "within 5 minutes."
 
       refute Enum.any?(
                Agent.get(cluster, &Map.keys(&1)),
@@ -714,6 +715,41 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       provisioning_finished(cluster, provisioning_job(cluster), "** (RuntimeError) stopped")
 
       assert %{"reason" => "ProvisioningFailed"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    # D-170: no data session is opened there, so a rollout ends none and waits for none, and
+    # nothing in ehos-data is listed for them.
+    test "holds no rollout for data sessions", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, deployment())
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      stub(KubeMock, :list, fn
+        _conn, _api, "DatabaseRole", _namespace, _labels -> flunk("listed DatabaseRoles")
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      result = run(:reconcile, deployment())
+
+      assert %{"status" => "True"} = ready(result)
+      refute status(result)["sessionsEnded"]
     end
 
     test "gives the workload the database outside's own CA", %{cluster: cluster} do

@@ -191,7 +191,7 @@ defmodule Ehos.Operator.ProvisionTest do
              "reason" => "RoleTaken",
              "message" =>
                "The role #{app} is there and is not one EHOS made for #{binding.application} " <>
-                 "in stand-in."
+                 "in stand-in. The administrator of the database renames or drops it."
            }
 
     assert role(Binding.role_name(binding, :owner)) == []
@@ -219,7 +219,9 @@ defmodule Ehos.Operator.ProvisionTest do
     assert provisioned(managing, request) == %{
              "provisioned" => false,
              "reason" => "SchemaTaken",
-             "message" => "The schema #{binding.schema} is owned by another role."
+             "message" =>
+               "The schema #{binding.schema} is owned by another role. The administrator of " <>
+                 "the database moves it, or gives it to #{binding.schema}_owner."
            }
 
     assert role(Binding.role_name(binding, :app)) == []
@@ -342,7 +344,8 @@ defmodule Ehos.Operator.ProvisionTest do
       assert line |> String.replace_prefix(Provision.marker(), "") |> Jason.decode!() == %{
                "provisioned" => false,
                "reason" => "CertificateNotVerified",
-               "message" => "The server does not offer TLS."
+               "message" =>
+                 "The server does not offer TLS. Correct the ca or the host of its entry."
              }
     end
   end

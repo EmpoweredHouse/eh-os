@@ -137,6 +137,57 @@ defmodule Ehos.Operator.SessionControllerTest do
     end)
   end
 
+  # D-170: EHOS opens no data session on a database outside the installation, whatever the
+  # governance plane wrote.
+  describe "a session whose binding is on a database outside the installation" do
+    @describetag evidence: "D-170"
+
+    setup do
+      outside = %{
+        "shared" => %{
+          version: 17,
+          host: "billing-db.example.com",
+          port: 5432,
+          database: "apps",
+          address_ranges: ["10.20.0.0/24"],
+          managing_role_secret: "billing-managing-role",
+          administrator_role: nil
+        }
+      }
+
+      stub(Ehos.Operator.SettingsMock, :environment, fn ->
+        %{Ehos.OperatorSettings.environment() | external_resources: outside}
+      end)
+
+      # As for an operator with no Role in ehos-data: nothing there is read for it.
+      stub(KubeMock, :get, fn
+        _conn, _api, kind, "ehos-data", _name -> flunk("read #{kind} in ehos-data")
+        _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
+      end)
+
+      :ok
+    end
+
+    test "gets no Secret and no role, and is ended at once" do
+      # The second pass finds it ended, and keeps it so.
+      {session, _axn} = passes(session(), 2)
+      status = session["status"]
+
+      refute_received {:wrote, _verb, _key}
+      assert %{"status" => "True", "reason" => "OutsideInstallation"} = condition(status, "Ended")
+      assert %{"status" => "True"} = condition(status, "RoleDropped")
+      assert %{"status" => "False"} = condition(status, "RoleApplied")
+    end
+
+    test "lets its object go when it is deleted, with nothing to end" do
+      {session, _axn} = passes(session(), 1)
+
+      run(:modify, put_in(session, ["metadata", "deletionTimestamp"], from_now(0)))
+
+      assert_received {:finalizers, []}
+    end
+  end
+
   describe "a new session" do
     test "gets its Secret, then its role, a member of its level's group, and waits for it", %{
       cluster: cluster

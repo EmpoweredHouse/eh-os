@@ -66,7 +66,7 @@ defmodule Ehos.Operator.DeploymentController do
   import Ehos.Operator.DeploymentController.Objects, only: [deployment: 2, describe: 1]
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Condition, Kube, Rollout, Workload}
+  alias Ehos.Operator.{Condition, Environment, Kube, Rollout, Workload}
 
   alias Ehos.Operator.DeploymentController.{
     Addresses,
@@ -116,7 +116,7 @@ defmodule Ehos.Operator.DeploymentController do
            {workload, refusal} = Workload.servable(workload, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
-           {:ok, axn} <- sessions_first(axn, workload.binding),
+           {:ok, axn} <- sessions_first(axn, workload.binding, settings),
            {:ok, applied, source} <- source_workload(axn, workload, source, object),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
@@ -285,8 +285,12 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # D-149: the sessions on its binding end before a new spec is applied, and the keeper gets its
-  # time to end their connections.
-  defp sessions_first(axn, binding) do
+  # time to end their connections. D-170: a binding on a database outside the installation has
+  # none, and holds no rollout.
+  defp sessions_first(axn, binding, settings) do
+    binding =
+      if binding && Environment.outside?(settings, binding.resource), do: nil, else: binding
+
     # The status this pass built so far: a stall it recorded makes the restored spec no rollout.
     resource = Map.put(axn.resource, "status", axn.status || axn.resource["status"] || %{})
 

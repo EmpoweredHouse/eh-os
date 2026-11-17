@@ -12,14 +12,25 @@ defmodule Ehos.ResourcesFixtures do
     attrs = Map.new(attrs)
     serves = Map.get(attrs, :serves, :production)
 
-    Repo.insert!(%Resource{
-      name: Map.get(attrs, :name, "db-#{System.unique_integer([:positive])}"),
-      kind: "postgres",
-      provider: "cloudnativepg",
-      version: Map.get(attrs, :version, 18),
-      serves: serves,
-      serves_set_at: serves && DateTime.utc_now(:second)
-    })
+    # D-170: a database outside the installation has where it is; an instance has none of it.
+    location =
+      if Map.get(attrs, :provider) == "external",
+        do: %{host: "billing-db.example.com", port: 5432, database: "apps"},
+        else: %{}
+
+    Repo.insert!(
+      struct!(
+        %Resource{
+          name: Map.get(attrs, :name, "db-#{System.unique_integer([:positive])}"),
+          kind: "postgres",
+          provider: Map.get(attrs, :provider, "cloudnativepg"),
+          version: Map.get(attrs, :version, 18),
+          serves: serves,
+          serves_set_at: serves && DateTime.utc_now(:second)
+        },
+        location
+      )
+    )
   end
 
   @doc "`resource` as `environment`'s default for its kind."

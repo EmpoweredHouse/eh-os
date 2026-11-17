@@ -95,6 +95,31 @@ API's answers for the same reasons take them over. What follows has only a code 
 | text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
 | `upgrade_in_progress` | Unavailable | An upgrade of EHOS is in progress, and the server that answered still runs the earlier version, so it makes no change. Try again when the upgrade has finished. |
 
+### A data session
+
+| Code | Kind | Sentence |
+| --- | --- | --- |
+| `outside_installation` | Conflict | The database of `<application>` in `<environment>` is outside the installation, and EHOS opens no data session there. Ask the administrator of that database for a way in through its provider. |
+
+### Why a deployment's data waits, on a database outside the installation
+
+These codes are not answers of EHOS's API. The operator gives one as the reason of a deployment's
+`DataReady` condition, and the deployment waits until the cause is gone. The sentence names the
+person who can remove the cause: the administrator of the installation, who lists the database in
+its values, or the administrator of the database, who owns the server.
+
+| Code | Sentence |
+| --- | --- |
+| `ResourceNotChecked` | EHOS has not checked the database `<resource>` yet. The deployment waits for the check, which runs when its entry changes. |
+| `ResourceNotFit` | The check of the database `<resource>` does not pass: `<the line that failed>`. The administrator of the installation fixes what the check says. |
+| `DatabaseUnreachable` | The server does not answer: `<what the connection found>`. Check the host, the port and the address ranges of its entry. EHOS tries again within 5 minutes. |
+| `CertificateNotVerified` | The certificate of the server does not verify against the CA of its entry, for the name of its host. Correct the ca or the host of its entry. EHOS tries again within 5 minutes. |
+| `ManagingRoleRefused` | The server refuses the managing role: `<what the server said>`. Correct the password in its managingRoleSecret, or the rights of the role. EHOS tries again within 5 minutes. |
+| `RoleTaken` | The role `<role>` is there and is not one EHOS made for `<application>` in `<environment>`. The administrator of the database renames or drops it. |
+| `SchemaTaken` | The schema `<schema>` is owned by another role. The administrator of the database moves it, or gives it to `<schema>_owner`. |
+| `SchemaLeft` | The schema `<schema>` is there without its roles: its data was kept from an earlier deployment whose roles are gone. The administrator of the database moves or drops it. |
+| `ProvisioningFailed` | The provisioning Job ended without a result, or the server refused a statement. The log of the Job says why. EHOS tries again within 5 minutes. |
+
 ## Where the codes come from
 
 EHOS decides its refusals in its contexts, each through `Ehos.Audit.decide/4` (`lib/ehos/`), and
@@ -102,5 +127,5 @@ the console turns them into sentences in each page's `refusal/1` or `message/1`,
 its API in its own where no page says them (`EhosWeb.VersionController.refusal/1`). Its API's
 transport refusals are in `lib/ehos_web/plugs/`. An application's are `EhOsContract.Plug`'s,
 `EhOsContract.Authorizer`'s and `EhOsContract.Auth`'s, in `eh_os_contract` and
-`eh_os_contract_auth`. A new reason gets its sentence and its kind here, in the change that adds
+`eh_os_contract_auth`. The operator's reasons for a deployment are in `lib/ehos/operator/`. A new reason gets its sentence and its kind here, in the change that adds
 it.

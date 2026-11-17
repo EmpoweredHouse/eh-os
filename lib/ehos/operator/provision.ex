@@ -107,12 +107,21 @@ defmodule Ehos.Operator.Provision do
   end
 
   defp unreached(%{"name" => "reachable", "message" => message}),
-    do: refused("DatabaseUnreachable", message)
+    do:
+      refused(
+        "DatabaseUnreachable",
+        message <> " Check the host, the port and the address ranges of its entry."
+      )
 
   defp unreached(%{"name" => "certificate", "message" => message}),
-    do: refused("CertificateNotVerified", message)
+    do: refused("CertificateNotVerified", message <> " Correct the ca or the host of its entry.")
 
-  defp unreached(%{"message" => message}), do: refused("ManagingRoleRefused", message)
+  defp unreached(%{"message" => message}),
+    do:
+      refused(
+        "ManagingRoleRefused",
+        message <> ". Correct the password in its managingRoleSecret, or the role's rights."
+      )
 
   # A statement the server refuses rolls the whole back. Its message is PostgreSQL's alone: a
   # Postgrex error also names its statement, which may hold a verifier.
@@ -133,14 +142,22 @@ defmodule Ehos.Operator.Provision do
   the statement.
 
       iex> Ehos.Operator.Provision.statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: "permission denied to create role"}, query: "CREATE ROLE"})
-      %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role."}
+      %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role. Give the role the rights its check lists."}
   """
   @spec statement_refused(Postgrex.Error.t()) :: result()
   def statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: m}}),
-    do: refused("ManagingRoleRefused", "The server refuses the managing role: #{m}.")
+    do:
+      refused(
+        "ManagingRoleRefused",
+        "The server refuses the managing role: #{m}. Give the role the rights its check lists."
+      )
 
   def statement_refused(%Postgrex.Error{postgres: %{message: message}}),
-    do: refused("ProvisioningFailed", "The server refused a statement: #{message}.")
+    do:
+      refused(
+        "ProvisioningFailed",
+        "The server refused a statement: #{message}. The provisioning Job's log says which."
+      )
 
   def statement_refused(%Postgrex.Error{}),
     do: refused("ProvisioningFailed", "The connection failed during the provisioning.")
@@ -247,7 +264,8 @@ defmodule Ehos.Operator.Provision do
         refused(
           "RoleTaken",
           "The role #{Enum.join(names, ", ")} is there and is not one EHOS made for " <>
-            "#{binding.application} in #{binding.environment}."
+            "#{binding.application} in #{binding.environment}. The administrator of the " <>
+            "database renames or drops it."
         )
     end
   end
@@ -267,14 +285,18 @@ defmodule Ehos.Operator.Provision do
         :ok
 
       Map.has_key?(found, roles.owner) ->
-        refused("SchemaTaken", "The schema #{binding.schema} is owned by another role.")
+        refused(
+          "SchemaTaken",
+          "The schema #{binding.schema} is owned by another role. The administrator of the " <>
+            "database moves it, or gives it to #{roles.owner}."
+        )
 
       true ->
         refused(
           "SchemaLeft",
-          "The schema #{binding.schema} is there without its roles: its data was kept from a " <>
-            "binding whose roles are gone. The database's administrator moves or drops it " <>
-            "before it is provisioned again."
+          "The schema #{binding.schema} is there without its roles: its data was kept from an " <>
+            "earlier deployment whose roles are gone. The administrator of the database moves " <>
+            "or drops it."
         )
     end
   end

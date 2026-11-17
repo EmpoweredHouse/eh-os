@@ -179,6 +179,37 @@ defmodule EhosWeb.DataSessionControllerTest do
              |> json_response(409)
   end
 
+  # D-170: EHOS opens no data session on a database outside the installation.
+  test "refuses a session on a database outside the installation, with where to ask instead",
+       %{conn: conn} = c do
+    outside = environment_fixture(%{type: "ephemeral"})
+
+    Repo.insert!(%Binding{
+      environment_id: outside.id,
+      kind: "postgres",
+      resource_id: resource_fixture(serves: nil, provider: "external").id,
+      application_id: c.application.id,
+      schema: "ehos_#{System.unique_integer([:positive])}",
+      used_at: DateTime.utc_now(:second)
+    })
+
+    Hammox.expect(ClusterMock, :create_session, 0, fn _name, _spec -> :ok end)
+
+    assert %{"error" => "outside_installation", "message" => message} =
+             conn
+             |> as(c.person)
+             |> post(
+               "/api/v1/applications/#{c.application.name}/environments/#{outside.name}/sessions",
+               Jason.encode!(body())
+             )
+             |> json_response(409)
+
+    assert message ==
+             "The database of #{c.application.name} in #{outside.name} is outside the " <>
+               "installation, and EHOS opens no data session there. Ask the administrator of " <>
+               "that database for a way in through its provider."
+  end
+
   defp as(conn, person) do
     {:ok, %{token: token}} = ehos_credential(person)
 

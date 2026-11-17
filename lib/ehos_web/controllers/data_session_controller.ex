@@ -192,8 +192,9 @@ defmodule EhosWeb.DataSessionController do
 
   def message(:outside_installation, application, environment),
     do:
-      "The database of #{application} in #{environment} is outside the installation. " <>
-        "EHOS cannot open a data session there yet."
+      "The database of #{application} in #{environment} is outside the installation, and " <>
+        "EHOS opens no data session there. Ask the administrator of that database for a " <>
+        "way in through its provider."
 
   def message(:not_applied, _application, _environment),
     do:
