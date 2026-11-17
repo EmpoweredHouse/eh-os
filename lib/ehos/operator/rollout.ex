@@ -14,8 +14,11 @@ defmodule Ehos.Operator.Rollout do
 
   A generation stalls when the `Deployment` made from it reports `Progressing` `False` with
   `ProgressDeadlineExceeded` (`stalled?/2`): its rollout did not become ready within
-  `progressDeadlineSeconds`. The operator records the generation as `status.stalled` and never
-  applies it again: a new spec, a later decision, has a new generation.
+  `progressDeadlineSeconds`. The operator records the generation as `status.stalled`, and the
+  decision it carries, `spec.deployment`, as `status.stalledDeployment`, and never applies that
+  decision again (D-185): a spec that carries it is stalled whatever its generation, since the
+  governance plane writes the same decision again when the mapped domains or service agreements it
+  adds move on. A later decision has another id.
 
   The `Deployment` carries the generation it was made from, and whether it was put back, in the
   annotation `#{"ehos.empowered.house/generation"}`, so what it reports is never read as the
@@ -57,16 +60,25 @@ defmodule Ehos.Operator.Rollout do
   @doc """
   What the operator applies for `resource`, an `EhosDeployment`, given `deployment`, its
   `Deployment` as the API server returned it before this pass, or nil: `{:stalled, source}` when
-  the spec's rollout has just been reported stalled, which the status then records (`stall/2`),
-  or `{:ok, source}`.
+  the spec's rollout has just been reported stalled, which the status then records (`stall/2`);
+  `{:carried, source}` when a stall recorded before is recorded again, for a later generation of
+  the same decision or with the decision a stall recorded before it named none (D-185); or
+  `{:ok, source}`.
   """
-  @spec next(map(), map() | nil) :: {:ok | :stalled, source()}
+  @spec next(map(), map() | nil) :: {:ok | :stalled | :carried, source()}
   def next(resource, deployment) do
-    with {:spec, _spec} <- source(resource),
-         true <- stalled?(resource, deployment) do
-      {:stalled, source(Map.put(resource, "status", stall(resource["status"] || %{}, resource)))}
-    else
-      _not_now -> {:ok, source(resource)}
+    status = resource["status"] || %{}
+
+    case source(resource) do
+      {:spec, _spec} = source ->
+        if stalled?(resource, deployment),
+          do: {:stalled, source(Map.put(resource, "status", stall(status, resource)))},
+          else: {:ok, source}
+
+      # D-185: the stalled decision written again with what the governance plane adds, or a stall
+      # recorded before `stalledDeployment` was: recorded again for this generation.
+      put_back ->
+        if stall(status, resource) == status, do: {:ok, put_back}, else: {:carried, put_back}
     end
   end
 
@@ -76,10 +88,19 @@ defmodule Ehos.Operator.Rollout do
     status = resource["status"] || %{}
 
     cond do
-      status["stalled"] != generation(resource) -> {:spec, resource["spec"]}
+      not stalled_spec?(resource) -> {:spec, resource["spec"]}
       keepable?(status["lastAvailable"], resource["spec"]) -> {:restore, status["lastAvailable"]}
       true -> :scaled_to_zero
     end
+  end
+
+  # D-185: the generation recorded stalled, or another generation of the decision that stalled.
+  defp stalled_spec?(resource) do
+    status = resource["status"] || %{}
+    decision = get_in(resource, ["spec", "deployment"])
+
+    status["stalled"] == generation(resource) or
+      (is_binary(decision) and status["stalledDeployment"] == decision)
   end
 
   # Only the operator writes the status, and only from a spec the definition held to its rules,
@@ -170,9 +191,19 @@ defmodule Ehos.Operator.Rollout do
     end)
   end
 
-  @doc "`status` with the generation of `resource` recorded as stalled."
+  @doc """
+  `status` with the generation of `resource` recorded as stalled, and the decision its spec carries
+  (D-185).
+  """
   @spec stall(map(), map()) :: map()
-  def stall(status, resource), do: Map.put(status, "stalled", generation(resource))
+  def stall(status, resource) do
+    status = Map.put(status, "stalled", generation(resource))
+
+    case get_in(resource, ["spec", "deployment"]) do
+      decision when is_binary(decision) -> Map.put(status, "stalledDeployment", decision)
+      _none -> status
+    end
+  end
 
   defp conditions(_resource, {:spec, spec}, observation, current?, serving?) do
     available =
