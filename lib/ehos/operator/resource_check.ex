@@ -29,7 +29,10 @@ defmodule Ehos.Operator.ResourceCheck do
 
   Where every line it ran passes, the `administratorRole`'s too, it grants each schema's group,
   which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
-  so a role named after the group was made gets the grant. The operator adds a line of its own
+  so a role named after the group was made gets the grant. And it takes back, from every other
+  role, a group the managing role granted it with `ADMIN OPTION`, with `CASCADE`, so a role that
+  is no longer the `administratorRole` loses each group and what it granted with it (D-186);
+  without an `administratorRole`, from every role. The operator adds a line of its own
   afterwards, `overlap` (`Ehos.Operator.ResourceController`), which this grant does not wait for.
   Then it reads each group's direct members, but the managing role: how many, and up to twenty,
   each with what it may do with the group, whoever granted it.
@@ -403,15 +406,52 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   # The administrator's grant on every group, then the groups' members.
-  defp administered(lines, query, nil), do: %{"checks" => lines} |> Map.merge(groups(query))
+  defp administered(lines, query, nil) do
+    if Enum.all?(lines, & &1["passed"]), do: taken_back(query, nil)
+    Map.merge(%{"checks" => lines}, groups(query))
+  end
 
   defp administered(lines, query, administrator) do
     line = administrator_role(query, administrator)
 
-    # D-170: a managing role that failed a line grants nothing, even where it could.
-    if line["passed"] and Enum.all?(lines, & &1["passed"]), do: granted(query, administrator)
+    # D-170: a managing role that failed a line grants nothing, even where it could; D-186: nor
+    # takes anything back, so a mistyped role does not cost the one before its grants.
+    if line["passed"] and Enum.all?(lines, & &1["passed"]) do
+      :ok = granted(query, administrator)
+      taken_back(query, administrator)
+    end
 
     Map.merge(%{"checks" => lines ++ [line]}, groups(query))
+  end
+
+  # D-186: a role the managing role granted a group WITH ADMIN, which is not the administrator's
+  # now, loses it, and with CASCADE every grant of the group it made with it.
+  defp taken_back(query, administrator) do
+    groups = List.flatten(query.(groups_sql(), []))
+
+    former =
+      query.(
+        """
+        SELECT g.rolname, m.rolname FROM pg_catalog.pg_auth_members a
+        JOIN pg_catalog.pg_roles g ON g.oid = a.roleid
+        JOIN pg_catalog.pg_roles m ON m.oid = a.member
+        WHERE g.rolname = ANY($1) AND a.admin_option
+          AND a.grantor = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+          AND m.rolname <> current_user AND m.rolname IS DISTINCT FROM $2::text
+        ORDER BY 1, 2
+        """,
+        [groups, administrator]
+      )
+
+    for [group, member] <- former do
+      _rows =
+        query.(
+          "REVOKE #{quoted(group)} FROM #{quoted(member)} GRANTED BY CURRENT_USER CASCADE",
+          []
+        )
+    end
+
+    :ok
   end
 
   defp granted(query, administrator) do
