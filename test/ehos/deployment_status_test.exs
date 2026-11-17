@@ -106,10 +106,7 @@ defmodule Ehos.DeploymentStatusTest do
     spec
   end
 
-  defp assert_receive_spec_without_ready do
-    [deployment] = Repo.all(Deployment)
-    refute Map.has_key?(deployment.spec["data"], "ready")
-  end
+  defp written_spec(deployment), do: Repo.reload!(deployment).spec
 
   defp reconcile(objects, opts \\ []),
     do: Deployments.reconcile(objects, Keyword.put_new(opts, :pending_after, @pending_after))
@@ -141,20 +138,25 @@ defmodule Ehos.DeploymentStatusTest do
       # The application's own binding, which its first deployment made from the default.
       binding = Repo.one!(from b in Ehos.Resources.Binding, where: not is_nil(b.application_id))
       assert binding.data_ready_at == nil
-      assert_receive_spec_without_ready()
+      refute Map.has_key?(written_spec(c.deployment)["data"], "ready")
 
       reconcile(object(c.deployment, available(c.deployment)))
-      ready_at = Repo.reload!(binding).data_ready_at
-      assert ready_at
+      assert Repo.reload!(binding).data_ready_at
 
       later = deploy_returning_spec(c, @later)
       assert later["data"]["ready"] == true
 
       # A later activation keeps the first time.
+      first = ~U[2026-11-01 08:00:00Z]
+
+      Repo.update_all(from(b in Ehos.Resources.Binding, where: b.id == ^binding.id),
+        set: [data_ready_at: first]
+      )
+
       :ok =
         Ehos.Resources.data_ready(binding.application_id, binding.environment_id, binding.schema)
 
-      assert Repo.reload!(binding).data_ready_at == ready_at
+      assert Repo.reload!(binding).data_ready_at == first
     end
 
     test "stays activating while its rollout goes on", c do
