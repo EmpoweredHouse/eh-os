@@ -12,9 +12,8 @@ component, which the governance database's rule admits, in the release before as
 not the name the governance plane's Service and Deployment select by, so no request reaches it.
 A rule of its own, written before it as a hook too, lets it reach DNS and the governance database
 alone, as the migrations do from the governance plane's pod. It holds no service account's token,
-names no priority class, which an upgrade from before 0.23.0 does not have yet, and is kept until
-the next upgrade, with its log. A database that does not answer is not checked, and the upgrade
-goes on.
+names no priority class, which an upgrade from before 0.23.0 does not have yet, and is deleted
+once it succeeded. A database that does not answer is not checked, and the upgrade goes on.
 */ -}}
 {{- if .Release.IsUpgrade }}
 {{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
@@ -58,8 +57,10 @@ metadata:
   namespace: {{ include "ehos.namespace" . }}
   annotations:
     helm.sh/hook: pre-upgrade
-    # Kept until the next upgrade, so its log says what it found, "not checked" included.
-    helm.sh/hook-delete-policy: before-hook-creation
+    # A Job that refused, or failed, is kept until the next upgrade, with its log. One that
+    # succeeded goes: its pod carries the governance plane's component label, by which tools and
+    # tests find the governance plane's pods.
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: upgrade-check

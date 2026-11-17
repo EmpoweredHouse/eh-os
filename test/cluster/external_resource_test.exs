@@ -539,6 +539,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       others: others,
       values: values
     } do
+      # A Job that refused stays until the next upgrade; its pod carries the governance plane's
+      # component label, by which other modules find the governance plane's pods.
+      on_exit(fn -> kubectl(["-n", namespace(), "delete", "job", "ehos-upgrade-check"]) end)
+
       settings = operator_settings()
       spec = resource_spec("stand-in-fit")
       shared = chart_default_instance()

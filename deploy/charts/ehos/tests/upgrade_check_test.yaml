@@ -38,7 +38,7 @@ tests:
           value: pre-upgrade
       - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
-          value: before-hook-creation
+          value: before-hook-creation,hook-succeeded
       - equal:
           path: spec.template.spec.containers[0].command
           value: ["/app/bin/ehos", "eval", "Ehos.Release.refuse_moves()"]
