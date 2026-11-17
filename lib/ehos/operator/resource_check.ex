@@ -144,8 +144,10 @@ defmodule Ehos.Operator.ResourceCheck do
 
   @doc """
   The `tlsRequired` line, from what a connection without TLS, with a password that is not the
-  managing role's, came to: the server refused it before any password (`28000`, as `pg_hba` does),
-  or it asked for a password, which it then refused (`28P01`), or let in.
+  managing role's, came to. It passes only when the server refused it before any password, as
+  `pg_hba` does, in PostgreSQL's `ClientAuthentication`. A server that asked for a password,
+  refused it (`28P01`, or `28000` from LDAP, PAM or RADIUS, in `auth_failed`) or let it in fails,
+  and so does one that answered otherwise, since the line is then not shown.
 
       iex> Ehos.Operator.ResourceCheck.plain_line({:error, %Postgrex.Error{postgres: %{code: :invalid_password, message: "password authentication failed"}}})["passed"]
       false
@@ -154,8 +156,19 @@ defmodule Ehos.Operator.ResourceCheck do
   def plain_line({:error, %Postgrex.Error{postgres: %{code: :invalid_password}}}),
     do: plain_taken()
 
-  def plain_line({:error, _refused}),
+  # pg_hba's refusal, a reject line or none that matches, comes from PostgreSQL's
+  # ClientAuthentication before any password; a refused password comes from auth_failed, whatever
+  # the method and the server's language.
+  def plain_line({:error, %Postgrex.Error{postgres: %{routine: "ClientAuthentication"}}}),
     do: passed("tlsRequired", "The server refuses a connection without TLS.")
+
+  def plain_line({:error, error}) do
+    failed(
+      "tlsRequired",
+      "The server did not show that it refuses a connection without TLS: " <>
+        "#{Exception.message(error)}. Check again once it answers."
+    )
+  end
 
   def plain_line({:ok, state}) do
     disconnected(state)
@@ -422,7 +435,13 @@ defmodule Ehos.Operator.ResourceCheck do
           "The administrator's role is the managing role. Name your own role instead."
         )
 
-      String.starts_with?(administrator, "pg_") or administrator in @providers_roles ->
+      String.starts_with?(administrator, "pg_") ->
+        failed(
+          "administratorRole",
+          "#{administrator} is one of PostgreSQL's own roles. Name your own role instead."
+        )
+
+      administrator in @providers_roles ->
         failed(
           "administratorRole",
           "#{administrator} is a role the provider gives every user it makes. Name your own " <>

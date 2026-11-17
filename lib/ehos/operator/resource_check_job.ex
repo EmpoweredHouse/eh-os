@@ -182,10 +182,13 @@ defmodule Ehos.Operator.ResourceCheckJob do
 
   @doc """
   The result in a check pod's `log`: the last line that starts with `ResourceCheck.marker/0`,
-  decoded, or `:error` when there is none, or it is not a result with at least one line.
+  decoded, or `:error` when there is none, or it is not a result with at least one line, each
+  with its name, whether it passed and its message.
 
-      iex> Ehos.Operator.ResourceCheckJob.result("starting\\nehos-resource-check {\\"checks\\":[{}]}\\n")
-      {:ok, %{"checks" => [%{}]}}
+      iex> Ehos.Operator.ResourceCheckJob.result(~s(starting\\nehos-resource-check {"checks":[{"name":"reachable","passed":false,"message":"No."}]}\\n))
+      {:ok, %{"checks" => [%{"name" => "reachable", "passed" => false, "message" => "No."}]}}
+      iex> Ehos.Operator.ResourceCheckJob.result(~s(ehos-resource-check {"checks":[{}]}))
+      :error
       iex> Ehos.Operator.ResourceCheckJob.result("** (RuntimeError) stopped\\n")
       :error
   """
@@ -204,8 +207,18 @@ defmodule Ehos.Operator.ResourceCheckJob do
 
   defp decoded(line, marker) do
     case Jason.decode(String.replace_prefix(line, marker, "")) do
-      {:ok, %{"checks" => [_first | _rest]} = result} -> {:ok, result}
+      {:ok, %{"checks" => [_first | _rest] = lines} = result} -> lines(result, lines)
       _other -> :error
     end
   end
+
+  # Each line a name, whether it passed, and what it found, as the status holds it.
+  defp lines(result, lines) do
+    if Enum.all?(lines, &line?/1), do: {:ok, result}, else: :error
+  end
+
+  defp line?(%{"name" => name, "passed" => passed, "message" => message}),
+    do: is_binary(name) and is_boolean(passed) and is_binary(message)
+
+  defp line?(_line), do: false
 end

@@ -295,12 +295,32 @@ defmodule Ehos.Operator.ResourceCheckTest do
     asked = %Postgrex.Error{postgres: %{code: :invalid_password, message: "password failed"}}
 
     refused = %Postgrex.Error{
-      postgres: %{code: :invalid_authorization_specification, message: "no pg_hba.conf entry"}
+      postgres: %{
+        code: :invalid_authorization_specification,
+        message: "no pg_hba.conf entry",
+        routine: "ClientAuthentication"
+      }
     }
 
     assert ResourceCheck.plain_line({:error, asked})["passed"] == false
     assert ResourceCheck.plain_line({:error, refused})["passed"] == true
     assert ResourceCheck.plain_line({:ok, :not_a_connection})["passed"] == false
+
+    ldap = %Postgrex.Error{
+      postgres: %{
+        code: :invalid_authorization_specification,
+        message: "LDAP authentication failed for user \"x\"",
+        routine: "auth_failed"
+      }
+    }
+
+    assert ResourceCheck.plain_line({:error, ldap})["passed"] == false
+
+    full = %Postgrex.Error{
+      postgres: %{code: :too_many_connections, message: "sorry, too many clients already"}
+    }
+
+    assert ResourceCheck.plain_line({:error, full})["passed"] == false
   end
 
   test "a failed connection says which of the first lines failed" do
