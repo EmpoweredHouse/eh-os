@@ -15,18 +15,22 @@ GitHub (`docs/releases.md`).
   WebSocket for each database connection, with TLS between the client and the database inside it.
   The gateway accepts a connection only from the client that holds the key of the session. It
   checks each session every 15 seconds and closes its connections when the session ends or its
-  person loses the role binding. Its certificate comes from a CA of the installation, and no DNS
-  record is added. Set `gateway.enabled: false` to run no gateway.
+  person loses the role binding. If EHOS does not answer the check, the connections stay open
+  until the session expires, at most 8 hours after it opened. Its certificate comes from a CA of
+  the installation. The chart adds no DNS record: without a record for `*.<host>`, add one for
+  `data.<host>`. The gateway runs only where the chart makes data instances and the governance
+  plane ends its own TLS (`governance.ingress.tls.secretName`). Set `gateway.enabled: false` to
+  run no gateway.
 - A data session's answer says how to reach it: `tunnel` (the gateway's URL and the WebSocket
   subprotocol), `database` (the host, port, database and user), `dataCa` and `gatewayCa`.
   `GET /api/v1/data-ca` answers the two CAs, which `ehosctl` keeps from its first login.
-  `ehosctl` has no command for a data session yet.
+  `ehosctl` 0.42.0 reaches a data session with `ehosctl db tunnel`, for any client.
+  `ehosctl db connect` cannot start `psql` yet (EmpoweredHouse/ehos-tools#976).
 - The console shows open data sessions. The tab of an environment on the page of an application
   lists the sessions there: every session for a person who manages role bindings there, and
   their own for anyone else who may open one. The new page **My data sessions** (`/me/sessions`)
   lists the open sessions of the person who is signed in. **End data session** on each row ends
   the session, as `DELETE /api/v1/sessions/:id` does.
-
 - `GET /api/v1/promotions/:id` gives `kind`, which is `application` or `service`. For a
   promotion of a utility service that waits for a decision, it also gives `service_callers`: the
   callers of the service in that environment, with their service agreements. For a person who
@@ -43,8 +47,13 @@ GitHub (`docs/releases.md`).
 - **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
   `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
   client sent another.
-- A data session ends with the reason `revoked` when its person no longer holds the role binding
-  for it, or is disabled.
+- A data session ends with the reason `revoked` when the data gateway next checks it and its
+  person no longer holds the role binding for it, or is disabled. A session with no connection
+  through the gateway stays open until it expires.
+- The chart installs the CRD `EhosResource`. The operator may list nodes and
+  `networking.k8s.io/servicecidrs` in the cluster, and read `ehosresources` in its namespace. The
+  governance plane may create `tokenreviews`. Each installation gets these rights, also one that
+  uses no database outside the installation.
 
 ### Fixed
 
@@ -53,12 +62,10 @@ GitHub (`docs/releases.md`).
   registration, other change or credential. A sign-in to the console is the one exception. Its
   background work that deploys and expires also stops. EHOS's API answers 503 with the code
   `upgrade_in_progress`, and the console shows the same sentence on the page. Before, that server
-  decided by the rules of the earlier version.
-- A withdrawn service agreement stops the application's connections to the utility service also
-  when the service's rollout is stalled. Before, the application could connect until a new
-  deployment of the service. A mapped domain and a service agreement given while a rollout is
-  stalled now also reach the cluster. The `EhosDeployment` status has the new field
-  `stalledDeployment`.
+  decided by the rules of the earlier version. The servers of the earlier version have this
+  check only from 0.30.0: during an upgrade from 0.29.0, the servers of 0.29.0 still decide.
+- A mapped domain and a service agreement given while a rollout is stalled now reach the
+  cluster. The `EhosDeployment` status has the new field `stalledDeployment`.
 
 ### Security
 
@@ -66,6 +73,10 @@ GitHub (`docs/releases.md`).
   headers as 0 bytes towards its length limit. A request with many such parts could make a node
   read and parse much more than the limit. EHOS parses multipart bodies on its public endpoint
   before it checks who sends them.
+- A withdrawn service agreement admits no new connection from the application to the utility
+  service, also when the service's rollout is stalled. Before, the application could connect
+  until a new deployment of the service. A connection that is open at the withdrawal stays open.
+  For a rollout that stalled before the upgrade, this holds after the operator's next pass on it.
 
 ## [0.29.0] - 2026-11-16
 
