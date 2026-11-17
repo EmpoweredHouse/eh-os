@@ -7,6 +7,11 @@ metadata:
   name: ehos
 servers: 1
 agents: 0
+# A subnet of its own, so its Docker network has one a user configured: Docker gives a container
+# an address of its choosing only on such a network, which test/cluster/external_resource_test.exs
+# does for its stand-ins of a cloud's database (D-170), in the network's last /28. A network made
+# before this line keeps Docker's subnet until `mix ehos.cluster down` removes it.
+subnet: "10.248.0.0/24"
 image: rancher/k3s:v1.37.1-k3s1
 ports:
   # Traefik's HTTPS, which the installer installs in ehos-ingress (D-117), behind k3d's load
