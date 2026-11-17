@@ -124,7 +124,8 @@ defmodule Ehos.Promotions.Review do
       requester_can_deploy: nil,
       mail_relay: [],
       callers: nil,
-      services_hosts: []
+      services_hosts: [],
+      service_callers: nil
     }
   end
 
@@ -187,7 +188,34 @@ defmodule Ehos.Promotions.Review do
       # Asked only of a promotion that waits: nil once it is decided.
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
       callers: callers_side(scope, promotion, requested?),
-      services_hosts: services_hosts
+      services_hosts: services_hosts,
+      service_callers: service_callers(scope, promotion)
+    }
+  end
+
+  # D-175 (#1645): what a promotion of a utility service puts in front of its callers there: each
+  # application that asks to call it or is agreed to now, with its service agreement, as the
+  # service's tab lists them, named as D-132 names readers; nil for an application.
+  defp service_callers(_scope, %Promotion{application: %{kind: :application}}), do: nil
+
+  defp service_callers(scope, %Promotion{application: service, environment: environment}) do
+    requests = Agreements.requests_of(service, environment)
+    seen = Readers.seen(scope, environment, Enum.map(requests, & &1.application_id))
+    {open, hidden} = Enum.split_with(requests, &MapSet.member?(seen, &1.application_id))
+
+    %{
+      named:
+        Enum.map(
+          open,
+          &%{
+            application: &1.application,
+            asks: &1.asks,
+            agreed: &1.agreement != nil,
+            holds: &1.holds,
+            application_side: &1.application_side
+          }
+        ),
+      others: if(hidden == [], do: nil, else: Readers.hidden())
     }
   end
 

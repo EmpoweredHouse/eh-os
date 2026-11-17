@@ -372,12 +372,71 @@ defmodule EhosWeb.PromotionsLive do
         Promote {short(@review.promotion.image_digest)} from {@review.promotion.candidate.environment.name} to {@review.promotion.environment.name}
       </h2>
 
-      <.notice :if={@review.promotion.state == :requested} id="not-verified">
+      <.notice
+        :if={@review.promotion.state == :requested and not service?(@review)}
+        id="not-verified"
+      >
         The candidate ran in {@review.promotion.candidate.environment.name}. EHOS did not check
         that its image serves the specifications that its manifest names. If you approve, you
         confirm that the candidate does what it must do. EHOS checks what other applications read
         from it by the names and versions that they subscribe to. EHOS does not check the fields
         that they use.
+      </.notice>
+
+      <%!-- D-175 (#1645): a utility service has no contract, so nothing of it is checked by name. --%>
+      <.notice
+        :if={@review.promotion.state == :requested and service?(@review)}
+        id="not-verified"
+        data-kind="service"
+      >
+        The candidate ran in {@review.promotion.candidate.environment.name}. {@review.promotion.application.name} is a utility service: a program with no contract. If you approve,
+        you confirm that the candidate does what the applications that call it need. EHOS does not
+        check what they send it or what it answers.
+      </.notice>
+
+      <.notice
+        :if={
+          (@review.promotion.state == :requested and @review.callers) && @review.callers.named != []
+        }
+        id="callers-agreed"
+      >
+        This promotion adds hosts outside the installation. If you approve, you also agree for each
+        application that calls {@review.promotion.application.name} in {@review.promotion.environment.name}. What these applications send {@review.promotion.application.name} can then reach the
+        added hosts. <span class="block">Applications:</span>
+        <span :for={named <- @review.callers.named} class="block font-mono">{named}</span>
+        <span class="block">Hosts that each application then reaches:</span>
+        <span :for={host <- @review.callers.adds} class="block font-mono">{host}</span>
+        <span :if={not @review.callers.held} class="block">
+          Only a person who can approve promotions of each of these applications can approve this
+          promotion.
+        </span>
+      </.notice>
+
+      <.notice
+        :if={(@review.promotion.state == :requested and @review.callers) && @review.callers.changed}
+        id="callers-changed"
+      >
+        The hosts that this promotion adds, or the applications that call {@review.promotion.application.name}, changed after the request. Nobody can approve this promotion now. Ask for the
+        promotion again.
+      </.notice>
+
+      <.notice :if={@review.service_callers} id="service-callers">
+        <span :if={service_callers?(@review.service_callers)}>
+          These applications ask to call {@review.promotion.application.name} in {@review.promotion.environment.name} now, or have a service agreement for it:
+        </span>
+        <span :if={not service_callers?(@review.service_callers)}>
+          No application asks to call {@review.promotion.application.name} in {@review.promotion.environment.name} now.
+        </span>
+        <span
+          :for={caller <- @review.service_callers.named}
+          id={"service-caller-#{caller.application}"}
+          class="block"
+        >
+          <span class="font-mono">{caller.application}</span>: {caller_state(caller)}
+        </span>
+        <span :if={@review.service_callers.others} id="service-caller-others" class="block">
+          {@review.service_callers.others}
+        </span>
       </.notice>
 
       <.notice :if={@review.breaks != []} id="breaks-readers">
@@ -603,51 +662,51 @@ defmodule EhosWeb.PromotionsLive do
             </ol>
           </div>
         </:item>
-        <:item title="Capabilities added">
+        <:item :if={not service?(@review)} title="Capabilities added">
           <.capability_list
             names={@review.diff.capabilities_added}
             capabilities={@review.described.capabilities}
           />
         </:item>
-        <:item title="Capabilities removed">
+        <:item :if={not service?(@review)} title="Capabilities removed">
           <.capability_list
             names={@review.diff.capabilities_removed}
             capabilities={@review.described.capabilities}
           />
         </:item>
-        <:item title="Roles added">
+        <:item :if={not service?(@review)} title="Roles added">
           <.role_list roles={@review.described.roles_added} />
         </:item>
-        <:item title="Roles removed">
+        <:item :if={not service?(@review)} title="Roles removed">
           {if @review.diff.roles_removed == [],
             do: "none",
             else: Enum.join(@review.diff.roles_removed, ", ")}
         </:item>
-        <:item title="Roles that gain capabilities">
+        <:item :if={not service?(@review)} title="Roles that gain capabilities">
           <.role_changes
             changes={@review.diff.roles_grown}
             verb="gains"
             capabilities={@review.described.capabilities}
           />
         </:item>
-        <:item title="Roles that lose capabilities">
+        <:item :if={not service?(@review)} title="Roles that lose capabilities">
           <.role_changes
             changes={@review.diff.roles_shrunk}
             verb="loses"
             capabilities={@review.described.capabilities}
           />
         </:item>
-        <:item title="Grant rules that widen">
+        <:item :if={not service?(@review)} title="Grant rules that widen">
           <span id="promotion-grants-widened">
             <.grant_changes changes={@review.diff.grants_widened} verb="may grant" />
           </span>
         </:item>
-        <:item title="Roles that others can grant, which give more">
+        <:item :if={not service?(@review)} title="Roles that others can grant, which give more">
           <span id="promotion-grantable-grown">
             <.grantable_changes changes={@review.described.grantable_grown} />
           </span>
         </:item>
-        <:item title="Grant rules that narrow">
+        <:item :if={not service?(@review)} title="Grant rules that narrow">
           <.grant_changes changes={@review.diff.grants_narrowed} verb="may no longer grant" />
         </:item>
         <:item title="Hosts outside the installation added">
@@ -656,7 +715,7 @@ defmodule EhosWeb.PromotionsLive do
         <:item title="Hosts outside the installation removed">
           <.host_list id="promotion-egress-removed" hosts={@review.diff.egress_removed} />
         </:item>
-        <:item title="Labels, kinds and principals that change">
+        <:item :if={not service?(@review)} title="Labels, kinds and principals that change">
           <.redescribed changes={@review.described.redescribed} />
         </:item>
       </.list>
@@ -752,6 +811,19 @@ defmodule EhosWeb.PromotionsLive do
     </section>
     """
   end
+
+  # D-175: a utility service offers no capability or role, so its review shows none.
+  defp service?(review), do: review.promotion.application.kind == :service
+
+  defp service_callers?(%{named: named, others: others}), do: named != [] or others != nil
+
+  # The words of the service's tab for a service agreement (`ServiceAgreements`).
+  defp caller_state(%{agreed: true, asks: true, application_side: :waiting}),
+    do: "agreed, waits for the application's side"
+
+  defp caller_state(%{holds: true}), do: "agreed"
+  defp caller_state(%{agreed: true}), do: "agreed, no longer asked"
+  defp caller_state(_caller), do: "asks, not agreed"
 
   defp kind(:approved), do: :accent
   defp kind(:refused), do: :error

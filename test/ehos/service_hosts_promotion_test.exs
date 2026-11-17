@@ -342,9 +342,61 @@ defmodule Ehos.ServiceHostsPromotionTest do
     candidate = candidate(c, name, caller_manifest(name, c.service))
     {:ok, promotion} = Promotions.request(c.admin, name, candidate.id, c.production.name)
 
-    assert {:ok, %{services_hosts: [%{service: service, hosts: hosts}]}} =
+    assert {:ok, %{services_hosts: [%{service: service, hosts: hosts}], service_callers: nil}} =
              Promotions.review(c.approver, promotion.id)
 
     assert {service, hosts} == {c.service, ["api.office.example.org:443"]}
+  end
+
+  describe "the callers that a review of the service's promotion lists (#1645)" do
+    test "are each application that asks or is agreed to there, with its service agreement", c do
+      # An application that asks to call the service there, with no service agreement yet.
+      asking = "aaa-#{System.unique_integer([:positive])}"
+      {:ok, _} = promoted(c, asking, candidate(c, asking, caller_manifest(asking, c.service)))
+      {_candidate, promotion} = requested(c, [])
+
+      assert {:ok, %{service_callers: callers}} = Promotions.review(c.approver, promotion.id)
+
+      assert callers == %{
+               named: [
+                 %{
+                   application: asking,
+                   asks: true,
+                   agreed: false,
+                   holds: false,
+                   application_side: :not_needed
+                 },
+                 %{
+                   application: c.caller,
+                   asks: true,
+                   agreed: true,
+                   holds: true,
+                   application_side: :not_needed
+                 }
+               ],
+               others: nil
+             }
+    end
+
+    test "name an application the reader may not open as D-132 names a reader", c do
+      {_candidate, promotion} = requested(c, [])
+
+      assert {:ok, %{service_callers: callers}} = Promotions.review(c.owner, promotion.id)
+      assert callers == %{named: [], others: "an application you may not open"}
+    end
+
+    test "are not shown to a reader who does not act in production", c do
+      {candidate, promotion} = requested(c, [])
+      reader = person_fixture()
+
+      bind_role(
+        reader,
+        "ehos.process_owner",
+        {:application, c.service_app.id, candidate.environment_id}
+      )
+
+      assert {:ok, %{there?: false, service_callers: nil}} =
+               Promotions.review(Scope.for_person(reader), promotion.id)
+    end
   end
 end

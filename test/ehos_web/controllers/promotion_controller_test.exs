@@ -286,8 +286,14 @@ defmodule EhosWeb.PromotionControllerTest do
 
     review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
 
-    assert %{"there" => true, "approvable" => true, "authority" => "unchanged", "refusals" => []} =
-             json_response(review, 200)
+    assert %{
+             "there" => true,
+             "approvable" => true,
+             "authority" => "unchanged",
+             "refusals" => [],
+             "kind" => "application",
+             "service_callers" => nil
+           } = json_response(review, 200)
 
     stranger = build_conn() |> as(person_fixture()) |> get(~p"/api/v1/promotions/#{id}")
 

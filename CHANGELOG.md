@@ -29,6 +29,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The review of a promotion of a utility service, in the console and in
+  `GET /api/v1/promotions/:id`, says that the approver confirms that the service does what the
+  applications that call it need. It no longer speaks of specifications, subscriptions,
+  capabilities or roles. It lists the applications that ask to call the service in that
+  environment, with their service agreements (`kind` and `service_callers` in the API). When the
+  promotion adds a host outside the installation, the console names the applications that the
+  approval agrees for.
 - **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
   `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
   client sent another.

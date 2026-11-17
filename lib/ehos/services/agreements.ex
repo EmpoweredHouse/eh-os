@@ -119,6 +119,15 @@ defmodule Ehos.Services.Agreements do
       else: {:error, :forbidden}
   end
 
+  @doc """
+  What the tab of `environment` of the utility service `service` shows of its callers, as
+  `requests/3` lists them, without its check of who reads: for the review of a promotion of the
+  service, which names to its reader only the callers they may see (D-132).
+  """
+  @spec requests_of(Application.t(), Environment.t()) :: [request()]
+  def requests_of(%Application{kind: :service} = service, %Environment{} = environment),
+    do: read_requests(service, environment)
+
   # A person who approves an application's releases there gives its side, so reads its tab; one who
   # approves a utility service's reads none of its callers, which they may not open (D-132).
   defp reading(%Application{kind: :service}), do: [@deploy, @register]
