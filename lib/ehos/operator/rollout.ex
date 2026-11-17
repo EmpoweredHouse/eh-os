@@ -24,6 +24,10 @@ defmodule Ehos.Operator.Rollout do
   annotation `#{"ehos.empowered.house/generation"}`, so what it reports is never read as the
   rollout of another generation.
 
+  A rollout of a decision that was available already is never its stall: a restart, or the same
+  decision written again with other mapped domains or service agreements, which can change the pod
+  template too. It is reported as not progressing, and nothing is put back.
+
   The status (`status/5`):
 
     * `image`: the digest every serving pod of the `Deployment`'s current pod template reports in
@@ -115,17 +119,31 @@ defmodule Ehos.Operator.Rollout do
   Whether `deployment`, the `Deployment` as the API server returned it, reports the rollout of
   `resource`'s current spec stalled. A `Deployment` made from another generation, or put back, or
   whose controller has not seen its latest template, says nothing about it; nor does a later
-  rollout of a spec that was available already, such as a restart: that spec was not refused.
+  rollout of a spec that was available already, such as a restart, or the same decision written
+  again with other mapped domains or service agreements: that decision was not refused.
   """
   @spec stalled?(map(), map() | nil) :: boolean()
   def stalled?(resource, %{} = deployment) do
     made_from(deployment) == Integer.to_string(generation(resource)) and
       observed?(deployment) and
       match?({"False", @stalled}, progressing(deployment)) and
-      get_in(resource, ["status", "lastAvailable"]) != resource["spec"]
+      not available_before?(resource)
   end
 
   def stalled?(_resource, nil), do: false
+
+  # The decision that was available: the governance plane writes a decision again only with the
+  # mapped domains and service agreements it adds (#1672), and a later decision has another id. A
+  # spec that names no decision is compared whole.
+  defp available_before?(resource) do
+    kept = get_in(resource, ["status", "lastAvailable"])
+    spec = resource["spec"]
+
+    case {kept, spec["deployment"]} do
+      {%{"deployment" => decision}, decision} when is_binary(decision) -> true
+      _other -> kept == spec
+    end
+  end
 
   @doc """
   The `Deployment` `manifest` made from `source`, marked with the generation of `resource` it was
@@ -227,7 +245,8 @@ defmodule Ehos.Operator.Rollout do
         # decision's stall, so nothing is put back, but it is not progressing either.
         {true, {"False", reason}} ->
           {"Progressing", "False", reason,
-           "Rolling out #{spec["image"]} again did not progress; it was available before."}
+           "A later rollout of #{spec["image"]} did not progress; this decision was available " <>
+             "before, so nothing is put back."}
 
         _other ->
           {"Progressing", "True", "Applying", rolling(spec)}

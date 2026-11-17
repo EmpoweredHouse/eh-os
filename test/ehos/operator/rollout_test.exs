@@ -138,6 +138,25 @@ defmodule Ehos.Operator.RolloutTest do
       assert Rollout.next(resource, stalled) == {:ok, {:spec, spec(@new)}}
     end
 
+    test "the available decision written again with other domains or agreements is not its stall" do
+      # #1672: a restart of the available decision did not progress, and the governance plane
+      # wrote the same decision again with a mapped domain or a service agreement it adds.
+      stalled =
+        deployment("3", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})
+
+      written_again =
+        Map.merge(spec(@new), %{
+          "domains" => [%{"host" => "ledger.example.test", "port" => "http"}],
+          "calls" => [%{"name" => "converter", "port" => 8080}],
+          "callers" => ["office"]
+        })
+
+      resource = resource(written_again, 3, %{"lastAvailable" => spec(@new)})
+
+      refute Rollout.stalled?(resource, stalled)
+      assert Rollout.next(resource, stalled) == {:ok, {:spec, written_again}}
+    end
+
     test "a stall is put back from the spec kept, once, and the source says so" do
       stalled =
         deployment("2", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})
