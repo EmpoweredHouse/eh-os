@@ -24,6 +24,10 @@ defmodule Ehos.Operator.Rollout do
   annotation `#{"ehos.empowered.house/generation"}`, so what it reports is never read as the
   rollout of another generation.
 
+  Only what the decision rolls out tells whether its rollout stalled: the mapped domains and the
+  service agreements the governance plane adds to it (D-155, D-175), `domains`, `calls` and
+  `callers`, are left out of the comparison with `lastAvailable` (#1672).
+
   The status (`status/5`):
 
     * `image`: the digest every serving pod of the `Deployment`'s current pod template reports in
@@ -39,6 +43,8 @@ defmodule Ehos.Operator.Rollout do
   alias Ehos.Operator.Condition
 
   @annotation "ehos.empowered.house/generation"
+  # What the governance plane adds to a decision's spec, and writes again as it moves on.
+  @added ["domains", "calls", "callers"]
   @stalled "ProgressDeadlineExceeded"
 
   @typedoc "What the operator applies."
@@ -115,17 +121,25 @@ defmodule Ehos.Operator.Rollout do
   Whether `deployment`, the `Deployment` as the API server returned it, reports the rollout of
   `resource`'s current spec stalled. A `Deployment` made from another generation, or put back, or
   whose controller has not seen its latest template, says nothing about it; nor does a later
-  rollout of a spec that was available already, such as a restart: that spec was not refused.
+  rollout of a spec that was available already, such as a restart, or the same decision written
+  again with other mapped domains or service agreements: that spec was not refused.
   """
   @spec stalled?(map(), map() | nil) :: boolean()
   def stalled?(resource, %{} = deployment) do
     made_from(deployment) == Integer.to_string(generation(resource)) and
       observed?(deployment) and
       match?({"False", @stalled}, progressing(deployment)) and
-      get_in(resource, ["status", "lastAvailable"]) != resource["spec"]
+      not available_before?(resource)
   end
 
   def stalled?(_resource, nil), do: false
+
+  defp available_before?(resource) do
+    case get_in(resource, ["status", "lastAvailable"]) do
+      %{} = kept -> Map.drop(kept, @added) == Map.drop(resource["spec"], @added)
+      _none -> false
+    end
+  end
 
   @doc """
   The `Deployment` `manifest` made from `source`, marked with the generation of `resource` it was
