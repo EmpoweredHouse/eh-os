@@ -72,7 +72,7 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
         if opts == [] and resource != "ehosresources.ehos.empowered.house" do
           assert allowed, "the governance plane may not #{verb} #{resource}"
         else
-          refute allowed, "the governance plane may #{verb} #{resource}/status"
+          refute allowed, "the governance plane may #{verb} #{resource}#{status_of(opts)}"
         end
       end
 
@@ -210,4 +210,7 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
       end
     end
   end
+
+  defp status_of([]), do: ""
+  defp status_of(_status), do: "/status"
 end

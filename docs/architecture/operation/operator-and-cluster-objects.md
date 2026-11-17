@@ -75,7 +75,11 @@ built
 - **The operator** works in two tiers ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)). Across the cluster it reads what is not secret, and
   makes and removes the namespaces it owns. Inside an environment's namespace it may do everything a
   workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
-  database roles and schemas, and writes their passwords, which it cannot read there; it keeps a
+  database roles and schemas, and writes their passwords, which it cannot read there. For a
+  database outside the installation, it starts and deletes the check Job there and reads the log
+  of any pod there, since Kubernetes cannot narrow that right to the Job's pod: the instances'
+  logs, with the text of a statement that failed, are within its reach
+  ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). It keeps a
   copy of each, with the connection, in the environment's namespace for the workload, where it
   can. In the namespace that holds every environment's addresses it writes their routes and the
   names they send to, and reads their certificates, nothing else
