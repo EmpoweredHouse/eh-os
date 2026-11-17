@@ -39,13 +39,13 @@ metadata:
 spec:
   provider: external
   version: {{ .version }}
-  host: {{ .host }}
+  host: {{ .host | quote }}
   port: {{ .port }}
-  database: {{ .database }}
+  database: {{ .database | quote }}
   ca: {{ .ca | quote }}
   addressRanges:
     {{- toYaml .addressRanges | nindent 4 }}
-  managingRoleSecret: {{ .managingRoleSecret }}
+  managingRoleSecret: {{ .managingRoleSecret | quote }}
   {{- with .administratorRole }}
   administratorRole: {{ . | quote }}
   {{- end }}
