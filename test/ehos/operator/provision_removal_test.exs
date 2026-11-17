@@ -1,0 +1,253 @@
+defmodule Ehos.Operator.ProvisionRemovalTest do
+  # D-170: the drop mark, what the Job does once a binding's data was ready, and the removal of a
+  # binding's roles and groups on a database outside the installation, as its managing role against
+  # the test database's PostgreSQL, inside the sandbox's transaction, so the roles are rolled back
+  # with it. Roles are the server's, so each test names its own.
+  use Ehos.DataCase, async: true
+
+  alias Ehos.Operator.{Binding, Grants, Provision, Reclaim}
+
+  @moduletag evidence: "D-170"
+
+  setup do
+    suffix = System.unique_integer([:positive])
+    managing = "removal_managing_#{suffix}"
+    administrator = "removal_dba_#{suffix}"
+    Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+    Repo.query!("GRANT CREATE ON DATABASE #{database()} TO #{managing}")
+    Repo.query!("CREATE ROLE #{administrator} NOLOGIN")
+    application = "ledger#{suffix}"
+
+    binding = %Binding{
+      application: application,
+      environment: "pr-1",
+      resource: "external",
+      schema: "ehos_#{application}_pr_1",
+      reclaim: true
+    }
+
+    request = %{
+      binding: binding,
+      passwords: %{owner: Binding.new_password(), app: Binding.new_password()},
+      limits: %{owner: 5, app: 20},
+      administrator: administrator
+    }
+
+    %{managing: managing, binding: binding, request: request}
+  end
+
+  defp database, do: Repo.query!("SELECT current_database()").rows |> hd() |> hd()
+
+  # Runs `fun` with a query as `role`, then hands the connection back to the test's own role.
+  defp as(role, fun) do
+    Repo.query!("SET LOCAL ROLE #{role}")
+    result = fun.(fn sql, params -> Repo.query!(sql, params).rows end)
+    Repo.query!("RESET ROLE")
+    result
+  end
+
+  defp provisioned(managing, request), do: as(managing, &Provision.provisioned(&1, request))
+
+  defp removed(managing, binding), do: as(managing, &Provision.removed(&1, %{binding: binding}))
+
+  defp roles(binding) do
+    Repo.query!(
+      "SELECT rolname, shobj_description(oid, 'pg_authid') FROM pg_roles " <>
+        "WHERE rolname LIKE $1 ORDER BY rolname",
+      [binding.schema <> "\\_%"]
+    ).rows
+  end
+
+  defp schema?(schema),
+    do: Repo.query!("SELECT FROM pg_namespace WHERE nspname = $1", [schema]).rows != []
+
+  # What the reclaim Job does, as the owner role: the schema and everything in it.
+  defp reclaimed(binding) do
+    owner = Binding.role_name(binding, :owner)
+
+    as(owner, fn query ->
+      Enum.each(Reclaim.statements(binding.schema, owner), &query.(&1, []))
+    end)
+  end
+
+  describe "the drop mark" do
+    test "is on each role it makes for a binding whose data is dropped",
+         %{managing: managing, binding: binding, request: request} do
+      assert %{"provisioned" => true} = provisioned(managing, request)
+
+      assert roles(binding) ==
+               for(
+                 role <- [:app, :owner, :read, :write],
+                 do: [
+                   Binding.role_name(binding, role),
+                   Binding.comment(binding, role) <> Provision.drop_mark()
+                 ]
+               )
+    end
+
+    test "is not on a role made for a binding whose data is kept",
+         %{managing: managing, binding: binding, request: request} do
+      kept = %{binding | reclaim: false}
+      provisioned(managing, %{request | binding: kept})
+
+      assert Enum.all?(roles(binding), fn [_name, comment] ->
+               not String.ends_with?(comment, Provision.drop_mark())
+             end)
+    end
+
+    test "is never written on a role that is there, and the claim takes a role with or without it",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, %{request | binding: %{binding | reclaim: false}})
+
+      assert %{"provisioned" => true} = provisioned(managing, request)
+
+      assert Enum.all?(roles(binding), fn [_name, comment] ->
+               not String.ends_with?(comment, Provision.drop_mark())
+             end)
+    end
+  end
+
+  describe "once a deployment had the data ready" do
+    test "makes no schema that is not there, and nothing else",
+         %{managing: managing, binding: binding, request: request} do
+      ready = %{request | binding: %{binding | data_ready: true}}
+      schema = binding.schema
+
+      assert provisioned(managing, ready) == %{
+               "provisioned" => false,
+               "reason" => "DataGone",
+               "message" =>
+                 "The schema #{schema} is not on the database, though an earlier deployment " <>
+                   "had its data ready there: the entry's host, port or database may now name " <>
+                   "another database, or the schema was dropped. EHOS makes no empty schema in " <>
+                   "its place. The administrator of the installation puts the entry or the data " <>
+                   "back."
+             }
+
+      refute schema?(schema)
+      assert roles(binding) == []
+    end
+
+    test "provisions where the schema is there",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+
+      assert %{"provisioned" => true} =
+               provisioned(managing, %{request | binding: %{binding | data_ready: true}})
+    end
+  end
+
+  describe "a removal" do
+    test "drops the two roles and the two groups once the reclaim Job dropped the schema",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      owner = Binding.role_name(binding, :owner)
+      app = Binding.role_name(binding, :app)
+
+      # What the grants Job gives, and what the application's migrations make, as the owner.
+      as(owner, fn query ->
+        Enum.each(Grants.statements(binding.schema, owner, app), &query.(&1, []))
+        query.("CREATE TABLE #{binding.schema}.entries (id bigserial PRIMARY KEY)", [])
+
+        query.(
+          "CREATE FUNCTION #{binding.schema}.one() RETURNS int AS 'SELECT 1' LANGUAGE sql",
+          []
+        )
+      end)
+
+      reclaimed(binding)
+
+      assert removed(managing, binding) == %{
+               "provisioned" => true,
+               "reason" => "Removed",
+               "message" => "The roles and the groups of #{binding.schema} are dropped."
+             }
+
+      assert roles(binding) == []
+    end
+
+    test "is done again with nothing left to drop",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      reclaimed(binding)
+      removed(managing, binding)
+
+      assert %{"provisioned" => true, "reason" => "Removed"} = removed(managing, binding)
+    end
+
+    test "drops nothing while the schema is there",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+
+      assert removed(managing, binding) == %{
+               "provisioned" => false,
+               "reason" => "SchemaNotDropped",
+               "message" =>
+                 "The schema #{binding.schema} is still there: its roles are dropped only once " <>
+                   "the reclaim Job has dropped it."
+             }
+
+      assert length(roles(binding)) == 4
+    end
+
+    test "drops none of the roles when one was not made to be dropped",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, %{request | binding: %{binding | reclaim: false}})
+      reclaimed(binding)
+      names = for role <- [:app, :owner, :read, :write], do: Binding.role_name(binding, role)
+
+      assert removed(managing, binding) == %{
+               "provisioned" => false,
+               "reason" => "RoleKept",
+               "message" =>
+                 "The role #{Enum.join(names, ", ")} is not one EHOS made to be dropped with " <>
+                   "#{binding.application} in pr-1: it is kept, and so are the binding's other " <>
+                   "roles. The administrator of the database drops it."
+             }
+
+      assert length(roles(binding)) == 4
+    end
+
+    # A role of the same name another made, its comment copied, is not the managing role's own.
+    test "drops no role another role made, though its comment is the binding's",
+         %{managing: managing, binding: binding} do
+      forger = "removal_forger_#{System.unique_integer([:positive])}"
+      read = Binding.role_name(binding, :read)
+
+      comment =
+        String.replace(Binding.comment(binding, :read) <> Provision.drop_mark(), "'", "''")
+
+      Repo.query!("CREATE ROLE #{forger} NOLOGIN CREATEROLE")
+      Repo.query!("SET LOCAL ROLE #{forger}")
+      Repo.query!("CREATE ROLE #{read} NOLOGIN")
+      Repo.query!("COMMENT ON ROLE #{read} IS '#{comment}'")
+      Repo.query!("GRANT #{read} TO #{managing} WITH ADMIN TRUE")
+      Repo.query!("RESET ROLE")
+
+      assert %{"provisioned" => false, "reason" => "RoleKept"} = removed(managing, binding)
+      assert [[^read, _comment]] = roles(binding)
+    end
+
+    # The sandbox runs each statement apart: that the Job's transaction then keeps every role is
+    # Ehos.Operator.ProvisionTransactionTest's.
+    test "says the server's reason for a role that still owns something",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      reclaimed(binding)
+      owner = Binding.role_name(binding, :owner)
+      # Something the owner role owns outside its schema, which no reclaim drops.
+      Repo.query!("CREATE TABLE public.#{binding.schema}_left (id int)")
+      Repo.query!("ALTER TABLE public.#{binding.schema}_left OWNER TO #{owner}")
+
+      error =
+        assert_raise Postgrex.Error, fn ->
+          as(managing, &Provision.removed(&1, %{binding: binding}))
+        end
+
+      assert %{"provisioned" => false, "reason" => "ProvisioningFailed", "message" => message} =
+               Provision.statement_refused(error)
+
+      assert message =~ "cannot be dropped because some objects depend on it"
+    end
+  end
+end

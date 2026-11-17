@@ -2,8 +2,9 @@ defmodule Ehos.Operator.Provision do
   @moduledoc """
   Makes a binding's roles and schema on a PostgreSQL database outside the installation (D-170),
   from the provisioning Job in `ehos-data` that `Ehos.Operator.ProvisionJob` makes, connected as
-  the managing role. The operator connects to no database and reads no Secret there: the Job
-  mounts the managing role's Secret and the two roles' passwords the operator wrote.
+  the managing role, and drops them when the binding's data is dropped. The operator connects to
+  no database and reads no Secret there: the Job mounts the managing role's Secret and the two
+  roles' passwords the operator wrote.
 
   In one transaction, after `createrole_self_grant` is set empty on it so the managing role
   inherits no role it makes:
@@ -21,26 +22,39 @@ defmodule Ehos.Operator.Provision do
     5. when the chart names an `administratorRole`, each group granted to it
        `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`.
 
-  A role it makes carries the binding's comment, which it writes only when it makes the role. Every
-  name goes into a statement quoted as an identifier, and the database's name into none. A
-  provisioning that stops at any statement leaves nothing, a membership of the managing role's
-  included.
+  A role it makes carries the binding's comment, which it writes only when it makes the role, and,
+  when the binding's data is dropped with its deployment, the drop mark after it (`drop_mark/0`):
+  never on a role that is there already. Told that an earlier deployment had the binding's data
+  ready, it makes no schema that is not there, and refuses (`DataGone`): the database may now be
+  another behind the same name (D-170). Every name goes into a statement quoted as an identifier,
+  and the database's name into none. A provisioning that stops at any statement leaves nothing, a
+  membership of the managing role's included.
+
+  Asked to remove (`EHOS_ACTION=remove`), once the reclaim Job has dropped the schema, it drops the
+  binding's two roles and two groups in one transaction, only when each one there carries the
+  binding's comment with the drop mark and was made by the managing role, and with PostgreSQL's
+  plain `DROP ROLE`, which refuses a role that still owns anything: it drops or reassigns nothing a
+  role owns (`removed/2`).
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
-  pod's log: `provisioned`, or why not, as the reason a deployment waits for. It raises only when
-  its variables are not ones `Ehos.Operator.ProvisionJob` sets.
+  pod's log: `provisioned` or `removed`, or why not, as the reason a deployment or its removal
+  waits for. It raises only when its variables are not ones `Ehos.Operator.ProvisionJob` sets.
 
       $ bin/ehos eval "Ehos.Operator.Provision.run()"
 
   It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` and
   `PGSSLROOTCERT`, and `EHOS_APPLICATION`, `EHOS_ENVIRONMENT`, `EHOS_OWNER_PASSWORD`,
-  `EHOS_RUNTIME_PASSWORD`, `EHOS_OWNER_CONNECTION_LIMIT`, `EHOS_RUNTIME_CONNECTION_LIMIT` and
-  `EHOS_ADMINISTRATOR_ROLE`, through `Ehos.Operator.JobEnvironment`.
+  `EHOS_RUNTIME_PASSWORD`, `EHOS_OWNER_CONNECTION_LIMIT`, `EHOS_RUNTIME_CONNECTION_LIMIT`,
+  `EHOS_ADMINISTRATOR_ROLE`, `EHOS_RECLAIM`, `EHOS_DATA_READY` and `EHOS_ACTION`, through
+  `Ehos.Operator.JobEnvironment`.
   """
 
   alias Ehos.Operator.{Binding, JobEnvironment, ResourceCheck}
 
   @marker "ehos-provision "
+  # D-170: written after a role's comment, which only a role with CREATEROLE and ADMIN OPTION on
+  # it can write.
+  @drop_mark "; dropped with its deployment"
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   # The passwords the operator makes (Binding.new_password/0).
   @password_pattern ~r/\A[A-Za-z0-9_-]{43}\z/
@@ -55,31 +69,54 @@ defmodule Ehos.Operator.Provision do
           administrator: String.t() | nil
         }
 
+  @typedoc "What the Job is asked to drop, from its variables: the binding's roles and groups."
+  @type removal :: %{binding: Binding.t()}
+
   @typedoc "A query: a statement and its parameters, answered with the rows."
   @type query :: (String.t(), [term()] -> [[term()]])
 
-  @typedoc "The Job's result: `provisioned`, or the reason and the message of why not."
+  @typedoc """
+  The Job's result: `provisioned`, or `removed` when it was asked to remove, with the reason and
+  the message of why not.
+  """
   @type result :: %{required(String.t()) => String.t() | boolean()}
 
   @doc "What starts the line of the log that holds the result."
   @spec marker() :: String.t()
   def marker, do: @marker
 
-  @doc "Provisions from the Job's variables and prints the result."
+  @doc """
+  What the Job writes after a role's comment when it makes the role for a binding whose data is
+  dropped with its deployment, and what a removal drops by (D-170).
+  """
+  @spec drop_mark() :: String.t()
+  def drop_mark, do: @drop_mark
+
+  @doc "Provisions, or removes, from the Job's variables, and prints the result."
   @spec run() :: :ok
   def run do
     {:ok, _started} = Application.ensure_all_started(:postgrex)
     env = JobEnvironment.current().variables()
-    request = request(env)
-    env |> provision(request) |> printed() |> IO.puts()
-    :ok
+
+    env
+    |> result()
+    |> printed()
+    |> IO.puts()
+  end
+
+  defp result(env) do
+    case Map.get(env, "EHOS_ACTION") do
+      nil -> connected(env, request(env), &transaction/2)
+      "remove" -> env |> connected(removal(env), &removal_transaction/2) |> as_removal()
+      _other -> raise ArgumentError, "EHOS_ACTION is not one EHOS sets"
+    end
   end
 
   @doc "The line of the log that holds `result`, which the operator reads."
   @spec printed(result()) :: String.t()
   def printed(result), do: @marker <> Jason.encode!(result)
 
-  defp provision(env, request) do
+  defp connected(env, request, transaction) do
     options =
       env
       |> ResourceCheck.connection(:tls)
@@ -87,7 +124,7 @@ defmodule Ehos.Operator.Provision do
 
     with :ok <- reached(options),
          {:ok, conn} <- Postgrex.start_link(options),
-         {:ok, result} <- Postgrex.transaction(conn, &transaction(&1, request)) do
+         {:ok, result} <- Postgrex.transaction(conn, &transaction.(&1, request)) do
       result
     else
       # A refusal, or what the transaction rolled back with.
@@ -132,6 +169,20 @@ defmodule Ehos.Operator.Provision do
         message <> ". Correct the password in its managingRoleSecret, or the role's rights."
       )
 
+  # The removal's result says `removed`, and a statement or a connection that failed is a failed
+  # removal.
+  defp as_removal(%{"provisioned" => done} = result) do
+    reason =
+      if result["reason"] == "ProvisioningFailed", do: "RemovalFailed", else: result["reason"]
+
+    message =
+      String.replace(result["message"], "during the provisioning", "during the removal")
+
+    result
+    |> Map.delete("provisioned")
+    |> Map.merge(%{"removed" => done, "reason" => reason, "message" => message})
+  end
+
   @doc """
   Provisions `request` on `conn`, inside the transaction `Postgrex.transaction/2` opened: answers
   the result once it provisioned, and rolls the whole back with the refusal otherwise, or with
@@ -139,10 +190,19 @@ defmodule Ehos.Operator.Provision do
   alone, since a Postgrex error also names its statement, which may hold a verifier.
   """
   @spec transaction(DBConnection.t(), request()) :: result() | no_return()
-  def transaction(conn, request) do
+  def transaction(conn, request), do: in_transaction(conn, &provisioned(&1, request))
+
+  @doc """
+  Removes `removal`'s roles and groups on `conn`, inside the transaction `Postgrex.transaction/2`
+  opened, as `transaction/2` provisions.
+  """
+  @spec removal_transaction(DBConnection.t(), removal()) :: result() | no_return()
+  def removal_transaction(conn, removal), do: in_transaction(conn, &removed(&1, removal))
+
+  defp in_transaction(conn, work) do
     query = fn sql, params -> Postgrex.query!(conn, sql, params).rows end
 
-    case provisioned(query, request) do
+    case work.(query) do
       %{"provisioned" => true} = result -> result
       refusal -> Postgrex.rollback(conn, refusal)
     end
@@ -182,22 +242,13 @@ defmodule Ehos.Operator.Provision do
   """
   @spec request(%{optional(String.t()) => String.t()}) :: request()
   def request(env) do
-    application = matching!(env, "EHOS_APPLICATION", &Ehos.Cluster.application_name?/1)
-    environment = matching!(env, "EHOS_ENVIRONMENT", &(&1 =~ @environment_pattern))
-    schema = Binding.schema_name(application, environment)
-
-    # PostgreSQL cuts a longer name to 63 bytes, where the claim would not find it.
-    unless Binding.schema?(schema),
-      do: raise(ArgumentError, "EHOS_APPLICATION and EHOS_ENVIRONMENT name too long a schema")
-
     password? = &(&1 =~ @password_pattern)
 
     %{
       binding: %Binding{
-        application: application,
-        environment: environment,
-        resource: "external",
-        schema: schema
+        binding!(env)
+        | reclaim: flag!(env, "EHOS_RECLAIM", "delete"),
+          data_ready: flag!(env, "EHOS_DATA_READY", "true")
       },
       passwords: %{
         owner: matching!(env, "EHOS_OWNER_PASSWORD", password?),
@@ -213,6 +264,39 @@ defmodule Ehos.Operator.Provision do
           role -> role
         end
     }
+  end
+
+  @doc """
+  What the variables of a Job asked to remove ask for: the binding whose roles and groups it
+  drops. Raises `ArgumentError`, naming the variable alone, as `request/1` does.
+  """
+  @spec removal(%{optional(String.t()) => String.t()}) :: removal()
+  def removal(env), do: %{binding: binding!(env)}
+
+  defp binding!(env) do
+    application = matching!(env, "EHOS_APPLICATION", &Ehos.Cluster.application_name?/1)
+    environment = matching!(env, "EHOS_ENVIRONMENT", &(&1 =~ @environment_pattern))
+    schema = Binding.schema_name(application, environment)
+
+    # PostgreSQL cuts a longer name to 63 bytes, where the claim would not find it.
+    unless Binding.schema?(schema),
+      do: raise(ArgumentError, "EHOS_APPLICATION and EHOS_ENVIRONMENT name too long a schema")
+
+    %Binding{
+      application: application,
+      environment: environment,
+      resource: "external",
+      schema: schema
+    }
+  end
+
+  # A variable that is absent, or holds the one value that sets it.
+  defp flag!(env, name, value) do
+    case Map.fetch(env, name) do
+      :error -> false
+      {:ok, ^value} -> true
+      {:ok, _other} -> raise ArgumentError, "#{name} is not one EHOS sets"
+    end
   end
 
   defp matching!(env, name, valid?) do
@@ -234,10 +318,11 @@ defmodule Ehos.Operator.Provision do
   @spec provisioned(query(), request()) :: result()
   def provisioned(query, %{binding: binding} = request) do
     _rows = query.("SET LOCAL createrole_self_grant = ''", [])
-    roles = Map.new([:owner, :app | Binding.groups()], &{&1, Binding.role_name(binding, &1)})
+    roles = roles(binding)
 
     with {:ok, found} <- claimed(query, binding, roles),
-         :ok <- schema_free(query, binding, roles, found) do
+         :ok <- schema_free(query, binding, roles, found),
+         :ok <- data_there(query, binding) do
       Enum.each([:owner, :app], &login_role(query, request, roles, found, &1))
       Enum.each(Binding.groups(), &group(query, binding, roles, found, &1))
       schema(query, binding, roles.owner)
@@ -251,32 +336,20 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
-  # D-170: a role of the binding's names that is there is one the managing role made for this
-  # binding, which its comment says. From PostgreSQL 16, CREATE ROLE gives its maker ADMIN OPTION
-  # on the role, recorded as granted by the bootstrap superuser, oid 10, which only a superuser can
-  # record as a grant's grantor: so a role another role made and then granted to the managing role
-  # WITH ADMIN, its comment copied, is not taken for one it made. Answers those found.
-  defp claimed(query, binding, roles) do
-    rows =
-      query.(
-        """
-        SELECT r.rolname, pg_catalog.shobj_description(r.oid, 'pg_authid'),
-          EXISTS (
-            SELECT FROM pg_catalog.pg_auth_members a
-            WHERE a.roleid = r.oid AND a.admin_option AND a.grantor = 10
-              AND a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
-          )
-        FROM pg_catalog.pg_roles r WHERE r.rolname = ANY($1)
-        """,
-        [Map.values(roles)]
-      )
+  defp roles(binding),
+    do: Map.new([:owner, :app | Binding.groups()], &{&1, Binding.role_name(binding, &1)})
 
-    found = Map.new(rows, fn [name, comment, administered] -> {name, {comment, administered}} end)
+  # D-170: a role of the binding's names that is there is one the managing role made for this
+  # binding, which its comment says, with the drop mark or without: a role made before its binding
+  # asked its data dropped keeps the comment it was made with. Answers those found.
+  defp claimed(query, binding, roles) do
+    found = roles_found(query, roles)
 
     taken =
       for {role, name} <- roles,
           {comment, administered} <- [Map.get(found, name)],
-          comment != Binding.comment(binding, role) or not administered,
+          comment not in [Binding.comment(binding, role), marked(binding, role)] or
+            not administered,
           do: name
 
     case Enum.sort(taken) do
@@ -292,6 +365,28 @@ defmodule Ehos.Operator.Provision do
         )
     end
   end
+
+  # From PostgreSQL 16, CREATE ROLE gives its maker ADMIN OPTION on the role, recorded as granted
+  # by the bootstrap superuser, oid 10, which only a superuser can record as a grant's grantor: so
+  # a role another role made and then granted to the managing role WITH ADMIN, its comment copied,
+  # is not taken for one it made.
+  defp roles_found(query, roles) do
+    query.(
+      """
+      SELECT r.rolname, pg_catalog.shobj_description(r.oid, 'pg_authid'),
+        EXISTS (
+          SELECT FROM pg_catalog.pg_auth_members a
+          WHERE a.roleid = r.oid AND a.admin_option AND a.grantor = 10
+            AND a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+        )
+      FROM pg_catalog.pg_roles r WHERE r.rolname = ANY($1)
+      """,
+      [Map.values(roles)]
+    )
+    |> Map.new(fn [name, comment, administered] -> {name, {comment, administered}} end)
+  end
+
+  defp marked(binding, role), do: Binding.comment(binding, role) <> @drop_mark
 
   # D-170: a schema there is this binding's owner role's; one another role owns is refused, and
   # so is one whose owner role is gone, which is data kept from a binding that is gone.
@@ -324,6 +419,26 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
+  # D-170: an earlier deployment had this binding's data ready, so a schema that is not there is
+  # data gone, or another database behind the same name: nothing is made in its place.
+  defp data_there(_query, %Binding{data_ready: false}), do: :ok
+
+  defp data_there(query, binding) do
+    if schema?(query, binding.schema),
+      do: :ok,
+      else:
+        refused(
+          "DataGone",
+          "The schema #{binding.schema} is not on the database, though an earlier deployment " <>
+            "had its data ready there: the entry's host, port or database may now name " <>
+            "another database, or the schema was dropped. EHOS makes no empty schema in its " <>
+            "place. The administrator of the installation puts the entry or the data back."
+        )
+  end
+
+  defp schema?(query, schema),
+    do: query.("SELECT FROM pg_catalog.pg_namespace WHERE nspname = $1", [schema]) != []
+
   defp login_role(query, request, roles, found, role) do
     name = quoted(roles[role])
     password = literal(verifier(request.passwords[role]))
@@ -344,17 +459,17 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
-  defp commented(query, binding, roles, role),
-    do:
-      query.(
-        "COMMENT ON ROLE #{quoted(roles[role])} IS #{literal(Binding.comment(binding, role))}",
-        []
-      )
+  # D-170: the drop mark only on a role it makes, and only for a binding whose data is dropped
+  # with its deployment.
+  defp commented(query, binding, roles, role) do
+    comment = if binding.reclaim, do: marked(binding, role), else: Binding.comment(binding, role)
+    query.("COMMENT ON ROLE #{quoted(roles[role])} IS #{literal(comment)}", [])
+  end
 
   # From PostgreSQL 16, a role that makes another holds ADMIN OPTION on it and may not act as it:
   # it takes SET on the owner role for the one statement, and gives it back.
   defp schema(query, binding, owner) do
-    if query.("SELECT FROM pg_catalog.pg_namespace WHERE nspname = $1", [binding.schema]) == [] do
+    unless schema?(query, binding.schema) do
       owner = quoted(owner)
       query.("GRANT #{owner} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE", [])
       query.("CREATE SCHEMA #{quoted(binding.schema)} AUTHORIZATION #{owner}", [])
@@ -377,6 +492,59 @@ defmodule Ehos.Operator.Provision do
     end
 
     :ok
+  end
+
+  @doc """
+  Drops `removal`'s two roles and two groups with `query`, run as the managing role in one
+  transaction, and answers the result: `provisioned` stands for done, which `run/0` prints as
+  `removed`. Only once the schema is gone, and only when each role there carries the binding's
+  comment with the drop mark and was made by the managing role (D-170); otherwise it drops none.
+  A role already gone is not looked for again, so a removal that stopped is finished by the next.
+  A statement the server refuses, such as the drop of a role that still owns something, raises.
+  """
+  @spec removed(query(), removal()) :: result()
+  def removed(query, %{binding: binding}) do
+    roles = roles(binding)
+    found = roles_found(query, roles)
+
+    unmarked =
+      for {role, name} <- roles,
+          {comment, administered} <- [Map.get(found, name)],
+          comment != marked(binding, role) or not administered,
+          do: name
+
+    cond do
+      schema?(query, binding.schema) ->
+        refused(
+          "SchemaNotDropped",
+          "The schema #{binding.schema} is still there: its roles are dropped only once the " <>
+            "reclaim Job has dropped it."
+        )
+
+      unmarked != [] ->
+        refused(
+          "RoleKept",
+          "The role #{unmarked |> Enum.sort() |> Enum.join(", ")} is not one EHOS made to be " <>
+            "dropped with #{binding.application} in #{binding.environment}: it is kept, and so " <>
+            "are the binding's other roles. The administrator of the database drops it."
+        )
+
+      true ->
+        dropped(query, binding, roles, found)
+    end
+  end
+
+  # The groups first, then the runtime role, then the owner.
+  defp dropped(query, binding, roles, found) do
+    for role <- [:read, :write, :app, :owner], Map.has_key?(found, roles[role]) do
+      query.("DROP ROLE #{quoted(roles[role])}", [])
+    end
+
+    %{
+      "provisioned" => true,
+      "reason" => "Removed",
+      "message" => "The roles and the groups of #{binding.schema} are dropped."
+    }
   end
 
   @doc """

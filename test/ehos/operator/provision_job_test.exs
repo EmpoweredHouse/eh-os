@@ -107,4 +107,44 @@ defmodule Ehos.Operator.ProvisionJobTest do
     long = %{@binding | application: String.duplicate("a", 63)}
     assert String.length(ProvisionJob.name(long, @entry, settings(), @copies)) <= 63
   end
+
+  test "says, after the passwords, that the binding's data is dropped with it and was ready before" do
+    binding = %{@binding | reclaim: true, data_ready: true}
+
+    env =
+      hd(
+        ProvisionJob.job(binding, @entry, settings(), @copies)["spec"]["template"]["spec"][
+          "containers"
+        ]
+      )["env"]
+
+    assert Enum.take(env, -3) == [
+             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ehos-ledger-production-app", "password"),
+             %{"name" => "EHOS_RECLAIM", "value" => "delete"},
+             %{"name" => "EHOS_DATA_READY", "value" => "true"}
+           ]
+
+    refute ProvisionJob.name(binding, @entry, settings(), @copies) ==
+             ProvisionJob.name(@binding, @entry, settings(), @copies)
+  end
+
+  # D-170: the same command and pod, asked to remove, with no role's password.
+  test "removes as the managing role, with the binding's names and no password of its roles" do
+    job = ProvisionJob.removal_job(@binding, @entry, settings())
+    [container] = job["spec"]["template"]["spec"]["containers"]
+    provisioning = ProvisionJob.job(@binding, @entry, settings(), @copies)
+    [provisions] = provisioning["spec"]["template"]["spec"]["containers"]
+
+    assert container["command"] == provisions["command"]
+    assert job["metadata"]["labels"] == provisioning["metadata"]["labels"]
+
+    assert container["env"] ==
+             Enum.take(provisions["env"], length(provisions["env"]) - 2) ++
+               [%{"name" => "EHOS_ACTION", "value" => "remove"}]
+
+    name = job["metadata"]["name"]
+    assert String.starts_with?(name, ProvisionJob.prefix(@binding))
+    refute name == provisioning["metadata"]["name"]
+    assert String.length(name) <= 63
+  end
 end

@@ -1043,14 +1043,16 @@ defmodule Ehos.Deployments do
 
   defp claimed(environment, application, [{kind, resource, schema}]) do
     case Resources.claim(environment, application, kind, resource, schema) do
-      {:ok, _binding} ->
+      {:ok, binding} ->
         # D-100: an ephemeral environment's data is dropped when its deployment goes; one made
-        # before D-98, which nothing takes down, keeps its own.
+        # before D-98, which nothing takes down, keeps its own. D-170: and whether an earlier
+        # deployment had it ready.
         {:ok,
          %{
            resource: resource.name,
            schema: schema,
-           reclaim: environment.type == :ephemeral and not is_nil(environment.application_id)
+           reclaim: environment.type == :ephemeral and not is_nil(environment.application_id),
+           ready: not is_nil(binding.data_ready_at)
          }}
 
       {:error, {:schema_taken, schema}} ->

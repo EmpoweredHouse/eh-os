@@ -12,6 +12,9 @@ defmodule Ehos.Operator.ProvisionJob do
   carries one label, `resource_label/0` with the resource's name, which the chart's network rule
   for that resource selects. The admission policy admits a Job there only as this module writes
   it.
+
+  The same command, asked to remove (`removal_job/3`), drops the binding's roles and groups once
+  the reclaim Job has dropped its schema (D-100, D-170). It mounts no role's password.
   """
 
   alias Ehos.Cluster.Room
@@ -38,9 +41,10 @@ defmodule Ehos.Operator.ProvisionJob do
 
   @doc """
   The Job's name: the application's, and a digest of everything it provisions with, where the
-  database is, the image, the limits, the `administratorRole`, and `copies`, the uids of the two
-  passwords' copies in the environment, which change when a password does: so a change of any of
-  them runs it again, and an unchanged binding does not.
+  database is, the image, the limits, the `administratorRole`, whether the binding's data is
+  dropped with it or was ready before, and `copies`, the uids of the two passwords' copies in the
+  environment, which change when a password does: so a change of any of them runs it again, and an
+  unchanged binding does not.
   """
   @spec name(Binding.t(), Environment.external_resource(), Environment.t(), %{
           Binding.role() => String.t()
@@ -64,18 +68,55 @@ defmodule Ehos.Operator.ProvisionJob do
             settings.runtime_connection_limit,
             Enum.join(settings.data_pull_secrets, ","),
             copies.owner,
-            copies.app
+            copies.app,
+            binding.reclaim,
+            binding.data_ready
           ],
           "\n"
         )
       )
-      |> Base.encode16(case: :lower)
-      |> binary_part(0, 10)
 
-    # A Job's name is at most 63 characters: 15 for the prefix, 36 for the application, 11 for
-    # the digest, which covers the whole name.
-    "ehos-provision-#{String.slice(binding.application, 0, 36)}-#{digest}"
+    named(binding, digest)
   end
+
+  @doc """
+  The name of the Job that removes `binding`'s roles and groups: the application's, and a digest
+  of the binding and where the database is, apart from every provisioning's.
+  """
+  @spec removal_name(Binding.t(), Environment.external_resource(), Environment.t()) :: String.t()
+  def removal_name(binding, entry, settings) do
+    named(
+      binding,
+      :crypto.hash(
+        :sha256,
+        Enum.join(
+          [
+            "remove",
+            binding.application,
+            binding.environment,
+            binding.resource,
+            entry.host,
+            entry.port,
+            entry.database,
+            settings.image
+          ],
+          "\n"
+        )
+      )
+    )
+  end
+
+  # A Job's name is at most 63 characters: 15 for the prefix, 36 for the application, 11 for the
+  # digest, which covers the whole name. A provisioning and a removal of one application share the
+  # prefix, so that each waits for the other's Job to finish (`Data.External`).
+  defp named(binding, hash) do
+    digest = hash |> Base.encode16(case: :lower) |> binary_part(0, 10)
+    prefix(binding) <> digest
+  end
+
+  @doc "The prefix every provisioning and removal Job of `binding`'s application is named with."
+  @spec prefix(Binding.t()) :: String.t()
+  def prefix(binding), do: "ehos-provision-#{String.slice(binding.application, 0, 36)}-"
 
   @doc """
   The provisioning Job for `binding` on the database outside the installation `entry`, as the
@@ -85,13 +126,41 @@ defmodule Ehos.Operator.ProvisionJob do
           Binding.role() => String.t()
         }) :: map()
   def job(binding, entry, settings, copies) do
+    built(
+      binding,
+      settings,
+      name(binding, entry, settings, copies),
+      variables(binding, entry, settings)
+    )
+  end
+
+  @doc """
+  The Job that drops `binding`'s two roles and two groups on the database outside the installation
+  `entry`, once the reclaim Job has dropped its schema (D-100, D-170).
+  """
+  @spec removal_job(Binding.t(), Environment.external_resource(), Environment.t()) :: map()
+  def removal_job(binding, entry, settings) do
+    built(
+      binding,
+      settings,
+      removal_name(binding, entry, settings),
+      chart_variables(entry, settings) ++
+        [
+          %{"name" => "EHOS_APPLICATION", "value" => binding.application},
+          %{"name" => "EHOS_ENVIRONMENT", "value" => binding.environment},
+          %{"name" => "EHOS_ACTION", "value" => "remove"}
+        ]
+    )
+  end
+
+  defp built(binding, settings, name, variables) do
     labels = %{@resource_label => binding.resource}
 
     %{
       "apiVersion" => "batch/v1",
       "kind" => "Job",
       "metadata" => %{
-        "name" => name(binding, entry, settings, copies),
+        "name" => name,
         "namespace" => Binding.data_namespace(),
         "labels" => labels
       },
@@ -101,13 +170,13 @@ defmodule Ehos.Operator.ProvisionJob do
         "ttlSecondsAfterFinished" => @ttl_seconds,
         "template" => %{
           "metadata" => %{"labels" => labels},
-          "spec" => pod(binding, entry, settings)
+          "spec" => pod(binding, settings, variables)
         }
       }
     }
   end
 
-  defp pod(binding, entry, settings) do
+  defp pod(binding, settings, variables) do
     Map.merge(
       %{
         "restartPolicy" => "Never",
@@ -123,7 +192,7 @@ defmodule Ehos.Operator.ProvisionJob do
             "name" => "provision",
             "image" => settings.image,
             "command" => command(),
-            "env" => variables(binding, entry, settings),
+            "env" => variables,
             "resources" => Room.grants_job(),
             "securityContext" => %{
               "allowPrivilegeEscalation" => false,
@@ -154,8 +223,24 @@ defmodule Ehos.Operator.ProvisionJob do
     do: %{"imagePullSecrets" => Enum.map(names, &%{"name" => &1})}
 
   # The chart's values for the resource and the limits first, in the order admission has them;
-  # then the binding's, which admission holds to their patterns.
+  # then the binding's, which admission holds to their patterns, and the two that say what the
+  # governance plane recorded of it, each only when it is set.
   defp variables(binding, entry, settings) do
+    chart_variables(entry, settings) ++
+      [
+        %{"name" => "EHOS_APPLICATION", "value" => binding.application},
+        %{"name" => "EHOS_ENVIRONMENT", "value" => binding.environment},
+        secret("EHOS_OWNER_PASSWORD", Binding.secret_name(binding, :owner), "password"),
+        secret("EHOS_RUNTIME_PASSWORD", Binding.secret_name(binding, :app), "password")
+      ] ++
+      flag(binding.reclaim, "EHOS_RECLAIM", "delete") ++
+      flag(binding.data_ready, "EHOS_DATA_READY", "true")
+  end
+
+  defp flag(true, name, value), do: [%{"name" => name, "value" => value}]
+  defp flag(false, _name, _value), do: []
+
+  defp chart_variables(entry, settings) do
     [
       # Any role but governance: the release reads no database settings then.
       %{"name" => "EHOS_ROLE", "value" => "operator"},
@@ -175,11 +260,7 @@ defmodule Ehos.Operator.ProvisionJob do
         %{
           "name" => "EHOS_RUNTIME_CONNECTION_LIMIT",
           "value" => Integer.to_string(settings.runtime_connection_limit)
-        },
-        %{"name" => "EHOS_APPLICATION", "value" => binding.application},
-        %{"name" => "EHOS_ENVIRONMENT", "value" => binding.environment},
-        secret("EHOS_OWNER_PASSWORD", Binding.secret_name(binding, :owner), "password"),
-        secret("EHOS_RUNTIME_PASSWORD", Binding.secret_name(binding, :app), "password")
+        }
       ]
   end
 
@@ -194,11 +275,13 @@ defmodule Ehos.Operator.ProvisionJob do
 
   @doc """
   The result in a provisioning pod's `log`: the last line that starts with `Provision.marker/0`,
-  decoded, or `:error` when there is none, or it is not a result: whether it provisioned, a reason
-  and a message.
+  decoded, or `:error` when there is none, or it is not a result: whether it provisioned, or
+  removed, a reason and a message.
 
       iex> Ehos.Operator.ProvisionJob.result(~s(ehos-provision {"provisioned":false,"reason":"SchemaTaken","message":"No."}\\n))
       {:ok, %{"provisioned" => false, "reason" => "SchemaTaken", "message" => "No."}}
+      iex> Ehos.Operator.ProvisionJob.result(~s(ehos-provision {"removed":true,"reason":"Removed","message":"Dropped."}))
+      {:ok, %{"removed" => true, "reason" => "Removed", "message" => "Dropped."}}
       iex> Ehos.Operator.ProvisionJob.result(~s(ehos-provision {"provisioned":true}))
       :error
       iex> Ehos.Operator.ProvisionJob.result("** (ArgumentError) EHOS_APPLICATION is not one EHOS sets\\n")
@@ -219,12 +302,16 @@ defmodule Ehos.Operator.ProvisionJob do
 
   defp decoded(line, marker) do
     case Jason.decode(String.replace_prefix(line, marker, "")) do
-      {:ok, %{"provisioned" => provisioned, "reason" => reason, "message" => message} = result}
-      when is_boolean(provisioned) and is_binary(reason) and is_binary(message) ->
-        {:ok, result}
+      {:ok, %{"reason" => reason, "message" => message} = result}
+      when is_binary(reason) and is_binary(message) ->
+        done(result)
 
       _other ->
         :error
     end
   end
+
+  defp done(%{"provisioned" => done} = result) when is_boolean(done), do: {:ok, result}
+  defp done(%{"removed" => done} = result) when is_boolean(done), do: {:ok, result}
+  defp done(_result), do: :error
 end

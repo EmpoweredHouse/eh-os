@@ -343,6 +343,37 @@ defmodule Ehos.Operator.ProvisionTest do
         Provision.request(%{variables(password(), password()) | "EHOS_APPLICATION" => "Ledger"})
       end
     end
+
+    # D-170: each present only when set, and then only with the one value that sets it.
+    test "takes the drop mark and the data ready from their variables" do
+      variables =
+        Map.merge(variables(password(), password()), %{
+          "EHOS_RECLAIM" => "delete",
+          "EHOS_DATA_READY" => "true"
+        })
+
+      assert %{binding: %Binding{reclaim: true, data_ready: true}} = Provision.request(variables)
+
+      assert %{binding: %Binding{reclaim: false, data_ready: false}} =
+               Provision.request(variables(password(), password()))
+
+      assert_raise ArgumentError, "EHOS_DATA_READY is not one EHOS sets", fn ->
+        Provision.request(%{variables | "EHOS_DATA_READY" => "yes"})
+      end
+    end
+
+    test "takes a removal's binding from its names alone" do
+      env = Map.take(variables(password(), password()), ["EHOS_APPLICATION", "EHOS_ENVIRONMENT"])
+
+      assert Provision.removal(env) == %{
+               binding: %Binding{
+                 application: "ledger",
+                 environment: "stand-in",
+                 resource: "external",
+                 schema: "ehos_ledger_stand_in"
+               }
+             }
+    end
   end
 
   describe "a run of the Job" do
@@ -398,6 +429,46 @@ defmodule Ehos.Operator.ProvisionTest do
                "message" =>
                  "The server does not offer TLS. Correct the ca or the host of its entry."
              }
+    end
+  end
+
+  describe "a run of the Job asked to remove" do
+    setup :verify_on_exit!
+
+    @tag :tmp_dir
+    test "prints that nothing answers at a closed port, as a removal", %{tmp_dir: dir} do
+      config = Repo.config()
+      ca = Path.join(dir, "ca.crt")
+      File.write!(ca, "")
+
+      variables =
+        variables(password(), password())
+        |> Map.drop(["EHOS_OWNER_PASSWORD", "EHOS_RUNTIME_PASSWORD"])
+        |> Map.merge(%{
+          "PGHOST" => config[:hostname],
+          "PGPORT" => "1",
+          "PGDATABASE" => config[:database],
+          "PGUSER" => config[:username],
+          "PGPASSWORD" => config[:password],
+          "PGSSLROOTCERT" => ca,
+          "EHOS_ACTION" => "remove"
+        })
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
+      line = String.trim(capture_io(&Provision.run/0))
+
+      assert %{"removed" => false, "reason" => "DatabaseUnreachable"} =
+               result = line |> String.replace_prefix(Provision.marker(), "") |> Jason.decode!()
+
+      refute Map.has_key?(result, "provisioned")
+    end
+
+    test "refuses an action EHOS does not ask" do
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn ->
+        Map.put(variables(password(), password()), "EHOS_ACTION", "drop")
+      end)
+
+      assert_raise ArgumentError, "EHOS_ACTION is not one EHOS sets", &Provision.run/0
     end
   end
 

@@ -21,6 +21,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
   alias Ehos.Operator.{Binding, Environment, Kube, SessionRole, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
+  alias Ehos.Operator.DeploymentController.Removal.External
 
   @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
   @type named :: {:entry, String.t()} | {String.t(), String.t(), String.t()}
@@ -55,7 +56,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   @doc """
   Drops `resource`'s data, where its spec asks it and its environment is ephemeral.
 
-  D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. First the
+  D-100, D-101: an ephemeral environment's data, dropped before what reaches it goes. On a
+  database outside the installation, the reclaim Job drops the schema, then
+  `Removal.External` its roles, groups and passwords (D-170). On an instance, first the
   workload stops (#642); then its entry in the apps Database, so CloudNativePG does not make the
   schema again; then the schema, by the reclaim Job as its owner, in the environment's namespace,
   which waits for this deployment to go (`Ehos.Operator.EnvironmentController`); then both roles
@@ -69,10 +72,24 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   """
   @spec reclaimed(K8s.Conn.t(), map()) :: Objects.result()
   def reclaimed(conn, resource) do
-    with %Binding{reclaim: true} = binding <- installed_binding(resource),
+    with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
-         :ok <- schema_not_shared(conn, binding, resource),
-         :ok <- each(@roles, &role_made_to_reclaim(conn, binding, &1)),
+         :ok <- schema_not_shared(conn, binding, resource) do
+      if outside?(binding),
+        do: outside_reclaimed(conn, binding, resource),
+        else: installed_reclaimed(conn, binding, resource)
+    else
+      {:error, _reason, _message} = error -> error
+      # Nothing to drop: no valid binding, a spec that does not ask it, or an environment that
+      # keeps it. Any other answer raises, and the finalizer is held.
+      nil -> :ok
+      %Binding{reclaim: false} -> :ok
+      :kept -> :ok
+    end
+  end
+
+  defp installed_reclaimed(conn, binding, resource) do
+    with :ok <- each(@roles, &role_made_to_reclaim(conn, binding, &1)),
          :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
          {:ok, settings} <- Target.settings(),
@@ -82,14 +99,18 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       each([:owner, :app], fn role ->
         deleted(conn, "v1", "Secret", @data, Binding.secret_name(binding, role), "NotReclaimed")
       end)
-    else
-      {:error, _reason, _message} = error -> error
-      # Nothing to drop: no valid binding, a spec that does not ask it, or an environment that
-      # keeps it. Any other answer raises, and the finalizer is held.
-      nil -> :ok
-      %Binding{reclaim: false} -> :ok
-      :kept -> :ok
     end
+  end
+
+  # D-170: on a database outside the installation the roles are not objects the operator can read,
+  # so the provisioning Job, asked to remove, drops only those it marked when it made them, and
+  # nothing before the reclaim Job dropped the schema.
+  defp outside_reclaimed(conn, binding, resource) do
+    with :ok <- grants_stopped(conn, binding),
+         :ok <- stopped(conn, resource),
+         {:ok, settings} <- Target.settings(),
+         :ok <- schema_dropped(conn, binding, settings),
+         do: External.roles_dropped(conn, binding, settings)
   end
 
   # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none
@@ -370,7 +391,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
     case Kube.current().get(conn, "batch/v1", "Job", namespace, name) do
       {:error, :not_found} -> reclaim_started(conn, binding, settings, name)
-      {:ok, job} -> reclaim_state(conn, job, namespace, name)
+      {:ok, job} -> reclaim_state(conn, job, binding, settings)
       {:error, reason} -> {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
     end
   end
@@ -388,8 +409,10 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     end
   end
 
-  defp reclaim_state(conn, job, namespace, name) do
+  defp reclaim_state(conn, job, binding, settings) do
     status = job["status"] || %{}
+    namespace = Binding.namespace(binding)
+    name = Binding.reclaim_job_name(binding)
 
     cond do
       (status["succeeded"] || 0) > 0 ->
@@ -398,11 +421,21 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       # Deleted, with its pod, so the next pass runs it again.
       Jobs.failed?(status) ->
         with :ok <- deleted(conn, "batch/v1", "Job", namespace, name, "NotReclaimed"),
-             do: {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
+             do: reclaim_failed(conn, binding, settings, name)
 
       true ->
         Jobs.running(conn, job, {"Reclaiming", "ReclaimUnschedulable", "reclaim"})
     end
+  end
+
+  # D-170: on a database outside the installation, a reclaim Job that cannot reach it says so, as
+  # the database's check last found it.
+  defp reclaim_failed(conn, binding, settings, name) do
+    unanswered =
+      Environment.outside?(settings, binding.resource) &&
+        External.unanswered(conn, binding.resource)
+
+    unanswered || {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
   end
 
   defp schema_entry_removed(conn, binding) do
@@ -504,10 +537,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     end
   end
 
-  # D-170: the binding, unless the chart lists its resource as a database outside the installation.
-  # For one, ehos-data holds only the roles' passwords, which no removal deletes yet, as none drops
-  # its roles there; and the operator may have no right to look there when the chart lists no
-  # instance. Without settings it is taken as before.
+  # D-170: the binding, unless the chart lists its resource as a database outside the installation,
+  # where EHOS opens no data session; and the operator may have no right to look for one's roles in
+  # ehos-data when the chart lists no instance. Without settings it is taken as before.
   defp installed_binding(resource) do
     binding = valid_binding(resource)
     if binding && outside?(binding), do: nil, else: binding

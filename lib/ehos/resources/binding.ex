@@ -5,7 +5,8 @@ defmodule Ehos.Resources.Binding do
   With no application, it is the environment's default for that kind. With one, it is that
   application's own binding there, which overrides the default and carries the schema's name,
   `ehos_<application>_<environment>` (D-63), derived once and kept. Once a deployment has used a binding
-  (`used_at`), it does not move.
+  (`used_at`), it does not move. `data_ready_at` is when a deployment of it first had its data
+  ready, which each later deployment says (D-170).
   """
 
   use Ecto.Schema
@@ -27,6 +28,7 @@ defmodule Ehos.Resources.Binding do
     belongs_to :application, Application
     field :schema, :string
     field :used_at, :utc_datetime
+    field :data_ready_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end

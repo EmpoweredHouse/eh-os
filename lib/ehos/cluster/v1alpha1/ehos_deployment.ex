@@ -630,7 +630,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           resource: %{
             type: :string,
             pattern: @resource,
-            description: "The data resource: a CloudNativePG Cluster in ehos-data."
+            description:
+              "The data resource: a CloudNativePG Cluster in ehos-data, or a database " <>
+                "outside the installation that the chart lists (D-170)."
           },
           schema: %{
             type: :string,
@@ -645,6 +647,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 "deployment is deleted, which the governance plane asks only in an ephemeral " <>
                 "environment, and which the operator refuses in a production one (D-100). " <>
                 "Without it, they are kept (D-54)."
+          },
+          ready: %{
+            type: :boolean,
+            description:
+              "true: an earlier deployment of this binding had its data ready, as the " <>
+                "governance plane recorded it. On a database outside the installation the " <>
+                "provisioning Job then makes no schema that is not there (D-170)."
           }
         }
       }

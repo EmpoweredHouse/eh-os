@@ -27,7 +27,14 @@ defmodule Ehos.Deployments.Cluster do
           environment: String.t(),
           image: String.t(),
           runtime: EhosYaml.t(),
-          data: %{resource: String.t(), schema: String.t(), reclaim: boolean()} | nil,
+          data:
+            %{
+              required(:resource) => String.t(),
+              required(:schema) => String.t(),
+              required(:reclaim) => boolean(),
+              optional(:ready) => boolean()
+            }
+            | nil,
           seed: %{profile: String.t() | nil} | nil,
           secrets: [Ehos.Secrets.resolved()]
         }
@@ -193,12 +200,17 @@ defmodule Ehos.Deployments.Cluster do
   defp put_data(spec, data, database, seed) do
     # D-100: an ephemeral environment's data goes with its deployment; production's never does.
     reclaim = if Map.get(data, :reclaim), do: %{"reclaim" => "delete"}, else: %{}
+    # D-170: an earlier deployment had the binding's data ready.
+    ready = if Map.get(data, :ready), do: %{"ready" => true}, else: %{}
 
     spec =
       Map.put(
         spec,
         "data",
-        Map.merge(%{"resource" => data.resource, "schema" => data.schema}, reclaim)
+        Map.merge(
+          %{"resource" => data.resource, "schema" => data.schema},
+          Map.merge(reclaim, ready)
+        )
       )
 
     spec

@@ -123,6 +123,26 @@ its values, or the administrator of the database, who owns the server.
 | `SchemaTaken` | The schema `<schema>` is owned by another role. The administrator of the database moves it, or gives it to `<schema>_owner`. EHOS tries again within 5 minutes. |
 | `SchemaLeft` | The schema `<schema>` is there without its roles: its data was kept from an earlier deployment whose roles are gone. The administrator of the database moves or drops it. EHOS tries again within 5 minutes. |
 | `ProvisioningFailed` | The provisioning Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused: The server refused a statement: `<what the server said>`. The provisioning Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the provisioning. EHOS tries again within 5 minutes. |
+| `DataGone` | The schema `<schema>` is not on the database, though an earlier deployment had its data ready there: the entry's host, port or database may now name another database, or the schema was dropped. EHOS makes no empty schema in its place. The administrator of the installation puts the entry or the data back. EHOS tries again within 5 minutes. |
+
+### Why a removal waits, on a database outside the installation
+
+These codes are not answers of EHOS's API either. The operator gives one as the reason of a deleted
+deployment's `Removed` condition when its ephemeral environment is taken down. The deployment, and
+the name of its schema, stay until the cause is gone. A deployment removed from a production
+environment keeps its data, and none of these applies.
+
+| Code | Sentence |
+| --- | --- |
+| `Reclaiming` | The reclaim Job `<job>` is starting, or is running. The removal Job `<job>` is starting, or is running. Before it starts: The provisioning Job `<job>` of the same application is still running; the removal Job waits for it. Once it ended: The removal Job `<job>`'s result cannot be read now: `<what the cluster answered>` |
+| `ReclaimUnschedulable` | The removal Job `<job>` cannot be scheduled: `<what the scheduler said>` |
+| `NotReclaimed` | The operator could not make or read the removal Job, or delete a password: `<what the cluster answered>` |
+| `DatabaseUnreachable` | The reclaim Job cannot reach the database outside the installation: `<what the check found>` The teardown waits, and the reclaim Job runs again. From the removal Job: the sentence of the same code above. |
+| `CertificateNotVerified`, `ManagingRoleRefused` | The sentences of the same codes above, from the removal Job. |
+| `ReclaimFailed` | The reclaim Job `<job>` failed; it runs again. The database's last check found that it answers, so the reclaim Job's log says why. |
+| `SchemaNotDropped` | The schema `<schema>` is still there: its roles are dropped only once the reclaim Job has dropped it. EHOS tries again within 5 minutes. |
+| `RoleKept` | The role `<role>` is not one EHOS made to be dropped with `<application>` in `<environment>`: it is kept, and so are the binding's other roles. The administrator of the database drops it. EHOS tries again within 5 minutes. |
+| `RemovalFailed` | The removal Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused, such as the drop of a role that still owns something: The server refused a statement: `<what the server said>`. The provisioning Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the removal. EHOS tries again within 5 minutes. |
 
 ## Where the codes come from
 

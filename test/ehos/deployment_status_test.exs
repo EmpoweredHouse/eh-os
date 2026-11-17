@@ -100,6 +100,17 @@ defmodule Ehos.DeploymentStatusTest do
         image: image || deployment.image_digest
       )
 
+  defp deploy_returning_spec(c, image) do
+    {:ok, _deployment} = Deployments.deploy(c.admin, c.target, image, File.read!(@v2))
+    assert_received {:written, spec}
+    spec
+  end
+
+  defp assert_receive_spec_without_ready do
+    [deployment] = Repo.all(Deployment)
+    refute Map.has_key?(deployment.spec["data"], "ready")
+  end
+
   defp reconcile(objects, opts \\ []),
     do: Deployments.reconcile(objects, Keyword.put_new(opts, :pending_after, @pending_after))
 
@@ -121,6 +132,29 @@ defmodule Ehos.DeploymentStatusTest do
 
       assert id == c.deployment.id
       assert state(c.deployment) == :active
+    end
+
+    # D-170: so each later deployment says it, and a database outside the installation gets no
+    # empty schema in place of the data.
+    test "records, once active, that its binding had its data ready, which the next one says",
+         c do
+      # The application's own binding, which its first deployment made from the default.
+      binding = Repo.one!(from b in Ehos.Resources.Binding, where: not is_nil(b.application_id))
+      assert binding.data_ready_at == nil
+      assert_receive_spec_without_ready()
+
+      reconcile(object(c.deployment, available(c.deployment)))
+      ready_at = Repo.reload!(binding).data_ready_at
+      assert ready_at
+
+      later = deploy_returning_spec(c, @later)
+      assert later["data"]["ready"] == true
+
+      # A later activation keeps the first time.
+      :ok =
+        Ehos.Resources.data_ready(binding.application_id, binding.environment_id, binding.schema)
+
+      assert Repo.reload!(binding).data_ready_at == ready_at
     end
 
     test "stays activating while its rollout goes on", c do
