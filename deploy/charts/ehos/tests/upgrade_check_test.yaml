@@ -38,7 +38,7 @@ tests:
           value: pre-upgrade
       - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
-          value: before-hook-creation,hook-succeeded
+          value: before-hook-creation
       - equal:
           path: spec.template.spec.containers[0].command
           value: ["/app/bin/ehos", "eval", "Ehos.Release.refuse_moves()"]
@@ -102,6 +102,39 @@ tests:
               - podSelector:
                   matchLabels:
                     cnpg.io/cluster: ehos-governance-db
+            ports:
+              - port: 5432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  # A governance database outside the cluster: the rules the governance plane reaches it by.
+  - it: reaches a governance database outside the cluster by the governance plane's extra rules
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: external-db
+      governance.egress.extraRules:
+        - to:
+            - ipBlock:
+                cidr: 10.30.0.0/24
+          ports:
+            - port: 5432
+              protocol: TCP
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 10.30.0.0/24
             ports:
               - port: 5432
                 protocol: TCP

@@ -514,13 +514,14 @@ defmodule Ehos.Resources do
 
   # A database the location's migration has not reached, before the upgrade that brings it:
   # every resource there is an instance.
+  # The table the queries name, as the search path finds it.
   defp located? do
     Repo.exists?(
-      from c in "columns",
-        prefix: "information_schema",
+      from a in "pg_attribute",
+        prefix: "pg_catalog",
         where:
-          c.table_schema == fragment("current_schema()") and c.table_name == "resources" and
-            c.column_name == "host"
+          a.attrelid == fragment("to_regclass('resources')") and a.attname == "host" and
+            not a.attisdropped
     )
   end
 

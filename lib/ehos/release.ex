@@ -26,6 +26,9 @@ defmodule Ehos.Release do
   @wait_attempts 60
   @wait_check 1_000
   @wait_interval 2_000
+  # D-186: the check before an upgrade waits half as long, inside its Job's five minutes, which
+  # also count the pull of the new image.
+  @hook_wait_attempts 30
 
   @doc """
   Runs every pending migration for every repository, then registers the chart's data resources
@@ -99,7 +102,7 @@ defmodule Ehos.Release do
   it raises, and Helm then changes nothing of the release. Prints that the list moves nothing
   otherwise. It writes nothing, and records nothing.
 
-  A database that does not answer within three minutes, or one with no register yet, is not
+  A database that does not answer within a minute and a half, or one with no register yet, is not
   checked: it says so, and the upgrade goes on, so an upgrade that repairs the database is not
   held by it. `bin/migrate` refuses the same list before the new governance plane starts.
 
@@ -128,19 +131,27 @@ defmodule Ehos.Release do
     end
   end
 
+  # D-186: only a list that moves something holds the upgrade; a database that does not answer,
+  # which the upgrade may be there to repair, or holds no register yet, does not. Any other error
+  # fails the check, and with it the upgrade.
   defp moves_when_ready(repo, entries) do
-    :ok =
-      await(
-        fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
-        @wait_attempts,
-        @wait_interval
-      )
+    with :ok <- answering(repo), do: moves(entries)
+  end
 
+  defp answering(repo) do
+    await(
+      fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
+      @hook_wait_attempts,
+      @wait_interval
+    )
+  rescue
+    error in RuntimeError -> {:unchecked, Exception.message(error)}
+  end
+
+  defp moves(entries) do
     {:ok, Ehos.Resources.moves(entries)}
   rescue
-    # D-186: only a list that moves something holds the upgrade; a database that does not answer,
-    # which the upgrade may be there to repair, does not.
-    error in [RuntimeError, DBConnection.ConnectionError] ->
+    error in DBConnection.ConnectionError ->
       {:unchecked, Exception.message(error)}
 
     error in Postgrex.Error ->
