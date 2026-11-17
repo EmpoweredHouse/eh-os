@@ -70,6 +70,10 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     "audited" => "ehos.data_reader"
   }
   @elsewhere ["elsewhere"]
+  # Point 4's people open their sessions through EHOS's API and hold the tunnels with `ehosctl`'s
+  # own client (D-180), as data_gateway_test.exs does: `ehosctl db tunnel` closes its tunnels at
+  # the session's end itself, and then the keeper would end nothing the test could see.
+  @own_tunnel ["expiring", "expiring-lo"]
 
   # Point 6's client: PostgreSQL's JDBC driver, the client family `db tunnel` prints a line of
   # its own for, from Maven Central, checked against the SHA-256 pinned here. Maven Central
@@ -134,7 +138,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
              action: "people",
              run: System.system_time(:millisecond),
              people: @people,
-             elsewhere: @elsewhere
+             elsewhere: @elsewhere,
+             tokens: @own_tunnel
            ) do
         %{"people" => %{} = people} when map_size(people) == map_size(@people) -> people
         other -> flunk("#{@script} printed #{inspect(Map.keys(other))}, not the people")
@@ -164,6 +169,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     %{
       ids: Map.new(people, fn {name, person} -> {name, person["id"]} end),
+      tokens: for(name <- @own_tunnel, into: %{}, do: {name, people[name]["token"]}),
       terminals: terminals,
       root: root
     }
@@ -242,10 +248,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     # Longer than what comes before the end: each role applied, up to 30 s each (#1542), a
     # sign-in through each tunnel and one from the instance's pod, and the stop of two
     # Deployments, which their pods' 30 s grace bounds.
-    plain = tunnel!(c.terminals["expiring"], ["--ttl", "240s"])
-    on_exit(fn -> stop_tunnel(plain) end)
-    with_lo = tunnel!(c.terminals["expiring-lo"], ["--ttl", "240s"])
-    on_exit(fn -> stop_tunnel(with_lo) end)
+    plain = own_session!(c.tokens["expiring"], 240)
+    with_lo = own_session!(c.tokens["expiring-lo"], 240)
 
     plain_conn = sign_in(plain)
     lo_conn = sign_in(with_lo)
@@ -254,7 +258,11 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     # The way a sign-in is tried once the platform is stopped answers before it is.
     primary = primary!(@instance)
-    for session <- [plain, with_lo], do: assert({_, 0} = sign_in_on(primary, session))
+
+    for session <- [plain, with_lo] do
+      {output, status} = sign_in_on(primary, session)
+      assert status == 0, "#{session.user} did not sign in from the instance's pod: #{output}"
+    end
 
     replicas = platform_replicas!()
     on_exit(fn -> start_platform!(replicas) end)
@@ -268,10 +276,16 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     Process.sleep(max(DateTime.diff(ends, DateTime.utc_now(), :millisecond), 0) + @keeper_ms)
 
+    # The test's client keeps both tunnels, and the gateway keeps open tunnels while the
+    # governance plane is silent: only the keeper ends these connections.
+    for session <- [plain, with_lo] do
+      assert superuser!(primary, backends_of(session.user)) == "0",
+             "#{session.user}'s connection still runs past its end"
+    end
+
     for conn <- [plain_conn, lo_conn], do: refute(answers?(conn))
 
     for session <- [plain, with_lo] do
-      assert superuser!(primary, backends_of(session.user)) == "0"
       assert {output, status} = sign_in_on(primary, session)
       assert status != 0, "#{session.user} signed in after its end: #{output}"
     end
@@ -493,6 +507,101 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   end
 
   defp quoted(arg), do: "'" <> String.replace(arg, "'", ~S('\'')) <> "'"
+
+  ## A session the test opens itself
+
+  # A session opened through EHOS's API with a password and a key the test makes, and its tunnel
+  # held by `ehosctl`'s own client, which closes nothing at the session's end. The same fields as
+  # `tunnel!/2`'s, the data CA in a file of the test's.
+  defp own_session!(token, ttl) do
+    key = EhosTunnel.Key.generate()
+    password = random(32)
+
+    session =
+      case api(token, :post, "/api/v1/applications/ledger/environments/production/sessions", %{
+             "level" => "read",
+             "verifier" => scram_verifier(password),
+             "publicKey" => EhosTunnel.Key.public_key(key),
+             "ttl" => ttl
+           }) do
+        {201, %{"session" => session}} -> session
+        {status, body} -> flunk("the session was not opened: #{status} #{inspect(body["error"])}")
+      end
+
+    # Ended by the test's end at the latest; one that expired answers a refusal, which is all right.
+    on_exit(fn ->
+      request("/api/v1/sessions/#{session["id"]}",
+        method: :delete,
+        headers: [{"authorization", "Bearer #{token}"}],
+        retry: false,
+        receive_timeout: 30_000
+      )
+    end)
+
+    [{:Certificate, gateway_ca, :not_encrypted}] =
+      :public_key.pem_decode(session["gatewayCa"]["certificate"])
+
+    {:ok, listener} =
+      EhosTunnel.ClientImpl.listen(
+        url: session["tunnel"]["url"],
+        key: key,
+        cacerts: [gateway_ca],
+        on_event: fn _event -> :ok end
+      )
+
+    ca = Path.join(System.tmp_dir!(), "data-ca-#{session["id"]}.crt")
+    File.write!(ca, session["dataCa"]["certificate"])
+    on_exit(fn -> File.rm(ca) end)
+    {:ok, expires_at, _offset} = DateTime.from_iso8601(session["expires_at"])
+
+    %{
+      id: session["id"],
+      expires_at: expires_at,
+      host: session["database"]["host"],
+      port: EhosTunnel.ClientImpl.port(listener),
+      database: session["database"]["name"],
+      user: session["database"]["user"],
+      ca: ca,
+      password: password
+    }
+  end
+
+  # Never a bare match on the response: its error would print the token.
+  defp api(token, method, path, body) do
+    opts = [
+      method: method,
+      headers: [{"authorization", "Bearer #{token}"}, {"content-type", "application/json"}],
+      receive_timeout: 90_000,
+      retry: false
+    ]
+
+    opts = if body, do: Keyword.put(opts, :body, Jason.encode!(body)), else: opts
+
+    case request(path, opts) do
+      {:ok, %Req.Response{status: status, body: body}} -> {status, body}
+      {:error, exception} -> flunk("#{method} #{path} failed: #{Exception.message(exception)}")
+    end
+  end
+
+  defp scram_verifier(password) do
+    salt = :crypto.strong_rand_bytes(16)
+    iterations = 4096
+    salted = :crypto.pbkdf2_hmac(:sha256, password, salt, iterations, 32)
+    stored = :crypto.hash(:sha256, :crypto.mac(:hmac, :sha256, salted, "Client Key"))
+    server = :crypto.mac(:hmac, :sha256, salted, "Server Key")
+
+    "SCRAM-SHA-256$#{iterations}:#{Base.encode64(salt)}$" <>
+      "#{Base.encode64(stored)}:#{Base.encode64(server)}"
+  end
+
+  defp random(length),
+    do:
+      (length * 5)
+      |> div(8)
+      |> Kernel.+(1)
+      |> :crypto.strong_rand_bytes()
+      |> Base.encode32(case: :lower, padding: false)
+      |> binary_part(0, length)
 
   ## ehosctl db tunnel
 
