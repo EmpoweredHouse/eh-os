@@ -82,6 +82,23 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
     refute has_element?(view, "#callers-agreed")
   end
 
+  test "the console says when the service has no deployment in force there for its callers", c do
+    # The deployment of the service in production ends, while its caller still asks for it.
+    service = Applications.get_application_by_name(c.service)
+
+    Repo.update_all(
+      from(d in Deployment,
+        where: d.application_id == ^service.id and d.environment_id == ^c.production.id
+      ),
+      set: [state: :withdrawn]
+    )
+
+    promotion = requested(c, [])
+    {:ok, view, _html} = review(c, c.service, promotion)
+
+    assert caller_state(view, c.caller) == "#{c.caller}: agreed, service not deployed here"
+  end
+
   test "the console names the callers that an approval agrees for when it adds a host", c do
     promotion = requested(c, [@host])
     {:ok, view, _html} = review(c, c.service, promotion)
