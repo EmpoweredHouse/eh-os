@@ -350,7 +350,7 @@ spec:
                 - message: spec.data.schema must be ehos_<application>_<environment>, with - as _.
                   rule: "!has(self.data) || self.data.schema == ('ehos_' + self.application + '_' + self.environment).replace('-', '_')"
                 - message: spec.data does not move once given.
-                  rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
+                  rule: '!has(oldSelf.data) || (has(self.data) && self.data.resource == oldSelf.data.resource && self.data.schema == oldSelf.data.schema && has(self.data.reclaim) == has(oldSelf.data.reclaim) && (!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim))'
                 - message: A deployment's application and environment do not change.
                   rule: self.application == oldSelf.application && self.environment == oldSelf.environment
                 - message: A deployment's kind does not change.

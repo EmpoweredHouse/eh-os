@@ -318,6 +318,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         app: app,
         schema: schema,
         env_namespace: ns,
+        deployment: deployment,
         owner: {"#{schema}_owner", password!(ns, schema, "owner")},
         runtime: {"#{schema}_app", password!(ns, schema, "app")}
       }
@@ -345,6 +346,21 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         assert {output, status} = stand_in_sql(address, runtime, query)
         assert status != 0, "#{why} as the runtime role was allowed: #{output}"
       end
+    end
+
+    # D-170: a later deployment says its data was ready, which the definition admits; the binding
+    # itself still does not move.
+    test "admits a deployment that adds its data was ready, and none that moves its data", %{
+      deployment: deployment,
+      dir: dir
+    } do
+      ready = put_in(deployment, ["spec", "data", "ready"], true)
+      assert {_output, 0} = dry_run_as_governance(ready, dir)
+
+      moved = put_in(deployment, ["spec", "data", "resource"], "stand-in-wrong-ca")
+      assert {output, status} = dry_run_as_governance(moved, dir)
+      assert status != 0
+      assert output =~ "spec.data does not move once given."
     end
 
     test "leaves the managing role no right to act as a role it made, and the groups to dba",
@@ -664,6 +680,19 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         "data" => data
       }
     }
+  end
+
+  defp dry_run_as_governance(object, dir) do
+    kubectl([
+      "--as",
+      service_account("governance"),
+      "-n",
+      namespace(),
+      "apply",
+      "--dry-run=server",
+      "-f",
+      write!(object, dir)
+    ])
   end
 
   defp apply_as_governance!(object, dir) do
