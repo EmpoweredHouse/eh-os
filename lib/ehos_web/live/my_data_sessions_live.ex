@@ -18,17 +18,20 @@ defmodule EhosWeb.MyDataSessionsLive do
       <.header>
         My data sessions
         <:subtitle>
-          This page lists your open data sessions on the databases of applications. A data session gives you a database role of your own until it ends. Open one with <code>ehosctl db connect</code>. If you end a session here, EHOS takes away the access of its database role to the data and closes its connections.
+          This page lists your open data sessions on the databases of applications. A data session gives you a database role of your own until it ends. If you end a session here, EHOS takes away the access of its database role to the data and closes its connections.
           <.docs_link path="architecture/operation/data-sessions.md">Data sessions</.docs_link>
         </:subtitle>
       </.header>
 
-      <.data_sessions id="my-data-sessions" sessions={@sessions} where?>
+      <.data_sessions
+        id="my-data-sessions"
+        sessions={@sessions}
+        viewer_id={@current_scope.person.id}
+        where?
+      >
         <:empty>
           <span id="no-my-data-sessions">
-            No open data sessions. A data session shows here from when you open it with
-            <code>ehosctl db connect</code>
-            until it ends.
+            No open data sessions. A data session shows here from when you open it until it ends.
           </span>
         </:empty>
       </.data_sessions>
@@ -45,11 +48,11 @@ defmodule EhosWeb.MyDataSessionsLive do
 
   @impl true
   def handle_event("end_data_session", params, socket) do
-    id = if is_map(params) and is_binary(params["id"]), do: params["id"], else: ""
+    scope = socket.assigns.current_scope
 
     socket =
-      case DataAccess.end_session(socket.assigns.current_scope, id) do
-        {:ok, session} -> put_flash(socket, :info, ended(session, nil))
+      case DataAccess.end_session(scope, params["id"]) do
+        {:ok, session} -> put_flash(socket, :info, ended(session, scope))
         {:error, reason} -> put_flash(socket, :error, refused(reason))
       end
 

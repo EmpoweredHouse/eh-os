@@ -192,7 +192,7 @@ defmodule EhosWeb.Navigation do
       {:signed_in,
        %{
          id: "nav-my-data-sessions",
-         label: "Data sessions",
+         label: "My data sessions",
          to: ~p"/me/sessions",
          icon: "hero-circle-stack",
          section: "Your access"

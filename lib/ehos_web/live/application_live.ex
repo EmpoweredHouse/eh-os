@@ -275,10 +275,15 @@ defmodule EhosWeb.ApplicationLive do
           <% end %>
         </:description>
 
-        <.data_sessions id="data-sessions-list" sessions={@data_sessions} people={@data_people}>
+        <.data_sessions
+          id="data-sessions-list"
+          sessions={@data_sessions}
+          people={@data_people}
+          viewer_id={@current_scope.person.id}
+        >
           <:empty>
             <span id="no-data-sessions">
-              No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open. A person opens one with <code>ehosctl db connect</code>.
+              No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open.
             </span>
           </:empty>
         </.data_sessions>
@@ -1089,16 +1094,12 @@ defmodule EhosWeb.ApplicationLive do
         params,
         %{assigns: %{environment: %{} = environment}} = socket
       ) do
-    id = if is_map(params) and is_binary(params["id"]), do: params["id"], else: ""
+    scope = socket.assigns.current_scope
 
     socket =
-      case DataAccess.end_session(socket.assigns.current_scope, id) do
-        {:ok, session} ->
-          label = get_in(socket.assigns.data_people, [session.person_id, :label])
-          put_flash(socket, :info, ended(session, label))
-
-        {:error, reason} ->
-          put_flash(socket, :error, refused(reason))
+      case DataAccess.end_session(scope, params["id"]) do
+        {:ok, session} -> put_flash(socket, :info, ended(session, scope))
+        {:error, reason} -> put_flash(socket, :error, refused(reason))
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -1195,25 +1196,16 @@ defmodule EhosWeb.ApplicationLive do
   # D-116: the open data sessions there, as the API lists them, for whoever may list them; the
   # section is not shown to anyone else, and asking whether they may records nothing.
   defp assign_data_sessions(socket, application, environment) do
-    scope = socket.assigns.current_scope
+    case DataAccess.open_sessions(socket.assigns.current_scope, application, environment) do
+      {whose, sessions} ->
+        assign(socket,
+          data_sessions: sessions,
+          data_people: Principals.labels(Enum.map(sessions, & &1.person_id)),
+          data_every?: whose == :every
+        )
 
-    listed =
-      DataAccess.listable?(scope, application, environment) and
-        DataAccess.list(scope, application.name, environment.name)
-
-    shown_sessions(socket, listed, {:application, application.id, environment.id})
+      :none ->
+        assign(socket, data_sessions: nil, data_people: %{}, data_every?: false)
+    end
   end
-
-  defp shown_sessions(socket, {:ok, sessions}, at) do
-    assign(socket,
-      data_sessions: sessions,
-      data_people: Principals.labels(Enum.map(sessions, & &1.person_id)),
-      # Only what the section says: the list itself is the decision's.
-      data_every?:
-        Authority.allowed?(socket.assigns.current_scope.person, "ehos.role_binding.manage", at)
-    )
-  end
-
-  defp shown_sessions(socket, _not_listed, _at),
-    do: assign(socket, data_sessions: nil, data_people: %{}, data_every?: false)
 end

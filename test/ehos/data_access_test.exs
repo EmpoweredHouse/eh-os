@@ -553,15 +553,26 @@ defmodule Ehos.DataAccessTest do
                {:ok, []}
     end
 
-    test "says whether it lists for someone as it decides, and records nothing for asking", c do
+    test "answers what it lists and whose, and records nothing for someone it refuses", c do
       member = person_fixture()
       bind_role(member, "ehos.member", :platform)
       manager = person_fixture()
       bind_role(manager, "ehos.application_administrator", {:application, c.application.id})
+      reader = reader(c)
+      own = insert_session(c, reader)
+      others = insert_session(c, reader(c))
 
-      refute DataAccess.listable?(Scope.api(member), c.application, c.staging)
-      assert DataAccess.listable?(Scope.api(reader(c)), c.application, c.staging)
-      assert DataAccess.listable?(Scope.api(manager), c.application, c.production)
+      assert DataAccess.open_sessions(Scope.api(member), c.application, c.staging) == :none
+
+      assert {:own, [listed]} =
+               DataAccess.open_sessions(Scope.api(reader), c.application, c.staging)
+
+      assert listed.id == own.id
+
+      assert {:every, every} =
+               DataAccess.open_sessions(Scope.api(manager), c.application, c.staging)
+
+      assert every |> Enum.map(& &1.id) |> Enum.sort() == Enum.sort([own.id, others.id])
       assert events("data.session.read") == []
     end
   end

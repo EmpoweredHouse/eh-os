@@ -7,12 +7,17 @@ defmodule EhosWeb.DataSessionComponents do
 
   use EhosWeb, :html
 
+  alias Ehos.Accounts.Scope
   alias Ehos.DataAccess.Session
+  alias Ehos.Principals
   alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.DataSessionController
 
+  @taken "EHOS takes away the access of its database role to the data and closes its connections."
+
   attr :id, :string, required: true
   attr :sessions, :list, required: true
+  attr :viewer_id, :string, required: true, doc: "the reader's id: their own session is \"your\""
 
   attr :people, :map,
     default: nil,
@@ -58,7 +63,7 @@ defmodule EhosWeb.DataSessionComponents do
           id={"end-data-session-#{session.id}"}
           phx-click="end_data_session"
           phx-value-id={session.id}
-          data-confirm={confirmation(@people, session)}
+          data-confirm={confirmation(@people, @viewer_id, session)}
         >
           End data session
         </.button>
@@ -68,16 +73,16 @@ defmodule EhosWeb.DataSessionComponents do
     """
   end
 
-  @doc "What the console says once `session` ended, for the person who ended it."
-  @spec ended(Session.t(), String.t() | nil) :: String.t()
-  def ended(%Session{} = session, nil),
-    do:
-      "You ended the data session #{session.role}. EHOS takes away the access of its database role to the data and closes its connections."
+  @doc "What the console says once `scope` ended `session`: their own, or someone else's."
+  @spec ended(Session.t(), Scope.t()) :: String.t()
+  def ended(%Session{person_id: id} = session, %Scope{person: %{id: id}}),
+    do: "You ended your data session #{session.role}. " <> @taken
 
-  def ended(%Session{} = session, person),
-    do:
-      "You ended the data session #{session.role} of #{person}. " <>
-        "EHOS takes away the access of its database role to the data and closes its connections."
+  def ended(%Session{} = session, %Scope{}) do
+    people = Principals.labels([session.person_id])
+
+    "You ended the data session #{session.role} of #{person(people, session)}. " <> @taken
+  end
 
   @doc "What the console says when ending a session is refused: the API's sentence."
   @spec refused(Ehos.DataAccess.refusal()) :: String.t()
@@ -104,14 +109,13 @@ defmodule EhosWeb.DataSessionComponents do
     end
   end
 
-  defp confirmation(nil, session),
+  defp confirmation(_people, viewer_id, %Session{person_id: viewer_id} = session),
     do:
-      "End your data session #{session.role}? EHOS takes away the access of its " <>
-        "database role to the data and closes its connections. You cannot open this session again."
+      "End your data session #{session.role}? " <>
+        @taken <> " To reach the data again, open a new data session."
 
-  defp confirmation(people, session),
+  defp confirmation(people, _viewer_id, session),
     do:
-      "End the data session #{session.role} of #{person(people, session)}? EHOS takes away " <>
-        "the access of its database role to the data and closes its connections. Nobody can open this " <>
-        "session again."
+      "End the data session #{session.role} of #{person(people, session)}? " <>
+        @taken <> " To reach the data again, the person opens a new data session."
 end

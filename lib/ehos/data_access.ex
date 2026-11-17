@@ -567,34 +567,36 @@ defmodule Ehos.DataAccess do
     given = given(application, environment, %{})
 
     with {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
-      at = {:application, app.id, env.id}
-      listed(scope, listing(principal(scope), at), at, given)
+      listed(scope, open_sessions(scope, app, env), {:application, app.id, env.id}, given)
     end
   end
 
   defp listed(scope, :none, at, given),
     do: refused(scope, "data.session.read", capability: @manage, scope: at, details: given)
 
-  defp listed(_scope, whose, {:application, application_id, environment_id}, _given) do
+  defp listed(_scope, {_whose, sessions}, _at, _given), do: {:ok, sessions}
+
+  @doc """
+  The open sessions on `application` in `environment` that `list/3` lists for `scope`, and whose:
+  `:every` session for whoever manages role bindings there, their `:own` for a person who may open
+  one anywhere, `:none` for anyone else. It records nothing, so the console asks it before it
+  shows the list, and says only what `list/3` would answer.
+  """
+  @spec open_sessions(Scope.t() | nil, Application.t(), Environment.t()) ::
+          {:every | :own, [Session.t()]} | :none
+  def open_sessions(scope, %Application{id: application_id}, %Environment{id: environment_id}) do
     query =
       from s in Session,
         where: s.application_id == ^application_id and s.environment_id == ^environment_id,
         where: is_nil(s.ended_at),
         order_by: [desc: s.opened_at]
 
-    case whose do
-      :every -> {:ok, Repo.all(query)}
-      {:own, person_id} -> {:ok, Repo.all(from s in query, where: s.person_id == ^person_id)}
+    case listing(principal(scope), {:application, application_id, environment_id}) do
+      :none -> :none
+      :every -> {:every, Repo.all(query)}
+      {:own, person_id} -> {:own, Repo.all(from s in query, where: s.person_id == ^person_id)}
     end
   end
-
-  @doc """
-  Whether `list/3` lists sessions on `application` in `environment` for `scope`, every one or
-  their own, as it decides; asking records nothing, so the console asks before it shows the list.
-  """
-  @spec listable?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
-  def listable?(scope, %Application{id: application_id}, %Environment{id: environment_id}),
-    do: listing(principal(scope), {:application, application_id, environment_id}) != :none
 
   # Whose sessions there `principal` may list: every one's for whoever manages role bindings
   # there, their own for a person who may open one anywhere, and nobody's otherwise. Each listed

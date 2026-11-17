@@ -65,18 +65,19 @@ defmodule EhosWeb.DataSessionsLiveTest do
       assert has_element?(view, "#data-session-level-#{session.id}", "Read")
       refute has_element?(view, "#data-session-#{ended.id}")
 
-      test = self()
-      allow(ClusterMock, self(), view.pid)
-
-      expect(ClusterMock, :end_session, fn name, _at ->
-        send(test, {:ended, name})
-        :ok
-      end)
+      mock_end_session(view)
 
       view |> element("#end-data-session-#{session.id}") |> render_click()
 
       assert_received {:ended, name}
       assert name == Session.object_name(session)
+
+      assert has_element?(
+               view,
+               "#flash-info",
+               "You ended the data session #{session.role} of #{reader.email}."
+             )
+
       refute has_element?(view, "#data-session-#{session.id}")
       assert has_element?(view, "#no-data-sessions")
 
@@ -100,6 +101,25 @@ defmodule EhosWeb.DataSessionsLiveTest do
 
       assert has_element?(view, "#data-session-#{own.id}")
       refute has_element?(view, "#data-session-#{others.id}")
+    end
+
+    test "lists only their own sessions for someone who manages role bindings elsewhere", c do
+      elsewhere = environment_fixture()
+      manager = person_fixture()
+
+      bind_role(
+        manager,
+        "ehos.application_administrator",
+        {:application, c.application.id, elsewhere.id}
+      )
+
+      bind_role(manager, "ehos.registrar", {:application, c.application.id})
+      others = insert_session(c, reader(c))
+      view = tab(c, manager)
+
+      assert has_element?(view, "#data-sessions")
+      refute has_element?(view, "#data-session-#{others.id}")
+      assert has_element?(view, "#no-data-sessions")
     end
 
     test "shows no section, and records no refusal, for someone who may only deploy there", c do
@@ -146,12 +166,11 @@ defmodule EhosWeb.DataSessionsLiveTest do
       assert has_element?(view, "#data-session-#{own.id}", c.environment.name)
       refute has_element?(view, "#data-session-#{others.id}")
 
-      allow(ClusterMock, self(), view.pid)
-      expect(ClusterMock, :end_session, fn _name, _at -> :ok end)
+      mock_end_session(view)
 
       view |> element("#end-data-session-#{own.id}") |> render_click()
 
-      assert has_element?(view, "#flash-info", own.role)
+      assert has_element?(view, "#flash-info", "You ended your data session #{own.role}.")
       assert has_element?(view, "#no-my-data-sessions")
       assert %Session{end_reason: :ended} = Repo.get!(Session, own.id)
     end
@@ -218,5 +237,16 @@ defmodule EhosWeb.DataSessionsLiveTest do
     |> rename_manifest_v2(name)
     |> Map.put("ehos_yaml", "ehos.yaml/v2")
     |> Jason.encode!()
+  end
+
+  # The session's object is ended once, from the view's process; its name is sent to the test.
+  defp mock_end_session(view) do
+    test = self()
+    allow(ClusterMock, test, view.pid)
+
+    expect(ClusterMock, :end_session, fn name, _at ->
+      send(test, {:ended, name})
+      :ok
+    end)
   end
 end
