@@ -9,6 +9,7 @@ defmodule Ehos.Application do
 
   require Logger
 
+  alias Ehos.Audit.NewerDatabaseLog
   alias Ehos.Deployments.Poller
   alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
@@ -64,7 +65,7 @@ defmodule Ehos.Application do
   @impl true
   def start(_type, _args) do
     # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
-    :ok = Ehos.Audit.NewerDatabaseLog.add()
+    :ok = NewerDatabaseLog.add()
     settings = settings()
     started(settings, preflight(settings.role))
   end
