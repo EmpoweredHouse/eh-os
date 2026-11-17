@@ -40,13 +40,14 @@ and its tag `v0.40.0` is the first version of the shared workflow. `ehosctl` 0.4
 application from `ehos_app` 0.35.0, pinned to eh-os-contract v0.14.3, so the application can name
 the utility services it calls. On a new installation on Oracle Cloud, with these releases, a
 converter with no Elixir served two agreed applications, and the network refused a third
-([#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639)).
+([#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639)). `ehosctl` 0.43.0 creates a new
+application from `ehos_app` 0.36.0, whose first CI run passes
+([EmpoweredHouse/ehos-tools#958](https://github.com/EmpoweredHouse/ehos-tools/issues/958)) and
+whose guide says how to call a utility service
+([EmpoweredHouse/ehos-tools#959](https://github.com/EmpoweredHouse/ehos-tools/issues/959)). The
+track was done on 17 November 2026, and the architecture marks the kinds of workload as built.
 
-**Next:** the track's steps are done; what the run left is on the milestone. A team cannot yet
-walk the path as written: every new application's first CI run fails
-([EmpoweredHouse/ehos-tools#958](https://github.com/EmpoweredHouse/ehos-tools/issues/958)), and a
-new application does not say how to call a utility service
-([EmpoweredHouse/ehos-tools#959](https://github.com/EmpoweredHouse/ehos-tools/issues/959)).
+**Next:** none. What the track opened and did not finish is on the milestone, as follow-ups.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
