@@ -111,14 +111,18 @@ its values, or the administrator of the database, who owns the server.
 | Code | Sentence |
 | --- | --- |
 | `ResourceNotChecked` | EHOS has not checked the database `<resource>` yet. The deployment waits for the check, which runs when its entry changes. |
-| `ResourceNotFit` | The check of the database `<resource>` does not pass: `<the line that failed>`. The administrator of the installation fixes what the check says. |
+| `ResourceNotFit` | The check of the database `<resource>` does not pass: `<the line that failed>` The administrator of the installation fixes what the check says. |
+| `RoleTaken`, before anything is written | The roles of `<schema>` are `<another application>` in `<another environment>`'s. |
+| `Provisioning` | The provisioning Job `<job>` is starting, or is running. |
+| `ProvisioningUnschedulable` | The provisioning Job `<job>` cannot be scheduled: `<what the scheduler said>` |
+| `ProvisioningNotStarted` | The operator could not make or read the provisioning Job: `<what the cluster answered>` |
 | `DatabaseUnreachable` | The server does not answer: `<what the connection found>`. Check the host, the port and the address ranges of its entry. EHOS tries again within 5 minutes. |
-| `CertificateNotVerified` | The certificate of the server does not verify against the CA of its entry, for the name of its host. Correct the ca or the host of its entry. EHOS tries again within 5 minutes. |
-| `ManagingRoleRefused` | The server refuses the managing role: `<what the server said>`. Correct the password in its managingRoleSecret, or the rights of the role. EHOS tries again within 5 minutes. |
-| `RoleTaken` | The role `<role>` is there and is not one EHOS made for `<application>` in `<environment>`. The administrator of the database renames or drops it. |
-| `SchemaTaken` | The schema `<schema>` is owned by another role. The administrator of the database moves it, or gives it to `<schema>_owner`. |
-| `SchemaLeft` | The schema `<schema>` is there without its roles: its data was kept from an earlier deployment whose roles are gone. The administrator of the database moves or drops it. |
-| `ProvisioningFailed` | The provisioning Job ended without a result, or the server refused a statement. The log of the Job says why. EHOS tries again within 5 minutes. |
+| `CertificateNotVerified` | The server's certificate does not verify against the entry's ca, for its host's name: `<what the TLS check found>`. Correct the ca or the host of its entry. EHOS tries again within 5 minutes. |
+| `ManagingRoleRefused` | The server refuses the managing role: `<what the server said>`. Correct the password in its managingRoleSecret, or the role's rights. EHOS tries again within 5 minutes. |
+| `RoleTaken`, from the provisioning Job | The role `<role>` is there and is not one EHOS made for `<application>` in `<environment>`. The administrator of the database renames or drops it. EHOS tries again within 5 minutes. |
+| `SchemaTaken` | The schema `<schema>` is owned by another role. The administrator of the database moves it, or gives it to `<schema>_owner`. EHOS tries again within 5 minutes. |
+| `SchemaLeft` | The schema `<schema>` is there without its roles: its data was kept from an earlier deployment whose roles are gone. The administrator of the database moves or drops it. EHOS tries again within 5 minutes. |
+| `ProvisioningFailed` | The provisioning Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. A statement the server refused says so: The server refused a statement: `<what the server said>`. The provisioning Job's log says which. |
 
 ## Where the codes come from
 

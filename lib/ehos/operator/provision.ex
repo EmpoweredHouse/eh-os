@@ -141,14 +141,15 @@ defmodule Ehos.Operator.Provision do
   the statement.
 
       iex> Ehos.Operator.Provision.statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: "permission denied to create role"}, query: "CREATE ROLE"})
-      %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role. Give the role the rights its check lists."}
+      %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role. Correct the password in its managingRoleSecret, or the role's rights."}
   """
   @spec statement_refused(Postgrex.Error.t()) :: result()
   def statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: m}}),
     do:
       refused(
         "ManagingRoleRefused",
-        "The server refuses the managing role: #{m}. Give the role the rights its check lists."
+        "The server refuses the managing role: #{m}. Correct the password in its " <>
+          "managingRoleSecret, or the role's rights."
       )
 
   def statement_refused(%Postgrex.Error{postgres: %{message: message}}),
