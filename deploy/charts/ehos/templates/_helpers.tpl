@@ -280,6 +280,18 @@ to 8h. A chart before it has no dataAccess, so it is 8h.
 {{- end -}}
 
 {{/*
+D-170: the names of the Secrets a pod of EHOS's image in ehos-data pulls with, as the keeper does:
+imagePullSecrets, whose copies there the installer makes. A JSON list, which is also a CEL list.
+*/}}
+{{- define "ehos.dataPullSecrets" -}}
+{{- $names := list -}}
+{{- range (.Values.imagePullSecrets | default list) -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end -}}
+
+{{/*
 What the operator makes for every environment (D-55), as the JSON it reads at start. These values
 arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
 refuses rather than start an operator with no quota or network rules to apply.
@@ -295,6 +307,7 @@ governance plane. The CA is left out: the operator does not read it. */ -}}
 {{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
 {{- $external = append $external (omit . "ca") -}}
 {{- end -}}
+{{- $dataPullSecrets := include "ehos.dataPullSecrets" . | fromJsonArray -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
@@ -312,6 +325,7 @@ governance plane. The CA is left out: the operator does not read it. */ -}}
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
       "dataSessionMaxTtl" (include "ehos.dataSessionMaxTtl" . | int64)
       "externalResources" $external
+      "dataPullSecrets" $dataPullSecrets
       "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
       "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
 {{- end -}}

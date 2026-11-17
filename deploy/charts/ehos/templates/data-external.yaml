@@ -1,0 +1,145 @@
+{{- /*
+D-170: what the chart writes for each PostgreSQL database outside the installation
+(`dataResources.external`), beside its entry in the operator's settings (externalResources):
+
+  - an EhosResource in EHOS's namespace, which the operator checks and reports on. It is a hook
+    after install and upgrade: the chart ships the definition of its kind in the same release, and
+    Helm refuses an object whose kind it cannot map yet (#1641). Helm replaces it at each upgrade,
+    so its status starts again and the operator checks again; one taken out of the list stays, and
+    the operator does not check a name its settings no longer list.
+  - the entry's `ca` alone, as ehos-data-ca-<resource>: a ConfigMap in ehos-data for the check
+    Job, and a trust-manager Bundle, which copies it into each environment for the workloads
+    bound to it. The data CA's bundle does not hold it, so no other workload trusts it.
+  - the network rule of the check Job's pods: to the entry's ranges on its port, and names. The
+    Job's pod carries one label, ehos.empowered.house/resource-check, which admission holds to a
+    listed resource's name (operator-admission.yaml).
+  - the operator's right in ehos-data to start and delete a check Job and to read its pod's log,
+    where the result is. It never reads a Secret there: the Job's pod mounts the managing role's.
+*/ -}}
+{{- $external := include "ehos.dataExternal" . | fromJsonArray -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $operator := include "ehos.name" (dict "context" . "component" "operator") -}}
+{{- $environments := dict "matchLabels" (dict "app.kubernetes.io/managed-by" "ehos-operator") -}}
+{{- if $external }}
+{{- range $external }}
+---
+apiVersion: ehos.empowered.house/v1alpha1
+kind: EhosResource
+metadata:
+  name: {{ .name | quote }}
+  namespace: {{ $namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name | quote }}
+spec:
+  provider: external
+  version: {{ .version }}
+  host: {{ .host | quote }}
+  port: {{ .port }}
+  database: {{ .database | quote }}
+  ca: {{ .ca | quote }}
+  addressRanges:
+    {{- toYaml .addressRanges | nindent 4 }}
+  managingRoleSecret: {{ .managingRoleSecret | quote }}
+  {{- with .administratorRole }}
+  administratorRole: {{ . | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ehos-data-ca-{{ .name }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name | quote }}
+data:
+  ca.crt: {{ .ca | quote }}
+---
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-data-ca-{{ .name }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name | quote }}
+spec:
+  sources:
+    - inLine: {{ .ca | quote }}
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      {{- toYaml $environments | nindent 6 }}
+---
+# The check Job's pods reach the database's ranges on its port, and names; nothing else of theirs
+# leaves ehos-data, and nothing reaches them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-check-{{ .name }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name | quote }}
+spec:
+  podSelector:
+    matchLabels:
+      ehos.empowered.house/resource-check: {{ .name | quote }}
+  policyTypes: ["Egress"]
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        {{- range .addressRanges }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - port: {{ .port }}
+          protocol: TCP
+{{- end }}
+---
+# The operator starts and deletes a check Job, and reads its pod's log; it lists Jobs and pods
+# through its ClusterRole. No Secret, no CronJob, no pod of its own: operator-admission.yaml holds
+# each Job to what EHOS's code writes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $operator }}-resource-checks
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $operator }}-resource-checks
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $operator }}-resource-checks
+subjects:
+  - kind: ServiceAccount
+    name: {{ $operator }}
+    namespace: {{ $namespace }}
+{{- end }}

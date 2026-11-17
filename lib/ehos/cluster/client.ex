@@ -21,11 +21,11 @@ defmodule Ehos.Cluster.Client do
   @doc """
   Reads through `conn` what `operation`, a `get` or a `list` in one namespace or all, names, and
   answers with the object or the list within `timeout` milliseconds, or with
-  `{:error, :timeout}`. Its errors are those of `run/3`. Any other verb raises an
+  `{:error, :timeout}`. A subresource that answers text, a pod's log, answers it as a string. Its errors are those of `run/3`. Any other verb raises an
   `ArgumentError` that names only the verb, before a request is sent.
   """
   @callback read(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
-              {:ok, map()} | {:error, Ehos.Cluster.error()}
+              {:ok, map() | String.t()} | {:error, Ehos.Cluster.error()}
 
   @doc """
   Runs `operation`, a write (`create`, `update`, `patch`, which an `apply` is, `delete` or

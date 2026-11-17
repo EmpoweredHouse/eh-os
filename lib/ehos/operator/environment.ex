@@ -55,7 +55,8 @@ defmodule Ehos.Operator.Environment do
                 priority: nil,
                 allowed_domains: [],
                 data_session_max_ttl: @data_session_max_ttl,
-                external_resources: %{}
+                external_resources: %{},
+                data_pull_secrets: []
               ]
 
   @typedoc """
@@ -105,7 +106,10 @@ defmodule Ehos.Operator.Environment do
       by name, each with where it is, the ranges it answers from, the Secret of its managing
       role and the administrator's role, nil when none is given (D-170). A deployment's
       resource is one of them only when the chart says so, never from what the governance plane
-      wrote. Empty from a chart before it.
+      wrote. Empty from a chart before it;
+    * `data_pull_secrets` — the Secrets in `ehos-data` a pod of EHOS's image there pulls with, as
+      the keeper does: the chart's `imagePullSecrets`, whose copies there the installer makes
+      (D-170). Empty from a chart before it.
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -129,7 +133,8 @@ defmodule Ehos.Operator.Environment do
           priority: %{production: String.t(), ephemeral: String.t()} | nil,
           tmp_size_limit: String.t(),
           data_session_max_ttl: pos_integer(),
-          external_resources: %{optional(String.t()) => external_resource()}
+          external_resources: %{optional(String.t()) => external_resource()},
+          data_pull_secrets: [String.t()]
         }
 
   @typedoc "A PostgreSQL database outside the installation, as the chart lists it (D-170)."
@@ -250,7 +255,8 @@ defmodule Ehos.Operator.Environment do
          {:ok, tmp_size_limit} <-
            fetch(map, "tmpSizeLimit", &size?/1, "a quantity of bytes, such as 512Mi"),
          {:ok, data_session_max_ttl} <- data_session_max_ttl(map),
-         {:ok, external_resources} <- external_resources(map) do
+         {:ok, external_resources} <- external_resources(map),
+         {:ok, data_pull_secrets} <- data_pull_secrets(map) do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -275,10 +281,23 @@ defmodule Ehos.Operator.Environment do
          priority: priority,
          tmp_size_limit: tmp_size_limit,
          data_session_max_ttl: data_session_max_ttl,
-         external_resources: external_resources
+         external_resources: external_resources,
+         data_pull_secrets: data_pull_secrets
        }}
     end
   end
+
+  # D-170: the names alone; the chart checks them as Secrets' names. Absent from a chart before it.
+  defp data_pull_secrets(%{"dataPullSecrets" => names}) when is_list(names) do
+    if Enum.all?(names, &text?/1),
+      do: {:ok, names},
+      else: {:error, "the environment settings' dataPullSecrets is not a list of names"}
+  end
+
+  defp data_pull_secrets(%{"dataPullSecrets" => _other}),
+    do: {:error, "the environment settings' dataPullSecrets is not a list of names"}
+
+  defp data_pull_secrets(_map), do: {:ok, []}
 
   # D-170: the chart checks each entry's forms; the operator takes its kinds, and a name once.
   # Absent from a chart before it, which lists none.

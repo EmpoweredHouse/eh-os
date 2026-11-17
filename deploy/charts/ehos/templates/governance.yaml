@@ -41,6 +41,11 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehossessions"]
     verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # D-170: a database outside the installation, which the chart writes and the operator checks:
+  # read, never written.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehosresources"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

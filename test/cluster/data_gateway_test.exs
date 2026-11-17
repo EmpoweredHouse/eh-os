@@ -250,33 +250,42 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
   # A sign-in over one tunnel, verifying the instance's certificate and its name against the data
   # CA the session's answer carried: TLS runs end to end inside the tunnel. The connection stays
-  # open, so the tunnel does, until the test ends or the tunnel closes. With `backoff_type: :stop`,
-  # the connection stops when its tunnel closes, so it runs under the test's supervisor, as a child
-  # never restarted, and not linked to the test: linked, it ended the test before the tunnel's
-  # close reached it (#1651). `start_supervised!/1` answers before the connection is made, so a
-  # first query, which waits for it, proves the sign-in.
+  # open, so the tunnel does, until the test ends or the gateway closes the tunnel. The connection
+  # stops when the tunnel closes (`backoff_type: :stop`), so it is a temporary child of the test's
+  # supervisor, not linked to the test: a close the test waits for must not end the test. Starting
+  # answers before the connection is made, so the sign-in is proven by a first query, which waits
+  # for it.
   defp sign_in(c, port) do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
 
-    options = [
-      hostname: "127.0.0.1",
-      port: port,
-      username: c.session["database"]["user"],
-      password: c.password,
-      database: c.session["database"]["name"],
-      ssl: [
-        verify: :verify_peer,
-        cacerts: [ca],
-        server_name_indication: String.to_charlist(c.session["database"]["host"])
-      ],
-      pool_size: 1,
-      backoff_type: :stop,
-      queue_target: 10_000,
-      queue_interval: 20_000
-    ]
+    # A failed start's error carries the child's spec, the password with it: only its reason is shown.
+    conn =
+      case start_supervised(
+             {Postgrex,
+              hostname: "127.0.0.1",
+              port: port,
+              username: c.session["database"]["user"],
+              password: c.password,
+              database: c.session["database"]["name"],
+              ssl: [
+                verify: :verify_peer,
+                cacerts: [ca],
+                server_name_indication: String.to_charlist(c.session["database"]["host"])
+              ],
+              pool_size: 1,
+              backoff_type: :stop,
+              queue_target: 10_000,
+              queue_interval: 20_000},
+             restart: :temporary
+           ) do
+        {:ok, conn} ->
+          conn
 
-    conn = start_supervised!(Supervisor.child_spec({Postgrex, options}, restart: :temporary))
+        {:error, {reason, _child}} ->
+          flunk("The connection did not start: #{Exception.format_exit(reason)}")
+      end
+
     {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
     conn
   end

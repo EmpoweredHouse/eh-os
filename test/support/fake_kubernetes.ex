@@ -28,6 +28,9 @@ defmodule Ehos.FakeKubernetes do
     "v1" => [
       %{"name" => "namespaces", "kind" => "Namespace", "namespaced" => false},
       %{"name" => "nodes", "kind" => "Node", "namespaced" => false},
+      %{"name" => "pods", "kind" => "Pod", "namespaced" => true},
+      # D-170: a check Job's pod's log, which holds its result.
+      %{"name" => "pods/log", "kind" => "Pod", "namespaced" => true},
       %{"name" => "resourcequotas", "kind" => "ResourceQuota", "namespaced" => true}
     ],
     # A review the API server keeps nowhere, as a real one lists it (D-149).

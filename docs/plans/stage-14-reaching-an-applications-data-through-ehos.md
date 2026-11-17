@@ -41,8 +41,10 @@ person's page lists their own, each ended as the API ends it
 
 **Next:**
 
-1. Check that CI's Cluster job passes `test/cluster/data_gateway_test.exs` and
-   `test/cluster/data_gateway_network_test.exs`; they had not run to the end when step 5 merged.
+1. Check that CI's Cluster job on `main` passes `test/cluster/data_gateway_test.exs` and
+   `test/cluster/data_gateway_network_test.exs`. On #1626's last head, 285 of 286 cluster tests
+   passed; the one that failed stopped itself when the tunnel closed, fixed in PR #1657, which
+   merged before its own Cluster run ended.
 2. Step 6 in ehos-tools, `ehosctl db connect` and `db tunnel`
    ([EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924)), is
    merged as ehos-tools PR [#961](https://github.com/EmpoweredHouse/ehos-tools/pull/961), and not

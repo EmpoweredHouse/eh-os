@@ -36,9 +36,13 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments", "ehosapplications", "ehosdeployments", "ehossessions"]
     verbs: ["get", "list", "watch", "patch"]
+  # D-170: the chart writes a database outside the installation's object; the operator reads it.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehosresources"]
+    verbs: ["get", "list", "watch"]
   # It owns their status (D-28).
   - apiGroups: ["ehos.empowered.house"]
-    resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status"]
+    resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status", "ehosresources/status"]
     verbs: ["get", "patch", "update"]
   # Leader election: only one replica acts at a time. Its own lease only: RBAC cannot name what is
   # created, so the admission policy holds creation to that name too.
@@ -86,6 +90,13 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "services", "resourcequotas", "limitranges"]
     verbs: ["get", "list", "watch"]
+  # D-170: the cluster's own addresses, which a range of a database outside must not cover.
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["servicecidrs"]
+    verbs: ["list"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch"]
