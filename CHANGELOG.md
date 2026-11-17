@@ -15,8 +15,8 @@ GitHub (`docs/releases.md`).
   WebSocket for each database connection, with TLS between the client and the database inside it.
   The gateway accepts a connection only from the client that holds the key of the session. It
   checks each session every 15 seconds and closes its connections when the session ends or its
-  person loses the role binding. If the governance plane does not answer the check, the gateway
-  refuses new connections and keeps the open ones until the session expires. A session expires at
+  person loses the role binding. While the governance plane does not answer, the gateway refuses
+  new connections and keeps the open ones until their session expires. A session expires at
   most 8 hours after it opened. The gateway's certificate comes from a CA of the installation.
   The chart adds no DNS record: without a record for `*.<host>`, add one for `data.<host>`. The
   gateway runs only where the chart makes data instances and the governance plane's ingress is on
@@ -49,13 +49,16 @@ GitHub (`docs/releases.md`).
   `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
   client sent another.
 - A data session ends with the reason `revoked` when its person no longer holds the role binding
-  for it, or is disabled. The data gateway finds this at its check, or when a client opens a
-  connection. Until then, the session stays in the list, and gives no access without the gateway.
+  for it, or is disabled. EHOS finds this when the data gateway checks the session's open
+  connections, or when a client opens a connection. Until then, the session and its database role
+  stay, and the gateway refuses a new connection for it.
 - The chart installs the CRD `EhosResource`, also where no database outside the installation is
   used. The operator may list nodes and `networking.k8s.io/servicecidrs` in the cluster. It may
   read `ehosresources` in its namespace and write their status. The governance plane may read
   `ehosresources` in its namespace. Where the data gateway runs, the governance plane may also
-  create `tokenreviews`. If `crds.enabled` is `false`, apply the chart's CRDs before the upgrade.
+  create `tokenreviews`. Where `dataResources.external` lists a database, the operator may create
+  and delete Jobs and Secrets in `ehos-data` and read its pods' logs. If `crds.enabled` is
+  `false`, apply the CRDs in the chart's `files/crds/` before the upgrade.
 
 ### Fixed
 
@@ -67,8 +70,9 @@ GitHub (`docs/releases.md`).
   decided by the rules of the earlier version. Only servers of 0.30.0 or later have this check.
   During an upgrade from 0.29.0, the servers of 0.29.0 still decide.
 - While a rollout is stalled, a mapped domain now reaches the cluster for an entry that the
-  running version serves in public. A service agreement now reaches the cluster for a call that
-  the running version makes. The `EhosDeployment` status has the new field `stalledDeployment`.
+  running version serves in public. While the rollout of a utility service is stalled, a service
+  agreement given or withdrawn now reaches the rule that admits its callers. The `EhosDeployment`
+  status has the new field `stalledDeployment`.
 
 ### Security
 
