@@ -61,10 +61,11 @@ writes a session is decided and not built ([reaching an application's data](data
 A fifth kind, a **Resource** object, says a database outside the installation that the chart
 lists. The chart writes it, and the governance plane only reads it. For one, the operator writes a
 Job of EHOS's image in the data's namespace that checks the database, reads the Job's result from
-its pod's log, and keeps it in the object. It never reads the managing role's password, and
-admission holds each Job to the pod EHOS's code makes. This runs behind a development flag of the
-chart; the Jobs that make and remove a deployment's schema and roles there are decided and not
-built
+its pod's log, and keeps it in the object. For a deployment bound to one, once the check passes,
+it writes a second Job there that makes the schema and its roles as the managing role, and reads
+that Job's result from its log too. It never reads the managing role's password or the roles',
+and admission holds each Job to the pod EHOS's code makes. This runs behind a development flag of
+the chart; the Job that removes what a deployment got there is decided and not built
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [resources and schemas](resources-and-schemas.md#a-database-outside-the-installation)).
 
 ## What each may do in the cluster
@@ -76,7 +77,8 @@ built
   makes and removes the namespaces it owns. Inside an environment's namespace it may do everything a
   workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
   database roles and schemas, and writes their passwords, which it cannot read there. For a
-  database outside the installation, it starts and deletes the check Job there and reads the log
+  database outside the installation, it starts the check Job and the provisioning Job there,
+deletes a check Job, and reads the log
   of any pod there, since Kubernetes cannot narrow that right to the Job's pod: the instances'
   logs, with the text of a statement that failed, are within its reach
   ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). It keeps a
