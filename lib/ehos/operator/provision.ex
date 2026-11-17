@@ -127,9 +127,14 @@ defmodule Ehos.Operator.Provision do
         message <> ". Correct the password in its managingRoleSecret, or the role's rights."
       )
 
-  # A statement the server refuses rolls the whole back. Its message is PostgreSQL's alone: a
-  # Postgrex error also names its statement, which may hold a verifier.
-  defp transaction(conn, request) do
+  @doc """
+  Provisions `request` on `conn`, inside the transaction `Postgrex.transaction/2` opened: answers
+  the result once it provisioned, and rolls the whole back with the refusal otherwise, or with
+  the result a statement the server refused gives (`statement_refused/1`): PostgreSQL's message
+  alone, since a Postgrex error also names its statement, which may hold a verifier.
+  """
+  @spec transaction(DBConnection.t(), request()) :: result() | no_return()
+  def transaction(conn, request) do
     query = fn sql, params -> Postgrex.query!(conn, sql, params).rows end
 
     case provisioned(query, request) do
