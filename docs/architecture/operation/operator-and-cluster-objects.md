@@ -58,12 +58,13 @@ says of one reaches its session at once and a role whose session is gone is ende
 role, and lends it an ended session's role that cannot be dropped because it owns something. Who
 writes a session is decided and not built ([reaching an application's data](data-sessions.md)).
 
-A fifth kind is decided and not built: a **Resource** object says a database outside the
-installation that the chart lists. The chart writes it, and the governance plane only reads it.
-For one, the operator writes Jobs of EHOS's image in the data's
-namespace, which make and remove a deployment's schema and roles there and check the database,
-and it keeps what the check found in the object. It never reads the managing role's password, and
-admission holds each Job to the pod EHOS's code makes
+A fifth kind, a **Resource** object, says a database outside the installation that the chart
+lists. The chart writes it, and the governance plane only reads it. For one, the operator writes a
+Job of EHOS's image in the data's namespace that checks the database, reads the Job's result from
+its pod's log, and keeps it in the object. It never reads the managing role's password, and
+admission holds each Job to the pod EHOS's code makes. This runs behind a development flag of the
+chart; the Jobs that make and remove a deployment's schema and roles there are decided and not
+built
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [resources and schemas](resources-and-schemas.md#a-database-outside-the-installation)).
 
 ## What each may do in the cluster
