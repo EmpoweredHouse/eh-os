@@ -211,6 +211,50 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert_received {:wrote, :delete, {"Secret", @secret}}
     end
 
+    # The first read of its deployment fails, the second succeeds: the binding it reads is still
+    # outside, and no role is made for it.
+    test "makes no role when the first read of its deployment failed" do
+      {:ok, reads} = Agent.start_link(fn -> 0 end)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, kind, "ehos-data", _name ->
+          flunk("read #{kind} in ehos-data")
+
+        _conn, _api, "EhosDeployment", _namespace, _name ->
+          if Agent.get_and_update(reads, &{&1, &1 + 1}) == 0,
+            do: {:error, :timeout},
+            else: {:ok, deployment()}
+      end)
+
+      {session, _axn} = passes(session(), 1)
+
+      refute_received {:wrote, _verb, _key}
+
+      assert %{"status" => "True", "reason" => "OutsideInstallation"} =
+               condition(session["status"], "Ended")
+    end
+
+    # Its role, applied on an instance before, has not been ended yet: the finalizer holds.
+    test "deleted while its role made before is still ending, keeps its finalizer" do
+      stub(KubeMock, :get, fn
+        _conn, _api, "DatabaseRole", _namespace, _name -> {:error, :timeout}
+        _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
+      end)
+
+      status = %{
+        "conditions" => [
+          %{"type" => "RoleApplied", "status" => "False", "reason" => "Ending"},
+          %{"type" => "Ended", "status" => "False", "reason" => "OutsideInstallation"},
+          %{"type" => "RoleDropped", "status" => "False", "reason" => "Ending"}
+        ],
+        "secretResourceVersion" => "100"
+      }
+
+      run(:modify, session(deleting: true, status: status))
+
+      refute_received {:finalizers, _finalizers}
+    end
+
     test "lets its object go when it is deleted, with nothing to end" do
       {session, _axn} = passes(session(), 1)
 

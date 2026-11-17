@@ -87,7 +87,8 @@ defmodule Ehos.Operator.SessionController do
          {:ok, ceiling} <- ceiling(),
          :ok <- within(session, ceiling),
          :ok <- not_past(session),
-         {:ok, binding} <- binding(axn.conn, session) do
+         {:ok, binding} <- binding(axn.conn, session),
+         :ok <- binding_in_installation(binding) do
       made(axn, session, binding)
     else
       :outside -> outside(axn)
@@ -142,6 +143,18 @@ defmodule Ehos.Operator.SessionController do
       :outside
     else
       _in_installation_or_unknown -> :ok
+    end
+  end
+
+  # The binding the session's role would be made for, asked again: the first read of its
+  # deployment may have failed.
+  defp binding_in_installation(binding) do
+    case Settings.current().environment() do
+      %{} = settings ->
+        if Environment.outside?(settings, binding.resource), do: :outside, else: :ok
+
+      nil ->
+        :ok
     end
   end
 
@@ -348,8 +361,14 @@ defmodule Ehos.Operator.SessionController do
       else: role_removed(axn, conn, name)
   end
 
-  defp outside_ended?(resource),
-    do: condition_of(resource["status"], "Ended")["reason"] == @outside
+  # Ended as outside, and its role dropped, or never made: a role an instance applied before is
+  # held to its end as any other's.
+  defp outside_ended?(resource) do
+    status = resource["status"]
+
+    condition_of(status, "Ended")["reason"] == @outside and
+      condition_of(status, "RoleDropped")["status"] == "True"
+  end
 
   defp outside_now?(conn, resource) do
     case Session.from_object(resource) do

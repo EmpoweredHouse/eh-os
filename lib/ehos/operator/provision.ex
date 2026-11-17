@@ -100,6 +100,11 @@ defmodule Ehos.Operator.Provision do
       %{"reason" => _reason} = refusal ->
         refusal
     end
+  rescue
+    # A connection lost in a statement: the server drops the transaction, and the Job still says
+    # why it did not provision.
+    _error in DBConnection.ConnectionError ->
+      refused("ProvisioningFailed", "The connection failed during the provisioning.")
   end
 
   # D-170: the first of the check's lines that fails says why the Job could not begin.
