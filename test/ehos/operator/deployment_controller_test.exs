@@ -888,13 +888,22 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       checked(cluster)
       run(:add, deployment())
       earlier = provisioning_job(cluster)["metadata"]["name"]
-      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+
+      # The copy made again with a new password, as the API server would give it a new uid.
+      update(
+        cluster,
+        "Secret",
+        "ehos-env-production",
+        @app_secret,
+        &put_in(&1, ["metadata", "uid"], "a-later-copy")
+      )
+
       flush_writes()
 
       assert %{"reason" => "Provisioning", "message" => message} =
                data_ready(run(:reconcile, deployment()))
 
-      assert message =~ earlier
+      assert message =~ "#{earlier}, made with an earlier password, is still running"
       refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
     end
 
