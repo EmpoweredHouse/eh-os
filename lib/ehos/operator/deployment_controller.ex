@@ -223,6 +223,10 @@ defmodule Ehos.Operator.DeploymentController do
         Logger.warning("Deployment #{resource["metadata"]["name"]}: its rollout stalled")
         {:ok, Axn.update_status(axn, &Rollout.stall(&1, resource)), source}
 
+      # D-185: no rollout ran; the stall is recorded again for this generation.
+      {:carried, source} ->
+        {:ok, Axn.update_status(axn, &Rollout.stall(&1, resource)), source}
+
       {:ok, source} ->
         {:ok, axn, source}
     end

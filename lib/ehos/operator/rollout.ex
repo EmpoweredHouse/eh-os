@@ -60,10 +60,12 @@ defmodule Ehos.Operator.Rollout do
   @doc """
   What the operator applies for `resource`, an `EhosDeployment`, given `deployment`, its
   `Deployment` as the API server returned it before this pass, or nil: `{:stalled, source}` when
-  the spec's rollout has just been reported stalled, which the status then records (`stall/2`),
-  or `{:ok, source}`.
+  the spec's rollout has just been reported stalled, which the status then records (`stall/2`);
+  `{:carried, source}` when a stall recorded before is recorded again, for a later generation of
+  the same decision or with the decision a stall recorded before it named none (D-185); or
+  `{:ok, source}`.
   """
-  @spec next(map(), map() | nil) :: {:ok | :stalled, source()}
+  @spec next(map(), map() | nil) :: {:ok | :stalled | :carried, source()}
   def next(resource, deployment) do
     status = resource["status"] || %{}
 
@@ -76,7 +78,7 @@ defmodule Ehos.Operator.Rollout do
       # D-185: the stalled decision written again with what the governance plane adds, or a stall
       # recorded before `stalledDeployment` was: recorded again for this generation.
       put_back ->
-        if stall(status, resource) == status, do: {:ok, put_back}, else: {:stalled, put_back}
+        if stall(status, resource) == status, do: {:ok, put_back}, else: {:carried, put_back}
     end
   end
 

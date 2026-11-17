@@ -78,8 +78,12 @@ governance plane adds to it.
 - **The governance plane** (`Ehos.Deployments.Realisation`): it reads a stall as the operator does.
   When a stalled object does not carry the mapped domains and service agreements that hold now for
   its own decision, the poller writes that decision's spec again with them, under the object's
-  lock, unless a later deployment was decided there since. It never writes another decision's spec
-  over a stalled object, as D-67 says.
+  lock, while the object, read again under the lock, still carries that decision. It writes only
+  once the operator has named the stalled decision in `stalledDeployment`: before that, a write
+  would move the generation past the only mark the operator has, and the stalled decision would
+  roll out again. It never writes a decision made before the stalled one over it, as D-67 says. A
+  stalled decision older than the one in force landed late over it, after its own write timed out,
+  and the one in force is written again over it.
 
 ### Consequences
 
@@ -93,6 +97,9 @@ governance plane adds to it.
 - Bad, because between the poller's write and the operator's next pass `status.stalled` names the
   old generation. Both sides read `stalledDeployment` too, so neither reads the object as unstalled
   in that window.
+- Bad, because a stall recorded for a rewrite of a deployment that was available, a restart whose
+  `Deployment` still reports its deadline exceeded, now holds for every later generation of that
+  decision until the next decision, where before the next generation was rolled out again.
 - Neutral: a restored caller keeps its address to a service whose agreement was withdrawn; its
   connections are refused by the service's rule.
 
@@ -102,11 +109,12 @@ governance plane adds to it.
   still put back and its stall recorded again; a later decision is rolled out.
 - A unit test of the operator's restore: the rule `ehos-callers-<service>` names the spec's
   callers, not those of the spec put back.
-- Unit tests in `test/ehos/deployment_status_test.exs`: a stalled object whose callers differ is
-  written again with its own decision; one whose decision a later deployment followed is not; the
-  deployment in force is never written over it.
-- The cluster test `test/cluster/utility_service_test.exs`, if CI can make a service stall: a
-  withdrawal during the stall refuses the caller.
+- Unit tests in `test/ehos/services/agreements_test.exs`, "the cluster": a stalled object whose
+  callers differ is written again with its own decision, also when a later decision failed at its
+  write; not when another write replaced it, nor before the operator named the decision; and the
+  decision in force is written over an older stalled one that landed late.
+- No cluster test: a service agreement holds only where a promotion deploys, and a version whose
+  rollout stalls cannot be promoted.
 
 ## Pros and cons of the options
 

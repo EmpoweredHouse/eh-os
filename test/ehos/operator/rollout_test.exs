@@ -407,7 +407,7 @@ defmodule Ehos.Operator.RolloutTest do
       written_again = resource(spec(@new), 3, status)
 
       assert Rollout.source(written_again) == {:restore, kept}
-      assert Rollout.next(written_again, nil) == {:stalled, {:restore, kept}}
+      assert Rollout.next(written_again, nil) == {:carried, {:restore, kept}}
 
       recorded = resource(spec(@new), 3, Rollout.stall(status, written_again))
       assert Rollout.next(recorded, nil) == {:ok, {:restore, kept}}
@@ -424,7 +424,7 @@ defmodule Ehos.Operator.RolloutTest do
       kept = spec(@old, "d-0")
       before = resource(spec(@new), 2, %{"stalled" => 2, "lastAvailable" => kept})
 
-      assert Rollout.next(before, nil) == {:stalled, {:restore, kept}}
+      assert Rollout.next(before, nil) == {:carried, {:restore, kept}}
     end
   end
 end
