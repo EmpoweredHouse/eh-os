@@ -6,8 +6,10 @@ defmodule Ehos.Audit.NewerDatabaseLog do
   console page's process, which then stops and is mounted again (`EhosWeb.UpgradeInProgress`).
   The report of that stop holds the page's last event, with the form's fields, and its assigns,
   and `:filter_parameters` does not apply to it. This primary filter of `:logger` puts one line in
-  the place of any report whose reason is that refusal, so an address typed into a form is not
-  written to the logs for the minutes of a rollout. Any other report passes as it is.
+  the place of a process's report of its stop whose reason is that refusal, so an address typed
+  into a form is not written to the logs for the minutes of a rollout. It runs before Elixir's
+  translator, which `:logger` adds first, so it reads the report as the process made it. Any other
+  event passes as it is, a refused request of EHOS's API included, whose log holds no form.
   """
 
   alias Ehos.Audit.NewerDatabase
@@ -27,15 +29,12 @@ defmodule Ehos.Audit.NewerDatabaseLog do
   end
 
   @doc """
-  The log event as it goes on: one line with no report and no crash reason when its reason is the
-  refusal, or `:ignore`, which leaves it to the other filters.
+  The log event as it goes on: one line in the place of a report of a stop whose reason is the
+  refusal, or `:ignore`, which leaves the event to the other filters.
   """
   @spec filter(:logger.log_event(), term()) :: :logger.filter_return()
-  def filter(%{msg: msg, meta: meta} = event, _arg) do
-    if refusal?(meta[:crash_reason]) or reported?(msg),
-      do: %{event | msg: {:string, @line}, meta: Map.delete(meta, :crash_reason)},
-      else: :ignore
-  end
+  def filter(%{msg: msg} = event, _arg),
+    do: if(reported?(msg), do: %{event | msg: {:string, @line}}, else: :ignore)
 
   # A GenServer's report of its stop, as LiveView's channel process makes, and proc_lib's report of
   # the same crash.
