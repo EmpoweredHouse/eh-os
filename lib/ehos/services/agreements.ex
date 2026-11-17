@@ -483,7 +483,7 @@ defmodule Ehos.Services.Agreements do
   @doc """
   Withdraws, as a decision of `scope`, the service agreement that the application may call the
   utility service in the environment (D-175). Refused, and recorded, as `agree/4` is, and as
-  `:not_found` when none is given. The application opens no new connection to the service once the
+  `:not_found` when none is given, also when the application is none or a utility service. The application opens no new connection to the service once the
   operator writes the service's rule again.
   """
   @spec withdraw(Scope.t() | nil, String.t(), String.t(), String.t()) ::
@@ -815,13 +815,15 @@ defmodule Ehos.Services.Agreements do
            {service_id, application_id, environment_id} <- ids || :not_found,
            %Environment{} = environment <-
              Environments.lock_current(environment_id, :share) || :not_found,
-           service = lock(service_id),
+           # A wrong-way request is refused at the first row, so no decision takes an
+           # application's row before a service's.
+           %Application{kind: :service} = service <- lock(service_id) || :not_found,
            caller = lock(application_id),
-           :ok <- own_side(side, service, caller),
+           :ok <- own_side(side, caller),
            # D-98: an ephemeral environment belongs to one application, so it never holds both.
            true <- Environments.of_application?(environment, service_id) || :not_found,
            true <- Environments.of_application?(environment, application_id) || :not_found,
-           :ok <- other_side(side, service, caller, absent),
+           :ok <- other_side(side, caller, absent),
            {:ok, value, more} <- with_more(decided.(service, caller, environment)) do
         # An allowed decision names the workload there of the side that decided as its subject, so
         # its record shows each service agreement given and withdrawn, and each application's side.
@@ -840,6 +842,7 @@ defmodule Ehos.Services.Agreements do
            )}
       else
         :not_found -> {:error, :not_found}
+        %Application{} -> {:error, :not_found}
         {:error, _reason} = refused -> refused
       end
     end)
@@ -848,14 +851,14 @@ defmodule Ehos.Services.Agreements do
   defp lock(nil), do: nil
   defp lock(id), do: Applications.lock_application(id)
 
-  # The side that decides is the kind it decides for, or not found.
-  defp own_side(:service, %Application{kind: :service}, _caller), do: :ok
-  defp own_side(:application, _service, %Application{kind: :application}), do: :ok
-  defp own_side(_side, _service, _caller), do: :not_found
+  # The application's side is decided only for an application; the service is checked before.
+  defp own_side(:application, %Application{kind: :application}), do: :ok
+  defp own_side(:application, _caller), do: :not_found
+  defp own_side(:service, _caller), do: :ok
 
-  defp other_side(:service, _service, %Application{kind: :application}, _absent), do: :ok
-  defp other_side(:application, %Application{kind: :service}, _caller, _absent), do: :ok
-  defp other_side(_side, _service, _caller, absent), do: {:error, absent}
+  defp other_side(:service, %Application{kind: :application}, _absent), do: :ok
+  defp other_side(:service, _caller, absent), do: {:error, absent}
+  defp other_side(:application, _caller, _absent), do: :ok
 
   defp subject(:service, service, _caller), do: service
   defp subject(:application, _service, caller), do: caller
@@ -884,8 +887,8 @@ defmodule Ehos.Services.Agreements do
 
   # Where the decision is authorized: the side that decides, the service (0) or the application
   # (1), in the environment, as far as their ids name them, so that a person who may decide for that
-  # side there hears that the other side, when it is none, is not found. The other side's id takes
-  # no part: whoever may decide for one side there decides for any other.
+  # side there hears how the other side, when it is none, is refused. The other side's id takes no
+  # part: whoever may decide for one side there decides for any other.
   defp at(given, side) do
     id = elem(given, side)
     environment_id = elem(given, 2)

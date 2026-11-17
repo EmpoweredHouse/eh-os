@@ -80,6 +80,9 @@ GitHub (`docs/releases.md`).
   rollout as not progressing.
 - A service agreement for a caller that is no application is now refused with 409
   `not_requested`, as for an application that does not ask to call the service. Before, EHOS
+- A service agreement for a caller that is no application, or that is a utility service, is now
+  refused with 409 `not_requested`, as for an application that does not ask to call the service.
+  Before, EHOS
   answered 404 `not_found`, so a person who may deploy the utility service could learn which
   application names exist.
 

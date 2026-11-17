@@ -252,7 +252,8 @@ defmodule Ehos.Services.AgreementsTest do
       assert events("service.agree") == [{:refused, "not_requested"}]
     end
 
-    test "when the service is not a utility service, and as not asked when the caller is one", c do
+    test "when the service is not a utility service, and as not asked when the caller is one",
+         c do
       assert Agreements.agree(c.admin, c.caller.id, c.caller.id, c.target.id) ==
                {:error, :not_found}
 
@@ -260,6 +261,11 @@ defmodule Ehos.Services.AgreementsTest do
                {:error, :not_requested}
 
       assert Agreements.agree(c.admin, c.caller.id, c.service.id, c.target.id) ==
+               {:error, :not_found}
+
+      # The same request the wrong way round on the application's side: the first row is no
+      # utility service, so it is refused before the second row is taken.
+      assert Agreements.agree_for_application(c.admin, c.caller.id, c.service.id, c.target.id, []) ==
                {:error, :not_found}
     end
 
