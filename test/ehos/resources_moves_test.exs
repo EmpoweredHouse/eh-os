@@ -67,4 +67,15 @@ defmodule Ehos.ResourcesMovesTest do
     assert Resources.moves([instance(name)]) == []
     assert Resources.moves([outside(name)]) == [name]
   end
+
+  # D-186: an upgrade that may be there to repair EHOS's database is not held by the check; only
+  # a list that moves something is.
+  test "the check before an upgrade says it did not check a database with no register yet" do
+    Repo.query!("ALTER TABLE resources RENAME TO resources_not_yet")
+
+    assert ExUnit.CaptureIO.capture_io(fn -> assert Ehos.Release.refuse_moves([]) == :ok end) ==
+             "The chart's data resources were not checked before the upgrade: the database " <>
+               "holds no register yet. bin/migrate checks them before the new governance plane " <>
+               "starts.\n"
+  end
 end

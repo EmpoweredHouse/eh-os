@@ -226,9 +226,12 @@ with a new endpoint, and you then point your name at it.
 
 Do not take an entry away, or change its `host`, its `port` or its `database`, while a resource
 binding names it. Before an upgrade changes anything, a Job of the chart checks the new list
-against the resource bindings, and the upgrade is refused with the names it would move. Put each
+against the resource bindings, and the upgrade is refused. Helm says only that the hook failed:
+`kubectl -n ehos-system logs job/ehos-upgrade-check` gives the names it would move. Put each
 entry back as it was, and upgrade again. Do not upgrade with `--no-hooks`: the Job then does not
-run, the operator gets the new values, and only the new governance plane refuses to start. An
+run, the operator gets the new values, and only the new governance plane refuses to start. The
+Job does not check when EHOS's database does not answer: the upgrade goes on, so it can repair
+the database, and only the new governance plane refuses a list that moves a bound database. An
 entry that no binding names can leave the list; its `EhosResource` goes an hour later.
 
 If you change or remove `administratorRole`, the check takes back each group from the role it
@@ -237,9 +240,10 @@ named before, with every grant of a group that role made, within the hour.
 A deployment removed from a production environment keeps its schema, its two roles and its two
 groups there. To drop them, run these statements as the database's administrator, as the role
 that made the managing role, with the deployment's schema in place of `ehos_app_env`. They name
-no password:
+no password. They run in one transaction: if one fails, PostgreSQL drops nothing.
 
 ```sql
+BEGIN;
 GRANT "ehos_manager" TO CURRENT_USER WITH INHERIT FALSE, SET TRUE;
 SET ROLE "ehos_manager";
 GRANT "ehos_app_env_owner" TO "ehos_manager" WITH INHERIT FALSE, SET TRUE;
@@ -251,6 +255,7 @@ REVOKE "ehos_app_env_owner" FROM "ehos_manager";
 DROP ROLE "ehos_app_env_read", "ehos_app_env_write", "ehos_app_env_app", "ehos_app_env_owner";
 RESET ROLE;
 REVOKE "ehos_manager" FROM CURRENT_USER;
+COMMIT;
 ```
 
 `ehos_manager` is the managing role that `managingRoleSecret` names. EHOS's binding stays: a

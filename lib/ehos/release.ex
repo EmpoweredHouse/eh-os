@@ -99,6 +99,10 @@ defmodule Ehos.Release do
   it raises, and Helm then changes nothing of the release. Prints that the list moves nothing
   otherwise. It writes nothing, and records nothing.
 
+  A database that does not answer within three minutes, or one with no register yet, is not
+  checked: it says so, and the upgrade goes on, so an upgrade that repairs the database is not
+  held by it. `bin/migrate` refuses the same list before the new governance plane starts.
+
       $ bin/ehos eval "Ehos.Release.refuse_moves()"
   """
   @spec refuse_moves([map()]) :: :ok
@@ -107,25 +111,42 @@ defmodule Ehos.Release do
       ) do
     :ok = load_app()
 
-    {:ok, moved, _apps} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
-        :ok =
-          await(
-            fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
-            @wait_attempts,
-            @wait_interval
-          )
+    {:ok, checked, _apps} = Ecto.Migrator.with_repo(Ehos.Repo, &moves_when_ready(&1, entries))
 
-        Ehos.Resources.moves(entries)
-      end)
-
-    case moved do
-      [] ->
+    case checked do
+      {:ok, []} ->
         IO.puts("The chart's data resources move no database that a resource binding names.")
 
-      names ->
+      {:ok, names} ->
         raise moved_message(names) <> " Helm changes nothing of the release."
+
+      {:unchecked, why} ->
+        IO.puts(
+          "The chart's data resources were not checked before the upgrade: #{why}. " <>
+            "bin/migrate checks them before the new governance plane starts."
+        )
     end
+  end
+
+  defp moves_when_ready(repo, entries) do
+    :ok =
+      await(
+        fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
+        @wait_attempts,
+        @wait_interval
+      )
+
+    {:ok, Ehos.Resources.moves(entries)}
+  rescue
+    # D-186: only a list that moves something holds the upgrade; a database that does not answer,
+    # which the upgrade may be there to repair, does not.
+    error in [RuntimeError, DBConnection.ConnectionError] ->
+      {:unchecked, Exception.message(error)}
+
+    error in Postgrex.Error ->
+      if error.postgres[:code] == :undefined_table,
+        do: {:unchecked, "the database holds no register yet"},
+        else: reraise(error, __STACKTRACE__)
   end
 
   defp moved_message(names) do

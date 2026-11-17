@@ -502,18 +502,26 @@ defmodule Ehos.Resources do
   end
 
   defp bound_resources do
-    bound = from r in Resource, where: r.id in subquery(from b in Binding, select: b.resource_id)
+    if located?() do
+      from(r in Resource, where: r.id in subquery(from b in Binding, select: b.resource_id))
+      |> select([r], {r.name, {r.provider, map(r, ^@location)}})
+      |> Repo.all()
+      |> Map.new()
+    else
+      unlocated_resources()
+    end
+  end
 
-    bound
-    |> select([r], {r.name, {r.provider, map(r, ^@location)}})
-    |> Repo.all()
-    |> Map.new()
-  rescue
-    # A database the location's migration has not reached: every resource there is an instance.
-    error in Postgrex.Error ->
-      if error.postgres[:code] == :undefined_column,
-        do: unlocated_resources(),
-        else: reraise(error, __STACKTRACE__)
+  # A database the location's migration has not reached, before the upgrade that brings it:
+  # every resource there is an instance.
+  defp located? do
+    Repo.exists?(
+      from c in "columns",
+        prefix: "information_schema",
+        where:
+          c.table_schema == fragment("current_schema()") and c.table_name == "resources" and
+            c.column_name == "host"
+    )
   end
 
   defp unlocated_resources do

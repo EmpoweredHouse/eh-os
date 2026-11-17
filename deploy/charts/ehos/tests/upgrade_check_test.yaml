@@ -25,7 +25,12 @@ tests:
       name: ehos
       namespace: ehos-system
       upgrade: true
+    documentSelector:
+      path: kind
+      value: Job
     asserts:
+      - notExists:
+          path: spec.template.spec.priorityClassName
       - isKind:
           of: Job
       - equal:
@@ -58,9 +63,48 @@ tests:
       name: ehos
       namespace: ehos-system
       upgrade: true
+    documentSelector:
+      path: kind
+      value: Job
     asserts:
       - equal:
           path: spec.template.metadata.labels
           value:
             app.kubernetes.io/instance: ehos
             app.kubernetes.io/component: governance
+            ehos.empowered.house/upgrade-check: "true"
+
+  # The migrations' credentials reach DNS and the governance database alone, as from the
+  # governance plane's pod; the rule is written before the Job, as a hook too.
+  - it: lets its pod reach DNS and the governance database alone, from a rule written before it
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-10"
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            ehos.empowered.house/upgrade-check: "true"
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/cluster: ehos-governance-db
+            ports:
+              - port: 5432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2

@@ -8,6 +8,15 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.localhost
 tests:
+  # D-186: in EHOS's namespace the operator writes an object's status and finalizers, and deletes
+  # only an EhosResource, which the chart writes as a hook and Helm leaves.
+  - it: lets the operator delete an EhosResource and no other EHOS object
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /deletes\s+only an EhosResource/)].expression
+          pattern: "request.operation == 'DELETE' && request.resource.resource == 'ehosresources' &&\\s+request.\\?subResource.orValue\\(''\\) == ''"
+
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:

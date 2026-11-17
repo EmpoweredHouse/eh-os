@@ -148,7 +148,8 @@ environment keeps its data, and none of these applies.
 ### Why an upgrade is refused, for a database outside the installation
 
 These are not answers of EHOS's API. Before an upgrade changes anything, a Job of the chart prints
-the first sentence in its log, and the upgrade fails; Helm changes nothing of the release. When an
+the first sentence in its log, which `kubectl -n ehos-system logs job/ehos-upgrade-check` shows,
+and the upgrade fails; Helm changes nothing of the release, and says only that its hook failed. When an
 upgrade runs without Helm's hooks, `bin/migrate` refuses with the second sentence, the new
 governance plane does not start, and the one before it keeps serving.
 

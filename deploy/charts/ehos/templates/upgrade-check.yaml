@@ -10,10 +10,42 @@ It runs as the migrations do, with the same settings, as the database's owner, a
 what every version's tables hold. Its pod carries the release's instance and the governance
 component, which the governance database's rule admits, in the release before as in this one, and
 not the name the governance plane's Service and Deployment select by, so no request reaches it.
-It holds no service account's token, and is deleted once it succeeded.
+A rule of its own, written before it as a hook too, lets it reach DNS and the governance database
+alone, as the migrations do from the governance plane's pod. It holds no service account's token,
+names no priority class, which an upgrade from before 0.23.0 does not have yet, and is deleted
+once it succeeded. A database that does not answer is not checked, and the upgrade goes on.
 */ -}}
 {{- if .Release.IsUpgrade }}
 {{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "upgrade-check") }}
+  namespace: {{ include "ehos.namespace" . }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: upgrade-check
+spec:
+  podSelector:
+    matchLabels:
+      ehos.empowered.house/upgrade-check: "true"
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    {{- if .Values.governance.database.cloudnativepg.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "ehos.databaseCluster" . }}
+      ports:
+        - port: 5432
+          protocol: TCP
+    {{- end }}
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -34,10 +66,10 @@ spec:
       labels:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: governance
+        ehos.empowered.house/upgrade-check: "true"
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
