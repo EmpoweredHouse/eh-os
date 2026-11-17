@@ -431,15 +431,17 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp decided(%Deployment{} = latest, id) when is_binary(id) do
-    with {:ok, id} <- Ecto.UUID.cast(id) do
-      Repo.one(
-        from d in Deployment,
-          where:
-            d.id == ^id and d.application_id == ^latest.application_id and
-              d.environment_id == ^latest.environment_id
-      )
-    else
-      :error -> nil
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        Repo.one(
+          from d in Deployment,
+            where:
+              d.id == ^id and d.application_id == ^latest.application_id and
+                d.environment_id == ^latest.environment_id
+        )
+
+      :error ->
+        nil
     end
   end
 
