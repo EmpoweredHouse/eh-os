@@ -3,7 +3,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   Drops a binding's schema, roles, groups and passwords on a PostgreSQL database outside the
   installation, for `Ehos.Operator.DeploymentController.Removal` (D-100, D-170):
 
-    1. the provisioning Job, asked to remove (`Ehos.Operator.ProvisionJob.removal_job/4`), checks
+    1. the provisioning Job, asked to remove (`Ehos.Operator.ProvisionJob.removal_job/5`), checks
        that each of the binding's roles there is one it marked to drop, and drops them when the
        binding has no schema there: a binding whose roles were never made, or whose schema never
        was, is then done, and no Job tries to sign in as a role that is not there;
@@ -34,22 +34,28 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   }
 
   @doc """
-  Drops `binding`'s schema, roles and groups, and then their passwords in `ehos-data`: `:ok` once
-  all are gone, or why the removal waits. `reclaimed` runs the reclaim Job, and answers `:ok` once
-  it succeeded. Each step is safe to run again, so a pass that stopped is finished by the next.
+  Drops `binding`'s schema, roles and groups, and then their passwords in `ehos-data`, for the
+  deleted deployment whose uid is `deployment`: `:ok` once all are gone, or why the removal waits.
+  `reclaimed` runs the reclaim Job, and answers `:ok` once it succeeded. Each step is safe to run
+  again, so a pass that stopped is finished by the next.
   """
-  @spec dropped(K8s.Conn.t(), Binding.t(), Ehos.Operator.Environment.t(), (-> Objects.result())) ::
-          Objects.result()
-  def dropped(conn, binding, settings, reclaimed) do
+  @spec dropped(
+          K8s.Conn.t(),
+          Binding.t(),
+          Ehos.Operator.Environment.t(),
+          String.t(),
+          (-> Objects.result())
+        ) :: Objects.result()
+  def dropped(conn, binding, settings, deployment, reclaimed) do
     entry = Map.fetch!(settings.external_resources, binding.resource)
-    first = ProvisionJob.removal_job(binding, entry, settings, :before_reclaim)
+    first = ProvisionJob.removal_job(binding, entry, settings, :before_reclaim, deployment)
 
     with {:finished, result} <- External.ran(conn, first, @removal),
          :ok <-
            schema_first(result, first, fn ->
              after_reclaim(
                conn,
-               ProvisionJob.removal_job(binding, entry, settings, :after_reclaim),
+               ProvisionJob.removal_job(binding, entry, settings, :after_reclaim, deployment),
                reclaimed
              )
            end) do

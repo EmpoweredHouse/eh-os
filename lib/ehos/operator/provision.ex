@@ -192,7 +192,7 @@ defmodule Ehos.Operator.Provision do
   @doc """
   Provisions `request` on `conn`, inside the transaction `Postgrex.transaction/2` opened: answers
   the result once it provisioned, and rolls the whole back with the refusal otherwise, or with
-  the result a statement the server refused gives (`statement_refused/1`): PostgreSQL's message
+  the result a statement the server refused gives (`statement_refused/2`): PostgreSQL's message
   alone, since a Postgrex error also names its statement, which may hold a verifier.
   """
   @spec transaction(DBConnection.t(), request()) :: result() | no_return()
@@ -223,12 +223,10 @@ defmodule Ehos.Operator.Provision do
   `ManagingRoleRefused` when the managing role lacks a privilege, `ProvisioningFailed` otherwise,
   each with PostgreSQL's message alone, never the statement.
 
-      iex> Ehos.Operator.Provision.statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: "permission denied to create role"}, query: "CREATE ROLE"})
+      iex> Ehos.Operator.Provision.statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: "permission denied to create role"}, query: "CREATE ROLE"}, "provisioning")
       %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role. Give the role the rights its check lists."}
   """
   @spec statement_refused(Postgrex.Error.t(), String.t()) :: result()
-  def statement_refused(error, kind \\ "provisioning")
-
   def statement_refused(
         %Postgrex.Error{postgres: %{code: :insufficient_privilege, message: m}},
         _kind
@@ -352,10 +350,11 @@ defmodule Ehos.Operator.Provision do
     do: Map.new([:owner, :app | Binding.groups()], &{&1, Binding.role_name(binding, &1)})
 
   # D-170: a role of the binding's names that is there is one the managing role made for this
-  # binding, which its comment says. A binding whose data is kept takes one with the drop mark or
-  # without; one whose data is dropped takes only one with the mark: a role without it was made for
-  # data that is kept, such as a removed production environment's of the same name, and taking it
-  # would let a teardown drop that data (D-100, D-101). Answers those found.
+  # binding, which its comment says, and made for data kept or dropped as this binding's is, which
+  # the drop mark says. A binding whose data is dropped taking a role made for kept data, such as
+  # a removed production environment's of the same name, would let its teardown drop that data;
+  # a binding whose data is kept taking a marked role would leave its data under roles a later
+  # teardown takes for its own (D-100, D-101). Answers those found.
   defp claimed(query, binding, roles) do
     found = roles_found(query, roles)
 
@@ -386,28 +385,33 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
-  defp kept(%Binding{reclaim: false}, _roles, _found), do: :ok
-
   defp kept(binding, roles, found) do
-    kept =
+    other =
       for {role, name} <- roles,
           {comment, _administered} <- [Map.get(found, name)],
-          comment != marked(binding, role),
+          comment != expected_comment(binding, role),
           do: name
 
-    case Enum.sort(kept) do
-      [] ->
-        :ok
-
-      names ->
-        refused(
-          "DataKept",
-          "The role #{Enum.join(names, ", ")} was made for data that is kept, and this " <>
-            "deployment's data is dropped with it: EHOS does not take that data. The " <>
-            "administrator of the database drops the kept roles and schema, or keeps them."
-        )
+    case Enum.sort(other) do
+      [] -> :ok
+      names -> refused("DataKept", kept_message(binding, names))
     end
   end
+
+  defp expected_comment(%Binding{reclaim: true} = binding, role), do: marked(binding, role)
+  defp expected_comment(binding, role), do: Binding.comment(binding, role)
+
+  defp kept_message(%Binding{reclaim: true}, names),
+    do:
+      "The role #{Enum.join(names, ", ")} was made for data that is kept, and this " <>
+        "deployment's data is dropped with it: EHOS does not take that data. The " <>
+        "administrator of the database drops the kept roles and schema, or keeps them."
+
+  defp kept_message(_binding, names),
+    do:
+      "The role #{Enum.join(names, ", ")} was made for data that is dropped with its " <>
+        "deployment, and this deployment's data is kept: EHOS does not keep its data under " <>
+        "it. The administrator of the database drops the roles and the schema left there."
 
   # From PostgreSQL 16, CREATE ROLE gives its maker ADMIN OPTION on the role, recorded as granted
   # by the bootstrap superuser, oid 10, which only a superuser can record as a grant's grantor: so

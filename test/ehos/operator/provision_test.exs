@@ -259,8 +259,8 @@ defmodule Ehos.Operator.ProvisionTest do
     error = assert_raise Postgrex.Error, fn -> provisioned(plain, request) end
     Repo.query!("RESET ROLE")
 
-    assert Provision.statement_refused(error)["reason"] == "ManagingRoleRefused"
-    refute Provision.statement_refused(error)["message"] =~ "CREATE ROLE"
+    assert Provision.statement_refused(error, "provisioning")["reason"] == "ManagingRoleRefused"
+    refute Provision.statement_refused(error, "provisioning")["message"] =~ "CREATE ROLE"
     assert role(Binding.role_name(request.binding, :owner)) == []
   end
 
@@ -479,14 +479,16 @@ defmodule Ehos.Operator.ProvisionTest do
         query: "CREATE ROLE x PASSWORD 'SCRAM-SHA-256$4096:...'"
       }
 
-      assert Provision.statement_refused(error) == %{
+      assert Provision.statement_refused(error, "provisioning") == %{
                "provisioned" => false,
                "reason" => "ProvisioningFailed",
                "message" =>
                  "The server refused a statement: role exists. The provisioning Job's log says which."
              }
 
-      assert Provision.statement_refused(%Postgrex.Error{message: "closed"})["message"] ==
+      assert Provision.statement_refused(%Postgrex.Error{message: "closed"}, "provisioning")[
+               "message"
+             ] ==
                "The connection failed during the provisioning."
     end
   end

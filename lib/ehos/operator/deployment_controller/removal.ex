@@ -102,6 +102,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     end
   end
 
+  defp uid(resource), do: get_in(resource, ["metadata", "uid"]) || ""
+
   # D-170: on a database outside the installation the roles are not objects the operator can read,
   # so the provisioning Job, asked to remove, checks them, runs the reclaim Job only for a schema
   # of the binding's, and drops only the roles it marked when it made them.
@@ -110,7 +112,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
          :ok <- stopped(conn, resource),
          {:ok, settings} <- Target.settings(),
          do:
-           External.dropped(conn, binding, settings, fn ->
+           External.dropped(conn, binding, settings, uid(resource), fn ->
              schema_dropped(conn, binding, settings)
            end)
   end

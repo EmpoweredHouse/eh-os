@@ -1070,6 +1070,29 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Secret", "ehos-data", @app_secret)
     end
 
+    # A deployment of the same name made again within a removal Job's time to live is not taken
+    # for gone by that Job's result.
+    test "reads no result of an earlier deployment's removal Job of the same name", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      removed_pass("uid-earlier")
+
+      provisioning_finished(
+        cluster,
+        fetch(cluster, "Job", "ehos-data", removal_name(:before_reclaim, "uid-earlier")),
+        ~s({"removed":true,"reason":"Removed","message":"Dropped."})
+      )
+
+      assert removed_pass("uid-later") |> Map.take(["reason", "message"]) == %{
+               "reason" => "Reclaiming",
+               "message" =>
+                 "The removal Job #{removal_name(:before_reclaim, "uid-later")} is starting."
+             }
+
+      refute_received {:finalizers, []}
+    end
+
     test "starts no removal while a provisioning of the application runs", %{cluster: cluster} do
       environment_object(cluster, "ephemeral")
       checked(cluster)
@@ -1199,14 +1222,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp job_env(job), do: hd(job["spec"]["template"]["spec"]["containers"])["env"]
 
-  defp removal_name(phase) do
+  defp removal_name(phase, uid \\ "") do
     settings = external_settings()
 
     ProvisionJob.removal_name(
       @binding,
       settings.external_resources["shared"],
       settings,
-      phase
+      phase,
+      uid
     )
   end
 
@@ -1235,8 +1259,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   # One pass of a deleted deployment that asks its data dropped, and the Removed condition it
   # wrote to the object.
-  defp removed_pass do
-    run(:reconcile, deployment(deleting: true) |> reclaiming())
+  defp removed_pass(uid \\ nil) do
+    deleted = deployment(deleting: true) |> reclaiming()
+    deleted = if uid, do: put_in(deleted, ["metadata", "uid"], uid), else: deleted
+    run(:reconcile, deleted)
 
     receive do
       {:status_applied, "ledger-production", status} ->

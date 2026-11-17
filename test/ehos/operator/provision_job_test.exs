@@ -130,7 +130,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
 
   # D-170: the same command and pod, asked to remove, with no role's password.
   test "removes as the managing role, with the binding's names and no password of its roles" do
-    job = ProvisionJob.removal_job(@binding, @entry, settings(), :before_reclaim)
+    job = ProvisionJob.removal_job(@binding, @entry, settings(), :before_reclaim, "uid-1")
     [container] = job["spec"]["template"]["spec"]["containers"]
     provisioning = ProvisionJob.job(@binding, @entry, settings(), @copies)
     [provisions] = provisioning["spec"]["template"]["spec"]["containers"]
@@ -144,12 +144,19 @@ defmodule Ehos.Operator.ProvisionJobTest do
 
     # One prefix for the application's Jobs, so each waits for the other's; a name apart for each.
     name = job["metadata"]["name"]
-    after_reclaim = ProvisionJob.removal_name(@binding, @entry, settings(), :after_reclaim)
+
+    after_reclaim =
+      ProvisionJob.removal_name(@binding, @entry, settings(), :after_reclaim, "uid-1")
+
+    again = ProvisionJob.removal_name(@binding, @entry, settings(), :before_reclaim, "uid-2")
     prefix = String.replace(provisioning["metadata"]["name"], ~r/[0-9a-f]{10}\z/, "")
 
     assert String.starts_with?(name, prefix)
     assert String.starts_with?(after_reclaim, prefix)
-    assert Enum.uniq([name, after_reclaim, provisioning["metadata"]["name"]]) |> length() == 3
+
+    assert Enum.uniq([name, after_reclaim, again, provisioning["metadata"]["name"]]) |> length() ==
+             4
+
     assert String.length(name) <= 63
   end
 end

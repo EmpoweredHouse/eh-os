@@ -117,14 +117,33 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
       assert roles(binding) == before
     end
 
-    test "is never written on a role that is there, and a binding whose data is kept takes a marked role",
+    # An ephemeral environment's roles a teardown left: a production environment of the same name
+    # must not keep its data under roles a later teardown takes for its own (D-100).
+    test "keeps a binding whose data is kept from roles made to be dropped",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      before = roles(binding)
+      names = for role <- [:app, :owner, :read, :write], do: Binding.role_name(binding, role)
+
+      assert provisioned(managing, %{request | binding: %{binding | reclaim: false}}) == %{
+               "provisioned" => false,
+               "reason" => "DataKept",
+               "message" =>
+                 "The role #{Enum.join(names, ", ")} was made for data that is dropped with its " <>
+                   "deployment, and this deployment's data is kept: EHOS does not keep its data " <>
+                   "under it. The administrator of the database drops the roles and the schema " <>
+                   "left there."
+             }
+
+      assert roles(binding) == before
+    end
+
+    test "is never written on a role that is there",
          %{managing: managing, binding: binding, request: request} do
       provisioned(managing, request)
       before = roles(binding)
 
-      assert %{"provisioned" => true} =
-               provisioned(managing, %{request | binding: %{binding | reclaim: false}})
-
+      assert %{"provisioned" => true} = provisioned(managing, request)
       assert roles(binding) == before
     end
   end
@@ -294,7 +313,7 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
         end
 
       assert %{"provisioned" => false, "reason" => "ProvisioningFailed", "message" => message} =
-               Provision.statement_refused(error)
+               Provision.statement_refused(error, "provisioning")
 
       assert message =~ "cannot be dropped because some objects depend on it"
     end

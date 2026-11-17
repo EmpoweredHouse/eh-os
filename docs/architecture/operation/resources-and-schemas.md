@@ -125,8 +125,9 @@ yet; the first is [proposed](../../adr/0186-a-hook-before-the-upgrade-refuses-mo
   the managing role. The Job reads PostgreSQL for whose a schema is: a role of the binding's names
   must carry the comment the Job writes when it makes it, and be one the managing role made
   ([`Ehos.Operator.Provision`](../../../lib/ehos/operator/provision.ex)). For a binding whose
-  data goes with its deployment, the Job also marks each role it makes as one to drop, and takes
-  no role without the mark for it, so such a binding never takes over data kept for another. A
+  data goes with its deployment, the Job also marks each role it makes as one to drop. A binding
+  takes no role made for data kept when its own is dropped, nor the other way round, so a
+  teardown never takes over data kept for another. A
   removal drops only roles so marked, and none while the binding's schema is there, with
   PostgreSQL's plain drop, which refuses a role that still owns anything. Once a deployment of the binding had its
   data ready, the governance plane says so in each later one, and the Job makes no schema that is

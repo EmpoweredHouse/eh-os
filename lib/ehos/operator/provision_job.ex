@@ -13,7 +13,7 @@ defmodule Ehos.Operator.ProvisionJob do
   for that resource selects. The admission policy admits a Job there only as this module writes
   it.
 
-  The same command, asked to remove (`removal_job/4`), drops the binding's roles and groups once
+  The same command, asked to remove (`removal_job/5`), drops the binding's roles and groups once
   the reclaim Job has dropped its schema, and, run before it, says whether there is a schema of the
   binding's to drop (D-100, D-170). It mounts no role's password.
   """
@@ -84,12 +84,19 @@ defmodule Ehos.Operator.ProvisionJob do
   @type phase :: :before_reclaim | :after_reclaim
 
   @doc """
-  The name of the Job that removes `binding`'s roles and groups in `phase`: the application's, and
-  a digest of the binding, where the database is and the phase, apart from every provisioning's.
+  The name of the Job that removes `binding`'s roles and groups in `phase`, for the deleted
+  deployment whose uid is `deployment`: the application's, and a digest of the binding, where the
+  database is, the phase and the deployment, apart from every provisioning's. A teardown of a
+  deployment of the same name made again reads no result of an earlier one's Job.
   """
-  @spec removal_name(Binding.t(), Environment.external_resource(), Environment.t(), phase()) ::
+  @spec removal_name(
+          Binding.t(),
+          Environment.external_resource(),
+          Environment.t(),
+          phase(),
           String.t()
-  def removal_name(binding, entry, settings, phase) do
+        ) :: String.t()
+  def removal_name(binding, entry, settings, phase, deployment) do
     named(
       binding,
       :crypto.hash(
@@ -98,6 +105,7 @@ defmodule Ehos.Operator.ProvisionJob do
           [
             "remove",
             phase,
+            deployment,
             binding.application,
             binding.environment,
             binding.resource,
@@ -140,16 +148,21 @@ defmodule Ehos.Operator.ProvisionJob do
 
   @doc """
   The Job that drops `binding`'s two roles and two groups on the database outside the installation
-  `entry`, in `phase`: before the reclaim Job, it drops them only when the binding has no schema
+  `entry`, for the deleted deployment whose uid is `deployment`, in `phase`: before the reclaim Job, it drops them only when the binding has no schema
   there, and says so otherwise; after it, it drops them (D-100, D-170).
   """
-  @spec removal_job(Binding.t(), Environment.external_resource(), Environment.t(), phase()) ::
-          map()
-  def removal_job(binding, entry, settings, phase) do
+  @spec removal_job(
+          Binding.t(),
+          Environment.external_resource(),
+          Environment.t(),
+          phase(),
+          String.t()
+        ) :: map()
+  def removal_job(binding, entry, settings, phase, deployment) do
     built(
       binding,
       settings,
-      removal_name(binding, entry, settings, phase),
+      removal_name(binding, entry, settings, phase, deployment),
       chart_variables(entry, settings) ++
         [
           %{"name" => "EHOS_APPLICATION", "value" => binding.application},
