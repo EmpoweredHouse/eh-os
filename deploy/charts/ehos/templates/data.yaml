@@ -9,8 +9,8 @@ The namespace carries Helm's managed-by label, never the operator's: it is not a
 
 D-170: a database outside the installation (`dataResources.external`) needs the namespace too,
 for the Secret of its managing role, which the administrator makes there. With no instance, the
-namespace has its deny-everything rule and nothing else: no Cluster, no rule of an instance's,
-and no Role for the operator, which writes nothing there for such a database yet.
+namespace has its deny-everything rule and what data-external.yaml writes: no Cluster, no rule of
+an instance's, and none of this Role's rights on CloudNativePG's objects.
 
 The namespace, each Cluster and the network rules that confine them are kept when Helm would
 delete them: on `helm uninstall`, and when an entry is removed from the list or renamed. Bindings
