@@ -145,6 +145,18 @@ environment keeps its data, and none of these applies.
 | `RoleKept` | The role `<role>` is not made by EHOS to be dropped with `<application>` in `<environment>`: EHOS keeps it, the binding's other roles and its schema. The administrator of the database drops it. EHOS tries again within 5 minutes. With several roles, the sentence names them all and says "them". |
 | `RemovalFailed` | The removal Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused, such as the drop of a role that still owns something: The server refused a statement: `<what the server said>`. The removal Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the removal. EHOS tries again within 5 minutes. |
 
+### Why an upgrade is refused, for a database outside the installation
+
+These are not answers of EHOS's API. Before an upgrade changes anything, a Job of the chart prints
+the first sentence in its log, and the upgrade fails; Helm changes nothing of the release. When an
+upgrade runs without Helm's hooks, `bin/migrate` refuses with the second sentence, the new
+governance plane does not start, and the one before it keeps serving.
+
+| Where | Sentence |
+| --- | --- |
+| The Job before the upgrade | The chart takes away, or changes the host, the port, the database or the provider of, `<resources>`, which resource bindings name, so their workloads would reach a database without their schema, or none. Put each entry back as it was, and upgrade again. Helm changes nothing of the release. |
+| `bin/migrate` | The chart takes away, or changes the host, the port, the database or the provider of, `<resources>`, which resource bindings name, so their workloads would reach a database without their schema, or none. Put each entry back as it was, and upgrade again. EHOS registered nothing. |
+
 ## Where the codes come from
 
 EHOS decides its refusals in its contexts, each through `Ehos.Audit.decide/4` (`lib/ehos/`), and
