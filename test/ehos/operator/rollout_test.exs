@@ -388,10 +388,43 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
-  test "a stall records the generation that stalled" do
+  test "a stall records the generation that stalled, and its decision" do
     assert Rollout.stall(%{"image" => "x"}, resource(spec(@new), 7)) == %{
              "image" => "x",
-             "stalled" => 7
+             "stalled" => 7,
+             "stalledDeployment" => "d-1"
            }
+  end
+
+  # D-185 (#1611): the governance plane writes the stalled decision again when the service
+  # agreements or mapped domains it adds move on.
+  describe "a stall belongs to the decision" do
+    @describetag evidence: "D-185"
+
+    test "a later generation of the stalled decision is still put back, and its stall recorded" do
+      kept = spec(@old, "d-0")
+      status = %{"stalled" => 2, "stalledDeployment" => "d-1", "lastAvailable" => kept}
+      written_again = resource(spec(@new), 3, status)
+
+      assert Rollout.source(written_again) == {:restore, kept}
+      assert Rollout.next(written_again, nil) == {:stalled, {:restore, kept}}
+
+      recorded = resource(spec(@new), 3, Rollout.stall(status, written_again))
+      assert Rollout.next(recorded, nil) == {:ok, {:restore, kept}}
+    end
+
+    test "a later decision is rolled out" do
+      status = %{"stalled" => 2, "stalledDeployment" => "d-1", "lastAvailable" => spec(@old)}
+      later = resource(spec(@new, "d-2"), 3, status)
+
+      assert Rollout.next(later, nil) == {:ok, {:spec, spec(@new, "d-2")}}
+    end
+
+    test "a stall recorded before its decision was gets the decision on the next pass" do
+      kept = spec(@old, "d-0")
+      before = resource(spec(@new), 2, %{"stalled" => 2, "lastAvailable" => kept})
+
+      assert Rollout.next(before, nil) == {:stalled, {:restore, kept}}
+    end
   end
 end

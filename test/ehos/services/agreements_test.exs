@@ -108,6 +108,31 @@ defmodule Ehos.Services.AgreementsTest do
     )
   end
 
+  # D-67, D-185: the object of `stalled`, carrying `spec` at `generation`, as the operator leaves it
+  # once it recorded the decision stalled, at `opts[:stalled]`'s generation or this one.
+  defp stalled_object(stalled, spec, generation, opts \\ []) do
+    %{
+      stalled.object => %{
+        "metadata" => %{"name" => stalled.object, "generation" => generation},
+        "spec" => spec,
+        "status" => %{
+          "deployment" => stalled.id,
+          "stalled" => Keyword.get(opts, :stalled, generation),
+          "stalledDeployment" => stalled.id,
+          "conditions" => [
+            %{"type" => "Available", "status" => "True", "reason" => "Restored"},
+            %{
+              "type" => "Progressing",
+              "status" => "False",
+              "reason" => "ProgressDeadlineExceeded",
+              "message" => "The rollout did not become ready in time."
+            }
+          ]
+        }
+      }
+    }
+  end
+
   defp agree(c, scope \\ nil),
     do: Agreements.agree(scope || c.admin, c.service.id, c.caller.id, c.target.id)
 
@@ -438,6 +463,58 @@ defmodule Ehos.Services.AgreementsTest do
 
       assert_received {:written, %{"kind" => "service"} = written}
       refute Map.has_key?(written, "callers")
+    end
+
+    # D-185 (#1611): a withdrawal reaches a utility service whose rollout stalled, through the
+    # stalled decision written again, which the operator keeps stalled; never through the one in
+    # force before it, which would undo what the operator put back.
+    @tag evidence: "D-185"
+    test "is told of a service agreement withdrawn while the service's rollout is stalled", c do
+      test = self()
+      _active = reconciled(c.service_deployment)
+      {:ok, _agreement} = agree(c)
+      stalled = deploy(c.admin, c.target, service_manifest(c.service.name), @later)
+      object = stalled_object(stalled, Map.put(stalled.spec, "callers", [c.caller.name]), 3)
+
+      assert [%{state: :failed}] = Deployments.reconcile(object, pending_after: 30_000)
+
+      expect(ClusterMock, :apply_deployment, fn spec ->
+        send(test, {:written, spec})
+        :ok
+      end)
+
+      {:ok, _withdrawn} = withdraw(c)
+      assert Deployments.reconcile(object, pending_after: 30_000) == []
+
+      assert_received {:written, %{"kind" => "service"} = written}
+      assert written["deployment"] == stalled.id
+      refute Map.has_key?(written, "callers")
+
+      # Written again, and not yet seen by the operator: neither written over nor again.
+      expect(ClusterMock, :apply_deployment, 0, fn _spec -> :ok end)
+      object = stalled_object(stalled, stalled.spec, 4, stalled: 3)
+      assert Deployments.reconcile(object, pending_after: 30_000) == []
+    end
+
+    @tag evidence: "D-185"
+    test "is not told through a stalled decision once a later one was decided there", c do
+      _active = reconciled(c.service_deployment)
+      {:ok, _agreement} = agree(c)
+      stalled = deploy(c.admin, c.target, service_manifest(c.service.name), @later)
+      object = stalled_object(stalled, Map.put(stalled.spec, "callers", [c.caller.name]), 3)
+      assert [%{state: :failed}] = Deployments.reconcile(object, pending_after: 30_000)
+      {:ok, _withdrawn} = withdraw(c)
+
+      # A later decision's write timed out, and the object still shows the stall.
+      ClusterMock
+      |> expect(:apply_deployment, fn _spec -> {:error, :timeout} end)
+      |> expect(:deployment_spec, fn _name -> {:error, :not_found} end)
+
+      {:error, {:cluster_refused, _later}} =
+        Deployments.deploy(c.admin, c.target, @image, service_manifest(c.service.name))
+
+      expect(ClusterMock, :apply_deployment, 0, fn _spec -> :ok end)
+      assert Deployments.reconcile(object, pending_after: 30_000) == []
     end
 
     test "is not written again while its objects carry what holds", c do

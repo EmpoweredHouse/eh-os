@@ -1486,6 +1486,53 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert status(again)["image"] == "sha256:" <> String.duplicate("a", 64)
     end
 
+    # D-185 (#1611): the callers of a utility service are the service agreements that hold now,
+    # whichever spec is put back, and the stalled decision written again with others stays stalled.
+    @tag evidence: "D-185"
+    test "puts a utility service's spec back with the callers the spec names now", %{
+      cluster: cluster
+    } do
+      service = fn generation, decision, image, callers, status ->
+        generation(generation, image, status, [
+          %{"name" => "http", "port" => 8080, "public" => false}
+        ])
+        |> put_in(["spec", "kind"], "service")
+        |> put_in(["spec", "deployment"], decision)
+        |> put_in(["spec", "callers"], callers)
+      end
+
+      admitted = fn ->
+        rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
+        [%{"from" => [%{"podSelector" => %{"matchExpressions" => [callers]}}]}] =
+          rule["spec"]["ingress"]
+
+        callers["values"]
+      end
+
+      kept = service.(1, "decision-1", @old, ["office", "payroll"], %{})["spec"]
+
+      # payroll's agreement was withdrawn during the rollout that stalls.
+      run(:add, service.(2, "decision-2", @new, ["office"], %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+
+      stalled =
+        run(:reconcile, service.(2, "decision-2", @new, ["office"], %{"lastAvailable" => kept}))
+
+      assert applied_image(cluster) == @old
+      assert admitted.() == ["office"]
+      assert status(stalled)["stalledDeployment"] == "decision-2"
+
+      # office's agreement is withdrawn and billing's given while it is stalled.
+      again = run(:reconcile, service.(3, "decision-2", @new, ["billing"], status(stalled)))
+
+      assert applied_image(cluster) == @old
+      assert admitted.() == ["billing"]
+      assert status(again)["stalled"] == 3
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["metadata"]["annotations"][Rollout.annotation()] == "3-restored"
+    end
+
     # #1552: the namespace's check and the types of the spec and of the one put back come from one
     # read, so from one object.
     test "reads its environment's object once in a pass, a stalled one put back included", %{

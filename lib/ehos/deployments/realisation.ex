@@ -390,20 +390,22 @@ defmodule Ehos.Deployments.Realisation do
   # A write that timed out may land after a later one's, and put the older spec back; or a write
   # that timed out, its deployment failed for it, may land after all. The one in force is written
   # again, under the object's lock, once it is still the one in force there. An object whose
-  # current generation the operator recorded stalled is left alone: the operator put the last
-  # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
-  # with other data cannot (D-65), and writing over it from here would undo that. The one in force
-  # is written again too when its mapped domains are not those served there now (D-155), a mapping
-  # having moved on since it was written, or when it does not carry the service agreements that
-  # hold there now (D-175), one having been given or withdrawn since.
+  # current decision the operator recorded stalled is not written over with another: the operator
+  # put the last available spec back, or scaled the workload to zero when that spec cannot be put
+  # back, as one with other data cannot (D-65, D-67). The one in force is written again too when
+  # its mapped domains are not those served there now (D-155), a mapping having moved on since it
+  # was written, or when it does not carry the service agreements that hold there now (D-175), one
+  # having been given or withdrawn since. D-185 (#1611): so is the stalled decision, with its own
+  # spec, as long as no later one was decided there: the operator keeps it stalled whatever its
+  # generation, so a withdrawal reaches the rule admitting a utility service's callers.
   defp put_right(%Deployment{state: state} = deployment, %{} = object, wanted)
        when state in [:activating, :active] do
-    with false <- carries?(object, deployment, wanted),
-         false <- stalled?(object),
+    with {target, still?} <- to_write(object, deployment),
+         false <- carries?(object, target, wanted),
          {:ok, {:error, reason}} <-
-           Repo.transact(fn -> written_again(deployment) end) do
+           Repo.transact(fn -> written_again(target, still?) end) do
       Logger.warning(
-        "#{deployment.object} does not carry #{deployment.id}'s spec with its mapped domains " <>
+        "#{target.object} does not carry #{target.id}'s spec with its mapped domains " <>
           "and service agreements, " <>
           "and it could not be written again: #{Ehos.Cluster.describe(reason)}"
       )
@@ -413,6 +415,35 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp put_right(_deployment, _object, _wanted), do: :ok
+
+  # The deployment the object should carry, and what must still hold of it under the lock: the one
+  # in force, or, on a stalled object, the decision it carries, the one in force or one that failed
+  # for the stall, never another (D-185). One no row of this pair has is left as it is.
+  defp to_write(object, deployment) do
+    carried = get_in(object, ["spec", "deployment"])
+
+    cond do
+      not stalled?(object) -> {deployment, &in_force?/1}
+      carried == deployment.id -> {deployment, &latest?/1}
+      stalled = decided(deployment, carried) -> {stalled, &latest?/1}
+      true -> nil
+    end
+  end
+
+  defp decided(%Deployment{} = latest, id) when is_binary(id) do
+    with {:ok, id} <- Ecto.UUID.cast(id) do
+      Repo.one(
+        from d in Deployment,
+          where:
+            d.id == ^id and d.application_id == ^latest.application_id and
+              d.environment_id == ^latest.environment_id
+      )
+    else
+      :error -> nil
+    end
+  end
+
+  defp decided(_latest, _id), do: nil
 
   defp carries?(object, deployment, {served, links}) do
     spec = object["spec"] || %{}
@@ -427,18 +458,28 @@ defmodule Ehos.Deployments.Realisation do
         Map.take(wanted, ["domains", "calls", "callers"])
   end
 
-  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).
+  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65);
+  # D-185: and on every later generation of the decision it records with it, which a write of the
+  # same decision with other mapped domains or service agreements makes.
   defp stalled?(object) do
     generation = get_in(object, ["metadata", "generation"])
-    generation != nil and get_in(object, ["status", "stalled"]) == generation
+    decision = get_in(object, ["spec", "deployment"])
+    status = object["status"] || %{}
+
+    (generation != nil and status["stalled"] == generation) or
+      (is_binary(decision) and status["stalledDeployment"] == decision)
   end
 
   # The service agreements are read again under the object's lock, not taken from the pass: one
   # withdrawn since the pass read them, and already written by another writer, is not put back.
-  defp written_again(deployment) do
+  defp written_again(deployment, still?) do
     _locked = Locks.locked(deployment.object)
-    {:ok, if(in_force?(deployment), do: written(deployment), else: :ok)}
+    {:ok, if(still?.(deployment), do: written(deployment), else: :ok)}
   end
+
+  # A stalled decision is written again only while no later one was decided there, whose writer
+  # may have written it already.
+  defp latest?(deployment), do: not later?(deployment)
 
   defp in_force?(%Deployment{} = deployment) do
     latest =

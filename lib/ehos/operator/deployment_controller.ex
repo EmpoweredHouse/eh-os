@@ -238,12 +238,15 @@ defmodule Ehos.Operator.DeploymentController do
       # D-135 (#902): only the hosts both specs name. One the stalled deployment dropped is refused
       # at once; one it added, only once its rollout is available. D-155 (#1250): the mappings are
       # the governance plane's, not the deployment's: those of the spec, for each entry the
-      # restored one serves publicly too.
+      # restored one serves publicly too. D-185 (#1611): the callers are the service agreements
+      # that hold now, the spec's, so one withdrawn is not admitted again by the spec put back. Its
+      # calls stay its own: they are in its pod template, and the service's rule is what admits.
       {:ok,
        %{
          restored
          | egress: Enum.filter(restored.egress, &(&1 in workload.egress)),
-           domains: Enum.filter(workload.domains, &public_entry?(restored, &1.entry))
+           domains: Enum.filter(workload.domains, &public_entry?(restored, &1.entry)),
+           callers: workload.callers
        }, source}
     else
       {:error, reason, message} ->
