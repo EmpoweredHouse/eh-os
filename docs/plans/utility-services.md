@@ -21,7 +21,7 @@ accepted that day.
 | 4 · A utility service is deployed and promoted | ☑ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599), [#1603](https://github.com/EmpoweredHouse/eh-os/pull/1603) |
 | 5 · A service agreement, and the network holds to it | ☑ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607), [#1615](https://github.com/EmpoweredHouse/eh-os/pull/1615), [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927) |
 | 6 · Hosts outside, shown and agreed by both sides | ☑ | [#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619), [#1621](https://github.com/EmpoweredHouse/eh-os/pull/1621), [EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934), [EmpoweredHouse/ehos-tools#943](https://github.com/EmpoweredHouse/ehos-tools/pull/943), [#944](https://github.com/EmpoweredHouse/ehos-tools/pull/944) |
-| 7 · On a server: one converter, two applications | ☐ | |
+| 7 · On a server: one converter, two applications | ◐ | [#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639) |
 
 **Current:** steps 1 to 6 are on `main`. EHOS deploys and promotes a utility service, and
 a person who may deploy it in an environment gives a service agreement there: only the agreed
