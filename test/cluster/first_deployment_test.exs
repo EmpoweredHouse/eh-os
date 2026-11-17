@@ -186,7 +186,8 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
 
     # Each reason logged once more than before the requests: a log line may reach kubectl late.
     await("ledger did not log each refusal's reason", 30, fn ->
-      Enum.all?(@refusals, &(refusals(since)[&1] > refused_before[&1]))
+      refused = refusals(since)
+      Enum.all?(@refusals, &(refused[&1] > refused_before[&1]))
     end)
   end
 
