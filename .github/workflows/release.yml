@@ -130,7 +130,10 @@ jobs:
           passed=
           while read -r id head; do
             [ -n "$id" ] || continue
+            # On main, and at the commit or after it: a run at an older head, on a tag named `main`,
+            # would run that head's ci.yml, without the tiers or steps added since.
             git merge-base --is-ancestor "$head" origin/main 2>/dev/null || continue
+            git merge-base --is-ancestor "$COMMIT" "$head" 2>/dev/null || continue
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '
               [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
               | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))

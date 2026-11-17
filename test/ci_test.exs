@@ -151,6 +151,7 @@ defmodule Ehos.CITest do
     assert check["run"] =~ ~s(.event == \\"schedule\\")
     assert check["run"] =~ ~s(.path == \\".github/workflows/ci.yml\\")
     assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$COMMIT" "$head")
     assert check["run"] =~ ~s{all(.conclusion == "success")}
     refute check["run"] =~ "pull_request"
   end

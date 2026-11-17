@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       commit:
-        description: "The commit of main Cluster tests; empty for the branch's head"
+        description: "The whole SHA of the commit of main Cluster tests, with full; empty for the branch's head"
         type: string
         default: ""
   # D-183: the full cluster run on main each night, skipped when one already passed on its head.
@@ -807,7 +807,9 @@ jobs:
             schedule)
               shards=$full
               # A full run of main's head that passed in every shard: the schedule's own, or one by
-              # hand with `full`, of the head or with it as `commit`. release.yml selects the same.
+              # hand with `full`, of the head or with it as `commit`. release.yml selects the same
+              # runs, and also checks that each run's head is on main: here every head it takes is
+              # main's own head, or the run is named for it.
               for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
                 --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")

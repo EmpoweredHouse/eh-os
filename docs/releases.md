@@ -71,7 +71,7 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
    release names, and a run by hand of the release job on that commit shows the notes the tag will
    publish. In eh-os, every tier of the cluster tests must also pass on that commit. A nightly run
    has not tested it yet, so start that run by hand and wait for it to pass:
-   `gh workflow run CI --ref main -f full=true -f commit=<commit>`.
+   `gh workflow run CI --ref main -f full=true -f commit=<the commit's whole SHA>`.
 3. **The maintainer tags the merge commit and pushes the tag.**
 4. **The repository's release job runs on the tag.** It stops, publishing nothing, if:
    - the tag is not of its component's form;

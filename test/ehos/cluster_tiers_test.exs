@@ -5,7 +5,7 @@ defmodule Ehos.ClusterTiersTest do
   use ExUnit.Case, async: true
 
   @threat_model "docs/architecture/cross-cutting/threat-model.md"
-  @cited ~r{(?:(?<![\w/])|test/cluster/)(\w+_test\.exs)}
+  @cited ~r{((?<![\w/])|test/cluster/)(\w+_test\.exs)}
   @tiers ["cluster", "cluster_load", "cluster_failover", "cluster_full", "public_certificates"]
 
   test "every cluster test module carries exactly one tier tag" do
@@ -19,12 +19,12 @@ defmodule Ehos.ClusterTiersTest do
   test "every cluster test module the threat model cites is in the core" do
     tiers = Map.new(tiers_by_file())
 
-    # A row may name a module by its path or, beside others of test/cluster/, by its file alone;
-    # a file under another directory, test/ehos/ say, is not one.
+    # A row names a module by its path, which must exist, or by its file alone, which counts when
+    # test/cluster/ has it; a file under another directory, test/ehos/ say, is not one.
     cited =
-      for [name] <- Regex.scan(@cited, File.read!(@threat_model), capture: :all_but_first),
+      for [prefix, name] <- Regex.scan(@cited, File.read!(@threat_model), capture: :all_but_first),
           file = "test/cluster/#{name}",
-          Map.has_key?(tiers, file),
+          prefix != "" or Map.has_key?(tiers, file),
           uniq: true,
           do: file
 
