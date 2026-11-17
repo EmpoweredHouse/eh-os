@@ -10,7 +10,12 @@ defmodule EhosWeb.DataSessionController do
   - `GET` on the same path lists the open ones there;
   - `GET /api/v1/sessions` lists the caller's own open sessions;
   - `GET /api/v1/sessions/:id` reads one, `opening` until its role is applied (D-177);
-  - `DELETE /api/v1/sessions/:id` ends one.
+  - `DELETE /api/v1/sessions/:id` ends one;
+  - `GET /api/v1/data-ca` answers the data CA and the gateway CA a client keeps from its first
+    login (D-179, D-181).
+
+  Opening one and reading one also answer how to reach it (D-179): the data gateway's URL for its
+  tunnels, the instance's host, port and database with the role as its user, and the data CA.
 
   No request or answer carries a password: the body carries the verifier of a password the
   person's client made, and no answer carries even that.
@@ -31,7 +36,7 @@ defmodule EhosWeb.DataSessionController do
         conn
         |> put_status(:created)
         |> put_resp_header("cache-control", "no-store")
-        |> json(%{session: shown(session, application, environment)})
+        |> json(%{session: connected(session, application, environment)})
 
       {:error, reason} ->
         refused(conn, written(reason, conn.body_params), application, environment)
@@ -70,7 +75,7 @@ defmodule EhosWeb.DataSessionController do
     case DataAccess.get(conn.assigns.current_scope, id) do
       {:ok, session} ->
         json(conn, %{
-          session: shown(session, session.application.name, session.environment.name)
+          session: connected(session, session.application.name, session.environment.name)
         })
 
       {:error, reason} ->
@@ -86,6 +91,34 @@ defmodule EhosWeb.DataSessionController do
       {:error, reason} -> refused(conn, reason, nil, nil)
     end
   end
+
+  @doc "`GET /api/v1/data-ca`: the data CA's and the gateway CA's certificates and keys' SHA-256."
+  @spec data_ca(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def data_ca(conn, _params) do
+    with {:ok, data} <- DataAccess.data_ca(),
+         {:ok, gateway} <- DataAccess.gateway_ca() do
+      json(conn, %{dataCa: shown_ca(data), gatewayCa: shown_ca(gateway)})
+    else
+      {:error, :missing} -> refuse(conn, :not_found, :not_found, message(:no_data_ca, nil, nil))
+    end
+  end
+
+  defp connected(%Session{} = session, application, environment) do
+    connection = DataAccess.connection(session)
+
+    session
+    |> shown(application, environment)
+    |> Map.merge(%{
+      tunnel: connection.tunnel,
+      database: connection.database,
+      dataCa: shown_ca(DataAccess.data_ca()),
+      gatewayCa: shown_ca(DataAccess.gateway_ca())
+    })
+  end
+
+  defp shown_ca({:ok, ca}), do: shown_ca(ca)
+  defp shown_ca({:error, :missing}), do: nil
+  defp shown_ca(ca), do: %{certificate: ca.certificate, keySha256: ca.key_sha256}
 
   defp shown(%Session{} = session, application, environment) do
     %{
@@ -103,7 +136,11 @@ defmodule EhosWeb.DataSessionController do
   end
 
   @doc "The sentence for each reason `Ehos.DataAccess` refuses a call with (`docs/refusals.md`)."
-  @spec message(DataAccess.refusal() | :forbidden_write, String.t() | nil, String.t() | nil) ::
+  @spec message(
+          DataAccess.refusal() | :forbidden_write | :no_data_ca,
+          String.t() | nil,
+          String.t() | nil
+        ) ::
           String.t()
   def message(:forbidden, nil, nil),
     do:
@@ -168,6 +205,10 @@ defmodule EhosWeb.DataSessionController do
 
   def message(:cluster_refused, _application, _environment),
     do: "The cluster did not take the data session. Try again later."
+
+  def message(:no_data_ca, _application, _environment),
+    do:
+      "This installation gives no data CA or gateway CA, so no data session can be reached through it."
 
   def message(:ehos_unavailable, _application, _environment),
     do: "EHOS cannot open a data session now. Try again later."

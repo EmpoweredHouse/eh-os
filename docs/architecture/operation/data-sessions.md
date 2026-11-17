@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/stage-14-reaching-an-applications-data-through-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md)
 
 <!-- /generated -->
 
@@ -50,7 +50,12 @@ The tunnel runs through a data gateway of its own ([D-149](../../adr/0149-a-pers
 instance. The gateway holds no password, no key that opens the data or issues a credential, and
 no access to OpenBao, and a client proves its
 session with a key that never leaves `ehosctl`, so the gateway carries what it cannot read for a
-client that enforces channel binding. A production environment's data is reached only by someone
+client that enforces channel binding. The gateway answers at a name of its own beside the
+console's, with a certificate from a CA of the installation's own, which `ehosctl` keeps from a
+person's first login as it keeps the data CA ([D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md)); a client reaches it with one WebSocket per connection,
+proving its session in TLS with the key it sent when the session opened
+([D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)). The client's side of that wire is one package, which the gateway and EHOS's
+tests share with `ehosctl` ([D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md)). A production environment's data is reached only by someone
 bound there by name, which an administrator may do for themselves (an application's administrator
 only to read): a record of who, not a second person's consent
 ([#1072](https://github.com/EmpoweredHouse/eh-os/issues/1072)). `ehosctl` keeps the data CA from a
@@ -101,8 +106,22 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
 
 ## What runs today
 
-No person reaches an application's database through EHOS yet: the data gateway, which carries a
-session's connection, and `ehosctl`'s commands are not built.
+No person reaches an application's database through EHOS yet: `ehosctl`'s commands are not built.
+
+The data gateway carries a session's connections
+(`deploy/charts/ehos/templates/gateway.yaml`, `Ehos.Gateway`). It answers at its own address on
+the HTTPS entry point, with a certificate from the gateway CA, and refuses a TLS handshake without a
+client certificate. For each connection it asks the governance plane's internal listener for the
+session with the fingerprint of the client's key, and connects only to the instance named in the
+answer. The listener takes the gateway by its projected token, as the API server reviews it, and
+runs on a database pool of its own (`EhosWeb.Internal`). Every 15 seconds the gateway reports its
+tunnels there; a tunnel of a session that ended, expired or whose person lost the right closes, and
+that last session ends as `revoked`. A session has at most three tunnels through every gateway pod
+together. While the governance plane does not answer, open tunnels stay to the session's end and
+new ones are refused (`test/ehos/gateway_test.exs`, `test/cluster/data_gateway_test.exs`). Network
+rules let only the ingress controller reach the gateway, only the gateway reach the internal
+listener, and the gateway reach nothing but DNS, that listener and the instances' PostgreSQL
+(`test/cluster/data_gateway_network_test.exs`).
 
 EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)). The
 governance plane decides it in the order the record gives and records it under one lock; outside

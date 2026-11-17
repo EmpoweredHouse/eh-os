@@ -1,6 +1,6 @@
 defmodule Ehos.RateLimit do
   @moduledoc """
-  Counts calls in fixed windows, in ETS on each governance node (Hammer). A limit is checked where
+  Counts calls in fixed windows, in ETS on each governance node and each data gateway pod (Hammer). A limit is checked where
   it applies, with `hit/4`, and is a constant of the code that applies it; a node that restarts
   forgets its counts, and two nodes count apart, so a limit bounds the work one caller makes a
   node do, not an exact rate.

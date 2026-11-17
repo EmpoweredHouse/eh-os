@@ -22,32 +22,31 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3c · A session's role, from an object | ☑ merged on 14 November 2026 (`0e4670b9`), before CI's Cluster job on it ended | [#1590](https://github.com/EmpoweredHouse/eh-os/issues/1590); PRs #1596, #1597, #1598 |
 | 3d · The keeper | ☑ merged on 14 November 2026 (`f5e26bd7`); its keeper tests passed on CI's Cluster job, which failed in `RolloutTest` for want of CPU on its node ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)); [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600); PR #1602 |
 | 4 · A session: decided, recorded, ended | ☑ merged on 16 November 2026 (`73518f0b`), Cluster passed on both pull requests | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PRs #1608, #1617 |
-| 5 · The data gateway | ☐ | |
+| 5 · The data gateway | ☑ merged on 17 November 2026 (`c4125e0b`), before CI's Cluster job on it ended; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md) and [D-181](../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md) accepted by the user | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623); PR #1626 |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
 | 7 · The console's sessions | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 4 is merged: EHOS's API opens, lists and ends a person's data session
-([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). The governance plane decides it
-from `ehos.data.read` or `ehos.data.write`, in production only from a role binding there, keeps
-and records it, writes its `EhosSession` and answers once the role is applied: a session alone
-signs in within 2 seconds, each of 50 together within 30 (D-177). A deployment ends the sessions
-on its application × environment first, and the operator holds its rollout until their roles are
-ended and the keeper has had its time. No person reaches a session yet: the data gateway and
-`ehosctl`'s commands are steps 5 and 6. A database outside the installation (D-170) waits for
-this stage to close ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)).
+**Current:** step 5 is merged: the data gateway carries a person's data session to its database
+at `data.<host>`, one WebSocket for each database connection, with TLS between the client and the
+database inside it ([#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623)). It accepts a
+tunnel only from the client that holds the session's key, and its check every fifteen seconds
+closes the tunnels of a session that ended or whose person lost the role binding. Its cluster
+tests had not finished on CI when it merged. No person reaches a session yet: `ehosctl`'s commands
+are step 6.
 
 **Next:**
 
-1. Step 5, the data gateway. Its tunnels are checked every fifteen seconds, which is where a role
-   binding removed ends a session (D-116's check).
+1. Check that CI's Cluster job passes `test/cluster/data_gateway_test.exs` and
+   `test/cluster/data_gateway_network_test.exs`; they had not run to the end when step 5 merged.
 2. Step 6 in ehos-tools, `ehosctl db connect` and `db tunnel`
-   ([EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924)).
+   ([EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924)), on
+   the wire of D-179 and the `ehos_tunnel` package.
 3. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group; and whether D-169 is amended for data
    sessions' bounded refusals (#1606). Follow-ups: #1594, #1595 (step 3c's), #1601, #1604 (step
-   3d's), #1609 (CI's Cluster job's CPU).
+   3d's), #1609 (CI's Cluster job's CPU), #1625 (step 5's).
 
 ## Context
 

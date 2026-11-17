@@ -299,7 +299,8 @@ person is still there
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
 The job's own token, with `contents: read` and `packages: read`, reads the release
 (`EHOS_RELEASE_TOKEN`) and pulls it (`GHCR_USERNAME` and `GHCR_TOKEN`), and is written into the
-cluster as `ehos-pull-credential` before the release is installed. That token may pull
+cluster as `ehos-pull-credential` before the release is installed: in `ehos-system`, and in
+`ehos-data`, where the keeper pulls the image of EHOS. That token may pull
 `ehos-ledger`'s image and acme-dns's, ehos-tools' build of it, too, because each package grants
 this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
