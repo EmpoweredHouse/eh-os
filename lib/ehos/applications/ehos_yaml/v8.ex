@@ -92,28 +92,18 @@ defmodule Ehos.Applications.EhosYaml.V8 do
 
   # D-175: a service agreement is for one application and one service, so the file names each
   # service once.
-  defp each_service_once(%EhosYaml{services: services}) do
-    {errors, _first} =
-      services
-      |> Enum.with_index()
-      |> Enum.reduce({[], %{}}, fn {%Service{name: name}, index}, {errors, first} ->
-        case first do
-          %{^name => earlier} ->
-            error =
-              V1.error(
-                ["needs", "services", index, "name"],
-                "is also the name of needs.services[#{earlier}]"
-              )
-
-            {[error | errors], first}
-
-          _new ->
-            {errors, Map.put(first, name, index)}
+  defp each_service_once(%EhosYaml{services: services}),
+    do:
+      V1.each_once(
+        services,
+        fn %Service{name: name} -> name end,
+        fn _service, index, earlier ->
+          V1.error(
+            ["needs", "services", index, "name"],
+            "is also the name of needs.services[#{earlier}]"
+          )
         end
-      end)
-
-    Enum.reverse(errors)
-  end
+      )
 
   # A name is one workload: the application the file names is not a utility service it calls.
   defp not_its_own(%EhosYaml{application: application, services: services}) do
