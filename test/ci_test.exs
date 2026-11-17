@@ -53,7 +53,9 @@ defmodule Ehos.CITest do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
 
     assert jobs["cluster-gate-opens"]["needs"] == "changes"
-    assert jobs["cluster-gate-closes"]["needs"] == ~w(changes cluster-gate-opens cluster)
+
+    assert jobs["cluster-gate-closes"]["needs"] ==
+             ~w(changes cluster-gate-opens cluster-plan cluster)
 
     assert steps_run(jobs["cluster-gate-opens"]) =~
              ~s(if [[ "$FILTER" == success && "$TOUCHES" == false && "$FULL" != true ]]; then\n  state=success)

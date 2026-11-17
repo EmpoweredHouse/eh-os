@@ -1293,11 +1293,11 @@ jobs:
   # request's.
   cluster-gate-closes:
     name: Cluster gate closes
-    needs: [changes, cluster-gate-opens, cluster]
+    needs: [changes, cluster-gate-opens, cluster-plan, cluster]
     if: >-
       ${{ !cancelled()
       && github.event_name == 'pull_request' && github.base_ref == 'main'
-      && needs.cluster.result != 'skipped'
+      && (needs.cluster.result != 'skipped' || needs.cluster-plan.result == 'failure')
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
         || contains(github.event.pull_request.labels.*.name, 'cluster-full')) }}
     runs-on: ubuntu-24.04
@@ -1309,7 +1309,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CLUSTER: ${{ needs.cluster.result }}
+          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it.
+          CLUSTER: ${{ needs.cluster-plan.result == 'failure' && 'plan failure' || needs.cluster.result }}
         run: |
           if [[ "$CLUSTER" == success ]]; then
             state=success description="Cluster passed on this commit"

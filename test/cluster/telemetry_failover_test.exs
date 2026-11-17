@@ -81,14 +81,17 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
       end)
     after
       # Each part is put back whatever became of the other, and whether or not it was stopped:
-      # a merge patch's null removes the selector, and does nothing where there is none.
-      _patched =
+      # a merge patch's null removes the selector, and does nothing where there is none. Each is
+      # checked after both ran: a stopped part's rollout reports success with nothing to roll out.
+      patched =
         kubectl(
           ["patch" | @collector] ++
             ["-p", ~s({"spec":{"template":{"spec":{"nodeSelector":null}}}})]
         )
 
-      _scaled = kubectl(["scale", "--replicas=1" | store])
+      scaled = kubectl(["scale", "--replicas=1" | store])
+      assert {_output, 0} = patched
+      assert {_output, 0} = scaled
       kubectl!(["rollout", "status", "--timeout=2m" | store])
       kubectl!(["rollout", "status", "--timeout=2m" | @collector])
     end

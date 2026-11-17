@@ -146,8 +146,14 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   @tag evidence: "FM-19"
   test "at its address, expired, foreign-signed and other-audience credentials are refused by ledger itself, with no row",
        %{clerk: clerk} do
-    # ledger's pods outlive a run on a cluster that is kept: only their lines from here on count.
-    since = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    # ledger's pods outlive a run on a cluster that is kept: only their lines from here on count,
+    # with 30 s for a node whose clock is behind this one's, as a desktop's VM can be.
+    since =
+      DateTime.utc_now()
+      |> DateTime.add(-30)
+      |> DateTime.truncate(:second)
+      |> DateTime.to_iso8601()
+
     %{current: ehos_key} = Keys.from_pems([signing_key_pem()])
     {:ok, claims} = Joken.peek_claims(clerk["token"])
     now = System.os_time(:second)
