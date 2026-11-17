@@ -188,6 +188,15 @@ defmodule EhosWeb.Navigation do
          icon: "hero-clock",
          section: "Your access"
        }},
+      # D-116: one's own data sessions, which anyone signed in may see and end.
+      {:signed_in,
+       %{
+         id: "nav-my-data-sessions",
+         label: "Data sessions",
+         to: ~p"/me/sessions",
+         icon: "hero-circle-stack",
+         section: "Your access"
+       }},
       # Checking a file decides nothing, so anyone signed in may (D-51).
       {:signed_in,
        %{

@@ -568,7 +568,6 @@ defmodule Ehos.DataAccess do
 
     with {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
       at = {:application, app.id, env.id}
-      principal = principal(scope)
 
       query =
         from s in Session,
@@ -576,16 +575,40 @@ defmodule Ehos.DataAccess do
           where: is_nil(s.ended_at),
           order_by: [desc: s.opened_at]
 
-      cond do
-        Authority.allowed?(principal, @manage, at) ->
+      case listing(principal(scope), at) do
+        :every ->
           {:ok, Repo.all(query)}
 
-        match?(%Person{}, principal) and Authority.scopes(principal, @read) != [] ->
-          {:ok, Repo.all(from s in query, where: s.person_id == ^principal.id)}
+        {:own, person_id} ->
+          {:ok, Repo.all(from s in query, where: s.person_id == ^person_id)}
 
-        true ->
+        :none ->
           refused(scope, "data.session.read", capability: @manage, scope: at, details: given)
       end
+    end
+  end
+
+  @doc """
+  Whether `list/3` lists sessions on `application` in `environment` for `scope`, every one or
+  their own, as it decides; asking records nothing, so the console asks before it shows the list.
+  """
+  @spec listable?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  def listable?(scope, %Application{id: application_id}, %Environment{id: environment_id}),
+    do: listing(principal(scope), {:application, application_id, environment_id}) != :none
+
+  # Whose sessions there `principal` may list: every one's for whoever manages role bindings
+  # there, their own for a person who may open one anywhere, and nobody's otherwise. Each listed
+  # session is one they may also end (`may_see/3`).
+  defp listing(principal, at) do
+    cond do
+      Authority.allowed?(principal, @manage, at) ->
+        :every
+
+      match?(%Person{}, principal) and Authority.scopes(principal, @read) != [] ->
+        {:own, principal.id}
+
+      true ->
+        :none
     end
   end
 

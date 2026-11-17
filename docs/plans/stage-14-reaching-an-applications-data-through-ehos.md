@@ -24,7 +24,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 4 · A session: decided, recorded, ended | ☑ merged on 16 November 2026 (`73518f0b`), Cluster passed on both pull requests | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PRs #1608, #1617 |
 | 5 · The data gateway | ☑ merged on 17 November 2026 (`c4125e0b`), before CI's Cluster job on it ended; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md) and [D-181](../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md) accepted by the user | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623); PR #1626 |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☐ | |
-| 7 · The console's sessions | ☐ | |
+| 7 · The console's sessions | ◐ started on 17 November 2026 | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647) |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 

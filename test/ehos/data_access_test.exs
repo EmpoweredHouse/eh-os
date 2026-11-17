@@ -552,6 +552,18 @@ defmodule Ehos.DataAccessTest do
       assert DataAccess.list(Scope.api(reader(c)), c.application.name, c.staging.name) ==
                {:ok, []}
     end
+
+    test "says whether it lists for someone as it decides, and records nothing for asking", c do
+      member = person_fixture()
+      bind_role(member, "ehos.member", :platform)
+      manager = person_fixture()
+      bind_role(manager, "ehos.application_administrator", {:application, c.application.id})
+
+      refute DataAccess.listable?(Scope.api(member), c.application, c.staging)
+      assert DataAccess.listable?(Scope.api(reader(c)), c.application, c.staging)
+      assert DataAccess.listable?(Scope.api(manager), c.application, c.production)
+      assert events("data.session.read") == []
+    end
   end
 
   describe "reading a session" do

@@ -40,6 +40,10 @@ defmodule EhosWeb.ApplicationLive do
   ask to call it there, with "Agree" and "Withdraw" for the same holder; an application's lists
   the utility services it asks to call there, and whether a service agreement holds (D-175).
 
+  An environment's tab lists the data sessions open there (D-116): every one for whoever manages
+  role bindings there, their own for a person who may open one, as `Ehos.DataAccess.list/3`
+  decides, each with "End data session"; anyone else sees no such section.
+
   This module reads, decides and moves between tabs; each tab's part is shown by its own module
   beside it: `EhosWeb.ApplicationLive.Builds`, `EhosWeb.ApplicationLive.Roles`,
   `EhosWeb.ApplicationLive.Environment`, `EhosWeb.ApplicationLive.Secrets`,
@@ -53,6 +57,7 @@ defmodule EhosWeb.ApplicationLive do
     scope: :within_application
 
   import EhosWeb.ApplicationLive.Builds
+  import EhosWeb.DataSessionComponents
   import EhosWeb.ApplicationLive.Environment
   import EhosWeb.ApplicationLive.Roles
   import EhosWeb.ApplicationLive.Secrets
@@ -61,10 +66,12 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Builds
+  alias Ehos.DataAccess
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
+  alias Ehos.Principals
   alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.Secrets
   alias Ehos.Services.Agreements, as: ServiceAgreements
@@ -255,6 +262,28 @@ defmodule EhosWeb.ApplicationLive do
         approve?={@approve?}
       />
 
+      <.section
+        :if={is_nil(@setting) and is_binary(@tab) and is_list(@data_sessions)}
+        id="data-sessions"
+        title="Data sessions"
+      >
+        <:description>
+          <%= if @data_every? do %>
+            These people have a data session open on the database of {@application.name} in {@environment.name}. A data session gives one person a database role of their own until it ends. If you end a session here, EHOS takes away the access of its database role to the data and closes its connections.
+          <% else %>
+            These are your own data sessions open on the database of {@application.name} in {@environment.name}. A person who manages role bindings here sees the data sessions of every person.
+          <% end %>
+        </:description>
+
+        <.data_sessions id="data-sessions-list" sessions={@data_sessions} people={@data_people}>
+          <:empty>
+            <span id="no-data-sessions">
+              No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open. A person opens one with <code>ehosctl db connect</code>.
+            </span>
+          </:empty>
+        </.data_sessions>
+      </.section>
+
       <.default_form
         :if={@setting == :default and is_list(@defaults)}
         application={@application}
@@ -373,6 +402,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:service_agreements, [])
      |> assign(:secrets, nil)
      |> assign(:secrets_manage?, false)
+     |> assign(data_sessions: nil, data_people: %{}, data_every?: false)
      |> assign(:secret_form, empty_secret_form())
      |> assign(:default_form, empty_default_form())
      |> assign(:setting, nil)
@@ -657,6 +687,7 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:mail, mail)
       |> assign(:service_agreements, services)
       |> assign_secrets(application, environment)
+      |> assign_data_sessions(application, environment)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
       # D-93: its logs, for whoever may read them there.
@@ -1051,6 +1082,30 @@ defmodule EhosWeb.ApplicationLive do
   def handle_event(action, _params, socket) when action in ["agree_side", "withdraw_side"],
     do: {:noreply, socket}
 
+  # D-116: the event can name any session, or none; ending it decides, as the API's does, and
+  # records a refusal.
+  def handle_event(
+        "end_data_session",
+        params,
+        %{assigns: %{environment: %{} = environment}} = socket
+      ) do
+    id = if is_map(params) and is_binary(params["id"]), do: params["id"], else: ""
+
+    socket =
+      case DataAccess.end_session(socket.assigns.current_scope, id) do
+        {:ok, session} ->
+          label = get_in(socket.assigns.data_people, [session.person_id, :label])
+          put_flash(socket, :info, ended(session, label))
+
+        {:error, reason} ->
+          put_flash(socket, :error, refused(reason))
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event("end_data_session", _params, socket), do: {:noreply, socket}
+
   # D-99: the value goes to OpenBao and is kept in no assign: the form is emptied whatever happens.
   def handle_event("set_secret", params, %{assigns: %{environment: %{} = environment}} = socket),
     do: guard_secret_event(socket, fn -> set_secret_event(params, environment, socket) end)
@@ -1136,4 +1191,29 @@ defmodule EhosWeb.ApplicationLive do
     do: String.split(hosts, ",", trim: true)
 
   defp shown_hosts(_params), do: []
+
+  # D-116: the open data sessions there, as the API lists them, for whoever may list them; the
+  # section is not shown to anyone else, and asking whether they may records nothing.
+  defp assign_data_sessions(socket, application, environment) do
+    scope = socket.assigns.current_scope
+
+    listed =
+      DataAccess.listable?(scope, application, environment) and
+        DataAccess.list(scope, application.name, environment.name)
+
+    shown_sessions(socket, listed, {:application, application.id, environment.id})
+  end
+
+  defp shown_sessions(socket, {:ok, sessions}, at) do
+    assign(socket,
+      data_sessions: sessions,
+      data_people: Principals.labels(Enum.map(sessions, & &1.person_id)),
+      # Only what the section says: the list itself is the decision's.
+      data_every?:
+        Authority.allowed?(socket.assigns.current_scope.person, "ehos.role_binding.manage", at)
+    )
+  end
+
+  defp shown_sessions(socket, _not_listed, _at),
+    do: assign(socket, data_sessions: nil, data_people: %{}, data_every?: false)
 end
