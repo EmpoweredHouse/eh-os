@@ -123,7 +123,9 @@ rules let only the ingress controller reach the gateway, only the gateway reach 
 listener, and the gateway reach nothing but DNS, that listener and the instances' PostgreSQL
 (`test/cluster/data_gateway_network_test.exs`).
 
-EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)). The
+EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)), and the
+console lists and ends one through the same decisions (`Ehos.DataAccess.open_sessions/3`,
+`end_session/2`). The
 governance plane decides it in the order the record gives and records it under one lock; outside
 the lock it writes the session's object and waits, through one watch per server, until the
 operator says the role is applied, and ends the session when that does not come in time or

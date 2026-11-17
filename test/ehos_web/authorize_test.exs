@@ -6,8 +6,8 @@ defmodule EhosWeb.AuthorizeTest do
 
   # The pages that need no capability: signing in, setting a forgotten password (D-163), a person's
   # own account, the console's settings
-  # in their browser, roles, credentials, activity (D-82) and GitHub accounts (D-110), and checking
-  # an ehos.yaml, which decides nothing (D-51).
+  # in their browser, roles, credentials, activity (D-82), GitHub accounts (D-110) and data
+  # sessions (D-116), and checking an ehos.yaml, which decides nothing (D-51).
   @no_capability [
     EhosWeb.PersonLive.Login,
     EhosWeb.PersonLive.Confirmation,
@@ -16,6 +16,7 @@ defmodule EhosWeb.AuthorizeTest do
     EhosWeb.SystemSettingsLive,
     EhosWeb.MyRolesLive,
     EhosWeb.MyActivityLive,
+    EhosWeb.MyDataSessionsLive,
     EhosWeb.GitHubAccountsLive,
     EhosWeb.CredentialsLive,
     EhosWeb.EhosYamlLive
