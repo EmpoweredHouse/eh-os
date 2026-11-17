@@ -78,10 +78,11 @@ GitHub (`docs/releases.md`).
   as it was with the earlier domains or service agreements. Before, it kept that copy until the
   next deployment, so the change did not reach the pods. The `EhosDeployment` reports such a
   rollout as not progressing.
-- While a deployment moves an entry to another port, the network rules admit the callers of a
-  utility service and the ingress controller to the old pods and the new ones. The rules now
+- While a deployment moves an entry to another port, the network rules admit the ingress
+  controller and the callers of a utility service to the old pods and the new ones. The rules now
   name the entry, not its port. Before, they admitted only the new port, so the old pods were cut
-  off until the new pods were ready.
+  off until the new pods were ready. The callers of a utility service still get a new address
+  with the new port, and are started again with it.
 
 ### Security
 
