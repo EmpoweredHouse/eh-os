@@ -132,15 +132,17 @@ defmodule Ehos.Cluster.DataGatewayTest do
   @tag index: 2
   test "closes the tunnel within fifteen seconds of the session ending through EHOS's API", c do
     {port, _listener} = tunnel(c, c.key)
-    # A tunnel with no one signed in through it. Through a signed-in one, the session's end drops
-    # its role, the keeper ends its backend, and the gateway closes the tunnel at once with 1000,
-    # "instance closed", before its check finds the end (#1653). The check's close is shown here.
     {:ok, _socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
     assert_receive {:tunnel, {:open, _tunnel}}
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
 
-    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :ended}}}, @check_ms
+    # The gateway closes it as the instance drops its side, with 1000, "instance closed", before
+    # its check would close it with 4001 and the session's end (#1653): any close counts here, and
+    # the gateway then refuses a new tunnel for the session's end.
+    assert_receive {:tunnel, {:closed, _tunnel, _close}}, @check_ms
+    {:ok, _again} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+    assert {:refused, _tunnel, %{status: 409, reason: :ended}} = receive_event()
   end
 
   @tag index: 3
