@@ -483,8 +483,9 @@ defmodule Ehos.Services.Agreements do
   @doc """
   Withdraws, as a decision of `scope`, the service agreement that the application may call the
   utility service in the environment (D-175). Refused, and recorded, as `agree/4` is, and as
-  `:not_found` when none is given, also when the application is none or a utility service. The application opens no new connection to the service once the
-  operator writes the service's rule again.
+  `:not_found` when none is given, also when the application is none or a utility service. The
+  application opens no new connection to the service once the operator writes the service's rule
+  again.
   """
   @spec withdraw(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
@@ -818,7 +819,7 @@ defmodule Ehos.Services.Agreements do
            # A wrong-way request is refused at the first row, so no decision takes an
            # application's row before a service's.
            %Application{kind: :service} = service <- lock(service_id) || :not_found,
-           caller = lock(application_id),
+           caller = lock_caller(application_id),
            :ok <- own_side(side, caller),
            # D-98: an ephemeral environment belongs to one application, so it never holds both.
            true <- Environments.of_application?(environment, service_id) || :not_found,
@@ -850,6 +851,17 @@ defmodule Ehos.Services.Agreements do
 
   defp lock(nil), do: nil
   defp lock(id), do: Applications.lock_application(id)
+
+  # Only an application's row is taken as the second: two decisions with two utility services the
+  # other way round would otherwise each wait for the other's.
+  defp lock_caller(nil), do: nil
+
+  defp lock_caller(id) do
+    case Repo.get(Application, id) do
+      %Application{kind: :application} -> Applications.lock_application(id)
+      other -> other
+    end
+  end
 
   # The application's side is decided only for an application; the service is checked before.
   defp own_side(:application, %Application{kind: :application}), do: :ok

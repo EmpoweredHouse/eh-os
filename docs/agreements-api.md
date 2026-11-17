@@ -159,8 +159,7 @@ Refusals:
 For the side of the application, 403 `forbidden` means that the person may not approve the releases
 of the application there. 404 `not_found` means that `:name` is no application, `:service` is no
 utility service, or the environment is none or removed. It also means that no service agreement is
-given, or,
-for a withdrawal, that the side of the application is not given.
+given, or, for a withdrawal, that the side of the application is not given.
 
 EHOS records each one as `service.agree`, `service.withdraw`, `service.agree_application` or
 `service.withdraw_application`, allowed or refused. A refused
