@@ -517,6 +517,67 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     end
   end
 
+  # D-186: an upgrade that would move a database a resource binding names is refused by the
+  # chart's Job before Helm changes anything: the operator keeps its settings, and the
+  # EhosResource its spec. One that no binding names may leave the list.
+  describe "an upgrade that moves a bound database outside" do
+    setup %{entries: entries, dir: dir} do
+      environment = "cluster-test-bound-#{System.unique_integer([:positive])}"
+      on_exit(fn -> outside_eval!(action: "remove", environment: environment) end)
+      outside_eval!(action: "bind", environment: environment, resource: "stand-in-fit")
+
+      %{
+        fit: entries["stand-in-fit"],
+        others:
+          entries |> Map.delete("stand-in-fit") |> Map.values() |> Enum.sort_by(& &1["name"]),
+        values: fn data -> values_file(%{"dataResources" => data}, dir) end
+      }
+    end
+
+    test "is refused before the chart changes anything, for each way it moves", %{
+      fit: fit,
+      others: others,
+      values: values
+    } do
+      settings = operator_settings()
+      spec = resource_spec("stand-in-fit")
+      shared = chart_default_instance()
+
+      for {why, data} <- [
+            {"taken away", %{"external" => others}},
+            {"another host", %{"external" => [%{fit | "host" => "pg15.#{@domain}"} | others]}},
+            {"another port", %{"external" => [%{fit | "port" => 6432} | others]}},
+            {"another database", %{"external" => [%{fit | "database" => "other"} | others]}},
+            {"moved to the instances' list",
+             %{"postgres" => [shared, %{shared | "name" => "stand-in-fit"}], "external" => others}}
+          ] do
+        assert {:error, message} = ClusterRelease.upgrade(["-f", values.(data)]),
+               "an upgrade with stand-in-fit #{why} was not refused"
+
+        assert message =~ "pre-upgrade hooks failed", "#{why}: #{message}"
+        assert upgrade_check_log() =~ "stand-in-fit, which resource bindings name", why
+        assert operator_settings() == settings, "#{why} changed the operator's settings"
+        assert resource_spec("stand-in-fit") == spec, "#{why} changed its EhosResource"
+      end
+    end
+
+    test "lets a database no binding names leave the list", %{
+      fit: fit,
+      others: others,
+      values: values
+    } do
+      kept = Enum.reject(others, &(&1["name"] == "stand-in-old"))
+
+      # The module's other tests check stand-in-old: it is listed again after this one.
+      on_exit(fn ->
+        ClusterRelease.upgrade!(["-f", values.(%{"external" => [fit | others]})])
+      end)
+
+      assert ClusterRelease.upgrade(["-f", values.(%{"external" => [fit | kept]})]) == :ok
+      refute "stand-in-old" in Enum.map(operator_settings()["externalResources"], & &1["name"])
+    end
+  end
+
   # D-170: ehos-ledger, deployed through the governance plane to an environment whose default
   # PostgreSQL is the database outside: its migration runs as the schema's owner, and it serves
   # as the runtime role.
@@ -665,6 +726,42 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert status["typeChecking"] in [%{}, nil], inspect(status, pretty: true)
     end
+  end
+
+  defp values_file(values, dir) do
+    path = Path.join(dir, "values-#{System.unique_integer([:positive])}.json")
+    File.write!(path, Jason.encode!(values))
+    path
+  end
+
+  # The operator's settings, as the chart rendered them into its Deployment.
+  defp operator_settings do
+    kubectl!([
+      "-n",
+      namespace(),
+      "get",
+      "deployment",
+      "ehos-operator",
+      "-o",
+      ~s|jsonpath={.spec.template.spec.containers[0].env[?(@.name=="EHOS_ENVIRONMENT_SETTINGS")].value}|
+    ])
+    |> Jason.decode!()
+  end
+
+  defp resource_spec(name) do
+    kubectl!(["-n", namespace(), "get", "ehosresource", name, "-o", "jsonpath={.spec}"])
+    |> Jason.decode!()
+  end
+
+  defp upgrade_check_log,
+    do: kubectl!(["-n", namespace(), "logs", "job/ehos-upgrade-check", "--tail=50"])
+
+  # The chart's own first instance, as values.yaml lists it.
+  defp chart_default_instance do
+    "deploy/charts/ehos/values.yaml"
+    |> YamlElixir.read_from_file!()
+    |> get_in(["dataResources", "postgres"])
+    |> hd()
   end
 
   defp outside_deployment(app, environment, data) do

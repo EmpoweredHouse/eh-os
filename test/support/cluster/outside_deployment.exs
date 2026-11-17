@@ -10,6 +10,8 @@
 #   `resource`, a database outside the installation the chart lists (D-170). The resource is
 #   classified to serve non-production environments unless it is already; one classified otherwise
 #   stops the script, since a class is set once. Prints the deployment.
+# - `"bind"`: makes `environment` as "deploy" does and binds its default PostgreSQL to `resource`,
+#   with no deployment: a resource binding names the resource (D-186). Prints `bound`.
 # - `"remove"`: removes `environment` as the release command does (D-133), when it is there.
 #
 # The environment counts against the installation's six ephemeral ones (D-98) until the test
@@ -99,6 +101,12 @@ end
         resource = classified.(admin, given.resource)
         there = bound.(admin, environment_for.(given.environment), resource)
         decided.(Deployments.deploy(admin, there, given.image, given.manifest))
+
+      "bind" ->
+        admin = Scope.for_person(administrator.())
+        resource = classified.(admin, given.resource)
+        _there = bound.(admin, environment_for.(given.environment), resource)
+        Jason.encode!(%{bound: true})
 
       "remove" ->
         removed.(Environments.get_environment_by_name(given.environment))
