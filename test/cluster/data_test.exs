@@ -236,7 +236,7 @@ defmodule Ehos.Cluster.DataTest do
       )
     end)
 
-    rule = write!(Binding.network_policy(binding), dir)
+    rule = write!(Binding.network_policy(binding, %{external_resources: %{}}), dir)
     kubectl!(["--as", service_account("operator"), "create", "-f", rule])
     {namespace, %{Binding.application_label() => binding.application}}
   end
