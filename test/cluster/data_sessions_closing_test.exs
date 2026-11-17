@@ -75,7 +75,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   # its own for, from Maven Central, checked against the SHA-256 pinned here. Maven Central
   # publishes a SHA-1 alone; this SHA-256 is of the jar whose SHA-1 is the published one.
   @pgjdbc_version "42.7.14"
-  @pgjdbc_sha256 "TO BE PINNED"
+  @pgjdbc_sha256 "73914527305a40cce504b0d3d90b23caf565136912d607ae8ae7c5895512332c"
   @pgjdbc_url "https://repo1.maven.org/maven2/org/postgresql/postgresql/#{@pgjdbc_version}/postgresql-#{@pgjdbc_version}.jar"
 
   # A JDBC client of one query, run from source by `java` 11 or later: the URL ehosctl printed,
