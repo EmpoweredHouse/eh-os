@@ -1,0 +1,397 @@
+defmodule Ehos.Operator.ProvisionTest do
+  # D-170: a binding's roles and schema on a database outside the installation, made as its
+  # managing role against the test database's PostgreSQL, inside the sandbox's transaction, so the
+  # roles it makes are rolled back with it. Roles are the server's, so each test names its own.
+  use Ehos.DataCase, async: true
+
+  import ExUnit.CaptureIO
+  import Hammox
+
+  alias Ehos.Operator.{Binding, Provision}
+
+  @moduletag evidence: "D-170"
+
+  doctest Provision
+
+  setup do
+    suffix = System.unique_integer([:positive])
+    managing = "provision_managing_#{suffix}"
+    administrator = "provision_dba_#{suffix}"
+    Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+    Repo.query!("GRANT CREATE ON DATABASE #{database()} TO #{managing}")
+    Repo.query!("CREATE ROLE #{administrator} NOLOGIN")
+    application = "ledger#{suffix}"
+
+    request = %{
+      binding: %Binding{
+        application: application,
+        environment: "stand-in",
+        resource: "external",
+        schema: "ehos_#{application}_stand_in"
+      },
+      passwords: %{owner: password(), app: password()},
+      limits: %{owner: 5, app: 20},
+      administrator: administrator
+    }
+
+    %{managing: managing, administrator: administrator, request: request}
+  end
+
+  defp database, do: Repo.query!("SELECT current_database()").rows |> hd() |> hd()
+
+  defp password, do: Binding.new_password()
+
+  # Provisions as `role`, keeping each statement, then hands the connection back to the test's own
+  # role.
+  defp provisioned(role, request) do
+    Repo.query!("SET LOCAL ROLE #{role}")
+    test = self()
+
+    result =
+      Provision.provisioned(
+        fn sql, params ->
+          send(test, {:statement, sql})
+          Repo.query!(sql, params).rows
+        end,
+        request
+      )
+
+    Repo.query!("RESET ROLE")
+    result
+  end
+
+  defp statements do
+    receive do
+      {:statement, sql} -> [sql | statements()]
+    after
+      0 -> []
+    end
+  end
+
+  defp role(name) do
+    Repo.query!(
+      "SELECT rolcanlogin, rolconnlimit, rolsuper, rolcreaterole, rolcreatedb, rolinherit, " <>
+        "shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname = $1",
+      [name]
+    ).rows
+  end
+
+  defp members(group) do
+    Repo.query!(
+      "SELECT m.rolname, a.admin_option, a.inherit_option, a.set_option " <>
+        "FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid " <>
+        "JOIN pg_roles m ON m.oid = a.member WHERE g.rolname = $1 ORDER BY m.rolname",
+      [group]
+    ).rows
+  end
+
+  defp schema_owner(schema) do
+    Repo.query!(
+      "SELECT pg_get_userbyid(nspowner)::text FROM pg_namespace WHERE nspname = $1",
+      [schema]
+    ).rows
+  end
+
+  test "makes the two roles, the two groups and the schema, each marked as the binding's",
+       %{managing: managing, request: %{binding: binding} = request} do
+    assert %{"provisioned" => true, "reason" => "Provisioned"} = provisioned(managing, request)
+
+    owner = Binding.role_name(binding, :owner)
+    app = Binding.role_name(binding, :app)
+
+    assert role(owner) == [[true, 5, false, false, false, true, Binding.comment(binding, :owner)]]
+    assert role(app) == [[true, 20, false, false, false, true, Binding.comment(binding, :app)]]
+
+    for group <- Binding.groups() do
+      assert [[false, -1, false, false, false, true, comment]] =
+               role(Binding.role_name(binding, group))
+
+      assert comment == Binding.comment(binding, group)
+    end
+
+    assert schema_owner(binding.schema) == [[owner]]
+  end
+
+  test "leaves the managing role ADMIN OPTION on what it made, and no right to act as any",
+       %{managing: managing, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+
+    for role <- [:owner, :app | Binding.groups()] do
+      assert [managing, true, false, false] in members(Binding.role_name(binding, role))
+    end
+
+    refute Repo.query!(
+             "SELECT pg_has_role($1, $2, 'USAGE') OR pg_has_role($1, $2, 'SET')",
+             [managing, Binding.role_name(binding, :owner)]
+           ).rows == [[true]]
+  end
+
+  test "grants each group to the administrator's role, to grant on and not to read",
+       %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+
+    for group <- Binding.groups() do
+      assert [administrator, true, false, false] in members(Binding.role_name(binding, group))
+    end
+
+    Repo.query!("CREATE TABLE #{binding.schema}.t (id int)")
+    Repo.query!("GRANT USAGE ON SCHEMA #{binding.schema} TO #{binding.schema}_read")
+    Repo.query!("GRANT SELECT ON #{binding.schema}.t TO #{binding.schema}_read")
+
+    refute privilege?(administrator, "#{binding.schema}.t")
+
+    # A person's role, granted the group by the administrator as themselves, reads through it,
+    # also when it is NOINHERIT.
+    Repo.query!("CREATE ROLE #{binding.schema}_person NOLOGIN NOINHERIT")
+    Repo.query!("SET LOCAL ROLE #{administrator}")
+
+    Repo.query!(
+      "GRANT #{binding.schema}_read TO #{binding.schema}_person WITH INHERIT TRUE, SET FALSE"
+    )
+
+    Repo.query!("RESET ROLE")
+
+    assert privilege?("#{binding.schema}_person", "#{binding.schema}.t")
+  end
+
+  test "names no password in clear in any statement",
+       %{managing: managing, request: request} do
+    provisioned(managing, request)
+    sent = Enum.join(statements(), "\n")
+
+    refute sent =~ request.passwords.owner
+    refute sent =~ request.passwords.app
+    assert sent =~ "PASSWORD 'SCRAM-SHA-256$4096:"
+  end
+
+  test "runs again on what it made, with new passwords, and changes nothing else",
+       %{managing: managing, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+    statements()
+
+    again = %{
+      request
+      | passwords: %{owner: password(), app: password()},
+        limits: %{owner: 6, app: 21}
+    }
+
+    assert %{"provisioned" => true} = provisioned(managing, again)
+    refute Enum.any?(statements(), &(&1 =~ ~r/\A(CREATE|COMMENT)/))
+    assert [[true, 6 | _rest]] = role(Binding.role_name(binding, :owner))
+    assert schema_owner(binding.schema) == [[Binding.role_name(binding, :owner)]]
+  end
+
+  test "refuses a role of the binding's names that it did not make for this binding",
+       %{managing: managing, request: %{binding: binding} = request} do
+    app = Binding.role_name(binding, :app)
+    Repo.query!("CREATE ROLE #{app} NOLOGIN")
+
+    assert provisioned(managing, request) == %{
+             "provisioned" => false,
+             "reason" => "RoleTaken",
+             "message" =>
+               "The role #{app} is there and is not one EHOS made for #{binding.application} " <>
+                 "in stand-in."
+           }
+
+    assert role(Binding.role_name(binding, :owner)) == []
+  end
+
+  test "refuses a role another binding of the same schema's name made",
+       %{managing: managing, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+
+    # `a` in `b-c` and `a-b` in `c` share the schema ehos_a_b_c.
+    other = %{binding | application: binding.application <> "-stand", environment: "in"}
+
+    assert %{"provisioned" => false, "reason" => "RoleTaken"} =
+             provisioned(managing, %{request | binding: other})
+  end
+
+  test "refuses a schema another role owns, and changes nothing",
+       %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
+    owner = Binding.role_name(binding, :owner)
+    Repo.query!("CREATE ROLE #{owner} NOLOGIN")
+    Repo.query!("COMMENT ON ROLE #{owner} IS '#{Binding.comment(binding, :owner)}'")
+    Repo.query!("GRANT #{owner} TO #{managing} WITH ADMIN TRUE")
+    Repo.query!("CREATE SCHEMA #{binding.schema} AUTHORIZATION #{administrator}")
+
+    assert provisioned(managing, request) == %{
+             "provisioned" => false,
+             "reason" => "SchemaTaken",
+             "message" => "The schema #{binding.schema} is owned by another role."
+           }
+
+    assert role(Binding.role_name(binding, :app)) == []
+  end
+
+  test "refuses a schema whose roles are gone",
+       %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
+    Repo.query!("CREATE SCHEMA #{binding.schema} AUTHORIZATION #{administrator}")
+
+    assert %{"provisioned" => false, "reason" => "SchemaLeft"} = provisioned(managing, request)
+  end
+
+  test "a managing role that may not create roles is refused, and is left no membership",
+       %{request: request} do
+    plain = "provision_plain_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{plain} NOLOGIN")
+    error = assert_raise Postgrex.Error, fn -> provisioned(plain, request) end
+    Repo.query!("RESET ROLE")
+
+    assert Provision.statement_refused(error)["reason"] == "ManagingRoleRefused"
+    refute Provision.statement_refused(error)["message"] =~ "CREATE ROLE"
+    assert role(Binding.role_name(request.binding, :owner)) == []
+  end
+
+  test "a provisioning that fails after it took SET on the owner role leaves no membership",
+       %{request: %{binding: binding} = request} do
+    # A managing role that may make roles but not schemas: CREATE SCHEMA fails after the grant.
+    managing = "provision_noschema_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+
+    # As the Job's own transaction, which a refused statement rolls back whole.
+    assert {:error, %Postgrex.Error{postgres: %{code: :insufficient_privilege}}} =
+             Repo.transaction(fn ->
+               try do
+                 provisioned(managing, request)
+               rescue
+                 error in Postgrex.Error -> Repo.rollback(error)
+               end
+             end)
+
+    Repo.query!("RESET ROLE")
+
+    assert Repo.query!(
+             "SELECT FROM pg_auth_members a JOIN pg_roles m ON m.oid = a.member WHERE m.rolname = $1",
+             [managing]
+           ).rows == []
+
+    assert role(Binding.role_name(binding, :owner)) == []
+  end
+
+  test "quotes the administrator's role, which may hold characters a name needs quotes for",
+       %{managing: managing, request: %{binding: binding} = request} do
+    administrator = "dba.#{System.unique_integer([:positive])}@example.com"
+    Repo.query!(~s|CREATE ROLE "#{administrator}" NOLOGIN|)
+
+    assert %{"provisioned" => true} =
+             provisioned(managing, %{request | administrator: administrator})
+
+    assert [administrator, true, false, false] in members(Binding.role_name(binding, :read))
+  end
+
+  test "without an administrator's role, grants no group to anyone",
+       %{managing: managing, request: %{binding: binding} = request} do
+    provisioned(managing, %{request | administrator: nil})
+
+    assert members(Binding.role_name(binding, :write)) == [[managing, true, false, false]]
+  end
+
+  describe "the request" do
+    test "takes the binding and what it is given from the Job's variables" do
+      owner = password()
+      app = password()
+
+      assert %{
+               binding: %Binding{schema: "ehos_ledger_stand_in", application: "ledger"},
+               passwords: %{owner: ^owner, app: ^app},
+               limits: %{owner: 5, app: 20},
+               administrator: nil
+             } = Provision.request(variables(owner, app))
+    end
+
+    test "refuses a variable EHOS does not set, naming only the variable" do
+      error =
+        assert_raise ArgumentError, fn ->
+          Provision.request(%{variables(password(), password()) | "EHOS_OWNER_PASSWORD" => "x'"})
+        end
+
+      assert Exception.message(error) == "EHOS_OWNER_PASSWORD is not one EHOS sets"
+
+      assert_raise ArgumentError, "EHOS_APPLICATION is not one EHOS sets", fn ->
+        Provision.request(%{variables(password(), password()) | "EHOS_APPLICATION" => "Ledger"})
+      end
+    end
+  end
+
+  describe "a run of the Job" do
+    setup :verify_on_exit!
+
+    @tag :tmp_dir
+    test "prints that a server without TLS cannot be provisioned", %{tmp_dir: dir} do
+      config = Repo.config()
+      ca = Path.join(dir, "ca.crt")
+      File.write!(ca, "")
+
+      variables =
+        Map.merge(variables(password(), password()), %{
+          "PGHOST" => config[:hostname],
+          "PGPORT" => to_string(config[:port] || 5432),
+          "PGDATABASE" => config[:database],
+          "PGUSER" => config[:username],
+          "PGPASSWORD" => config[:password],
+          "PGSSLROOTCERT" => ca
+        })
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
+
+      line = String.trim(capture_io(&Provision.run/0))
+      assert String.starts_with?(line, Provision.marker())
+
+      assert line |> String.replace_prefix(Provision.marker(), "") |> Jason.decode!() == %{
+               "provisioned" => false,
+               "reason" => "CertificateNotVerified",
+               "message" => "The server does not offer TLS."
+             }
+    end
+  end
+
+  describe "the verifier" do
+    # Outside the sandbox: a role signs in only once it is committed.
+    test "is one PostgreSQL takes, and signs the role in with its password" do
+      config = Repo.config() |> Keyword.take([:hostname, :port, :database, :username, :password])
+      {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+      name = "provision_verifier_#{System.unique_integer([:positive])}"
+      secret = password()
+
+      on_exit(fn ->
+        {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+        Postgrex.query!(admin, "DROP ROLE IF EXISTS #{name}", [])
+      end)
+
+      Postgrex.query!(
+        admin,
+        "CREATE ROLE #{name} LOGIN PASSWORD '#{Provision.verifier(secret)}'",
+        []
+      )
+
+      {:ok, conn} =
+        Postgrex.start_link(
+          Keyword.merge(config,
+            username: name,
+            password: secret,
+            pool_size: 1,
+            backoff_type: :stop
+          )
+        )
+
+      assert %{rows: [[^name]]} = Postgrex.query!(conn, "SELECT current_user::text", [])
+    end
+  end
+
+  defp variables(owner, app) do
+    %{
+      "EHOS_APPLICATION" => "ledger",
+      "EHOS_ENVIRONMENT" => "stand-in",
+      "EHOS_OWNER_PASSWORD" => owner,
+      "EHOS_RUNTIME_PASSWORD" => app,
+      "EHOS_OWNER_CONNECTION_LIMIT" => "5",
+      "EHOS_RUNTIME_CONNECTION_LIMIT" => "20"
+    }
+  end
+
+  defp privilege?(role, table),
+    do:
+      Repo.query!("SELECT has_table_privilege($1, $2, 'SELECT')", [role, table]).rows == [[true]]
+end

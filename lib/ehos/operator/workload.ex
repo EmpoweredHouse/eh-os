@@ -1318,7 +1318,8 @@ defmodule Ehos.Operator.Workload do
       )
   end
 
-  # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
+  # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59):
+  # for a database outside the installation, its own CA's alone (D-170).
   defp volumes(workload, settings) do
     [Environment.tmp_volume(settings)] ++
       if(workload.migrate != [] or workload.seed != nil,
@@ -1330,7 +1331,12 @@ defmodule Ehos.Operator.Workload do
         else: []
       ) ++
       if(workload.binding,
-        do: [%{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}}],
+        do: [
+          %{
+            "name" => "data-ca",
+            "configMap" => %{"name" => Binding.location(workload.binding, settings).ca}
+          }
+        ],
         else: []
       ) ++ sign_in_volume(workload)
   end
