@@ -2,7 +2,7 @@
 
 <!-- generated: concept workload-kinds -->
 
-**Maturity:** [Building](../../plans/utility-services.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1621) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
@@ -51,7 +51,8 @@ A **utility service** is an application of another kind
   no credential and no TLS, and the node reaches every pod whatever the rules say. The cluster's
   DNS still answers a utility service, and it reaches the ingress controller, as every pod does,
   so one that is broken can send out what its callers give it that way, and to the hosts it names
-  ([G-1](../../ADR.md#g-1)).
+  ([G-1](../../ADR.md#g-1)). The threat model lists the other limits of this guard
+  ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 
 What runs today: `ehos.yaml` says the kind, and an application's names the utility services it
 calls. EHOS reads both and refuses a utility service's file that asks for what one may not have
@@ -67,10 +68,10 @@ environment of its own and promotes it as an application, approved by the same p
 A utility service that names hosts outside reaches them through a proxy of its own, as an
 application does ([reaching a host outside](../operation/hosts-outside.md),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). The operator
-marks a utility service's pods, and they open no connection to the other pods of their
-environment. A person who may deploy a utility service in an environment gives and withdraws a
-service agreement there, in the console, the API or `ehosctl`, which has it in no release yet.
-EHOS records each one
+marks a utility service's pods, and they open no direct connection to the other pods of their
+environment; through the ingress controller they still reach every public entry, as every pod
+does ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network)). A person who may deploy a utility service in an environment gives and withdraws a
+service agreement there, in the console, the API or `ehosctl`. EHOS records each one
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
 [the agreements API](../../agreements-api.md#service-agreements)). Where the service's version in
 force there names a host, the service agreement holds only once a person who may approve the
@@ -85,7 +86,8 @@ may approve for each caller, and agrees for each caller's side, so none is cut o
 ([`Ehos.Promotions.Callers`](../../../lib/ehos/promotions/callers.ex),
 [`test/ehos/service_hosts_promotion_test.exs`](../../../test/ehos/service_hosts_promotion_test.exs)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
-them the service's address; a change reaches the cluster without a deployment of either side
+them the service's address; a change reaches the cluster without a deployment of either side,
+except while the service's rollout is stalled, as below
 ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
 refuses to deploy an application to a production environment where a utility service it asks for
@@ -99,13 +101,13 @@ an application.
 `ehosctl` writes a utility service's `ehos.yaml` and its pipeline
 ([starting a utility service](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/init.md#start-a-utility-service)).
 The pipeline calls a shared workflow of ehos-tools, released with `ehosctl`
-([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)),
-and no release of `ehosctl` has either yet. `ehosctl` checks the `ehos.yaml` and writes the
+([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)).
+`ehosctl` checks the `ehos.yaml` and writes the
 bundle, so the repository needs no Elixir. That pipeline runs under a trust that names no
 workflow, because a trust that names one refuses a workflow that the repository calls from another
 repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 
-## What is not built
+## Where what runs falls short
 
 - **The hosts as a bound on what a caller sends.** The proxy holds the service to the hosts and
   ports it names, not to a path, a method or a body; the service's code alone bounds what it sends
@@ -114,6 +116,13 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **Hosts measured against what runs.** As for an application, a utility service's added hosts are
   measured against its version in force, not against what its deployment in force reaches
   ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
+- **A withdrawal and a stalled rollout of the service.** EHOS leaves a stalled service's object as
+  it is, and the operator keeps the callers of the service's last available version. A withdrawn
+  application then reaches the service until a deployment of the service ends the stall
+  ([#1611](https://github.com/EmpoweredHouse/eh-os/issues/1611)).
+- **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
+  is already open stays open
+  ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 - **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
   address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
 - **A utility service in another application's ephemeral environment.** Not designed: only the
