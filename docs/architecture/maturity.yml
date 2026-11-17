@@ -103,9 +103,10 @@ concepts:
   workload-kinds:
     area: application
     title: Kinds of workload
-    badge: building
+    badge: built
     records: [D-19, D-22, D-64, D-175]
-    plans: [utility-services.md]
+    pulls: [1588, 1592, 1603, 1615, 1621]
+    releases: [0.29.0]
   ownership-and-schema:
     area: application
     title: What a workload owns, and its schema
