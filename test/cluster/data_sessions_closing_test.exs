@@ -43,7 +43,6 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   alias Ehos.Dev.Cluster
 
-  @moduletag :tmp_dir
   @moduletag evidence: "D-171"
   @moduletag timeout: :timer.minutes(30)
 
@@ -89,7 +88,11 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   public class Probe {
     public static void main(String[] args) throws Exception {
-      try (Connection c = DriverManager.getConnection(args[0], null, System.getenv("PROBE_PASSWORD"));
+      java.util.Properties p = new java.util.Properties();
+      p.setProperty("password", System.getenv("PROBE_PASSWORD"));
+      p.setProperty("loginTimeout", "30");
+      p.setProperty("socketTimeout", "60");
+      try (Connection c = DriverManager.getConnection(args[0], p);
            Statement s = c.createStatement();
            ResultSet r = s.executeQuery("SELECT 'rows:' || count(*) FROM " + args[1])) {
         r.next();
@@ -176,6 +179,9 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   end
 
   test "1. a reader selects through ehosctl db connect, and is refused an insert", c do
+    # Another test's writer may have added a row, in whichever order the tests run.
+    rows = count!("SELECT count(*) FROM #{@table}")
+
     output =
       db_connect(c.terminals["reader"], [], """
       SELECT 'rows:' || count(*) FROM #{@table};
@@ -183,12 +189,16 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       INSERT INTO #{@table} (note) VALUES ('by a reader');
       """)
 
-    assert output =~ ~r/Opened the data session [0-9a-f-]{36} on ledger in production, to read/
-    assert output =~ "rows:2"
-    assert output =~ ~r/user:\S+:t/
-    assert output =~ "permission denied for table data_closing"
-    refute output =~ "INSERT 0 1"
-    assert count!("SELECT count(*) FROM #{@table}") == "2"
+    shown = shown(output)
+
+    assert output =~ ~r/Opened the data session [0-9a-f-]{36} on ledger in production, to read/,
+           shown
+
+    assert output =~ "rows:#{rows}", shown
+    assert output =~ ~r/user:\S+:t/, shown
+    assert output =~ "permission denied for table data_closing", shown
+    refute output =~ "INSERT 0 1", shown
+    assert count!("SELECT count(*) FROM #{@table}") == rows
   end
 
   test "2. a person without a data role, and one bound in another environment, are refused, and no session object is written",
@@ -201,7 +211,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       refute output =~ "Opened the data session"
     end
 
-    assert session_objects() == before
+    # Another test's ended session may lose its object meanwhile; none is added.
+    assert session_objects() -- before == []
 
     %{"events" => events, "sessions" => sessions} =
       records([c.ids["outsider"], c.ids["elsewhere"]])
@@ -232,10 +243,14 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       CREATE TABLE public.by_a_writer (id int);
       """)
 
-    assert output =~ ~r/Opened the data session [0-9a-f-]{36} on ledger in production, to write/
-    assert output =~ "INSERT 0 1"
-    assert output =~ "permission denied for schema #{@schema}"
-    assert output =~ "permission denied for schema public"
+    shown = shown(output)
+
+    assert output =~ ~r/Opened the data session [0-9a-f-]{36} on ledger in production, to write/,
+           shown
+
+    assert output =~ "INSERT 0 1", shown
+    assert output =~ "permission denied for schema #{@schema}", shown
+    assert output =~ "permission denied for schema public", shown
 
     assert count!("SELECT count(*) FROM #{@table} WHERE note = 'by a writer'") == "1"
 
@@ -317,7 +332,6 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   test "5. a session ended as the console ends it closes its tunnel, and its connection answers no more",
        c do
     session = tunnel!(c.terminals["ended"], [])
-    on_exit(fn -> stop_tunnel(session) end)
     conn = sign_in(session)
     assert answers?(conn)
 
@@ -331,14 +345,13 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     # A new connection's tunnel is refused for the session's end, which ehosctl says, and exits.
     {_status, output} = provoke_end(session)
-    assert output =~ "the data session was ended"
+    assert output =~ "the data session was ended", shown(output)
   end
 
   test "6. a client other than psql connects through ehosctl db tunnel with the CA verified and channel binding required",
        c do
     jar = pgjdbc!(c.root)
     session = tunnel!(c.terminals["client"], [])
-    on_exit(fn -> stop_tunnel(session) end)
 
     # The JDBC URL as ehosctl printed it: verify-ca against the data CA it wrote, and channel
     # binding required, which pgjdbc enforces from 42.7.12.
@@ -349,33 +362,44 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     File.write!(probe, @probe)
 
     # The password on the environment, never in a command's arguments.
+    # Bounded as every call to another program here is: pgjdbc waits forever by default.
     {output, status} =
-      System.cmd("java", ["-cp", jar, probe, session.jdbc, @table],
+      System.cmd("timeout", ["180", "java", "-cp", jar, probe, session.jdbc, @table],
         env: [{"PROBE_PASSWORD", session.password}],
         stderr_to_stdout: true
       )
 
     output = String.replace(output, session.password, "[password]")
     assert status == 0, "the JDBC client failed:\n#{output}"
-    assert output =~ ~r/^rows:\d+$/m
+    assert output =~ ~r/^rows:\d+$/m, output
   end
 
   test "7. an opening, a refusal and an end are recorded, and the session's password is in nothing EHOS keeps, returns or logs",
        c do
     since = DateTime.utc_now() |> DateTime.add(-5, :second) |> DateTime.to_iso8601()
     session = tunnel!(c.terminals["audited"], [])
-    on_exit(fn -> stop_tunnel(session) end)
     _conn = sign_in(session)
 
+    # The session's object, and its role's DatabaseRole and Secret, which the operator writes from
+    # it in ehos-data, while the session is open; the Secret's values decoded.
+    object = String.replace(session.user, "_", "-")
     objects = kubectl!(["-n", namespace(), "get", "ehossessions", "-o", "json"])
+    database_role = kubectl!(["-n", @data, "get", "databaserole", object, "-o", "json"])
 
-    {0, listed} = run(c.terminals["audited"], ["db", "sessions", "--mine", "--json"])
-    assert listed =~ session.id
+    secret =
+      kubectl!(["-n", @data, "get", "secret", "ehos-role-" <> object, "-o", "jsonpath={.data}"])
+      |> last_line()
+      |> Jason.decode!()
+      |> Enum.map_join("\n", fn {_key, value} -> Base.decode64!(value) end)
+
+    {status, listed} = run(c.terminals["audited"], ["db", "sessions", "--mine", "--json"])
+    assert status == 0 and listed =~ session.id, shown(listed)
 
     {refused, _output} = run(c.terminals["outsider"], ["db", "tunnel" | @app])
     assert refused == @refused
 
-    {0, ended} = run(c.terminals["audited"], ["db", "end", session.id, "--json"])
+    {status, ended} = run(c.terminals["audited"], ["db", "end", session.id, "--json"])
+    assert status == 0, shown(ended)
     {_status, rest} = provoke_end(session)
     tunnel_output = session.output <> rest
 
@@ -418,7 +442,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       for target <- [
             ["-n", namespace(), "deployment/ehos-governance", "--all-containers"],
             ["-n", namespace(), "deployment/ehos-operator"],
-            ["-n", namespace(), "deployment/ehos-gateway"],
+            # Each of the gateway's pods: a tunnel may go through any.
+            ["-n", namespace(), "-l", "app.kubernetes.io/component=gateway", "--prefix"],
             ["-n", @data, "deployment/ehos-keeper"]
           ],
           do: kubectl!(["logs", "--since-time=#{since}" | target])
@@ -427,6 +452,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       Jason.encode!(events),
       Jason.encode!(sessions),
       objects,
+      database_role,
+      secret,
       listed,
       ended,
       tunnel_output | logs
@@ -435,7 +462,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     for {text, where} <-
           Enum.zip(
             kept,
-            ~w(audit sessions objects listed ended tunnel governance operator gateway keeper)
+            ~w(audit sessions objects database-role secret listed ended tunnel governance operator
+               gateway keeper)
           ) do
       refute String.contains?(text, session.password), "the session's password is in #{where}"
     end
@@ -481,6 +509,9 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
         env: env,
         cd: String.to_charlist(terminal.dir)
       ])
+
+    {:os_pid, os_pid} = Port.info(port, :os_pid)
+    on_exit(fn -> stop_program(os_pid, "script") end)
 
     try do
       shown = read_pty(port, "", fn seen -> seen =~ "\n#{@done}" end)
@@ -610,6 +641,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   defp tunnel!(terminal, flags) do
     port = open_port(terminal, ["db", "tunnel" | @app ++ flags])
     {:os_pid, os_pid} = Port.info(port, :os_pid)
+    on_exit(fn -> stop_program(os_pid, terminal.binary) end)
     output = until_printed(port, "", 150_000)
 
     [_all, id] = Regex.run(~r/Opened the data session ([0-9a-f-]{36}) /, output)
@@ -622,7 +654,6 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     %{
       port_ref: port,
-      os_pid: os_pid,
       output: output,
       id: id,
       expires_at: expires_at!(terminal, id),
@@ -670,19 +701,38 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   # A new connection to the session's local port: its tunnel is refused for the session's end,
   # and ehosctl exits on it. What it printed after the connection, and its exit status.
+  # ehosctl may have exited already, on the gateway's close of an open tunnel for the end.
   defp provoke_end(session) do
-    {:ok, _socket} = :gen_tcp.connect(~c"127.0.0.1", session.port, [:binary, active: false])
+    _connected = :gen_tcp.connect(~c"127.0.0.1", session.port, [:binary, active: false], 5_000)
     await_exit(session, 30_000)
   end
 
-  # Ended as Ctrl-C would end it, from on_exit, where the test's process and its port are gone:
-  # the wrapper's children first, then the wrapper, by their process ids (Ehos.Ehosctl). A tunnel
-  # that exited already leaves nothing to end.
-  defp stop_tunnel(%{os_pid: os_pid}) do
-    pid = Integer.to_string(os_pid)
-    if pkill = System.find_executable("pkill"), do: System.cmd(pkill, ["-TERM", "-P", pid])
-    System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
+  # A program the test started, and what it started, ended from on_exit, where the test's process
+  # and its port are gone: closing a port ends neither Burrito's wrapper nor the BEAM it runs
+  # (Ehos.Ehosctl). Only while `pid` still runs `program`, so a process that took the number of
+  # one that exited is left alone. Children first, then the process.
+  defp stop_program(pid, program) do
+    case System.cmd("ps", ["-p", Integer.to_string(pid), "-o", "command="],
+           stderr_to_stdout: true
+         ) do
+      {command, 0} -> if String.contains?(command, program), do: stop_tree(Integer.to_string(pid))
+      {_none, _status} -> :ok
+    end
+
     :ok
+  end
+
+  defp stop_tree(pid) do
+    case System.find_executable("pgrep") do
+      nil ->
+        :ok
+
+      pgrep ->
+        for child <- pgrep |> System.cmd(["-P", pid]) |> elem(0) |> String.split(),
+            do: stop_tree(child)
+    end
+
+    System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
   end
 
   defp open_port(terminal, args) do
@@ -849,8 +899,11 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
         AND (has_schema_privilege(r.oid, n.oid, 'USAGE') OR has_schema_privilege(r.oid, n.oid, 'CREATE')
           OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid
                        AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
-                       AND has_table_privilege(r.oid, c.oid,
-                             'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')))
+                       AND (has_table_privilege(r.oid, c.oid,
+                              'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                            OR CASE WHEN c.relkind = 'S' THEN false
+                                    ELSE has_any_column_privilege(r.oid, c.oid,
+                                           'SELECT, INSERT, UPDATE, REFERENCES') END)))
       GROUP BY r.rolname HAVING count(*) > 1) many
     """
   end
