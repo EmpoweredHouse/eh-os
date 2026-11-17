@@ -2,7 +2,7 @@
 
 <!-- generated: concept workload-kinds -->
 
-**Maturity:** [Building](../../plans/utility-services.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1621) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
@@ -69,8 +69,7 @@ application does ([reaching a host outside](../operation/hosts-outside.md),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). The operator
 marks a utility service's pods, and they open no connection to the other pods of their
 environment. A person who may deploy a utility service in an environment gives and withdraws a
-service agreement there, in the console, the API or `ehosctl`, which has it in no release yet.
-EHOS records each one
+service agreement there, in the console, the API or `ehosctl`. EHOS records each one
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
 [the agreements API](../../agreements-api.md#service-agreements)). Where the service's version in
 force there names a host, the service agreement holds only once a person who may approve the
@@ -99,8 +98,8 @@ an application.
 `ehosctl` writes a utility service's `ehos.yaml` and its pipeline
 ([starting a utility service](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/init.md#start-a-utility-service)).
 The pipeline calls a shared workflow of ehos-tools, released with `ehosctl`
-([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)),
-and no release of `ehosctl` has either yet. `ehosctl` checks the `ehos.yaml` and writes the
+([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)).
+`ehosctl` checks the `ehos.yaml` and writes the
 bundle, so the repository needs no Elixir. That pipeline runs under a trust that names no
 workflow, because a trust that names one refuses a workflow that the repository calls from another
 repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
