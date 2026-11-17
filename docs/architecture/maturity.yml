@@ -254,7 +254,7 @@ concepts:
     area: operation
     title: Resources, resource bindings and schemas
     badge: built
-    records: [D-54, D-57, D-60, D-63, D-108, D-170]
+    records: [D-54, D-57, D-60, D-63, D-108, D-170, D-186]
     stages: [5]
     pulls: [527]
     gaps: [G-23]

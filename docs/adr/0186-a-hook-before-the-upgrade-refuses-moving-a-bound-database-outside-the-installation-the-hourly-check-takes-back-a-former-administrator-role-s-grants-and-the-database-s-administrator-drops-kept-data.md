@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-17
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-55, D-60, D-100, D-101, D-170, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
