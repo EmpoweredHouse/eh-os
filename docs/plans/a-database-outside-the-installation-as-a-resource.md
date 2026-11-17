@@ -26,7 +26,7 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | --- | --- | --- |
 | 0 · The decision record, the milestone and the plan's issue | ☑ | [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), accepted on 16 November 2026; [#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543); [#1546](https://github.com/EmpoweredHouse/eh-os/pull/1546), [#1627](https://github.com/EmpoweredHouse/eh-os/pull/1627) |
 | 1 · The chart lists a database outside the installation, and EHOS registers it | ◐ | [#1634](https://github.com/EmpoweredHouse/eh-os/issues/1634); [#1638](https://github.com/EmpoweredHouse/eh-os/pull/1638) |
-| 2 · The operator checks the database and keeps the network to it closed | ☐ | |
+| 2 · The operator checks the database and keeps the network to it closed | ◐ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641) |
 | 3 · A deployment gets its schema and roles there | ☐ | |
 | 4 · A removal drops what a deployment got | ☐ | |
 | 5 · The console, the API and `ehosctl` show and check it | ☐ | |
@@ -34,9 +34,9 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 1.
+**Current:** steps 1 and 2.
 
-**Next:** step 2.
+**Next:** step 3.
 
 ## Context
 
@@ -243,23 +243,31 @@ of the chart's schema.
 
 ### 2 · The operator checks the database and keeps the network to it closed
 
-- The `EhosResource` definition, which the chart writes from `dataResources.external`; the operator's
-  controller for it; the bundle of its CA (decision 5).
+- The `EhosResource` definition, which the chart writes in `ehos-system` from
+  `dataResources.external` and the governance plane only reads; the operator's controller for it;
+  a trust-manager bundle of each entry's `ca`, apart from the data CA's (decision 5). The step
+  shows on a new cluster how the chart writes an object whose definition it ships itself.
 - The check Job in `ehos-data` (decision 6): `Ehos.Operator.ResourceCheck`, beside `Grants` and
-  `Reclaim`, with its statements tested against a real PostgreSQL. It also checks the
-  `administratorRole`, makes its grant on every group again, and reads each group's members into
-  the status, bounded as D-170 says; the step says how a Job's result reaches the operator at
-  that size. A network rule for the Job's
-  pod to the listed ranges, beside what every pod in `ehos-data` reaches already. How the chart
-  writes an `EhosResource` when it ships the definition itself, and what computes a range's
-  overlap with the cluster's own, shown on a new cluster.
-- Admission: the clause that admits EHOS's Jobs in `ehos-data` (decision 2), and the clause that
-  admits a listed range in an environment's rule (decision 4). Each with a test that the rule
-  refuses what it must: another image, another command, a range the chart did not list.
+  `Reclaim`, EHOS's image, which mounts the managing role's Secret; the operator connects to no
+  database and reads no Secret there. It checks what D-170 lists, makes the `administratorRole`'s
+  grant on every group again, and reads each group's direct members into the status, bounded as
+  D-170 says. Its statements are tested against a real PostgreSQL. The step says how a result of
+  that size reaches the operator, which reads no Secret in `ehos-data`.
+- The network: a rule the chart writes for the check Job's pods to the listed ranges on the
+  entry's port, beside what every pod in `ehos-data` reaches already. The step says what computes
+  a range's overlap with the cluster's own pods, services and nodes.
+- Admission: the clause that admits in `ehos-data` only EHOS's Jobs (its image, the commands EHOS
+  names, the chart's values for the resource), and no CronJob; the clause that admits an `ipBlock`
+  in an environment's rule only when it equals a range the chart listed for a resource, on that
+  resource's port (D-136's one exception). Each with a test that it refuses what it must: another
+  image, another command, a range the chart did not list.
+- Out: a schema and roles (step 3), removal (step 4), the console, the API and `ehosctl` (step 5).
+  `Data.provision/4` keeps failing with `OutsideInstallation`, and everything stays behind the
+  development flag.
 
 Depends on: step 1. Ends with: on the local cluster, a PostgreSQL that runs outside `ehos-data`
 and outside CloudNativePG stands for the cloud's; its `EhosResource` reports fit, and one with a
-wrong CA, a superuser or PostgreSQL 15 reports why not.
+wrong CA, a superuser as managing role or PostgreSQL 15 reports why not. That is a cluster test.
 
 ### 3 · A deployment gets its schema and roles there
 
