@@ -21,7 +21,7 @@ accepted that day.
 | 4 · A utility service is deployed and promoted | ☑ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599), [#1603](https://github.com/EmpoweredHouse/eh-os/pull/1603) |
 | 5 · A service agreement, and the network holds to it | ☑ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607), [#1615](https://github.com/EmpoweredHouse/eh-os/pull/1615), [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927) |
 | 6 · Hosts outside, shown and agreed by both sides | ☑ | [#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619), [#1621](https://github.com/EmpoweredHouse/eh-os/pull/1621), [EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934), [EmpoweredHouse/ehos-tools#943](https://github.com/EmpoweredHouse/ehos-tools/pull/943), [#944](https://github.com/EmpoweredHouse/ehos-tools/pull/944) |
-| 7 · On a server: one converter, two applications | ☐ | |
+| 7 · On a server: one converter, two applications | ◐ | [#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639) |
 
 **Current:** steps 1 to 6 are on `main`. EHOS deploys and promotes a utility service, and
 a person who may deploy it in an environment gives a service agreement there: only the agreed
@@ -35,12 +35,13 @@ repository, gives service agreements, shows a service's hosts and gives the appl
 [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927),
 [EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934)). EHOS
 0.29.0 carries steps 1 to 6, and eh-os-contract v0.14.3 carries `eh_os_contract_auth` 0.14.0,
-which reads `ehos.yaml/v8` and writes `ehos.manifest/v9`. No release of `ehosctl` carries the
-track yet.
+which reads `ehos.yaml/v8` and writes `ehos.manifest/v9`. `ehosctl` 0.40.0 carries the track,
+and its tag `v0.40.0` is the first version of the shared workflow. `ehosctl` 0.41.0 creates a new
+application from `ehos_app` 0.35.0, pinned to eh-os-contract v0.14.3, so the application can name
+the utility services it calls.
 
-**Next:** step 7, on an installation. Before it: a release of `ehosctl`, whose tag is the first
-version of the shared workflow; ehos-tools' Actions access must admit the organization's
-repositories; and a decision on [#1593](https://github.com/EmpoweredHouse/eh-os/issues/1593).
+**Next:** step 7, on a new server on Oracle Cloud, removed after the test. ehos-tools' Actions
+access admits the organization's repositories.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
