@@ -75,7 +75,7 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.18.1`, whose `Install.chart/2` gives `ehos-data`,
+  # by the commit of its tag, `ehos_platform-v0.18.2`, whose `Install.chart/2` gives `ehos-data`,
   # where the keeper runs, the pull credential of a release's image (D-171) and takes the values file
   # that sizes the local cluster's instance `shared` (#1158), whose `EhosPlatform.Move` the move test runs
   # (D-158, #1301), which installs with public certificates and whose
@@ -101,10 +101,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.18.1",
+        {:ehos_platform, "~> 0.18.2",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "270650223328fb1c012a2aaa434c29eea74dd8db"}
+         ref: "1bbc8564beff2d33379dec43533653e39b125fef"}
     end
   end
 
