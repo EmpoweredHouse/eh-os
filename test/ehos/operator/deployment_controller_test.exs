@@ -624,7 +624,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "writes the passwords, the rule to the ranges and the provisioning Job, and reads no " <>
-           "CloudNativePG object",
+           "instance's Cluster or Database",
          %{cluster: cluster} do
       checked(cluster)
 
@@ -650,7 +650,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       container = hd(job["spec"]["template"]["spec"]["containers"])
       assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Provision.run()"]
 
-      for kind <- ["Cluster", "DatabaseRole", "Database"],
+      for kind <- ["Cluster", "Database"],
           do: refute_received({:read, ^kind, "ehos-data", _name})
     end
 
@@ -717,41 +717,46 @@ defmodule Ehos.Operator.DeploymentControllerTest do
              )
     end
 
-    # `a-b` in `production` and `a` in `b-production` name one schema, and so one password's
-    # Secret in ehos-data: the second is refused before its password replaces the first's.
-    test "refuses a binding of a schema whose password another binding holds", %{
+    # `ledger` in `production` and `ledger-production`'s twin name one schema, and so one
+    # password's Secret in ehos-data: a removal kept the other's roles on an instance, with their
+    # DatabaseRoles, which CloudNativePG reloads that Secret into.
+    test "refuses a binding whose roles' objects, kept on an instance, are another's", %{
       cluster: cluster
     } do
       checked(cluster)
+      other = %{@binding | application: "ledger-production-x"}
 
-      other = %{
-        @binding
-        | application: "a",
-          environment: "b-production",
-          schema: "ehos_a_b_production"
-      }
-
-      put(
-        cluster,
-        Binding.password(
-          other,
-          :owner,
-          String.duplicate("o", 43),
-          "ehos-env-b-production",
-          settings()
-        )
-      )
+      put(cluster, %{
+        Binding.database_role(@binding, :owner, settings())
+        | "metadata" => %{
+            "name" => Binding.role_object_name(@binding, :owner),
+            "namespace" => "ehos-data",
+            "labels" => Binding.labels(%{other | application: "ledger-x"})
+          }
+      })
 
       flush_writes()
 
-      resource =
-        deployment()
-        |> put_in(["spec", "application"], "a-b")
-        |> put_in(["spec", "data", "schema"], "ehos_a_b_production")
+      assert %{"reason" => "RoleTaken", "message" => message} =
+               data_ready(run(:add, deployment()))
 
-      assert %{"reason" => "RoleTaken", "message" => message} = data_ready(run(:add, resource))
-      assert message == "The roles of ehos_a_b_production are a in b-production's."
+      assert message ==
+               "The roles of ehos_ledger_production are another binding's, kept on an instance."
+
       refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
+    end
+
+    # The chart gives the operator no Role in ehos-data where it lists no instance: no role object
+    # can be there.
+    test "goes on where it may not read role objects", %{cluster: cluster} do
+      checked(cluster)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, "DatabaseRole", _namespace, _name -> {:error, {:forbidden, "no Role"}}
+        _conn, _api, kind, namespace, name -> found(fetch(cluster, kind, namespace, name))
+      end)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, deployment()))
     end
 
     test "waits for the grants Job once it is there, and runs no provisioning again", %{

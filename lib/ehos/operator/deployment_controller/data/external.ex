@@ -18,15 +18,14 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
   @behaviour Ehos.Operator.DeploymentController.Data
 
-  import Ehos.Operator.DeploymentController.Objects, only: [applied: 3, describe: 1]
+  import Ehos.Operator.DeploymentController.Objects, only: [applied: 3, each: 2, describe: 1]
 
-  alias Ehos.Operator.{Binding, Kube, ProvisionJob}
+  alias Ehos.Operator.{Binding, Environment, Kube, ProvisionJob}
   alias Ehos.Operator.DeploymentController.Data.{GrantsRun, Passwords}
   alias Ehos.Operator.DeploymentController.Jobs
 
   @data Binding.data_namespace()
   @log_bytes 65_536
-  @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
 
   @impl true
   def provision(conn, binding, settings, granted) do
@@ -52,65 +51,54 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   defp granted_after(conn, binding, settings, %{"metadata" => %{"name" => name}} = job, granted) do
     grants = Binding.grants_job(binding, settings, name)
 
-    case Kube.current().get(
-           conn,
-           "batch/v1",
-           "Job",
-           Binding.namespace(binding),
-           grants["metadata"]["name"]
-         ) do
-      {:ok, _there} ->
-        GrantsRun.run(conn, binding, grants, granted)
-
-      _not_there ->
-        with :ok <- provisioned(conn, job), do: GrantsRun.run(conn, binding, grants, granted)
-    end
+    conn
+    |> Kube.current().get(
+      "batch/v1",
+      "Job",
+      Binding.namespace(binding),
+      grants["metadata"]["name"]
+    )
+    |> granted_after(conn, binding, job, grants, granted)
   end
+
+  defp granted_after({:ok, _there}, conn, binding, _job, grants, granted),
+    do: GrantsRun.run(conn, binding, grants, granted)
+
+  defp granted_after({:error, :not_found}, conn, binding, job, grants, granted) do
+    with :ok <- provisioned(conn, job), do: GrantsRun.run(conn, binding, grants, granted)
+  end
+
+  defp granted_after({:error, reason}, _conn, _binding, _job, _grants, _granted),
+    do: {:error, "GrantsNotStarted", describe(reason)}
 
   # D-55: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in ehos-data.
-  # On an instance the roles' objects say whose it is; here the operator writes the Secret before
-  # the Job reads PostgreSQL, so another binding of the same schema whose password's copy is there
-  # refuses this one before its password replaces that binding's.
+  # Their deployments share a name, so the two never run at once; but a removal keeps the roles
+  # of a binding on an instance, with their DatabaseRoles and that Secret, which CloudNativePG
+  # reloads. A binding here whose roles' objects say another's is refused before its password
+  # replaces theirs. Where the chart lists no instance, the operator may not look there, and no
+  # such object can be.
   defp not_another_bindings(conn, binding) do
-    binding
-    |> same_schema()
-    |> Enum.find_value(:ok, &copy_of(conn, &1))
+    each([:owner, :app], &role_object_ours(conn, binding, &1))
   end
 
-  defp same_schema(%Binding{application: application, environment: environment} = binding) do
-    words = String.split("#{application}-#{environment}", "-")
+  defp role_object_ours(conn, binding, role) do
+    name = Binding.role_object_name(binding, role)
 
-    for at <- 1..(length(words) - 1)//1,
-        {first, rest} <- [Enum.split(words, at)],
-        other = %{binding | application: Enum.join(first, "-"), environment: Enum.join(rest, "-")},
-        other.application != application,
-        Ehos.Cluster.application_name?(other.application),
-        other.environment =~ @environment_pattern,
-        do: other
-  end
-
-  defp copy_of(conn, other) do
-    case Kube.current().get(
-           conn,
-           "v1",
-           "Secret",
-           Binding.namespace(other),
-           Binding.secret_name(other, :owner)
-         ) do
-      {:ok, copy} -> taken(copy, other)
-      {:error, :not_found} -> nil
-      {:error, reason} -> {:error, "PasswordNotWritten", describe(reason)}
+    case Kube.current().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+      {:ok, %{"metadata" => metadata}} -> ours(metadata["labels"] || %{}, binding)
+      {:error, :not_found} -> :ok
+      {:error, {:forbidden, _message}} -> :ok
+      {:error, reason} -> {:error, "RoleNotApplied", describe(reason)}
     end
   end
 
-  defp taken(copy, other) do
-    labels = get_in(copy, ["metadata", "labels"]) || %{}
-
-    if labels == Map.take(Binding.labels(other), Map.keys(labels)) and labels != %{},
-      do:
-        {:error, "RoleTaken",
-         "The roles of #{other.schema} are #{other.application} in #{other.environment}'s."},
-      else: nil
+  defp ours(labels, binding) do
+    if labels[Binding.application_label()] == binding.application and
+         labels[Environment.environment_label()] == binding.environment,
+       do: :ok,
+       else:
+         {:error, "RoleTaken",
+          "The roles of #{binding.schema} are another binding's, kept on an instance."}
   end
 
   # D-170: the check's word, which the operator wrote: a managing role it found unfit runs nothing.
