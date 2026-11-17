@@ -200,8 +200,12 @@ defmodule Ehos.Deployments.Cluster do
   defp put_data(spec, data, database, seed) do
     # D-100: an ephemeral environment's data goes with its deployment; production's never does.
     reclaim = if Map.get(data, :reclaim), do: %{"reclaim" => "delete"}, else: %{}
-    # D-170: an earlier deployment had the binding's data ready.
-    ready = if Map.get(data, :ready), do: %{"ready" => true}, else: %{}
+    # D-170: an earlier deployment had the binding's data ready, which still holds only where the
+    # data is kept: one dropped with its deployment may be gone while its binding stays.
+    ready =
+      if Map.get(data, :ready) == true and Map.get(data, :reclaim) != true,
+        do: %{"ready" => true},
+        else: %{}
 
     spec =
       Map.put(
