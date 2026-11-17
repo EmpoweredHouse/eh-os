@@ -3,18 +3,17 @@ defmodule Ehos.Cluster.PromotionTest do
   # names. Here, on the local cluster: production is reached by promotion alone (D-105); with four
   # eyes on, whoever asked for a promotion may not approve it, and the application's process owner,
   # bound as the generated guide binds them (D-119), does; production then runs the candidate's own
-  # digest and manifest (FM-26), each decision recorded; and an ephemeral environment made from a
-  # template, once past its expiry, is taken down by the governance server's expirer, its namespace
-  # gone (D-98, D-100).
+  # digest and manifest (FM-26), each decision recorded. The expiry of an ephemeral environment
+  # made from a template (D-98, D-100) is in promotion_expiry_test.exs.
   #
   # The rest of the stage's closing evidence is in the tests it names, each on this cluster:
   #
   # - an ephemeral environment's quota and a deployment's seed, written as the governance plane
   #   writes them: environment_test.exs, seed_test.exs (D-98);
   # - its secret the template's sandbox value, never production's (FM-23), a pinned version kept
-  #   after a rotation (FM-25), and a new version that waits while OpenBao is stopped (FM-29):
-  #   secrets_test.exs, secret_store_test.exs, secrets_backend_test.exs, which also shows the
-  #   governance plane cannot read a value back (FM-24);
+  #   after a rotation (FM-25): secrets_test.exs, secret_store_test.exs, secrets_backend_test.exs,
+  #   which also shows the governance plane cannot read a value back (FM-24); a new version that
+  #   waits while OpenBao is stopped (FM-29): secrets_failover_test.exs, in the full run;
   # - a preview's credential refused by production (P-6): isolation_test.exs;
   # - one application's data out of another's reach (P-3): binding_test.exs;
   # - `trial`, where candidates' databases live, reaching no pod of `shared` (#523): data_test.exs;
@@ -30,9 +29,7 @@ defmodule Ehos.Cluster.PromotionTest do
   # does yet (#725); and FM-22, since EHOS has no bus an environment could publish to.
   #
   # Production here is `promotion`, an environment of its own, so that the other tests keep theirs,
-  # and the image is `ehos-ledger`'s, by digest. The ephemeral environment that expires is ledger's,
-  # made from the template `candidates`, one of the three an application may have (D-98) beside
-  # `ledger-candidate` and isolation_test.exs's, which never run at once.
+  # and the image is `ehos-ledger`'s, by digest.
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.ServerCheck
@@ -56,7 +53,7 @@ defmodule Ehos.Cluster.PromotionTest do
         manifest: manifest
       )
 
-    %{promoted: promoted, manifest: manifest}
+    %{promoted: promoted}
   end
 
   # One test for each record: ExUnit selects `--only evidence:ID` by one tag value.
@@ -111,48 +108,6 @@ defmodule Ehos.Cluster.PromotionTest do
       [status] = for s <- pod["status"]["containerStatuses"], s["name"] == "app", do: s
       assert String.ends_with?(status["imageID"], "@" <> candidate["image_digest"])
     end
-  end
-
-  @tag evidence: "D-100"
-  test "an ephemeral environment past its expiry is taken down, recorded, and its namespace goes",
-       %{manifest: manifest} do
-    # Unique across runs on a cluster that keeps what earlier ones made.
-    ephemeral = "promotion-pr-#{System.system_time(:millisecond)}"
-
-    on_exit(fn ->
-      with %{"refused" => reason} <-
-             governance_eval!(@script, @marker, action: "remove", ephemeral: ephemeral) do
-        IO.warn("#{ephemeral} was not removed: #{reason}")
-      end
-    end)
-
-    expired =
-      governance_eval!(@script, @marker,
-        action: "expire",
-        ephemeral: ephemeral,
-        image: @image,
-        manifest: manifest
-      )
-
-    assert expired["deployment"]["state"] == "active"
-    assert is_binary(expired["removed_at"]), "the expirer had not taken #{ephemeral} down"
-    refute expired["current"]
-
-    # The governance plane's own decision, not a person's.
-    assert [%{"outcome" => "allowed", "actor_id" => nil, "via" => "governance"}] =
-             expired["decisions"]
-
-    namespace = "ehos-env-#{ephemeral}"
-
-    # Gone is the API server saying so, not any failure to ask it.
-    gone =
-      Enum.find_value(1..60, fn attempt ->
-        if attempt > 1, do: Process.sleep(5_000)
-        {output, status} = kubectl(["get", "namespace", namespace])
-        status != 0 and output =~ "NotFound"
-      end)
-
-    assert gone, "#{namespace} was still there five minutes after #{ephemeral} expired"
   end
 
   # Ledger's pods in `namespace` that serve, not its Jobs', nor one a rollout is taking away.

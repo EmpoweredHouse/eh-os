@@ -1,14 +1,14 @@
 defmodule Ehos.Cluster.RolloutTest do
-  # D-53, D-55, D-65, on the local cluster: the operator reports a rollout through its object's
-  # status, undoes a `kubectl` edit of what it made, puts the last available spec back when a
-  # rollout stalls, and scales a first deployment that stalls to zero.
+  # D-55, D-65, on the local cluster: the operator reports a rollout through its object's status,
+  # and undoes a `kubectl` edit of what it made. A rollout that stalls (D-53) is in
+  # rollout_stall_test.exs.
   #
-  # Three copies of ehos-ledger's image (first_deployment_test.exs) in one environment, written as
-  # the governance plane writes them: `kept` and `rolls` with a database each, `stuck` without one,
-  # which ledger refuses to start without. ehos-ledger's name in EHOS is not checked by the image,
-  # which reads only what it is given (D-56).
+  # A copy of ehos-ledger's image (first_deployment_test.exs), `kept`, with a database, in an
+  # environment of its own, written as the governance plane writes it. ehos-ledger's name in EHOS is
+  # not checked by the image, which reads only what it is given (D-56).
   #
-  # Not async: three copies pull, migrate and roll out, and one waits out a progress deadline.
+  # Not async: the copy pulls, migrates and rolls out, and the D-55 tests measure how soon the
+  # operator undoes an edit, which other modules' work beside them would slow.
   use Ehos.ClusterCase, async: false
 
   @moduletag timeout: :timer.minutes(15)
@@ -37,11 +37,7 @@ defmodule Ehos.Cluster.RolloutTest do
       write!(environment(environment), dir)
     ])
 
-    apps = %{
-      kept: spec("kept", environment, data: true),
-      rolls: spec("rolls", environment, data: true),
-      stuck: spec("stuck", environment, data: false)
-    }
+    apps = %{kept: spec("kept", environment)}
 
     on_exit(fn ->
       for {_key, spec} <- apps do
@@ -49,7 +45,7 @@ defmodule Ehos.Cluster.RolloutTest do
       end
 
       kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
-      for {_key, spec} <- apps, spec["data"], do: drop_binding_data(spec["data"]["schema"])
+      for {_key, spec} <- apps, do: drop_binding_data(spec["data"]["schema"])
       File.rm_rf!(dir)
     end)
 
@@ -59,35 +55,27 @@ defmodule Ehos.Cluster.RolloutTest do
 
     for {_key, spec} <- apps, do: write_deployment(spec, dir)
 
-    for key <- [:kept, :rolls] do
-      await("#{key} did not become available", 420, fn ->
-        condition(status(apps[key]), "Available")["status"] == "True"
-      end)
-    end
+    await("kept did not become available", 420, fn ->
+      condition(status(apps.kept), "Available")["status"] == "True"
+    end)
 
-    %{apps: apps, env_namespace: ns, environment: environment, dir: dir}
+    %{apps: apps, env_namespace: ns, environment: environment}
   end
 
-  defp spec(application, environment, data: data?) do
-    spec = %{
+  defp spec(application, environment) do
+    %{
       "application" => application,
       "environment" => environment,
       "deployment" => "#{application}-1",
       "image" => @image,
       "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
-      "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
+      "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+      "migrate" => ["/app/bin/migrate"],
+      "data" => %{
+        "resource" => "shared",
+        "schema" => "ehos_#{application}_#{String.replace(environment, "-", "_")}"
+      }
     }
-
-    if data?,
-      do:
-        Map.merge(spec, %{
-          "migrate" => ["/app/bin/migrate"],
-          "data" => %{
-            "resource" => "shared",
-            "schema" => "ehos_#{application}_#{String.replace(environment, "-", "_")}"
-          }
-        }),
-      else: spec
   end
 
   defp name(spec), do: "#{spec["application"]}-#{spec["environment"]}"
@@ -253,68 +241,5 @@ defmodule Ehos.Cluster.RolloutTest do
           &(&1["metadata"]["name"] != pod["metadata"]["name"] and serving?(&1))
         )
     end)
-  end
-
-  @tag evidence: "D-53"
-  test "a rollout that never becomes ready stalls, and the last available spec serves throughout",
-       %{apps: %{rolls: spec}, env_namespace: ns, environment: environment, dir: dir} do
-    never = %{spec | "deployment" => "rolls-2"} |> put_in(["health", "ready"], "/never-ready")
-    write_deployment(never, dir)
-    generation = object(never)["metadata"]["generation"]
-    host = "rolls.#{environment}.ehos.localhost"
-
-    # Until the deadline passes, and after, the previous copy answers at the address.
-    stalled =
-      Enum.find_value(1..90, fn attempt ->
-        if attempt > 1, do: Process.sleep(5_000)
-        assert {:ok, %Req.Response{status: status}} = call(host)
-        assert status < 500, "#{host} answered #{status} while the new spec rolled out"
-        status(never)["stalled"] == generation
-      end)
-
-    assert stalled, "the rollout of generation #{generation} was not reported stalled"
-
-    status = status(never)
-
-    assert %{"status" => "False", "reason" => "ProgressDeadlineExceeded"} =
-             condition(status, "Progressing")
-
-    assert status["deployment"] == "rolls-2"
-    assert status["lastAvailable"] == spec
-
-    await("the previous spec was not put back", 120, fn ->
-      [app] = workload(ns, spec)["spec"]["template"]["spec"]["containers"]
-
-      app["readinessProbe"]["httpGet"]["path"] == "/health/ready" and
-        condition(status(never), "Available")["reason"] == "Restored"
-    end)
-
-    assert {:ok, %Req.Response{status: answered}} = call(host)
-    assert answered < 500
-  end
-
-  @tag evidence: "D-53"
-  test "a first deployment that stalls is scaled to zero", %{
-    apps: %{stuck: spec},
-    env_namespace: ns
-  } do
-    await("stuck was not scaled to zero", 420, fn ->
-      status(spec)["stalled"] == 1 and workload(ns, spec)["spec"]["replicas"] == 0
-    end)
-
-    assert %{"reason" => "ScaledToZero"} = condition(status(spec), "Available")
-
-    assert %{"status" => "False", "reason" => "ProgressDeadlineExceeded"} =
-             condition(status(spec), "Progressing")
-  end
-
-  # A GET at the application's address, through the cluster's ingress, verified against its CA.
-  defp call(host) do
-    Req.get("https://127.0.0.1:#{cluster().https_port}/",
-      headers: [host: host],
-      connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
-      retry: false,
-      receive_timeout: 10_000
-    )
   end
 end

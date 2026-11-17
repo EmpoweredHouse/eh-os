@@ -1,5 +1,5 @@
 # Read before a script the cluster tests run in the governance pod with `bin/ehos eval`
-# (test/support/cluster/ledger_credentials.exs, first_deployment.exs, deployments.exs). It binds two
+# (test/support/cluster/first_deployment.exs, deployments.exs). It binds two
 # functions, which need the repository the script opens:
 #
 # - `invite.(email)` invites a person as the release command invites, so every invitation is

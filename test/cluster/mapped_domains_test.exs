@@ -14,8 +14,8 @@ defmodule Ehos.Cluster.MappedDomainsTest do
   # and a signing request for the account's signer, are public_certificates_test.exs's, which no
   # mapped domain changes.
   #
-  # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: it runs in the Cluster job's
-  # public-certificates step, after every other cluster test, as public_certificates_test.exs does.
+  # Not `use Ehos.ClusterCase`, which tags the module `:cluster`: it runs in the full run's
+  # public-certificates shard (D-183), as public_certificates_test.exs does.
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase

@@ -16,6 +16,8 @@ on a template, for requests to come. Amends
 a role binding made from a template is no rule to grant by. Both are accepted and are not
 rewritten.
 
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the Confirmation's test of an ephemeral environment made with `--no-role-bindings` stays in `test/cluster/template_entries_test.exs`, in the core; its other two cases moved to `test/cluster/template_entries_full_test.exs`, in the full run.
+
 ## Context and problem statement
 
 An application role is bound in one application × environment

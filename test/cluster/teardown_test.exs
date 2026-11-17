@@ -6,7 +6,11 @@ defmodule Ehos.Cluster.TeardownTest do
   # (#642); the same deployment in a production environment keeps its data. The
   # reclaim Job runs EHOS's own image as the schema's owner, and the operator's admission policy
   # and Role let it do exactly this.
-  use Ehos.ClusterCase, async: false
+  #
+  # Async: its environments, schemas and roles are its own, and so is the namespace it fills: the
+  # quota it writes is its environment's. Its images are never pulled, so it holds no connection
+  # to `shared` but the operator's grants and reclaim Jobs', and it stops nothing it shares.
+  use Ehos.ClusterCase, async: true
 
   alias Ehos.Cluster.Room
 

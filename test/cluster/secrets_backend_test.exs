@@ -2,8 +2,8 @@ defmodule Ehos.Cluster.SecretsBackendTest do
   # Stage 8, step 2 (#469): OpenBao keeps the values of the secrets people supply (D-99). The
   # governance plane's account may only write them and the operator's only read them; neither may
   # log in as the other, nor with a token for the API server; no other pod reaches OpenBao; an
-  # account no pod runs as takes snapshots and reads no value; it comes back unsealed after a
-  # restart; and with it stopped, EHOS keeps answering.
+  # account no pod runs as takes snapshots and reads no value. That it comes back unsealed after a
+  # restart, and that EHOS keeps answering while it is stopped, is secrets_failover_test.exs.
   #
   # An account's rights are tried from here, through a port forward, with a token
   # `kubectl create token` makes for it, as OpenBao sees any of its tokens. That the governance
@@ -11,8 +11,9 @@ defmodule Ehos.Cluster.SecretsBackendTest do
   # release's `eval`; not from the operator's container, which has no room for a second BEAM.
   # What a test prints never holds a token.
   #
-  # Not async: two tests restart and stop OpenBao, and each waits for it to be back before it ends.
-  use Ehos.ClusterCase, async: false
+  # Async: it stops nothing, writes only a path of its own, and each port forward takes a free
+  # local port. Its probe pod in ehos-system has a name of its own and is deleted once it ends.
+  use Ehos.ClusterCase, async: true
 
   @moduletag timeout: :timer.minutes(10)
 
@@ -108,89 +109,8 @@ defmodule Ehos.Cluster.SecretsBackendTest do
     assert %{"status" => 403} = read
   end
 
-  test "OpenBao comes back unsealed after its pod is deleted, holding what it held", %{
-    path: path
-  } do
-    old = pods()
-    kubectl!(["-n", namespace(), "delete", "pod", "-l", component(), "--wait=true"])
-
-    # The Deployment's own status can still count the old pod as ready: wait for a new one.
-    await("OpenBao's new pod was not ready", 180, fn ->
-      match?(
-        [{_new, "True"}],
-        Enum.reject(pods(), fn {name, _ready} -> name in Enum.map(old, &elem(&1, 0)) end)
-      )
-    end)
-
-    assert {_status, 0} =
-             kubectl(["-n", namespace(), "exec", "deployment/#{@openbao}", "--", "bao", "status"])
-
-    assert [%{"status" => 200, "value" => "first"}] =
-             as!("operator", [bao("get", "/ehos/data/#{path}?version=1")])
-  end
-
-  test "with OpenBao stopped, EHOS keeps answering" do
-    scale!(0)
-    on_exit(fn -> scale!(1) end)
-
-    await("OpenBao's pod did not stop", 60, fn ->
-      kubectl!(["-n", namespace(), "get", "pods", "-l", component(), "-o", "name"])
-      |> String.trim()
-      |> Kernel.==("")
-    end)
-
-    # Its readiness reaches the database, never OpenBao.
-    assert kubectl!([
-             "-n",
-             namespace(),
-             "get",
-             "deployment/ehos-governance",
-             "-o",
-             "jsonpath={.status.readyReplicas}"
-           ])
-           |> last_line()
-           |> String.to_integer() > 0
-
-    assert get("/").status == 200
-  end
-
-  defp scale!(replicas) do
-    kubectl!(["-n", namespace(), "scale", "deployment/#{@openbao}", "--replicas=#{replicas}"])
-    if replicas > 0, do: rollout!()
-  end
-
-  defp component, do: "app.kubernetes.io/component=openbao"
-
   defp rollout! do
-    kubectl!([
-      "-n",
-      namespace(),
-      "rollout",
-      "status",
-      "deployment/#{@openbao}",
-      "--timeout=3m"
-    ])
-  end
-
-  # OpenBao's pods, each with its Ready condition's status; none while the API does not answer.
-  defp pods do
-    kubectl([
-      "-n",
-      namespace(),
-      "get",
-      "pods",
-      "-l",
-      component(),
-      "-o",
-      ~s|jsonpath={range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\\n"}{end}|
-    ])
-    |> case do
-      {output, 0} -> output
-      {_failed, _status} -> ""
-    end
-    |> String.split("\n", trim: true)
-    |> Enum.filter(&String.starts_with?(&1, @openbao))
-    |> Enum.map(fn line -> line |> String.split(" ") |> List.to_tuple() end)
+    kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@openbao}", "--timeout=3m"])
   end
 
   defp write(path, value),

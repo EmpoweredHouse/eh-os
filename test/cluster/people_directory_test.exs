@@ -11,8 +11,9 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   # ehos-ledger has no pages, so the page that says EHOS cannot be reached is not shown here:
   # appunite-equipment showed it in step 9 (#294).
   #
-  # Not async: one test scales the governance plane to zero, and puts it back, ready, before the
-  # next.
+  # Not async: pulling the image and running its migration take a while, which the other cluster
+  # tests' load would only stretch. What the workload can do while the governance plane is stopped
+  # is in governance_stopped_test.exs.
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.Cluster
@@ -27,7 +28,6 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   @env_namespace "ehos-env-#{@environment}"
   @client_id "ledger/#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
-  @governance ["-n", "ehos-system", "deployment/ehos-governance"]
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
   setup_all do
@@ -298,53 +298,6 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     # Nor does sign-in's userinfo tell it anything: its credential names no person.
     assert status(request("/oauth/userinfo", headers: [{"authorization", "Bearer #{token}"}])) ==
              401
-  end
-
-  @tag evidence: "P-7"
-  test "with the governance plane stopped, the workload can take no credential and read no one",
-       %{key: key} = context do
-    assert %{"agreed" => _id} = decide("agree", context)
-    # Registered first, so it runs last, once the governance plane is back.
-    on_exit(fn -> decide("withdraw", context) end)
-    token = credential(key)
-
-    replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
-    kubectl!(["scale", "--replicas=0" | @governance])
-
-    on_exit(fn ->
-      kubectl!(["scale", "--replicas=#{replicas}" | @governance])
-      kubectl!(["rollout", "status", "--timeout=5m" | @governance])
-    end)
-
-    kubectl!([
-      "-n",
-      "ehos-system",
-      "wait",
-      "--for=delete",
-      "pod",
-      "-l",
-      "app.kubernetes.io/component=governance",
-      "--timeout=2m"
-    ])
-
-    # Traefik may take a moment to see the governance plane's endpoints gone. Since the governance
-    # plane ends its own TLS (D-117), nothing else answers for its address meanwhile.
-    await("EHOS's address still answered", 30, fn ->
-      match?({:error, _}, request("/api/v1/people", retry: false))
-    end)
-
-    assert status(token_request(key)) == {:error, Req.TransportError}
-
-    assert status(
-             request("/api/v1/people",
-               headers: [{"authorization", "Bearer #{token}"}],
-               retry: false
-             )
-           ) == {:error, Req.TransportError}
-
-    # The application itself keeps serving and deciding at its address: a command without a
-    # credential is refused by ledger, not by a gateway (P-7, FM-11).
-    assert {401, %{"error" => "no_credential"}} = ledger_command()
   end
 
   # D-82: someone bound only an application's role signs in, with the one-time link an

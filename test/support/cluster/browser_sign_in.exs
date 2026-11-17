@@ -1,4 +1,4 @@
-# Run by test/cluster/browser_sign_in_test.exs in the governance pod, with `bin/ehos eval`, after a
+# Run by test/cluster/browser_sign_in_test.exs and browser_sign_in_expiry_test.exs in the governance pod, with `bin/ehos eval`, after a
 # prelude that binds `action` and what it needs, administrator.exs and environment.exs. What the
 # prelude binds is read from `binding()`, since this file is compiled whole and each action binds
 # only its own. The release is not started there: it opens the repository itself, as Ehos.Release

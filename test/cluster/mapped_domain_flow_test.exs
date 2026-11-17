@@ -22,8 +22,8 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
   #
   # ledger and journal are deployed in `signin` as browser_sign_in_test.exs deploys them
   # (`Ehos.ClusterSignIn`). Each person it signs in is new, and EHOS never deletes one: a cluster
-  # keeps them. Like public_certificates_test.exs, it runs after every other cluster test, in the
-  # Cluster job's step `mix test --only public_certificates`, and rolls the release back to the
+  # keeps them. Like public_certificates_test.exs, it runs in the full run's shard
+  # `mix test --only public_certificates` (D-183), and rolls the release back to the
   # revision it found when it ends. ledger's pods then trust Pebble's root until they start again.
   #
   # Run it in CI only: it changes the release, CoreDNS and the people of the cluster it runs on.

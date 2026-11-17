@@ -7,6 +7,8 @@ consulted: []
 
 # D-91 · Every component releases the same way and says which interfaces it produces and accepts; EHOS's API moves to `/api/v1` and describes itself; `ehosctl` judges compatibility from the installation and what is newer from the releases
 
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* in eh-os, the release job also stops when no run of CI on `main` passed every tier of the cluster tests on the release's commit.
+
 ## Context and problem statement
 
 EHOS is built from components in three repositories, each released on its own:

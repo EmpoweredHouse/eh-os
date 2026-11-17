@@ -4,7 +4,10 @@ defmodule Ehos.Cluster.SecretStoreClusterTest do
   # token for OpenBao's audience, as the projected token the chart mounts is one; the governance
   # plane's writes a version and deletes, and is refused reading; the operator's reads the version
   # asked for. Through a port forward, verifying OpenBao's certificate for its service's name.
-  use Ehos.ClusterCase, async: false
+  #
+  # Async: its path in OpenBao is its own, its port forward takes a free local port, its stubs of
+  # the store are its own process's, and it stops nothing.
+  use Ehos.ClusterCase, async: true
 
   import Ehos.OpenBao
 

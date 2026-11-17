@@ -15,7 +15,7 @@ defmodule Ehos.Applications.ManifestTest do
     messages
   end
 
-  describe "the closing test's manifest, test/support/fixtures/manifests/ledger.json" do
+  describe "test/apps/ledger's manifest, test/support/fixtures/manifests/ledger.json" do
     # Written by hand for test/apps/ledger until ehos-contract generates manifests (its E10): one
     # role per actor of Ledger.Domain, holding the one command that actor is named in `by:` for.
     test "is valid, and gives each of its two roles one capability of its own" do

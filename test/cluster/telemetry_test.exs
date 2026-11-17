@@ -2,12 +2,14 @@ defmodule Ehos.Cluster.TelemetryTest do
   # Stage 15, step 2 (#428): the collector reads what pods write, keeps EHOS's own and the
   # operator's pods' lines, attributes each from its pod, and VictoriaLogs keeps them in two
   # tenants, neither the default one a query without headers falls into (D-93, D-94). With both
-  # stopped, EHOS keeps answering (FM-10).
+  # stopped, EHOS keeps answering (FM-10): telemetry_failover_test.exs.
   #
   # Each test writes a line no other test writes, from a pod it makes, and asks the store for it
   # through a port forward, with the password the chart generated.
   #
-  # Not async: the last test stops the collector and the store.
+  # Not async, though FM-10's stop has moved out and no test here scales or restarts a part of
+  # EHOS: several tests deploy ledger again to the shared environment `production`
+  # (Ehos.FirstDeployment), not one of their own, and write and read its lines there.
   use Ehos.ClusterCase, async: false
 
   @moduletag timeout: :timer.minutes(10)
@@ -186,84 +188,6 @@ defmodule Ehos.Cluster.TelemetryTest do
                  retry: false
                )
     end)
-  end
-
-  @tag :tmp_dir
-  @tag evidence: "FM-10"
-  # FM-10: losing telemetry loses nothing else: EHOS answers, and an application serves and commits
-  # (D-93's confirmation, #495). #430: the collector carries on where it stopped, so what was
-  # written while it was down is collected once it is back, and what it had read before is not
-  # read again.
-  test "with the collector and the store stopped, EHOS answers, ledger commits, and what was written meanwhile is collected after",
-       %{
-         tmp_dir: dir
-       } do
-    %{clerk: clerk} = Ehos.FirstDeployment.deploy!()
-    store = ["-n", namespace(), "deployment/#{@store}"]
-    before = marker()
-    writer!(namespace(), ~s(echo "#{before}"), %{}, dir)
-    assert [_line] = await_lines(@platform, before)
-    meanwhile = marker()
-    kubectl!(["scale", "--replicas=0" | store])
-    # A DaemonSet has no replicas: a node selector no node matches stops its pods.
-    kubectl!(
-      ["patch" | @collector] ++
-        [
-          "-p",
-          ~s({"spec":{"template":{"spec":{"nodeSelector":{"ehos.empowered.house/telemetry-test":"stopped"}}}}})
-        ]
-    )
-
-    try do
-      for component <- ["telemetry-store", "telemetry-collector"] do
-        kubectl!([
-          "-n",
-          namespace(),
-          "wait",
-          "--for=delete",
-          "pod",
-          "-l",
-          "app.kubernetes.io/component=#{component}",
-          "--timeout=2m"
-        ])
-      end
-
-      for _second <- 1..5 do
-        assert %Req.Response{status: 200} = get("/.well-known/jwks.json")
-        assert %Req.Response{status: 200} = get("/")
-        Process.sleep(1_000)
-      end
-
-      # ledger, which logs and sends traces to the stopped collector, decides and commits.
-      assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} =
-               Ehos.FirstDeployment.record_entry(clerk["token"])
-
-      writer!(namespace(), ~s(echo "#{meanwhile}"), %{"telemetry-test" => "meanwhile"}, dir)
-      # Written to its file before the collector comes back.
-      await("the writer did not write", 30, fn ->
-        kubectl(["-n", namespace(), "logs", "-l", "telemetry-test=meanwhile"]) |> elem(0) =~
-          meanwhile
-      end)
-    after
-      kubectl!(
-        ["patch" | @collector] ++
-          ["--type=json", "-p", ~s([{"op":"remove","path":"/spec/template/spec/nodeSelector"}])]
-      )
-
-      kubectl!(["scale", "--replicas=1" | store])
-      kubectl!(["rollout", "status", "--timeout=2m" | store])
-      kubectl!(["rollout", "status", "--timeout=2m" | @collector])
-    end
-
-    assert [_line] = await_lines(@platform, meanwhile)
-    # Read before the stop, from a file still on the node: once, not again from its start.
-    assert [_line] = lines(@platform, before)
-
-    marker = marker()
-    writer!(namespace(), ~s(echo "#{marker}"), %{}, dir)
-    assert [_line] = await_lines(@platform, marker)
-    # Collected after everything a full re-read would have sent: still once.
-    assert [_line] = lines(@platform, before)
   end
 
   # #431: the collector reaches DNS, the API server, the store and its destination, nothing else.
@@ -692,15 +616,17 @@ defmodule Ehos.Cluster.TelemetryTest do
   # environment, by the administrator as the console deploys, and a person bound on ledger there
   # reads why through the API, which the console's Logs view and `ehosctl logs` read through too
   # (P-4). ledger's manifest with a migration that says why it fails and exits:
-  # the init container's line is the pod's, so its application's. The deployment is left failing;
-  # the next run deploys there again.
+  # the init container's line is the pod's, so its application's. The environment is the test's
+  # own, removed whole when it ends, so no later test runs beside a version left failing.
   @tag :tmp_dir
   @tag evidence: "#495"
   test "a person bound on ledger reads why a version deployed there fails at start", %{
     tmp_dir: _dir
   } do
     _deployed = Ehos.FirstDeployment.deploy!()
-    environment = "moves"
+    run = System.system_time(:millisecond) |> Integer.to_string(36) |> String.downcase()
+    environment = "failing-#{run}"
+    on_exit(fn -> remove_environment(environment) end)
     marker = marker()
 
     manifest =

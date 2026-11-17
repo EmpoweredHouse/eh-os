@@ -13,7 +13,7 @@ A pull request that touches what eh-os's Cluster job installs or runs waits abou
 ([D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md),
 [#501](https://github.com/EmpoweredHouse/eh-os/issues/501)). In run 43866365004 the cluster tests
 took 5032 s, 4747 s of them synchronous, and the tests with public certificates another 1243 s, on
-a GitHub-hosted `ubuntu-24.04` runner with 4 cores. D-183 (proposed, #1635) splits the cluster
+a GitHub-hosted `ubuntu-24.04` runner with 4 cores. D-183 (accepted, #1635) splits the cluster
 tests into a core run for pull requests and a full run each night and before a release; a parallel
 session makes the tests asynchronous where they share nothing. Asynchronous tests are faster only on
 a runner with more cores.
