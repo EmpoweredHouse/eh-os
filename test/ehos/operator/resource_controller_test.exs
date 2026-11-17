@@ -321,7 +321,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
       assert message == "The check Job cannot be made: refused."
     end
 
-    test "fails the overlap when the cluster's own ranges cannot be read" do
+    test "keeps the Job, and writes no verdict, when the cluster's own ranges cannot be read" do
       stub(KubeMock, :list_every, fn _conn, _api, _kind -> {:error, :timeout} end)
       mock_jobs([job(state: "Complete")])
       mock_log(ResourceCheck.printed(@result))
@@ -329,8 +329,33 @@ defmodule Ehos.Operator.ResourceControllerTest do
 
       axn = run(object())
 
-      assert %{"name" => "overlap", "passed" => false} = List.last(axn.status["checks"])
-      assert %{"status" => "False", "reason" => "Unfit"} = condition(axn)
+      assert %{"status" => "Unknown", "reason" => "NotRead"} = condition(axn)
+      refute Map.has_key?(axn.status, "checkedAt")
+      refute_received {:deleted, _name}
+    end
+
+    test "keeps the Job, and writes no verdict, when the pod's log cannot be read now" do
+      mock_jobs([job(state: "Complete")])
+
+      expect(KubeMock, :list, fn _conn, "v1", "Pod", "ehos-data", _labels ->
+        {:ok, [%{"metadata" => %{"name" => "ehos-check-billing-db-0123456789-abcde"}}]}
+      end)
+
+      expect(KubeMock, :log, fn _conn, "ehos-data", _pod, _limit -> {:error, :timeout} end)
+      mock_deleted(self())
+
+      axn = run(object())
+
+      assert %{"status" => "Unknown", "reason" => "NotRead"} = condition(axn)
+      refute_received {:deleted, _name}
+    end
+
+    test "is not fit when the check's result holds no line" do
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(%{"checks" => []}))
+      mock_deleted(self())
+
+      assert %{"status" => "False", "reason" => "CheckFailed"} = condition(run(object()))
     end
 
     test "fails when the check's pod or its log cannot be read" do

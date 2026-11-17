@@ -22,7 +22,7 @@ defmodule Ehos.Operator.ResourceController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, ClusterRanges, Condition, Kube, Settings}
+  alias Ehos.Operator.{Binding, ClusterRanges, Condition, Kube, ResourceCheck, Settings}
   alias Ehos.Operator.ResourceCheckJob
 
   # D-170: a check each hour.
@@ -131,12 +131,10 @@ defmodule Ehos.Operator.ResourceController do
 
   defp passed(axn, entry, settings, {_finished, []}, []), do: due(axn, entry, settings)
 
+  # A result the API did not let it read is read again at the next pass, from the Job it keeps.
   defp passed(axn, entry, _settings, {_finished, []}, own) do
-    own = Enum.filter(own, &finished?/1)
     newest = Enum.max_by(own, &get_in(&1, ["metadata", "creationTimestamp"]))
-    axn = reported(axn, newest, entry)
-    Enum.each(own, &deleted(axn.conn, &1))
-    axn
+    reported(axn, newest, entry, own)
   end
 
   defp due(axn, entry, settings) do
@@ -191,28 +189,35 @@ defmodule Ehos.Operator.ResourceController do
   defp running(%{resource: %{"status" => %{"checkedAt" => _at}}} = axn, _name), do: axn
   defp running(axn, name), do: fit(axn, "Unknown", "Checking", "The check of #{name} is running.")
 
-  # The newest finished Job's result, with the overlap of its ranges with the cluster's own.
-  defp reported(axn, job, entry) do
+  # The newest finished Job's result, with the overlap of its ranges with the cluster's own; the
+  # Jobs go once it is written.
+  defp reported(axn, job, entry, jobs) do
     generation =
       job |> get_in(["metadata", "annotations", ResourceCheckJob.generation_annotation()])
 
     at = get_in(job, ["status", "startTime"]) || get_in(job, ["metadata", "creationTimestamp"])
 
-    case result(axn.conn, job) do
-      {:ok, result} ->
-        result = Map.update!(result, "checks", &(&1 ++ [overlap(axn.conn, entry)]))
-        written(axn, result, at, generation)
+    with {:ok, result} <- result(axn.conn, job),
+         {:ok, overlap} <- overlap(axn.conn, entry) do
+      result = Map.update!(result, "checks", &(&1 ++ [overlap]))
+      Enum.each(jobs, &deleted(axn.conn, &1))
+      written(axn, result, at, generation)
+    else
+      {:failed, message} ->
+        Enum.each(jobs, &deleted(axn.conn, &1))
 
-      {:error, message} ->
         axn
         |> Axn.update_status(&(&1 |> Map.put("checkedAt", at) |> observed(generation)))
         |> fit("False", "CheckFailed", message)
+
+      {:unread, message} ->
+        fit(axn, "Unknown", "NotRead", message)
     end
   end
 
   defp written(axn, result, at, generation) do
     %{"checks" => lines} = result
-    failed = Enum.find(lines, &(not &1["passed"]))
+    failed = if ResourceCheck.fit?(result), do: nil, else: Enum.find(lines, &(not &1["passed"]))
 
     axn
     |> Axn.update_status(fn status ->
@@ -247,9 +252,14 @@ defmodule Ehos.Operator.ResourceController do
          {:ok, result} <- ResourceCheckJob.result(log) do
       {:ok, result}
     else
-      {:ok, []} -> {:error, "The check Job #{job} ended without a pod."}
-      :error -> {:error, "The check Job #{job} ended without a result; its pod's log says why."}
-      {:error, reason} -> {:error, "The check's result cannot be read: #{describe(reason)}."}
+      {:ok, []} ->
+        {:failed, "The check Job #{job} ended without a pod."}
+
+      :error ->
+        {:failed, "The check Job #{job} ended without a result; its pod's log says why."}
+
+      {:error, reason} ->
+        {:unread, "The check's result cannot be read now: #{Ehos.Cluster.describe(reason)}."}
     end
   end
 
@@ -259,20 +269,21 @@ defmodule Ehos.Operator.ResourceController do
     })
   end
 
-  defp describe(reason) when is_binary(reason), do: reason
-  defp describe(reason), do: Ehos.Cluster.describe(reason)
-
   # D-170: the chart does not know the cluster's own ranges, so the operator compares them here.
   defp overlap(conn, entry) do
     with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node"),
          {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod"),
          {:ok, cidrs} <- Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR") do
-      entry.address_ranges
-      |> ClusterRanges.overlaps(ClusterRanges.owned(nodes, pods, cidrs))
-      |> overlap_line()
+      overlap =
+        entry.address_ranges
+        |> ClusterRanges.overlaps(ClusterRanges.owned(nodes, pods, cidrs))
+        |> overlap_line()
+
+      {:ok, overlap}
     else
       {:error, reason} ->
-        line(false, "The cluster's own ranges cannot be read: #{Ehos.Cluster.describe(reason)}.")
+        {:unread,
+         "The cluster's own ranges cannot be read now: #{Ehos.Cluster.describe(reason)}."}
     end
   end
 
