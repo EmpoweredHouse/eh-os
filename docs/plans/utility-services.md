@@ -40,9 +40,8 @@ and its tag `v0.40.0` is the first version of the shared workflow. `ehosctl` 0.4
 application from `ehos_app` 0.35.0, pinned to eh-os-contract v0.14.3, so the application can name
 the utility services it calls.
 
-**Next:** step 7, on an installation. Before it: ehos-tools' Actions access must admit the
-organization's repositories, and a decision on
-[#1593](https://github.com/EmpoweredHouse/eh-os/issues/1593).
+**Next:** step 7, on a new server on Oracle Cloud, removed after the test. ehos-tools' Actions
+access admits the organization's repositories.
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
