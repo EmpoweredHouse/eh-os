@@ -209,6 +209,17 @@ defmodule Ehos.Operator.ResourceCheckTest do
                "for each."
   end
 
+  test "a managing role that failed a line grants the administrator nothing",
+       %{managing: managing, administrator: administrator, version: version} = context do
+    # PUBLIC keeps TEMPORARY and CONNECT, as on a new server: the preparation is not done.
+    groups(context)
+
+    result = checked(managing, version, administrator)
+
+    assert %{"publicDatabase" => false, "administratorRole" => true} = lines(result)
+    assert Enum.all?(result["groups"], &(&1["listed"] == []))
+  end
+
   test "an administrator's role that is missing, the managing role, or a provider's fails",
        %{managing: managing, version: version} do
     prepared()

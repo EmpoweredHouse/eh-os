@@ -79,9 +79,16 @@ tests:
       - equal:
           path: rules[0].verbs
           value: ["get", "list", "watch", "patch"]
+      # D-170: the chart writes an EhosResource; the operator reads it, and writes its status.
       - equal:
-          path: rules[1].resources
-          value: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status"]
+          path: rules[1]
+          value:
+            apiGroups: ["ehos.empowered.house"]
+            resources: ["ehosresources"]
+            verbs: ["get", "list", "watch"]
+      - equal:
+          path: rules[2].resources
+          value: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status", "ehossessions/status", "ehosresources/status"]
 
   - it: holds no permission over pods, secrets, network policies or namespaces
     documentSelector:

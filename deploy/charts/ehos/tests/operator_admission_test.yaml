@@ -363,13 +363,13 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: spec.validations[12].expression
+          path: spec.validations[13].expression
           pattern: "'kubernetes.io/metadata.name': 'ehos-env-' \\+ string\\(variables.proxyLabels"
       - matchRegex:
-          path: spec.validations[12].expression
+          path: spec.validations[13].expression
           pattern: "peer.ipBlock.cidr == '0.0.0.0/0' &&\\s+\\[\"0.0.0.0/8\",\"10.0.0.0/8\".*\"169.254.0.0/16\".*\\].all\\(range, range in peer.ipBlock"
       - matchRegex:
-          path: spec.validations[12].expression
+          path: spec.validations[13].expression
           pattern: "== \\{'kubernetes.io/metadata.name': 'kube-system'\\}"
 
   - it: holds the proxies' pods to the allowed images too, though ehos-egress is not the operator's
@@ -383,7 +383,7 @@ tests:
     documentIndex: 8
     asserts:
       - matchRegex:
-          path: spec.variables[2].expression
+          path: spec.variables[?(@.name == "named")].expression
           pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) == 'ehos-egress' &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component': 'egress-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"
 
   # D-143 (#1039): a pod in an environment, or a proxy in ehos-egress, runs as a workload's class or
@@ -404,3 +404,77 @@ tests:
           path: spec.validations[0].expression
           pattern: "request.namespace == 'ehos-egress'"
 
+
+  # D-170: in ehos-data a Job of the operator's is the check Job of a listed database, whole, with
+  # the variables its code sets from the chart's values for that database; the CEL itself is
+  # compiled and held on the cluster (test/cluster/external_resource_test.exs).
+  - it: lets the operator write in ehos-data the check Job of a listed database, and no other Job
+    documentIndex: 0
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          administratorRole: alice@example.com
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "checks")].expression
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","EHOS_RESOURCE_VERSION=17","EHOS_ADMINISTRATOR_ROLE=alice@example.com"]}'
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.resource.group == 'batch' && request.resource.resource == 'jobs'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "checkJob")].expression
+          pattern: "container.image == 'ghcr.io/empoweredhouse/ehos@sha256:a{64}' &&\\s+container.\\?command.orValue\\(\\[\\]\\) == \\['/app/bin/ehos', 'eval', 'Ehos.Operator.ResourceCheck.run\\(\\)'\\]"
+      - matchRegex:
+          path: spec.validations[12].expression
+          pattern: "request.operation == 'DELETE' &&\\s+variables.oldLabels\\[\\?'ehos.empowered.house/resource-check'\\].orValue\\(''\\) in variables.checks"
+
+  - it: lists no check Job when the chart lists no database outside the installation
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "checks")].expression
+          value: "{}"
+
+  # D-170: D-136's one exception, an address range the chart lists, on its database's port alone.
+  - it: admits in an environment's rule only the ranges the chart lists, each with its port
+    documentIndex: 8
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24", "10.20.16.0/20"]
+          managingRoleSecret: billing-managing-role
+        - name: orders
+          version: 16
+          host: orders-db.example.com
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.30.0.0/24"]
+          managingRoleSecret: orders-managing-role
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "ranges")].expression
+          value: '[{"cidr":"10.20.0.0/24","port":"6432"},{"cidr":"10.20.16.0/20","port":"6432"},{"cidr":"10.30.0.0/24","port":"5432"}]'
+      - matchRegex:
+          path: spec.variables[?(@.name == "named")].expression
+          pattern: "peer.ipBlock.\\?except.orValue\\(\\[\\]\\).size\\(\\) == 0 &&\\s+variables.ranges.exists\\(listed,\\s+listed.cidr == peer.ipBlock.cidr && listed.port == string\\(rule.ports\\[0\\].port\\)\\)"
+
+  - it: admits no address range in an environment's rule when the chart lists none
+    documentIndex: 8
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "ranges")].expression
+          value: "[]"

@@ -23,7 +23,7 @@ defmodule Ehos.Operator.ResourceCheck do
     * `administratorRole`, when the chart names one: the role exists, is not the managing role,
       and is not a role a provider gives every user.
 
-  Where the `administratorRole` passes, it grants each schema's group, which the managing role
+  Where every line passes, the `administratorRole`'s too, it grants each schema's group, which the managing role
   made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`, so a role named after
   the group was made gets the grant. Then it reads each group's direct members, but the managing
   role: how many, and up to twenty, each with what it may do with the group.
@@ -334,7 +334,8 @@ defmodule Ehos.Operator.ResourceCheck do
   defp administered(lines, query, administrator) do
     line = administrator_role(query, administrator)
 
-    if line["passed"] do
+    # D-170: a managing role that failed a line grants nothing, even where it could.
+    if line["passed"] and Enum.all?(lines, & &1["passed"]) do
       for [group] <- query.(groups_sql(), []) do
         query.(
           "GRANT #{quoted(group)} TO #{quoted(administrator)} " <>
