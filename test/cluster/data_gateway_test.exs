@@ -137,12 +137,14 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
 
-    # The gateway closes it as the instance drops its side, with 1000, "instance closed", before
-    # its check would close it with 4001 and the session's end (#1653): any close counts here, and
-    # the gateway then refuses a new tunnel for the session's end.
+    # The gateway closes it with 1000, "instance closed", even with no one signed in, before its
+    # check would close it with 4001 and the session's end; why is #1653's to find. Any close in
+    # the check's time counts here, and the gateway then refuses a new tunnel for the session's end.
     assert_receive {:tunnel, {:closed, _tunnel, _close}}, @check_ms
     {:ok, _again} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
-    assert {:refused, _tunnel, %{status: 409, reason: :ended}} = receive_event()
+
+    assert {:refused, _tunnel, %{status: 409, reason: :ended, end_reason: :ended}} =
+             receive_event()
   end
 
   @tag index: 3
