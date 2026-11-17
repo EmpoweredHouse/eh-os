@@ -41,7 +41,7 @@ defmodule Ehos.Cluster.EhosctlTest do
   # Not async: deploying takes a while, and the governance plane must answer throughout. Nothing
   # it prints holds a credential, a code, a password or a sign-in link: a failure message reaches
   # CI's log.
-  use Ehos.ClusterCase, async: false
+  use Ehos.ClusterCase, async: false, tier: :cluster_full
 
   import Ehos.Ehosctl
 

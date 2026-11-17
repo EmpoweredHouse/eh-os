@@ -390,6 +390,13 @@ checks the workflows (`actionlint`, `zizmor`).
   otherwise only when Cluster passes on the pull request's current head. Do not merge past it with
   `gh pr merge --admin`: push again, or rerun Cluster. A pull request retargeted to `main`
   has no gate until a new run: push again, or close and reopen it.
+- Cluster on a pull request runs the core, the cluster test modules tagged `:cluster`, in shards
+  ([D-183](docs/adr/0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md)).
+  The modules tagged `:cluster_load`, `:cluster_failover`, `:cluster_full` and
+  `:public_certificates` run on `main` each night and before a release. When a change touches one
+  of them, or what it tests, give the pull request the label `cluster-full`: CI then runs every
+  tier on it, beside the core, and the gate still waits for the core alone. A red nightly run opens
+  the issue "Cluster fails on main".
 - A merge that touches those paths starts CI by hand on `main` (the `Cluster on main` workflow),
   and a red Cluster there opens the issue "Cluster fails on main". When a step ends, Cluster runs
   once on `main` (`gh workflow run CI --ref main`) if no merge started it on the step's last

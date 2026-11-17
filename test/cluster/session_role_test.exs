@@ -10,53 +10,21 @@ defmodule Ehos.Cluster.SessionRoleTest do
   # them (test/cluster/data_session_test.exs writes them through EHOS's API). Each session's role signs in from a client pod in ehos-data, outside the instance's
   # pod, over TLS, through the instance's read-write Service; its password reaches the pod on
   # stdin, never in a command's arguments. Lines that start `[session-3c]` are measurements for
-  # the step's issue (#1590).
+  # the step's issue (#1590). What the module makes is Ehos.ClusterSessionRoles's; sessions written
+  # at once, under load, are in session_role_load_test.exs.
   use Ehos.ClusterCase, async: false
 
-  alias Ehos.Dev.Cluster
+  import Ehos.ClusterSessionRoles
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-171"
   @moduletag timeout: :timer.minutes(20)
 
-  @data "ehos-data"
-  @instance "shared"
+  @data Ehos.ClusterSessionRoles.data_namespace()
+  @instance Ehos.ClusterSessionRoles.instance()
   @writes "ehos-operator-writes"
-  @label "ehos.empowered.house/session-test"
-  @client_label "ehos.empowered.house/session-test-client"
   # Every connection the test opens carries it, so the clean-up ends what a failure left.
-  @application "session3c"
-  @at_once 50
-
-  # Signs in once per line of stdin after the first two (`<host>` and `<seconds>`), each line
-  # `<role> <password>`, all at once, each until it succeeds or the seconds pass, and prints per
-  # role `ok <role> <epoch ms> <attempts>` or `timeout <role> <epoch ms> <attempts> <last error>`.
-  @sign_in_script """
-  read -r host
-  read -r seconds
-  deadline=$(( $(date +%s) + seconds ))
-  while read -r name password; do
-    [ -z "$name" ] && continue
-    (
-      n=0
-      while :; do
-        n=$((n + 1))
-        if err=$(PGPASSWORD="$password" PGCONNECT_TIMEOUT=5 psql -X -w \
-            "host=$host user=$name dbname=apps sslmode=require application_name=#{@application}" \
-            -tAc 'SELECT 1' 2>&1 >/dev/null </dev/null); then
-          echo "ok $name $(date +%s%3N) $n"
-          break
-        fi
-        if [ "$(date +%s)" -gt "$deadline" ]; then
-          echo "timeout $name $(date +%s%3N) $n $(echo "$err" | tr '\\n' ' ')"
-          break
-        fi
-        if [ "$n" -lt 20 ]; then sleep 0.1; else sleep 0.5; fi
-      done
-    ) </dev/null &
-  done
-  wait
-  """
+  @application Ehos.ClusterSessionRoles.connection_name()
 
   # One statement as a role, from stdin: its name, its password and the statement, one line each.
   @psql_script """
@@ -117,53 +85,11 @@ defmodule Ehos.Cluster.SessionRoleTest do
   """
 
   setup_all do
-    dir = Path.join(System.tmp_dir!(), "ehos-session-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    suffix = random(8)
-    environment = "cluster-test-session-#{suffix}"
-    application = "ts#{suffix}"
-    schema = "ehos_#{application}_#{String.replace(environment, "-", "_")}"
-    ns = "ehos-env-#{environment}"
-    client = "session-client-#{suffix}"
+    context = set_up!()
+    schema = context.schema
+    context = Map.put(context, :table, "#{schema}.entries")
 
-    image =
-      kubectl!(["-n", @data, "get", "cluster", @instance, "-o", "jsonpath={.spec.imageName}"])
-      |> last_line()
-
-    context = %{
-      suffix: suffix,
-      environment: environment,
-      application: application,
-      schema: schema,
-      table: "#{schema}.entries",
-      client: client,
-      image: image,
-      dir: dir
-    }
-
-    on_exit(fn -> clean_up(context, ns) end)
-
-    kubectl!(["-n", namespace(), "apply", "-f", write!(environment(environment), dir)])
-
-    await("#{ns} was not made", 90, fn ->
-      match?({_output, 0}, kubectl(["get", "namespace", ns]))
-    end)
-
-    deploy!(context)
-    create!(network_policies(context) ++ [client_pod(context)], dir)
-
-    await("#{application} was not provisioned", 240, fn ->
-      data_ready(context) == "Provisioned"
-    end)
-
-    available!(context)
-
-    # Each statement runs from the client pod.
-    await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
-    # kube-router programs a new pod's rules a moment after it starts (G-23).
-    Process.sleep(5_000)
-
-    owner = {"#{schema}_owner", password!(ns, schema, "owner")}
+    owner = {"#{schema}_owner", password!(context.env_namespace, schema, "owner")}
 
     {output, status} =
       await_sql(
@@ -492,91 +418,7 @@ defmodule Ehos.Cluster.SessionRoleTest do
     end)
   end
 
-  # D-171's bound: a session opens within 2 seconds. The time from each EhosSession to its role's
-  # first sign-in, for sessions written at once, is recorded on #1590; the user decides the bound
-  # with these numbers, so the test fails only when a session never signs in.
-  test "sessions written at once each sign in, and how long each took is recorded", context do
-    sessions = for n <- 1..@at_once, do: session(context, level(n), in_seconds(1800))
-
-    started = os_now()
-    create!(Enum.map(sessions, & &1.object), context.dir)
-    signed = sign_in_batch(context, sessions, 90)
-
-    times =
-      for session <- sessions, %{ok?: true, at: at} <- [signed[session.role]], do: at - started
-
-    refused_slot =
-      Enum.count(signed, fn {_name, result} -> result.error =~ "remaining connection slots" end)
-
-    report(
-      "at once",
-      "#{@at_once} EhosSessions to the first sign-in, ms: #{summary(times)}; past 2 s: " <>
-        "#{Enum.count(times, &(&1 > 2_000))}; never signed in: #{@at_once - length(times)}; " <>
-        "refused a connection slot: #{refused_slot}"
-    )
-
-    touched =
-      kubectl!([
-        "-n",
-        @data,
-        "get",
-        "databaserole",
-        "-l",
-        "ehos.empowered.house/schema=#{context.schema}",
-        "-o",
-        ~s|jsonpath={range .items[*]}{.metadata.annotations.ehos\\.empowered\\.house/touched}{"\\n"}{end}|
-      ])
-      |> String.split("\n", trim: true)
-      |> Enum.frequencies()
-
-    report("at once", "the operator's touches per role (count: roles): #{inspect(touched)}")
-
-    assert length(times) == @at_once,
-           "#{@at_once - length(times)} sessions never signed in: " <>
-             inspect(for {name, %{ok?: false} = r} <- signed, do: {name, r.error})
-
-    kubectl([
-      "-n",
-      namespace(),
-      "delete",
-      "ehossession",
-      "-l",
-      "#{@label}=#{context.suffix}",
-      "--wait=false"
-    ])
-  end
-
   ## What the test makes
-
-  defp session(context, level, ends, opts \\ []) do
-    role = "ehos_s_" <> random(20)
-    name = String.replace(role, "_", "-")
-    password = random(32)
-    verifier = scram_verifier(password)
-
-    object = %{
-      "apiVersion" => "ehos.empowered.house/v1alpha1",
-      "kind" => "EhosSession",
-      "metadata" => %{
-        "name" => name,
-        "namespace" => namespace(),
-        "labels" => %{@label => context.suffix}
-      },
-      "spec" => %{
-        "application" => Keyword.get(opts, :application, context.application),
-        "environment" => context.environment,
-        "level" => level,
-        "role" => role,
-        "verifier" => verifier,
-        "publicKey" => Base.encode64(:crypto.strong_rand_bytes(32)),
-        "end" => iso(ends)
-      }
-    }
-
-    %{name: name, role: role, verifier: verifier, login: {role, password}, object: object}
-  end
-
-  defp level(n), do: if(rem(n, 2) == 0, do: "write", else: "read")
 
   defp session_role(role, schema, instance) do
     name = String.replace(role, "_", "-")
@@ -608,61 +450,6 @@ defmodule Ehos.Cluster.SessionRoleTest do
 
   defp put_spec(role, key, value), do: put_in(role, ["spec", key], value)
 
-  defp deploy!(context) do
-    manifest = %{
-      "apiVersion" => "ehos.empowered.house/v1alpha1",
-      "kind" => "EhosDeployment",
-      "metadata" => %{"name" => "#{context.application}-#{context.environment}"},
-      "spec" => deployment_spec(context)
-    }
-
-    kubectl!(
-      ["--as", service_account("governance"), "-n", namespace(), "apply", "-f"] ++
-        [write!(manifest, context.dir)]
-    )
-  end
-
-  defp deployment_spec(context) do
-    %{
-      "application" => context.application,
-      "environment" => context.environment,
-      "image" =>
-        "ghcr.io/empoweredhouse/#{context.application}@sha256:" <> String.duplicate("a", 64),
-      "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
-      "data" => %{"resource" => @instance, "schema" => context.schema}
-    }
-  end
-
-  # Its image never runs, so its spec never becomes available, and the operator refuses a session
-  # while a deployment rolls out (D-149): the test says the spec is available, as a deployment
-  # that ran would.
-  defp available!(context) do
-    kubectl!([
-      "-n",
-      namespace(),
-      "patch",
-      "ehosdeployment",
-      "#{context.application}-#{context.environment}",
-      "--subresource=status",
-      "--type=merge",
-      "-p",
-      Jason.encode!(%{"status" => %{"lastAvailable" => deployment_spec(context)}})
-    ])
-  end
-
-  defp data_ready(context) do
-    kubectl!([
-      "-n",
-      namespace(),
-      "get",
-      "ehosdeployment",
-      "#{context.application}-#{context.environment}",
-      "-o",
-      ~s|jsonpath={.status.conditions[?(@.type=="DataReady")].reason}|
-    ])
-    |> last_line()
-  end
-
   defp password!(ns, schema, role) do
     kubectl!([
       "-n",
@@ -675,90 +462,6 @@ defmodule Ehos.Cluster.SessionRoleTest do
     ])
     |> last_line()
     |> Base.decode64!()
-  end
-
-  # The client pod reaches every instance's pods on 5432, and nothing else.
-  defp network_policies(context) do
-    clients = %{"matchLabels" => %{@client_label => context.suffix}}
-    instances = %{"matchLabels" => %{"cnpg.io/podRole" => "instance"}}
-    port = [%{"port" => 5432, "protocol" => "TCP"}]
-
-    for {name, spec} <- [
-          {"to-instances",
-           %{
-             "podSelector" => instances,
-             "policyTypes" => ["Ingress"],
-             "ingress" => [%{"from" => [%{"podSelector" => clients}], "ports" => port}]
-           }},
-          {"from-clients",
-           %{
-             "podSelector" => clients,
-             "policyTypes" => ["Egress"],
-             "egress" => [%{"to" => [%{"podSelector" => instances}], "ports" => port}]
-           }}
-        ] do
-      %{
-        "apiVersion" => "networking.k8s.io/v1",
-        "kind" => "NetworkPolicy",
-        "metadata" => %{
-          "name" => "ehos-session-test-#{context.suffix}-#{name}",
-          "namespace" => @data,
-          "labels" => %{@label => context.suffix}
-        },
-        "spec" => spec
-      }
-    end
-  end
-
-  # PostgreSQL's image, restricted as ehos-data requires, with no service account's token.
-  defp client_pod(context) do
-    %{
-      "apiVersion" => "v1",
-      "kind" => "Pod",
-      "metadata" => %{
-        "name" => context.client,
-        "namespace" => @data,
-        "labels" => %{@label => context.suffix, @client_label => context.suffix}
-      },
-      "spec" => %{
-        "automountServiceAccountToken" => false,
-        "restartPolicy" => "Never",
-        "terminationGracePeriodSeconds" => 1,
-        "securityContext" => %{
-          "runAsNonRoot" => true,
-          "runAsUser" => 26,
-          "runAsGroup" => 26,
-          "seccompProfile" => %{"type" => "RuntimeDefault"}
-        },
-        "containers" => [
-          %{
-            "name" => "client",
-            "image" => context.image,
-            "imagePullPolicy" => "IfNotPresent",
-            "command" => ["sleep", "infinity"],
-            "resources" => %{
-              "requests" => %{"cpu" => "10m", "memory" => "64Mi"},
-              "limits" => %{"memory" => "768Mi"}
-            },
-            "securityContext" => %{
-              "allowPrivilegeEscalation" => false,
-              "capabilities" => %{"drop" => ["ALL"]}
-            }
-          }
-        ]
-      }
-    }
-  end
-
-  defp create!(manifests, dir) do
-    # Removed at once: the manifests hold verifiers and passwords.
-    path = write!(%{"apiVersion" => "v1", "kind" => "List", "items" => List.wrap(manifests)}, dir)
-
-    try do
-      kubectl!(["create", "-f", path])
-    after
-      File.rm(path)
-    end
   end
 
   # Created with the cluster's own access, as step 4's governance plane will, but not made.
@@ -812,30 +515,6 @@ defmodule Ehos.Cluster.SessionRoleTest do
     end)
   end
 
-  defp sign_in_batch(context, sessions, seconds) do
-    input =
-      Enum.join(
-        ["#{@instance}-rw", Integer.to_string(seconds)] ++
-          Enum.map(sessions, fn %{login: {name, password}} -> "#{name} #{password}" end),
-        "\n"
-      ) <> "\n"
-
-    {output, _status} = in_pod(context.client, @sign_in_script, input)
-
-    for line <- String.split(output, "\n", trim: true),
-        [kind, name, at, attempts | rest] <- [String.split(line, " ")],
-        kind in ["ok", "timeout"],
-        into: %{} do
-      {name,
-       %{
-         ok?: kind == "ok",
-         at: String.to_integer(at),
-         attempts: String.to_integer(attempts),
-         error: Enum.join(rest, " ")
-       }}
-    end
-  end
-
   defp connect(context, {name, password}) do
     conn = %{
       pod: context.client,
@@ -885,39 +564,12 @@ defmodule Ehos.Cluster.SessionRoleTest do
     end
   end
 
-  # Runs `script` with bash in `pod` in ehos-data, its stdin `input`; kubectl is ended after
-  # `seconds`, so a stalled exec does not hold the test.
-  defp in_pod(pod, script, input, seconds \\ 300) do
-    local =
-      ~s|printf '%s' "$INPUT" \| timeout #{seconds} kubectl --context #{Cluster.context(cluster())} | <>
-        ~s|-n #{@data} exec -i #{pod} -- bash -c "$SCRIPT"|
-
-    System.cmd("sh", ["-c", local],
-      env: [{"INPUT", input}, {"SCRIPT", script}],
-      stderr_to_stdout: true
-    )
-  end
-
-  defp pod_phase(pod) do
-    {output, _status} =
-      kubectl(["-n", @data, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
-
-    last_line(output)
-  end
-
   defp superuser!(query) do
     kubectl_stdout!(
       ["-n", @data, "exec", "#{@instance}-1", "-c", "postgres", "--"] ++
         ["psql", "-d", "apps", "-v", "ON_ERROR_STOP=1", "-tAc", query]
     )
     |> last_line()
-  end
-
-  defp superuser(query) do
-    kubectl(
-      ["-n", @data, "exec", "#{@instance}-1", "-c", "postgres", "--"] ++
-        ["psql", "-d", "apps", "-tAc", query]
-    )
   end
 
   # Each asked in one kubectl, as create_each_as/4 does (#978).
@@ -942,110 +594,4 @@ defmodule Ehos.Cluster.SessionRoleTest do
 
   defp delete_as(user, %{"metadata" => %{"name" => name}}),
     do: as(user, ["-n", @data, "delete", "databaserole", name, "--dry-run=server"])
-
-  # Everything the test made: its sessions, whose roles the operator ends, then what a failure
-  # left, as the superuser, then the deployment, its environment and the binding's data.
-  defp clean_up(context, ns) do
-    selector = "#{@label}=#{context.suffix}"
-    kubectl(["-n", namespace(), "delete", "ehossession", "-l", selector, "--wait=false"])
-    kubectl(["-n", @data, "delete", "pod", context.client, "--wait=false", "--grace-period=1"])
-
-    # Given a minute, then let go: a role the operator did not end is dropped below.
-    await_gone = fn ->
-      match?(
-        {"", 0},
-        kubectl_stdout_only([
-          "-n",
-          namespace(),
-          "get",
-          "ehossession",
-          "-l",
-          selector,
-          "-o",
-          "name"
-        ])
-      )
-    end
-
-    _gone = Enum.find(1..30, fn _try -> await_gone.() || (Process.sleep(2_000) && false) end)
-
-    {names, _status} =
-      kubectl_stdout_only(["-n", namespace(), "get", "ehossession", "-l", selector, "-o", "name"])
-
-    for name <- String.split(names, "\n", trim: true) do
-      kubectl([
-        "-n",
-        namespace(),
-        "patch",
-        name,
-        "--type=merge",
-        "-p",
-        ~s|{"metadata":{"finalizers":[]}}|
-      ])
-    end
-
-    superuser(
-      "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = " <>
-        sql_literal(@application)
-    )
-
-    kubectl([
-      "-n",
-      namespace(),
-      "delete",
-      "ehosdeployment",
-      "#{context.application}-#{context.environment}"
-    ])
-
-    kubectl(["-n", @data, "delete", "networkpolicy", "-l", selector, "--wait=false"])
-    kubectl(["-n", namespace(), "delete", "ehosenvironment", context.environment, "--wait=false"])
-    drop_binding_data(context.schema)
-    File.rm_rf!(context.dir)
-    _ = ns
-    :ok
-  end
-
-  defp kubectl_stdout_only(args) do
-    {stdout, _stderr, status} = kubectl_stdout(args)
-    {String.trim(stdout), status}
-  end
-
-  ## Small things
-
-  # PostgreSQL's SCRAM-SHA-256 verifier (RFC 7677), as libpq's PQencryptPasswordConn writes it.
-  defp scram_verifier(password) do
-    salt = :crypto.strong_rand_bytes(16)
-    iterations = 4096
-    salted = :crypto.pbkdf2_hmac(:sha256, password, salt, iterations, 32)
-    stored = :crypto.hash(:sha256, :crypto.mac(:hmac, :sha256, salted, "Client Key"))
-    server = :crypto.mac(:hmac, :sha256, salted, "Server Key")
-
-    "SCRAM-SHA-256$#{iterations}:#{Base.encode64(salt)}$" <>
-      "#{Base.encode64(stored)}:#{Base.encode64(server)}"
-  end
-
-  defp summary([]), do: "none"
-
-  defp summary(values) do
-    sorted = Enum.sort(values)
-    at = fn q -> Enum.at(sorted, min(length(sorted) - 1, trunc(q * length(sorted)))) end
-
-    "n=#{length(sorted)} min=#{List.first(sorted)} median=#{at.(0.5)} p90=#{at.(0.9)} " <>
-      "max=#{List.last(sorted)}"
-  end
-
-  defp report(topic, line), do: IO.puts("[session-3c] #{topic}: #{line}")
-
-  defp iso(datetime), do: datetime |> DateTime.truncate(:second) |> DateTime.to_iso8601()
-  defp in_seconds(n), do: DateTime.add(DateTime.utc_now(), n, :second)
-  defp os_now, do: System.os_time(:millisecond)
-
-  defp random(length),
-    do:
-      (length * 5)
-      |> div(8)
-      |> Kernel.+(1)
-      |> :crypto.strong_rand_bytes()
-      |> Base.encode32(case: :lower, padding: false)
-      |> binary_part(0, length)
 end

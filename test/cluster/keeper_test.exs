@@ -185,9 +185,12 @@ defmodule Ehos.Cluster.KeeperTest do
   @tag evidence: "D-178"
   test "a session's connections on the primary and on a standby end at its time, with the governance plane, the operator and OpenBao stopped",
        context do
-    # Room for the role, two connections and the platform's stop, each waited for, on a loaded
-    # runner.
-    session = session(context, "read", in_seconds(300))
+    # The session must outlive what comes before its end: its role applied, which waits for
+    # CloudNativePG's next pass, up to 30 s (#1542); its first sign-in and two connections, a few
+    # seconds; and the platform's stop, which its pods' 30 s grace bounds. About 70 s at the worst
+    # of each, so 90 s leaves 20 s for a loaded runner, and a run reports how much it left. The
+    # test then waits out the rest, so every second more is a second of each run.
+    session = session(context, "read", in_seconds(90))
     create!([session.object], context.dir)
     await_applied!(context, session)
 
@@ -203,7 +206,10 @@ defmodule Ehos.Cluster.KeeperTest do
 
     ends = session.object["spec"]["end"] |> DateTime.from_iso8601() |> elem(1)
 
-    assert DateTime.compare(DateTime.utc_now(), ends) == :lt,
+    left = DateTime.diff(ends, DateTime.utc_now(), :millisecond)
+    report("platform", "stopped #{left} ms before #{session.role}'s end")
+
+    assert left > 0,
            "the governance plane, the operator and OpenBao took until after the session's end to stop"
 
     # One clock from the end for every connection, on the monotonic clock, taken before the

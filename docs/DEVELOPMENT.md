@@ -218,18 +218,15 @@ verifies against the cluster's CA from this machine and from a pod in another na
 without it. They call `https://127.0.0.1` with the server name `ehos.localhost`, so they do not
 depend on how this machine resolves `*.localhost`.
 
-Stage 4's closing test (`test/cluster/closing_test.exs`) runs last, because it stops EHOS. It
-builds and deploys `ledger`, a minimal application on `ehos-contract` in `test/apps/ledger`, into
-the namespace `ledger-staging`, with its own CloudNativePG database and the CA as a ConfigMap. EHOS
-issues credentials for `ledger/staging`, its governance plane is scaled to zero, and the test calls
-`ledger` through `kubectl port-forward` and reads its tables with `psql` in its database's pod.
-EHOS is scaled back up when it ends.
+Each cluster test module carries one tier tag. `:cluster` is the core that a pull request waits
+for. `:cluster_load`, `:cluster_failover` and `:cluster_full` run in CI's full run, each night and
+before a release, as does `:public_certificates`. Run a tier with `mix test --only <tag>`. A module
+that stops a part of EHOS, such as `test/cluster/governance_stopped_test.exs`, is
+`:cluster_failover`.
 
-`ehos-contract` is a private repository. `mix ehos.cluster ledger`, and the test, fetch its packages
-on this machine with your Git credentials for GitHub (`gh auth setup-git` sets them up), and the
-image is built from them without reaching GitHub. On a cluster of your own that already has an
-administrator, the test submits `ledger`'s manifest and binds its roles as that person, and the
-audit record says so.
+`mix ehos.cluster ledger` builds and deploys `ledger`, a minimal application on `ehos-contract` in
+`test/apps/ledger`. `ehos-contract` is a private repository: the task fetches its packages on this
+machine with your Git credentials for GitHub (`gh auth setup-git` sets them up).
 
 Stage 5's first deployment (`test/cluster/first_deployment_test.exs`) deploys the first client
 application, [`ehos-ledger`](https://github.com/EmpoweredHouse/ehos-ledger), from the image its own

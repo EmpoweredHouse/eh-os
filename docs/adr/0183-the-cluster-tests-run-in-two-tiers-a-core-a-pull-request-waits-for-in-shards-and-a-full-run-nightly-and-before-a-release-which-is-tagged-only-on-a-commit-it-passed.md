@@ -1,14 +1,16 @@
 ---
-status: proposed
-date: 2026-11-16
-decision-makers: []
+status: accepted
+date: 2026-11-17
+decision-makers: [Emil]
 consulted: []
 ---
 
 # D-183 · The cluster tests run in two tiers: a core that a pull request waits for, in shards, and a full run nightly and before a release, which is tagged only on a commit that run passed
 
-*Would amend [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)
-and [D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md),
+*Amends [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md),
+[D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md),
+the Confirmations of [D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)
+and [D-177](0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md),
 and [releases.md](../releases.md) ([D-91](0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).*
 
 ## Context and problem statement
@@ -70,10 +72,18 @@ Chosen option: **1**, because it cuts the wait that blocks a pull request to the
 without dropping any test before a release, and it combines with option 3 later.
 
 - **Tags.** A cluster test module that measures a budget under load is tagged `:cluster_load`;
-  one that stops, restarts or scales down a part of the platform is tagged `:cluster_failover`;
+  one that stops, restarts or scales down a part of the platform, or waits out a stall, is tagged
+  `:cluster_failover`; one that is only slow, and is no guard, `:cluster_full`;
   `:public_certificates` keeps its meaning. A module takes one of these tags only when its time
-  in the full run's report is above 3 minutes. The rest stay `:cluster` and form the core. The
-  first list is chosen from the report of `Ehos.ModuleTimes` (below), not by guess.
+  in the full run's report is above 3 minutes. The rest stay `:cluster` and form the core. A test
+  moves to another tier by moving into a module of its own, since a module carries one tag.
+- **The first list.** It comes from an audit of the 58 modules that read their code, on 17
+  November 2026, before a run had printed the report below: the measured run had no time per
+  module. The audit gave each module what it proves, what it waits for, whether it repeats
+  another, and whether it could run at once with others. The list is checked against the first
+  full run's report, and a module that the report shows under 3 minutes moves back to the core.
+  The audit also removed what other tests already prove, and made modules that share nothing
+  `async: true`; both are recorded on the record's issue.
 - **One tag per module.** `Ehos.ClusterCase` tags every module that uses it `:cluster`, and an
   `--only cluster` run includes a module with that tag whatever it excludes: ExUnit's include
   wins over its exclude. So a module of another tier does not carry `:cluster`.
@@ -91,9 +101,11 @@ without dropping any test before a release, and it combines with option 3 later.
   cluster. N is chosen from the measured times so that each shard ends within about 20 minutes.
   D-176's gate waits for all shards. Its paths, its job names and its rule for drafts stay as
   they are.
-- **The full run.** A job `Cluster full` runs the core, `:cluster_load`, `:cluster_failover` and
-  `:public_certificates`, each tag group in its own shard: the certificate modules still need a
-  cluster of their own. It runs on `main` only: on a schedule each night, skipped when every
+- **The full run.** The Cluster job runs the core's shards and one shard for each of
+  `:cluster_load`, `:cluster_failover`, `:cluster_full` and `:public_certificates`: the certificate
+  modules still need a cluster of their own. It is one job with a matrix, named `Cluster (<shard>)`,
+  which a job `Cluster plan` chooses for the run's event, so the full run and the core share one
+  set of steps. It runs on `main` only: on a schedule each night, skipped when every
   shard of the last full run on `main`'s head passed, and when started by hand with the input
   `full`. A run by hand also takes the input `commit`: the job checks out that commit, checks
   that it is on `main`, and names it in the run's `run-name`, since `workflow_dispatch` takes a
@@ -104,12 +116,12 @@ without dropping any test before a release, and it combines with option 3 later.
   wait for it nor replace it. On `main` the full run replaces the run that D-176 starts after a
   merge for the tagged modules, and a merge in scope still starts the core there. A red shard of
   a full run on `main` opens or updates the issue "Cluster fails on `main`": the job that does it
-  now changes its `if` and `needs` to cover `schedule` and `Cluster full`, and alone holds
+  now changes its `if` to cover `schedule`, and alone holds
   `issues: write`.
 - **On a pull request, by label.** A pull request that changes a tagged module, or what it
   tests, can run the full suite: the label `cluster-full` starts it. The trigger is
   `pull_request` with type `labeled`. GitHub cannot filter it by label in `on:`, so `Cluster
-  full` runs only when `github.event.label.name` is `cluster-full`, and every other job of the
+  plan` runs only when `github.event.label.name` is `cluster-full`, and every other job of the
   workflow skips a `labeled` event: another label starts no job. The `labeled` run's concurrency
   group adds the label's name to the pull request's and does not cancel in progress, so no label
   cancels a running core, its D-176 gate, or a running full run. It is never
@@ -119,12 +131,12 @@ without dropping any test before a release, and it combines with option 3 later.
 - **The release.** The release job refuses a tag whose commit has not passed a full run on
   `main`: in a run of `.github/workflows/ci.yml` on `refs/heads/main`, with the event `schedule`
   or `workflow_dispatch` and that commit as its head or its input `commit`, every shard job of
-  `Cluster full` has the conclusion `success`; `skipped` does not count, and neither does the
+  the full run has the conclusion `success`, one for each tier among them; `skipped` does not count, and neither does the
   run's own conclusion. A `pull_request` run never counts: the pull request defines its
   `ci.yml`. The job that checks gets `actions: read` to list the runs and their jobs. This is one
   more check in [releases.md](../releases.md#making-a-release), "Making a release", step 4. In
   eh-os the release's version commit goes to `main` directly, and no nightly run has tested it,
-  so step 2 starts `Cluster full` by hand with that commit as `commit`, beside the run by hand of
+  so step 2 starts the full run by hand with that commit as `commit`, beside the run by hand of
   the release job, and waits for it.
 - **Every Cluster step reports its slowest modules.** The formatter `Ehos.ModuleTimes` prints,
   when the run ends, the 25 modules that took longest, `setup_all` included. ExUnit's own
@@ -160,15 +172,16 @@ without dropping any test before a release, and it combines with option 3 later.
 
 ### Confirmation
 
-- `test/ci_test.exs` fails when `Cluster full` does not run every tag, when it runs on any event
+- `test/ci_test.exs` fails when the full run does not run every tag, when it runs on any event
   but `schedule` and `workflow_dispatch` on `main`, when the label's trigger is not
   `pull_request` or shares the pull request's concurrency group, when D-176's gate does not need
   every shard, and when a Cluster step lacks the formatter `Ehos.ModuleTimes` or uses
   `--slowest-modules` or `--trace`.
-- A test fails when a module under `test/cluster/` has not exactly one of the tags `:cluster`,
-  `:cluster_load`, `:cluster_failover` and `:public_certificates`, and when a module that
+- `test/ehos/cluster_tiers_test.exs` fails when a module under `test/cluster/` has not exactly
+  one of the tags `:cluster`, `:cluster_load`, `:cluster_failover`, `:cluster_full` and
+  `:public_certificates`, and when a module that
   `threat-model.md` cites has a tier tag but `:cluster`.
-- `release.yml` stops before it publishes when a shard of `Cluster full` on the tag's commit was
+- `release.yml` stops before it publishes when a shard of the full run on the tag's commit was
   skipped or failed, and when the only full run of that commit is a pull request's. The pull request
   that adds the check runs the release job by hand on a commit without such a run and shows that
   it stops.
@@ -218,13 +231,12 @@ without dropping any test before a release, and it combines with option 3 later.
 
 ## More information
 
-No issue yet. The discussion took place in a session with the user on 16 November 2026. It
-continues #501, which asked to measure each module's time in CI and to run independent modules at
-once. The pull request that adds this record also adds the formatter `Ehos.ModuleTimes` to both
-Cluster steps, so the first list of tags comes from a measured run.
+Decided under [#501](https://github.com/EmpoweredHouse/eh-os/issues/501), with the maintainer, on
+16 and 17 November 2026. #501 asked to measure each module's time in CI and to run independent
+modules at once. The pull request that adds this record adds the formatter `Ehos.ModuleTimes`,
+the tiers, the shards, the audit's changes to the tests and the release's check.
 
-`async: true` for cluster modules that share nothing, and a self-hosted runner for the shards,
-are the next steps after this one. Each needs its own change and, for the runner, its own record.
+A self-hosted runner for the shards is the next step, with a record of its own.
 
 Revisit when the core takes more than 30 minutes per shard again, or when the nightly full run
 finds a break that a pull request in scope made more than once a month. Then the tagged modules

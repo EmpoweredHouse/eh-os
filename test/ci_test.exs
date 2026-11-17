@@ -75,18 +75,89 @@ defmodule Ehos.CITest do
 
   # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
   # timeout and runs one module at a time.
-  test "every cluster test run reports its slowest modules and keeps its timeouts" do
+  test "every cluster shard reports its slowest modules and keeps its timeouts" do
     %{"jobs" => %{"cluster" => %{"steps" => steps}}} = YamlElixir.read_from_file!(@workflow)
 
-    runs =
-      for %{"run" => run} <- steps, run =~ "mix test", do: run
+    assert [run] = for(%{"run" => run} <- steps, run =~ "mix test", do: run)
+    assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
+    assert run =~ ~s(--only "$ONLY")
+    refute run =~ ~r/--slowest|--trace/
+  end
 
-    assert length(runs) == 2
+  # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
+  # tier, and the tiers are the tags a cluster test module may carry (test/ehos/cluster_tiers_test.exs).
+  test "the full run has a shard for every tier, and a pull request's run the core alone" do
+    plan = steps_run(jobs()["cluster-plan"])
 
-    for run <- runs do
-      assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
-      refute run =~ ~r/--slowest|--trace/
+    assert shard_tags(plan, "core") == ["cluster"]
+
+    other_tiers = for tier <- Ehos.ClusterCase.tiers() -- [:cluster], do: to_string(tier)
+
+    assert Enum.sort(shard_tags(plan, "tiers")) ==
+             Enum.sort(["public_certificates" | other_tiers])
+
+    assert plan =~ ~s(if [[ "$ACTION" == labeled ]]; then shards=$full; fi)
+    assert plan =~ ~s(if [[ "$FULL" == true ]]; then shards=$full; fi)
+
+    assert jobs()["cluster"]["strategy"]["matrix"]["include"] =~
+             "needs.cluster-plan.outputs.shards"
+
+    assert jobs()["cluster"]["strategy"]["fail-fast"] == false
+  end
+
+  test "the full run starts each night, by hand with full, or by the label cluster-full" do
+    %{"on" => on} = YamlElixir.read_from_file!(@workflow)
+
+    assert [%{"cron" => _}] = on["schedule"]
+    assert "labeled" in on["pull_request"]["types"]
+    assert Map.keys(on["workflow_dispatch"]["inputs"]) |> Enum.sort() == ~w(commit full)
+
+    assert jobs()["cluster"]["if"] =~
+             ~r/\(github.event_name == 'workflow_dispatch' \|\| github.event_name == 'schedule'\)\s+&& github.ref == 'refs\/heads\/main'/
+
+    assert jobs()["cluster-plan"]["if"] =~ "github.event.label.name == 'cluster-full'"
+  end
+
+  # D-183: GitHub cannot filter `labeled` by label in `on:`, and the schedule is for Cluster alone,
+  # so every other job skips both; a label then cancels nothing, and posts no gate.
+  test "a label or the schedule starts no job but the cluster's" do
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
+
+    for {name, job} <- jobs(), name not in cluster_jobs do
+      assert job["if"] =~ "github.event.action != 'labeled'", "#{name} runs on a label"
+
+      assert job["if"] =~ "github.event_name != 'schedule'" or
+               job["if"] =~ ~r/github.event_name == 'pull_request'/,
+             "#{name} runs on the schedule"
     end
+
+    %{"concurrency" => concurrency} = YamlElixir.read_from_file!(@workflow)
+    assert concurrency["cancel-in-progress"] =~ "github.event.action != 'labeled'"
+    assert concurrency["group"] =~ "github.event.label.name"
+    assert concurrency["group"] =~ "inputs.commit"
+  end
+
+  test "a release stops unless every tier of the cluster tests passed on its commit" do
+    %{"jobs" => %{"package" => package}} =
+      YamlElixir.read_from_file!(".github/workflows/release.yml")
+
+    check =
+      Enum.find(
+        package["steps"],
+        &(&1["name"] == "Every tier of the cluster tests passed on the commit")
+      )
+
+    assert package["permissions"]["actions"] == "read"
+    assert check["run"] =~ ~s(.event == \\"schedule\\")
+    assert check["run"] =~ ~s{all(.conclusion == "success")}
+    refute check["run"] =~ "pull_request"
+  end
+
+  defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
+
+  defp shard_tags(plan, variable) do
+    [json] = Regex.run(~r/^\s*#{variable}='(\[.*?\])'/ms, plan, capture: :all_but_first)
+    json |> JSON.decode!() |> Enum.map(& &1["only"]) |> Enum.uniq()
   end
 
   defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))

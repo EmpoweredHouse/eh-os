@@ -4,7 +4,12 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
   # reaches neither them nor its proxy. Each connection is tried from a pod carrying the
   # application's workload's labels, made as the ReplicaSet controller makes the workload's, and
   # owned by something else so the workload does not adopt it.
-  use Ehos.ClusterCase, async: false
+  #
+  # Async: its environment, deployments and their proxies are its own, written to the cluster
+  # rather than made through the governance plane, so it takes none of an application's
+  # environments (D-98); it stops nothing, and counts nothing outside them. Its one probe in
+  # ehos-system is a pod of probe/6's, which priority_test.exs leaves out.
+  use Ehos.ClusterCase, async: true
 
   alias Ehos.Operator.Workload
 

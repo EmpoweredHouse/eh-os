@@ -9,6 +9,8 @@ consulted: []
 
 *Amends [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md).*
 
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the gate waits for every shard of the core, and the modules tagged `:cluster_load`, `:cluster_failover`, `:cluster_full` and `:public_certificates` run on `main` each night and before a release, not on the pull request or after its merge.
+
 ## Context and problem statement
 
 [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md) runs CI's

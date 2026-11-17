@@ -1,7 +1,6 @@
 # ledger
 
-The application Stage 4's closing test runs beside EHOS on the local cluster
-(`test/cluster/closing_test.exs`). It is the smallest host an application built on `ehos-contract`
+The application that `mix ehos.cluster ledger` runs beside EHOS on the local cluster. It is the smallest host an application built on `ehos-contract`
 can be, and it is configured as a production one is: EHOS's issuer, its audience, and the CA that
 certifies EHOS's address. Nothing else about EHOS.
 

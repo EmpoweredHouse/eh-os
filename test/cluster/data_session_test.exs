@@ -11,7 +11,11 @@ defmodule Ehos.Cluster.DataSessionTest do
   # Service, with the password the test made and sent only as its verifier; the password reaches
   # the pod on stdin. Lines that start `[session-4]` are measurements for the step's issue
   # (#1606).
-  use Ehos.ClusterCase, async: false
+  #
+  # Not async: its 50 sessions sign in to `shared` at once, as roles that are not an application's,
+  # and its bounds are times that other tests' load would lengthen; it also counts every EhosSession
+  # on ledger. In the load tier (D-183).
+  use Ehos.ClusterCase, async: false, tier: :cluster_load
 
   alias Ehos.Dev.Cluster
 

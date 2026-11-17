@@ -8,8 +8,7 @@
 #   already; an instance classified otherwise stops the script, since a class is set once. What a
 #   cluster has already, from an earlier run, is used again.
 # The ephemeral environments these make count against the installation's six (D-98): `unbound`
-# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial, for
-# telemetry_test.exs), and ledger's candidate environment, leaving room for isolation's or
+# (deployments.exs), `moves` (served_by_trial, for telemetry_test.exs), and ledger's candidate environment, leaving room for isolation's or
 # promotion_test.exs's, which never run at once, and for browser_sign_in.exs's, which it removes
 # once its candidate is promoted, and for compute_test.exs's, one at a time, which it removes when
 # its run ends, as utility_service_test.exs removes `converter-candidate` (and

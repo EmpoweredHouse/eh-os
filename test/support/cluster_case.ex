@@ -21,13 +21,28 @@ defmodule Ehos.ClusterCase do
   # The chart's data namespace, where its PostgreSQL instances run.
   @data "ehos-data"
 
-  using do
+  # D-183: a module carries exactly one tier tag. `:cluster` is the core a pull request waits for;
+  # the others run in CI's full run, and an `--only cluster` run would include a module that also
+  # carried `:cluster`, since ExUnit's include wins over its exclude.
+  @tiers [:cluster, :cluster_load, :cluster_failover, :cluster_full]
+
+  using opts do
+    tier = Keyword.get(opts, :tier, :cluster)
+
+    if tier not in @tiers do
+      raise ArgumentError, "tier: must be one of #{inspect(@tiers)}, got: #{inspect(tier)}"
+    end
+
     quote do
       import Ehos.ClusterCase
 
-      @moduletag :cluster
+      @moduletag unquote(tier)
     end
   end
+
+  @doc "The tier tags of D-183 a module that uses this case may carry, the core's first."
+  @spec tiers() :: [atom()]
+  def tiers, do: @tiers
 
   @doc "The cluster the tests run against, as `deploy/k3d/ehos.yaml` describes it."
   @spec cluster() :: Cluster.t()
@@ -424,7 +439,11 @@ defmodule Ehos.ClusterCase do
     pem = cluster_ca_certificate()
     path = Cluster.ca_file()
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, pem)
+    # Async modules may write it at once (D-183): each writes a file of its own and renames it, so
+    # no reader sees one half written.
+    partial = "#{path}.#{System.unique_integer([:positive])}"
+    File.write!(partial, pem)
+    File.rename!(partial, path)
     :persistent_term.put({__MODULE__, :ca_file}, path)
     path
   end

@@ -2,15 +2,19 @@ defmodule Ehos.Cluster.SecretsTest do
   # D-99, #503's closing evidence on the local cluster: a deployment's secrets, written to OpenBao by
   # the governance plane's role, reach its workload through the operator, each environment its own
   # value and never another's (FM-23); a deployment pinned to a version keeps it after a newer one
-  # is set (FM-25); with OpenBao stopped, a new version waits, reported, while the workload keeps
-  # the Secret it runs with and restarts with it (FM-29).
+  # is set (FM-25). secrets_failover_test.exs holds FM-29, with OpenBao stopped.
   #
   # The deployments are written as the governance plane writes them, as its service account: which
   # path and version a deployment resolves to is the governance plane's decision, shown by
   # test/ehos/deployment_secrets_test.exs; this shows what the operator does with it. The image is
   # EHOS's own, by digest, as in workload_test.exs: what runs is not the subject here, what it is
   # given is.
-  use Ehos.ClusterCase, async: false
+  #
+  # Async: it makes its own environments, deployments and paths in OpenBao, and stops nothing it
+  # shares. Its ephemeral environment is written to the cluster, not made through the governance
+  # plane, which counts D-98's environments in its own database: it takes none of an
+  # application's.
+  use Ehos.ClusterCase, async: true
 
   import Ehos.OpenBao
 
@@ -237,23 +241,7 @@ defmodule Ehos.Cluster.SecretsTest do
     end)
   end
 
-  defp ready_reason(application, environment) do
-    json!([
-      "-n",
-      namespace(),
-      "get",
-      "ehosdeployment",
-      "#{application}-#{environment}",
-      "-o",
-      "json"
-    ])
-    |> get_in(["status", "conditions"])
-    |> List.wrap()
-    |> Enum.find_value(&(&1["type"] == "Ready" && &1["reason"]))
-  end
-
-  test "each environment's workload is given its own value, a pinned one its version, and a stopped OpenBao stops nothing that runs",
-       c do
+  test "each environment's workload is given its own value, and a pinned one its version", c do
     # FM-23: production its own value, the ephemeral environment its template's default.
     await_given("probe", c.production, "production-2")
     await_given("probe", c.ephemeral, "default-1")
@@ -262,80 +250,5 @@ defmodule Ehos.Cluster.SecretsTest do
 
     # FM-25: pinned to its first version, though a second is set.
     await_given("pinned", c.production, "pinned-1")
-
-    # FM-29: OpenBao stopped, a deployment of another version waits, reported, and the workload
-    # keeps the Secret it runs with.
-    kubectl!(["-n", namespace(), "scale", "deployment/#{@openbao}", "--replicas=0"])
-
-    on_exit(fn ->
-      kubectl!(["-n", namespace(), "scale", "deployment/#{@openbao}", "--replicas=1"])
-      kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@openbao}", "--timeout=3m"])
-    end)
-
-    await("OpenBao's pod did not stop", 90, fn ->
-      kubectl!([
-        "-n",
-        namespace(),
-        "get",
-        "pods",
-        "-l",
-        "app.kubernetes.io/component=openbao",
-        "-o",
-        "name"
-      ])
-      |> String.trim()
-      |> Kernel.==("")
-    end)
-
-    running = referenced("probe", c.production)
-
-    apply_deployment!(c.dir, c.image, "probe", c.production, [
-      secret(c.paths.production, 1, false)
-    ])
-
-    await("the operator did not report OpenBao unavailable", 90, fn ->
-      ready_reason("probe", c.production) == "SecretsUnavailable"
-    end)
-
-    assert referenced("probe", c.production) == running
-    assert Map.get(given("probe", c.production), running) == "production-2"
-
-    # Its pod deleted, the next one starts with the Secret it ran with.
-    kubectl!([
-      "-n",
-      "ehos-env-#{c.production}",
-      "delete",
-      "pod",
-      "-l",
-      "ehos.empowered.house/application=probe,app.kubernetes.io/component=workload",
-      "--wait=false"
-    ])
-
-    await("the workload's pod did not start again", 90, fn ->
-      pods =
-        json!([
-          "-n",
-          "ehos-env-#{c.production}",
-          "get",
-          "pod",
-          "-l",
-          "ehos.empowered.house/application=probe,app.kubernetes.io/component=workload",
-          "-o",
-          "json"
-        ])["items"]
-
-      Enum.any?(pods, fn pod ->
-        is_nil(get_in(pod, ["metadata", "deletionTimestamp"])) and
-          Enum.all?(get_in(pod, ["status", "containerStatuses"]) || [%{}], fn status ->
-            reason = get_in(status, ["state", "waiting", "reason"])
-            status != %{} and reason not in ["CreateContainerConfigError", "ContainerCreating"]
-          end)
-      end)
-    end)
-
-    # OpenBao back, the version asked for is given.
-    kubectl!(["-n", namespace(), "scale", "deployment/#{@openbao}", "--replicas=1"])
-    kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@openbao}", "--timeout=3m"])
-    await_given("probe", c.production, "production-1")
   end
 end
