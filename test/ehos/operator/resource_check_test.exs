@@ -193,6 +193,35 @@ defmodule Ehos.Operator.ResourceCheckTest do
                "Revoke each from it."
   end
 
+  test "a member of an ehos_ role that is a superuser or may create databases fails",
+       %{managing: managing, version: version} do
+    prepared()
+    suffix = System.unique_integer([:positive])
+    Repo.query!("CREATE ROLE ehos_check_powerful_#{suffix} NOLOGIN CREATEDB")
+    Repo.query!("GRANT ehos_check_powerful_#{suffix} TO #{managing}")
+
+    assert %{"memberships" => false} = lines(checked(managing, version, nil))
+  end
+
+  test "a member granted a group twice is counted once, with every option either grant gives",
+       %{managing: managing, administrator: administrator, schema: schema, version: version} =
+         context do
+    prepared()
+    groups(context)
+    Repo.query!("CREATE ROLE #{schema}_twice NOLOGIN")
+    Repo.query!("GRANT #{schema}_read TO #{schema}_twice WITH INHERIT TRUE, SET FALSE")
+    Repo.query!("SET LOCAL ROLE #{managing}")
+    Repo.query!("GRANT #{schema}_read TO #{schema}_twice WITH INHERIT FALSE, SET TRUE")
+    Repo.query!("RESET ROLE")
+
+    [read, _write] = checked(managing, version, administrator)["groups"]
+
+    assert read["members"] == 2
+
+    assert Enum.find(read["listed"], &(&1["role"] == "#{schema}_twice")) ==
+             %{"role" => "#{schema}_twice", "admin" => false, "inherit" => true, "set" => true}
+  end
+
   test "PUBLIC holding CREATE or TEMPORARY on the database, or CONNECT on another, fails",
        %{managing: managing, version: version} do
     # As a new database is: PUBLIC holds TEMPORARY on it, and CONNECT on every other.
@@ -231,6 +260,9 @@ defmodule Ehos.Operator.ResourceCheckTest do
       assert %{"administratorRole" => false} = lines(checked(managing, version, administrator))
     end
 
+    assert %{"administratorRole" => false} =
+             lines(checked(managing, version, "pg_read_all_data"))
+
     Repo.query!("CREATE ROLE cloudsqlsuperuser NOLOGIN")
 
     assert %{"administratorRole" => false} =
@@ -255,6 +287,20 @@ defmodule Ehos.Operator.ResourceCheckTest do
 
     assert %{"checks" => [%{"name" => "version", "passed" => false}]} =
              ResourceCheck.checked(newer, 16, nil, [])
+  end
+
+  # D-170: the probe without TLS sends a password of its own, so a server that asks for one there
+  # fails the line, whether it then takes it or not.
+  test "a server that asks for a password without TLS fails, one that refuses before passes" do
+    asked = %Postgrex.Error{postgres: %{code: :invalid_password, message: "password failed"}}
+
+    refused = %Postgrex.Error{
+      postgres: %{code: :invalid_authorization_specification, message: "no pg_hba.conf entry"}
+    }
+
+    assert ResourceCheck.plain_line({:error, asked})["passed"] == false
+    assert ResourceCheck.plain_line({:error, refused})["passed"] == true
+    assert ResourceCheck.plain_line({:ok, :not_a_connection})["passed"] == false
   end
 
   test "a failed connection says which of the first lines failed" do

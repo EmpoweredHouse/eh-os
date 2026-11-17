@@ -4,29 +4,35 @@ defmodule Ehos.Operator.ResourceCheck do
   that `Ehos.Operator.ResourceCheckJob` makes, connected as the managing role. The operator
   connects to no database and never reads the managing role's Secret: the Job mounts it.
 
-  It checks, in this order, and stops at the first of the first five that fails, since what
-  follows needs it:
+  It checks, in this order, and stops at the first of `reachable`, `certificate`, `signIn` and
+  `version` that fails, since what follows needs it:
 
     * `reachable`: the server answers at its host and port;
     * `certificate`: the server offers TLS, and its certificate verifies by the host's name
       against the entry's `ca` alone;
     * `signIn`: the managing role signs in;
-    * `tlsRequired`: the server refuses the managing role a connection without TLS;
+    * `tlsRequired`: the server refuses a connection without TLS before it asks for a password.
+      The probe signs in with a password of its own, never the managing role's: a server, or
+      whoever answers in its place, that asks for one without TLS learns nothing;
     * `version`: PostgreSQL 16 or later, and the major version the chart lists;
     * `superuser`, `createDatabase`, `createRole`: the managing role is no superuser, may not
       create databases, and may create roles;
     * `memberships`: the managing role is a member, itself or through another role, of no role
-      but an `ehos_` one: not of a provider's administrator role, nor of a predefined role;
+      but an `ehos_` one that may log in to nothing more: not of a provider's administrator role,
+      nor of a predefined role, nor of a superuser, nor of a role that may create databases or
+      pass row security;
     * `publicDatabase`: `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database;
     * `publicConnect`: `PUBLIC` holds no `CONNECT` on another database that takes connections, a
       provider's own aside;
     * `administratorRole`, when the chart names one: the role exists, is not the managing role,
-      and is not a role a provider gives every user.
+      is not a predefined role, and is not a role a provider gives every user.
 
-  Where every line passes, the `administratorRole`'s too, it grants each schema's group, which the managing role
-  made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`, so a role named after
-  the group was made gets the grant. Then it reads each group's direct members, but the managing
-  role: how many, and up to twenty, each with what it may do with the group.
+  Where every line it ran passes, the `administratorRole`'s too, it grants each schema's group,
+  which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
+  so a role named after the group was made gets the grant. The operator adds a line of its own
+  afterwards, `overlap` (`Ehos.Operator.ResourceController`), which this grant does not wait for.
+  Then it reads each group's direct members, but the managing role: how many, and up to twenty,
+  each with what it may do with the group, whoever granted it.
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
   pod's log; a check that fails is a result, and the Job succeeds. It raises only when it cannot
@@ -102,7 +108,7 @@ defmodule Ehos.Operator.ResourceCheck do
   # pool would not.
   defp signed_in(env) do
     with {:ok, state} <- probe(connection(env, :tls)) do
-      :ok = Postgrex.Protocol.disconnect(%RuntimeError{message: "checked"}, state)
+      disconnected(state)
 
       lines = [
         passed("reachable", "The server answers at #{env["PGHOST"]}:#{env["PGPORT"]}."),
@@ -118,26 +124,67 @@ defmodule Ehos.Operator.ResourceCheck do
   # which the pool calls, returns it. Postgrex hides that module from its docs, so a Postgrex
   # upgrade may change it: this module's tests of each failure, and the cluster test, show it.
   defp probe(options) do
-    case Postgrex.Protocol.connect([types: Postgrex.DefaultTypes] ++ options) do
+    case connected(options) do
       {:ok, state} -> {:ok, state}
       {:error, error} -> {:failed, failed_connection(error)}
     end
   end
 
   # D-170: the server refuses a connection without TLS, which a managed instance's pg_hba does.
+  # The probe sends a password of its own: whoever answers without TLS may ask for one in clear.
   defp plain(env) do
-    case Postgrex.Protocol.connect([types: Postgrex.DefaultTypes] ++ connection(env, :plain)) do
-      {:ok, state} ->
-        :ok = Postgrex.Protocol.disconnect(%RuntimeError{message: "checked"}, state)
+    decoy = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-        failed(
-          "tlsRequired",
-          "The server takes the managing role's connection without TLS. Make it refuse one."
-        )
+    env
+    |> Map.put("PGPASSWORD", decoy)
+    |> connection(:plain)
+    |> connected()
+    |> plain_line()
+  end
 
-      {:error, _refused} ->
-        passed("tlsRequired", "The server refuses a connection without TLS.")
-    end
+  @doc """
+  The `tlsRequired` line, from what a connection without TLS, with a password that is not the
+  managing role's, came to: the server refused it before any password (`28000`, as `pg_hba` does),
+  or it asked for a password, which it then refused (`28P01`), or let in.
+
+      iex> Ehos.Operator.ResourceCheck.plain_line({:error, %Postgrex.Error{postgres: %{code: :invalid_password, message: "password authentication failed"}}})["passed"]
+      false
+  """
+  @spec plain_line({:ok, term()} | {:error, Exception.t()}) :: line()
+  def plain_line({:error, %Postgrex.Error{postgres: %{code: :invalid_password}}}),
+    do: plain_taken()
+
+  def plain_line({:error, _refused}),
+    do: passed("tlsRequired", "The server refuses a connection without TLS.")
+
+  def plain_line({:ok, state}) do
+    disconnected(state)
+    plain_taken()
+  end
+
+  defp plain_taken,
+    do:
+      failed(
+        "tlsRequired",
+        "The server asks for a password without TLS. Make its pg_hba refuse a connection " <>
+          "without TLS."
+      )
+
+  # Postgrex.Protocol's connect: an error that is not one of its results, a raise or a clause
+  # that does not match after a Postgrex upgrade, is reported by its kind alone, never with the
+  # options, which hold a password.
+  defp connected(options) do
+    Postgrex.Protocol.connect([types: Postgrex.DefaultTypes] ++ options)
+  rescue
+    error ->
+      {:error, %RuntimeError{message: "Postgrex failed with " <> inspect(error.__struct__)}}
+  end
+
+  defp disconnected(state) do
+    _done = Postgrex.Protocol.disconnect(%RuntimeError{message: "checked"}, state)
+    :ok
+  rescue
+    _error -> :ok
   end
 
   @doc """
@@ -268,7 +315,9 @@ defmodule Ehos.Operator.ResourceCheck do
           SELECT a.roleid FROM pg_catalog.pg_auth_members a JOIN held ON a.member = held.oid
         )
         SELECT r.rolname FROM held JOIN pg_catalog.pg_roles r ON r.oid = held.oid
-        WHERE r.rolname NOT LIKE 'ehos\\_%' ORDER BY r.rolname
+        WHERE r.rolname NOT LIKE 'ehos\\_%' OR r.rolsuper OR r.rolcreatedb OR r.rolbypassrls
+          OR r.rolreplication
+        ORDER BY r.rolname
         """,
         []
       )
@@ -373,7 +422,7 @@ defmodule Ehos.Operator.ResourceCheck do
           "The administrator's role is the managing role. Name your own role instead."
         )
 
-      administrator in @providers_roles ->
+      String.starts_with?(administrator, "pg_") or administrator in @providers_roles ->
         failed(
           "administratorRole",
           "#{administrator} is a role the provider gives every user it makes. Name your own " <>
@@ -401,18 +450,27 @@ defmodule Ehos.Operator.ResourceCheck do
     groups = List.flatten(query.(groups_sql(), []))
     {listed, omitted} = Enum.split(groups, @listed_groups)
 
+    # PostgreSQL 16 keeps a grant for each grantor: a member is counted once, with every option
+    # any grant gives it, and only twenty of each group leave the server.
     members =
       query.(
         """
-        SELECT g.rolname, m.rolname, a.admin_option, a.inherit_option, a.set_option,
-          count(*) OVER (PARTITION BY g.rolname),
-          row_number() OVER (PARTITION BY g.rolname ORDER BY m.rolname)
-        FROM pg_catalog.pg_auth_members a
-        JOIN pg_catalog.pg_roles g ON g.oid = a.roleid
-        JOIN pg_catalog.pg_roles m ON m.oid = a.member
-        WHERE g.rolname = ANY($1) AND m.rolname <> current_user
+        SELECT group_name, member_name, may_admin, may_inherit, may_set, counted, place
+        FROM (
+          SELECT g.rolname AS group_name, m.rolname AS member_name,
+            bool_or(a.admin_option) AS may_admin, bool_or(a.inherit_option) AS may_inherit,
+            bool_or(a.set_option) AS may_set,
+            count(*) OVER (PARTITION BY g.rolname) AS counted,
+            row_number() OVER (PARTITION BY g.rolname ORDER BY m.rolname) AS place
+          FROM pg_catalog.pg_auth_members a
+          JOIN pg_catalog.pg_roles g ON g.oid = a.roleid
+          JOIN pg_catalog.pg_roles m ON m.oid = a.member
+          WHERE g.rolname = ANY($1) AND m.rolname <> current_user
+          GROUP BY g.rolname, m.rolname
+        ) grants
+        WHERE place <= $2
         """,
-        [listed]
+        [listed, EhosResource.listed_members()]
       )
 
     %{
@@ -428,9 +486,8 @@ defmodule Ehos.Operator.ResourceCheck do
       "name" => name,
       "members" => rows |> Enum.map(&Enum.at(&1, 5)) |> Enum.max(fn -> 0 end),
       "listed" =>
-        for [_group, role, admin, inherit, set, _count, row] <-
-              Enum.sort_by(rows, &Enum.at(&1, 6)),
-            row <= EhosResource.listed_members() do
+        for [_group, role, admin, inherit, set, _count, _position] <-
+              Enum.sort_by(rows, &Enum.at(&1, 6)) do
           %{"role" => role, "admin" => admin, "inherit" => inherit, "set" => set}
         end
     }
@@ -481,7 +538,10 @@ defmodule Ehos.Operator.ResourceCheck do
   defp passed(name, message), do: %{"name" => name, "passed" => true, "message" => message}
   defp failed(name, message), do: %{"name" => name, "passed" => false, "message" => message}
 
-  @doc "Whether every line of `result` passed."
+  @doc """
+  Whether every line of `result` passed: a result with no line is not fit, since nothing was
+  checked.
+  """
   @spec fit?(result()) :: boolean()
   def fit?(%{"checks" => [_first | _rest] = lines}), do: Enum.all?(lines, & &1["passed"])
   def fit?(_result), do: false
