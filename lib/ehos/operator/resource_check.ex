@@ -71,10 +71,13 @@ defmodule Ehos.Operator.ResourceCheck do
   def run do
     {:ok, _started} = Application.ensure_all_started(:postgrex)
     env = JobEnvironment.current().variables()
-    result = check(env)
-    IO.puts(@marker <> Jason.encode!(result))
+    env |> check() |> printed() |> IO.puts()
     :ok
   end
+
+  @doc "The line of the log that holds `result`, which the operator reads."
+  @spec printed(result()) :: String.t()
+  def printed(result), do: @marker <> Jason.encode!(result)
 
   defp check(env) do
     with {:ok, lines} <- signed_in(env),
@@ -416,7 +419,8 @@ defmodule Ehos.Operator.ResourceCheck do
       "name" => name,
       "members" => rows |> Enum.map(&Enum.at(&1, 5)) |> Enum.max(fn -> 0 end),
       "listed" =>
-        for [_group, role, admin, inherit, set, _count, row] <- Enum.sort_by(rows, &Enum.at(&1, 6)),
+        for [_group, role, admin, inherit, set, _count, row] <-
+              Enum.sort_by(rows, &Enum.at(&1, 6)),
             row <= EhosResource.listed_members() do
           %{"role" => role, "admin" => admin, "inherit" => inherit, "set" => set}
         end

@@ -1,0 +1,329 @@
+defmodule Ehos.Operator.ResourceControllerTest do
+  # D-170: the operator checks a database outside the installation that the chart lists, with a
+  # Job in ehos-data, one at a time, when its object changes and once an hour, and writes what
+  # the Job found, with the overlap of its ranges with the cluster's own, to the object's status.
+  use ExUnit.Case, async: true
+  use Bonny.Axn.Test
+
+  import Hammox
+
+  alias Ehos.Operator.{KubeMock, ResourceCheck, ResourceCheckJob, ResourceController}
+
+  @moduletag evidence: "D-170"
+  @moduletag :capture_log
+
+  @uid "5a1d0c2e-0000-4000-8000-000000000000"
+
+  @entry %{
+    version: 17,
+    host: "billing-db.example.com",
+    port: 5432,
+    database: "ehos",
+    address_ranges: ["10.20.0.0/24"],
+    managing_role_secret: "billing-db-managing-role",
+    administrator_role: "dba"
+  }
+
+  setup :verify_on_exit!
+
+  setup do
+    settings = %{
+      Ehos.OperatorSettings.environment()
+      | external_resources: %{"billing-db" => @entry}
+    }
+
+    stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
+    stub(KubeMock, :list_every, fn _conn, _api, kind -> {:ok, cluster(kind)} end)
+    %{settings: settings}
+  end
+
+  defp object(status \\ nil, spec_changes \\ %{}) do
+    %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosResource",
+      "metadata" => %{
+        "name" => "billing-db",
+        "namespace" => "ehos-system",
+        "uid" => @uid,
+        "generation" => 1
+      },
+      "spec" =>
+        Map.merge(
+          %{
+            "provider" => "external",
+            "version" => 17,
+            "host" => "billing-db.example.com",
+            "port" => 5432,
+            "database" => "ehos",
+            "ca" => "-----BEGIN CERTIFICATE-----\n...",
+            "addressRanges" => ["10.20.0.0/24"],
+            "managingRoleSecret" => "billing-db-managing-role",
+            "administratorRole" => "dba"
+          },
+          spec_changes
+        )
+    }
+    |> then(&if(status, do: Map.put(&1, "status", status), else: &1))
+  end
+
+  # The cluster's own: one node, a pod, and the services' range.
+  defp cluster("Node") do
+    [
+      %{
+        "metadata" => %{"name" => "node-1"},
+        "spec" => %{"podCIDRs" => ["10.42.0.0/24"]},
+        "status" => %{"addresses" => [%{"type" => "InternalIP", "address" => "192.168.1.2"}]}
+      }
+    ]
+  end
+
+  defp cluster("Pod"),
+    do: [
+      %{
+        "metadata" => %{"namespace" => "ehos-system"},
+        "status" => %{"podIPs" => [%{"ip" => "10.42.0.9"}]}
+      }
+    ]
+
+  defp cluster("ServiceCIDR"), do: [%{"spec" => %{"cidrs" => ["10.43.0.0/16"]}}]
+
+  defp run(object) do
+    :reconcile
+    |> axn(resource: object, conn: %K8s.Conn{})
+    |> ResourceController.call(ResourceController.init([]))
+  end
+
+  defp condition(axn), do: Enum.find(axn.status["conditions"], &(&1["type"] == "Fit"))
+
+  defp ago(seconds),
+    do:
+      DateTime.utc_now()
+      |> DateTime.add(-seconds)
+      |> DateTime.truncate(:second)
+      |> DateTime.to_iso8601()
+
+  defp job(opts) do
+    conditions =
+      case opts[:state] do
+        :running -> []
+        state -> [%{"type" => state, "status" => "True"}]
+      end
+
+    %{
+      "metadata" => %{
+        "name" => opts[:name] || "ehos-check-billing-db-0123456789",
+        "creationTimestamp" => opts[:created] || ago(60),
+        "annotations" => %{
+          ResourceCheckJob.generation_annotation() => "1",
+          "ehos.empowered.house/object-uid" => opts[:uid] || @uid
+        }
+      },
+      "status" => %{"startTime" => opts[:started] || ago(60), "conditions" => conditions}
+    }
+  end
+
+  @fit [
+    %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
+    %{"name" => "version", "passed" => true, "message" => "PostgreSQL 17."}
+  ]
+
+  @result %{
+    "checks" => @fit,
+    "serverVersion" => "17.2",
+    "groups" => [%{"name" => "ehos_ledger_production_read", "members" => 0, "listed" => []}],
+    "groupsOmitted" => 0
+  }
+
+  describe "a listed database" do
+    test "is checked by a Job the first time, which the status says is running", %{
+      settings: settings
+    } do
+      mock_jobs([])
+      test = self()
+
+      expect(KubeMock, :create, fn _conn, job ->
+        send(test, {:created, job})
+        :ok
+      end)
+
+      axn = run(object())
+
+      assert_received {:created, job}
+
+      %{"metadata" => %{"name" => name}} = job
+      assert "ehos-check-billing-db-" <> _digest = name
+      started = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      assert Map.delete(job, "metadata") ==
+               Map.delete(
+                 ResourceCheckJob.job("billing-db", @uid, @entry, 1, started, settings),
+                 "metadata"
+               )
+
+      assert %{"status" => "Unknown", "reason" => "Checking"} = condition(axn)
+    end
+
+    test "waits while a check runs, and makes no second one" do
+      mock_jobs([job(state: :running)])
+
+      axn = run(object())
+
+      assert axn.status == nil
+    end
+
+    test "is fit when every line passed and no range overlaps the cluster's own" do
+      started = ago(30)
+      mock_jobs([job(state: "Complete", started: started)])
+      mock_log(ResourceCheck.printed(@result))
+      mock_deleted(self())
+
+      axn = run(object())
+
+      assert axn.status["checks"] ==
+               @fit ++
+                 [
+                   %{
+                     "name" => "overlap",
+                     "passed" => true,
+                     "message" =>
+                       "No listed range overlaps the cluster's own nodes, pods or services."
+                   }
+                 ]
+
+      assert axn.status["groups"] == @result["groups"]
+      assert axn.status["serverVersion"] == "17.2"
+      assert axn.status["checkedAt"] == started
+      assert axn.status["observedGeneration"] == 1
+      assert %{"status" => "True", "reason" => "Fit"} = condition(axn)
+      assert_received {:deleted, "ehos-check-billing-db-0123456789"}
+    end
+
+    test "is not fit with the first line that failed" do
+      failed = %{"name" => "superuser", "passed" => false, "message" => "It is a superuser."}
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(%{"checks" => @fit ++ [failed]}))
+      mock_deleted(self())
+
+      axn = run(object())
+
+      assert %{
+               "status" => "False",
+               "reason" => "Unfit",
+               "message" => "superuser: It is a superuser."
+             } =
+               condition(axn)
+    end
+
+    test "is not fit when a listed range covers a node, a pod or the services", %{
+      settings: settings
+    } do
+      entry = %{@entry | address_ranges: ["10.20.0.0/24", "10.42.0.0/20", "192.168.1.0/28"]}
+      settings = %{settings | external_resources: %{"billing-db" => entry}}
+      stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(@result))
+      mock_deleted(self())
+
+      axn = run(object(nil, %{"addressRanges" => entry.address_ranges}))
+
+      assert List.last(axn.status["checks"]) == %{
+               "name" => "overlap",
+               "passed" => false,
+               "message" =>
+                 "10.42.0.0/20 covers the pods of the node node-1. 192.168.1.0/28 covers the " <>
+                   "node node-1. List the database's own subnets alone."
+             }
+
+      assert %{"status" => "False", "reason" => "Unfit"} = condition(axn)
+    end
+
+    test "is not fit when the check ended without a result" do
+      mock_jobs([job(state: "Failed")])
+      mock_log("** (RuntimeError) the check stopped\n")
+      mock_deleted(self())
+
+      axn = run(object())
+
+      assert %{"status" => "False", "reason" => "CheckFailed"} = condition(axn)
+      assert_received {:deleted, _name}
+    end
+
+    test "is checked again an hour after the last check, and not before" do
+      status = %{"observedGeneration" => 1, "checkedAt" => ago(600)}
+      mock_jobs([])
+
+      assert run(object(status)).status == nil
+
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+
+      assert run(object(%{status | "checkedAt" => ago(ResourceController.every_seconds())})).status ==
+               nil
+    end
+
+    test "is checked again when its object changes" do
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+
+      run(
+        object(%{"observedGeneration" => 1, "checkedAt" => ago(60)})
+        |> put_in(["metadata", "generation"], 2)
+      )
+    end
+
+    test "reports nothing from a Job made for an earlier object of its name" do
+      mock_jobs([job(state: "Complete", uid: "an-earlier-uid")])
+      mock_deleted(self())
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+
+      axn = run(object())
+
+      assert_received {:deleted, "ehos-check-billing-db-0123456789"}
+      assert %{"status" => "Unknown", "reason" => "Checking"} = condition(axn)
+      refute Map.has_key?(axn.status, "checks")
+    end
+  end
+
+  test "a database the chart does not list is not checked" do
+    axn = run(put_in(object(), ["metadata", "name"], "elsewhere"))
+
+    assert %{"status" => "False", "reason" => "NotListed"} = condition(axn)
+  end
+
+  test "an object that differs from the operator's settings waits for the upgrade to finish" do
+    axn = run(object(nil, %{"host" => "other-db.example.com"}))
+
+    assert %{"status" => "Unknown", "reason" => "SettingsDiffer"} = condition(axn)
+  end
+
+  defp mock_jobs(jobs) do
+    expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", labels ->
+      assert labels == %{"ehos.empowered.house/resource-check" => "billing-db"}
+      {:ok, jobs}
+    end)
+  end
+
+  defp mock_log(log) do
+    expect(KubeMock, :list, fn _conn,
+                               "v1",
+                               "Pod",
+                               "ehos-data",
+                               %{"batch.kubernetes.io/job-name" => _job} ->
+      {:ok, [%{"metadata" => %{"name" => "ehos-check-billing-db-0123456789-abcde"}}]}
+    end)
+
+    expect(KubeMock, :log, fn _conn,
+                              "ehos-data",
+                              "ehos-check-billing-db-0123456789-abcde",
+                              _limit ->
+      {:ok, "starting\n" <> log}
+    end)
+  end
+
+  defp mock_deleted(test) do
+    stub(KubeMock, :delete, fn _conn, "batch/v1", "Job", "ehos-data", name ->
+      send(test, {:deleted, name})
+      :ok
+    end)
+  end
+end

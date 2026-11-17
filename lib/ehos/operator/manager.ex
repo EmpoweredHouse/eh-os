@@ -15,6 +15,7 @@ defmodule Ehos.Operator.Manager do
     Environment,
     InstanceController,
     NamespaceController,
+    ResourceController,
     SessionController,
     SessionRoleController
   }
@@ -71,6 +72,11 @@ defmodule Ehos.Operator.Manager do
       %{
         query: SessionRoleController.query(),
         controller: SessionRoleController
+      },
+      # D-170: a database outside the installation, which the chart lists and the operator checks.
+      %{
+        query: ResourceController.query(),
+        controller: ResourceController
       }
       | owned()
     ]

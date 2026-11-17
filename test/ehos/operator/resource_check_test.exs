@@ -95,7 +95,12 @@ defmodule Ehos.Operator.ResourceCheckTest do
                "members" => 2,
                "listed" => [
                  %{"role" => administrator, "admin" => true, "inherit" => false, "set" => false},
-                 %{"role" => "#{schema}_person", "admin" => false, "inherit" => true, "set" => false}
+                 %{
+                   "role" => "#{schema}_person",
+                   "admin" => false,
+                   "inherit" => true,
+                   "set" => false
+                 }
                ]
              },
              %{

@@ -1,0 +1,324 @@
+defmodule Ehos.Operator.ResourceController do
+  @moduledoc """
+  Realises `EhosResource` objects (D-170): checks each database outside the installation the
+  chart lists with a check Job in `ehos-data` (`Ehos.Operator.ResourceCheckJob`), and writes what
+  the Job found into the object's status.
+
+  An object is checked only when the operator's own settings list a database of its name, from
+  the same values the chart wrote it from, and only while the two agree: the operator never
+  checks a database the object alone names. A check runs when the object's generation has none
+  yet, and once an hour after the last, one at a time for an object. A pass that finds the check
+  still running waits for the next; one that finds it finished reads its result from the pod's
+  log, writes it, and deletes the Job. The object is seen when it is added or changed, and again
+  at the periodic list, every 30 seconds, on the replica that holds the lease.
+
+  It reports one condition, `Fit`: `True` when every line of the check passed, and no listed
+  range overlaps the cluster's own addresses (`Ehos.Operator.ClusterRanges`); `False` with the
+  first line that failed; `Unknown` while it waits for a check.
+  """
+
+  use Bonny.ControllerV2
+
+  require Logger
+
+  alias Bonny.Axn
+  alias Ehos.Operator.{Binding, ClusterRanges, Condition, Kube, Settings}
+  alias Ehos.Operator.ResourceCheckJob
+
+  # D-170: a check each hour.
+  @every_seconds 3_600
+  # Far more than a result: 200 groups of 20 members, each a line of JSON.
+  @log_bytes 1_048_576
+
+  step(:handle_event)
+
+  @doc "The watch this controller is given: every `EhosResource` in EHOS's namespace."
+  @spec query() :: K8s.Operation.t()
+  def query,
+    do:
+      K8s.Client.watch("#{Ehos.Cluster.group()}/v1alpha1", "EhosResource",
+        namespace: Ehos.Cluster.namespace()
+      )
+
+  @doc "How long after a check the next one runs, in seconds."
+  @spec every_seconds() :: pos_integer()
+  def every_seconds, do: @every_seconds
+
+  @doc false
+  @spec handle_event(Axn.t(), keyword()) :: Axn.t()
+  def handle_event(%Axn{action: action, resource: object} = axn, _opts)
+      when action in [:add, :modify, :reconcile] do
+    with {:ok, settings} <- settings(),
+         {:ok, entry} <- listed(settings, object),
+         {:ok, jobs} <- jobs(axn.conn, object) do
+      checked(axn, entry, settings, jobs)
+    else
+      {:unknown, reason, message} -> fit(axn, "Unknown", reason, message)
+      {:unfit, reason, message} -> fit(axn, "False", reason, message)
+    end
+  end
+
+  def handle_event(axn, _opts), do: axn
+
+  defp settings do
+    case Settings.current().environment() do
+      nil -> {:unknown, "NotConfigured", "The operator was given no settings."}
+      settings -> {:ok, settings}
+    end
+  end
+
+  # D-170: the chart's settings say what is checked; the object only asks for it.
+  defp listed(settings, %{"metadata" => %{"name" => name}, "spec" => spec}) do
+    case Map.fetch(settings.external_resources, name) do
+      :error ->
+        {:unfit, "NotListed",
+         "The installation's values do not list #{name}, so the operator does not check it."}
+
+      {:ok, entry} ->
+        agreed(entry, agrees?(entry, spec))
+    end
+  end
+
+  defp agreed(entry, true), do: {:ok, entry}
+
+  defp agreed(_entry, false),
+    do:
+      {:unknown, "SettingsDiffer",
+       "The object and the operator's settings differ: an upgrade is under way."}
+
+  defp agrees?(entry, spec) do
+    spec ==
+      %{
+        "provider" => "external",
+        "version" => entry.version,
+        "host" => entry.host,
+        "port" => entry.port,
+        "database" => entry.database,
+        "addressRanges" => entry.address_ranges,
+        "managingRoleSecret" => entry.managing_role_secret,
+        "ca" => spec["ca"]
+      }
+      |> maybe_put("administratorRole", entry.administrator_role)
+  end
+
+  defp jobs(conn, %{"metadata" => %{"name" => name}}) do
+    case Kube.current().list(
+           conn,
+           "batch/v1",
+           "Job",
+           Binding.data_namespace(),
+           %{ResourceCheckJob.resource_label() => name}
+         ) do
+      {:ok, jobs} ->
+        {:ok, jobs}
+
+      {:error, reason} ->
+        {:unknown, "NotRead", "The check Jobs cannot be read: #{Ehos.Cluster.describe(reason)}."}
+    end
+  end
+
+  # A Job made for an earlier object of this name, which Helm's hook replaces at each upgrade,
+  # reports nothing: it is deleted once it has finished.
+  defp checked(axn, entry, settings, jobs) do
+    uid = axn.resource["metadata"]["uid"]
+    {own, earlier} = Enum.split_with(jobs, &(ResourceCheckJob.object_uid(&1) == uid))
+    earlier |> Enum.filter(&finished?/1) |> Enum.each(&deleted(axn.conn, &1))
+    passed(axn, entry, settings, Enum.split_with(own ++ earlier, &finished?/1), own)
+  end
+
+  # One check at a time: a running Job, its own or an earlier object's, is waited for.
+  defp passed(axn, _entry, _settings, {_finished, [_running | _rest]}, _own), do: axn
+
+  defp passed(axn, entry, settings, {_finished, []}, []), do: due(axn, entry, settings)
+
+  defp passed(axn, entry, _settings, {_finished, []}, own) do
+    own = Enum.filter(own, &finished?/1)
+    newest = Enum.max_by(own, &get_in(&1, ["metadata", "creationTimestamp"]))
+    axn = reported(axn, newest, entry)
+    Enum.each(own, &deleted(axn.conn, &1))
+    axn
+  end
+
+  defp due(axn, entry, settings) do
+    if due?(axn.resource), do: started(axn, entry, settings), else: axn
+  end
+
+  defp finished?(job) do
+    Enum.any?(
+      get_in(job, ["status", "conditions"]) || [],
+      &(&1["type"] in ["Complete", "Failed"] and &1["status"] == "True")
+    )
+  end
+
+  defp due?(%{"metadata" => %{"generation" => generation}} = object) do
+    status = object["status"] || %{}
+
+    case {status["observedGeneration"], checked_at(status)} do
+      {^generation, {:ok, at}} -> DateTime.diff(DateTime.utc_now(), at) >= @every_seconds
+      _never_for_this_generation -> true
+    end
+  end
+
+  defp checked_at(%{"checkedAt" => at}) when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, at, _offset} -> {:ok, at}
+      {:error, _reason} -> :error
+    end
+  end
+
+  defp checked_at(_status), do: :error
+
+  defp started(axn, entry, settings) do
+    %{"metadata" => %{"name" => name, "generation" => generation, "uid" => uid}} = axn.resource
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    job = ResourceCheckJob.job(name, uid, entry, generation, now, settings)
+
+    case Kube.current().create(axn.conn, job) do
+      result when result in [:ok, {:error, :already_exists}] ->
+        running(axn, name)
+
+      {:error, reason} ->
+        fit(
+          axn,
+          "Unknown",
+          "NotStarted",
+          "The check Job cannot be made: #{Ehos.Cluster.describe(reason)}."
+        )
+    end
+  end
+
+  # The first check of an object says so; a later one keeps what the last found until it ends.
+  defp running(%{resource: %{"status" => %{"checkedAt" => _at}}} = axn, _name), do: axn
+  defp running(axn, name), do: fit(axn, "Unknown", "Checking", "The check of #{name} is running.")
+
+  # The newest finished Job's result, with the overlap of its ranges with the cluster's own.
+  defp reported(axn, job, entry) do
+    generation =
+      job |> get_in(["metadata", "annotations", ResourceCheckJob.generation_annotation()])
+
+    at = get_in(job, ["status", "startTime"]) || get_in(job, ["metadata", "creationTimestamp"])
+
+    case result(axn.conn, job) do
+      {:ok, result} ->
+        result = Map.update!(result, "checks", &(&1 ++ [overlap(axn.conn, entry)]))
+        written(axn, result, at, generation)
+
+      {:error, message} ->
+        axn
+        |> Axn.update_status(&(&1 |> Map.put("checkedAt", at) |> observed(generation)))
+        |> fit("False", "CheckFailed", message)
+    end
+  end
+
+  defp written(axn, result, at, generation) do
+    %{"checks" => lines} = result
+    failed = Enum.find(lines, &(not &1["passed"]))
+
+    axn
+    |> Axn.update_status(fn status ->
+      status
+      |> Map.drop(["checks", "groups", "groupsOmitted", "serverVersion"])
+      |> Map.merge(Map.take(result, ["checks", "groups", "groupsOmitted", "serverVersion"]))
+      |> Map.put("checkedAt", at)
+      |> observed(generation)
+    end)
+    |> fitness(failed)
+  end
+
+  defp fitness(axn, nil),
+    do: fit(axn, "True", "Fit", "Every line of the check passed.")
+
+  defp fitness(axn, %{"name" => name, "message" => message}),
+    do: fit(axn, "False", "Unfit", "#{name}: #{message}")
+
+  defp observed(status, generation) when is_binary(generation) do
+    case Integer.parse(generation) do
+      {number, ""} -> Map.put(status, "observedGeneration", number)
+      _other -> status
+    end
+  end
+
+  defp observed(status, _generation), do: status
+
+  defp result(conn, %{"metadata" => %{"name" => job}}) do
+    with {:ok, [pod | _rest]} <- pods(conn, job),
+         {:ok, log} <-
+           Kube.current().log(conn, Binding.data_namespace(), pod["metadata"]["name"], @log_bytes),
+         {:ok, result} <- ResourceCheckJob.result(log) do
+      {:ok, result}
+    else
+      {:ok, []} -> {:error, "The check Job #{job} ended without a pod."}
+      :error -> {:error, "The check Job #{job} ended without a result; its pod's log says why."}
+      {:error, reason} -> {:error, "The check's result cannot be read: #{describe(reason)}."}
+    end
+  end
+
+  defp pods(conn, job) do
+    Kube.current().list(conn, "v1", "Pod", Binding.data_namespace(), %{
+      "batch.kubernetes.io/job-name" => job
+    })
+  end
+
+  defp describe(reason) when is_binary(reason), do: reason
+  defp describe(reason), do: Ehos.Cluster.describe(reason)
+
+  # D-170: the chart does not know the cluster's own ranges, so the operator compares them here.
+  defp overlap(conn, entry) do
+    with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node"),
+         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod"),
+         {:ok, cidrs} <- Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR") do
+      entry.address_ranges
+      |> ClusterRanges.overlaps(ClusterRanges.owned(nodes, pods, cidrs))
+      |> overlap_line()
+    else
+      {:error, reason} ->
+        line(false, "The cluster's own ranges cannot be read: #{Ehos.Cluster.describe(reason)}.")
+    end
+  end
+
+  defp overlap_line([]),
+    do: line(true, "No listed range overlaps the cluster's own nodes, pods or services.")
+
+  defp overlap_line(overlaps) do
+    line(
+      false,
+      Enum.map_join(overlaps, " ", fn {range, what} -> "#{range} covers #{what}." end) <>
+        " List the database's own subnets alone."
+    )
+  end
+
+  defp line(passed, message), do: %{"name" => "overlap", "passed" => passed, "message" => message}
+
+  defp deleted(conn, %{"metadata" => %{"name" => name}}) do
+    case Kube.current().delete(conn, "batch/v1", "Job", Binding.data_namespace(), name) do
+      result when result in [:ok, {:error, :not_found}] ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("Deleting the check Job #{name}: #{Ehos.Cluster.describe(reason)}")
+    end
+  end
+
+  defp fit(axn, status, reason, message) do
+    condition = %{
+      "type" => "Fit",
+      "status" => status,
+      "reason" => reason,
+      "message" => message,
+      "observedGeneration" => get_in(axn.resource, ["metadata", "generation"])
+    }
+
+    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+
+    Axn.update_status(axn, fn status ->
+      Map.put(
+        status,
+        "conditions",
+        Condition.put(Map.get(status, "conditions", []), condition, now)
+      )
+    end)
+  end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
+end
