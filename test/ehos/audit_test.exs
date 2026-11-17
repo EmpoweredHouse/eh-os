@@ -4,6 +4,7 @@ defmodule Ehos.AuditTest do
   import ExUnit.CaptureIO
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.MigrationsFixtures
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
@@ -159,9 +160,7 @@ defmodule Ehos.AuditTest do
     test "is not made, nor recorded, once a newer release migrated the database",
          %{admin: admin} do
       refute Audit.upgrade_in_progress?()
-      now = NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second)
-      version = 99_990_000_000_000 + System.unique_integer([:positive])
-      Repo.insert_all("schema_migrations", [%{version: version, inserted_at: now}])
+      apply_unknown_migration()
 
       assert Audit.upgrade_in_progress?()
 
@@ -174,6 +173,22 @@ defmodule Ehos.AuditTest do
       assert Exception.message(error) =~ "An upgrade of EHOS is in progress"
       refute_received :decided
       assert events("agent.create") == []
+    end
+
+    @tag evidence: "#1593"
+    test "is not committed when a newer release migrated the database while it was made",
+         %{admin: admin} do
+      # As a migration whose locks the decision waited on commits its version row with them.
+      decide = fn ->
+        Repo.insert!(%Ehos.Authority.Principal{kind: :agent})
+        apply_unknown_migration()
+        {:ok, :made, []}
+      end
+
+      assert_raise Audit.NewerDatabase, fn -> Audit.decide(admin, "agent.create", [], decide) end
+
+      assert events("agent.create") == []
+      assert Repo.all(from p in Ehos.Authority.Principal, where: p.kind == :agent) == []
     end
 
     test "names an action from the catalogue, or does not run" do

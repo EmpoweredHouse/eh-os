@@ -7,6 +7,7 @@ defmodule EhosWeb.UpgradeInProgressTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.MigrationsFixtures
 
   alias Ehos.Audit.Event
   alias Ehos.Environments.Environment
@@ -15,7 +16,7 @@ defmodule EhosWeb.UpgradeInProgressTest do
   alias Phoenix.LiveView.Socket
 
   @sentence "An upgrade of EHOS is in progress, and the server that answered still runs the " <>
-              "earlier version, so it changed nothing. Try again when the upgrade has finished."
+              "earlier version, so it makes no change. Try again when the upgrade has finished."
 
   @moduletag evidence: "#1593"
 
@@ -28,7 +29,9 @@ defmodule EhosWeb.UpgradeInProgressTest do
   end
 
   describe "once a newer release migrated the database" do
-    setup :apply_unknown_migration
+    setup do
+      apply_unknown_migration()
+    end
 
     test "EHOS's API refuses a decision with 503, its code and sentence, and changes nothing",
          %{conn: conn, token: token} do
@@ -67,6 +70,21 @@ defmodule EhosWeb.UpgradeInProgressTest do
     assert socket.assigns.flash == %{}
   end
 
+  test "every console page says so when mounted again" do
+    pages =
+      for %{metadata: %{phoenix_live_view: {page, _action, _opts, _extra}}} <-
+            Phoenix.Router.routes(EhosWeb.Router),
+          uniq: true,
+          do: page
+
+    assert pages != []
+
+    for page <- pages do
+      hooks = Enum.map(page.__live__().lifecycle.mount, & &1.id)
+      assert {UpgradeInProgress, :default} in hooks, "#{inspect(page)} does not run the hook"
+    end
+  end
+
   test "renders 503 for a refused decision in EHOS's API's words, and as the page's text" do
     reason = %Ehos.Audit.NewerDatabase{}
 
@@ -83,12 +101,5 @@ defmodule EhosWeb.UpgradeInProgressTest do
       assigns: %{__changed__: %{}, flash: %{}},
       private: %{connect_params: %{"_mounts" => mounts}, live_temp: %{}}
     }
-  end
-
-  defp apply_unknown_migration(_context) do
-    now = NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second)
-    version = 99_990_000_000_000 + System.unique_integer([:positive])
-    {1, _rows} = Repo.insert_all("schema_migrations", [%{version: version, inserted_at: now}])
-    :ok
   end
 end

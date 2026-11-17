@@ -37,6 +37,11 @@ defmodule Ehos.EnvironmentLifecycle.Expirer do
   """
   @spec pass() :: [{String.t(), term()}]
   def pass do
+    # #1593: while an upgrade rolls out past this release, the newer one decides what expires.
+    if Ehos.Audit.upgrade_in_progress?(), do: [], else: expire_due()
+  end
+
+  defp expire_due do
     results = EnvironmentLifecycle.expire_due()
 
     for {name, {:error, reason}} <- results do

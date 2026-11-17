@@ -4,6 +4,8 @@ defmodule EhosWeb.ErrorJSON do
   `{"errors": {"detail": ...}}`, the detail the status's name, such as "Not Found" for `404.json`.
   """
 
+  alias Ehos.Audit.NewerDatabase
+
   @doc """
   The body of the error for `template`: the status's name, or, for a manifest a newer EHOS stored,
   that this EHOS waits for its upgrade. A decision refused while an upgrade rolls out answers as
@@ -16,8 +18,8 @@ defmodule EhosWeb.ErrorJSON do
     do: %{errors: %{detail: Exception.message(reason)}}
 
   # #1593: a pod of the release before refuses to decide once a newer one migrated the database.
-  def render("503.json", %{reason: %Ehos.Audit.NewerDatabase{} = reason}),
-    do: %{error: Ehos.Audit.NewerDatabase.code(), message: Exception.message(reason)}
+  def render("503.json", %{reason: %NewerDatabase{} = reason}),
+    do: %{error: NewerDatabase.code(), message: Exception.message(reason)}
 
   def render(template, _assigns) do
     %{errors: %{detail: Phoenix.Controller.status_message_from_template(template)}}

@@ -3,6 +3,8 @@ defmodule Ehos.Repo.MigrationsTest do
   # release migrated. It knows so by a migration it does not ship.
   use Ehos.DataCase, async: true
 
+  import Ehos.MigrationsFixtures
+
   alias Ehos.Repo
   alias Ehos.Repo.Migrations
 
@@ -21,11 +23,16 @@ defmodule Ehos.Repo.MigrationsTest do
   end
 
   test "a database this release migrated is not newer" do
-    refute Migrations.newer?()
+    applied = Repo.all(from m in "schema_migrations", select: m.version)
+
+    refute Migrations.newer?(),
+           "the test database holds migrations this checkout does not ship, " <>
+             "#{inspect(applied -- Migrations.known())}: another branch migrated it. " <>
+             "Give each checkout its own MIX_TEST_PARTITION, or run MIX_ENV=test mix ecto.reset"
   end
 
   test "a database that holds a migration this release does not ship is newer" do
-    apply_unknown_migration(99_990_000_000_000 + System.unique_integer([:positive]))
+    apply_unknown_migration()
 
     assert Migrations.newer?()
   end
@@ -35,10 +42,5 @@ defmodule Ehos.Repo.MigrationsTest do
     apply_unknown_migration(19_700_101_000_000 + System.unique_integer([:positive]))
 
     assert Migrations.newer?()
-  end
-
-  defp apply_unknown_migration(version) do
-    now = NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second)
-    {1, _rows} = Repo.insert_all("schema_migrations", [%{version: version, inserted_at: now}])
   end
 end

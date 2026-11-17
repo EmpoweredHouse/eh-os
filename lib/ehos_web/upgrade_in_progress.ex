@@ -21,7 +21,10 @@ defmodule EhosWeb.UpgradeInProgress do
       else: {:cont, socket}
   end
 
-  # LiveView's client counts its mounts of a page in `_mounts`: 0 the first time.
-  defp mounted_again?(socket),
+  # LiveView's client counts its mounts of a page in `_mounts`: 0 the first time. Only a page
+  # mounted at the router has connect params; a nested LiveView raises on asking for them.
+  defp mounted_again?(%{parent_pid: nil} = socket),
     do: connected?(socket) and Map.get(get_connect_params(socket) || %{}, "_mounts", 0) > 0
+
+  defp mounted_again?(_nested), do: false
 end

@@ -18,6 +18,6 @@ defmodule Ehos.Audit.NewerDatabase do
   @impl true
   def message(%__MODULE__{}) do
     "An upgrade of EHOS is in progress, and the server that answered still runs the earlier " <>
-      "version, so it changed nothing. Try again when the upgrade has finished."
+      "version, so it makes no change. Try again when the upgrade has finished."
   end
 end

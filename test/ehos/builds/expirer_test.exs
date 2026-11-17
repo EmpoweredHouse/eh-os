@@ -8,6 +8,7 @@ defmodule Ehos.Builds.ExpirerTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.GraphDocumentFixtures
+  import Ehos.MigrationsFixtures
 
   alias Ehos.Audit.Event
   alias Ehos.Builds
@@ -240,5 +241,14 @@ defmodule Ehos.Builds.ExpirerTest do
     old = build!(c, "refs/heads/main", DateTime.add(DateTime.utc_now(), -31, :day))
     assert [{id, {:ok, _}}] = Expirer.pass()
     assert id == old.id
+  end
+
+  @tag evidence: "#1593"
+  test "a pass removes nothing while an upgrade rolls out past this release", c do
+    old = build!(c, "refs/heads/main", DateTime.add(DateTime.utc_now(), -31, :day))
+    apply_unknown_migration()
+
+    assert Expirer.pass() == []
+    assert kept?(old)
   end
 end

@@ -8,6 +8,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.OpenBao
   import Ehos.AuthorityFixtures
+  import Ehos.MigrationsFixtures
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -289,6 +290,24 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     })
 
     assert has_element?(view, "#flash-error", "The name of the secret is not valid.")
+    refute render(view) =~ @value
+  end
+
+  @tag evidence: "#1593"
+  test "a secret set while an upgrade rolls out past this release says so in the flash", c do
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[environment: "staging"]}"
+      )
+
+    apply_unknown_migration()
+
+    render_submit(view, "set_secret", %{
+      "secret" => %{"name" => "smtp_password", "value" => @value}
+    })
+
+    assert has_element?(view, "#flash-error", "An upgrade of EHOS is in progress")
     refute render(view) =~ @value
   end
 

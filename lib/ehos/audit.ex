@@ -246,9 +246,11 @@ defmodule Ehos.Audit do
   for its value (D-169). A `:missing_capability`, the capability lost under the lock, counts as
   `:capability`, and any other reason as `:decision`.
 
-  Before `decide` runs, a database that holds a migration this release does not ship raises
-  `Ehos.Audit.NewerDatabase`, answered with 503 and recorded nowhere: while an upgrade rolls out,
-  a pod of the release before refuses to decide what it no longer understands.
+  Before `decide` runs, and again before an allowed decision commits, a database that holds a
+  migration this release does not ship raises `Ehos.Audit.NewerDatabase`, answered with 503 and
+  recorded nowhere: while an upgrade rolls out, a pod of the release before refuses to decide what
+  it no longer understands. The transaction rolls back; what `decide` did outside the database
+  before the second check stays done.
   """
   @spec decide(
           Scope.t() | nil,
@@ -268,6 +270,9 @@ defmodule Ehos.Audit do
 
         case decide.() do
           {:ok, value, more} ->
+            # Again before the commit: a migration whose locks this decision waited on committed
+            # its version row with them, after the first check.
+            :ok = refuse_if_newer!()
             insert!(row(scope, action, :allowed, nil, merge(entry, more)))
             {:ok, value}
 

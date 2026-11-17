@@ -6,6 +6,7 @@ defmodule Ehos.SecretsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.MigrationsFixtures
   import Ehos.OpenBao
   import Hammox
 
@@ -258,6 +259,24 @@ defmodule Ehos.SecretsTest do
 
       assert Repo.all(Secret) == []
       assert [%{outcome: :refused, reason: "secrets_unavailable"}] = events("secret.set")
+    end
+
+    @tag evidence: "#1593"
+    test "is refused as an upgrade in progress, not as OpenBao, once a newer release migrated",
+         c do
+      apply_unknown_migration()
+
+      assert_raise Ehos.Audit.NewerDatabase, fn ->
+        Secrets.set_guarded(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
+      end
+
+      assert Repo.all(Secret) == []
     end
 
     # D-98, #654: as a name that is none, so naming one tells nothing of whether it exists.

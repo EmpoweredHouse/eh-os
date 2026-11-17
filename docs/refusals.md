@@ -93,7 +93,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 | `too_many_calls` | Unavailable | Too many calls. Try again in `<seconds>` seconds. A wait of 1 second says "1 second". |
 | `too_large` | Invalid | The document is larger than `<n>` bytes. |
 | text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
-| `upgrade_in_progress` | Unavailable | An upgrade of EHOS is in progress, and the server that answered still runs the earlier version, so it changed nothing. Try again when the upgrade has finished. |
+| `upgrade_in_progress` | Unavailable | An upgrade of EHOS is in progress, and the server that answered still runs the earlier version, so it makes no change. Try again when the upgrade has finished. |
 
 ## Where the codes come from
 

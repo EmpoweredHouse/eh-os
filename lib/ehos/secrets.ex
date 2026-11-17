@@ -128,7 +128,8 @@ defmodule Ehos.Secrets do
   @doc """
   `set/5` for a caller that answers a person: an exception, an exit or a throw inside it, whose
   report could carry the value, is logged by its kind or module alone and answered
-  `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506). It moves no deployment
+  `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506). A decision an older
+  release refuses while an upgrade rolls out (`Ehos.Audit.NewerDatabase`) is raised again. It moves no deployment
   either: the console and EHOS's API set through `Ehos.Deployments.set_secret_guarded/5`, which
   calls it and then moves them.
   """
@@ -137,6 +138,11 @@ defmodule Ehos.Secrets do
   def set_guarded(scope, application, where, name, value) do
     set(scope, application, where, name, value)
   rescue
+    # #1593: raised before anything is set, and it carries no value: answered as every decision
+    # an older release refuses while an upgrade rolls out.
+    refused in Ehos.Audit.NewerDatabase ->
+      reraise refused, __STACKTRACE__
+
     exception ->
       log_crash("Setting a secret failed", exception, __STACKTRACE__)
       {:error, :secrets_unavailable}

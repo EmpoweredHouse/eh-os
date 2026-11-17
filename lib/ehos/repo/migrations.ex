@@ -42,7 +42,9 @@ defmodule Ehos.Repo.Migrations do
     end
   end
 
-  # As Ecto.Migrator names them: `<version>_<name>.exs`, the version an integer.
+  # As Ecto.Migrator names them. A release with none would find every database newer, and so
+  # refuse every decision: EHOS ships its migrations in every release. `<version>_<name>.exs`,
+  # the version an integer.
   defp read_known do
     Repo
     |> Ecto.Migrator.migrations_path()

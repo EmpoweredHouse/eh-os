@@ -717,6 +717,10 @@ defmodule EhosWeb.ApplicationLive do
   def guard_secret_event(socket, handle) do
     handle.()
   rescue
+    # #1593: refused before anything was set; the page says why rather than crashing on it.
+    refused in Ehos.Audit.NewerDatabase ->
+      {:noreply, put_flash(socket, :error, Exception.message(refused))}
+
     exception ->
       Secrets.log_crash("A secret's form failed", exception, __STACKTRACE__)
       {:noreply, put_flash(socket, :error, @form_failed)}
