@@ -1,0 +1,77 @@
+{{- /*
+D-186: before an upgrade changes anything, a Job of the new release's image checks the new list of
+data resources against EHOS's database as the version before left it: a database that resource
+bindings name may not be taken away from dataResources.external, nor change its host, port,
+database or provider (Ehos.Release.refuse_moves/0, Ehos.Resources.moves/1). When it refuses, Helm
+applies nothing of the release: not the operator's settings, not an EhosResource, not the governance
+plane. bin/migrate refuses the same list as the last check, for an upgrade run without hooks.
+
+It runs as the migrations do, with the same settings, as the database's owner, and reads only
+what every version's tables hold. Its pod carries the release's instance and the governance
+component, which the governance database's rule admits, in the release before as in this one, and
+not the name the governance plane's Service and Deployment select by, so no request reaches it.
+It holds no service account's token, and is deleted once it succeeded.
+*/ -}}
+{{- if .Release.IsUpgrade }}
+{{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "upgrade-check") }}
+  namespace: {{ include "ehos.namespace" . }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: upgrade-check
+spec:
+  backoffLimit: 0
+  # The migrations' own wait for the database is three minutes (lib/ehos/release.ex).
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: governance
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: check
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/app/bin/ehos", "eval", "Ehos.Release.refuse_moves()"]
+          env:
+            {{- include "ehos.governanceEnv" (dict "context" . "as" "owner") | nindent 12 }}
+          resources:
+            {{- toYaml .Values.governance.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $databaseCa }}
+            - name: database-ca
+              mountPath: /etc/ehos/database-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.governance.resources "default" "512Mi") | nindent 8 }}
+        {{- with $databaseCa }}
+        # Only the CA's certificate: CloudNativePG's secret also holds the CA's private key.
+        - name: database-ca
+          secret:
+            secretName: {{ .name }}
+            items:
+              - key: {{ .key }}
+                path: ca.crt
+        {{- end }}
+{{- end }}

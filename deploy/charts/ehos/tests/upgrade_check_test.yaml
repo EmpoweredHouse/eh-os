@@ -1,0 +1,66 @@
+suite: the check before an upgrade
+templates:
+  - templates/upgrade-check.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-186: nothing to check on a first install.
+  - it: writes no Job on an install
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # D-186: Helm runs it before it changes any object of the release, and keeps it only when it
+  # refused, so its log says why.
+  - it: runs the new image's check before an upgrade, as the migrations' owner
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["/app/bin/ehos", "eval", "Ehos.Release.refuse_moves()"]
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ROLE
+            value: governance
+      - exists:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_DATA_RESOURCES")]
+
+  # The governance database's rule admits the release's instance and the governance component; the
+  # governance plane's Service selects by the name too, so no request reaches the Job's pod.
+  - it: labels its pod so the governance database admits it and the console's Service does not route to it
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: governance

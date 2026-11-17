@@ -73,8 +73,9 @@ defmodule Ehos.Release do
   chart on every install and upgrade (D-54).
 
   Raises when the register refuses the list because it moves a database that resource bindings
-  name (D-170): `bin/migrate` then fails, so the new governance plane does not start and the one
-  before it keeps serving.
+  name, or takes one outside the installation away (D-170, D-186): `bin/migrate` then fails, so
+  the new governance plane does not start and the one before it keeps serving. The check before
+  the upgrade (`refuse_moves/1`) refuses the same list earlier, before Helm changes anything.
   """
   @spec register_resources([map()]) :: :ok
   def register_resources(
@@ -86,11 +87,52 @@ defmodule Ehos.Release do
         :ok
 
       {:error, {:moved, names}} ->
-        raise "The chart changes the host, the port or the database of " <>
-                "#{Ehos.Resources.listed(names)}, which resource bindings name, so their " <>
-                "workloads would reach a database without their schema. EHOS registered " <>
-                "nothing. Put each entry back as it was, and upgrade again."
+        raise moved_message(names) <> " EHOS registered nothing."
     end
+  end
+
+  @doc """
+  Refuses the chart's list of data resources, `entries`, by default as `config/runtime.exs` read
+  them, when it moves a database that resource bindings name or takes one outside the
+  installation away (`Ehos.Resources.moves/1`, D-186). The chart's Job before an upgrade runs it,
+  with the new release's image and values, against the database as the version before left it:
+  it raises, and Helm then changes nothing of the release. Prints that the list moves nothing
+  otherwise. It writes nothing, and records nothing.
+
+      $ bin/ehos eval "Ehos.Release.refuse_moves()"
+  """
+  @spec refuse_moves([map()]) :: :ok
+  def refuse_moves(
+        entries \\ :ehos |> Application.fetch_env!(Ehos.Resources) |> Keyword.fetch!(:entries)
+      ) do
+    :ok = load_app()
+
+    {:ok, moved, _apps} =
+      Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+        :ok =
+          await(
+            fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
+            @wait_attempts,
+            @wait_interval
+          )
+
+        Ehos.Resources.moves(entries)
+      end)
+
+    case moved do
+      [] ->
+        IO.puts("The chart's data resources move no database that a resource binding names.")
+
+      names ->
+        raise moved_message(names) <> " Helm changes nothing of the release."
+    end
+  end
+
+  defp moved_message(names) do
+    "The chart takes away, or changes the host, the port, the database or the provider of, " <>
+      "#{Ehos.Resources.listed(names)}, which resource bindings name, so their workloads would " <>
+      "reach a database without their schema, or none. Put each entry back as it was, and " <>
+      "upgrade again."
   end
 
   @doc """
