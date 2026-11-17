@@ -106,15 +106,16 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert "16." <> _minor = status["serverVersion"]
 
-      assert status["groups"] == [
-               %{
-                 "name" => "ehos_ledger_stand_in_read",
-                 "members" => 1,
-                 "listed" => [
-                   %{"role" => "dba", "admin" => true, "inherit" => false, "set" => false}
-                 ]
-               }
+      # The groups of the module's other deployments there are listed too when an upgrade in
+      # this module had the check run again after they were made: each is the administrator's.
+      dba = [%{"role" => "dba", "admin" => true, "inherit" => false, "set" => false}]
+
+      assert %{"name" => "ehos_ledger_stand_in_read", "members" => 1, "listed" => dba} in status[
+               "groups"
              ]
+
+      assert Enum.all?(status["groups"], &(&1["members"] == 1 and &1["listed"] == dba)),
+             inspect(status["groups"], pretty: true)
     end
 
     test "says the certificate does not verify against another CA" do
