@@ -95,15 +95,35 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
              end)
     end
 
-    test "is never written on a role that is there, and the claim takes a role with or without it",
+    # A removed production environment's data is kept; an ephemeral environment of the same name
+    # later must not take it, or its teardown would drop it (D-100).
+    test "keeps a binding whose data is dropped from roles made for data that is kept",
          %{managing: managing, binding: binding, request: request} do
       provisioned(managing, %{request | binding: %{binding | reclaim: false}})
+      before = roles(binding)
+      names = for role <- [:app, :owner, :read, :write], do: Binding.role_name(binding, role)
 
-      assert %{"provisioned" => true} = provisioned(managing, request)
+      assert provisioned(managing, request) == %{
+               "provisioned" => false,
+               "reason" => "DataKept",
+               "message" =>
+                 "The role #{Enum.join(names, ", ")} was made for data that is kept, and this " <>
+                   "deployment's data is dropped with it: EHOS does not take that data. The " <>
+                   "administrator of the database drops the kept roles and schema, or keeps them."
+             }
 
-      assert Enum.all?(roles(binding), fn [_name, comment] ->
-               not String.ends_with?(comment, Provision.drop_mark())
-             end)
+      assert roles(binding) == before
+    end
+
+    test "is never written on a role that is there, and a binding whose data is kept takes a marked role",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      before = roles(binding)
+
+      assert %{"provisioned" => true} =
+               provisioned(managing, %{request | binding: %{binding | reclaim: false}})
+
+      assert roles(binding) == before
     end
   end
 

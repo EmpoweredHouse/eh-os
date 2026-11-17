@@ -123,6 +123,7 @@ its values, or the administrator of the database, who owns the server.
 | `SchemaTaken` | The schema `<schema>` is owned by another role. The administrator of the database moves it, or gives it to `<schema>_owner`. EHOS tries again within 5 minutes. |
 | `SchemaLeft` | The schema `<schema>` is there without its roles: its data was kept from an earlier deployment whose roles are gone. The administrator of the database moves or drops it. EHOS tries again within 5 minutes. |
 | `ProvisioningFailed` | The provisioning Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused: The server refused a statement: `<what the server said>`. The provisioning Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the provisioning. EHOS tries again within 5 minutes. |
+| `DataKept` | The role `<role>` was made for data that is kept, and this deployment's data is dropped with it: EHOS does not take that data. The administrator of the database drops the kept roles and schema, or keeps them. EHOS tries again within 5 minutes. |
 | `DataGone` | The schema `<schema>` is not on the database, though an earlier deployment had its data ready there: the entry's host, port or database may now name another database, or the schema was dropped. EHOS makes no empty schema in its place. The administrator of the installation puts the entry or the data back. EHOS tries again within 5 minutes. |
 
 ### Why a removal waits, on a database outside the installation

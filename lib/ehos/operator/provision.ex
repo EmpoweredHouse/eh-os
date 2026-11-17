@@ -340,11 +340,19 @@ defmodule Ehos.Operator.Provision do
     do: Map.new([:owner, :app | Binding.groups()], &{&1, Binding.role_name(binding, &1)})
 
   # D-170: a role of the binding's names that is there is one the managing role made for this
-  # binding, which its comment says, with the drop mark or without: a role made before its binding
-  # asked its data dropped keeps the comment it was made with. Answers those found.
+  # binding, which its comment says. A binding whose data is kept takes one with the drop mark or
+  # without; one whose data is dropped takes only one with the mark: a role without it was made for
+  # data that is kept, such as a removed production environment's of the same name, and taking it
+  # would let a teardown drop that data (D-100, D-101). Answers those found.
   defp claimed(query, binding, roles) do
     found = roles_found(query, roles)
 
+    with :ok <- taken(binding, roles, found), :ok <- kept(binding, roles, found) do
+      {:ok, found}
+    end
+  end
+
+  defp taken(binding, roles, found) do
     taken =
       for {role, name} <- roles,
           {comment, administered} <- [Map.get(found, name)],
@@ -354,7 +362,7 @@ defmodule Ehos.Operator.Provision do
 
     case Enum.sort(taken) do
       [] ->
-        {:ok, found}
+        :ok
 
       names ->
         refused(
@@ -362,6 +370,29 @@ defmodule Ehos.Operator.Provision do
           "The role #{Enum.join(names, ", ")} is there and is not one EHOS made for " <>
             "#{binding.application} in #{binding.environment}. The administrator of the " <>
             "database renames or drops it."
+        )
+    end
+  end
+
+  defp kept(%Binding{reclaim: false}, _roles, _found), do: :ok
+
+  defp kept(binding, roles, found) do
+    kept =
+      for {role, name} <- roles,
+          {comment, _administered} <- [Map.get(found, name)],
+          comment != marked(binding, role),
+          do: name
+
+    case Enum.sort(kept) do
+      [] ->
+        :ok
+
+      names ->
+        refused(
+          "DataKept",
+          "The role #{Enum.join(names, ", ")} was made for data that is kept, and this " <>
+            "deployment's data is dropped with it: EHOS does not take that data. The " <>
+            "administrator of the database drops the kept roles and schema, or keeps them."
         )
     end
   end
