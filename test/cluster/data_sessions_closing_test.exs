@@ -295,7 +295,13 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     for {session, port} <- held do
       waited = DateTime.diff(session.expires_at, DateTime.utc_now(), :millisecond) + @keeper_ms
       {status, output} = held_end(port, max(waited, @keeper_ms), session)
+      ended_at = DateTime.utc_now()
       assert status != 0, "#{session.user}'s held connection ended on its own: #{output}"
+
+      # Not before its end: the keeper ends a role's connections once its VALID UNTIL has passed.
+      # The instance's clock and this machine's may differ by a moment.
+      assert DateTime.diff(ended_at, session.expires_at, :millisecond) >= -2_000,
+             "#{session.user}'s held connection ended #{DateTime.diff(session.expires_at, ended_at)} s before its end"
 
       assert output =~ "terminating connection due to administrator command",
              "#{session.user}'s held connection ended otherwise than by the keeper: #{output}"
@@ -880,11 +886,12 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
         AND (has_schema_privilege(r.oid, n.oid, 'USAGE') OR has_schema_privilege(r.oid, n.oid, 'CREATE')
           OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid
                        AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
-                       AND (has_table_privilege(r.oid, c.oid,
-                              'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-                            OR CASE WHEN c.relkind = 'S' THEN false
-                                    ELSE has_any_column_privilege(r.oid, c.oid,
-                                           'SELECT, INSERT, UPDATE, REFERENCES') END)))
+                       AND CASE WHEN c.relkind = 'S'
+                             THEN has_sequence_privilege(r.oid, c.oid, 'USAGE, SELECT, UPDATE')
+                             ELSE has_table_privilege(r.oid, c.oid,
+                                    'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                                  OR has_any_column_privilege(r.oid, c.oid,
+                                       'SELECT, INSERT, UPDATE, REFERENCES') END))
       GROUP BY r.rolname HAVING count(*) > 1) many
     """
   end
