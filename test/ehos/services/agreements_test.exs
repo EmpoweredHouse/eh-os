@@ -613,10 +613,12 @@ defmodule Ehos.Services.AgreementsTest do
       {:ok, _agreement} = agree(c)
 
       test = self()
+
       stub(ClusterMock, :apply_deployment, fn spec ->
         send(test, {:written, spec})
         :ok
       end)
+
       reconciled(service, Map.put(service.spec, "callers", [c.caller.name]))
       refute_received {:written, _spec}
     end
