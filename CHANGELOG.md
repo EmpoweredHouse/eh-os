@@ -21,6 +21,11 @@ GitHub (`docs/releases.md`).
   subprotocol), `database` (the host, port, database and user), `dataCa` and `gatewayCa`.
   `GET /api/v1/data-ca` answers the two CAs, which `ehosctl` keeps from its first login.
   `ehosctl` has no command for a data session yet.
+- The console shows open data sessions. The tab of an environment on the page of an application
+  lists the sessions there: every session for a person who manages role bindings there, and
+  their own for anyone else who may open one. The new page **Data sessions** (`/me/sessions`)
+  lists the open sessions of the person who is signed in. **End data session** on each row ends
+  the session, as `DELETE /api/v1/sessions/:id` does.
 
 ### Changed
 
