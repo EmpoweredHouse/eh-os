@@ -8,9 +8,10 @@ defmodule EhosWeb.ServiceAgreementController do
   - `GET /api/v1/applications/:name/environments/:environment/services` lists, for a utility
     service, the applications that ask to call it there or are agreed to, and for an application,
     the utility services it asks to call there or is agreed for, for someone who holds
-    `ehos.application.deploy`, `ehos.application.register` or `ehos.release.approve` for `:name`
-    there; each with the hosts outside the installation that the service's version in force there
-    names, and the application's side;
+    `ehos.application.deploy` or `ehos.application.register` for `:name` there, or
+    `ehos.release.approve` for an application that is not a utility service; each with the hosts
+    outside the installation that the service's version in force there names, and the
+    application's side;
   - `POST /api/v1/applications/:name/environments/:environment/callers/:caller` agrees that the
     application `:caller` may call the utility service `:name` there, and `DELETE` on the same path
     withdraws the service agreement, for someone who holds `ehos.application.deploy` for the

@@ -78,8 +78,8 @@ GitHub (`docs/releases.md`).
   as it was with the earlier domains or service agreements. Before, it kept that copy until the
   next deployment, so the change did not reach the pods. The `EhosDeployment` reports such a
   rollout as not progressing.
-- When EHOS refuses to list the service agreements of an application, the message now also names
-  `ehos.release.approve`, which admits the listing too.
+- When EHOS refuses to list service agreements, the message now also names `ehos.release.approve`,
+  which admits the listing for an application that is not a utility service.
 
 ### Security
 
