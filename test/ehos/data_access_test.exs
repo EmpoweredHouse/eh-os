@@ -552,6 +552,26 @@ defmodule Ehos.DataAccessTest do
       assert DataAccess.list(Scope.api(reader(c)), c.application.name, c.staging.name) ==
                {:ok, []}
     end
+
+    test "answers what it lists and whose, and records nothing for someone it refuses", c do
+      member = person_fixture()
+      bind_role(member, "ehos.member", :platform)
+      manager = person_fixture()
+      bind_role(manager, "ehos.application_administrator", {:application, c.application.id})
+      reader = reader(c)
+      own = insert_session(c, reader, opened_at: DateTime.add(DateTime.utc_now(), -60, :second))
+      others = insert_session(c, reader(c))
+
+      assert DataAccess.open_sessions(Scope.api(member), c.application, c.staging) == :none
+
+      assert ids(DataAccess.open_sessions(Scope.api(reader), c.application, c.staging)) ==
+               {:own, [own.id]}
+
+      assert ids(DataAccess.open_sessions(Scope.api(manager), c.application, c.staging)) ==
+               {:every, [others.id, own.id]}
+
+      assert events("data.session.read") == []
+    end
   end
 
   describe "reading a session" do
@@ -745,6 +765,8 @@ defmodule Ehos.DataAccessTest do
 
   defp condition(type, status, reason \\ "Done", message \\ "Done."),
     do: %{"type" => type, "status" => status, "reason" => reason, "message" => message}
+
+  defp ids({whose, sessions}), do: {whose, Enum.map(sessions, & &1.id)}
 
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)

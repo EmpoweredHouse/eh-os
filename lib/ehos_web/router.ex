@@ -569,6 +569,7 @@ defmodule EhosWeb.Router do
       live "/bindings/:principal", BindingsLive, :principal
       live "/me", MyRolesLive, :index
       live "/me/activity", MyActivityLive, :index
+      live "/me/sessions", MyDataSessionsLive, :index
       # D-110 (#530): one's GitHub accounts, and for a people manager the claims waiting.
       live "/github-accounts", GitHubAccountsLive, :index
       live "/credentials", CredentialsLive, :index
