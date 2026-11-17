@@ -43,6 +43,12 @@ defmodule Ehos.Applications.HostsKeptTest do
       refute_received {:read, _ids}
     end
 
+    test "keeps none of a read of more versions than it keeps", c do
+      ids = for n <- 1..4097, do: "v#{n}"
+      assert HostsKept.hosts(ids, &hosts_of/1, name: c.name) == hosts_of(ids)
+      assert :ets.info(c.name, :size) == 0
+    end
+
     test "reads nothing for no version", c do
       assert HostsKept.hosts([], &read/1, name: c.name) == %{}
       refute_received {:read, _ids}

@@ -4,9 +4,10 @@ defmodule Ehos.Applications.HostsKept do
   version never changes, so the deployments' poller, which asks each pass for the hosts of every
   utility service with a service agreement, decodes a version's manifest only the first time.
 
-  At most 4096 versions are kept on a node: past that, the table is emptied and filled again from
-  what is asked next. The table is this process's; a read takes it directly, and reads every
-  version itself while the table is not there, as in a Mix task.
+  About 4096 versions are kept on a node: past that, the table is emptied and filled again from
+  what is asked next, and one read of more versions than that keeps none of them. The table is
+  this process's; a read takes it directly, and reads every version itself while the table is not
+  there, as in a Mix task, or goes while it reads.
   """
 
   use GenServer
@@ -38,13 +39,18 @@ defmodule Ehos.Applications.HostsKept do
   defp kept(table, ids, read) do
     kept = for id <- ids, [{^id, hosts}] <- [:ets.lookup(table, id)], into: %{}, do: {id, hosts}
     read_now = read_all(Enum.reject(ids, &Map.has_key?(kept, &1)), read)
-
-    if read_now != %{} do
-      if :ets.info(table, :size) + map_size(read_now) > @most, do: :ets.delete_all_objects(table)
-      :ets.insert(table, Map.to_list(read_now))
-    end
-
+    keep(table, read_now)
     Map.merge(kept, read_now)
+  rescue
+    # The table went, with its process, between the check and the read.
+    ArgumentError -> read_all(ids, read)
+  end
+
+  defp keep(_table, read_now) when map_size(read_now) == 0 or map_size(read_now) > @most, do: :ok
+
+  defp keep(table, read_now) do
+    if :ets.info(table, :size) + map_size(read_now) > @most, do: :ets.delete_all_objects(table)
+    :ets.insert(table, Map.to_list(read_now))
   end
 
   @impl true
