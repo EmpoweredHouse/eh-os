@@ -27,8 +27,19 @@ GitHub (`docs/releases.md`).
   lists the open sessions of the person who is signed in. **End data session** on each row ends
   the session, as `DELETE /api/v1/sessions/:id` does.
 
+- `GET /api/v1/promotions/:id` gives `kind`, which is `application` or `service`. For a
+  promotion of a utility service that waits for a decision, it also gives `service_callers`: the
+  callers of the service in that environment, with their service agreements. For a person who
+  does not deploy, register or approve there, `service_callers` is null.
+
 ### Changed
 
+- The console's review of a promotion of a utility service says that the approver confirms that
+  the service does what the applications that call it need. It no longer speaks of
+  specifications or subscriptions, and shows no rows for capabilities or roles. While the
+  promotion waits, it lists the applications that ask to call the service in that environment,
+  with their service agreements. When the promotion adds a host outside the installation, it
+  names the applications that the approval agrees for.
 - **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
   `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
   client sent another.

@@ -17,6 +17,9 @@ defmodule Ehos.Services.Agreements do
   - `agree_for_application/5` and `withdraw_for_application/4` give and withdraw the application's
     side, for someone who holds `ehos.release.approve` for the application there, where the
     service names a host outside;
+  - `requests_of/2` lists the callers of a utility service as `requests/3` does, with no check of
+    who reads them, for the review of its promotion alone, which names each caller only to someone
+    who may see it;
   - `for_approver/1` lists the service agreements whose application's side a person may give or
     withdraw;
   - `holding/0` lists every service agreement that holds, with the address of the service, for
@@ -118,6 +121,15 @@ defmodule Ehos.Services.Agreements do
       do: {:ok, read_requests(application, environment)},
       else: {:error, :forbidden}
   end
+
+  @doc """
+  What the tab of `environment` of the utility service `service` shows of its callers, as
+  `requests/3` lists them, without its check of who reads: for the review of a promotion of the
+  service, which names to its reader only the callers they may see (D-132).
+  """
+  @spec requests_of(Application.t(), Environment.t()) :: [request()]
+  def requests_of(%Application{kind: :service} = service, %Environment{} = environment),
+    do: read_requests(service, environment)
 
   # A person who approves an application's releases there gives its side, so reads its tab; one who
   # approves a utility service's reads none of its callers, which they may not open (D-132).
