@@ -40,10 +40,8 @@ defmodule EhosWeb.DataSessionComponents do
     <.table id={@id} rows={@sessions} row_id={&"data-session-#{&1.id}"} align="middle">
       <:col :let={session} :if={@people} label="Person">{person(@people, session)}</:col>
       <:col :let={session} :if={@where?} label="Application">
-        <span class="font-mono">{session.application.name}</span>
-      </:col>
-      <:col :let={session} :if={@where?} label="Environment">
-        <span class="font-mono">{session.environment.name}</span>
+        <div class="font-mono">{session.application.name}</div>
+        <div class="font-mono text-xs text-fg-tertiary">{session.environment.name}</div>
       </:col>
       <:col :let={session} label="Access">
         <.badge id={"data-session-level-#{session.id}"} kind={level_kind(session.level)}>
@@ -56,11 +54,16 @@ defmodule EhosWeb.DataSessionComponents do
       <:col :let={session} label="Database role">
         <span class="font-mono text-xs">{session.role}</span>
       </:col>
-      <:col :let={session} label="Opened">{Format.at(session.opened_at)}</:col>
-      <:col :let={session} label="Ends">{Format.at(session.expires_at)}</:col>
+      <:col :let={session} label="Opened">
+        <span class="whitespace-nowrap">{Format.at(session.opened_at)}</span>
+      </:col>
+      <:col :let={session} label="Ends">
+        <span class="whitespace-nowrap">{Format.at(session.expires_at)}</span>
+      </:col>
       <:col :let={session} label="">
         <.button
           id={"end-data-session-#{session.id}"}
+          class="btn btn-secondary btn-sm whitespace-nowrap"
           phx-click="end_data_session"
           phx-value-id={session.id}
           data-confirm={confirmation(@people, @viewer_id, session)}
