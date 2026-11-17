@@ -166,6 +166,52 @@ defmodule Ehos.UtilityServiceRegistrationTest do
               ]}
   end
 
+  # #1591: a deployment of a name EHOS does not know yet locks no row of it, and a submission
+  # takes no environment lock, so the other kind can be registered between the decision's checks
+  # and its record. The decision's own check, run under the environment's lock just before the
+  # version is recorded, registers it there.
+  test "a deployment that meets a registration of the other kind is refused, not raised", c do
+    # An application that needs no database, so nothing binds it there.
+    {:ok, parsed} =
+      c.name |> application_v2() |> Map.put("needs", %{}) |> Jason.encode!() |> Manifest.parse()
+
+    candidate = %Ehos.Deployments.Deployment{id: Ecto.UUID.generate()}
+
+    registered_meanwhile = fn _environment ->
+      {:ok, _version, :created} = submit(c.admin, service(c.name))
+      :ok
+    end
+
+    reason =
+      "kind: #{c.name} is registered as a utility service, and the manifest is an " <>
+        "application's. A registered name never changes its kind"
+
+    assert Ehos.Audit.decide(c.admin, "deployment.deploy", [], fn ->
+             Deployments.decide_promoted(
+               c.admin,
+               c.admin,
+               c.environment,
+               @image,
+               parsed,
+               nil,
+               candidate,
+               registered_meanwhile
+             )
+           end) == {:error, [reason]}
+
+    assert [{:refused, [^reason]}] =
+             Repo.all(
+               from e in Event,
+                 where: e.action == "deployment.deploy",
+                 select: {e.outcome, e.details["reasons"]}
+             )
+             |> Enum.map(fn {outcome, reasons} -> {outcome, reasons || [reason]} end)
+
+    # The decision rolled back, the registration with it: no version, no deployment.
+    assert Applications.get_application_by_name(c.name) == nil
+    assert Repo.aggregate(Ehos.Deployments.Deployment, :count) == 0
+  end
+
   test "a person who may not deploy the name there is refused for that, before its kind", c do
     {:ok, _version, :created} = submit(c.admin, application(c.name))
     {:ok, other, :created} = submit(c.admin, application(c.name <> "-other"))
