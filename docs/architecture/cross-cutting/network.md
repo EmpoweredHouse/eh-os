@@ -83,7 +83,8 @@ short:
   only the instance its application is bound to, on the database's port, over TLS. Each application
   has its own schema and roles there, and EHOS's own database is apart from both
   ([resources and schemas](../operation/resources-and-schemas.md)).
-- **A database outside the installation**, decided and not built. A workload bound to one reaches
+- **A database outside the installation**, behind a development flag of the chart. A workload
+  bound to one reaches
   the address ranges the chart lists for it, on its port, directly and over TLS. It is the one
   rule in an environment that names addresses and not pods, and admission holds it to the chart's
   list ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). PostgreSQL starts TLS after a request in plain text, so a workload's proxy for
@@ -211,8 +212,7 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
   enforces no rule leaves a utility service open to every pod of the cluster. A connection open
   when a service agreement is withdrawn can stay open: the rule refuses new ones
   ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
-- **Which environment reaches a database outside the installation**, once that is built.
-  Admission cannot read a resource binding, so it holds the rule to the ranges the chart lists and
+- **Which environment reaches a database outside the installation.** Admission cannot read a resource binding, so it holds the rule to the ranges the chart lists and
   not to the environments bound to them: the operator can open a listed range in any environment,
   as it can open any environment to any instance today ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 - **One application to another, in the network.** Only the credential keeps one application from

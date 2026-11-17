@@ -430,14 +430,53 @@ tests:
           path: spec.validations[0].expression
           pattern: "request.resource.group == 'batch' && request.resource.resource == 'jobs'"
       - matchRegex:
-          path: spec.variables[?(@.name == "checkJob")].expression
+          path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "secret.name in \\[\\]\\)"
       - matchRegex:
-          path: spec.variables[?(@.name == "checkJob")].expression
-          pattern: "container.image == 'ghcr.io/empoweredhouse/ehos@sha256:a{64}' &&\\s+container.\\?command.orValue\\(\\[\\]\\) == \\['/app/bin/ehos', 'eval', 'Ehos.Operator.ResourceCheck.run\\(\\)'\\]"
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "container.image == 'ghcr.io/empoweredhouse/ehos@sha256:a{64}' &&\\s+container.\\?command.orValue\\(\\[\\]\\) == variables.dataJobCommand"
       - matchRegex:
           path: spec.validations[12].expression
           pattern: "request.operation == 'DELETE' &&\\s+variables.oldLabels\\[\\?'ehos.empowered.house/resource-check'\\].orValue\\(''\\) in variables.checks"
+
+  # D-170: a provisioning Job's variables are the chart's for the database, the limits the chart
+  # gives every role, then the binding's application and environment, each a DNS label, and its
+  # two roles' passwords, named after them; the CEL is compiled and held on the cluster
+  # (test/cluster/external_resource_test.exs).
+  - it: lets the operator write in ehos-data a provisioning Job with the chart's values and the binding's names
+    documentIndex: 0
+    set:
+      dataResources.externalUnderDevelopment: true
+      environments.databaseRoles.ownerConnectionLimit: 4
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          administratorRole: alice@example.com
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "provisions")].expression
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","EHOS_ADMINISTRATOR_ROLE=alice@example.com","EHOS_OWNER_CONNECTION_LIMIT=4","EHOS_RUNTIME_CONNECTION_LIMIT=20"]}'
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJobCommand")].expression
+          pattern: "'Ehos.Operator.ResourceCheck.run\\(\\)' : 'Ehos.Operator.Provision.run\\(\\)'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJobVariables")].expression
+          pattern: "'EHOS_OWNER_PASSWORD:ehos-role-ehos-' \\+ variables.provisionApplication \\+ '-' \\+\\s+variables.provisionEnvironment \\+ '-owner/password'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionApplication")].expression
+          pattern: "matches\\('\\^\\[a-z\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\$'\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "variables.dataJobEnv == variables.dataJobVariables"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJobVariables")].expression
+          pattern: "\\('ehos_' \\+ variables.provisionApplication \\+ '_' \\+ variables.provisionEnvironment\\).size\\(\\) > 57 \\? \\['-'\\]"
 
   # The keeper's pull credentials in ehos-data, whose copies the installer makes there.
   - it: lets a check Job pull with the keeper's credentials alone
@@ -447,7 +486,7 @@ tests:
         - name: ehos-pull-credential
     asserts:
       - matchRegex:
-          path: spec.variables[?(@.name == "checkJob")].expression
+          path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "secret.name in \\[\"ehos-pull-credential\"\\]\\)"
 
   # A probe or a hook would run a command of its own beside the managing role's password.
@@ -455,13 +494,13 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: spec.variables[?(@.name == "checkJob")].expression
+          path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "!has\\(container.lifecycle\\) && !has\\(container.livenessProbe\\) &&\\s+!has\\(container.readinessProbe\\) && !has\\(container.startupProbe\\)"
       - matchRegex:
-          path: spec.variables[?(@.name == "checkJob")].expression
+          path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "object.spec.\\?parallelism.orValue\\(1\\) == 1 && object.spec.\\?completions.orValue\\(1\\) == 1 &&\\s+object.spec.\\?backoffLimit.orValue\\(6\\) == 0"
       - matchRegex:
-          path: spec.variables[?(@.name == "checkJob")].expression
+          path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "!has\\(object.spec.template.spec.hostAliases\\) &&\\s+!has\\(object.spec.template.spec.dnsConfig\\)"
 
   # The check Job's clauses are its own: a proxy's Deployment has no deadline or tries.

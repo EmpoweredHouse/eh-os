@@ -29,10 +29,10 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: writes, for each database, its object, its CA twice, its check's rule, and one Role
+  - it: writes, for each database, its object, its CA twice, its two Jobs' rules, and one Role
     asserts:
       - hasDocuments:
-          count: 6
+          count: 7
 
   # The chart ships the definition of EhosResource in the same release, and Helm refuses an object
   # whose kind it cannot map yet: the object comes after the release, and again at each upgrade.
@@ -135,8 +135,8 @@ tests:
   # nothing else.
   - it: lets the check Job's pods reach the entry's ranges on its port, and names
     documentSelector:
-      path: kind
-      value: NetworkPolicy
+      path: metadata.name
+      value: ehos-data-check-billing
     asserts:
       - equal:
           path: metadata.namespace
@@ -169,8 +169,37 @@ tests:
           path: spec.egress
           count: 2
 
+  # D-170: the provisioning Job's pods reach what the check Job's reach, and nothing else.
+  - it: lets the provisioning Job's pods reach the entry's ranges on its port, and names
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-provision-billing
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.podSelector
+          value:
+            matchLabels:
+              ehos.empowered.house/resource-provision: billing
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - ipBlock:
+                  cidr: 10.20.0.0/24
+              - ipBlock:
+                  cidr: 10.20.16.0/20
+            ports:
+              - port: 6432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
   # The operator reads no Secret in ehos-data, and makes no CronJob or pod there.
-  - it: lets the operator start and delete a check Job in ehos-data and read its pod's log
+  - it: lets the operator start its Jobs in ehos-data, read their pods' logs and write passwords
     documentSelector:
       path: kind
       value: Role
@@ -187,3 +216,6 @@ tests:
             - apiGroups: [""]
               resources: ["pods/log"]
               verbs: ["get"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              verbs: ["create", "delete"]

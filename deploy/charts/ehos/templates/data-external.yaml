@@ -10,11 +10,14 @@ D-170: what the chart writes for each PostgreSQL database outside the installati
   - the entry's `ca` alone, as ehos-data-ca-<resource>: a ConfigMap in ehos-data for the check
     Job, and a trust-manager Bundle, which copies it into each environment for the workloads
     bound to it. The data CA's bundle does not hold it, so no other workload trusts it.
-  - the network rule of the check Job's pods: to the entry's ranges on its port, and names. The
-    Job's pod carries one label, ehos.empowered.house/resource-check, which admission holds to a
-    listed resource's name (operator-admission.yaml).
-  - the operator's right in ehos-data to start and delete a check Job and to read its pod's log,
-    where the result is. It never reads a Secret there: the Job's pod mounts the managing role's.
+  - the network rule of the check Job's pods, and one of the provisioning Job's: to the entry's
+    ranges on its port, and names. Each Job's pod carries one label,
+    ehos.empowered.house/resource-check or ehos.empowered.house/resource-provision, which
+    admission holds to a listed resource's name (operator-admission.yaml).
+  - the operator's right in ehos-data to start and delete a check Job, to start a provisioning
+    Job, to read their pods' logs, where the results are, and to write and delete the roles'
+    passwords. It never reads a Secret there: a Job's pod mounts the managing role's and the
+    roles' passwords.
 */ -}}
 {{- $external := include "ehos.dataExternal" . | fromJsonArray -}}
 {{- $data := include "ehos.dataNamespace" . -}}
@@ -105,11 +108,38 @@ spec:
       ports:
         - port: {{ .port }}
           protocol: TCP
+---
+# The provisioning Job's pods reach the database's ranges on its port, and names, as the check's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-provision-{{ .name }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name | quote }}
+spec:
+  podSelector:
+    matchLabels:
+      ehos.empowered.house/resource-provision: {{ .name | quote }}
+  policyTypes: ["Egress"]
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        {{- range .addressRanges }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        - port: {{ .port }}
+          protocol: TCP
 {{- end }}
 ---
-# The operator starts and deletes a check Job, and reads its pod's log; it lists Jobs and pods
-# through its ClusterRole. No Secret, no CronJob, no pod of its own: operator-admission.yaml holds
-# each Job to what EHOS's code writes.
+# The operator starts a check Job and a provisioning Job, deletes a check Job, and reads their
+# pods' logs; it lists Jobs and pods through its ClusterRole. It creates and deletes the roles'
+# passwords, which it never reads. No CronJob, no pod of its own: operator-admission.yaml holds
+# each Job to what EHOS's code writes, and each Secret to a role's password.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -125,6 +155,9 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

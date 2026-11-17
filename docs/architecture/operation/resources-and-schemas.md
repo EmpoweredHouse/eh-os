@@ -17,8 +17,10 @@ binding** that says which resource an environment uses, and the **schema** EHOS 
 
 ## Resources
 
-A **resource** is something real that satisfies a kind of need. Today there is one kind, a
-PostgreSQL instance that CloudNativePG runs inside the installation. By default the chart installs two
+A **resource** is something real that satisfies a kind of need. Today there is one kind,
+PostgreSQL. The chart's instances run inside the installation, by CloudNativePG; a database outside
+the installation is a second provider, behind a development flag
+([below](#a-database-outside-the-installation)). By default the chart installs two instances
 ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
 
 - `shared`, for production environments;
@@ -63,7 +65,9 @@ Neither group may change the schema, call a routine the migrations made, or give
 another role. A person's session will get a role that is a member of one group
 ([reaching an application's data](data-sessions.md)); until then, no role is a member of either.
 
-The operator makes the roles and the groups through CloudNativePG's own objects, and a short job
+On an instance, the operator makes the roles and the groups through CloudNativePG's own objects;
+on a database outside the installation, a Job does
+([below](#a-database-outside-the-installation)). A short job
 run as the owner role grants the runtime role and the groups their rights. The runtime role alone
 gets the routines the migrations make. The job runs again for an instance made again under its
 name, which has none of these rights. It also takes back what an earlier design's role,
@@ -80,7 +84,8 @@ address at start ([what a workload is given at start](../application/given-at-st
   `trial`, where candidates' databases live, does not reach `shared`, production's
   ([#523](https://github.com/EmpoweredHouse/eh-os/issues/523)).
 - **Encryption.** A connection is only over TLS, verified against the installation's data
-  certificate authority ([certificates](certificates.md)).
+  certificate authority, or, for a database outside the installation, against the authorities the
+  chart names for it alone ([certificates](certificates.md)).
 
 What they share, because they share an instance ([D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): the catalogue, so every schema's tables,
 columns, views and functions' bodies; notification channels, which any role may listen on; the
@@ -94,10 +99,12 @@ as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql
 flag of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
 checks each one with a Job, every hour and when its entry changes, and keeps what the check found
-in its object. A deployment bound to one fails before the operator reads or writes anything for it
-([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The Job that
-makes a schema there, the rule that lets a workload reach it, and the refusal of a deployment
-whose check does not pass do not run yet.
+in its object. A deployment bound to one waits until the check passes, then gets its schema, its
+two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
+as on an instance; a bound session is ended without a role
+([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). What a removal
+drops there, and the governance plane's refusal of a deployment whose check does not pass, do not
+run yet.
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
@@ -111,8 +118,11 @@ whose check does not pass do not run yet.
   chart cannot see those ranges.
 - **A Job does the work.** The operator still connects to no database. It writes a Job of EHOS's
   image in the data's namespace, which makes the schema, its two roles and its two group roles as
-  the managing role. Another Job checks the resource on a schedule, and a deployment bound to a
-  resource whose check does not pass is refused. What the check found is the operator's word, so
+  the managing role. The Job reads PostgreSQL for whose a schema is: a role of the binding's names
+  must carry the comment the Job writes when it makes it, and be one the managing role made
+  ([`Ehos.Operator.Provision`](../../../lib/ehos/operator/provision.ex)). Another Job checks the
+  resource on a schedule, and a deployment bound to a resource whose check does not pass waits
+  until it passes; the governance plane does not refuse it yet. What the check found is the operator's word, so
   it guards against a mistake and not against a compromised operator. Admission holds each Job to
   the pod EHOS's code makes. No pod of EHOS's but these Jobs mounts the managing role's password;
   the cluster's administrator and the controllers that read every Secret can read it
@@ -161,10 +171,12 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **Only CloudNativePG serves a deployment.** A database the company already runs can be listed,
-  registered and checked, behind a development flag of the chart, and a deployment bound to it
-  fails: EHOS makes no schema there yet ([a database outside the installation](#a-database-outside-the-installation),
-  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
+- **A database outside the installation is behind a development flag.** A deployment bound to
+  one gets its schema there, and a removal does not drop it yet, so no released chart offers it
+  ([a database outside the installation](#a-database-outside-the-installation),
+  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
+  plane does not read the check's result, so the operator, not the deployment's decision, waits for
+  it.
 
 ## Where the detail is
 

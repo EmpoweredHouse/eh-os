@@ -7,7 +7,9 @@ defmodule Ehos.Operator.SessionController do
   A session's instance and schema are its application × environment's binding, read from that
   `EhosDeployment`, never from the session. A session whose deployment is missing, being removed
   or without a database, or whose end lies past the installation's ceiling from its creation, is
-  ended without its role being made.
+  ended without its role being made. A session whose binding is on a database the chart lists
+  outside the installation is ended as `OutsideInstallation` with nothing read or written in
+  `ehos-data`: EHOS opens no session there (D-170).
 
   It reports three conditions:
 
@@ -26,10 +28,11 @@ defmodule Ehos.Operator.SessionController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, Condition, Kube, Session, SessionRole, Settings}
+  alias Ehos.Operator.{Binding, Condition, Environment, Kube, Session, SessionRole, Settings}
   alias Ehos.Operator.DeploymentController.SessionsFirst
 
   @finalizer "ehos.empowered.house/session"
+  @outside "OutsideInstallation"
 
   step(:finalize)
   step(:handle_event)
@@ -80,12 +83,15 @@ defmodule Ehos.Operator.SessionController do
   defp realised(%Axn{resource: resource} = axn) do
     with false <- ended?(resource),
          {:ok, session} <- Session.from_object(resource),
+         :ok <- in_installation(axn.conn, session),
          {:ok, ceiling} <- ceiling(),
          :ok <- within(session, ceiling),
          :ok <- not_past(session),
-         {:ok, binding} <- binding(axn.conn, session) do
+         {:ok, binding} <- binding(axn.conn, session),
+         :ok <- binding_in_installation(binding) do
       made(axn, session, binding)
     else
+      :outside -> outside(axn)
       true -> finished(axn, nil, nil)
       {:error, message} -> finished(axn, "NotValid", message)
       {:refused, reason, message} -> finished(axn, reason, message)
@@ -120,6 +126,67 @@ defmodule Ehos.Operator.SessionController do
       {:error, message} ->
         condition(axn, "RoleApplied", "False", "NotApplied", message)
     end
+  end
+
+  # D-170: the chart's settings, never the deployment's spec, say the database is outside. Asked
+  # before any other refusal, each of which ends the session's role in ehos-data, where an operator
+  # with no instance listed may not look. A deployment that cannot be read says nothing here: the
+  # binding's own refusal follows.
+  defp in_installation(conn, session) do
+    with %{external_resources: external} = settings when external != %{} <-
+           Settings.current().environment(),
+         {:ok, deployment} <- deployment(conn, session),
+         {:ok, %Binding{application: application, environment: environment} = binding}
+         when application == session.application and environment == session.environment <-
+           Binding.from_deployment(deployment),
+         true <- Environment.outside?(settings, binding.resource) do
+      :outside
+    else
+      _in_installation_or_unknown -> :ok
+    end
+  end
+
+  # The binding the session's role would be made for, asked again: the first read of its
+  # deployment may have failed.
+  defp binding_in_installation(binding) do
+    case Settings.current().environment() do
+      %{} = settings ->
+        if Environment.outside?(settings, binding.resource), do: :outside, else: :ok
+
+      nil ->
+        :ok
+    end
+  end
+
+  defp deployment(conn, session) do
+    Kube.current().get(
+      conn,
+      "#{Ehos.Cluster.group()}/v1alpha1",
+      "EhosDeployment",
+      Ehos.Cluster.namespace(),
+      session.application <> "-" <> session.environment
+    )
+  end
+
+  # D-170: no role is made and none is looked for, so the session is ended and dropped at once,
+  # and stays ended: an operator with no Role in ehos-data, where the chart lists no instance,
+  # never reads there for it.
+  # A session whose role was made before its resource was listed outside has it ended and
+  # dropped as any other.
+  defp outside(axn) do
+    message =
+      "The session's database is outside the installation, where EHOS opens no data session."
+
+    if recorded(axn.resource) != nil,
+      do: finished(axn, @outside, message),
+      else: none_made(axn, message)
+  end
+
+  defp none_made(axn, message) do
+    axn
+    |> condition("RoleApplied", "False", @outside, "No role is made for the session.")
+    |> condition("Ended", "True", @outside, message)
+    |> condition("RoleDropped", "True", @outside, "No role was made for the session.")
   end
 
   # An ended session's role is ended and dropped, and the session stays ended: `reason` is why,
@@ -289,6 +356,28 @@ defmodule Ehos.Operator.SessionController do
   defp removed(%Axn{resource: resource, conn: conn} = axn) do
     name = resource["metadata"]["name"]
 
+    if outside_ended?(resource) or (recorded(resource) == nil and outside_now?(conn, resource)),
+      do: released(axn),
+      else: role_removed(axn, conn, name)
+  end
+
+  # Ended as outside, and its role dropped, or never made: a role an instance applied before is
+  # held to its end as any other's.
+  defp outside_ended?(resource) do
+    status = resource["status"]
+
+    condition_of(status, "Ended")["reason"] == @outside and
+      condition_of(status, "RoleDropped")["status"] == "True"
+  end
+
+  defp outside_now?(conn, resource) do
+    case Session.from_object(resource) do
+      {:ok, session} -> in_installation(conn, session) == :outside
+      {:error, _message} -> false
+    end
+  end
+
+  defp role_removed(axn, conn, name) do
     case SessionRole.finish(conn, name, DateTime.utc_now()) do
       :dropped -> released(axn)
       {:dropping, _what} -> released(axn)

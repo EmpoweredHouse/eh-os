@@ -107,9 +107,7 @@ defmodule Ehos.Operator.ResourceCheck do
   # The first four lines: each opens a connection of its own, which says why it failed where a
   # pool would not.
   defp signed_in(env) do
-    with {:ok, state} <- probe(connection(env, :tls)) do
-      disconnected(state)
-
+    with :ok <- reached(connection(env, :tls)) do
       lines = [
         passed("reachable", "The server answers at #{env["PGHOST"]}:#{env["PGPORT"]}."),
         passed("certificate", "Its certificate verifies by name against the entry's ca."),
@@ -120,13 +118,24 @@ defmodule Ehos.Operator.ResourceCheck do
     end
   end
 
-  # Postgrex's pool keeps a failed connection's reason to its log; the protocol's own connect,
-  # which the pool calls, returns it. Postgrex hides that module from its docs, so a Postgrex
-  # upgrade may change it: this module's tests of each failure, and the cluster test, show it.
-  defp probe(options) do
+  @doc """
+  Opens one connection with `options` (`connection/2`) and closes it: `:ok`, or the lines
+  `failed_connection/1` gives for why it failed. The provisioning Job (`Ehos.Operator.Provision`)
+  asks the same before it changes anything.
+
+  Postgrex's pool keeps a failed connection's reason to its log; the protocol's own connect, which
+  the pool calls, returns it. Postgrex hides that module from its docs, so a Postgrex upgrade may
+  change it: this module's tests of each failure, and the cluster test, show it.
+  """
+  @spec reached(keyword()) :: :ok | {:failed, [line()]}
+  def reached(options) do
     case connected(options) do
-      {:ok, state} -> {:ok, state}
-      {:error, error} -> {:failed, failed_connection(error)}
+      {:ok, state} ->
+        disconnected(state)
+        :ok
+
+      {:error, error} ->
+        {:failed, failed_connection(error)}
     end
   end
 

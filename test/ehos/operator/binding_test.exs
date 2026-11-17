@@ -182,8 +182,8 @@ defmodule Ehos.Operator.BindingTest do
     end
 
     test "have their passwords in ehos-data, reloaded by CloudNativePG, and a copy in the environment" do
-      data = Binding.password(@binding, :app, "secret", "ehos-data")
-      copy = Binding.password(@binding, :app, "secret", "ehos-env-production")
+      data = Binding.password(@binding, :app, "secret", "ehos-data", settings())
+      copy = Binding.password(@binding, :app, "secret", "ehos-env-production", settings())
 
       assert data["type"] == "kubernetes.io/basic-auth"
       assert data["metadata"]["labels"]["cnpg.io/reload"] == "true"
@@ -225,7 +225,7 @@ defmodule Ehos.Operator.BindingTest do
   end
 
   test "the application's pods reach its instance on 5432, and nothing else of ehos-data" do
-    policy = Binding.network_policy(@binding)
+    policy = Binding.network_policy(@binding, settings())
 
     assert policy["metadata"]["namespace"] == "ehos-env-production"
 
@@ -241,6 +241,64 @@ defmodule Ehos.Operator.BindingTest do
            }
 
     assert to["podSelector"]["matchLabels"]["cnpg.io/cluster"] == "shared"
+  end
+
+  # D-170: a database outside the installation, where the chart's entry says it is.
+  describe "a binding on a database outside the installation" do
+    test "connects to the entry's host, port and database" do
+      assert Binding.uri(@binding, :app, "secret", outside()) ==
+               "postgresql://ehos_ledger_production_app:secret@billing-db.example.com:6432/billing"
+    end
+
+    test "reaches the entry's address ranges on its port, and nothing else" do
+      assert Binding.network_policy(@binding, outside())["spec"]["egress"] == [
+               %{
+                 "to" => [
+                   %{"ipBlock" => %{"cidr" => "10.20.0.0/24"}},
+                   %{"ipBlock" => %{"cidr" => "10.30.0.0/24"}}
+                 ],
+                 "ports" => [%{"port" => 6432, "protocol" => "TCP"}]
+               }
+             ]
+    end
+
+    test "runs the grants and reclaim Jobs against it, verifying it against its own CA" do
+      for job <- [
+            Binding.grants_job(@binding, outside(), "ehos-provision-ledger-0123456789"),
+            Binding.reclaim_job(@binding, outside())
+          ] do
+        spec = job["spec"]["template"]["spec"]
+        env = Map.new(hd(spec["containers"])["env"], &{&1["name"], &1["value"]})
+
+        assert %{
+                 "PGHOST" => "billing-db.example.com",
+                 "PGPORT" => "6432",
+                 "PGDATABASE" => "billing",
+                 "PGSSLROOTCERT" => "/etc/ehos/data-ca/ca.crt"
+               } = env
+
+        assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in spec[
+                 "volumes"
+               ]
+      end
+    end
+  end
+
+  defp outside do
+    %{
+      settings()
+      | external_resources: %{
+          "shared" => %{
+            version: 17,
+            host: "billing-db.example.com",
+            port: 6432,
+            database: "billing",
+            address_ranges: ["10.20.0.0/24", "10.30.0.0/24"],
+            managing_role_secret: "billing-managing-role",
+            administrator_role: nil
+          }
+        }
+    }
   end
 
   describe "the grants Job" do

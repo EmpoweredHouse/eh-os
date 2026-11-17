@@ -1,0 +1,110 @@
+defmodule Ehos.Operator.ProvisionJobTest do
+  # D-170: the provisioning Job of a binding on a database outside the installation, as admission
+  # admits it in ehos-data.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Operator.{Binding, Environment, ProvisionJob}
+
+  @moduletag evidence: "D-170"
+
+  doctest ProvisionJob
+
+  @entry %{
+    version: 17,
+    host: "billing-db.example.com",
+    port: 6432,
+    database: "user",
+    address_ranges: ["10.20.0.0/24"],
+    managing_role_secret: "billing-db-managing-role",
+    administrator_role: "dba@example.com"
+  }
+
+  @binding %Binding{
+    application: "ledger",
+    environment: "production",
+    resource: "billing-db",
+    schema: "ehos_ledger_production"
+  }
+
+  @copies %{owner: "uid-owner", app: "uid-app"}
+
+  defp settings(changes \\ %{}), do: Map.merge(Ehos.OperatorSettings.environment(), changes)
+
+  defp secret(name, secret, key),
+    do: %{"name" => name, "valueFrom" => %{"secretKeyRef" => %{"name" => secret, "key" => key}}}
+
+  test "runs EHOS's image in ehos-data as the managing role, with the binding's passwords" do
+    job = ProvisionJob.job(@binding, @entry, settings(), @copies)
+    %{"spec" => %{"template" => %{"metadata" => template, "spec" => pod}} = spec} = job
+    [container] = pod["containers"]
+
+    assert job["metadata"]["namespace"] == "ehos-data"
+
+    assert job["metadata"]["labels"] == %{
+             "ehos.empowered.house/resource-provision" => "billing-db"
+           }
+
+    assert template["labels"] == job["metadata"]["labels"]
+    assert %{"backoffLimit" => 0, "activeDeadlineSeconds" => 300} = spec
+    assert pod["automountServiceAccountToken"] == false
+    assert container["image"] == settings().image
+    assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Provision.run()"]
+
+    assert container["env"] == [
+             %{"name" => "EHOS_ROLE", "value" => "operator"},
+             %{"name" => "PGHOST", "value" => "billing-db.example.com"},
+             %{"name" => "PGPORT", "value" => "6432"},
+             %{"name" => "PGDATABASE", "value" => "user"},
+             secret("PGUSER", "billing-db-managing-role", "username"),
+             secret("PGPASSWORD", "billing-db-managing-role", "password"),
+             %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/resource-ca/ca.crt"},
+             %{"name" => "EHOS_ADMINISTRATOR_ROLE", "value" => "dba@example.com"},
+             %{
+               "name" => "EHOS_OWNER_CONNECTION_LIMIT",
+               "value" => to_string(settings().owner_connection_limit)
+             },
+             %{
+               "name" => "EHOS_RUNTIME_CONNECTION_LIMIT",
+               "value" => to_string(settings().runtime_connection_limit)
+             },
+             %{"name" => "EHOS_APPLICATION", "value" => "ledger"},
+             %{"name" => "EHOS_ENVIRONMENT", "value" => "production"},
+             secret(
+               "EHOS_OWNER_PASSWORD",
+               "ehos-role-ehos-ledger-production-owner",
+               "password"
+             ),
+             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ehos-ledger-production-app", "password")
+           ]
+
+    assert pod["volumes"] == [
+             %{"name" => "resource-ca", "configMap" => %{"name" => "ehos-data-ca-billing-db"}},
+             Environment.tmp_volume(settings())
+           ]
+  end
+
+  test "pulls with the credentials the keeper pulls with in ehos-data" do
+    pod =
+      ProvisionJob.job(@binding, @entry, settings(%{data_pull_secrets: ["ehos-pull"]}), @copies)[
+        "spec"
+      ]["template"]["spec"]
+
+    assert pod["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
+  end
+
+  test "is named anew when a password, the image or where the database is changes" do
+    name = ProvisionJob.name(@binding, @entry, settings(), @copies)
+
+    assert String.length(name) <= 63
+    assert ProvisionJob.name(@binding, @entry, settings(), @copies) == name
+    refute ProvisionJob.name(@binding, @entry, settings(), %{@copies | app: "uid-2"}) == name
+
+    refute ProvisionJob.name(@binding, %{@entry | host: "b.example.com"}, settings(), @copies) ==
+             name
+
+    refute ProvisionJob.name(@binding, @entry, settings(%{image: "other"}), @copies) == name
+
+    long = %{@binding | application: String.duplicate("a", 63)}
+    assert String.length(ProvisionJob.name(long, @entry, settings(), @copies)) <= 63
+  end
+end

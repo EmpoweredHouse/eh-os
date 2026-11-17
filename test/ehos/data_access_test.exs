@@ -262,6 +262,23 @@ defmodule Ehos.DataAccessTest do
       refute_received {:created, _name, _spec}
     end
 
+    # D-170: EHOS opens no data session on a database outside the installation.
+    @tag evidence: "D-170"
+    test "is refused, recorded, where the database is outside the installation", c do
+      outside = environment_fixture(%{type: "ephemeral"})
+      used_binding(c.application, outside, resource_fixture(serves: nil, provider: "external"))
+      person = person_fixture()
+      bind_role(person, "ehos.data_reader", {:application, c.application.id})
+      mock_create_session(c.watch, :applied, self())
+
+      assert open(c, person, outside) == {:error, :outside_installation}
+      refute_received {:created, _name, _spec}
+      assert Repo.all(Session) == []
+
+      assert [%Event{outcome: :refused, reason: "outside_installation"}] =
+               events("data.session.open")
+    end
+
     @tag capture_log: true
     test "ends a session whose object the cluster does not take, and records why", c do
       person = reader(c)

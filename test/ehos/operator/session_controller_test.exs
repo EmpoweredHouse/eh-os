@@ -137,6 +137,133 @@ defmodule Ehos.Operator.SessionControllerTest do
     end)
   end
 
+  # D-170: EHOS opens no data session on a database outside the installation, whatever the
+  # governance plane wrote.
+  describe "a session whose binding is on a database outside the installation" do
+    @describetag evidence: "D-170"
+
+    setup do
+      outside = %{
+        "shared" => %{
+          version: 17,
+          host: "billing-db.example.com",
+          port: 5432,
+          database: "apps",
+          address_ranges: ["10.20.0.0/24"],
+          managing_role_secret: "billing-managing-role",
+          administrator_role: nil
+        }
+      }
+
+      stub(Ehos.Operator.SettingsMock, :environment, fn ->
+        %{Ehos.OperatorSettings.environment() | external_resources: outside}
+      end)
+
+      # As for an operator with no Role in ehos-data: nothing there is read for it.
+      stub(KubeMock, :get, fn
+        _conn, _api, kind, "ehos-data", _name -> flunk("read #{kind} in ehos-data")
+        _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
+      end)
+
+      :ok
+    end
+
+    test "gets no Secret and no role, and is ended at once" do
+      # The second pass finds it ended, and keeps it so.
+      {session, _axn} = passes(session(), 2)
+      status = session["status"]
+
+      refute_received {:wrote, _verb, _key}
+      assert %{"status" => "True", "reason" => "OutsideInstallation"} = condition(status, "Ended")
+      assert %{"status" => "True"} = condition(status, "RoleDropped")
+      assert %{"status" => "False"} = condition(status, "RoleApplied")
+    end
+
+    # Every other refusal ends the role in ehos-data, where an operator with no instance listed
+    # has no right to look.
+    test "past its end, is ended as outside without reading ehos-data" do
+      {session, _axn} = passes(session(end: from_now(-10)), 1)
+
+      assert %{"status" => "True", "reason" => "OutsideInstallation"} =
+               condition(session["status"], "Ended")
+    end
+
+    test "deleted before any pass, lets its object go" do
+      run(:modify, session(deleting: true))
+
+      assert_received {:finalizers, []}
+    end
+
+    # The resource was an instance's when the role was made: it is ended and dropped there.
+    test "whose role was applied before, is ended as any other" do
+      stub(KubeMock, :get, fn
+        _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
+        _conn, _api, _kind, _namespace, _name -> {:error, :not_found}
+      end)
+
+      status = %{
+        "conditions" => [%{"type" => "RoleApplied", "status" => "True", "reason" => "Applied"}]
+      }
+
+      {session, _axn} = passes(session(status: status), 1)
+
+      assert %{"reason" => "OutsideInstallation"} = condition(session["status"], "Ended")
+      assert_received {:wrote, :delete, {"Secret", @secret}}
+    end
+
+    # The first read of its deployment fails, the second succeeds: the binding it reads is still
+    # outside, and no role is made for it.
+    test "makes no role when the first read of its deployment failed" do
+      {:ok, reads} = Agent.start_link(fn -> 0 end)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, kind, "ehos-data", _name ->
+          flunk("read #{kind} in ehos-data")
+
+        _conn, _api, "EhosDeployment", _namespace, _name ->
+          if Agent.get_and_update(reads, &{&1, &1 + 1}) == 0,
+            do: {:error, :timeout},
+            else: {:ok, deployment()}
+      end)
+
+      {session, _axn} = passes(session(), 1)
+
+      refute_received {:wrote, _verb, _key}
+
+      assert %{"status" => "True", "reason" => "OutsideInstallation"} =
+               condition(session["status"], "Ended")
+    end
+
+    # Its role, applied on an instance before, has not been ended yet: the finalizer holds.
+    test "deleted while its role made before is still ending, keeps its finalizer" do
+      stub(KubeMock, :get, fn
+        _conn, _api, "DatabaseRole", _namespace, _name -> {:error, :timeout}
+        _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
+      end)
+
+      status = %{
+        "conditions" => [
+          %{"type" => "RoleApplied", "status" => "False", "reason" => "Ending"},
+          %{"type" => "Ended", "status" => "False", "reason" => "OutsideInstallation"},
+          %{"type" => "RoleDropped", "status" => "False", "reason" => "Ending"}
+        ],
+        "secretResourceVersion" => "100"
+      }
+
+      run(:modify, session(deleting: true, status: status))
+
+      refute_received {:finalizers, _finalizers}
+    end
+
+    test "lets its object go when it is deleted, with nothing to end" do
+      {session, _axn} = passes(session(), 1)
+
+      run(:modify, put_in(session, ["metadata", "deletionTimestamp"], from_now(0)))
+
+      assert_received {:finalizers, []}
+    end
+  end
+
   describe "a new session" do
     test "gets its Secret, then its role, a member of its level's group, and waits for it", %{
       cluster: cluster

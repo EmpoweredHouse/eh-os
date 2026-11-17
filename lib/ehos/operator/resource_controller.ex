@@ -86,7 +86,12 @@ defmodule Ehos.Operator.ResourceController do
       {:unknown, "SettingsDiffer",
        "The object and the operator's settings differ: an upgrade is under way."}
 
-  defp agrees?(entry, spec) do
+  @doc """
+  Whether an `EhosResource`'s `spec` says what the operator's settings list for its name, `entry`:
+  a check of one that differs checked another database, role or range (D-170).
+  """
+  @spec agrees?(Ehos.Operator.Environment.external_resource(), map()) :: boolean()
+  def agrees?(entry, spec) do
     spec ==
       %{
         "provider" => "external",

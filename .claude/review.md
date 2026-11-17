@@ -112,6 +112,15 @@ Nothing beyond the procedure.
 
 Look for these on purpose; each one has already happened here.
 
+- A second provider's path for a deployment's data (D-170) writes what the first guards by reading
+  CloudNativePG's objects before it. #1664's first draft wrote a binding's passwords in ehos-data
+  before any claim, where the instance path first reads its role objects: a binding colliding
+  with another's kept roles would have replaced their password. Read each write in ehos-data on
+  the new path, and ask what the old one checks first.
+- The operator reads only in namespaces it made or the chart gave it a Role in. Elsewhere, an
+  environment that does not exist included, the API server answers 403, not 404, and the unit
+  tests' fake cluster answers 404 everywhere. #1664's first guard read another environment's
+  namespace and would have held every hyphenated name for ever.
 - A rename that reaches `test/support/cluster/*.exs` or `test/cluster/` is checked by the Cluster
   job alone: `mix precommit` neither compiles nor runs those scripts. Their aliases are often
   local to one function, so a short name that another function aliases is undefined in this one

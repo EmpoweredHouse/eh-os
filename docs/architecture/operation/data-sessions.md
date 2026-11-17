@@ -17,7 +17,9 @@ end.
 A data session is for the instances EHOS runs. On a
 [database outside the installation](resources-and-schemas.md#a-database-outside-the-installation)
 EHOS opens none: every guard on this page rests on what EHOS holds only on its own instances. A
-person reaches such a database by its provider's means, which EHOS neither decides nor records
+person reaches such a database by its provider's means, which EHOS neither decides nor records.
+The governance plane refuses a session there, and the operator ends one written for such a binding
+without making a role or reading the data's namespace
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
 ## A session's own role

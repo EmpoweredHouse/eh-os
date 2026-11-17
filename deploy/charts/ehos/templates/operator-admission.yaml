@@ -31,6 +31,8 @@ order Ehos.Operator.ResourceCheckJob sets them, from the chart's values alone, e
 NAME=value, or NAME:secret/key for a key of a Secret. Kubernetes' CEL takes a literal whose values
 are of one type. No value holds a quote: the chart's checks of each entry refuse one. */ -}}
 {{- $checks := dict -}}
+{{- $provisions := dict -}}
+{{- $databaseRoles := (include "ehos.environmentSettings" . | fromJson).databaseRoles -}}
 {{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
 {{- $secret := .managingRoleSecret -}}
 {{- $env := list
@@ -46,6 +48,22 @@ are of one type. No value holds a quote: the chart's checks of each entry refuse
 {{- $env = append $env (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
 {{- end -}}
 {{- $_ := set $checks .name $env -}}
+{{- /* D-170: and the variables its provisioning Job sets from the chart's values, before the four
+of the binding's own, which the policy holds to their patterns. */ -}}
+{{- $provision := list
+      "EHOS_ROLE=operator"
+      (printf "PGHOST=%s" .host)
+      (printf "PGPORT=%d" (int .port))
+      (printf "PGDATABASE=%s" .database)
+      (printf "PGUSER:%s/username" $secret)
+      (printf "PGPASSWORD:%s/password" $secret)
+      "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt" -}}
+{{- with .administratorRole -}}
+{{- $provision = append $provision (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
+{{- end -}}
+{{- $provision = append $provision (printf "EHOS_OWNER_CONNECTION_LIMIT=%d" (int $databaseRoles.ownerConnectionLimit)) -}}
+{{- $provision = append $provision (printf "EHOS_RUNTIME_CONNECTION_LIMIT=%d" (int $databaseRoles.runtimeConnectionLimit)) -}}
+{{- $_ := set $provisions .name $provision -}}
 {{- end -}}
 {{- if $ingress.className }}
 {{- $_ := set $addressAnnotations "kubernetes.io/ingress.class" $ingress.className -}}
@@ -103,26 +121,84 @@ spec:
     # its check Job sets, each as NAME=value or NAME:secret/key.
     - name: checks
       expression: {{ $checks | toJson | squote }}
-    # The resource a Job in ehos-data says it checks, by its one label.
+    # D-170: each database outside the installation the chart lists, by name, with the variables
+    # its provisioning Job sets from the chart's values, each as NAME=value or NAME:secret/key.
+    - name: provisions
+      expression: {{ $provisions | toJson | squote }}
+    # The resource a Job in ehos-data says it checks, or provisions on, by its one label.
     - name: checkName
       expression: >-
         variables.newLabels[?'ehos.empowered.house/resource-check'].orValue('')
-    # D-170: a check Job is the pod Ehos.Operator.ResourceCheckJob makes, the whole of it: one pod,
-    # run once, within five minutes; EHOS's image and its one command, with no probe or hook that
-    # would run another; the variables it sets, from the chart's values for the resource
-    # its label names, with no other variable or argument; that resource's CA and a scratch
-    # directory, and no other volume; one container, no init container, no service account's
-    # token, no name of its own for a host, and no class or node of its choice; the pull
-    # credentials the keeper pulls with there, or none; the one label the chart's rule for that resource
-    # selects by, on the Job and on its pod, beside the labels the API server adds to a Job's pod
-    # before admission reads it.
-    - name: checkJob
+    - name: provisionName
       expression: >-
-        variables.checkName in variables.checks &&
-        variables.newLabels == {'ehos.empowered.house/resource-check': variables.checkName} &&
-        object.spec.template.metadata.?labels.orValue({})[?'ehos.empowered.house/resource-check'].orValue('') == variables.checkName &&
+        variables.newLabels[?'ehos.empowered.house/resource-provision'].orValue('')
+    - name: dataJobLabel
+      expression: >-
+        variables.checkName != '' ? 'ehos.empowered.house/resource-check' : 'ehos.empowered.house/resource-provision'
+    - name: dataJobName
+      expression: "variables.checkName != '' ? variables.checkName : variables.provisionName"
+    - name: dataJobCommand
+      expression: >-
+        ['/app/bin/ehos', 'eval',
+         variables.checkName != '' ? 'Ehos.Operator.ResourceCheck.run()' : 'Ehos.Operator.Provision.run()']
+    # The container's variables, each as one string: NAME=value, or NAME:secret/key.
+    - name: dataJobEnv
+      expression: >-
+        object.spec.template.spec.containers[0].?env.orValue([]).map(variable,
+          !has(variable.valueFrom) ? variable.name + '=' + variable.?value.orValue('') :
+          has(variable.valueFrom.secretKeyRef) && !has(variable.valueFrom.secretKeyRef.optional) ?
+            variable.name + ':' + variable.valueFrom.secretKeyRef.?name.orValue('') + '/' +
+              variable.valueFrom.secretKeyRef.key :
+          variable.name + ':')
+    # D-170: a provisioning Job's binding, from the two variables after the chart's: an
+    # application's name and an environment's, each a DNS label, whose two roles' passwords are the
+    # Secrets the operator names after them, and nothing else.
+    - name: provisionAt
+      expression: "variables.provisions[?variables.provisionName].orValue([]).size()"
+    - name: provisionApplication
+      expression: >-
+        variables.dataJobEnv.size() > variables.provisionAt &&
+        variables.dataJobEnv[variables.provisionAt].startsWith('EHOS_APPLICATION=') &&
+        variables.dataJobEnv[variables.provisionAt].substring(17).matches('^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$')
+          ? variables.dataJobEnv[variables.provisionAt].substring(17) : ''
+    - name: provisionEnvironment
+      expression: >-
+        variables.dataJobEnv.size() > variables.provisionAt + 1 &&
+        variables.dataJobEnv[variables.provisionAt + 1].startsWith('EHOS_ENVIRONMENT=') &&
+        variables.dataJobEnv[variables.provisionAt + 1].substring(17).matches('^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$')
+          ? variables.dataJobEnv[variables.provisionAt + 1].substring(17) : ''
+    # D-63: and their schema, ehos_<application>_<environment>, no longer than a name the operator
+    # writes: PostgreSQL would cut a longer one to 63 bytes.
+    - name: dataJobVariables
+      expression: >-
+        variables.checkName != '' ? variables.checks[?variables.checkName].orValue(['-']) :
+        variables.provisionApplication == '' || variables.provisionEnvironment == '' ||
+        ('ehos_' + variables.provisionApplication + '_' + variables.provisionEnvironment).size() > 57 ? ['-'] :
+        variables.provisions[?variables.provisionName].orValue(['-']) + [
+          'EHOS_APPLICATION=' + variables.provisionApplication,
+          'EHOS_ENVIRONMENT=' + variables.provisionEnvironment,
+          'EHOS_OWNER_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
+            variables.provisionEnvironment + '-owner/password',
+          'EHOS_RUNTIME_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
+            variables.provisionEnvironment + '-app/password']
+    # D-170: a Job there is the pod Ehos.Operator.ResourceCheckJob or Ehos.Operator.ProvisionJob
+    # makes, the whole of it: one pod, run once, within five minutes; EHOS's image and its one
+    # command for that Job, with no probe or hook that would run another; the variables it sets,
+    # from the chart's values for the resource its label names and, for a provisioning, the
+    # binding's names and its two roles' passwords, with no other variable or argument; that
+    # resource's CA and a scratch directory, and no other volume; one container, no init
+    # container, no service account's token, no name of its own for a host, and no class or node
+    # of its choice; the pull credentials the keeper pulls with there, or none; the one label the
+    # chart's rule for that resource selects by, on the Job and on its pod, beside the labels the
+    # API server adds to a Job's pod before admission reads it.
+    - name: dataJob
+      expression: >-
+        variables.dataJobName in variables.checks &&
+        (variables.checkName == '' || variables.provisionName == '') &&
+        variables.newLabels == {variables.dataJobLabel: variables.dataJobName} &&
+        object.spec.template.metadata.?labels.orValue({})[?variables.dataJobLabel].orValue('') == variables.dataJobName &&
         object.spec.template.metadata.labels.all(key,
-          key in ['ehos.empowered.house/resource-check', 'batch.kubernetes.io/controller-uid',
+          key in [variables.dataJobLabel, 'batch.kubernetes.io/controller-uid',
                   'batch.kubernetes.io/job-name', 'controller-uid', 'job-name']) &&
         !has(object.spec.template.spec.initContainers) &&
         !has(object.spec.template.spec.ephemeralContainers) &&
@@ -152,22 +228,17 @@ spec:
         object.spec.template.spec.?volumes.orValue([]).size() == 2 &&
         object.spec.template.spec.volumes.all(volume,
           (volume.name == 'resource-ca' && has(volume.configMap) && !has(volume.configMap.items) &&
-           volume.configMap.name == 'ehos-data-ca-' + variables.checkName) ||
+           volume.configMap.name == 'ehos-data-ca-' + variables.dataJobName) ||
           (volume.name == 'tmp' && has(volume.emptyDir))) &&
         object.spec.template.spec.containers.size() == 1 &&
+        variables.dataJobEnv == variables.dataJobVariables &&
         object.spec.template.spec.containers.all(container,
           container.image == {{ include "ehos.image" . | squote }} &&
-          container.?command.orValue([]) == ['/app/bin/ehos', 'eval', 'Ehos.Operator.ResourceCheck.run()'] &&
+          container.?command.orValue([]) == variables.dataJobCommand &&
           !has(container.args) && !has(container.envFrom) &&
           !has(container.lifecycle) && !has(container.livenessProbe) &&
           !has(container.readinessProbe) && !has(container.startupProbe) &&
           !has(container.workingDir) && !has(container.ports) &&
-          container.?env.orValue([]).map(variable,
-            !has(variable.valueFrom) ? variable.name + '=' + variable.?value.orValue('') :
-            has(variable.valueFrom.secretKeyRef) && !has(variable.valueFrom.secretKeyRef.optional) ?
-              variable.name + ':' + variable.valueFrom.secretKeyRef.?name.orValue('') + '/' +
-                variable.valueFrom.secretKeyRef.key :
-            variable.name + ':') == variables.checks[variables.checkName] &&
           container.?volumeMounts.orValue([]).size() == 2 &&
           container.volumeMounts.all(mount,
             !has(mount.subPath) && !has(mount.subPathExpr) &&
@@ -215,7 +286,7 @@ spec:
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
         lease and its events; in {{ $data }} only database roles, databases, their passwords'
-        Secrets and the check Jobs of databases outside the installation; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
+        Secrets and the check and provisioning Jobs of databases outside the installation; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
         only each proxy's Deployment, configuration, Service and rules, labelled with its
         application and environment, and the pull credential's copy.
       reason: Forbidden
@@ -610,17 +681,18 @@ spec:
         In {{ $data }} the operator creates and deletes only its roles' passwords: Secrets named
         ehos-role-…, labelled as its own.
       reason: Forbidden
-    # D-170: a Job there is a check Job, as Ehos.Operator.ResourceCheckJob makes it, for a database
-    # outside the installation the chart lists, and is never changed; the operator deletes only
-    # such a Job, never CloudNativePG's.
+    # D-170: a Job there is a check Job or a provisioning Job, as Ehos.Operator.ResourceCheckJob
+    # and Ehos.Operator.ProvisionJob make them, for a database outside the installation the chart
+    # lists, and is never changed; the operator deletes only a check Job, never CloudNativePG's.
     - expression: >-
         request.namespace != {{ $data | squote }} || request.resource.group != 'batch' ||
-        (request.operation == 'CREATE' && variables.checkJob) ||
+        (request.operation == 'CREATE' && variables.dataJob) ||
         (request.operation == 'DELETE' &&
          variables.oldLabels[?'ehos.empowered.house/resource-check'].orValue('') in variables.checks)
       message: >-
-        In {{ $data }} the operator creates only the check Job of a database outside the
-        installation the chart lists, as EHOS's code makes it, and deletes only such a Job.
+        In {{ $data }} the operator creates only the check Job and the provisioning Job of a
+        database outside the installation the chart lists, as EHOS's code makes them, and deletes
+        only a check Job.
       reason: Forbidden
     # D-135 (#918): a proxy's rule in ehos-egress selects that proxy's pods, admits in only its
     # application's workload in that environment, and out only DNS and public addresses, the

@@ -10,7 +10,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   import Ehos.OpenBao
   import Hammox
 
-  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
+  alias Ehos.Operator.{
+    Binding,
+    DeploymentController,
+    Environment,
+    KubeMock,
+    Rollout,
+    SettingsMock,
+    Workload
+  }
 
   @moduletag evidence: "D-54"
   @moduletag :capture_log
@@ -578,20 +586,400 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       :ok
     end
 
-    test "fails the deployment's data with its reason, and reads and writes nothing in ehos-data",
-         %{cluster: cluster} do
+    test "waits for the database's check, and writes nothing before it", %{cluster: cluster} do
       result = run(:add, deployment())
 
-      assert %{"status" => "False", "reason" => "OutsideInstallation", "message" => message} =
-               data_ready(result)
-
-      assert message ==
-               "The resource shared is a database outside the installation. This version of " <>
-                 "EHOS does not make a schema there yet, so the deployment cannot get its data."
-
+      assert %{"status" => "False", "reason" => "ResourceNotChecked"} = data_ready(result)
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
       refute_received {:read, _kind, "ehos-data", _name}
       refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+    end
+
+    test "stops at a check that does not pass, with what it found", %{cluster: cluster} do
+      checked(cluster, "False", "certificate: The server's certificate does not verify.")
+
+      assert %{"reason" => "ResourceNotFit", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message ==
+               "The check of the database shared does not pass: certificate: The server's " <>
+                 "certificate does not verify. The administrator of the installation fixes " <>
+                 "what the check says."
+
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    # The operator rolls with the chart's new values before Helm's hook writes the object again:
+    # a Fit for the entry before is no check of the entry now.
+    test "waits for a check of the entry as the operator's settings list it", %{cluster: cluster} do
+      checked(cluster)
+
+      update(
+        cluster,
+        "EhosResource",
+        "ehos-system",
+        "shared",
+        &put_in(&1, ["spec", "managingRoleSecret"], "an-earlier-role")
+      )
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    test "waits for a check of the object's current generation", %{cluster: cluster} do
+      checked(cluster, "True", "Every line of the check passed.", 1)
+
+      update(
+        cluster,
+        "EhosResource",
+        "ehos-system",
+        "shared",
+        &put_in(&1, ["metadata", "generation"], 2)
+      )
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+    end
+
+    test "writes the passwords, the rule to the ranges and the provisioning Job, and reads no " <>
+           "instance's Cluster or Database",
+         %{cluster: cluster} do
+      checked(cluster)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, deployment()))
+
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+
+      assert Base.decode64!(copy["data"]["uri"]) =~
+               ~r|\Apostgresql://ehos_ledger_production_app:[A-Za-z0-9_-]{43}@billing-db.example.com:5432/apps\z|
+
+      rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+
+      assert rule["spec"]["egress"] == [
+               %{
+                 "to" => [%{"ipBlock" => %{"cidr" => "10.20.0.0/24"}}],
+                 "ports" => [%{"port" => 5432, "protocol" => "TCP"}]
+               }
+             ]
+
+      job = provisioning_job(cluster)
+      assert job["metadata"]["labels"] == %{"ehos.empowered.house/resource-provision" => "shared"}
+      container = hd(job["spec"]["template"]["spec"]["containers"])
+      assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Provision.run()"]
+
+      for kind <- ["Cluster", "Database"],
+          do: refute_received({:read, ^kind, "ehos-data", _name})
+    end
+
+    test "runs the grants Job against the database outside once the provisioning succeeded",
+         %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+      job = fetch(cluster, "Job", "ehos-env-production", grants)
+      pod = job["spec"]["template"]["spec"]
+      env = Map.new(hd(pod["containers"])["env"], &{&1["name"], &1["value"]})
+
+      assert %{"PGHOST" => "billing-db.example.com", "PGPORT" => "5432", "PGDATABASE" => "apps"} =
+               env
+
+      assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in pod[
+               "volumes"
+             ]
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      result = run(:reconcile, deployment())
+
+      assert %{"status" => "True", "reason" => "Provisioned"} = data_ready(result)
+      assert status(result)["grantsJob"] == grants
+    end
+
+    test "waits, with the Job's reason, when the provisioning is refused", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+
+      provisioning_finished(
+        cluster,
+        provisioning_job(cluster),
+        ~s({"provisioned":false,"reason":"SchemaTaken","message":"The schema ehos_ledger_production is owned by another role."})
+      )
+
+      assert %{"reason" => "SchemaTaken", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message ==
+               "The schema ehos_ledger_production is owned by another role. EHOS tries again " <>
+                 "within 5 minutes."
+
+      refute Enum.any?(
+               Agent.get(cluster, &Map.keys(&1)),
+               &match?({"Job", "ehos-env-production", _name}, &1)
+             )
+    end
+
+    # `ledger` in `production` and `ledger-production`'s twin name one schema, and so one
+    # password's Secret in ehos-data: a removal kept the other's roles on an instance, with their
+    # DatabaseRoles, which CloudNativePG reloads that Secret into.
+    test "refuses a binding whose roles' objects, kept on an instance, are another's", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      other = %{@binding | application: "ledger-production-x"}
+
+      put(cluster, %{
+        Binding.database_role(@binding, :owner, settings())
+        | "metadata" => %{
+            "name" => Binding.role_object_name(@binding, :owner),
+            "namespace" => "ehos-data",
+            "labels" => Binding.labels(%{other | application: "ledger-x"})
+          }
+      })
+
+      flush_writes()
+
+      assert %{"reason" => "RoleTaken", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message ==
+               "The roles of ehos_ledger_production are another binding's, kept on an instance."
+
+      refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
+    end
+
+    # The chart gives the operator no Role in ehos-data where it lists no instance: no role object
+    # can be there.
+    test "goes on where it may not read role objects", %{cluster: cluster} do
+      checked(cluster)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, "DatabaseRole", _namespace, _name -> {:error, {:forbidden, "no Role"}}
+        _conn, _api, kind, namespace, name -> found(fetch(cluster, kind, namespace, name))
+      end)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, deployment()))
+    end
+
+    test "waits for the grants Job once it is there, and runs no provisioning again", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, deployment())
+      # The provisioning Job goes with its TTL while the grants Job still runs.
+      remove(cluster, "Job", "ehos-data", provisioning["metadata"]["name"])
+      flush_writes()
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+      refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
+    end
+
+    test "reads the result of the Job's own pod, not of an earlier Job's of its name", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+      name = provisioning["metadata"]["name"]
+
+      update(cluster, "Job", "ehos-data", name, fn job ->
+        job
+        |> put_in(["spec", "selector"], %{
+          "matchLabels" => %{"batch.kubernetes.io/controller-uid" => "now"}
+        })
+        |> Map.put("status", %{"conditions" => [%{"type" => "Complete", "status" => "True"}]})
+      end)
+
+      for {pod, uid} <- [{"earlier", "before"}, {"now", "now"}] do
+        put(cluster, %{
+          "apiVersion" => "v1",
+          "kind" => "Pod",
+          "metadata" => %{
+            "name" => pod,
+            "namespace" => "ehos-data",
+            "labels" => %{
+              "batch.kubernetes.io/job-name" => name,
+              "batch.kubernetes.io/controller-uid" => uid
+            }
+          }
+        })
+      end
+
+      stub(KubeMock, :log, fn
+        _conn, "ehos-data", "now", _bytes ->
+          {:ok, ~s(ehos-provision {"provisioned":true,"reason":"Provisioned","message":"Done."})}
+
+        _conn, "ehos-data", "earlier", _bytes ->
+          {:ok, ~s(ehos-provision {"provisioned":false,"reason":"SchemaTaken","message":"No."})}
+      end)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    test "says the check cannot be read, a Job that cannot be made, and one that runs", %{
+      cluster: cluster
+    } do
+      mock_get_of(cluster, "EhosResource", {:error, :timeout})
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+
+      mock_get(cluster)
+      checked(cluster)
+      mock_create_of(cluster, "Job", {:error, :timeout})
+      assert %{"reason" => "ProvisioningNotStarted"} = data_ready(run(:reconcile, deployment()))
+
+      mock_cluster(cluster, self())
+      run(:reconcile, deployment())
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~
+               ~r/\AThe provisioning Job ehos-provision-ledger-[0-9a-f]{10} is running\.\z/
+    end
+
+    test "waits while the Job's result cannot be read", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      stub(KubeMock, :log, fn _conn, _namespace, _pod, _bytes -> {:error, :timeout} end)
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~ "result cannot be read now"
+    end
+
+    # A password replaced while a provisioning runs: the Job with the earlier one must not set it
+    # after the next sets the new one.
+    test "starts no provisioning while an earlier one of the application runs", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, deployment())
+      earlier = provisioning_job(cluster)["metadata"]["name"]
+
+      # The copy made again with a new password, as the API server would give it a new uid.
+      update(
+        cluster,
+        "Secret",
+        "ehos-env-production",
+        @app_secret,
+        &put_in(&1, ["metadata", "uid"], "a-later-copy")
+      )
+
+      flush_writes()
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~ "#{earlier}, made with an earlier password, is still running"
+      refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
+    end
+
+    test "says a Job that ended without a result failed", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning_finished(cluster, provisioning_job(cluster), "** (RuntimeError) stopped")
+
+      assert %{"reason" => "ProvisioningFailed"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    # D-170: no data session is opened there, so a rollout ends none and waits for none, and
+    # nothing in ehos-data is listed for them.
+    test "holds no rollout for data sessions", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, deployment())
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      stub(KubeMock, :list, fn
+        _conn, _api, "DatabaseRole", _namespace, _labels -> flunk("listed DatabaseRoles")
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      result = run(:reconcile, deployment())
+
+      assert %{"status" => "True"} = ready(result)
+      refute status(result)["sessionsEnded"]
+    end
+
+    test "gives the workload the database outside's own CA", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, deployment())
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      run(:reconcile, deployment())
+
+      volumes =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["template"]["spec"][
+          "volumes"
+        ]
+
+      assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in volumes
     end
 
     # The chart gives the operator no Role in ehos-data when it lists no instance, and nothing was
@@ -619,13 +1007,79 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:read, _kind, "ehos-data", _name}
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
+  end
 
-    test "fails the same way on every pass" do
-      run(:add, deployment())
+  # The EhosResource of the chart's database outside the installation, as the operator's check
+  # left it (D-170).
+  defp checked(
+         cluster,
+         status \\ "True",
+         message \\ "Every line of the check passed.",
+         generation \\ 1
+       ) do
+    put(cluster, %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosResource",
+      "metadata" => %{"name" => "shared", "namespace" => "ehos-system"},
+      # What the chart wrote, the same entry as the operator's settings (mock_settings_listing/1).
+      "spec" => %{
+        "provider" => "external",
+        "version" => 17,
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps",
+        "ca" => "-----BEGIN CERTIFICATE-----\n",
+        "addressRanges" => ["10.20.0.0/24"],
+        "managingRoleSecret" => "billing-managing-role"
+      },
+      "status" => %{
+        "conditions" => [
+          %{
+            "type" => "Fit",
+            "status" => status,
+            "reason" => if(status == "True", do: "Fit", else: "Unfit"),
+            "message" => message,
+            "observedGeneration" => generation
+          }
+        ]
+      }
+    })
+  end
 
-      assert %{"reason" => "OutsideInstallation"} = data_ready(run(:reconcile, deployment()))
-      refute_received {:read, "Cluster", "ehos-data", "shared"}
-    end
+  defp external_settings, do: SettingsMock.environment()
+
+  defp provisioning_job(cluster) do
+    [{_key, job}] =
+      cluster
+      |> Agent.get(& &1)
+      |> Enum.filter(&match?({{"Job", "ehos-data", "ehos-provision-ledger-" <> _}, _job}, &1))
+
+    job
+  end
+
+  # The provisioning Job finished, and its pod's log says `line` after the marker.
+  defp provisioning_finished(cluster, job, line) do
+    name = job["metadata"]["name"]
+
+    update(cluster, "Job", "ehos-data", name, fn job ->
+      Map.put(job, "status", %{"conditions" => [%{"type" => "Complete", "status" => "True"}]})
+    end)
+
+    put(cluster, %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{
+        "name" => name <> "-abcde",
+        "namespace" => "ehos-data",
+        "labels" => %{"batch.kubernetes.io/job-name" => name}
+      }
+    })
+
+    log = if String.starts_with?(line, "{"), do: "ehos-provision " <> line, else: line
+
+    stub(KubeMock, :log, fn _conn, "ehos-data", _pod, _bytes ->
+      {:ok, "starting\n" <> log <> "\n"}
+    end)
   end
 
   describe "a password" do
@@ -1121,7 +1575,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       copy = fetch(cluster, "Secret", "ehos-env-production", name)
       password = Base.decode64!(copy["data"]["password"])
 
-      assert Base.decode64!(copy["data"]["uri"]) == Binding.uri(@binding, :app, password)
+      assert Base.decode64!(copy["data"]["uri"]) ==
+               Binding.uri(@binding, :app, password, settings())
     end
 
     test "loses the Service and route of an entry its spec no longer names, and the rule with the last public one",
@@ -3298,7 +3753,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       }
     }
 
-    stub(Ehos.Operator.SettingsMock, :environment, fn ->
+    stub(SettingsMock, :environment, fn ->
       %{settings() | external_resources: external}
     end)
   end

@@ -70,7 +70,7 @@ against its own authority ([D-30](../../adr/0030-distribution-chart-waits-and-en
 A database outside the installation has a certificate EHOS does not issue. The Job that checks
 it verifies it against the authorities the chart names for that resource alone, which the chart
 gives the data's namespace and each environment apart from the data authority. An application
-bound to one, decided and not built, verifies it against the same, mounted in its pods where the
+bound to one, and its grants Job, verify it against the same, mounted in their pods where the
 data authority is ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
 The connection is not bound to the TLS channel: whoever holds the data authority's key and sits on
