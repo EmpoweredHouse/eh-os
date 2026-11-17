@@ -7,14 +7,20 @@ instance listed here (Ehos.Resources.register/1).
 
 The namespace carries Helm's managed-by label, never the operator's: it is not an environment.
 
+D-170: a database outside the installation (`dataResources.external`) needs the namespace too,
+for the Secret of its managing role, which the administrator makes there. With no instance, the
+namespace has its deny-everything rule and nothing else: no Cluster, no rule of an instance's,
+and no Role for the operator, which writes nothing there for such a database yet.
+
 The namespace, each Cluster and the network rules that confine them are kept when Helm would
 delete them: on `helm uninstall`, and when an entry is removed from the list or renamed. Bindings
 may name an instance, and a typo must not delete every application's data, nor leave it open to
 the cluster's network. Deleting one is a deliberate `kubectl delete`.
 */ -}}
 {{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
-{{- if $instances }}
+{{- $external := include "ehos.dataExternal" . | fromJsonArray -}}
 {{- $data := include "ehos.dataNamespace" . -}}
+{{- if or $instances $external }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -28,6 +34,23 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted
+---
+# Every pod in ehos-data: nothing in or out but what the policies below allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-default-deny
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+{{- end }}
+{{- if $instances }}
 {{- range $instances }}
 ---
 apiVersion: postgresql.cnpg.io/v1
@@ -171,21 +194,6 @@ subjects:
   - kind: ServiceAccount
     name: {{ $operator }}
     namespace: {{ include "ehos.namespace" . }}
----
-# Every pod in ehos-data: nothing in or out but what the policies below allow.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: ehos-data-default-deny
-  namespace: {{ $data }}
-  annotations:
-    helm.sh/resource-policy: keep
-  labels:
-    {{- include "ehos.labels" . | nindent 4 }}
-    app.kubernetes.io/component: data
-spec:
-  podSelector: {}
-  policyTypes: ["Ingress", "Egress"]
 ---
 {{- range $instances }}
 # #523: an instance's pods reach each other and no other instance's: replication, and the join of

@@ -71,16 +71,26 @@ defmodule Ehos.Release do
   them (`Ehos.Resources.register/1`), and prints what each
   one was. `bin/migrate` runs it after the migrations, so an installation's register follows its
   chart on every install and upgrade (D-54).
+
+  Raises when the register refuses the list because it moves a database that resource bindings
+  name (D-170): `bin/migrate` then fails, so the new governance plane does not start and the one
+  before it keeps serving.
   """
   @spec register_resources([map()]) :: :ok
   def register_resources(
         entries \\ :ehos |> Application.fetch_env!(Ehos.Resources) |> Keyword.fetch!(:entries)
       ) do
-    for {name, result} <- Ehos.Resources.register(entries) do
-      Logger.info("Data resource #{name}: #{result}")
-    end
+    case Ehos.Resources.register(entries) do
+      {:ok, results} ->
+        for {name, result} <- results, do: Logger.info("Data resource #{name}: #{result}")
+        :ok
 
-    :ok
+      {:error, {:moved, names}} ->
+        raise "The chart changes the host, the port or the database of " <>
+                "#{Ehos.Resources.listed(names)}, which resource bindings name, so their " <>
+                "workloads would reach a database without their schema. EHOS registered " <>
+                "nothing. Put each entry back as it was, and upgrade again."
+    end
   end
 
   @doc """

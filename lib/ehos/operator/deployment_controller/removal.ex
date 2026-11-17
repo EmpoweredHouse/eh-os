@@ -19,7 +19,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       certificate_removed: 5
     ]
 
-  alias Ehos.Operator.{Binding, Kube, SessionRole, Workload}
+  alias Ehos.Operator.{Binding, Environment, Kube, SessionRole, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
 
   @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
@@ -46,7 +46,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   """
   @spec sessions_ended(K8s.Conn.t(), map()) :: Objects.result()
   def sessions_ended(conn, resource) do
-    case valid_binding(resource) do
+    case installed_binding(resource) do
       %Binding{schema: schema} -> SessionRole.ended_on_schema(conn, schema, DateTime.utc_now())
       nil -> :ok
     end
@@ -69,7 +69,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   """
   @spec reclaimed(K8s.Conn.t(), map()) :: Objects.result()
   def reclaimed(conn, resource) do
-    with %Binding{reclaim: true} = binding <- valid_binding(resource),
+    with %Binding{reclaim: true} = binding <- installed_binding(resource),
          :reclaim <- production_kept(conn, binding),
          :ok <- schema_not_shared(conn, binding, resource),
          :ok <- each(@roles, &role_made_to_reclaim(conn, binding, &1)),
@@ -501,6 +501,21 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
       :error ->
         :none
+    end
+  end
+
+  # D-170: the binding, unless the chart lists its resource as a database outside the installation.
+  # Nothing was made in ehos-data for one, and the operator may have no right to look there when
+  # the chart lists no instance. Without settings it is taken as before.
+  defp installed_binding(resource) do
+    binding = valid_binding(resource)
+    if binding && outside?(binding), do: nil, else: binding
+  end
+
+  defp outside?(%Binding{resource: name}) do
+    case Target.settings() do
+      {:ok, settings} -> Environment.outside?(settings, name)
+      {:error, _reason, _message} -> false
     end
   end
 

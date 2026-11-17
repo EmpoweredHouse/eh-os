@@ -185,6 +185,49 @@ source, delete the Secret `ehos-data-ca` in cert-manager's namespace so cert-man
 key, delete each `<instance>-server` Secret in `ehos-data` so the instances get certificates from
 the new key, and once every workload has restarted with both certificates, remove the old one.
 
+## Databases outside the installation
+
+A company can run an application's PostgreSQL database outside the installation, for example on
+Cloud SQL or RDS. `dataResources.external` lists each such database, and EHOS registers it as a
+resource on each install and upgrade. This version of EHOS does not make a schema there yet, so
+the chart takes the list only with `dataResources.externalUnderDevelopment: true`.
+
+```yaml
+dataResources:
+  externalUnderDevelopment: true
+  external:
+    - name: billing
+      version: 17
+      host: billing-db.example.com
+      port: 5432
+      database: apps
+      ca: |
+        -----BEGIN CERTIFICATE-----
+        ...
+        -----END CERTIFICATE-----
+      addressRanges: ["10.20.0.0/24"]
+      managingRoleSecret: billing-managing-role
+      administratorRole: alice@example.com
+```
+
+The chart refuses an entry when one of these is true:
+
+- The name is also in `dataResources.postgres`, or the list has it two times.
+- The `version` is before 16.
+- The `host` is an address, not a DNS name.
+- An address range is not IPv4, is loopback, is in `169.254.0.0/16`, is wider than `/20`, or has
+  address bits after its prefix.
+- The `managingRoleSecret` starts with `ehos-role-` or `ehos-sessions-`, or with the name of an
+  instance in `dataResources.postgres` and a dash.
+- The `administratorRole` starts with `ehos_` or `pg_`, or is `public`.
+
+Give a host name that you control, not the endpoint of the provider. A restore makes a new server
+with a new endpoint, and you then point your name at it.
+
+Do not change the `host`, the `port` or the `database` of an entry while a resource binding names
+it. If you do, the new governance plane does not start, and the old one continues to serve. The
+operator gets the new values all the same. Put the entry back as it was, and upgrade again.
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
@@ -205,6 +248,13 @@ the new key, and once every workload has restarted with both certificates, remov
   an entry, keeps the namespace, the instances with their data, and their network rules: delete
   one with `kubectl` once nothing is bound to it. After an uninstall the admission policies are
   gone, and the kept rules still admit any namespace labelled as the operator's.
+- For each database outside the installation that `dataResources.external` lists, nothing but
+  its entry in the register. The chart takes the list only with
+  `dataResources.externalUnderDevelopment`, because this version of EHOS cannot make a schema on
+  such a database or remove one: a deployment bound to it fails, and its condition `DataReady`
+  says why. With such a database and no instance, `ehos-data` has a rule that denies all traffic
+  and nothing else. The chart refuses an entry that is not correct, with a sentence that names
+  the entry ([Databases outside the installation](#databases-outside-the-installation)).
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment and a Service. Migrations run in an init container before

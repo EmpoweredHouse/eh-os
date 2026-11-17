@@ -43,6 +43,9 @@ defmodule Ehos.ResourcesTest do
                     kind: "postgres",
                     provider: "cloudnativepg",
                     version: 18,
+                    host: nil,
+                    port: nil,
+                    database: nil,
                     session_connections: 150
                   },
                   %{
@@ -50,9 +53,68 @@ defmodule Ehos.ResourcesTest do
                     kind: "postgres",
                     provider: "cloudnativepg",
                     version: 18,
+                    host: nil,
+                    port: nil,
+                    database: nil,
                     session_connections: 10
                   }
                 ]}
+    end
+
+    # D-170: a database outside the installation, with where it is, which holds no secret.
+    test "is read with a database outside the installation and where it is" do
+      json =
+        ~s([{"name":"billing","kind":"postgres","provider":"external","version":17,) <>
+          ~s("host":"billing-db.example.com","port":5432,"database":"apps","sessionConnections":0}])
+
+      assert Resources.settings(json) ==
+               {:ok,
+                [
+                  %{
+                    name: "billing",
+                    kind: "postgres",
+                    provider: "external",
+                    version: 17,
+                    host: "billing-db.example.com",
+                    port: 5432,
+                    database: "apps",
+                    session_connections: 0
+                  }
+                ]}
+    end
+
+    test "is refused, naming the entry, when where a database is is wrong or not its own" do
+      external = %{
+        "name" => "billing",
+        "kind" => "postgres",
+        "provider" => "external",
+        "version" => 17,
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps"
+      }
+
+      instance = %{
+        "name" => "shared",
+        "kind" => "postgres",
+        "provider" => "cloudnativepg",
+        "version" => 18
+      }
+
+      for {entry, why} <- [
+            {Map.delete(external, "host"), "lacks a host, a port from 1 to 65535 or a database"},
+            {Map.delete(external, "database"), "lacks a host"},
+            {Map.put(external, "port", 70_000), "lacks a host"},
+            {Map.put(external, "host", "10.20.0.5"), "host that is not a lowercase DNS name"},
+            {Map.put(external, "host", "Billing.example.com"), "not a lowercase DNS name"},
+            {Map.put(external, "database", "Apps"), "not a lowercase PostgreSQL name"},
+            {Map.put(instance, "host", "db.example.com"), "names a host, a port or a database"},
+            {Map.put(instance, "port", 5432), "names a host, a port or a database"}
+          ] do
+        assert {:error, message} = Resources.settings(Jason.encode!([entry]))
+        assert message =~ "entry 0"
+        assert message =~ why
+      end
     end
 
     test "is refused, naming the entry, when an entry is wrong" do
@@ -94,11 +156,14 @@ defmodule Ehos.ResourcesTest do
       kind: "postgres",
       provider: "cloudnativepg",
       version: 18,
+      host: nil,
+      port: nil,
+      database: nil,
       session_connections: 10
     }
 
     test "inserts a new one with no class, and records it as the installation's" do
-      assert Resources.register([@entry]) == [{"shared", :registered}]
+      assert Resources.register([@entry]) == {:ok, [{"shared", :registered}]}
 
       assert %Resource{version: 18, serves: nil} = Resources.get_resource_by_name("shared")
 
@@ -111,8 +176,8 @@ defmodule Ehos.ResourcesTest do
     test "records nothing for one unchanged, and records a changed version with the previous" do
       Resources.register([@entry])
 
-      assert Resources.register([@entry]) == [{"shared", :unchanged}]
-      assert Resources.register([%{@entry | version: 19}]) == [{"shared", :changed}]
+      assert Resources.register([@entry]) == {:ok, [{"shared", :unchanged}]}
+      assert Resources.register([%{@entry | version: 19}]) == {:ok, [{"shared", :changed}]}
 
       assert [_registered, changed] = events("resource.register")
       assert changed.details["version"] == 19
@@ -122,7 +187,9 @@ defmodule Ehos.ResourcesTest do
     test "records a changed share of connections for people's data sessions" do
       Resources.register([@entry])
 
-      assert Resources.register([%{@entry | session_connections: 150}]) == [{"shared", :changed}]
+      assert Resources.register([%{@entry | session_connections: 150}]) ==
+               {:ok, [{"shared", :changed}]}
+
       assert %Resource{session_connections: 150} = Resources.get_resource_by_name("shared")
 
       assert [_registered, changed] = events("resource.register")
@@ -130,11 +197,136 @@ defmodule Ehos.ResourcesTest do
       assert changed.details["previous"]["session_connections"] == 10
     end
 
+    # D-170: a database outside the installation, with where it is.
+    test "inserts a database outside the installation with its host, port and database" do
+      entry = external_entry()
+
+      assert Resources.register([entry]) == {:ok, [{entry.name, :registered}]}
+
+      assert %Resource{
+               provider: "external",
+               host: "billing-db.example.com",
+               port: 5432,
+               database: "apps"
+             } = Resources.get_resource_by_name(entry.name)
+
+      assert [%Event{outcome: :allowed} = event] = events("resource.register")
+
+      assert Map.take(event.details, ["host", "port", "database"]) ==
+               %{"host" => "billing-db.example.com", "port" => 5432, "database" => "apps"}
+    end
+
+    test "moves a database outside the installation that no resource binding names" do
+      entry = external_entry()
+      Resources.register([entry])
+
+      assert Resources.register([%{entry | host: "billing-db2.example.com", port: 6432}]) ==
+               {:ok, [{entry.name, :changed}]}
+
+      assert [_registered, changed] = events("resource.register")
+      assert changed.details["host"] == "billing-db2.example.com"
+      assert changed.details["previous"]["host"] == "billing-db.example.com"
+      assert changed.details["previous"]["port"] == 5432
+    end
+
+    # D-170: a workload bound there would reach a database where its schema is not. The release
+    # task refuses it as the last check, and registers nothing of the list.
+    test "refuses a list that moves a database a resource binding names, and registers none of it" do
+      entry = external_entry()
+      other = %{external_entry() | host: "other-db.example.com"}
+      Resources.register([entry])
+      bound(entry.name)
+
+      for moved <- [
+            %{entry | host: "billing-db2.example.com"},
+            %{entry | port: 6432},
+            %{entry | database: "billing"},
+            %{entry | provider: "cloudnativepg", host: nil, port: nil, database: nil}
+          ] do
+        assert Resources.register([other, moved]) == {:error, {:moved, [entry.name]}}
+      end
+
+      refute Resources.get_resource_by_name(other.name)
+
+      assert %Resource{host: "billing-db.example.com", port: 5432, database: "apps"} =
+               Resources.get_resource_by_name(entry.name)
+
+      refused = Enum.filter(events("resource.register"), &(&1.outcome == :refused))
+      assert length(refused) == 4
+      assert hd(refused).reason == "moved"
+      assert hd(refused).details == %{"resources" => [entry.name], "count" => 1}
+    end
+
+    test "refuses an instance that becomes a database outside while a resource binding names it" do
+      name = "db-#{System.unique_integer([:positive])}"
+      instance = %{@entry | name: name}
+      Resources.register([instance])
+      bound(name)
+
+      moved = %{
+        instance
+        | provider: "external",
+          host: "billing-db.example.com",
+          port: 5432,
+          database: "apps"
+      }
+
+      assert Resources.register([moved]) == {:error, {:moved, [name]}}
+    end
+
+    # config/dev.exs lists its instances with no location.
+    test "reads an entry with no location as an instance's, bound or not" do
+      name = "db-#{System.unique_integer([:positive])}"
+
+      instance = %{
+        name: name,
+        kind: "postgres",
+        provider: "cloudnativepg",
+        version: 18,
+        session_connections: 10
+      }
+
+      Resources.register([instance])
+      bound(name)
+
+      assert Resources.register([instance]) == {:ok, [{name, :unchanged}]}
+    end
+
+    test "registers a new version of a database a resource binding names" do
+      entry = external_entry()
+      Resources.register([entry])
+      bound(entry.name)
+
+      assert Resources.register([%{entry | version: 18}]) == {:ok, [{entry.name, :changed}]}
+      assert %Resource{version: 18} = Resources.get_resource_by_name(entry.name)
+    end
+
     test "keeps a resource the chart no longer lists" do
       Resources.register([@entry])
-      assert Resources.register([]) == []
+      assert Resources.register([]) == {:ok, []}
       assert Resources.get_resource_by_name("shared")
     end
+  end
+
+  defp external_entry do
+    %{
+      name: "ext-#{System.unique_integer([:positive])}",
+      kind: "postgres",
+      provider: "external",
+      version: 17,
+      host: "billing-db.example.com",
+      port: 5432,
+      database: "apps",
+      session_connections: 0
+    }
+  end
+
+  # A resource binding that names the resource `name`: an environment's default.
+  defp bound(name) do
+    default_binding_fixture(
+      environment_fixture(%{type: "production"}),
+      Resources.get_resource_by_name(name)
+    )
   end
 
   describe "setting a resource's class" do
