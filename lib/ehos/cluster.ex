@@ -3,7 +3,7 @@ defmodule Ehos.Cluster do
   EHOS's objects in the Kubernetes API: the contract between the governance plane, which writes
   them, and the operator, which realises them (D-23, D-28).
 
-  Four kinds, all namespaced in `ehos-system`, in the group `ehos.empowered.house`:
+  Five kinds, all namespaced in `ehos-system`, in the group `ehos.empowered.house`:
 
     * `EhosEnvironment` — a separate instance of the platform (`Ehos.Cluster.V1Alpha1.EhosEnvironment`)
     * `EhosApplication` — a workload EHOS knows about (`Ehos.Cluster.V1Alpha1.EhosApplication`)
@@ -11,8 +11,11 @@ defmodule Ehos.Cluster do
       (`Ehos.Cluster.V1Alpha1.EhosDeployment`)
     * `EhosSession` — a person's database session on one application in one environment, from
       which the operator makes the session's role (`Ehos.Cluster.V1Alpha1.EhosSession`, D-171)
+    * `EhosResource` — a PostgreSQL database outside the installation, which the chart writes and
+      the operator checks (`Ehos.Cluster.V1Alpha1.EhosResource`, D-170)
 
-  The governance plane writes `spec`; the operator writes `status`. The YAML the distribution
+  The governance plane writes `spec`, but the chart writes an `EhosResource`'s; the operator
+  writes `status`. The YAML the distribution
   installs is generated from these definitions by `mix ehos.gen.crds`.
   """
 
@@ -28,6 +31,7 @@ defmodule Ehos.Cluster do
       V1Alpha1.EhosApplication,
       V1Alpha1.EhosDeployment,
       V1Alpha1.EhosEnvironment,
+      V1Alpha1.EhosResource,
       V1Alpha1.EhosSession
     ]
 
@@ -313,7 +317,8 @@ defmodule Ehos.Cluster do
       crd("EhosEnvironment", ["ehosenv"], V1Alpha1.EhosEnvironment),
       crd("EhosApplication", ["ehosapp"], V1Alpha1.EhosApplication),
       crd("EhosDeployment", ["ehosdeploy"], V1Alpha1.EhosDeployment),
-      crd("EhosSession", ["ehossession"], V1Alpha1.EhosSession)
+      crd("EhosSession", ["ehossession"], V1Alpha1.EhosSession),
+      crd("EhosResource", ["ehosresource"], V1Alpha1.EhosResource)
     ]
   end
 
