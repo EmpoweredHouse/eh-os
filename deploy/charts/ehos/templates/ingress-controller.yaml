@@ -62,6 +62,19 @@ spec:
           protocol: TCP
         - port: 4443
           protocol: TCP
+    {{- if include "ehos.gatewayEnabled" . }}
+    # D-149: the data gateway, on its tunnels' port alone.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "gateway") | nindent 14 }}
+      ports:
+        - port: 8443
+          protocol: TCP
+    {{- end }}
     {{- if include "ehos.publicCertificates" . }}
     # D-155, D-158 (#1195): cert-manager's HTTP-01 solvers, on their port alone.
     - to:

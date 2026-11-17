@@ -39,6 +39,7 @@ defmodule Ehos do
       Audit.Event,
       Audit.NewerDatabase,
       DataAccess,
+      DataAccess.GatewayTokens,
       DataAccess.Session,
       Authority,
       Authority.Principal,

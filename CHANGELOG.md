@@ -9,6 +9,27 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- The data gateway carries a person's data session to its database, at `data.<host>`: one
+  WebSocket for each database connection, with TLS between the client and the database inside it.
+  The gateway accepts a connection only from the client that holds the key of the session. It
+  checks each session every 15 seconds and closes its connections when the session ends or its
+  person loses the role binding. Its certificate comes from a CA of the installation, and no DNS
+  record is added. Set `gateway.enabled: false` to run no gateway.
+- A data session's answer says how to reach it: `tunnel` (the gateway's URL and the WebSocket
+  subprotocol), `database` (the host, port, database and user), `dataCa` and `gatewayCa`.
+  `GET /api/v1/data-ca` answers the two CAs, which `ehosctl` keeps from its first login.
+  `ehosctl` has no command for a data session yet.
+
+### Changed
+
+- **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
+  `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
+  client sent another.
+- A data session ends with the reason `revoked` when its person no longer holds the role binding
+  for it, or is disabled.
+
 ### Fixed
 
 - While an upgrade of EHOS rolls out, a server of the earlier version that still answers makes no
