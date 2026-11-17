@@ -132,7 +132,10 @@ defmodule Ehos.Cluster.DataGatewayTest do
   @tag index: 2
   test "closes the tunnel within fifteen seconds of the session ending through EHOS's API", c do
     {port, _listener} = tunnel(c, c.key)
-    _conn = sign_in(c, port)
+    # A tunnel with no one signed in through it. Through a signed-in one, the session's end drops
+    # its role, the keeper ends its backend, and the gateway closes the tunnel at once with 1000,
+    # "instance closed", before its check finds the end (#1653). The check's close is shown here.
+    {:ok, _socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
     assert_receive {:tunnel, {:open, _tunnel}}
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
@@ -247,11 +250,11 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
   # A sign-in over one tunnel, verifying the instance's certificate and its name against the data
   # CA the session's answer carried: TLS runs end to end inside the tunnel. The connection stays
-  # open, so the tunnel does, until the test ends or the session does. It runs under the test's
-  # supervisor, as a child never restarted, and not linked to the test: when a test ends the
-  # session, the connection stops, and a link would end the test before the tunnel's close reaches
-  # it (#1651). It answers before the connection is made, so a first query, which waits for it,
-  # proves the sign-in.
+  # open, so the tunnel does, until the test ends or the tunnel closes. With `backoff_type: :stop`,
+  # the connection stops when its tunnel closes, so it runs under the test's supervisor, as a child
+  # never restarted, and not linked to the test: linked, it ended the test before the tunnel's
+  # close reached it (#1651). It answers before the connection is made, so a first query, which
+  # waits for it, proves the sign-in.
   defp sign_in(c, port) do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
