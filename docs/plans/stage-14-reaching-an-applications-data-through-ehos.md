@@ -25,7 +25,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 5 · The data gateway | ☑ merged on 17 November 2026 (`c4125e0b`), before CI's Cluster job on it ended; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md) and [D-181](../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md) accepted by the user | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623); PR #1626 |
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☑ merged in ehos-tools on 17 November 2026 (`b4d751dd`) and released in [`ehosctl` 0.42.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.42.0); not yet run against a real data gateway | [EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924); ehos-tools PRs [#961](https://github.com/EmpoweredHouse/ehos-tools/pull/961), [#967](https://github.com/EmpoweredHouse/ehos-tools/pull/967) |
 | 7 · The console's sessions | ☑ merged on 17 November 2026 (`f302f50b`); Cluster does not run for it (no path it installs or runs) | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647); PR #1650 |
-| 8 · The closing test | ☐ | |
+| 8 · The closing test | ◐ started on 17 November 2026: `ehosctl` 0.43.0 pinned for eh-os's tooling, the test not yet written | [#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668) |
 | 9 · Close the stage | ☐ | |
 
 **Current:** step 5 is merged: the data gateway carries a person's data session to its database
@@ -38,18 +38,19 @@ tests had not finished on CI when it merged. `ehosctl`'s commands, step 6, are r
 release of EHOS runs it yet. Step 7 is merged: an environment's tab
 lists the open data sessions there and a
 person's page lists their own, each ended as the API ends it
-([#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647)).
+([#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647)). Step 8 has started
+([#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668)): eh-os's tooling and its cluster
+tests run `ehosctl` 0.43.0, which has `db connect` and `db tunnel`.
 
 **Next:**
 
-1. Check that CI's Cluster job on `main` passes `test/cluster/data_gateway_test.exs` and
-   `test/cluster/data_gateway_network_test.exs`. On #1626's last head, 285 of 286 cluster tests
-   passed; the one that failed stopped itself when the tunnel closed, fixed in PR #1657, which
-   merged before its own Cluster run ended.
+1. Step 8, the closing test ([#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668)):
+   `test/cluster/data_sessions_closing_test.exs`, in the full tier, runs the released `ehosctl`
+   against the data gateway. CI's Cluster job on `main` passed the data gateway's cluster tests
+   on `708ee76f`.
 2. Step 6 in ehos-tools, `ehosctl db connect` and `db tunnel`
    ([EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924)), is
-   released in `ehosctl` 0.42.0. It has not run against a real data gateway yet; step 8 runs it.
-   A session's answer names no schema, so `db connect` cannot set `search_path` until the answer
+   released in `ehosctl` 0.42.0. A session's answer names no schema, so `db connect` cannot set `search_path` until the answer
    carries `database.schema` ([#1656](https://github.com/EmpoweredHouse/eh-os/issues/1656)).
 3. Before a write session reaches a person, the user decides #1075 (what a write session may
    execute), which with D-171 is a grant to the write group; and whether D-169 is amended for data
