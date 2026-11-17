@@ -87,7 +87,9 @@ from the chart alone, without weakening D-181.
 - Bad, because whoever can write ConfigMaps and the gateway's Certificate in `ehos-system` can now
   choose the gateway's name, where before they also had to write the policy. The name still starts
   with `data.`, so it is never the internal listener's, which the gateway verifies against the
-  same CA; and a client that is not given that name does not connect to it. Who can write
+  same CA; and a name of another installation gains nothing, since `ehosctl` keeps the gateway CA
+  of each installation and trusts it, and no other CA, for that installation's `data.<host>` alone
+  (D-181). Who can write
   ConfigMaps there: no account of EHOS's chart (the operator's namespace role is bound only in the
   namespaces it made, and `ehos-operator-writes` holds it to EHOS's own groups in `ehos-system`);
   trust-manager, for a Bundle's target, by the Bundle's name, and no Bundle is named so;
