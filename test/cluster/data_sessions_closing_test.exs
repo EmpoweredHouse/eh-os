@@ -294,8 +294,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     for {session, port} <- held do
       waited = DateTime.diff(session.expires_at, DateTime.utc_now(), :millisecond) + @keeper_ms
-      {status, output} = held_end(port, max(waited, @keeper_ms), session)
-      ended_at = DateTime.utc_now()
+      {status, output, ended_at} = held_end(port, max(waited, @keeper_ms), session)
       assert status != 0, "#{session.user}'s held connection ended on its own: #{output}"
 
       # Not before its end: the keeper ends a role's connections once its VALID UNTIL has passed.
@@ -839,6 +838,20 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     {:os_pid, os_pid} = Port.info(port, :os_pid)
     on_exit(fn -> stop_program(os_pid, "kubectl") end)
 
+    # A process of its own takes the port's messages, and notes the time it ends as it ends, so a
+    # connection that ends while the test waits for another is timed when it ended.
+    test = self()
+
+    watcher =
+      spawn_link(fn ->
+        receive do
+          :watch -> watch_held(port, test, "")
+        end
+      end)
+
+    true = Port.connect(port, watcher)
+    send(watcher, :watch)
+
     await("#{session.user}'s held connection did not start", 60, fn ->
       superuser!(pod, held_backends(session.user)) == "1"
     end)
@@ -846,20 +859,25 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     port
   end
 
-  # How the held connection ended, within `ms`: kubectl's exit status and what psql said, its
-  # password taken out.
-  defp held_end(port, ms, session) do
-    collect = fn collect, seen ->
-      receive do
-        {^port, {:data, data}} -> collect.(collect, seen <> data)
-        {^port, {:exit_status, status}} -> {status, seen}
-      after
-        ms -> flunk("#{session.user}'s held connection still ran #{div(ms, 1000)} s on")
-      end
-    end
+  defp watch_held(port, test, seen) do
+    receive do
+      {^port, {:data, data}} ->
+        watch_held(port, test, seen <> data)
 
-    {status, output} = collect.(collect, "")
-    {status, String.replace(output, session.password, "[password]")}
+      {^port, {:exit_status, status}} ->
+        send(test, {:held_end, port, status, seen, DateTime.utc_now()})
+    end
+  end
+
+  # How the held connection ended, within `ms`: kubectl's exit status, what psql said, its
+  # password taken out, and when it ended.
+  defp held_end(port, ms, session) do
+    receive do
+      {:held_end, ^port, status, output, ended_at} ->
+        {status, String.replace(output, session.password, "[password]"), ended_at}
+    after
+      ms -> flunk("#{session.user}'s held connection still ran #{div(ms, 1000)} s on")
+    end
   end
 
   defp held_backends(role),
