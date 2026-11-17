@@ -869,7 +869,7 @@ jobs:
       MIX_ENV: test
       # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below), whose
       # locked packages pass the `mix hex.audit` that verify runs from ehosctl 0.29.0 on
-      # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, and the commit that moves plug to 1.20.4).
+      # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, #17).
       EHOS_LEDGER_COMMIT: d4f443dbb3a52f1bcf8b19e847de625245620237
     steps:
       # #862: the cluster's images filled the runner's disk to 93%; the node then stopped OpenBao
