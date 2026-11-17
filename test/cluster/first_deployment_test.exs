@@ -143,17 +143,22 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   # from EHOS's keys, and asks EHOS nothing; governance_stopped_test.exs (in the full run, D-183)
   # shows the same ledger deciding with the governance plane at zero. Here, in the core, the
   # refusals are what a pull request must not weaken.
+  @refusals ~w(expired unknown_key bad_signature wrong_audience)
+
   @tag evidence: "FM-19"
   test "at its address, expired, foreign-signed and other-audience credentials are refused by ledger itself, with no row",
        %{clerk: clerk} do
-    # ledger's pods outlive a run on a cluster that is kept: only their lines from here on count,
-    # with 30 s for a node whose clock is behind this one's, as a desktop's VM can be.
+    # ledger's pods outlive a run on a cluster that is kept, and a run just before this one may
+    # have logged the same refusals: each reason is counted before the requests and after them.
+    # The window starts 30 s early, for a node whose clock is behind this one's, as a desktop's VM
+    # can be.
     since =
       DateTime.utc_now()
       |> DateTime.add(-30)
       |> DateTime.truncate(:second)
       |> DateTime.to_iso8601()
 
+    refused_before = refusals(since)
     %{current: ehos_key} = Keys.from_pems([signing_key_pem()])
     {:ok, claims} = Joken.peek_claims(clerk["token"])
     now = System.os_time(:second)
@@ -179,22 +184,10 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     # A credential that does not verify names nobody, so it gets no row; the plug logs its reason.
     assert decisions(clerk["subject"]) == before
 
-    # Every pod's whole log: with a selector, kubectl prints only each pod's last ten lines.
-    logs =
-      kubectl!([
-        "-n",
-        env_namespace(),
-        "logs",
-        "-l",
-        "ehos.empowered.house/application=ledger,!job-name",
-        "-c",
-        "app",
-        "--tail=-1",
-        "--since-time=#{since}"
-      ])
-
-    for reason <- ["expired", "unknown_key", "bad_signature", "wrong_audience"],
-        do: assert(logs =~ "eh_os_contract_auth refused a credential: #{reason}")
+    # Each reason logged once more than before the requests: a log line may reach kubectl late.
+    await("ledger did not log each refusal's reason", 30, fn ->
+      Enum.all?(@refusals, &(refusals(since)[&1] > refused_before[&1]))
+    end)
   end
 
   # FM-28: refused before anything reaches the cluster, not found broken at boot.
@@ -235,6 +228,28 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
       )
 
     for %{"outcome" => outcome} <- rows, do: outcome
+  end
+
+  # How often ledger's pods logged each of FM-19's reasons since `since`, from every pod's whole
+  # log: with a selector, kubectl prints only each pod's last ten lines.
+  defp refusals(since) do
+    logs =
+      kubectl!([
+        "-n",
+        env_namespace(),
+        "logs",
+        "-l",
+        "ehos.empowered.house/application=ledger,!job-name",
+        "-c",
+        "app",
+        "--tail=-1",
+        "--since-time=#{since}"
+      ])
+
+    Map.new(@refusals, fn reason ->
+      {reason,
+       length(String.split(logs, "eh_os_contract_auth refused a credential: #{reason}")) - 1}
+    end)
   end
 
   defp json!(args), do: args |> kubectl!() |> Jason.decode!()
