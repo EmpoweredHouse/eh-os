@@ -227,14 +227,12 @@ defmodule Ehos.Cluster.ScratchTest do
        %{environment: environment, neighbour: neighbour, before: before} do
     namespace = "ehos-env-#{environment}"
 
-    evicted? =
-      Enum.find_value(1..60, fn attempt ->
-        if attempt > 1, do: Process.sleep(5_000)
-        Enum.any?(evicted(), &match?({^namespace, "scratch-" <> _, _}, &1)) || nil
-      end)
-
-    # What the scratch workload was doing instead, read before the module's clean-up removes it.
-    if !evicted?, do: flunk("scratch was not evicted within 300 s:\n" <> state(environment))
+    # On a timeout, what the scratch workload was doing instead, read before the module's clean-up
+    # removes it.
+    Enum.find_value(1..60, fn attempt ->
+      if attempt > 1, do: Process.sleep(5_000)
+      Enum.any?(evicted(), &match?({^namespace, "scratch-" <> _, _}, &1))
+    end) || flunk("scratch was not evicted within 300 s:\n" <> state(environment))
 
     assert [{^namespace, "scratch-" <> _, message} | _] =
              Enum.filter(evicted(), &(elem(&1, 0) == namespace))
