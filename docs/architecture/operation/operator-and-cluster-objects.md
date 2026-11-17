@@ -58,12 +58,13 @@ says of one reaches its session at once and a role whose session is gone is ende
 role, and lends it an ended session's role that cannot be dropped because it owns something. Who
 writes a session is decided and not built ([reaching an application's data](data-sessions.md)).
 
-A fifth kind is decided and not built: a **Resource** object says a database outside the
-installation that the chart lists. The chart writes it, and the governance plane only reads it.
-For one, the operator writes Jobs of EHOS's image in the data's
-namespace, which make and remove a deployment's schema and roles there and check the database,
-and it keeps what the check found in the object. It never reads the managing role's password, and
-admission holds each Job to the pod EHOS's code makes
+A fifth kind, a **Resource** object, says a database outside the installation that the chart
+lists. The chart writes it, and the governance plane only reads it. For one, the operator writes a
+Job of EHOS's image in the data's namespace that checks the database, reads the Job's result from
+its pod's log, and keeps it in the object. It never reads the managing role's password, and
+admission holds each Job to the pod EHOS's code makes. This runs behind a development flag of the
+chart; the Jobs that make and remove a deployment's schema and roles there are decided and not
+built
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [resources and schemas](resources-and-schemas.md#a-database-outside-the-installation)).
 
 ## What each may do in the cluster
@@ -74,7 +75,11 @@ admission holds each Job to the pod EHOS's code makes
 - **The operator** works in two tiers ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)). Across the cluster it reads what is not secret, and
   makes and removes the namespaces it owns. Inside an environment's namespace it may do everything a
   workload needs, through a Kubernetes role it grants itself there only. In the data's namespace it makes
-  database roles and schemas, and writes their passwords, which it cannot read there; it keeps a
+  database roles and schemas, and writes their passwords, which it cannot read there. For a
+  database outside the installation, it starts and deletes the check Job there and reads the log
+  of any pod there, since Kubernetes cannot narrow that right to the Job's pod: the instances'
+  logs, with the text of a statement that failed, are within its reach
+  ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). It keeps a
   copy of each, with the connection, in the environment's namespace for the workload, where it
   can. In the namespace that holds every environment's addresses it writes their routes and the
   names they send to, and reads their certificates, nothing else

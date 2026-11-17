@@ -26,6 +26,27 @@ a CEL string, so each backslash of the pattern is written twice; "" when none is
 {{- $allowed := include "ehos.allowedDomainsPattern" . | replace "\\" "\\\\" -}}
 {{- /* D-117: an address's Ingress carries the installation's class as Traefik's annotation. */ -}}
 {{- $addressAnnotations := deepCopy $ingress.annotations -}}
+{{- /* D-170: for each database outside the installation, the variables its check Job sets, in the
+order Ehos.Operator.ResourceCheckJob sets them, from the chart's values alone, each as one string:
+NAME=value, or NAME:secret/key for a key of a Secret. Kubernetes' CEL takes a literal whose values
+are of one type. No value holds a quote: the chart's checks of each entry refuse one. */ -}}
+{{- $checks := dict -}}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
+{{- $secret := .managingRoleSecret -}}
+{{- $env := list
+      "EHOS_ROLE=operator"
+      (printf "PGHOST=%s" .host)
+      (printf "PGPORT=%d" (int .port))
+      (printf "PGDATABASE=%s" .database)
+      (printf "PGUSER:%s/username" $secret)
+      (printf "PGPASSWORD:%s/password" $secret)
+      "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt"
+      (printf "EHOS_RESOURCE_VERSION=%d" (int .version)) -}}
+{{- with .administratorRole -}}
+{{- $env = append $env (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
+{{- end -}}
+{{- $_ := set $checks .name $env -}}
+{{- end -}}
 {{- if $ingress.className }}
 {{- $_ := set $addressAnnotations "kubernetes.io/ingress.class" $ingress.className -}}
 {{- end }}
@@ -78,6 +99,80 @@ spec:
     # objects there, its deny-by-default among them, are never the operator's to change.
     - name: proxyLabels
       expression: "request.operation == 'DELETE' ? variables.oldLabels : variables.newLabels"
+    # D-170: each database outside the installation the chart lists, by name, with the variables
+    # its check Job sets, each as NAME=value or NAME:secret/key.
+    - name: checks
+      expression: {{ $checks | toJson | squote }}
+    # The resource a Job in ehos-data says it checks, by its one label.
+    - name: checkName
+      expression: >-
+        variables.newLabels[?'ehos.empowered.house/resource-check'].orValue('')
+    # D-170: a check Job is the pod Ehos.Operator.ResourceCheckJob makes, the whole of it: one pod,
+    # run once, within five minutes; EHOS's image and its one command, with no probe or hook that
+    # would run another; the variables it sets, from the chart's values for the resource
+    # its label names, with no other variable or argument; that resource's CA and a scratch
+    # directory, and no other volume; one container, no init container, no service account's
+    # token, no name of its own for a host, and no class or node of its choice; the pull
+    # credentials the keeper pulls with there, or none; the one label the chart's rule for that resource
+    # selects by, on the Job and on its pod, beside the labels the API server adds to a Job's pod
+    # before admission reads it.
+    - name: checkJob
+      expression: >-
+        variables.checkName in variables.checks &&
+        variables.newLabels == {'ehos.empowered.house/resource-check': variables.checkName} &&
+        object.spec.template.metadata.?labels.orValue({})[?'ehos.empowered.house/resource-check'].orValue('') == variables.checkName &&
+        object.spec.template.metadata.labels.all(key,
+          key in ['ehos.empowered.house/resource-check', 'batch.kubernetes.io/controller-uid',
+                  'batch.kubernetes.io/job-name', 'controller-uid', 'job-name']) &&
+        !has(object.spec.template.spec.initContainers) &&
+        !has(object.spec.template.spec.ephemeralContainers) &&
+        object.spec.?parallelism.orValue(1) == 1 && object.spec.?completions.orValue(1) == 1 &&
+        object.spec.?backoffLimit.orValue(6) == 0 &&
+        object.spec.?activeDeadlineSeconds.orValue(0) > 0 &&
+        object.spec.activeDeadlineSeconds <= 300 &&
+        object.spec.?completionMode.orValue('NonIndexed') == 'NonIndexed' &&
+        !has(object.spec.podFailurePolicy) && !has(object.spec.successPolicy) &&
+        !has(object.spec.template.spec.hostAliases) &&
+        !has(object.spec.template.spec.dnsConfig) &&
+        object.spec.template.spec.?dnsPolicy.orValue('ClusterFirst') == 'ClusterFirst' &&
+        !has(object.spec.template.spec.priorityClassName) &&
+        !has(object.spec.template.spec.runtimeClassName) &&
+        !has(object.spec.template.spec.nodeName) &&
+        !has(object.spec.template.spec.nodeSelector) &&
+        !has(object.spec.template.spec.affinity) &&
+        !has(object.spec.template.spec.tolerations) &&
+        !has(object.spec.template.spec.hostname) &&
+        !has(object.spec.template.spec.subdomain) &&
+        !has(object.spec.template.spec.shareProcessNamespace) &&
+        object.spec.template.spec.restartPolicy == 'Never' &&
+        object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+        object.spec.template.spec.?serviceAccountName.orValue('default') == 'default' &&
+        object.spec.template.spec.?imagePullSecrets.orValue([]).all(secret,
+          secret.name in {{ include "ehos.dataPullSecrets" . }}) &&
+        object.spec.template.spec.?volumes.orValue([]).size() == 2 &&
+        object.spec.template.spec.volumes.all(volume,
+          (volume.name == 'resource-ca' && has(volume.configMap) && !has(volume.configMap.items) &&
+           volume.configMap.name == 'ehos-data-ca-' + variables.checkName) ||
+          (volume.name == 'tmp' && has(volume.emptyDir))) &&
+        object.spec.template.spec.containers.size() == 1 &&
+        object.spec.template.spec.containers.all(container,
+          container.image == {{ include "ehos.image" . | squote }} &&
+          container.?command.orValue([]) == ['/app/bin/ehos', 'eval', 'Ehos.Operator.ResourceCheck.run()'] &&
+          !has(container.args) && !has(container.envFrom) &&
+          !has(container.lifecycle) && !has(container.livenessProbe) &&
+          !has(container.readinessProbe) && !has(container.startupProbe) &&
+          !has(container.workingDir) && !has(container.ports) &&
+          container.?env.orValue([]).map(variable,
+            !has(variable.valueFrom) ? variable.name + '=' + variable.?value.orValue('') :
+            has(variable.valueFrom.secretKeyRef) && !has(variable.valueFrom.secretKeyRef.optional) ?
+              variable.name + ':' + variable.valueFrom.secretKeyRef.?name.orValue('') + '/' +
+                variable.valueFrom.secretKeyRef.key :
+            variable.name + ':') == variables.checks[variables.checkName] &&
+          container.?volumeMounts.orValue([]).size() == 2 &&
+          container.volumeMounts.all(mount,
+            !has(mount.subPath) && !has(mount.subPathExpr) &&
+            ((mount.name == 'resource-ca' && mount.mountPath == '/etc/ehos/resource-ca') ||
+             (mount.name == 'tmp' && mount.mountPath == '/tmp'))))
     - name: proxyLabelled
       expression: >-
         (request.operation == 'CREATE' || (
@@ -104,7 +199,8 @@ spec:
         (request.namespace == {{ $data | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == 'postgresql.cnpg.io' &&
            request.resource.resource in ['databaseroles', 'databases']) ||
-          (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets') ||
+          (request.resource.group == 'batch' && request.resource.resource == 'jobs'))) ||
         (request.namespace == {{ $addresses | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == '' && request.resource.resource == 'services') ||
           (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses'))) ||
@@ -118,8 +214,8 @@ spec:
            (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson'))))
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
-        lease and its events; in {{ $data }} only database roles, databases and their
-        passwords' Secrets; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
+        lease and its events; in {{ $data }} only database roles, databases, their passwords'
+        Secrets and the check Jobs of databases outside the installation; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
         only each proxy's Deployment, configuration, Service and rules, labelled with its
         application and environment, and the pull credential's copy.
       reason: Forbidden
@@ -514,6 +610,18 @@ spec:
         In {{ $data }} the operator creates and deletes only its roles' passwords: Secrets named
         ehos-role-…, labelled as its own.
       reason: Forbidden
+    # D-170: a Job there is a check Job, as Ehos.Operator.ResourceCheckJob makes it, for a database
+    # outside the installation the chart lists, and is never changed; the operator deletes only
+    # such a Job, never CloudNativePG's.
+    - expression: >-
+        request.namespace != {{ $data | squote }} || request.resource.group != 'batch' ||
+        (request.operation == 'CREATE' && variables.checkJob) ||
+        (request.operation == 'DELETE' &&
+         variables.oldLabels[?'ehos.empowered.house/resource-check'].orValue('') in variables.checks)
+      message: >-
+        In {{ $data }} the operator creates only the check Job of a database outside the
+        installation the chart lists, as EHOS's code makes it, and deletes only such a Job.
+      reason: Forbidden
     # D-135 (#918): a proxy's rule in ehos-egress selects that proxy's pods, admits in only its
     # application's workload in that environment, and out only DNS and public addresses, the
     # private, shared, link-local and reserved ranges left out: so no proxy reaches inside the
@@ -825,6 +933,13 @@ spec:
 # selects, in the rule's own environment.
 {{- $networkPolicy := include "ehos.name" (dict "context" . "component" "environment-network") }}
 {{- $settings := include "ehos.environmentSettings" . | fromJson }}
+{{- $ranges := list }}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) }}
+{{- $port := toString (int .port) }}
+{{- range .addressRanges }}
+{{- $ranges = append $ranges (dict "cidr" . "port" $port) }}
+{{- end }}
+{{- end }}
 {{- $peers := dict }}
 {{- range $peer := list $settings.dns $settings.ingressController $settings.telemetry }}
 {{- if $peer }}
@@ -861,13 +976,29 @@ spec:
       expression: {{ $peers | toJson | squote }}
     - name: egress
       expression: "request.operation == 'DELETE' ? [] : object.spec.?egress.orValue([])"
+    # D-170: each address range the chart lists for a database outside the installation, with that
+    # database's port.
+    - name: ranges
+      expression: {{ $ranges | toJson | squote }}
     # A peer EHOS names: the environment's own pods, pods the list names in its namespace, or a
     # data resource's instances. Each selector by its labels alone, so none can widen to every
-    # namespace or pod.
+    # namespace or pod. D-170: or a rule whose every peer is an address range the chart lists for a
+    # database outside the installation, on that database's port alone, with nothing left out of
+    # it, which is D-136's one exception.
     - name: named
       expression: >-
         variables.egress.all(rule,
-          rule.?to.orValue([]).size() > 0 &&
+          rule.?to.orValue([]).size() > 0 && (
+          (
+            rule.?ports.orValue([]).size() == 1 &&
+            !has(rule.ports[0].endPort) &&
+            rule.ports[0].?protocol.orValue('TCP') == 'TCP' &&
+            rule.to.all(peer,
+              has(peer.ipBlock) && !has(peer.podSelector) && !has(peer.namespaceSelector) &&
+              peer.ipBlock.?except.orValue([]).size() == 0 &&
+              variables.ranges.exists(listed,
+                listed.cidr == peer.ipBlock.cidr && listed.port == string(rule.ports[0].port)))
+          ) ||
           rule.to.all(peer,
             !has(peer.ipBlock) && has(peer.podSelector) &&
             peer.podSelector.?matchExpressions.orValue([]).size() == 0 &&
@@ -893,14 +1024,16 @@ spec:
               )
             ))
           )
+          )
         )
   validations:
     - expression: variables.named == true
       message: >-
         The operator's network rules in an environment admit, out, only the environment's own pods,
         the DNS pods, the ingress controller's, the log collector's, a data resource's instances and
-        the application's own proxy, each by its labels: never an address block, an empty selector
-        or a rule with no peer (D-136, D-135).
+        the application's own proxy, each by its labels, and the address ranges the chart lists for
+        a database outside the installation, on its port: never another address block, an empty
+        selector or a rule with no peer (D-136, D-135, D-170).
       reason: Forbidden
     - expression: >-
         request.name != 'ehos-default-deny' ||

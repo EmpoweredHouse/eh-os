@@ -1,0 +1,660 @@
+defmodule Ehos.Cluster.ExternalResourceTest do
+  # D-170: a PostgreSQL outside the installation, which a cloud's would be. Two servers stand for
+  # it, PostgreSQL 16 and 15 in containers of their own on the cluster's Docker network, outside
+  # ehos-data and outside CloudNativePG, at addresses in the last /28 of that network, which holds
+  # no node. Pods find them by name through a CoreDNS rule of this test's. Each serves TLS with a
+  # certificate of a CA of this test's own.
+  #
+  # The release is upgraded to list four databases there: one fit, one listed with another CA,
+  # one whose managing role is the server's superuser, one on PostgreSQL 15. The operator checks
+  # each, and its object says why it is fit or not. Then, as the operator's account, admission
+  # admits in ehos-data only the check Job as EHOS's code makes it, and in an environment's rule
+  # only a listed range on its port.
+  #
+  # Sync, as every module that changes the release: ExUnit runs it after the async modules, and the
+  # release is rolled back when it ends.
+  use Ehos.ClusterCase, async: false
+
+  import Ehos.ClusterAcme, only: [openssl!: 1]
+
+  alias Ehos.ClusterRelease
+  alias Ehos.Operator.ResourceCheckJob
+
+  @moduletag evidence: "D-170"
+  @moduletag timeout: :timer.minutes(20)
+
+  @network "k3d-ehos"
+  @data "ehos-data"
+  @writes "ehos-operator-writes"
+  @environment_network "ehos-environment-network"
+  @domain "stand-in.test"
+  @coredns_key "ehos-stand-in.server"
+  @coredns_rule "ehos.empowered.house/stand-in-rule"
+
+  @servers [
+    {"ehos-stand-in-16",
+     "postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297",
+     "pg16." <> @domain, 1},
+    {"ehos-stand-in-15",
+     "postgres:15.14-alpine@sha256:64583b3cb4f2010277bdd9749456de78e5c36f8956466ba14b0b96922e510950",
+     "pg15." <> @domain, 2}
+  ]
+
+  setup_all do
+    dir = Path.join(System.tmp_dir!(), "ehos-stand-in-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    File.chmod!(dir, 0o755)
+
+    {range, addresses} = stand_in_addresses()
+    passwords = %{manager: token(), superuser: token()}
+    {ca, other_ca} = certificates!(dir)
+    revision = ClusterRelease.revision()
+
+    on_exit(fn -> restore(revision, dir) end)
+
+    for {{name, image, _host, _index}, address} <- Enum.zip(@servers, addresses),
+        do: server!(name, image, address, passwords, dir)
+
+    names!(addresses)
+    secrets!(passwords)
+
+    entries = entries(range, ca, other_ca)
+    values = Path.join(dir, "values.json")
+
+    File.write!(
+      values,
+      Jason.encode!(%{
+        "dataResources" => %{"externalUnderDevelopment" => true, "external" => entries}
+      })
+    )
+
+    ClusterRelease.upgrade!(["-f", values])
+
+    %{range: range, entries: Map.new(entries, &{&1["name"], &1}), dir: dir}
+  end
+
+  describe "the check" do
+    test "finds the database outside fit, and grants its groups to the administrator's role" do
+      status = await_checked("stand-in-fit")
+
+      assert fit(status) == {"True", "Fit"}, inspect(status, pretty: true)
+
+      assert Enum.map(status["checks"], & &1["name"]) == [
+               "reachable",
+               "certificate",
+               "signIn",
+               "tlsRequired",
+               "version",
+               "superuser",
+               "createDatabase",
+               "createRole",
+               "memberships",
+               "publicDatabase",
+               "publicConnect",
+               "administratorRole",
+               "overlap"
+             ]
+
+      assert "16." <> _minor = status["serverVersion"]
+
+      assert status["groups"] == [
+               %{
+                 "name" => "ehos_ledger_stand_in_read",
+                 "members" => 1,
+                 "listed" => [
+                   %{"role" => "dba", "admin" => true, "inherit" => false, "set" => false}
+                 ]
+               }
+             ]
+    end
+
+    test "says the certificate does not verify against another CA" do
+      status = await_checked("stand-in-wrong-ca")
+
+      assert fit(status) == {"False", "Unfit"}
+      assert %{"certificate" => false, "reachable" => true} = lines(status)
+    end
+
+    test "says the managing role is a superuser" do
+      status = await_checked("stand-in-superuser")
+
+      assert fit(status) == {"False", "Unfit"}
+      assert %{"superuser" => false} = lines(status)
+    end
+
+    test "says the server runs PostgreSQL 15" do
+      status = await_checked("stand-in-old")
+
+      assert fit(status) == {"False", "Unfit"}
+      assert %{"version" => false} = lines(status)
+      assert "15." <> _minor = status["serverVersion"]
+    end
+
+    test "leaves no check Job behind once its result is written" do
+      await_checked("stand-in-fit")
+
+      await("the check Jobs of stand-in-fit were not deleted", 60, fn ->
+        kubectl_stdout!([
+          "-n",
+          @data,
+          "get",
+          "jobs",
+          "-l",
+          "ehos.empowered.house/resource-check=stand-in-fit",
+          "-o",
+          "name"
+        ]) == ""
+      end)
+    end
+  end
+
+  describe "admission in ehos-data" do
+    setup %{entries: entries} do
+      %{job: check_job(entries["stand-in-fit"])}
+    end
+
+    test "admits the check Job as EHOS's code makes it", %{job: job, dir: dir} do
+      assert create_as(operator(), @data, job, dir) == :allowed
+    end
+
+    test "refuses another image, command, Secret, host, variable or label", %{job: job, dir: dir} do
+      container = ["spec", "template", "spec", "containers", Access.at(0)]
+
+      refused = [
+        put_in(
+          job,
+          container ++ ["image"],
+          "registry.example.com/other@sha256:" <> String.duplicate("b", 64)
+        ),
+        put_in(job, container ++ ["command"], ["/app/bin/ehos", "eval", "System.halt(0)"]),
+        update_in(job, container ++ ["env"], &secret(&1, "stand-in-superuser")),
+        update_in(job, container ++ ["env"], &host(&1, "elsewhere.example.com")),
+        update_in(
+          job,
+          container ++ ["env"],
+          &(&1 ++ [%{"name" => "PGOPTIONS", "value" => "-c role=x"}])
+        ),
+        update_in(job, container ++ ["args"], fn _ -> ["--more"] end),
+        put_in(job, ["metadata", "labels", "cnpg.io/cluster"], "shared")
+        |> put_in(["spec", "template", "metadata", "labels", "cnpg.io/cluster"], "shared")
+      ]
+
+      for manifest <- refused do
+        assert create_as(operator(), @data, manifest, dir) == {:denied, @writes},
+               inspect(manifest, pretty: true)
+      end
+    end
+
+    test "refuses a second container, an init container and a service account's token", %{
+      job: job,
+      dir: dir
+    } do
+      pod = ["spec", "template", "spec"]
+      [container] = get_in(job, pod ++ ["containers"])
+
+      refused = [
+        update_in(job, pod ++ ["containers"], &(&1 ++ [%{container | "name" => "second"}])),
+        put_in(job, pod ++ ["initContainers"], [%{container | "name" => "first"}]),
+        put_in(job, pod ++ ["automountServiceAccountToken"], true)
+      ]
+
+      for manifest <- refused do
+        assert create_as(operator(), @data, manifest, dir) == {:denied, @writes}
+      end
+    end
+
+    # A probe or a hook runs a command of its own in the pod that holds the managing role's
+    # password; more pods, or more tries, open more of its connections.
+    test "refuses a probe, a hook, another name for a host, more pods and more tries", %{
+      job: job,
+      dir: dir
+    } do
+      pod = ["spec", "template", "spec"]
+      container = pod ++ ["containers", Access.at(0)]
+      run = %{"exec" => %{"command" => ["/app/bin/ehos", "eval", "System.halt(0)"]}}
+
+      refused = [
+        put_in(job, container ++ ["startupProbe"], run),
+        put_in(job, container ++ ["livenessProbe"], run),
+        put_in(job, container ++ ["lifecycle"], %{"postStart" => run}),
+        put_in(job, pod ++ ["hostAliases"], [
+          %{"ip" => "10.0.0.1", "hostnames" => ["pg16.stand-in.test"]}
+        ]),
+        put_in(job, pod ++ ["dnsPolicy"], "None")
+        |> put_in(pod ++ ["dnsConfig"], %{"nameservers" => ["10.0.0.1"]}),
+        put_in(job, ["spec", "parallelism"], 50) |> put_in(["spec", "completions"], 50),
+        put_in(job, ["spec", "backoffLimit"], 6),
+        put_in(job, ["spec", "activeDeadlineSeconds"], 86_400)
+      ]
+
+      for manifest <- refused do
+        assert create_as(operator(), @data, manifest, dir) == {:denied, @writes},
+               inspect(manifest, pretty: true)
+      end
+    end
+
+    test "refuses a check Job for a database the chart does not list, and a CronJob", %{
+      job: job,
+      dir: dir
+    } do
+      unlisted =
+        job
+        |> put_in(["metadata", "labels"], %{"ehos.empowered.house/resource-check" => "elsewhere"})
+        |> put_in(["spec", "template", "metadata", "labels"], %{
+          "ehos.empowered.house/resource-check" => "elsewhere"
+        })
+
+      assert create_as(operator(), @data, unlisted, dir) == {:denied, @writes}
+
+      cron = %{
+        "apiVersion" => "batch/v1",
+        "kind" => "CronJob",
+        "metadata" => %{"name" => "ehos-check-every-minute", "namespace" => @data},
+        "spec" => %{"schedule" => "* * * * *", "jobTemplate" => %{"spec" => job["spec"]}}
+      }
+
+      refute create_as(operator(), @data, cron, dir) == :allowed
+    end
+  end
+
+  describe "admission of an environment's rule" do
+    setup do
+      name = "cluster-test-#{System.unique_integer([:positive])}"
+
+      dir =
+        Path.join(System.tmp_dir!(), "ehos-stand-in-env-#{System.unique_integer([:positive])}")
+
+      kubectl!(["-n", namespace(), "apply", "-f", write!(environment(name), dir)])
+
+      on_exit(fn ->
+        kubectl(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+        File.rm_rf!(dir)
+      end)
+
+      managed = "ehos-env-#{name}"
+
+      await("#{managed} was not made", 60, fn ->
+        match?({_output, 0}, kubectl(["get", "namespace", managed]))
+      end)
+
+      %{managed: managed, rule_dir: dir}
+    end
+
+    test "admits a listed range on its database's port, and nothing else", %{
+      managed: managed,
+      range: range,
+      rule_dir: dir
+    } do
+      assert create_as(operator(), managed, rule(managed, range, 5432), dir) == :allowed
+
+      for refused <- [
+            rule(managed, "10.99.0.0/24", 5432),
+            rule(managed, range, 5433),
+            rule(managed, range, 5432, except: [String.replace(range, "/28", "/30")])
+          ] do
+        assert create_as(operator(), managed, refused, dir) == {:denied, @environment_network},
+               inspect(refused, pretty: true)
+      end
+    end
+  end
+
+  test "the chart's admission policies hold the listed values and compile" do
+    for policy <- [@writes, @environment_network] do
+      status =
+        kubectl_stdout!(["get", "validatingadmissionpolicy", policy, "-o", "json"])
+        |> Jason.decode!()
+        |> Map.fetch!("status")
+
+      assert status["typeChecking"] in [%{}, nil], inspect(status, pretty: true)
+    end
+  end
+
+  # The object's status once the operator has written a check's result.
+  defp await_checked(name) do
+    await("#{name} was not checked", 300, fn -> checked(name) end)
+  end
+
+  defp checked(name) do
+    with {json, 0} <- kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]),
+         %{"checks" => checks} = status when is_list(checks) <- Jason.decode!(json)["status"] do
+      status
+    else
+      _not_yet -> nil
+    end
+  end
+
+  defp fit(status) do
+    condition = Enum.find(status["conditions"], &(&1["type"] == "Fit"))
+    {condition["status"], condition["reason"]}
+  end
+
+  defp lines(status), do: Map.new(status["checks"], &{&1["name"], &1["passed"]})
+
+  defp operator, do: service_account("operator")
+
+  # The check Job of `entry`, as the operator makes it with the image the cluster runs.
+  defp check_job(entry) do
+    image =
+      kubectl_stdout!([
+        "-n",
+        namespace(),
+        "get",
+        "deployment",
+        "ehos-operator",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}"
+      ])
+
+    settings = %{Ehos.OperatorSettings.environment() | image: image, pull_credential: nil}
+
+    listed = %{
+      version: entry["version"],
+      host: entry["host"],
+      port: 5432,
+      database: entry["database"],
+      address_ranges: entry["addressRanges"],
+      managing_role_secret: entry["managingRoleSecret"],
+      administrator_role: entry["administratorRole"]
+    }
+
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    ResourceCheckJob.job(entry["name"], "uid", listed, 1, now, settings)
+  end
+
+  defp secret(env, name) do
+    Enum.map(env, fn
+      %{"name" => "PGPASSWORD"} = variable ->
+        put_in(variable, ["valueFrom", "secretKeyRef", "name"], name)
+
+      variable ->
+        variable
+    end)
+  end
+
+  defp host(env, host) do
+    Enum.map(env, fn
+      %{"name" => "PGHOST"} -> %{"name" => "PGHOST", "value" => host}
+      variable -> variable
+    end)
+  end
+
+  defp rule(namespace, range, port, opts \\ []) do
+    block = %{"cidr" => range}
+    block = if opts[:except], do: Map.put(block, "except", opts[:except]), else: block
+
+    %{
+      "apiVersion" => "networking.k8s.io/v1",
+      "kind" => "NetworkPolicy",
+      "metadata" => %{
+        "name" => "ehos-data-stand-in",
+        "namespace" => namespace,
+        "labels" => %{"app.kubernetes.io/managed-by" => "ehos-operator"}
+      },
+      "spec" => %{
+        "podSelector" => %{"matchLabels" => %{"ehos.empowered.house/application" => "ledger"}},
+        "policyTypes" => ["Egress"],
+        "egress" => [
+          %{"to" => [%{"ipBlock" => block}], "ports" => [%{"port" => port, "protocol" => "TCP"}]}
+        ]
+      }
+    }
+  end
+
+  # The four databases the release lists, all at the stand-ins' /28.
+  defp entries(range, ca, other_ca) do
+    fit = %{
+      "name" => "stand-in-fit",
+      "version" => 16,
+      "host" => "pg16." <> @domain,
+      "database" => "ehos",
+      "ca" => ca,
+      "addressRanges" => [range],
+      "managingRoleSecret" => "stand-in-manager",
+      "administratorRole" => "dba"
+    }
+
+    [
+      fit,
+      %{fit | "name" => "stand-in-wrong-ca", "ca" => other_ca},
+      %{fit | "name" => "stand-in-superuser", "managingRoleSecret" => "stand-in-superuser"},
+      %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain}
+    ]
+  end
+
+  # The last /28 of the cluster's Docker network, and its first two addresses: the nodes take
+  # the first addresses of the network, so none is there.
+  defp stand_in_addresses do
+    {json, 0} = System.cmd("docker", ["network", "inspect", @network])
+
+    subnet =
+      json
+      |> Jason.decode!()
+      |> hd()
+      |> get_in(["IPAM", "Config"])
+      |> Enum.map(& &1["Subnet"])
+      |> Enum.find(&(not String.contains?(&1, ":")))
+
+    [address, prefix] = String.split(subnet, "/")
+    {:ok, {a, b, c, d}} = :inet.parse_ipv4strict_address(String.to_charlist(address))
+    base = Bitwise.bsl(a, 24) + Bitwise.bsl(b, 16) + Bitwise.bsl(c, 8) + d
+    size = Bitwise.bsl(1, 32 - String.to_integer(prefix))
+    last = base + size - 16
+
+    {ip(last) <> "/28", [ip(last + 1), ip(last + 2)]}
+  end
+
+  defp ip(n) do
+    Enum.map_join([24, 16, 8, 0], ".", &(n |> Bitwise.bsr(&1) |> Bitwise.band(255)))
+  end
+
+  defp token, do: 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+
+  # A CA of the test's own, a server certificate for both names from it, and a second CA that
+  # signed nothing the servers present.
+  defp certificates!(dir) do
+    path = &Path.join(dir, &1)
+
+    for name <- ["ca", "other-ca"] do
+      openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{path.("#{name}.key")}))
+
+      openssl!(
+        ~w(req -x509 -new -key #{path.("#{name}.key")} -subj /CN=#{name} -days 2 -out #{path.("#{name}.crt")})
+      )
+    end
+
+    openssl!(~w(ecparam -name prime256v1 -genkey -noout -out #{path.("server.key")}))
+
+    openssl!(
+      ~w(req -new -key #{path.("server.key")} -subj /CN=pg16.#{@domain} -out #{path.("server.csr")})
+    )
+
+    File.write!(path.("san.ext"), "subjectAltName=DNS:pg16.#{@domain},DNS:pg15.#{@domain}\n")
+
+    openssl!(
+      ~w(x509 -req -in #{path.("server.csr")} -CA #{path.("ca.crt")} -CAkey #{path.("ca.key")}
+         -CAcreateserial -days 2 -extfile #{path.("san.ext")} -out #{path.("server.crt")})
+    )
+
+    for file <- ["server.key", "server.crt"], do: File.chmod!(path.(file), 0o644)
+    {File.read!(path.("ca.crt")), File.read!(path.("other-ca.crt"))}
+  end
+
+  # A server that takes connections over TLS alone, prepared as D-170 tells an administrator: the
+  # managing role may create roles and has CREATE on its one database, PUBLIC has no TEMPORARY or
+  # CREATE there and no CONNECT elsewhere. Its own group stands for one a provisioning made.
+  defp server!(name, image, address, passwords, dir) do
+    File.write!(Path.join(dir, "pg_hba.conf"), """
+    local all all trust
+    hostssl all all 0.0.0.0/0 scram-sha-256
+    host all all 0.0.0.0/0 reject
+    """)
+
+    File.mkdir_p!(Path.join(dir, "init"))
+
+    File.write!(Path.join([dir, "init", "init.sql"]), """
+    CREATE ROLE manager LOGIN PASSWORD '#{passwords.manager}' CREATEROLE CONNECTION LIMIT 10;
+    CREATE ROLE dba LOGIN PASSWORD '#{token()}';
+    CREATE DATABASE ehos;
+    GRANT CREATE ON DATABASE ehos TO manager;
+    REVOKE TEMPORARY, CREATE ON DATABASE ehos FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+    REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+    SET ROLE manager;
+    CREATE ROLE ehos_ledger_stand_in_read NOLOGIN;
+    """)
+
+    for file <- ["pg_hba.conf", "init/init.sql"], do: File.chmod!(Path.join(dir, file), 0o644)
+    File.chmod!(Path.join(dir, "init"), 0o755)
+
+    _ = System.cmd("docker", ["rm", "-f", name], stderr_to_stdout: true)
+
+    start = """
+    cp /stand-in/server.key /stand-in/server.crt /var/lib/postgresql/ &&
+    chown postgres:postgres /var/lib/postgresql/server.key /var/lib/postgresql/server.crt &&
+    chmod 600 /var/lib/postgresql/server.key &&
+    exec docker-entrypoint.sh postgres -c ssl=on
+      -c ssl_cert_file=/var/lib/postgresql/server.crt
+      -c ssl_key_file=/var/lib/postgresql/server.key
+      -c hba_file=/stand-in/pg_hba.conf
+    """
+
+    {output, status} =
+      System.cmd(
+        "docker",
+        [
+          "run",
+          "-d",
+          "--name",
+          name,
+          "--network",
+          @network,
+          "--ip",
+          address,
+          "-e",
+          "POSTGRES_PASSWORD=" <> passwords.superuser,
+          "-v",
+          "#{dir}:/stand-in:ro",
+          "-v",
+          "#{Path.join(dir, "init")}:/docker-entrypoint-initdb.d:ro",
+          image,
+          "sh",
+          "-c",
+          String.replace(start, "\n", " ")
+        ],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, "docker run #{name} exited #{status}:\n#{output}"
+
+    await("#{name} did not take connections", 120, fn ->
+      match?(
+        {_output, 0},
+        System.cmd("docker", ["exec", name, "pg_isready", "-h", address, "-U", "postgres"],
+          stderr_to_stdout: true
+        )
+      )
+    end)
+  end
+
+  # CoreDNS answers the stand-ins' names inside the cluster, as k3s imports *.server files.
+  defp names!(addresses) do
+    hosts =
+      for {{_name, _image, host, _index}, address} <- Enum.zip(@servers, addresses),
+          do: "    #{address} #{host}"
+
+    block = "#{@domain}:53 {\n  hosts {\n#{Enum.join(hosts, "\n")}\n  }\n}\n"
+    patch = Jason.encode!(%{"data" => %{@coredns_key => block}})
+
+    kubectl!([
+      "-n",
+      "kube-system",
+      "patch",
+      "configmap",
+      "coredns-custom",
+      "--type=merge",
+      "-p",
+      patch
+    ])
+
+    restart_coredns!()
+  end
+
+  defp restart_coredns! do
+    patch =
+      Jason.encode!(%{
+        "spec" => %{
+          "template" => %{
+            "metadata" => %{"annotations" => %{@coredns_rule => token()}}
+          }
+        }
+      })
+
+    kubectl!(["-n", "kube-system", "patch", "deployment", "coredns", "--type=merge", "-p", patch])
+    kubectl!(["-n", "kube-system", "rollout", "status", "deployment/coredns", "--timeout=2m"])
+  end
+
+  # The administrator's Secrets: the managing role, and the server's superuser in its place.
+  defp secrets!(passwords) do
+    for {name, user, password} <- [
+          {"stand-in-manager", "manager", passwords.manager},
+          {"stand-in-superuser", "postgres", passwords.superuser}
+        ] do
+      kubectl(["-n", @data, "delete", "secret", name, "--ignore-not-found"])
+
+      kubectl!([
+        "-n",
+        @data,
+        "create",
+        "secret",
+        "generic",
+        name,
+        "--type=kubernetes.io/basic-auth",
+        "--from-literal=username=#{user}",
+        "--from-literal=password=#{password}"
+      ])
+    end
+  end
+
+  # The release back as it was, then what the release does not own: the objects its hook wrote,
+  # the check Jobs, the Secrets, the names and the servers.
+  defp restore(revision, dir) do
+    {output, status} = ClusterRelease.rollback(revision)
+    if status != 0, do: IO.puts("helm rollback to #{revision} exited #{status}:\n#{output}")
+
+    for name <- ["stand-in-fit", "stand-in-wrong-ca", "stand-in-superuser", "stand-in-old"] do
+      kubectl(["-n", namespace(), "delete", "ehosresource", name, "--ignore-not-found"])
+    end
+
+    kubectl(["-n", @data, "delete", "jobs", "-l", "ehos.empowered.house/resource-check"])
+
+    kubectl([
+      "-n",
+      @data,
+      "delete",
+      "secret",
+      "stand-in-manager",
+      "stand-in-superuser",
+      "--ignore-not-found"
+    ])
+
+    patch = Jason.encode!(%{"data" => %{@coredns_key => nil}})
+
+    kubectl([
+      "-n",
+      "kube-system",
+      "patch",
+      "configmap",
+      "coredns-custom",
+      "--type=merge",
+      "-p",
+      patch
+    ])
+
+    restart_coredns!()
+
+    for {name, _image, _host, _index} <- @servers,
+        do: System.cmd("docker", ["rm", "-f", name], stderr_to_stdout: true)
+
+    File.rm_rf!(dir)
+  end
+end
