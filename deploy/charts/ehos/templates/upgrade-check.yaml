@@ -57,9 +57,10 @@ metadata:
   namespace: {{ include "ehos.namespace" . }}
   annotations:
     helm.sh/hook: pre-upgrade
-    # A Job that refused, or failed, is kept until the next upgrade, with its log. One that
-    # succeeded goes: its pod carries the governance plane's component label, by which tools and
-    # tests find the governance plane's pods.
+    # A Job that refused, or failed, is kept until the next upgrade, with its log, and its pod
+    # matches the governance plane's component label until then. One that succeeded goes, with its
+    # pod, by which label tools and tests find the governance plane's pods; a check it skipped
+    # leaves no record then but the governance plane's own refusal and Helm's --wait result.
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
