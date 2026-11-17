@@ -54,6 +54,11 @@ GitHub (`docs/releases.md`).
   background work that deploys and expires also stops. EHOS's API answers 503 with the code
   `upgrade_in_progress`, and the console shows the same sentence on the page. Before, that server
   decided by the rules of the earlier version.
+- A withdrawn service agreement stops the application's connections to the utility service also
+  when the service's rollout is stalled. Before, the application could connect until a new
+  deployment of the service. A mapped domain and a service agreement given while a rollout is
+  stalled now also reach the cluster. The `EhosDeployment` status has the new field
+  `stalledDeployment`.
 
 ## [0.29.0] - 2026-11-16
 
