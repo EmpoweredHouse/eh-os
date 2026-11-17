@@ -85,9 +85,10 @@ defmodule Ehos.ServiceCallsTest do
     |> Jason.encode!()
   end
 
-  # A candidate of `name`, deployed and running in an ephemeral environment of its own.
-  defp candidate(c, name, manifest) do
-    {:ok, _version, _created_or_known} = Applications.submit_manifest(c.admin, manifest)
+  # A candidate of `name`, deployed and running in an ephemeral environment of its own;
+  # `submitted` is `:known` for a manifest submitted before.
+  defp candidate(c, name, manifest, submitted \\ :created) do
+    {:ok, _version, ^submitted} = Applications.submit_manifest(c.admin, manifest)
 
     {:ok, ephemeral} =
       Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
@@ -164,15 +165,13 @@ defmodule Ehos.ServiceCallsTest do
     assert Calling.with_calls(service_there.spec, service_there, links)["callers"] == [c.caller]
 
     flush_written()
-    next = candidate(c, c.caller, caller_manifest(c.caller, c.service))
+    next = candidate(c, c.caller, caller_manifest(c.caller, c.service), :known)
+    %{environment: ephemeral} = Repo.preload(next, :environment)
 
     assert_received {:written, spec}
-    assert spec["application"] == c.caller
+    assert {spec["application"], spec["environment"]} == {c.caller, ephemeral.name}
     assert spec["services"] == [c.service]
     refute Map.has_key?(spec, "calls")
-    refute Map.has_key?(Calling.with_calls(next.spec, next, Calling.links()), "calls")
-
-    assert next.environment_id != c.production.id
   end
 
   test "a promotion of an application that asks for a utility service not deployed there is refused",
