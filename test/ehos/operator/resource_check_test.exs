@@ -5,7 +5,10 @@ defmodule Ehos.Operator.ResourceCheckTest do
   # on every database locks their rows in pg_database until the test ends.
   use Ehos.DataCase, async: false
 
-  alias Ehos.Operator.ResourceCheck
+  import ExUnit.CaptureIO
+  import Hammox
+
+  alias Ehos.Operator.{ResourceCheck, ResourceCheckJob}
 
   @moduletag evidence: "D-170"
 
@@ -272,6 +275,84 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert Enum.map(ResourceCheck.failed_connection(refused), &{&1["name"], &1["passed"]}) ==
              [{"reachable", true}, {"certificate", true}, {"signIn", false}]
   end
+
+  test "connects verified against the entry's CA by the host's name, or without TLS to see it refused" do
+    env = %{
+      "PGHOST" => "billing-db.example.com",
+      "PGPORT" => "6432",
+      "PGDATABASE" => "ehos",
+      "PGUSER" => "manager",
+      "PGPASSWORD" => "secret",
+      "PGSSLROOTCERT" => "/etc/ehos/resource-ca/ca.crt"
+    }
+
+    tls = ResourceCheck.connection(env, :tls)
+
+    assert {tls[:hostname], tls[:port], tls[:database], tls[:ssl]} ==
+             {"billing-db.example.com", 6432, "ehos",
+              [cacertfile: "/etc/ehos/resource-ca/ca.crt"]}
+
+    assert ResourceCheck.connection(env, :plain)[:ssl] == false
+    assert ResourceCheck.connection(env, :plain)[:connect_timeout] == 10_000
+  end
+
+  test "a connection that fails for another reason says the server does not answer" do
+    assert [%{"name" => "reachable", "passed" => false, "message" => message}] =
+             ResourceCheck.failed_connection(%RuntimeError{message: "closed"})
+
+    assert message == "The server does not answer: closed."
+  end
+
+  describe "a run of the Job" do
+    setup :verify_on_exit!
+
+    @tag :tmp_dir
+    test "prints that a server without TLS answers and does not offer it", %{tmp_dir: dir} do
+      mock_variables(variables(dir, Repo.config()[:port]))
+
+      assert printed_result() == [
+               %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
+               %{
+                 "name" => "certificate",
+                 "passed" => false,
+                 "message" => "The server does not offer TLS."
+               }
+             ]
+    end
+
+    @tag :tmp_dir
+    test "prints that nothing answers at a closed port", %{tmp_dir: dir} do
+      mock_variables(variables(dir, 1))
+
+      assert [%{"name" => "reachable", "passed" => false}] = printed_result()
+    end
+  end
+
+  # The test database's server, as the Job's variables name a database outside.
+  defp variables(dir, port) do
+    ca = Path.join(dir, "ca.crt")
+    File.write!(ca, "")
+    config = Repo.config()
+
+    %{
+      "PGHOST" => config[:hostname],
+      "PGPORT" => to_string(port),
+      "PGDATABASE" => config[:database],
+      "PGUSER" => config[:username],
+      "PGPASSWORD" => config[:password],
+      "PGSSLROOTCERT" => ca,
+      "EHOS_RESOURCE_VERSION" => "16"
+    }
+  end
+
+  defp printed_result do
+    output = capture_io(&ResourceCheck.run/0)
+    assert {:ok, %{"checks" => checks}} = ResourceCheckJob.result(output)
+    checks
+  end
+
+  defp mock_variables(variables),
+    do: expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
 
   defp privilege?(sql), do: match?(%{rows: [[true]]}, Repo.query!(sql))
 end

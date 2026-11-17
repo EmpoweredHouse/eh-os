@@ -281,16 +281,16 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   # The object's status once the operator has written a check's result.
   defp await_checked(name) do
-    await("#{name} was not checked", 300, fn ->
-      case kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]) do
-        {json, 0} ->
-          status = Jason.decode!(json)["status"] || %{}
-          if is_list(status["checks"]), do: status
+    await("#{name} was not checked", 300, fn -> checked(name) end)
+  end
 
-        _missing ->
-          nil
-      end
-    end)
+  defp checked(name) do
+    with {json, 0} <- kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]),
+         %{"checks" => checks} = status when is_list(checks) <- Jason.decode!(json)["status"] do
+      status
+    else
+      _not_yet -> nil
+    end
   end
 
   defp fit(status) do

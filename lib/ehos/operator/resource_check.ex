@@ -114,6 +114,9 @@ defmodule Ehos.Operator.ResourceCheck do
     end
   end
 
+  # Postgrex's pool keeps a failed connection's reason to its log; the protocol's own connect,
+  # which the pool calls, returns it. Postgrex hides that module from its docs, so a Postgrex
+  # upgrade may change it: this module's tests of each failure, and the cluster test, show it.
   defp probe(options) do
     case Postgrex.Protocol.connect([types: Postgrex.DefaultTypes] ++ options) do
       {:ok, state} -> {:ok, state}
@@ -139,11 +142,11 @@ defmodule Ehos.Operator.ResourceCheck do
 
   @doc """
   The lines a failed connection gives, the first four in order up to the one that failed, from
-  the error `Postgrex.Protocol.connect/1` returned.
+  the error one connection attempt returned.
 
-      iex> [_reachable] = Ehos.Operator.ResourceCheck.failed_connection(%DBConnection.ConnectionError{message: "tcp connect (db.example.com:5432): timeout"})
-      iex> _reachable["passed"]
-      false
+      iex> [reachable] = Ehos.Operator.ResourceCheck.failed_connection(%DBConnection.ConnectionError{message: "tcp connect (db.example.com:5432): timeout"})
+      iex> {reachable["name"], reachable["passed"]}
+      {"reachable", false}
   """
   @spec failed_connection(Exception.t()) :: [line()]
   def failed_connection(%DBConnection.ConnectionError{message: "tcp " <> _rest} = error),
@@ -335,17 +338,22 @@ defmodule Ehos.Operator.ResourceCheck do
     line = administrator_role(query, administrator)
 
     # D-170: a managing role that failed a line grants nothing, even where it could.
-    if line["passed"] and Enum.all?(lines, & &1["passed"]) do
-      for [group] <- query.(groups_sql(), []) do
+    if line["passed"] and Enum.all?(lines, & &1["passed"]), do: granted(query, administrator)
+
+    Map.merge(%{"checks" => lines ++ [line]}, groups(query))
+  end
+
+  defp granted(query, administrator) do
+    for [group] <- query.(groups_sql(), []) do
+      _rows =
         query.(
           "GRANT #{quoted(group)} TO #{quoted(administrator)} " <>
             "WITH ADMIN TRUE, INHERIT FALSE, SET FALSE",
           []
         )
-      end
     end
 
-    Map.merge(%{"checks" => lines ++ [line]}, groups(query))
+    :ok
   end
 
   defp administrator_role(query, administrator) do

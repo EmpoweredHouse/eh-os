@@ -296,6 +296,53 @@ defmodule Ehos.Operator.ResourceControllerTest do
     assert %{"status" => "Unknown", "reason" => "SettingsDiffer"} = condition(axn)
   end
 
+  describe "a pass that cannot do its part" do
+    test "says the operator has no settings" do
+      stub(Ehos.Operator.SettingsMock, :environment, fn -> nil end)
+
+      assert %{"status" => "Unknown", "reason" => "NotConfigured"} = condition(run(object()))
+    end
+
+    test "says the check Jobs cannot be read" do
+      expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", _labels ->
+        {:error, :timeout}
+      end)
+
+      assert %{"status" => "Unknown", "reason" => "NotRead"} = condition(run(object()))
+    end
+
+    test "says the check Job cannot be made" do
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> {:error, {:forbidden, "refused"}} end)
+
+      assert %{"status" => "Unknown", "reason" => "NotStarted", "message" => message} =
+               condition(run(object()))
+
+      assert message == "The check Job cannot be made: refused."
+    end
+
+    test "fails the overlap when the cluster's own ranges cannot be read" do
+      stub(KubeMock, :list_every, fn _conn, _api, _kind -> {:error, :timeout} end)
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(@result))
+      mock_deleted(self())
+
+      axn = run(object())
+
+      assert %{"name" => "overlap", "passed" => false} = List.last(axn.status["checks"])
+      assert %{"status" => "False", "reason" => "Unfit"} = condition(axn)
+    end
+
+    test "fails when the check's pod or its log cannot be read" do
+      mock_jobs([job(state: "Complete")])
+
+      expect(KubeMock, :list, fn _conn, "v1", "Pod", "ehos-data", _labels -> {:ok, []} end)
+      mock_deleted(self())
+
+      assert %{"status" => "False", "reason" => "CheckFailed"} = condition(run(object()))
+    end
+  end
+
   defp mock_jobs(jobs) do
     expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", labels ->
       assert labels == %{"ehos.empowered.house/resource-check" => "billing-db"}

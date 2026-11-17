@@ -142,7 +142,7 @@ defmodule Ehos.Operator.KubeImpl do
     operation =
       "v1"
       |> K8s.Client.get("pods/log", namespace: namespace, name: name)
-      |> K8s.Operation.put_query_param(:limitBytes, limit_bytes)
+      |> K8s.Operation.put_query_param(:limitBytes, Integer.to_string(limit_bytes))
 
     case read(operation, conn) do
       {:ok, text} when is_binary(text) -> {:ok, text}
