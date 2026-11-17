@@ -151,11 +151,40 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
   defp provisioned(conn, %{"metadata" => %{"name" => name}} = job) do
     case Kube.current().get(conn, "batch/v1", "Job", @data, name) do
-      {:error, :not_found} -> started(Kube.current().create(conn, job), name)
+      {:error, :not_found} -> after_earlier(conn, job)
       {:ok, found} -> state(conn, found, name)
       {:error, reason} -> {:error, "ProvisioningNotStarted", describe(reason)}
     end
   end
+
+  # One provisioning at a time for an application: an earlier Job, made with a password the copies
+  # no longer hold, would set it after this one set the new one, if it ran last.
+  defp after_earlier(conn, %{"metadata" => %{"name" => name, "labels" => labels}} = job) do
+    prefix = String.replace(name, ~r/[0-9a-f]{10}\z/, "")
+
+    case Kube.current().list(conn, "batch/v1", "Job", @data, labels) do
+      {:ok, jobs} ->
+        jobs
+        |> Enum.map(&get_in(&1, ["metadata", "name"]))
+        |> Enum.zip(jobs)
+        |> Enum.find(fn {other, found} ->
+          other != name and String.starts_with?(other, prefix) and not finished?(found)
+        end)
+        |> started_after(conn, job)
+
+      {:error, reason} ->
+        {:error, "ProvisioningNotStarted", describe(reason)}
+    end
+  end
+
+  defp started_after(nil, conn, %{"metadata" => %{"name" => name}} = job),
+    do: started(Kube.current().create(conn, job), name)
+
+  defp started_after({earlier, _job}, _conn, _job_now),
+    do:
+      {:error, "Provisioning",
+       "The provisioning Job #{earlier}, made with an earlier password, is still running; " <>
+         "the next one waits for it."}
 
   defp started(result, name) when result in [:ok, {:error, :already_exists}],
     do: {:error, "Provisioning", "The provisioning Job #{name} is starting."}

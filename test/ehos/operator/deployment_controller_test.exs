@@ -880,6 +880,24 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert message =~ "result cannot be read now"
     end
 
+    # A password replaced while a provisioning runs: the Job with the earlier one must not set it
+    # after the next sets the new one.
+    test "starts no provisioning while an earlier one of the application runs", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, deployment())
+      earlier = provisioning_job(cluster)["metadata"]["name"]
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+      flush_writes()
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~ earlier
+      refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
+    end
+
     test "says a Job that ended without a result failed", %{cluster: cluster} do
       checked(cluster)
       run(:add, deployment())
