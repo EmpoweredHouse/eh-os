@@ -302,6 +302,10 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       assert DateTime.diff(ended_at, session.expires_at, :millisecond) >= -2_000,
              "#{session.user}'s held connection ended #{DateTime.diff(session.expires_at, ended_at)} s before its end"
 
+      # Nor later than a sweep of the keeper after it, each connection on its own clock.
+      assert DateTime.diff(ended_at, session.expires_at, :millisecond) <= @keeper_ms,
+             "#{session.user}'s held connection ended #{DateTime.diff(ended_at, session.expires_at)} s after its end"
+
       assert output =~ "terminating connection due to administrator command",
              "#{session.user}'s held connection ended otherwise than by the keeper: #{output}"
     end
