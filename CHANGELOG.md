@@ -73,11 +73,11 @@ GitHub (`docs/releases.md`).
   running version serves in public. While the rollout of a utility service is stalled, a service
   agreement given or withdrawn now reaches the rule that admits its callers. The `EhosDeployment`
   status has the new field `stalledDeployment`.
-- The operator no longer puts back the previous version of a deployment that was available when a
-  later rollout of the same deployment does not progress, such as a restart, or a rollout after
-  EHOS changes its mapped domains or service agreements. Before, the operator put back the
-  previous version and kept it until the next deployment, so a new mapped domain or service
-  agreement did not reach the pods. The `EhosDeployment` reports such a rollout as not progressing.
+- When EHOS changes the mapped domains or service agreements of a deployment that was available,
+  and the rollout that follows does not progress, the operator no longer puts back the deployment
+  as it was with the earlier domains or service agreements. Before, it kept that copy until the
+  next deployment, so the change did not reach the pods. The `EhosDeployment` reports such a
+  rollout as not progressing.
 
 ### Security
 
