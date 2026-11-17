@@ -111,7 +111,7 @@ spec:
     # image and its one command; the variables it sets, from the chart's values for the resource
     # its label names, with no other variable or argument; that resource's CA and a scratch
     # directory, and no other volume; one container, no init container, no service account's
-    # token; the pull credential's copy or none; the one label the chart's rule for that resource
+    # token; the pull credentials the keeper pulls with there, or none; the one label the chart's rule for that resource
     # selects by, on the Job and on its pod, beside the labels the API server adds to a Job's pod
     # before admission reads it.
     - name: checkJob
@@ -126,7 +126,8 @@ spec:
         !has(object.spec.template.spec.ephemeralContainers) &&
         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
         object.spec.template.spec.?serviceAccountName.orValue('default') == 'default' &&
-        object.spec.template.spec.?imagePullSecrets.orValue([]).all(secret, secret.name == 'ehos-pull') &&
+        object.spec.template.spec.?imagePullSecrets.orValue([]).all(secret,
+          secret.name in {{ include "ehos.dataPullSecrets" . }}) &&
         object.spec.template.spec.?volumes.orValue([]).size() == 2 &&
         object.spec.template.spec.volumes.all(volume,
           (volume.name == 'resource-ca' && has(volume.configMap) && !has(volume.configMap.items) &&

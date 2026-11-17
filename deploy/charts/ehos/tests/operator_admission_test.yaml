@@ -431,10 +431,24 @@ tests:
           pattern: "request.resource.group == 'batch' && request.resource.resource == 'jobs'"
       - matchRegex:
           path: spec.variables[?(@.name == "checkJob")].expression
+          pattern: "secret.name in \\[\\]\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "checkJob")].expression
           pattern: "container.image == 'ghcr.io/empoweredhouse/ehos@sha256:a{64}' &&\\s+container.\\?command.orValue\\(\\[\\]\\) == \\['/app/bin/ehos', 'eval', 'Ehos.Operator.ResourceCheck.run\\(\\)'\\]"
       - matchRegex:
           path: spec.validations[12].expression
           pattern: "request.operation == 'DELETE' &&\\s+variables.oldLabels\\[\\?'ehos.empowered.house/resource-check'\\].orValue\\(''\\) in variables.checks"
+
+  # The keeper's pull credentials in ehos-data, whose copies the installer makes there.
+  - it: lets a check Job pull with the keeper's credentials alone
+    documentIndex: 0
+    set:
+      imagePullSecrets:
+        - name: ehos-pull-credential
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "checkJob")].expression
+          pattern: "secret.name in \\[\"ehos-pull-credential\"\\]\\)"
 
   - it: lists no check Job when the chart lists no database outside the installation
     documentIndex: 0

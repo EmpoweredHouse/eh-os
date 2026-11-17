@@ -531,6 +531,22 @@ defmodule Ehos.Operator.EnvironmentTest do
       end
     end
 
+    # D-170: what a pod of EHOS's image in ehos-data pulls with, as the keeper does.
+    test "read the pull credentials of ehos-data, none from a chart before them" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      assert {:ok, %{data_pull_secrets: []}} = read.(base)
+
+      assert {:ok, %{data_pull_secrets: ["ehos-pull-credential"]}} =
+               read.(Map.put(base, "dataPullSecrets", ["ehos-pull-credential"]))
+
+      for wrong <- [[""], "ehos-pull-credential", [1]] do
+        assert {:error, reason} = read.(Map.put(base, "dataPullSecrets", wrong))
+        assert reason =~ "dataPullSecrets is not a list of names"
+      end
+    end
+
     test "read the longest a database session lasts, and refuse one above eight hours" do
       base = Jason.decode!(@settings_json)
       read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)

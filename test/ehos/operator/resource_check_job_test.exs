@@ -71,16 +71,16 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
            ]
   end
 
-  test "names the administrator's role, and the pull credential's copy, when there are" do
+  test "names the administrator's role, and the keeper's pull credentials, when there are" do
     entry = %{@entry | administrator_role: "alice@example.com"}
-    settings = settings(%{pull_credential: "/etc/ehos/pull/.dockerconfigjson"})
+    settings = settings(%{data_pull_secrets: ["ehos-pull-credential"]})
     job = ResourceCheckJob.job("billing-db", "uid-1", entry, 1, @started, settings)
     pod = job["spec"]["template"]["spec"]
 
     assert List.last(hd(pod["containers"])["env"]) ==
              %{"name" => "EHOS_ADMINISTRATOR_ROLE", "value" => "alice@example.com"}
 
-    assert pod["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
+    assert pod["imagePullSecrets"] == [%{"name" => "ehos-pull-credential"}]
   end
 
   test "is a Job of its own for each check, within a Job's 63 characters" do

@@ -147,10 +147,15 @@ defmodule Ehos.Operator.ResourceCheckJob do
           Environment.tmp_volume(settings)
         ]
       },
-      # D-170: the pull credential's copy in ehos-data is the installer's to make.
-      Environment.image_pull_secrets(settings)
+      pull_secrets(settings.data_pull_secrets)
     )
   end
+
+  # D-170: as the keeper pulls EHOS's image in ehos-data, with the copies the installer makes there.
+  defp pull_secrets([]), do: %{}
+
+  defp pull_secrets(names),
+    do: %{"imagePullSecrets" => Enum.map(names, &%{"name" => &1})}
 
   defp variables(entry) do
     [
