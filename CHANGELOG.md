@@ -57,10 +57,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- Plug 1.20.4, from 1.20.3, for EEF-CVE-2026-120287: the multipart parser did not count the
-  framing and the empty headers of each part towards its length limit. A request under the limit
-  could make a node parse much more than the limit allows. EHOS parses multipart bodies on its
-  public endpoint before it checks who sends them.
+- Plug 1.20.4, from 1.20.3, for EEF-CVE-2026-120287: the multipart parser counted a part with no
+  headers as 0 bytes towards its length limit. A request with many such parts could make a node
+  read and parse much more than the limit. EHOS parses multipart bodies on its public endpoint
+  before it checks who sends them.
 
 ## [0.29.0] - 2026-11-16
 
