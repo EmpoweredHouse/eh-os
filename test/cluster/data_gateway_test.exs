@@ -3,9 +3,10 @@ defmodule Ehos.Cluster.DataGatewayTest do
   # through the data gateway at data.<host>, with `ehosctl`'s own client (D-180), the session's
   # key and the gateway CA EHOS hands out (D-181), and signs in with TLS end to end against the
   # data CA EHOS handed out, so the gateway carries what it cannot read. A tunnel closes within the
-  # gateway's check of fifteen seconds when the session ends through EHOS's API, and a new one is
-  # refused then; the gateway's check closes it when its person loses the binding (FM-20). It keeps
-  # an open tunnel while the governance plane is stopped, and refuses a new one then.
+  # gateway's check of fifteen seconds when the session ends through EHOS's API (with 4001, or with
+  # 1000 once the keeper ends the backend, #1653), and a new one is refused then; the gateway's check
+  # closes it when its person loses the binding (FM-20). It keeps an open tunnel while the governance
+  # plane is stopped, and refuses a new one then.
   #
   # The people are ledger's readers in production, bound and given credentials in the governance
   # pod (test/support/cluster/data_gateway_people.exs). Not async: a test stops the governance plane.
@@ -133,15 +134,22 @@ defmodule Ehos.Cluster.DataGatewayTest do
   test "a tunnel closes within fifteen seconds of the session ending through EHOS's API, and a new one is refused",
        c do
     {port, _listener} = tunnel(c, c.key)
-    {:ok, _socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+    # Signed in, since with nothing sent the instance closes the gateway's connection after its
+    # authentication_timeout of 5 seconds, and the tunnel with it, whether the session ends or not.
+    conn = sign_in(c, port)
     assert_receive {:tunnel, {:open, _tunnel}}
+    # The tunnel still carries a statement at the last moment before the end.
+    assert {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
 
-    # The gateway closes it with 1000, "instance closed", even with no one signed in, before its
-    # check would close it with 4001 and the session's end; why is #1653's to find. Any close in
-    # the check's time counts here, and the gateway then refuses a new tunnel for the session's end.
-    assert_receive {:tunnel, {:closed, _tunnel, _close}}, @check_ms
+    # The end has the operator remove the session's role, which CloudNativePG drops, and the
+    # keeper's next sweep ends the backend: the gateway then closes with 1000, "instance closed",
+    # often before its check closes with 4001 and the end reason (#1653). The check bounds the
+    # close at its fifteen seconds; the reason it sends is shown alone once #1653 is fixed. The
+    # gateway then refuses a new tunnel for the session's end.
+    assert_receive {:tunnel, {:closed, _tunnel, close}}, @check_ms
+    assert {close.code, close.end_reason} in [{4001, :ended}, {1000, nil}]
     {:ok, _again} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
 
     assert {:refused, _tunnel, %{status: 409, reason: :ended, end_reason: :ended}} =
