@@ -91,9 +91,14 @@ defmodule Ehos.Operator.Provision do
       result
     else
       # A refusal, or what the transaction rolled back with.
-      {:error, %{"reason" => _reason} = result} -> result
-      {:error, _reason} -> refused("ProvisioningFailed", "The connection failed.")
-      %{"reason" => _reason} = refusal -> refusal
+      {:error, %{"reason" => _reason} = result} ->
+        result
+
+      {:error, _reason} ->
+        refused("ProvisioningFailed", "The connection failed during the provisioning.")
+
+      %{"reason" => _reason} = refusal ->
+        refusal
     end
   end
 
@@ -141,15 +146,14 @@ defmodule Ehos.Operator.Provision do
   the statement.
 
       iex> Ehos.Operator.Provision.statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: "permission denied to create role"}, query: "CREATE ROLE"})
-      %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role. Correct the password in its managingRoleSecret, or the role's rights."}
+      %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => "The server refuses the managing role: permission denied to create role. Give the role the rights its check lists."}
   """
   @spec statement_refused(Postgrex.Error.t()) :: result()
   def statement_refused(%Postgrex.Error{postgres: %{code: :insufficient_privilege, message: m}}),
     do:
       refused(
         "ManagingRoleRefused",
-        "The server refuses the managing role: #{m}. Correct the password in its " <>
-          "managingRoleSecret, or the role's rights."
+        "The server refuses the managing role: #{m}. Give the role the rights its check lists."
       )
 
   def statement_refused(%Postgrex.Error{postgres: %{message: message}}),
@@ -239,9 +243,9 @@ defmodule Ehos.Operator.Provision do
 
   # D-170: a role of the binding's names that is there is one the managing role made for this
   # binding, which its comment says. From PostgreSQL 16, CREATE ROLE gives its maker ADMIN OPTION
-  # on the role, recorded as granted by the bootstrap superuser, oid 10, which no other role can
-  # name as a grant's grantor: so a role another made and then granted to the managing role WITH
-  # ADMIN, its comment copied, is not taken for one it made. Answers those found.
+  # on the role, recorded as granted by the bootstrap superuser, oid 10, which only a superuser can
+  # record as a grant's grantor: so a role another role made and then granted to the managing role
+  # WITH ADMIN, its comment copied, is not taken for one it made. Answers those found.
   defp claimed(query, binding, roles) do
     rows =
       query.(

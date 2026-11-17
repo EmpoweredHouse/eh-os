@@ -132,7 +132,8 @@ defmodule Ehos.Operator.SessionController do
   # with no instance listed may not look. A deployment that cannot be read says nothing here: the
   # binding's own refusal follows.
   defp in_installation(conn, session) do
-    with %{} = settings <- Settings.current().environment(),
+    with %{external_resources: external} = settings when external != %{} <-
+           Settings.current().environment(),
          {:ok, deployment} <- deployment(conn, session),
          {:ok, %Binding{application: application, environment: environment} = binding}
          when application == session.application and environment == session.environment <-
@@ -157,10 +158,18 @@ defmodule Ehos.Operator.SessionController do
   # D-170: no role is made and none is looked for, so the session is ended and dropped at once,
   # and stays ended: an operator with no Role in ehos-data, where the chart lists no instance,
   # never reads there for it.
+  # A session whose role was made before its resource was listed outside has it ended and
+  # dropped as any other.
   defp outside(axn) do
     message =
       "The session's database is outside the installation, where EHOS opens no data session."
 
+    if recorded(axn.resource) != nil,
+      do: finished(axn, @outside, message),
+      else: none_made(axn, message)
+  end
+
+  defp none_made(axn, message) do
     axn
     |> condition("RoleApplied", "False", @outside, "No role is made for the session.")
     |> condition("Ended", "True", @outside, message)
@@ -334,7 +343,7 @@ defmodule Ehos.Operator.SessionController do
   defp removed(%Axn{resource: resource, conn: conn} = axn) do
     name = resource["metadata"]["name"]
 
-    if outside_ended?(resource) or outside_now?(conn, resource),
+    if outside_ended?(resource) or (recorded(resource) == nil and outside_now?(conn, resource)),
       do: released(axn),
       else: role_removed(axn, conn, name)
   end

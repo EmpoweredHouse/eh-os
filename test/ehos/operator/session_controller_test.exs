@@ -194,6 +194,23 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert_received {:finalizers, []}
     end
 
+    # The resource was an instance's when the role was made: it is ended and dropped there.
+    test "whose role was applied before, is ended as any other" do
+      stub(KubeMock, :get, fn
+        _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
+        _conn, _api, _kind, _namespace, _name -> {:error, :not_found}
+      end)
+
+      status = %{
+        "conditions" => [%{"type" => "RoleApplied", "status" => "True", "reason" => "Applied"}]
+      }
+
+      {session, _axn} = passes(session(status: status), 1)
+
+      assert %{"reason" => "OutsideInstallation"} = condition(session["status"], "Ended")
+      assert_received {:wrote, :delete, {"Secret", @secret}}
+    end
+
     test "lets its object go when it is deleted, with nothing to end" do
       {session, _axn} = passes(session(), 1)
 
