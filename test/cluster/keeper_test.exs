@@ -188,9 +188,10 @@ defmodule Ehos.Cluster.KeeperTest do
     # The session must outlive what comes before its end: its role applied, which waits for
     # CloudNativePG's next pass, up to 30 s (#1542); its first sign-in and two connections, a few
     # seconds; and the platform's stop, which its pods' 30 s grace bounds. About 70 s at the worst
-    # of each, so 90 s leaves 20 s for a loaded runner, and a run reports how much it left. The
-    # test then waits out the rest, so every second more is a second of each run.
-    session = session(context, "read", in_seconds(90))
+    # of each as measured; 150 s leaves as much again for a loaded runner, short of the bounds the
+    # waits below allow (3 minutes), and a run reports how much it left. The test then waits out
+    # the rest, so every second more is a second of each run.
+    session = session(context, "read", in_seconds(150))
     create!([session.object], context.dir)
     await_applied!(context, session)
 

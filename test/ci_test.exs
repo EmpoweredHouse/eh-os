@@ -96,7 +96,9 @@ defmodule Ehos.CITest do
     assert Enum.sort(shard_tags(plan, "tiers")) ==
              Enum.sort(["public_certificates" | other_tiers])
 
-    assert plan =~ ~s(if [[ "$ACTION" == labeled ]]; then shards=$full; fi)
+    assert plan =~
+             ~S{if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then shards=$full; fi}
+
     assert plan =~ ~s(if [[ "$FULL" == true ]]; then shards=$full; fi)
 
     assert jobs()["cluster"]["strategy"]["matrix"]["include"] =~
@@ -105,36 +107,34 @@ defmodule Ehos.CITest do
     assert jobs()["cluster"]["strategy"]["fail-fast"] == false
   end
 
-  test "the full run starts each night, by hand with full, or by the label cluster-full" do
+  test "the full run starts each night, by hand with full, or on a pull request labelled cluster-full" do
     %{"on" => on} = YamlElixir.read_from_file!(@workflow)
 
     assert [%{"cron" => _}] = on["schedule"]
-    assert "labeled" in on["pull_request"]["types"]
+    # A label starts no run of its own: one would make each job's check run again, skipped, and
+    # hide a failed one on the pull request's page. A labelled pull request's next push runs it.
+    refute "labeled" in on["pull_request"]["types"]
     assert Map.keys(on["workflow_dispatch"]["inputs"]) |> Enum.sort() == ~w(commit full)
 
     assert jobs()["cluster"]["if"] =~
              ~r/\(github.event_name == 'workflow_dispatch' \|\| github.event_name == 'schedule'\)\s+&& github.ref == 'refs\/heads\/main'/
 
-    assert jobs()["cluster-plan"]["if"] =~ "github.event.label.name == 'cluster-full'"
+    assert steps_run(jobs()["cluster-plan"]) =~
+             ~S(if [[ "$FULL" != true || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]])
   end
 
-  # D-183: GitHub cannot filter `labeled` by label in `on:`, and the schedule is for Cluster alone,
-  # so every other job skips both; a label then cancels nothing, and posts no gate.
-  test "a label or the schedule starts no job but the cluster's" do
+  # D-183: the schedule is for Cluster alone, and a full run by hand has a group of its own.
+  test "the schedule starts no job but the cluster's" do
     cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
 
     for {name, job} <- jobs(), name not in cluster_jobs do
-      assert job["if"] =~ "github.event.action != 'labeled'", "#{name} runs on a label"
-
       assert job["if"] =~ "github.event_name != 'schedule'" or
                job["if"] =~ ~r/github.event_name == 'pull_request'/,
              "#{name} runs on the schedule"
     end
 
     %{"concurrency" => concurrency} = YamlElixir.read_from_file!(@workflow)
-    assert concurrency["cancel-in-progress"] =~ "github.event.action != 'labeled'"
-    assert concurrency["group"] =~ "github.event.label.name"
-    assert concurrency["group"] =~ "inputs.commit"
+    assert concurrency["group"] =~ "inputs.commit || github.sha"
   end
 
   test "a release stops unless every tier of the cluster tests passed on its commit" do
@@ -149,6 +149,8 @@ defmodule Ehos.CITest do
 
     assert package["permissions"]["actions"] == "read"
     assert check["run"] =~ ~s(.event == \\"schedule\\")
+    assert check["run"] =~ ~s(.path == \\".github/workflows/ci.yml\\")
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
     assert check["run"] =~ ~s{all(.conclusion == "success")}
     refute check["run"] =~ "pull_request"
   end

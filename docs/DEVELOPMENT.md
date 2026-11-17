@@ -222,7 +222,8 @@ Each cluster test module carries one tier tag. `:cluster` is the core that a pul
 for. `:cluster_load`, `:cluster_failover` and `:cluster_full` run in CI's full run, each night and
 before a release, as does `:public_certificates`. Run a tier with `mix test --only <tag>`. A module
 that stops a part of EHOS, such as `test/cluster/governance_stopped_test.exs`, is
-`:cluster_failover`.
+`:cluster_failover`, unless the threat model cites it as a guard's proof: such a module stays in the
+core, as `test/cluster/keeper_test.exs` does.
 
 `mix ehos.cluster ledger` builds and deploys `ledger`, a minimal application on `ehos-contract` in
 `test/apps/ledger`. `ehos-contract` is a private repository: the task fetches its packages on this
@@ -274,13 +275,15 @@ deployments waits out its progress deadline, so it takes several minutes. The co
 the landscape, and that it raises no violation of the content security policy, are checked by hand
 in a browser.
 
-D-161's test of `ehosctl`'s `--no-role-bindings` (`test/cluster/template_entries_test.exs`) runs
-the same released `ehosctl`, with the same needs except ehos-ledger's checkout. A new developer
-registers a build of `ehos-ledger` that asks to read the people, and makes three previews of
-`ledger` from the environment template `role-entries`, which holds a role entry for a new colleague
-and the standing people agreement: one with `deploy --create-env --no-role-bindings`, one without
-the flag, and one with `env create --no-role-bindings`. The test reads in EHOS what each preview
-got, and removes each one before it makes the next. The template is kept, and the next run sets its
+D-161's tests of `ehosctl`'s `--no-role-bindings` run the same released `ehosctl`, with the same
+needs except ehos-ledger's checkout. A new developer registers a build of `ehos-ledger` that asks
+to read the people, and makes previews of `ledger` from the environment template `role-entries`,
+which holds a role entry for a new colleague and the standing people agreement.
+`test/cluster/template_entries_test.exs`, in the core, makes one with
+`deploy --create-env --no-role-bindings` and deploys to it again.
+`test/cluster/template_entries_full_test.exs`, in the full run, makes one without the flag and one
+with `env create --no-role-bindings`. The tests read in EHOS what each preview got, and remove each
+one before they make the next. The template is kept, and the next run sets its
 entries again.
 
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to

@@ -7,9 +7,10 @@ defmodule Ehos.Cluster.BindingTest do
   # reaches psql on stdin, never in a command's arguments. With the unreserved connections of
   # `shared` full, an application still connects (D-149): binding_connections_test.exs.
   #
-  # Async: its environment, applications, schemas and roles are its own, and it holds a few of
-  # `shared`'s connections at a time, never all. The test that fills them is not async.
-  use Ehos.ClusterCase, async: true
+  # Not async: its roles are group members, which cannot take the connections `shared` keeps for
+  # applications (D-149), so a sign-in here is refused once other modules hold the unreserved ones
+  # (#1158).
+  use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.Cluster
 

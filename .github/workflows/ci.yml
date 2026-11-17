@@ -4,10 +4,8 @@ on:
   push:
     branches: [main]
   # The default types, and ready_for_review, which starts the Cluster job a draft skipped (D-74).
-  # D-183: `labeled` starts the full cluster run on a pull request given the label `cluster-full`;
-  # every other job skips a `labeled` event, so another label starts nothing.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review]
   # Every job, and on main Cluster too, started by hand: how main is cluster-tested at a given
   # commit, for a stage's evidence or after merges that did not wait for Cluster (D-74). With
   # `full`, Cluster runs every tier (D-183); with `commit`, it tests that commit of main, which a
@@ -42,15 +40,13 @@ env:
 
 # A run started by hand has a group of its own: in one with main's pushes, it would cancel a pending
 # push, whose image is then never published, or be cancelled by one.
-# D-183: a full run has a group of its own, keyed by its commit, so a core run on main neither waits
-# for it nor replaces it while it is pending; a `labeled` run's group adds the label, and it cancels
-# nothing, so a label cancels no core run and no gate.
+# D-183: a full run by hand has a group of its own, keyed by the commit it tests, so a core run on
+# main neither waits for it nor replaces it while it is pending.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}${{
-    inputs.full && format('-full-{0}', inputs.commit) || '' }}${{
-    github.event.action == 'labeled' && format('-{0}', github.event.label.name) || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
+    inputs.full && format('-full-{0}', inputs.commit || github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # D-74: whether a pull request changes anything the code jobs check. Prose alone does not: docs/
@@ -64,7 +60,7 @@ jobs:
   # job alone, not Cluster.
   changes:
     name: Changes
-    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       # The filter lists the pull request's files through the API, without a checkout.
@@ -102,7 +98,7 @@ jobs:
   check:
     name: Check
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
@@ -255,7 +251,7 @@ jobs:
   conformance:
     name: Conformance
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # A run takes a few minutes; a module that hangs must not hold a runner for six hours.
     timeout-minutes: 30
@@ -322,7 +318,7 @@ jobs:
 
   docs:
     name: Docs
-    if: github.event_name != 'schedule' && github.event.action != 'labeled'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -350,7 +346,7 @@ jobs:
 
   workflows:
     name: Workflows
-    if: github.event_name != 'schedule' && github.event.action != 'labeled'
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -369,7 +365,7 @@ jobs:
   image:
     name: Image (${{ matrix.arch }})
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && github.event.action != 'labeled' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -747,18 +743,14 @@ jobs:
           digest=$(jq -r .digest <<<"$index")
           echo "Published \`$IMAGE@$digest\` (linux/amd64, linux/arm64)" >> "$GITHUB_STEP_SUMMARY"
 
-  # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
-  # its distribution and reachable in a browser. This job runs exactly that command.
   # D-183: which shards of Cluster this run has, and the commit they test. A pull request's run has
   # the core, `mix test --only cluster` split by file into partitions; a run on main by hand has it
   # too. The full run adds a shard for each other tier: on main each night, unless one already
-  # passed on its head; by hand with `full`; and on a pull request given the label `cluster-full`.
-  # Each shard brings up a cluster of its own.
+  # passed on its head; by hand with `full`; and on each run of a pull request that has the label
+  # `cluster-full`, whose gate then waits for every shard. Each shard brings up a cluster of its own.
   cluster-plan:
     name: Cluster plan
-    if: >-
-      ${{ github.event_name != 'push'
-      && (github.event.action != 'labeled' || github.event.label.name == 'cluster-full') }}
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -775,7 +767,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          ACTION: ${{ github.event.action }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           FULL: ${{ inputs.full }}
           COMMIT: ${{ inputs.commit }}
         run: |
@@ -795,9 +787,15 @@ jobs:
           run=true
           case "$EVENT" in
             pull_request)
-              if [[ "$ACTION" == labeled ]]; then shards=$full; fi ;;
+              if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then shards=$full; fi ;;
             workflow_dispatch)
               if [[ -n "$COMMIT" ]]; then
+                # The release finds the run by its name, which holds `commit` as given (run-name):
+                # only a full run of a whole SHA can be found.
+                if [[ "$FULL" != true || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+                  echo "::error::commit takes the whole SHA of a commit of main, with full"
+                  exit 1
+                fi
                 ref=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)
                 on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$ref...main" --jq .status)
                 if [[ "$on_main" != ahead && "$on_main" != identical ]]; then
@@ -808,11 +806,13 @@ jobs:
               if [[ "$FULL" == true ]]; then shards=$full; fi ;;
             schedule)
               shards=$full
-              # A full run on main's head that passed in every shard: a run by hand with `full`,
-              # or the schedule's own, of the same commit (release.yml checks the same way).
-              for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=50" \
-                --jq ".workflow_runs[] | select(.head_sha == \"$GITHUB_SHA\" and (.event == \"schedule\"
-                  or (.event == \"workflow_dispatch\" and (.display_title | startswith(\"Cluster full on \") | not)))) | .id"); do
+              # A full run of main's head that passed in every shard: the schedule's own, or one by
+              # hand with `full`, of the head or with it as `commit`. release.yml selects the same.
+              for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
+                --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
+                  (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")
+                  or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $GITHUB_SHA\"
+                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id"); do
                 if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '
                   [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
                   | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
@@ -829,6 +829,8 @@ jobs:
             echo "ref=$ref"
           } >> "$GITHUB_OUTPUT"
 
+  # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
+  # its distribution and reachable in a browser. This job runs exactly that command.
   cluster:
     name: Cluster (${{ matrix.name }})
     # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
@@ -977,12 +979,15 @@ jobs:
           path: _build/ehosctl
           key: ${{ steps.ehosctl-cache.outputs.cache-primary-key }}
 
+      # D-183: ehos-ledger's steps, to `ehosctl verify` it, run in the shard of `:cluster_full` alone,
+      # where test/cluster/ehosctl_test.exs is: no other shard mints their tokens.
       # ehos-ledger (below) is built on `eh-os-contract`, which is private. The ehos-tools CI GitHub
       # App mints a token that may only read that repository, and expires within the hour. The step
       # that fetches ehos-ledger's dependencies runs `mix.exs` files it locks, so whoever publishes a
       # dependency it locks may read eh-os-contract with it. Pull requests from forks and from
       # Dependabot get no Actions secrets, and this job fails for them.
       - id: eh-os-contract
+        if: matrix.only == 'cluster_full'
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           app-id: ${{ secrets.EHOS_CI_APP_ID }}
@@ -995,6 +1000,7 @@ jobs:
       # a real application.
       # The same App mints a token that may only read ehos-ledger, which it must be installed on.
       - id: ehos-ledger
+        if: matrix.only == 'cluster_full'
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
           app-id: ${{ secrets.EHOS_CI_APP_ID }}
@@ -1006,6 +1012,7 @@ jobs:
       # At a commit, as every other input of this job is pinned: a change to ehos-ledger reaches
       # eh-os's CI when this line moves, not on a pull request about something else.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.only == 'cluster_full'
         with:
           repository: EmpoweredHouse/ehos-ledger
           ref: ${{ env.EHOS_LEDGER_COMMIT }}
@@ -1017,6 +1024,7 @@ jobs:
       # above the directory it runs in, and eh-os's names the cluster tools, which `mise exec`
       # would then install.
       - name: Move ehos-ledger out of eh-os's checkout
+        if: matrix.only == 'cluster_full'
         run: mv ehos-ledger "$RUNNER_TEMP/ehos-ledger"
 
       # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
@@ -1030,6 +1038,7 @@ jobs:
       # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
       # replaces the action's check of mise's signed checksums, and fails closed.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        if: matrix.only == 'cluster_full'
         env:
           MISE_YES: "0"
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
@@ -1049,6 +1058,7 @@ jobs:
       # linked into mise under those names, in seconds, where installing them would take minutes.
       # When the two pins part, this fails rather than run ehos-ledger under another toolchain.
       - name: Give mise the Erlang and Elixir ehos-ledger pins
+        if: matrix.only == 'cluster_full'
         run: |
           set -euo pipefail
           ledger="$RUNNER_TEMP/ehos-ledger/.tool-versions"
@@ -1069,6 +1079,7 @@ jobs:
       # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
       # gates compile only what changed rather than all of it on every run.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.only == 'cluster_full'
         with:
           path: |
             ${{ runner.temp }}/ehos-ledger/deps
@@ -1081,6 +1092,7 @@ jobs:
       # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
       # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
+        if: matrix.only == 'cluster_full'
         working-directory: ${{ runner.temp }}/ehos-ledger
         env:
           GIT_CONFIG_COUNT: "2"
@@ -1096,6 +1108,7 @@ jobs:
       # follows the tag, so the two can drift), on the loopback address only, checked ready over
       # TCP as that file checks it. Nothing else of the runner changes, and it goes with the runner.
       - name: Start PostgreSQL for ehos-ledger's tests
+        if: matrix.only == 'cluster_full'
         run: |
           set -euo pipefail
           docker run --detach --name ehos-ledger-postgres --publish 127.0.0.1:5432:5432 \
@@ -1242,7 +1255,7 @@ jobs:
   cluster-gate-opens:
     name: Cluster gate opens
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.action != 'labeled' && github.base_ref == 'main' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.base_ref == 'main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
@@ -1275,8 +1288,7 @@ jobs:
     needs: [changes, cluster-gate-opens, cluster]
     if: >-
       ${{ !cancelled()
-      && github.event_name == 'pull_request' && github.event.action != 'labeled'
-      && github.base_ref == 'main'
+      && github.event_name == 'pull_request' && github.base_ref == 'main'
       && needs.cluster.result != 'skipped'
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true') }}
     runs-on: ubuntu-24.04
@@ -1304,7 +1316,7 @@ jobs:
   # on the open one, so the break is fixed before the next step (CONTRIBUTING.md).
   cluster-on-main-fails:
     name: Report Cluster on main
-    needs: cluster
+    needs: [cluster-plan, cluster]
     if: >-
       ${{ !cancelled()
       && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
@@ -1320,10 +1332,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           CLUSTER: ${{ needs.cluster.result }}
+          # D-183: a full run by hand tests the commit asked for, not main's head.
+          TESTED: ${{ needs.cluster-plan.outputs.ref }}
         run: |
           title='Cluster fails on main'
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="Cluster's result on \`main\` at $GITHUB_SHA is \`$CLUSTER\`: $run. A failure on \`main\` is fixed before the next step starts (CONTRIBUTING.md, \"Commits and pull requests\"; D-176)."
+          body="Cluster's result on \`main\` at $TESTED is \`$CLUSTER\`: $run. A failure on \`main\` is fixed before the next step starts (CONTRIBUTING.md, \"Commits and pull requests\"; D-176)."
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
             --jq "map(select(.title == \"$title\")) | first | .number // empty")
           if [[ -n "$number" ]]; then

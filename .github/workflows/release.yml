@@ -115,22 +115,22 @@ jobs:
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-      # D-183: every tier of the cluster tests passed on this commit, in a run of CI on main: the
-      # night's, whose head it was, or one started by hand with `full`, of this commit as `commit` or
-      # as its head. A pull request's run never counts: the pull request defines its ci.yml. Every
-      # shard counts, by its job's conclusion, not the run's; a skipped one does not pass. A preview
-      # by hand only says so.
+      # D-183: every tier of the cluster tests passed on this commit, in a run of CI's ci.yml on main:
+      # the night's, whose head it was, or one started by hand with `full`, of this commit as
+      # `commit` or as its head; ci.yml's Cluster plan selects the same runs. A pull request's run
+      # never counts: the pull request defines its ci.yml. Nor does a run whose head is not on main:
+      # a tag named `main` is reported as the branch `main`, with a ci.yml of its own. Every shard
+      # counts, by its job's conclusion, not the run's; a skipped one does not pass. A preview by
+      # hand only says so.
       - name: Every tier of the cluster tests passed on the commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           passed=
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
-            --jq ".workflow_runs[] | select(
-              (.event == \"schedule\" and .head_sha == \"$COMMIT\")
-              or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $COMMIT\"
-                or (.head_sha == \"$COMMIT\" and (.display_title | startswith(\"Cluster full on \") | not))))) | .id"); do
+          while read -r id head; do
+            [ -n "$id" ] || continue
+            git merge-base --is-ancestor "$head" origin/main 2>/dev/null || continue
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '
               [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
               | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
@@ -139,7 +139,11 @@ jobs:
               passed=$id
               break
             fi
-          done
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
+            --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
+              (.event == \"schedule\" and .head_sha == \"$COMMIT\")
+              or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $COMMIT\"
+                or (.head_sha == \"$COMMIT\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | \"\\(.id) \\(.head_sha)\"")
           if [ -n "$passed" ]; then
             echo "Every tier passed on $COMMIT: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$passed"
           elif [ "$PUBLISH" = "true" ]; then

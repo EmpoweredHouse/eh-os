@@ -83,7 +83,11 @@ without dropping any test before a release, and it combines with option 3 later.
   another, and whether it could run at once with others. The list is checked against the first
   full run's report, and a module that the report shows under 3 minutes moves back to the core.
   The audit also removed what other tests already prove, and made modules that share nothing
-  `async: true`; both are recorded on the record's issue.
+  `async: true`; both are recorded on the record's issue. The tests that left the core for the full
+  run include those that the Confirmations of D-53 (a stalled rollout), D-60 (the governance
+  database's replication), D-64 (a binding removed while a person is signed in, FM-20), D-67, D-99
+  (OpenBao stopped), D-100 (an ephemeral environment's expiry) and D-148 name: each still runs
+  before every release.
 - **One tag per module.** `Ehos.ClusterCase` tags every module that uses it `:cluster`, and an
   `--only cluster` run includes a module with that tag whatever it excludes: ExUnit's include
   wins over its exclude. So a module of another tier does not carry `:cluster`.
@@ -119,15 +123,12 @@ without dropping any test before a release, and it combines with option 3 later.
   now changes its `if` to cover `schedule`, and alone holds
   `issues: write`.
 - **On a pull request, by label.** A pull request that changes a tagged module, or what it
-  tests, can run the full suite: the label `cluster-full` starts it. The trigger is
-  `pull_request` with type `labeled`. GitHub cannot filter it by label in `on:`, so `Cluster
-  plan` runs only when `github.event.label.name` is `cluster-full`, and every other job of the
-  workflow skips a `labeled` event: another label starts no job. The `labeled` run's concurrency
-  group adds the label's name to the pull request's and does not cancel in progress, so no label
-  cancels a running core, its D-176 gate, or a running full run. It is never
-  `pull_request_target`, which would run the pull request's code with the base's secrets and a
-  token that writes. Under `pull_request`, the run gets the same tokens as the core run on that
-  branch.
+  tests, can run the full suite: while it has the label `cluster-full`, `Cluster plan` gives each
+  of its runs every shard, and D-176's gate waits for all of them. The label starts no run of its
+  own: a `labeled` run would make every job's check run again, skipped, and hide on the pull
+  request's page a check that failed before. The author adds the label and pushes, or adds it
+  before the push it is for. The run is the pull request's own, under `pull_request`, never
+  `pull_request_target`, which would run its code with the base's secrets and a token that writes.
 - **The release.** The release job refuses a tag whose commit has not passed a full run on
   `main`: in a run of `.github/workflows/ci.yml` on `refs/heads/main`, with the event `schedule`
   or `workflow_dispatch` and that commit as its head or its input `commit`, every shard job of
@@ -173,9 +174,8 @@ without dropping any test before a release, and it combines with option 3 later.
 ### Confirmation
 
 - `test/ci_test.exs` fails when the full run does not run every tag, when it runs on any event
-  but `schedule` and `workflow_dispatch` on `main`, when the label's trigger is not
-  `pull_request` or shares the pull request's concurrency group, when D-176's gate does not need
-  every shard, and when a Cluster step lacks the formatter `Ehos.ModuleTimes` or uses
+  but `schedule` and `workflow_dispatch` on `main` or a pull request's own run, when a label starts
+  a run, when D-176's gate does not need every shard, and when a Cluster step lacks the formatter `Ehos.ModuleTimes` or uses
   `--slowest-modules` or `--trace`.
 - `test/ehos/cluster_tiers_test.exs` fails when a module under `test/cluster/` has not exactly
   one of the tags `:cluster`, `:cluster_load`, `:cluster_failover`, `:cluster_full` and

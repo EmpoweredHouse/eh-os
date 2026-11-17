@@ -113,6 +113,8 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
        %{clerk: clerk, auditor: auditor} do
     assert clerk["capabilities"] == ["ledger.record_entry"]
     assert auditor["capabilities"] == ["ledger.flag_entry"]
+    # The P-6 test records with the same people, in either order: each call adds one row.
+    before = Map.new([clerk, auditor], &{&1, record_entry_outcomes(&1)})
 
     assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} =
              record_entry(clerk["token"])
@@ -120,12 +122,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     assert {403, %{"refused" => "missing_capability"}} = record_entry(auditor["token"])
 
     for {person, outcome} <- [{clerk, "allowed"}, {auditor, "refused"}] do
-      assert [%{"outcome" => ^outcome}] =
-               shared_rows(
-                 "SELECT outcome FROM #{@schema}.eh_os_contract_auth_decisions " <>
-                   "WHERE subject = #{sql_literal(person["subject"])} " <>
-                   "AND capability = 'ledger.record_entry'"
-               )
+      assert record_entry_outcomes(person) -- before[person] == [outcome]
     end
   end
 
@@ -142,6 +139,10 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     assert {403, %{"refused" => "missing_capability"}} = record_entry(auditor["token"])
   end
 
+  # FM-19 asks for these refused while the governance plane is down. ledger refuses them itself,
+  # from EHOS's keys, and asks EHOS nothing; governance_stopped_test.exs (in the full run, D-183)
+  # shows the same ledger deciding with the governance plane at zero. Here, in the core, the
+  # refusals are what a pull request must not weaken.
   @tag evidence: "FM-19"
   test "at its address, expired, foreign-signed and other-audience credentials are refused by ledger itself, with no row",
        %{clerk: clerk} do
@@ -214,6 +215,17 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
 
     assert String.split(workloads, "\n", trim: true)
            |> Enum.filter(&String.contains?(&1, "/")) == []
+  end
+
+  defp record_entry_outcomes(person) do
+    rows =
+      shared_rows(
+        "SELECT outcome FROM #{@schema}.eh_os_contract_auth_decisions " <>
+          "WHERE subject = #{sql_literal(person["subject"])} " <>
+          "AND capability = 'ledger.record_entry'"
+      )
+
+    for %{"outcome" => outcome} <- rows, do: outcome
   end
 
   defp json!(args), do: args |> kubectl!() |> Jason.decode!()

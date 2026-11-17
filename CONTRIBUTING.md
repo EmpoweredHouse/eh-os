@@ -394,8 +394,9 @@ checks the workflows (`actionlint`, `zizmor`).
   ([D-183](docs/adr/0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md)).
   The modules tagged `:cluster_load`, `:cluster_failover`, `:cluster_full` and
   `:public_certificates` run on `main` each night and before a release. When a change touches one
-  of them, or what it tests, give the pull request the label `cluster-full`: CI then runs every
-  tier on it, beside the core, and the gate still waits for the core alone. A red nightly run opens
+  of them, or what it tests, give the pull request the label `cluster-full` and push: while it has
+  the label, each run of CI on it runs every tier, and the gate waits for all of them. The label
+  alone starts no run. A red nightly run opens
   the issue "Cluster fails on main".
 - A merge that touches those paths starts CI by hand on `main` (the `Cluster on main` workflow),
   and a red Cluster there opens the issue "Cluster fails on main". When a step ends, Cluster runs

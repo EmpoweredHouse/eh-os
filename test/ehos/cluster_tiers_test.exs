@@ -5,6 +5,7 @@ defmodule Ehos.ClusterTiersTest do
   use ExUnit.Case, async: true
 
   @threat_model "docs/architecture/cross-cutting/threat-model.md"
+  @cited ~r{(?:(?<![\w/])|test/cluster/)(\w+_test\.exs)}
   @tiers ["cluster", "cluster_load", "cluster_failover", "cluster_full", "public_certificates"]
 
   test "every cluster test module carries exactly one tier tag" do
@@ -16,14 +17,19 @@ defmodule Ehos.ClusterTiersTest do
   end
 
   test "every cluster test module the threat model cites is in the core" do
-    cited =
-      ~r{test/cluster/\w+_test\.exs} |> Regex.scan(File.read!(@threat_model)) |> List.flatten()
-
     tiers = Map.new(tiers_by_file())
-    outside_the_core = for file <- Enum.uniq(cited), tiers[file] != ["cluster"], do: file
 
-    assert cited != []
-    assert outside_the_core == []
+    # A row may name a module by its path or, beside others of test/cluster/, by its file alone;
+    # a file under another directory, test/ehos/ say, is not one.
+    cited =
+      for [name] <- Regex.scan(@cited, File.read!(@threat_model), capture: :all_but_first),
+          file = "test/cluster/#{name}",
+          Map.has_key?(tiers, file),
+          uniq: true,
+          do: file
+
+    assert "test/cluster/keeper_test.exs" in cited
+    assert for(file <- cited, tiers[file] != ["cluster"], do: file) == []
   end
 
   test "a run that names no tier runs no cluster test" do
@@ -42,6 +48,7 @@ defmodule Ehos.ClusterTiersTest do
     assert tiers("use Ehos.ClusterCase,\n    async: false,\n    tier: :cluster_full\n") ==
              ["cluster_full"]
 
+    assert tiers("use Ehos.ClusterCase, tier: @tier\n") == ["not a tier: @tier"]
     assert tiers("use ExUnit.Case\n") == []
   end
 
@@ -54,7 +61,7 @@ defmodule Ehos.ClusterTiersTest do
     # ending in a comma.
     from_case =
       case Regex.run(~r/^\s*use Ehos\.ClusterCase\b((?:[^\n]*,[ \t]*\n)*[^\n]*)$/m, source) do
-        [_, opts] -> [Regex.run(~r/tier: :(\w+)/, opts, capture: :all_but_first) || ["cluster"]]
+        [_, opts] -> [case_tier(opts)]
         nil -> []
       end
 
@@ -64,5 +71,14 @@ defmodule Ehos.ClusterTiersTest do
           do: [tag]
 
     List.flatten(from_case ++ from_tags)
+  end
+
+  # A tier given as anything but an atom literal cannot be read here, and so is no tier.
+  defp case_tier(opts) do
+    case Regex.run(~r/tier: (\S+?)\s*(?:,|$)/, opts, capture: :all_but_first) do
+      nil -> "cluster"
+      [":" <> tier] -> tier
+      [other] -> "not a tier: #{other}"
+    end
   end
 end
