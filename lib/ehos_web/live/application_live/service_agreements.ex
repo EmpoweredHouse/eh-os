@@ -300,5 +300,5 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   def listing_refusal(application, environment),
     do:
       "Reading the service agreements of #{application.name} in #{environment.name} needs " <>
-        "ehos.application.deploy or ehos.application.register for it there."
+        "ehos.application.deploy, ehos.application.register or ehos.release.approve for it there."
 end
