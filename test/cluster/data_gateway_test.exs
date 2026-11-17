@@ -132,7 +132,10 @@ defmodule Ehos.Cluster.DataGatewayTest do
   @tag index: 2
   test "closes the tunnel within fifteen seconds of the session ending through EHOS's API", c do
     {port, _listener} = tunnel(c, c.key)
-    _conn = sign_in(c, port)
+    # A tunnel with no one signed in through it: a session that ends through the API also ends its
+    # connections on the instance, and a signed-in client then closes its own tunnel (code 1000)
+    # before the gateway's check would. The gateway's own close is what this test shows.
+    {:ok, _socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
     assert_receive {:tunnel, {:open, _tunnel}}
 
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
@@ -276,10 +279,17 @@ defmodule Ehos.Cluster.DataGatewayTest do
     # the listener, linked to the test, still closes the tunnel when the test ends, and the
     # connection is stopped then, if the tunnel was open, before it could reconnect elsewhere.
     true = Process.unlink(conn)
-    on_exit(fn -> catch_exit(GenServer.stop(conn)) end)
+    on_exit(fn -> stop(conn) end)
 
     {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
     conn
+  end
+
+  # The connection may have stopped already, when its tunnel closed.
+  defp stop(conn) do
+    GenServer.stop(conn)
+  catch
+    :exit, _gone -> :ok
   end
 
   defp other_url(c),
