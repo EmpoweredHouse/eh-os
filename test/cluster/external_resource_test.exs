@@ -575,6 +575,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert ClusterRelease.upgrade(["-f", values.(%{"external" => [fit | kept]})]) == :ok
       refute "stand-in-old" in Enum.map(operator_settings()["externalResources"], & &1["name"])
+
+      # The operator deletes its EhosResource an hour later, which its Role and admission admit.
+      assert {_output, 0} = delete_as_operator("ehosresource", "stand-in-old")
     end
   end
 
@@ -727,6 +730,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       assert status["typeChecking"] in [%{}, nil], inspect(status, pretty: true)
     end
   end
+
+  defp delete_as_operator(kind, name),
+    do: kubectl(["--as", operator(), "-n", namespace(), "delete", kind, name, "--dry-run=server"])
 
   defp values_file(values, dir) do
     path = Path.join(dir, "values-#{System.unique_integer([:positive])}.json")
