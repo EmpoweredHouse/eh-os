@@ -545,9 +545,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       for {why, data} <- [
             {"taken away", %{"external" => others}},
-            {"another host", %{"external" => [%{fit | "host" => "pg15.#{@domain}"} | others]}},
-            {"another port", %{"external" => [%{fit | "port" => 6432} | others]}},
-            {"another database", %{"external" => [%{fit | "database" => "other"} | others]}},
+            {"another host", %{"external" => [Map.put(fit, "host", "pg15.#{@domain}") | others]}},
+            {"another port", %{"external" => [Map.put(fit, "port", 6432) | others]}},
+            {"another database", %{"external" => [Map.put(fit, "database", "other") | others]}},
             {"moved to the instances' list",
              %{"postgres" => [shared, %{shared | "name" => "stand-in-fit"}], "external" => others}}
           ] do
