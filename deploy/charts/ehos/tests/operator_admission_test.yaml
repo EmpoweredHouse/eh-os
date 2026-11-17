@@ -450,6 +450,20 @@ tests:
           path: spec.variables[?(@.name == "checkJob")].expression
           pattern: "secret.name in \\[\"ehos-pull-credential\"\\]\\)"
 
+  # A probe or a hook would run a command of its own beside the managing role's password.
+  - it: refuses a check Job a probe, a hook, a name for a host, more pods or more tries
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "checkJob")].expression
+          pattern: "!has\\(container.lifecycle\\) && !has\\(container.livenessProbe\\) &&\\s+!has\\(container.readinessProbe\\) && !has\\(container.startupProbe\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "checkJob")].expression
+          pattern: "object.spec.\\?parallelism.orValue\\(1\\) == 1 && object.spec.\\?completions.orValue\\(1\\) == 1 &&\\s+object.spec.\\?backoffLimit.orValue\\(6\\) == 0"
+      - matchRegex:
+          path: spec.variables[?(@.name == "checkJob")].expression
+          pattern: "!has\\(object.spec.template.spec.hostAliases\\) &&\\s+!has\\(object.spec.template.spec.dnsConfig\\)"
+
   - it: lists no check Job when the chart lists no database outside the installation
     documentIndex: 0
     asserts:

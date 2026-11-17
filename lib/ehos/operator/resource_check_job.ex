@@ -23,9 +23,9 @@ defmodule Ehos.Operator.ResourceCheckJob do
   @ca_path "/etc/ehos/resource-ca"
   @call "Ehos.Operator.ResourceCheck.run()"
 
-  # A check that has not finished by then has failed: three connections of 10 seconds each, and
-  # statements of 20 at most.
-  @deadline_seconds 120
+  # A check that has not finished by then has failed: its image pulled on a node that lacks it,
+  # three connections of 10 seconds each, and statements of 20 at most. Admission takes no more.
+  @deadline_seconds 300
   # A finished Job is deleted once its result is read; this removes one the operator never read.
   @ttl_seconds 3_600
 
@@ -182,10 +182,10 @@ defmodule Ehos.Operator.ResourceCheckJob do
 
   @doc """
   The result in a check pod's `log`: the last line that starts with `ResourceCheck.marker/0`,
-  decoded, or `:error` when there is none, or it is not a result.
+  decoded, or `:error` when there is none, or it is not a result with at least one line.
 
-      iex> Ehos.Operator.ResourceCheckJob.result("starting\\nehos-resource-check {\\"checks\\":[]}\\n")
-      {:ok, %{"checks" => []}}
+      iex> Ehos.Operator.ResourceCheckJob.result("starting\\nehos-resource-check {\\"checks\\":[{}]}\\n")
+      {:ok, %{"checks" => [%{}]}}
       iex> Ehos.Operator.ResourceCheckJob.result("** (RuntimeError) stopped\\n")
       :error
   """
@@ -204,7 +204,7 @@ defmodule Ehos.Operator.ResourceCheckJob do
 
   defp decoded(line, marker) do
     case Jason.decode(String.replace_prefix(line, marker, "")) do
-      {:ok, %{"checks" => checks} = result} when is_list(checks) -> {:ok, result}
+      {:ok, %{"checks" => [_first | _rest]} = result} -> {:ok, result}
       _other -> :error
     end
   end

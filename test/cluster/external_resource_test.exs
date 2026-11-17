@@ -203,6 +203,36 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       end
     end
 
+    # A probe or a hook runs a command of its own in the pod that holds the managing role's
+    # password; more pods, or more tries, open more of its connections.
+    test "refuses a probe, a hook, another name for a host, more pods and more tries", %{
+      job: job,
+      dir: dir
+    } do
+      pod = ["spec", "template", "spec"]
+      container = pod ++ ["containers", Access.at(0)]
+      run = %{"exec" => %{"command" => ["/app/bin/ehos", "eval", "System.halt(0)"]}}
+
+      refused = [
+        put_in(job, container ++ ["startupProbe"], run),
+        put_in(job, container ++ ["livenessProbe"], run),
+        put_in(job, container ++ ["lifecycle"], %{"postStart" => run}),
+        put_in(job, pod ++ ["hostAliases"], [
+          %{"ip" => "10.0.0.1", "hostnames" => ["pg16.stand-in.test"]}
+        ]),
+        put_in(job, pod ++ ["dnsPolicy"], "None")
+        |> put_in(pod ++ ["dnsConfig"], %{"nameservers" => ["10.0.0.1"]}),
+        put_in(job, ["spec", "parallelism"], 50) |> put_in(["spec", "completions"], 50),
+        put_in(job, ["spec", "backoffLimit"], 6),
+        put_in(job, ["spec", "activeDeadlineSeconds"], 86_400)
+      ]
+
+      for manifest <- refused do
+        assert create_as(operator(), @data, manifest, dir) == {:denied, @writes},
+               inspect(manifest, pretty: true)
+      end
+    end
+
     test "refuses a check Job for a database the chart does not list, and a CronJob", %{
       job: job,
       dir: dir

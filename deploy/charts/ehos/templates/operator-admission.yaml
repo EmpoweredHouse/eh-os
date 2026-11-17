@@ -107,11 +107,13 @@ spec:
     - name: checkName
       expression: >-
         variables.newLabels[?'ehos.empowered.house/resource-check'].orValue('')
-    # D-170: a check Job is the pod Ehos.Operator.ResourceCheckJob makes, the whole of it: EHOS's
-    # image and its one command; the variables it sets, from the chart's values for the resource
+    # D-170: a check Job is the pod Ehos.Operator.ResourceCheckJob makes, the whole of it: one pod,
+    # run once, within five minutes; EHOS's image and its one command, with no probe or hook that
+    # would run another; the variables it sets, from the chart's values for the resource
     # its label names, with no other variable or argument; that resource's CA and a scratch
     # directory, and no other volume; one container, no init container, no service account's
-    # token; the pull credentials the keeper pulls with there, or none; the one label the chart's rule for that resource
+    # token, no name of its own for a host, and no class or node of its choice; the pull
+    # credentials the keeper pulls with there, or none; the one label the chart's rule for that resource
     # selects by, on the Job and on its pod, beside the labels the API server adds to a Job's pod
     # before admission reads it.
     - name: checkJob
@@ -124,6 +126,19 @@ spec:
                   'batch.kubernetes.io/job-name', 'controller-uid', 'job-name']) &&
         !has(object.spec.template.spec.initContainers) &&
         !has(object.spec.template.spec.ephemeralContainers) &&
+        object.spec.?parallelism.orValue(1) == 1 && object.spec.?completions.orValue(1) == 1 &&
+        object.spec.?backoffLimit.orValue(6) == 0 &&
+        object.spec.?activeDeadlineSeconds.orValue(0) > 0 &&
+        object.spec.activeDeadlineSeconds <= 300 &&
+        object.spec.?completionMode.orValue('NonIndexed') == 'NonIndexed' &&
+        !has(object.spec.podFailurePolicy) && !has(object.spec.successPolicy) &&
+        !has(object.spec.template.spec.hostAliases) &&
+        !has(object.spec.template.spec.dnsConfig) &&
+        object.spec.template.spec.?dnsPolicy.orValue('ClusterFirst') == 'ClusterFirst' &&
+        !has(object.spec.template.spec.priorityClassName) &&
+        !has(object.spec.template.spec.runtimeClassName) &&
+        !has(object.spec.template.spec.nodeName) &&
+        !has(object.spec.template.spec.shareProcessNamespace) &&
         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
         object.spec.template.spec.?serviceAccountName.orValue('default') == 'default' &&
         object.spec.template.spec.?imagePullSecrets.orValue([]).all(secret,
@@ -138,6 +153,9 @@ spec:
           container.image == {{ include "ehos.image" . | squote }} &&
           container.?command.orValue([]) == ['/app/bin/ehos', 'eval', 'Ehos.Operator.ResourceCheck.run()'] &&
           !has(container.args) && !has(container.envFrom) &&
+          !has(container.lifecycle) && !has(container.livenessProbe) &&
+          !has(container.readinessProbe) && !has(container.startupProbe) &&
+          !has(container.workingDir) && !has(container.ports) &&
           container.?env.orValue([]).map(variable,
             !has(variable.valueFrom) ? variable.name + '=' + variable.?value.orValue('') :
             has(variable.valueFrom.secretKeyRef) && !has(variable.valueFrom.secretKeyRef.optional) ?
@@ -653,7 +671,20 @@ spec:
            'ehos.empowered.house/environment': string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
          object.spec.selector.?matchExpressions.orValue([]).size() == 0 &&
          object.spec.template.metadata.?labels.orValue({}) == object.spec.selector.matchLabels &&
-         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+         object.spec.?parallelism.orValue(1) == 1 && object.spec.?completions.orValue(1) == 1 &&
+        object.spec.?backoffLimit.orValue(6) == 0 &&
+        object.spec.?activeDeadlineSeconds.orValue(0) > 0 &&
+        object.spec.activeDeadlineSeconds <= 300 &&
+        object.spec.?completionMode.orValue('NonIndexed') == 'NonIndexed' &&
+        !has(object.spec.podFailurePolicy) && !has(object.spec.successPolicy) &&
+        !has(object.spec.template.spec.hostAliases) &&
+        !has(object.spec.template.spec.dnsConfig) &&
+        object.spec.template.spec.?dnsPolicy.orValue('ClusterFirst') == 'ClusterFirst' &&
+        !has(object.spec.template.spec.priorityClassName) &&
+        !has(object.spec.template.spec.runtimeClassName) &&
+        !has(object.spec.template.spec.nodeName) &&
+        !has(object.spec.template.spec.shareProcessNamespace) &&
+        object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
          object.spec.template.spec.?volumes.orValue([]).all(volume,
            has(volume.configMap) || has(volume.emptyDir)) &&
          (object.spec.template.spec.containers +
