@@ -5,7 +5,7 @@ defmodule Ehos.Application do
   """
 
   use Application
-  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator, Ehos.Keeper]
+  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator, Ehos.Keeper, Ehos.Gateway]
 
   require Logger
 
@@ -57,6 +57,7 @@ defmodule Ehos.Application do
           server?: boolean(),
           health_port: pos_integer() | nil,
           tls: %{directory: Path.t(), port: pos_integer()} | nil,
+          internal: EhosWeb.Internal.settings() | nil,
           starts: starts()
         }
 
@@ -96,6 +97,7 @@ defmodule Ehos.Application do
         if(server? and tls != [],
           do: %{directory: Keyword.fetch!(tls, :directory), port: Keyword.fetch!(tls, :port)}
         ),
+      internal: if(server?, do: Application.get_env(:ehos, :internal_listener)),
       starts:
         :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
     }
@@ -139,6 +141,7 @@ defmodule Ehos.Application do
 
   def preflight(:operator, _credentials), do: :ok
   def preflight(:keeper, _credentials), do: :ok
+  def preflight(:gateway, _credentials), do: :ok
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
@@ -146,11 +149,12 @@ defmodule Ehos.Application do
   The processes a node starts, from `settings` alone (`settings/0`).
 
   The governance plane owns the database, the keys that sign credentials and the web endpoint.
-  The operator and the keeper each start only their own tree, so a node in either role has no
+  The operator, the keeper and the data gateway each start only their own tree, so a node in either role has no
   connection to EHOS's database and listens on no port.
   """
   @spec children(settings()) :: [Supervisor.module_spec()]
   def children(%{role: :governance} = settings) do
+    # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
@@ -185,6 +189,7 @@ defmodule Ehos.Application do
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++
+      EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
@@ -197,6 +202,7 @@ defmodule Ehos.Application do
 
   def children(%{role: :operator}), do: [Ehos.Operator]
   def children(%{role: :keeper}), do: [Ehos.Keeper]
+  def children(%{role: :gateway}), do: [Ehos.Gateway]
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []

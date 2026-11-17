@@ -214,7 +214,7 @@ defmodule Ehos.Cluster.DataSessionTest do
     body = %{
       "level" => "read",
       "verifier" => scram_verifier(password),
-      "publicKey" => Base.encode64(:crypto.strong_rand_bytes(32))
+      "publicKey" => EhosTunnel.Key.public_key(EhosTunnel.Key.generate())
     }
 
     {status, answer} =

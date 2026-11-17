@@ -30,6 +30,10 @@ defmodule Ehos.FakeKubernetes do
       %{"name" => "nodes", "kind" => "Node", "namespaced" => false},
       %{"name" => "resourcequotas", "kind" => "ResourceQuota", "namespaced" => true}
     ],
+    # A review the API server keeps nowhere, as a real one lists it (D-149).
+    "authentication.k8s.io/v1" => [
+      %{"name" => "tokenreviews", "kind" => "TokenReview", "namespaced" => false}
+    ],
     "rbac.authorization.k8s.io/v1" => [
       %{"name" => "rolebindings", "kind" => "RoleBinding", "namespaced" => true}
     ],

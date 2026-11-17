@@ -38,6 +38,14 @@ defmodule Ehos.Cluster.Client do
   @callback run(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
               :ok | {:error, Ehos.Cluster.error()}
 
+  @doc """
+  Sends `operation`, a `create` of an object the API server answers in its status and keeps
+  nowhere, such as a `TokenReview`, and answers that object within `timeout` milliseconds, as
+  `run/3` does otherwise. Any other verb raises an `ArgumentError` that names only the verb.
+  """
+  @callback submit(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
+              {:ok, map()} | {:error, Ehos.Cluster.error()}
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -130,6 +138,13 @@ defmodule Ehos.Cluster.ClientImpl do
 
   def run(_conn, %K8s.Operation{verb: verb}, _timeout),
     do: raise(ArgumentError, "run/3 takes a write, not #{inspect(verb)}")
+
+  @impl true
+  def submit(conn, %K8s.Operation{verb: :create} = operation, timeout),
+    do: answered(conn, operation, timeout)
+
+  def submit(_conn, %K8s.Operation{verb: verb}, _timeout),
+    do: raise(ArgumentError, "submit/3 takes a create, not #{inspect(verb)}")
 
   # The request runs in a process of its own, monitored and not linked, so nothing that happens to
   # it, or to the connection processes `k8s` links to it, takes the caller down: whatever it

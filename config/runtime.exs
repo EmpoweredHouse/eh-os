@@ -62,6 +62,20 @@ if config_env() != :test and role == :keeper do
   end
 end
 
+# D-149, D-179: the data gateway's settings from the chart; one it cannot read stops it, saying why
+# (Ehos.Gateway.children/1). Each source address holds at most so many of its connections.
+if config_env() != :test and role == :gateway do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Gateway.Settings.from_env(env) end) do
+    {:ok, settings} ->
+      config :ehos, Ehos.Gateway, settings: settings
+
+      config :ehos, EhosWeb.TLSTransport, connections_per_client: settings.connections_per_client
+
+    {:error, message} ->
+      config :ehos, Ehos.Gateway, settings_error: message
+  end
+end
+
 # D-99: OpenBao, which the chart mounts a token for in the governance plane's server and in the
 # operator, each with the role it logs in as; without it, secrets are neither set nor given.
 if config_env() == :prod do
@@ -117,6 +131,9 @@ Ehos.ProcessEnvironment.read!(fn ->
   config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
   # D-90: what the installer said the installation is, shown on the Installation page and in mail.
   config :ehos, Ehos.Console, Ehos.Console.from_env!(env)
+
+  # D-149: the governance plane's internal listener for the data gateway, where the chart runs one.
+  config :ehos, :internal_listener, EhosWeb.Internal.from_env!(env)
   # D-91: the commit the image was built from, which its build gives it.
   config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 end)

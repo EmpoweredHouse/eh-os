@@ -1339,3 +1339,50 @@ pinger_enable off
 max_filedescriptors 1024
 shutdown_lifetime 1 seconds
 {{- end -}}
+
+{{/*
+"true" when the data gateway runs (D-149): `gateway.enabled`, data instances to reach, and the
+console's TLS ended by the governance plane, whose address is passed through as the gateway's is;
+empty otherwise.
+*/}}
+{{- define "ehos.gatewayEnabled" -}}
+{{- $gateway := .Values.gateway | default dict -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- $tls := (.Values.governance.ingress.tls | default dict).secretName -}}
+{{- if and (ne (toString $gateway.enabled) "false") $instances .Values.governance.ingress.enabled $tls -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+The data gateway's settings, as JSON. `helm upgrade --reuse-values` from a release before the
+gateway leaves `gateway` or a key of it missing; a missing key is the default values.yaml gives,
+and a key that is there is kept as it is, `0` included, for the range checks in gateway.yaml.
+*/}}
+{{- define "ehos.gatewaySettings" -}}
+{{- $given := .Values.gateway | default dict -}}
+{{- $settings := dict
+  "replicas" 2
+  "maxTunnels" 500
+  "connectionsPerClient" 20
+  "resources" (dict
+    "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
+    "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
+-}}
+{{- range $key := list "replicas" "maxTunnels" "connectionsPerClient" "resources" -}}
+{{- if hasKey $given $key -}}
+{{- $_ := set $settings $key (get $given $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $settings | toJson -}}
+{{- end -}}
+
+{{/* The data gateway's host name, `data.<host>` (D-179). */}}
+{{- define "ehos.gatewayHost" -}}
+{{- printf "data.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
+{{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}
+{{- define "ehos.internalAudience" -}}
+ehos-governance-internal
+{{- end -}}

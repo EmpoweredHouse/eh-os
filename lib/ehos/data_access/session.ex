@@ -24,10 +24,11 @@ defmodule Ehos.DataAccess.Session do
           | :refused
           | :deployment
           | :gone
+          | :revoked
 
   @type t :: %__MODULE__{}
 
-  @end_reasons [:ended, :expired, :not_applied, :refused, :deployment, :gone]
+  @end_reasons [:ended, :expired, :not_applied, :refused, :deployment, :gone, :revoked]
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
