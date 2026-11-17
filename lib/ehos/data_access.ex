@@ -568,23 +568,23 @@ defmodule Ehos.DataAccess do
 
     with {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
       at = {:application, app.id, env.id}
+      listed(scope, listing(principal(scope), at), at, given)
+    end
+  end
 
-      query =
-        from s in Session,
-          where: s.application_id == ^app.id and s.environment_id == ^env.id,
-          where: is_nil(s.ended_at),
-          order_by: [desc: s.opened_at]
+  defp listed(scope, :none, at, given),
+    do: refused(scope, "data.session.read", capability: @manage, scope: at, details: given)
 
-      case listing(principal(scope), at) do
-        :every ->
-          {:ok, Repo.all(query)}
+  defp listed(_scope, whose, {:application, application_id, environment_id}, _given) do
+    query =
+      from s in Session,
+        where: s.application_id == ^application_id and s.environment_id == ^environment_id,
+        where: is_nil(s.ended_at),
+        order_by: [desc: s.opened_at]
 
-        {:own, person_id} ->
-          {:ok, Repo.all(from s in query, where: s.person_id == ^person_id)}
-
-        :none ->
-          refused(scope, "data.session.read", capability: @manage, scope: at, details: given)
-      end
+    case whose do
+      :every -> {:ok, Repo.all(query)}
+      {:own, person_id} -> {:ok, Repo.all(from s in query, where: s.person_id == ^person_id)}
     end
   end
 

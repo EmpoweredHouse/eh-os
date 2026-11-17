@@ -71,8 +71,8 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Deployments
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
-  alias Ehos.Principals
   alias Ehos.People.Agreements, as: PeopleAgreements
+  alias Ehos.Principals
   alias Ehos.Secrets
   alias Ehos.Services.Agreements, as: ServiceAgreements
   alias Ehos.SignIn.Agreements
