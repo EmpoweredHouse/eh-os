@@ -21,9 +21,9 @@ accepted that day.
 | 4 · A utility service is deployed and promoted | ☑ | [#1599](https://github.com/EmpoweredHouse/eh-os/issues/1599), [#1603](https://github.com/EmpoweredHouse/eh-os/pull/1603) |
 | 5 · A service agreement, and the network holds to it | ☑ | [#1607](https://github.com/EmpoweredHouse/eh-os/issues/1607), [#1615](https://github.com/EmpoweredHouse/eh-os/pull/1615), [EmpoweredHouse/ehos-tools#927](https://github.com/EmpoweredHouse/ehos-tools/pull/927) |
 | 6 · Hosts outside, shown and agreed by both sides | ☑ | [#1619](https://github.com/EmpoweredHouse/eh-os/issues/1619), [#1621](https://github.com/EmpoweredHouse/eh-os/pull/1621), [EmpoweredHouse/ehos-tools#934](https://github.com/EmpoweredHouse/ehos-tools/issues/934), [EmpoweredHouse/ehos-tools#943](https://github.com/EmpoweredHouse/ehos-tools/pull/943), [#944](https://github.com/EmpoweredHouse/ehos-tools/pull/944) |
-| 7 · On a server: one converter, two applications | ◐ | [#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639) |
+| 7 · On a server: one converter, two applications | ☑ | [#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639), on a server removed after the run; no pull request |
 
-**Current:** steps 1 to 6 are on `main`. EHOS deploys and promotes a utility service, and
+**Current:** steps 1 to 7 are done. EHOS deploys and promotes a utility service, and
 a person who may deploy it in an environment gives a service agreement there: only the agreed
 applications reach the service, and each gets its address in `EHOS_SERVICE_<NAME>_URL`. A
 utility service reaches the hosts outside the installation that it names, through a proxy of its
@@ -38,10 +38,15 @@ repository, gives service agreements, shows a service's hosts and gives the appl
 which reads `ehos.yaml/v8` and writes `ehos.manifest/v9`. `ehosctl` 0.40.0 carries the track,
 and its tag `v0.40.0` is the first version of the shared workflow. `ehosctl` 0.41.0 creates a new
 application from `ehos_app` 0.35.0, pinned to eh-os-contract v0.14.3, so the application can name
-the utility services it calls.
+the utility services it calls. On a new installation on Oracle Cloud, with these releases, a
+converter with no Elixir served two agreed applications, and the network refused a third
+([#1639](https://github.com/EmpoweredHouse/eh-os/issues/1639)).
 
-**Next:** step 7, on a new server on Oracle Cloud, removed after the test. ehos-tools' Actions
-access admits the organization's repositories.
+**Next:** the track's steps are done; what the run left is on the milestone. A team cannot yet
+walk the path as written: every new application's first CI run fails
+([EmpoweredHouse/ehos-tools#958](https://github.com/EmpoweredHouse/ehos-tools/issues/958)), and a
+new application does not say how to call a utility service
+([EmpoweredHouse/ehos-tools#959](https://github.com/EmpoweredHouse/ehos-tools/issues/959)).
 
 Each step runs in a session of its own. The session that wrote this plan coordinates them: it
 starts a step when the steps it depends on are merged, and it keeps this table.
