@@ -152,7 +152,12 @@ defmodule Ehos.CITest do
     assert check["run"] =~ ~s(.path == \\".github/workflows/ci.yml\\")
     assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
     assert check["run"] =~ ~s(git merge-base --is-ancestor "$COMMIT" "$head")
-    assert check["run"] =~ ~s{all(.conclusion == "success")}
+    assert check["env"]["EVERY_SHARD_PASSED"] =~ ~s{all(.conclusion == "success")}
+    assert check["run"] =~ ~s(--jq "$EVERY_SHARD_PASSED")
+
+    # The night is skipped on the same test the release passes.
+    [plan] = jobs()["cluster-plan"]["steps"]
+    assert plan["env"]["EVERY_SHARD_PASSED"] == check["env"]["EVERY_SHARD_PASSED"]
     refute check["run"] =~ "pull_request"
   end
 

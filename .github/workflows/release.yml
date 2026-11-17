@@ -125,6 +125,12 @@ jobs:
       - name: Every tier of the cluster tests passed on the commit
         env:
           GH_TOKEN: ${{ github.token }}
+          # A run's jobs, all its shards successful, one of each tier among them.
+          EVERY_SHARD_PASSED: >-
+            [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
+            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
+            and ($shards | any(.name | startswith("Cluster (core")))
+            and ($shards | all(.conclusion == "success"))
         run: |
           set -euo pipefail
           passed=
@@ -134,11 +140,8 @@ jobs:
             # would run that head's ci.yml, without the tiers or steps added since.
             git merge-base --is-ancestor "$head" origin/main 2>/dev/null || continue
             git merge-base --is-ancestor "$COMMIT" "$head" 2>/dev/null || continue
-            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '
-              [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
-              | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
-                and ($shards | any(.name | startswith("Cluster (core")))
-                and ($shards | all(.conclusion == "success"))' | grep -qx true; then
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
+              grep -qx true; then
               passed=$id
               break
             fi

@@ -770,6 +770,12 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           FULL: ${{ inputs.full }}
           COMMIT: ${{ inputs.commit }}
+          # A run's jobs, all its shards successful, one of each tier among them.
+          EVERY_SHARD_PASSED: >-
+            [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
+            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
+            and ($shards | any(.name | startswith("Cluster (core")))
+            and ($shards | all(.conclusion == "success"))
         run: |
           set -euo pipefail
           core='[
@@ -815,11 +821,8 @@ jobs:
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")
                   or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $GITHUB_SHA\"
                     or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id"); do
-                if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '
-                  [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
-                  | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
-                    and ($shards | any(.name | startswith("Cluster (core")))
-                    and ($shards | all(.conclusion == "success"))' | grep -qx true; then
+                if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
+                  grep -qx true; then
                   echo "A full run of $GITHUB_SHA passed: run $id"
                   run=false
                 fi
