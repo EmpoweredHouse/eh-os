@@ -474,6 +474,9 @@ tests:
       - matchRegex:
           path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "variables.dataJobEnv == variables.dataJobVariables"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJobVariables")].expression
+          pattern: "\\('ehos_' \\+ variables.provisionApplication \\+ '_' \\+ variables.provisionEnvironment\\).size\\(\\) > 57 \\? \\['-'\\]"
 
   # The keeper's pull credentials in ehos-data, whose copies the installer makes there.
   - it: lets a check Job pull with the keeper's credentials alone

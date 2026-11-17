@@ -167,10 +167,13 @@ spec:
         variables.dataJobEnv[variables.provisionAt + 1].startsWith('EHOS_ENVIRONMENT=') &&
         variables.dataJobEnv[variables.provisionAt + 1].substring(17).matches('^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$')
           ? variables.dataJobEnv[variables.provisionAt + 1].substring(17) : ''
+    # D-63: and their schema, ehos_<application>_<environment>, no longer than a name the operator
+    # writes: PostgreSQL would cut a longer one to 63 bytes.
     - name: dataJobVariables
       expression: >-
         variables.checkName != '' ? variables.checks[?variables.checkName].orValue(['-']) :
-        variables.provisionApplication == '' || variables.provisionEnvironment == '' ? ['-'] :
+        variables.provisionApplication == '' || variables.provisionEnvironment == '' ||
+        ('ehos_' + variables.provisionApplication + '_' + variables.provisionEnvironment).size() > 57 ? ['-'] :
         variables.provisions[?variables.provisionName].orValue(['-']) + [
           'EHOS_APPLICATION=' + variables.provisionApplication,
           'EHOS_ENVIRONMENT=' + variables.provisionEnvironment,

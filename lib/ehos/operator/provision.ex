@@ -92,7 +92,7 @@ defmodule Ehos.Operator.Provision do
     else
       # A refusal, or what the transaction rolled back with.
       {:error, %{"reason" => _reason} = result} -> result
-      {:error, _reason} -> statement_refused(%Postgrex.Error{})
+      {:error, _reason} -> refused("ProvisioningFailed", "The connection failed.")
       %{"reason" => _reason} = refusal -> refusal
     end
   end
@@ -169,6 +169,12 @@ defmodule Ehos.Operator.Provision do
   def request(env) do
     application = matching!(env, "EHOS_APPLICATION", &Ehos.Cluster.application_name?/1)
     environment = matching!(env, "EHOS_ENVIRONMENT", &(&1 =~ @environment_pattern))
+    schema = Binding.schema_name(application, environment)
+
+    # PostgreSQL cuts a longer name to 63 bytes, where the claim would not find it.
+    unless Binding.schema?(schema),
+      do: raise(ArgumentError, "EHOS_APPLICATION and EHOS_ENVIRONMENT name too long a schema")
+
     password? = &(&1 =~ @password_pattern)
 
     %{
@@ -176,7 +182,7 @@ defmodule Ehos.Operator.Provision do
         application: application,
         environment: environment,
         resource: "external",
-        schema: String.replace("ehos_#{application}_#{environment}", "-", "_")
+        schema: schema
       },
       passwords: %{
         owner: matching!(env, "EHOS_OWNER_PASSWORD", password?),

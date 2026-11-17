@@ -329,6 +329,16 @@ defmodule Ehos.Operator.ProvisionTest do
 
       assert Exception.message(error) == "EHOS_OWNER_PASSWORD is not one EHOS sets"
 
+      assert_raise ArgumentError,
+                   "EHOS_APPLICATION and EHOS_ENVIRONMENT name too long a schema",
+                   fn ->
+                     Provision.request(%{
+                       variables(password(), password())
+                       | "EHOS_APPLICATION" => String.duplicate("a", 40),
+                         "EHOS_ENVIRONMENT" => String.duplicate("b", 20)
+                     })
+                   end
+
       assert_raise ArgumentError, "EHOS_APPLICATION is not one EHOS sets", fn ->
         Provision.request(%{variables(password(), password()) | "EHOS_APPLICATION" => "Ledger"})
       end

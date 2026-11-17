@@ -505,8 +505,9 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   end
 
   # D-170: the binding, unless the chart lists its resource as a database outside the installation.
-  # Nothing was made in ehos-data for one, and the operator may have no right to look there when
-  # the chart lists no instance. Without settings it is taken as before.
+  # For one, ehos-data holds only the roles' passwords, which stay, as on an instance, until the
+  # removal that drops its roles there; and the operator may have no right to look there when the
+  # chart lists no instance. Without settings it is taken as before.
   defp installed_binding(resource) do
     binding = valid_binding(resource)
     if binding && outside?(binding), do: nil, else: binding

@@ -98,7 +98,7 @@ defmodule Ehos.Operator.Binding do
          true <- matches?(resource, @resource_pattern),
          true <- matches?(schema, @schema_pattern),
          # D-63: the governance plane derives the name; this only checks it is the pair's.
-         true <- schema == String.replace("ehos_#{application}_#{environment}", "-", "_") do
+         true <- schema == schema_name(application, environment) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -118,6 +118,21 @@ defmodule Ehos.Operator.Binding do
   def from_deployment(_deployment), do: :none
 
   defp matches?(value, pattern), do: is_binary(value) and value =~ pattern
+
+  @doc """
+  The schema of `application` in `environment` (D-63), each `-` written as `_`, which the
+  governance plane derives: `a` in `b-c` and `a-b` in `c` name one.
+
+      iex> Ehos.Operator.Binding.schema_name("ledger", "stand-in")
+      "ehos_ledger_stand_in"
+  """
+  @spec schema_name(String.t(), String.t()) :: String.t()
+  def schema_name(application, environment),
+    do: String.replace("ehos_#{application}_#{environment}", "-", "_")
+
+  @doc "Whether `schema` is a name the operator writes into SQL, object names and API paths."
+  @spec schema?(term()) :: boolean()
+  def schema?(schema), do: matches?(schema, @schema_pattern)
 
   @doc """
   A role's name in PostgreSQL.
