@@ -64,14 +64,14 @@ from the chart alone, without weakening D-181.
 
 - **The ConfigMap.** `ehos-gateway-host` in `ehos-system` holds `host: data.<host>`.
 - **The policy that reads it.** `ehos-gateway-ca-host`, with `paramKind: v1/ConfigMap`, matches
-  only Certificates in `ehos-system` (`namespaceSelector` on `kubernetes.io/metadata.name`), and
-  refuses a Certificate of the gateway's issuer named `ehos-gateway-tls` unless its `dnsNames` are
-  exactly the ConfigMap's host. Its binding names the ConfigMap with
-  `parameterNotFoundAction: Deny`.
+  the Certificate `ehos-gateway-tls` in `ehos-system` alone (`resourceNames`, and a
+  `namespaceSelector` on `kubernetes.io/metadata.name`), and refuses it, when it names the
+  gateway's issuer, unless its `dnsNames` are exactly the ConfigMap's host. Its binding names the
+  ConfigMap with `parameterNotFoundAction: Deny`.
 - **The policy that stays.** `ehos-gateway-ca-issuance` keeps everything else of D-181: only the
-  two Certificates, one name each, the internal listener's name, no CA, TLS alone; a
-  CertificateRequest from cert-manager's controller alone; no `CertificateSigningRequest`. Its
-  text names no host.
+  two Certificates, one name each, the internal listener's name, a gateway's name that starts with
+  `data.`, no CA, TLS alone; a CertificateRequest from cert-manager's controller alone; no
+  `CertificateSigningRequest`. Its text names no host.
 
 ### Consequences
 
@@ -80,32 +80,36 @@ from the chart alone, without weakening D-181.
 - Good, because a missing ConfigMap fails closed: Kubernetes 1.37 applies the policy's
   `failurePolicy: Fail` before any expression
   (`staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go`), and the
-  policy matches `ehos-system` alone, so EHOS's own certificates wait and no other namespace's do.
+  policy matches the gateway's certificate alone, so that certificate waits and no other does.
   That is why the host has a policy of its own: in the first policy, which matches every
   `CertificateSigningRequest` and every cert-manager object, a missing ConfigMap would stop
   certificates across the cluster.
-- Bad, because whoever can write ConfigMaps in `ehos-system` can now choose the gateway's name,
-  where before only whoever could write the policy could. Mitigation: no account of EHOS's chart
-  writes ConfigMaps in `ehos-system` (the operator's namespace role is bound only in the
-  environments' namespaces); trust-manager writes a Bundle's target, by the Bundle's name and key,
-  and no Bundle is named so; a cluster administrator could rewrite the policy anyway. A name the
-  CA issues for is still not trusted for the console or for anything but the gateway, since
-  `ehosctl` checks the gateway CA against `data.<host>` alone (D-181).
+- Bad, because whoever can write ConfigMaps and the gateway's Certificate in `ehos-system` can now
+  choose the gateway's name, where before they also had to write the policy. The name still starts
+  with `data.`, so it is never the internal listener's, which the gateway verifies against the
+  same CA; and a client that is not given that name does not connect to it. Who can write
+  ConfigMaps there: no account of EHOS's chart (the operator's namespace role is bound only in the
+  namespaces it made, and `ehos-operator-writes` holds it to EHOS's own groups in `ehos-system`);
+  trust-manager, for a Bundle's target, by the Bundle's name, and no Bundle is named so;
+  controllers the installation brings with a cluster-wide role over ConfigMaps, such as
+  CloudNativePG's operator, which can already read the gateway CA's key in its Secret; and a
+  cluster administrator, who could rewrite the policy anyway.
 - Bad, because Kubernetes reads a parameter from an informer's cache
   (`.../policy/generic/policy_dispatcher.go`, `CollectParams`), so a ConfigMap written a moment
-  before the Certificate may in theory not be read yet. The upgrade patches some 65 objects
+  before the Certificate may in theory not be read yet. The upgrade patches dozens of objects
   between the two; the upgrade fails if it happens, and runs again.
-- Bad, because a rollback to a revision before this record, across a move, still fails: the policy
-  this record adds still holds while that revision's Certificate is applied. Without a move, it
-  passes.
-- Neutral: on the first upgrade to this chart, the old policy still names the same host, so the
-  Certificate passes; the new policy is made after it.
+- Bad, because a ConfigMap is deleted before the policies when the gateway is turned off or EHOS is
+  uninstalled: for that moment, the gateway's certificate cannot be changed, which nobody does then.
+- Neutral: no release of EHOS has had the gateway, so no installation upgrades from the policy
+  that named the host; a development cluster that did upgrades with the same host, which that
+  policy still admits, and the new policy is made after the Certificate.
 
 ### Confirmation
 
 - `deploy/charts/ehos/tests/gateway_test.yaml`: no admission policy of the gateway names the host;
-  the ConfigMap holds it; `ehos-gateway-ca-host` reads it, in `ehos-system` alone, and its binding
-  refuses when it is missing. These tests fail on the chart before this record.
+  the ConfigMap holds it; `ehos-gateway-ca-host` reads it for the gateway's certificate alone, and
+  its binding refuses when it is missing; the gateway's one name starts with `data.`. These tests
+  fail on the chart before this record.
 - `test/cluster/move_test.exs` (`Ehos.Cluster.MoveTest`), in the full tier's shard
   "public certificates": a move to another host upgrades the chart.
 - `test/cluster/data_gateway_test.exs`: the gateway serves its certificate from the gateway CA.

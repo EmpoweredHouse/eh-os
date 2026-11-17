@@ -121,8 +121,9 @@ spec:
 # gateway CA, which `ehosctl` keeps as a trust anchor: a Certificate of that issuer names exactly
 # one of the two, is no CA and serves TLS alone; a CertificateRequest for it comes from
 # cert-manager's controller alone, which makes it from such a Certificate; and no Kubernetes
-# CertificateSigningRequest names its signer, as D-59 holds the data CA. The gateway's one name,
-# which a move to another host changes, is the next policy's, from the ConfigMap below (D-186).
+# CertificateSigningRequest names its signer, as D-59 holds the data CA. The gateway's one name
+# starts with `data.`, so it is never the internal listener's; which name it is, which a move to
+# another host changes, is the next policy's, from the ConfigMap below (D-186).
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -154,7 +155,8 @@ spec:
     - expression: >-
         !variables.gateway || request.resource.resource != 'certificates' ||
         ((object.metadata.name == {{ printf "%s-tls" $name | squote }} &&
-          object.spec.?dnsNames.orValue([]).size() == 1) ||
+          object.spec.?dnsNames.orValue([]).size() == 1 &&
+          object.spec.dnsNames[0].startsWith('data.')) ||
          (object.metadata.name == {{ $internal | squote }} &&
           object.spec.?dnsNames.orValue([]) == [{{ printf "%s.%s.svc" $governanceName $namespace | squote }}])) &&
         !object.spec.?isCA.orValue(false) &&
@@ -202,8 +204,8 @@ data:
   host: {{ $host | quote }}
 ---
 # D-181, D-186: the gateway's certificate names the host of the ConfigMap above, and nothing else.
-# In ehos-system alone: a binding whose parameter is missing refuses every request its policy
-# matches, so with the ConfigMap gone EHOS's own certificates wait, and no other namespace's.
+# It matches that one Certificate alone: a binding whose parameter is missing refuses every request
+# its policy matches, so with the ConfigMap gone the gateway's certificate waits, and no other.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -224,6 +226,7 @@ spec:
       - apiGroups: ["cert-manager.io"]
         apiVersions: ["*"]
         resources: ["certificates"]
+        resourceNames: [{{ printf "%s-tls" $name | quote }}]
         operations: ["CREATE", "UPDATE"]
   validations:
     - expression: >-

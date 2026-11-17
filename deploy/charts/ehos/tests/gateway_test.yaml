@@ -188,7 +188,7 @@ tests:
           value: ehos-gateway-ca-issuance
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "'ehos-gateway-tls' &&\\s+object.spec.\\?dnsNames.orValue\\(\\[\\]\\).size\\(\\) == 1"
+          pattern: "'ehos-gateway-tls' &&\\s+object.spec.\\?dnsNames.orValue\\(\\[\\]\\).size\\(\\) == 1 &&\\s+object.spec.dnsNames\\[0\\].startsWith\\('data.'\\)\\)"
       - matchRegex:
           path: spec.validations[0].expression
           pattern: "== \\['ehos-governance.ehos-system.svc'\\]"
@@ -204,12 +204,39 @@ tests:
       governance.host: ehos-moved.example.com
     asserts:
       - notMatchRegex:
+          path: spec.variables[0].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
           path: spec.validations[0].expression
           pattern: ehos-moved
         documentSelector:
-          path: kind
-          value: ValidatingAdmissionPolicy
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
           matchMany: true
+      - notMatchRegex:
+          path: spec.validations[1].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
+          path: spec.validations[2].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: spec.paramKind.kind
+          value: ConfigMap
       - isKind:
           of: ConfigMap
         documentSelector:
@@ -247,6 +274,20 @@ tests:
           value:
             matchLabels:
               kubernetes.io/metadata.name: ehos-system
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: ["cert-manager.io"]
+              apiVersions: ["*"]
+              resources: ["certificates"]
+              resourceNames: ["ehos-gateway-tls"]
+              operations: ["CREATE", "UPDATE"]
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "object.spec.issuerRef.name != 'ehos-gateway' \\|\\|\\s+object.spec.issuerRef.\\?kind.orValue\\('Issuer'\\) != 'Issuer' \\|\\|\\s+!\\(object.spec.issuerRef.\\?group.orValue\\(''\\) in \\['', 'cert-manager.io'\\]\\) \\|\\|"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "params.\\?data.\\?host.orValue\\(''\\) != '' &&"
       - matchRegex:
           path: spec.validations[0].expression
           pattern: "object.metadata.name != 'ehos-gateway-tls' \\|\\|"
