@@ -13,8 +13,7 @@ for and closes with its last step.
 
 **The plan runs beside Stage 14** since 16 November 2026, when the user started it; it was parked
 from 12 November 2026 ([#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543)). The user accepted [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
-on 16 November 2026. Step 1's branch starts from Stage 14's step 5
-([#1626](https://github.com/EmpoweredHouse/eh-os/pull/1626)), which the user merges first.
+on 16 November 2026.
 
 On 16 November 2026 the user chose that a person reaches a database outside the installation by
 its provider's means, and that EHOS opens no data session there. D-170 says so now, and the step
@@ -25,7 +24,7 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision record, the milestone and the plan's issue | ☑ | [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), accepted on 16 November 2026; [#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543); [#1546](https://github.com/EmpoweredHouse/eh-os/pull/1546), [#1627](https://github.com/EmpoweredHouse/eh-os/pull/1627) |
-| 1 · The chart lists a database outside the installation, and EHOS registers it | ◐ | [#1634](https://github.com/EmpoweredHouse/eh-os/issues/1634); [#1638](https://github.com/EmpoweredHouse/eh-os/pull/1638) |
+| 1 · The chart lists a database outside the installation, and EHOS registers it | ☑ | [#1634](https://github.com/EmpoweredHouse/eh-os/issues/1634); [#1638](https://github.com/EmpoweredHouse/eh-os/pull/1638) |
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
 | 3 · A deployment gets its schema and roles there | ☐ | |
 | 4 · A removal drops what a deployment got | ☐ | |
@@ -34,9 +33,9 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** steps 1 and 2.
+**Current:** step 3.
 
-**Next:** step 3.
+**Next:** step 4.
 
 ## Context
 
