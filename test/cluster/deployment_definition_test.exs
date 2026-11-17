@@ -200,11 +200,37 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     for {changed, why} <- [
           {deployment(application, environment, name, %{data | "resource" => "other"}),
            "a binding moved"},
-          {deployment(application, environment, name, nil), "a binding removed"}
+          {deployment(application, environment, name, nil), "a binding removed"},
+          {deployment(application, environment, name, Map.put(data, "reclaim", "delete")),
+           "its data asked dropped"}
         ] do
       # A replace, since a server-side apply leaves a field another manager owns.
       assert refused(replaced(changed, dir), why) =~ "does not move"
     end
+
+    # D-170: a binding's data, once said to be ready, is not said otherwise; saying it is admitted.
+    ready_app = "dr#{suffix}"
+    ready_name = "#{ready_app}-#{environment}"
+    ready_data = %{"resource" => "shared", "schema" => "ehos_#{ready_app}_#{environment}"}
+
+    assert {_output, 0} =
+             as_governance(
+               "create",
+               deployment(ready_app, environment, ready_name, ready_data),
+               dir
+             )
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosdeployment", ready_name, "--wait=false"])
+    end)
+
+    said = deployment(ready_app, environment, ready_name, Map.put(ready_data, "ready", true))
+    assert {_output, 0} = replaced(said, dir)
+
+    assert refused(
+             replaced(deployment(ready_app, environment, ready_name, ready_data), dir),
+             "its data said not ready again"
+           ) =~ "does not move"
 
     # The ambiguous pair: a-b in c and a in b-c share the object's name and the schema's.
     pair = "a#{suffix}"

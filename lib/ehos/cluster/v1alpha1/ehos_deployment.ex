@@ -128,14 +128,16 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 message: "spec.data.schema must be ehos_<application>_<environment>, with - as _."
               },
               # D-170: the binding does not move; whether its data was ready is the governance
-              # plane's word, which a later deployment adds.
+              # plane's word, which a later deployment adds and none takes back.
               %{
                 rule:
                   "!has(oldSelf.data) || (has(self.data) && " <>
                     "self.data.resource == oldSelf.data.resource && " <>
                     "self.data.schema == oldSelf.data.schema && " <>
                     "has(self.data.reclaim) == has(oldSelf.data.reclaim) && " <>
-                    "(!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim))",
+                    "(!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim) && " <>
+                    "(!has(oldSelf.data.ready) || !oldSelf.data.ready || " <>
+                    "(has(self.data.ready) && self.data.ready)))",
                 message: "spec.data does not move once given."
               },
               %{
