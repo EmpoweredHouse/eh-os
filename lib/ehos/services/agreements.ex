@@ -451,24 +451,33 @@ defmodule Ehos.Services.Agreements do
   service `service_id` in the environment `environment_id` (D-175).
 
   Refused, and recorded: `:forbidden` without `ehos.application.deploy` for the service there;
-  `:not_found` when the service is not a utility service, the application is not an application,
-  the environment was removed, or it is an ephemeral environment, which belongs to one application
-  (D-98); `:not_requested` unless a deployment of the application in force there asks for the
-  service; `:too_many_callers` when as many service agreements as a utility service's object can
+  `:not_found` when the service is not a utility service, the environment was removed, or it is an
+  ephemeral environment, which belongs to one application (D-98); `:not_requested` unless a
+  deployment of the application in force there asks for the service, also when the application is
+  none or a utility service, so the refusal does not tell whether an application of that name
+  exists (#1612); `:too_many_callers` when as many service agreements as a utility service's object can
   name, `Ehos.Cluster.max_callers/0`, are given for it there already. A service agreement already
   given is given again without a change, and recorded.
   """
   @spec agree(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
   def agree(scope, service_id, application_id, environment_id) do
-    decide(scope, "service.agree", :service, {service_id, application_id, environment_id}, fn
-      service, caller, environment ->
+    given = {service_id, application_id, environment_id}
+
+    decide(
+      scope,
+      "service.agree",
+      :service,
+      given,
+      fn service, caller, environment ->
         cond do
           not requested?(service, caller, environment) -> {:error, :not_requested}
           full?(service, caller, environment) -> {:error, :too_many_callers}
           true -> {:ok, insert(scope, service, caller, environment)}
         end
-    end)
+      end,
+      :not_requested
+    )
   end
 
   @doc """
@@ -785,8 +794,12 @@ defmodule Ehos.Services.Agreements do
   # row and then a service's, so two decisions never wait for each other. The service's side is
   # decided by whoever may deploy the service there; the application's side by whoever may approve
   # the application's releases there.
-  defp decide(scope, action, side, given, decided) do
-    ids = ids(given)
+  #
+  # The other side is checked last, after the environment: the service's side is refused as
+  # `absent` when the caller is none, as for an application that does not ask, so a person who
+  # may deploy the service there cannot tell whether an application of that name exists (#1612).
+  defp decide(scope, action, side, given, decided, absent \\ :not_found) do
+    ids = ids(given, side)
     {capability, at} = authorized(side, given)
 
     entry = [
@@ -802,13 +815,13 @@ defmodule Ehos.Services.Agreements do
            {service_id, application_id, environment_id} <- ids || :not_found,
            %Environment{} = environment <-
              Environments.lock_current(environment_id, :share) || :not_found,
-           %Application{kind: :service} = service <-
-             Applications.lock_application(service_id) || :not_found,
-           %Application{kind: :application} = caller <-
-             Applications.lock_application(application_id) || :not_found,
+           service = lock(service_id),
+           caller = lock(application_id),
+           :ok <- own_side(side, service, caller),
            # D-98: an ephemeral environment belongs to one application, so it never holds both.
-           true <- Environments.of_application?(environment, service.id) || :not_found,
-           true <- Environments.of_application?(environment, caller.id) || :not_found,
+           true <- Environments.of_application?(environment, service_id) || :not_found,
+           true <- Environments.of_application?(environment, application_id) || :not_found,
+           :ok <- other_side(side, service, caller, absent),
            {:ok, value, more} <- with_more(decided.(service, caller, environment)) do
         # An allowed decision names the workload there of the side that decided as its subject, so
         # its record shows each service agreement given and withdrawn, and each application's side.
@@ -827,11 +840,22 @@ defmodule Ehos.Services.Agreements do
            )}
       else
         :not_found -> {:error, :not_found}
-        %Application{} -> {:error, :not_found}
         {:error, _reason} = refused -> refused
       end
     end)
   end
+
+  defp lock(nil), do: nil
+  defp lock(id), do: Applications.lock_application(id)
+
+  # The side that decides is the kind it decides for, or not found.
+  defp own_side(:service, %Application{kind: :service}, _caller), do: :ok
+  defp own_side(:application, _service, %Application{kind: :application}), do: :ok
+  defp own_side(_side, _service, _caller), do: :not_found
+
+  defp other_side(:service, _service, %Application{kind: :application}, _absent), do: :ok
+  defp other_side(:application, %Application{kind: :service}, _caller, _absent), do: :ok
+  defp other_side(_side, _service, _caller, absent), do: {:error, absent}
 
   defp subject(:service, service, _caller), do: service
   defp subject(:application, _service, caller), do: caller
@@ -846,12 +870,15 @@ defmodule Ehos.Services.Agreements do
 
   # An event can carry any bytes: only ids in their text form are looked up, and anything else
   # names nothing. Ecto.UUID.cast/1 alone would also take sixteen raw bytes as an id.
-  defp ids({service_id, application_id, environment_id}) do
-    if id?(service_id) and id?(application_id) and id?(environment_id),
-      do:
-        {String.downcase(service_id), String.downcase(application_id),
-         String.downcase(environment_id)}
+  # The side that decides and the environment must be ids; the other side is nil when it is none.
+  defp ids({service_id, application_id, environment_id} = given, side) do
+    own = elem(given, if(side == :service, do: 0, else: 1))
+
+    if id?(own) and id?(environment_id),
+      do: {id_or_nil(service_id), id_or_nil(application_id), String.downcase(environment_id)}
   end
+
+  defp id_or_nil(id), do: if(id?(id), do: String.downcase(id))
 
   defp id?(id), do: is_binary(id) and byte_size(id) == 36 and Ecto.UUID.cast(id) != :error
 

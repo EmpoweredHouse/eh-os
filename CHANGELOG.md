@@ -78,6 +78,10 @@ GitHub (`docs/releases.md`).
   as it was with the earlier domains or service agreements. Before, it kept that copy until the
   next deployment, so the change did not reach the pods. The `EhosDeployment` reports such a
   rollout as not progressing.
+- A service agreement for a caller that is no application is now refused with 409
+  `not_requested`, as for an application that does not ask to call the service. Before, EHOS
+  answered 404 `not_found`, so a person who may deploy the utility service could learn which
+  application names exist.
 
 ### Security
 

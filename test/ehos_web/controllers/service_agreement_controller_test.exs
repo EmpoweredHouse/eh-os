@@ -165,10 +165,14 @@ defmodule EhosWeb.ServiceAgreementControllerTest do
 
     assert message =~ "No deployment of #{other} in #{c.target.name} asks to call #{c.service}"
 
-    assert %{"error" => "not_found"} =
-             c.administrator |> call(:post, c.base <> "/callers/nothing") |> json_response(404)
+    # #1612: a caller that is no application is refused the same way, so the answer does not tell
+    # whether an application of that name exists.
+    assert %{"error" => "not_requested", "message" => nothing} =
+             c.administrator |> call(:post, c.base <> "/callers/nothing") |> json_response(409)
 
-    assert outcomes("service.agree") == [{:refused, "not_requested"}, {:refused, "not_found"}]
+    assert nothing =~ "No deployment of nothing in #{c.target.name} asks to call #{c.service}"
+
+    assert outcomes("service.agree") == [{:refused, "not_requested"}, {:refused, "not_requested"}]
   end
 
   test "a withdrawal of a service agreement never given is not found", c do
