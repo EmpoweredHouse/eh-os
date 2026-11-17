@@ -35,15 +35,16 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Actor, Event, Unrecorded]
+    exports: [Actor, Event, NewerDatabase, Unrecorded]
 
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Audit.{Actor, Event, Unrecorded}
+  alias Ehos.Audit.{Actor, Event, NewerDatabase, Unrecorded}
   alias Ehos.Authority
   alias Ehos.Authority.Principal
   alias Ehos.Repo
+  alias Ehos.Repo.Migrations
 
   @actions %{
     "session.sign_in" => "Sign in to the console",
@@ -244,6 +245,10 @@ defmodule Ehos.Audit do
   decision that a person who holds the capability can repeat at will, such as a setting refused
   for its value (D-169). A `:missing_capability`, the capability lost under the lock, counts as
   `:capability`, and any other reason as `:decision`.
+
+  Before `decide` runs, a database that holds a migration this release does not ship raises
+  `Ehos.Audit.NewerDatabase`, answered with 503 and recorded nowhere: while an upgrade rolls out,
+  a pod of the release before refuses to decide what it no longer understands.
   """
   @spec decide(
           Scope.t() | nil,
@@ -259,6 +264,8 @@ defmodule Ehos.Audit do
 
     result =
       Repo.transact(fn ->
+        :ok = refuse_if_newer!()
+
         case decide.() do
           {:ok, value, more} ->
             insert!(row(scope, action, :allowed, nil, merge(entry, more)))
@@ -283,6 +290,21 @@ defmodule Ehos.Audit do
       {:error, reason} ->
         refused_in_decision(scope, action, reason, entry, bounded?)
     end
+  end
+
+  @doc """
+  Whether an upgrade of EHOS rolls out past this release: the database holds a migration it does
+  not ship, so `decide/5` refuses every decision here. One query; a page asks it only when it
+  mounts again, as after a decision it refused.
+  """
+  @spec upgrade_in_progress?() :: boolean()
+  def upgrade_in_progress?, do: Migrations.newer?()
+
+  # #1593: a pod of the release before still serves while a new one has migrated; whatever the
+  # new release changed, a rule or a row's meaning, this one would decide without it. Inside the
+  # decision's transaction, before anything it reads or writes.
+  defp refuse_if_newer! do
+    if Migrations.newer?(), do: raise(NewerDatabase), else: :ok
   end
 
   defp refused_in_decision(scope, action, reason, entry, bounded?) do

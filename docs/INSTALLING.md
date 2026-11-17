@@ -847,7 +847,11 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`. It prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
-  the governance database, since there are no backups yet (#249). An EHOS installed with
+  the governance database, since there are no backups yet (#249). While a new version rolls out,
+  a server of the earlier version still answers. Once the new version has changed the database,
+  that server refuses every change and every credential it would issue: try again when the upgrade
+  has finished. For the same reason, an older version installed with `--allow-downgrade` over a
+  database that a newer one changed refuses them until you upgrade again. An EHOS installed with
   `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.

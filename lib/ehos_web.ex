@@ -53,11 +53,16 @@ defmodule EhosWeb do
     end
   end
 
-  @doc "What `use EhosWeb, :live_view` puts in a LiveView: the helpers of HTML."
+  @doc """
+  What `use EhosWeb, :live_view` puts in a LiveView: the helpers of HTML, and the notice of an
+  upgrade in progress (`EhosWeb.UpgradeInProgress`).
+  """
   @spec live_view() :: Macro.t()
   def live_view do
     quote do
       use Phoenix.LiveView
+
+      on_mount EhosWeb.UpgradeInProgress
 
       unquote(html_helpers())
     end

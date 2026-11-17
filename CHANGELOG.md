@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- While an upgrade of EHOS rolls out, a server of the earlier version that still answers decides
+  nothing once the new version has changed the database: no deployment, build, promotion,
+  registration, other change or credential. EHOS's API answers 503 with the code
+  `upgrade_in_progress`. The console says in a message on the page that the upgrade is in
+  progress, and the person tries again when it has finished. Before, that server decided by the rules of the earlier version.
+
 ## [0.29.0] - 2026-11-16
 
 ### Added

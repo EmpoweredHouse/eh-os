@@ -64,6 +64,17 @@ An upgrade goes through the same code as an install, to a later release of EHOS.
 release's changelog on the way, refuses a downgrade unless told to, and asks first before a release
 that migrates.
 
+The governance plane rolls to the new release: a pod of the new release migrates the database while
+a pod of the release before still answers. From the moment the database holds a migration its
+release does not ship, the older pod decides nothing, since it no longer knows what the rows mean
+or what the new rules are. A decision EHOS records through `Ehos.Audit.decide` checks the database
+first, inside the decision's transaction, and is refused with 503 and the refusal
+[`upgrade_in_progress`](../../refusals.md) (`test/ehos/audit_test.exs`,
+`test/ehos_web/upgrade_in_progress_test.exs`, [#1593](https://github.com/EmpoweredHouse/eh-os/issues/1593)).
+What reads still answers, and so does a sign-in to the console, which is recorded apart. A release with new rules but no migration does not trip the check: its
+older pod decides by the old rules until the rollout ends. An older release installed over a
+database that a newer one migrated decides nothing until it is upgraded again.
+
 `ehosctl` records which release, and which digests, it installed, in the installation itself. So it
 can tell an upgrade from a reinstall, and refuse a reinstall of the same version with other digests.
 EHOS records for itself which version, from which commit, an install or upgrade first ran, and

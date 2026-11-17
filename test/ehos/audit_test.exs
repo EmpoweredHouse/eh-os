@@ -155,6 +155,27 @@ defmodule Ehos.AuditTest do
       end
     end
 
+    @tag evidence: "#1593"
+    test "is not made, nor recorded, once a newer release migrated the database",
+         %{admin: admin} do
+      refute Audit.upgrade_in_progress?()
+      now = NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second)
+      version = 99_990_000_000_000 + System.unique_integer([:positive])
+      Repo.insert_all("schema_migrations", [%{version: version, inserted_at: now}])
+
+      assert Audit.upgrade_in_progress?()
+
+      error =
+        assert_raise Audit.NewerDatabase, fn ->
+          Audit.decide(admin, "agent.create", [], fn -> send(self(), :decided) end)
+        end
+
+      assert Plug.Exception.status(error) == 503
+      assert Exception.message(error) =~ "An upgrade of EHOS is in progress"
+      refute_received :decided
+      assert events("agent.create") == []
+    end
+
     test "names an action from the catalogue, or does not run" do
       assert_raise ArgumentError, ~r/not an action/, fn ->
         Audit.decide(nil, "people.delete", [], fn -> {:ok, :x, []} end)
