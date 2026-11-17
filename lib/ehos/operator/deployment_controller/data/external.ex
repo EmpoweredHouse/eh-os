@@ -20,7 +20,7 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
   import Ehos.Operator.DeploymentController.Objects, only: [applied: 3, each: 2, describe: 1]
 
-  alias Ehos.Operator.{Binding, Environment, Kube, ProvisionJob}
+  alias Ehos.Operator.{Binding, Environment, Kube, ProvisionJob, ResourceController}
   alias Ehos.Operator.DeploymentController.Data.{GrantsRun, Passwords}
   alias Ehos.Operator.DeploymentController.Jobs
 
@@ -31,7 +31,7 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   def provision(conn, binding, settings, granted) do
     entry = Map.fetch!(settings.external_resources, binding.resource)
 
-    with :ok <- fit(conn, binding.resource),
+    with :ok <- fit(conn, binding.resource, entry),
          :ok <- not_another_bindings(conn, binding),
          {:ok, copies} <- Passwords.written(conn, binding, settings),
          :ok <-
@@ -102,7 +102,7 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   end
 
   # D-170: the check's word, which the operator wrote: a managing role it found unfit runs nothing.
-  defp fit(conn, resource) do
+  defp fit(conn, resource, entry) do
     case Kube.current().get(
            conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
@@ -111,7 +111,12 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
            resource
          ) do
       {:ok, object} ->
-        fitness(object, resource)
+        if ResourceController.agrees?(entry, object["spec"] || %{}),
+          do: fitness(object, resource),
+          else:
+            {:error, "ResourceNotChecked",
+             "The database #{resource}'s entry changed, and its check has not run since. The " <>
+               "deployment waits for the check of the entry as it is now."}
 
       {:error, :not_found} ->
         {:error, "ResourceNotChecked",

@@ -609,6 +609,23 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
 
+    # The operator rolls with the chart's new values before Helm's hook writes the object again:
+    # a Fit for the entry before is no check of the entry now.
+    test "waits for a check of the entry as the operator's settings list it", %{cluster: cluster} do
+      checked(cluster)
+
+      update(
+        cluster,
+        "EhosResource",
+        "ehos-system",
+        "shared",
+        &put_in(&1, ["spec", "managingRoleSecret"], "an-earlier-role")
+      )
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
     test "waits for a check of the object's current generation", %{cluster: cluster} do
       checked(cluster, "True", "Every line of the check passed.", 1)
 
@@ -977,6 +994,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosResource",
       "metadata" => %{"name" => "shared", "namespace" => "ehos-system"},
+      # What the chart wrote, the same entry as the operator's settings (mock_settings_listing/1).
+      "spec" => %{
+        "provider" => "external",
+        "version" => 17,
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps",
+        "ca" => "-----BEGIN CERTIFICATE-----\n",
+        "addressRanges" => ["10.20.0.0/24"],
+        "managingRoleSecret" => "billing-managing-role"
+      },
       "status" => %{
         "conditions" => [
           %{
