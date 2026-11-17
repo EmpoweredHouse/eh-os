@@ -56,11 +56,13 @@ defmodule Ehos.CITest do
     assert jobs["cluster-gate-closes"]["needs"] == ~w(changes cluster-gate-opens cluster)
 
     assert steps_run(jobs["cluster-gate-opens"]) =~
-             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false ]]; then\n  state=success)
+             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false && "$FULL" != true ]]; then\n  state=success)
 
     for clause <- [
           "needs.cluster.result != 'skipped'",
-          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'"
+          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'",
+          # D-183: a labelled pull request runs every tier, and its gate waits for them.
+          "|| contains(github.event.pull_request.labels.*.name, 'cluster-full')"
         ],
         do: assert(jobs["cluster-gate-closes"]["if"] =~ clause)
 

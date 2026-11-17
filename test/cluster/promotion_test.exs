@@ -11,9 +11,9 @@ defmodule Ehos.Cluster.PromotionTest do
   # - an ephemeral environment's quota and a deployment's seed, written as the governance plane
   #   writes them: environment_test.exs, seed_test.exs (D-98);
   # - its secret the template's sandbox value, never production's (FM-23), a pinned version kept
-  #   after a rotation (FM-25), and a new version that waits while OpenBao is stopped (FM-29):
-  #   secrets_test.exs, secret_store_test.exs, secrets_backend_test.exs, which also shows the
-  #   governance plane cannot read a value back (FM-24);
+  #   after a rotation (FM-25): secrets_test.exs, secret_store_test.exs, secrets_backend_test.exs,
+  #   which also shows the governance plane cannot read a value back (FM-24); a new version that
+  #   waits while OpenBao is stopped (FM-29): secrets_failover_test.exs, in the full run;
   # - a preview's credential refused by production (P-6): isolation_test.exs;
   # - one application's data out of another's reach (P-3): binding_test.exs;
   # - `trial`, where candidates' databases live, reaching no pod of `shared` (#523): data_test.exs;

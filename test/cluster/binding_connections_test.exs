@@ -28,6 +28,25 @@ defmodule Ehos.Cluster.BindingConnectionsTest do
     schema = "ehos_#{app}_#{String.replace(environment, "-", "_")}"
     deployment = "#{app}-#{environment}"
 
+    # Registered before anything is made, so a setup that fails part way leaves nothing behind;
+    # each step is one that what it removes need not exist for.
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosdeployment", deployment, "--ignore-not-found"])
+
+      kubectl([
+        "-n",
+        namespace(),
+        "delete",
+        "ehosenvironment",
+        environment,
+        "--wait=false",
+        "--ignore-not-found"
+      ])
+
+      drop_binding_data(schema)
+      File.rm_rf!(dir)
+    end)
+
     kubectl!(["-n", namespace(), "apply", "-f", write!(environment(environment), dir)])
 
     await("#{ns} was not made", 90, fn ->
@@ -35,13 +54,6 @@ defmodule Ehos.Cluster.BindingConnectionsTest do
     end)
 
     deploy!(app, deployment, environment, schema, dir)
-
-    on_exit(fn ->
-      kubectl(["-n", namespace(), "delete", "ehosdeployment", deployment])
-      kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
-      drop_binding_data(schema)
-      File.rm_rf!(dir)
-    end)
 
     await("#{app} was not provisioned", 240, fn ->
       data_ready(deployment) == "Provisioned"

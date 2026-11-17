@@ -1273,8 +1273,11 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
           FILTER: ${{ needs.changes.result }}
           TOUCHES: ${{ needs.changes.outputs.cluster }}
+          # D-183: a pull request labelled `cluster-full` that changes code runs every tier, and
+          # its gate waits for them wherever the change is.
+          FULL: ${{ contains(github.event.pull_request.labels.*.name, 'cluster-full') && needs.changes.outputs.code == 'true' }}
         run: |
-          if [[ "$FILTER" == success && "$TOUCHES" == false ]]; then
+          if [[ "$FILTER" == success && "$TOUCHES" == false && "$FULL" != true ]]; then
             state=success description="Touches nothing Cluster installs or runs"
           elif [[ "$DRAFT" == true ]]; then
             state=pending description="Waits for Cluster, which skips a draft: mark it ready"
@@ -1295,7 +1298,8 @@ jobs:
       ${{ !cancelled()
       && github.event_name == 'pull_request' && github.base_ref == 'main'
       && needs.cluster.result != 'skipped'
-      && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true') }}
+      && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
+        || contains(github.event.pull_request.labels.*.name, 'cluster-full')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:

@@ -37,17 +37,19 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     writer!(~s(echo "#{before}"), %{}, dir)
     assert [_line] = await_lines(before)
     meanwhile = marker()
-    kubectl!(["scale", "--replicas=0" | store])
-    # A DaemonSet has no replicas: a node selector no node matches stops its pods.
-    kubectl!(
-      ["patch" | @collector] ++
-        [
-          "-p",
-          ~s({"spec":{"template":{"spec":{"nodeSelector":{"ehos.empowered.house/telemetry-test":"stopped"}}}}})
-        ]
-    )
 
+    # Stopped inside the `try`, so a stop that fails part way is still put back.
     try do
+      kubectl!(["scale", "--replicas=0" | store])
+      # A DaemonSet has no replicas: a node selector no node matches stops its pods.
+      kubectl!(
+        ["patch" | @collector] ++
+          [
+            "-p",
+            ~s({"spec":{"template":{"spec":{"nodeSelector":{"ehos.empowered.house/telemetry-test":"stopped"}}}}})
+          ]
+      )
+
       for component <- ["telemetry-store", "telemetry-collector"] do
         kubectl!([
           "-n",
@@ -78,12 +80,15 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
           meanwhile
       end)
     after
-      kubectl!(
-        ["patch" | @collector] ++
-          ["--type=json", "-p", ~s([{"op":"remove","path":"/spec/template/spec/nodeSelector"}])]
-      )
+      # Each part is put back whatever became of the other, and whether or not it was stopped:
+      # a merge patch's null removes the selector, and does nothing where there is none.
+      _patched =
+        kubectl(
+          ["patch" | @collector] ++
+            ["-p", ~s({"spec":{"template":{"spec":{"nodeSelector":null}}}})]
+        )
 
-      kubectl!(["scale", "--replicas=1" | store])
+      _scaled = kubectl(["scale", "--replicas=1" | store])
       kubectl!(["rollout", "status", "--timeout=2m" | store])
       kubectl!(["rollout", "status", "--timeout=2m" | @collector])
     end
