@@ -77,15 +77,20 @@ macOS's Python. A repository of its own fits runners that serve the whole organi
 are eh-os's (Mix as the only entry point, no shell scripts, the same reviews), and eh-os keeps this
 record.
 
+Against a job that turns hostile, the choice does not meet drivers 1 and 2: the job can take a
+credential that outlives it, and change its VM for a later job of another repository
+("Consequences"). Both are accepted for now, for a controller we do not write. Option 3 meets them,
+and is the way forward when a maintained manager exists or a repository needs it.
+
 ### What a Mac runs
 
 ```text
 Mac (macOS 15+, Apple silicon)                 launchd starts each VM at boot, as user ehos-ci
 ├─ Colima VM "ehos-ci-1" (vz, arm64 Ubuntu)    no address on the office network, no host mount
-│  └─ k3s                                      NetworkPolicy: runner pods reach no private address
+│  └─ k3s                                      NetworkPolicy: stops a runner pod's mistakes
 │     ├─ arc-systems: ARC controller, listener
 │     └─ arc-runners: scale set ehos-<mac>-1   one runner; a new pod for each job
-│        └─ pod: runner + dind (privileged)    memory limit; Docker's data on a bounded emptyDir
+│        └─ pod: runner + dind (privileged)    memory limits; bounded emptyDirs
 └─ Colima VM "ehos-ci-2" …                     runner_vms VMs, one job each
 ```
 
@@ -126,9 +131,9 @@ their own:
 - GitHub has no fallback from a self-hosted runner to a hosted one
   ([community discussion 20019](https://github.com/orgs/community/discussions/20019)): a job whose
   runner is offline stays queued, and fails after 24 hours. In eh-os, a job `Runner` before Cluster
-  chooses: it mints a token from the CI App with the organization's "Self-hosted runners: read",
-  lists the group's runners, and gives Cluster `ehos-linux-arm64` when one is online and idle, and
-  `ubuntu-24.04` otherwise, or when it fails itself. An idle scale set has no runner to list, so
+  will choose (follow-up 2): it mints a token from the CI App with the organization's
+  "Self-hosted runners: read", lists the group's runners, and gives Cluster `ehos-linux-arm64` when
+  one is online and idle, and `ubuntu-24.04` otherwise, or when it fails itself. An idle scale set has no runner to list, so
   each VM keeps one waiting; an ephemeral runner shows no labels in the API
   ([ARC #4425](https://github.com/actions/actions-runner-controller/issues/4425)), so it is known
   by its name, which starts with its scale set's.
@@ -178,7 +183,9 @@ eh-os's `ci.yml` stays as it is until this record is accepted. Then:
 2. eh-os's Cluster gets the `Runner` job and `runs-on: ${{ needs.runner.outputs.runs-on }}`, and
    mise-action's `sha256` by architecture; the CI App gets "Self-hosted runners: read".
 3. The threat model's row "A pull request to CI" names the Macs: a job's VM outlives the job, and
-   later jobs of any repository in the group run in a VM that a hostile job may have changed.
+   later jobs of any repository in the group run in a VM that a hostile job may have changed. The
+   row's guard "tokens minted read-only for an hour" then has an exception: a job on a Mac can take
+   the runner App's key, which writes the organization's runner settings and does not expire.
 4. Renovate reads ehos-ci-runners' locks and pins.
 
 ### Consequences
@@ -190,7 +197,8 @@ eh-os's `ci.yml` stays as it is until this record is accepted. Then:
 - Good, because a job's pod, its Docker and anything it starts are new for each job and gone after
   it, and no two jobs share a VM at the same time.
 - Good, because a Mac is added with an inventory entry and `mix ci_runners apply --limit`, and
-  taken out with `remove --limit`, which deletes its scale sets from GitHub first.
+  taken out with `remove --limit`, which deletes its scale sets from GitHub first when their VMs
+  answer; the maintainer deletes one whose VM is gone on GitHub.
 - Bad, because the dind sidecar is privileged: a job that turns hostile, through a pull request's
   code or a dependency, is root in its VM. From there:
   - It reads the runner App's key in k3s's datastore. "Self-hosted runners: write" also creates
@@ -202,13 +210,17 @@ eh-os's `ci.yml` stays as it is until this record is accepted. Then:
     Mac's NAT, unless the network segment refuses it, and the Mac's own services at `192.168.5.2`.
     The policy stops a mistake; the segment's rules are the wall. The VM's DNS resolves the
     office's internal names in any case.
-  - It changes its VM for every later job there, of any repository, until the VM is made again:
-    monthly, and when a job is suspected (docs/maintaining.md).
+  - It changes its VM for every later job there, of any repository, until the VM is made again.
+    That is a person's step, monthly and when a job is suspected (docs/maintaining.md); nothing
+    enforces it.
 
   A job of eh-os already holds `EHOS_CI_APP_PRIVATE_KEY`
-  ([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)), so the VM adds a second key of
-  that kind, not the first; it adds reach into other repositories' later jobs. Option 3 removes
-  this exposure and is the way forward if it is not accepted.
+  ([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)), which reads eh-os's private
+  dependencies. The runner App's key is more: a job of any repository the group admits can take
+  it, also a repository that holds no organization credential today. It administers the
+  organization's runners and runner groups, so it can admit every private repository to a group
+  it controls. It has no expiry, and lasts until a person replaces it. Option 3 removes this
+  exposure.
 - Bad, because whoever signs in to a Mac as `ehos-ci`, an administrator, reads each VM's key.
 - Bad, because a job runs three levels down (VM, pod, dind) where a hosted runner has one, and
   four with k3d. It was checked on Docker Desktop's VM, not on Colima's ("Confirmation").
@@ -230,7 +242,8 @@ Verified without a Mac on 17 November 2026:
   the render of two VMs, `helm template` of ARC 0.15.1 and `kubeconform -strict` against its CRDs
   made strict). A misspelled field of the runner pod's template fails it. Its tests hold the
   findings of this record's two reviews: server-side apply of the Secret, hashed Python libraries,
-  digests, Colima's settings written beside its own file, bounds on a runner pod.
+  digests, Colima's settings written beside its own file, a memory limit on each container of a
+  runner pod and a size limit on its volumes.
 - A throwaway k3d cluster `ehos-ci-probe` (not `k3d-ehos`) ran a privileged pod with the pinned
   `docker:29.9.3-dind`, Docker's data on an emptyDir; in it, k3d 5.9.0 made a cluster of
   `rancher/k3s:v1.37.1-k3s1`, whose node was Ready and whose pods ran and reached the internet.
