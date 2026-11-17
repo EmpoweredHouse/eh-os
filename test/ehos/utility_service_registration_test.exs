@@ -199,15 +199,15 @@ defmodule Ehos.UtilityServiceRegistrationTest do
              )
            end) == {:error, [reason]}
 
-    assert [{:refused, [^reason]}] =
-             Repo.all(
-               from e in Event,
-                 where: e.action == "deployment.deploy",
-                 select: {e.outcome, e.details["reasons"]}
-             )
-             |> Enum.map(fn {outcome, reasons} -> {outcome, reasons || [reason]} end)
+    assert Repo.all(
+             from e in Event,
+               where: e.action == "deployment.deploy",
+               select: {e.outcome, e.reason, e.details["refusals"]}
+           ) == [{:refused, "invalid", [reason]}]
 
-    # The decision rolled back, the registration with it: no version, no deployment.
+    # No version and no deployment of the application. The utility service is gone too, but only
+    # because this test registers it inside the decision's transaction: in the race it is another
+    # submission's, which stays.
     assert Applications.get_application_by_name(c.name) == nil
     assert Repo.aggregate(Ehos.Deployments.Deployment, :count) == 0
   end
