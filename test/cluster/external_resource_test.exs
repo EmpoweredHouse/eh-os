@@ -10,7 +10,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # each, and its object says why it is fit or not. Then, as the operator's account, admission
   # admits in ehos-data only the check Job and the provisioning Job as EHOS's code makes them, and
   # in an environment's rule only a listed range on its port. A deployment bound to the fit one
-  # gets its schema and roles there, and ehos-ledger migrates and serves from it (D-170, step 3).
+  # gets its schema and roles there, and ehos-ledger migrates and serves from it. An ephemeral
+  # environment's teardown drops them again, and a deployment told its data was ready gets no
+  # empty schema.
   #
   # Sync, as every module that changes the release: ExUnit runs it after the async modules, and the
   # release is rolled back when it ends.
@@ -385,6 +387,120 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     end
   end
 
+  # D-100, D-170: an ephemeral environment's teardown drops what its deployment got on the database
+  # outside: the schema by the reclaim Job, as its owner; then the two roles and the two groups by
+  # the provisioning Job, asked to remove; then the roles' passwords in ehos-data.
+  describe "a teardown on the database outside" do
+    setup %{dir: dir} do
+      suffix = System.unique_integer([:positive])
+      environment = "cluster-test-drop-#{suffix}"
+      app = "drop#{suffix}"
+      schema = "ehos_#{app}_#{String.replace(environment, "-", "_")}"
+      object = "#{app}-#{environment}"
+
+      kubectl!(["-n", namespace(), "apply", "-f", write!(environment(environment), dir)])
+
+      on_exit(fn ->
+        kubectl(["-n", namespace(), "delete", "ehosdeployment", object, "--wait=false"])
+        kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+      end)
+
+      await("ehos-env-#{environment} was not made", 90, fn ->
+        match?({_output, 0}, kubectl(["get", "namespace", "ehos-env-#{environment}"]))
+      end)
+
+      deployment =
+        outside_deployment(app, environment, %{
+          "resource" => "stand-in-fit",
+          "schema" => schema,
+          "reclaim" => "delete"
+        })
+
+      apply_as_governance!(deployment, dir)
+
+      await("#{app} was not provisioned on stand-in-fit", 300, fn ->
+        data_ready(object) == "Provisioned"
+      end)
+
+      %{object: object, schema: schema, env_namespace: "ehos-env-#{environment}"}
+    end
+
+    test "drops the schema with its data, then the roles and the groups, then their passwords",
+         %{object: object, schema: schema, env_namespace: ns, address: address} do
+      owner = {"#{schema}_owner", password!(ns, schema, "owner")}
+
+      assert {_output, 0} =
+               stand_in_sql(address, owner, "CREATE TABLE #{schema}.entries (id bigserial)")
+
+      assert stand_in_superuser!(
+               "SELECT shobj_description(oid, 'pg_authid') FROM pg_roles " <>
+                 "WHERE rolname = '#{schema}_app'"
+             ) =~ "; dropped with its deployment"
+
+      kubectl!(["-n", namespace(), "delete", "ehosdeployment", object, "--wait=false"])
+
+      await("#{object} was not let go", 420, fn ->
+        match?(
+          {_output, status} when status != 0,
+          kubectl(["-n", namespace(), "get", "ehosdeployment", object])
+        )
+      end)
+
+      assert stand_in_superuser!("SELECT count(*) FROM pg_namespace WHERE nspname = '#{schema}'") ==
+               "0"
+
+      assert stand_in_superuser!(
+               "SELECT count(*) FROM pg_roles WHERE rolname LIKE '#{schema}\\_%'"
+             ) == "0"
+
+      for role <- ["owner", "app"] do
+        name = "ehos-role-" <> String.replace("#{schema}_#{role}", "_", "-")
+        assert {_output, status} = kubectl(["-n", @data, "get", "secret", name])
+        assert status != 0, "#{name} is still in #{@data}"
+      end
+    end
+  end
+
+  # D-170: a binding whose earlier deployment had its data ready, on a database where its schema
+  # is not, is not given an empty one.
+  describe "a deployment whose data was ready, on the database outside without its schema" do
+    test "waits, says the data is gone, and makes nothing there", %{dir: dir} do
+      suffix = System.unique_integer([:positive])
+      environment = "cluster-test-gone-#{suffix}"
+      app = "gone#{suffix}"
+      schema = "ehos_#{app}_#{String.replace(environment, "-", "_")}"
+      object = "#{app}-#{environment}"
+
+      kubectl!(["-n", namespace(), "apply", "-f", write!(environment(environment), dir)])
+
+      on_exit(fn ->
+        kubectl(["-n", namespace(), "delete", "ehosdeployment", object, "--wait=false"])
+        kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+      end)
+
+      await("ehos-env-#{environment} was not made", 90, fn ->
+        match?({_output, 0}, kubectl(["get", "namespace", "ehos-env-#{environment}"]))
+      end)
+
+      apply_as_governance!(
+        outside_deployment(app, environment, %{
+          "resource" => "stand-in-fit",
+          "schema" => schema,
+          "ready" => true
+        }),
+        dir
+      )
+
+      await("#{object} did not say its data is gone", 300, fn ->
+        data_ready(object) == "DataGone"
+      end)
+
+      assert stand_in_superuser!(
+               "SELECT count(*) FROM pg_roles WHERE rolname LIKE '#{schema}\\_%'"
+             ) == "0"
+    end
+  end
+
   # D-170: ehos-ledger, deployed through the governance plane to an environment whose default
   # PostgreSQL is the database outside: its migration runs as the schema's owner, and it serves
   # as the runtime role.
@@ -533,6 +649,33 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert status["typeChecking"] in [%{}, nil], inspect(status, pretty: true)
     end
+  end
+
+  defp outside_deployment(app, environment, data) do
+    %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosDeployment",
+      "metadata" => %{"name" => "#{app}-#{environment}"},
+      "spec" => %{
+        "application" => app,
+        "environment" => environment,
+        "image" => "ghcr.io/empoweredhouse/#{app}@sha256:" <> String.duplicate("a", 64),
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+        "data" => data
+      }
+    }
+  end
+
+  defp apply_as_governance!(object, dir) do
+    kubectl!([
+      "--as",
+      service_account("governance"),
+      "-n",
+      namespace(),
+      "apply",
+      "-f",
+      write!(object, dir)
+    ])
   end
 
   defp outside_eval!(bindings),

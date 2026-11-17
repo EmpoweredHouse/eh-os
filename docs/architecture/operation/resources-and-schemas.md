@@ -101,10 +101,13 @@ with where it is, and the operator takes from the chart which resources are outs
 checks each one with a Job, every hour and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
 two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
-as on an instance; a bound session is ended without a role
-([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). What a removal
-drops there, and the governance plane's refusal of a deployment whose check does not pass, do not
-run yet.
+as on an instance; a bound session is ended without a role. When an ephemeral environment is
+taken down, a Job drops its schema as the owner role, then the second Job drops the two roles and
+the two groups, and the operator deletes their passwords; production keeps its data, as on an
+instance ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). What
+refuses an upgrade that moves a database a resource binding names before the chart's objects
+change, and the governance plane's refusal of a deployment whose check does not pass, do not run
+yet; the first is [proposed](../../adr/0186-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md).
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
@@ -120,7 +123,12 @@ run yet.
   image in the data's namespace, which makes the schema, its two roles and its two group roles as
   the managing role. The Job reads PostgreSQL for whose a schema is: a role of the binding's names
   must carry the comment the Job writes when it makes it, and be one the managing role made
-  ([`Ehos.Operator.Provision`](../../../lib/ehos/operator/provision.ex)). Another Job checks the
+  ([`Ehos.Operator.Provision`](../../../lib/ehos/operator/provision.ex)). For a binding whose
+  data goes with its deployment, the Job also marks each role it makes as one to drop, and a
+  removal drops only roles so marked, and none while the schema is there, with PostgreSQL's plain
+  drop, which refuses a role that still owns anything. Once a deployment of the binding had its
+  data ready, the governance plane says so in each later one, and the Job makes no schema that is
+  not there: a name that now points at another database gets no empty schema. Another Job checks the
   resource on a schedule, and a deployment bound to a resource whose check does not pass waits
   until it passes; the governance plane does not refuse it yet. What the check found is the operator's word, so
   it guards against a mistake and not against a compromised operator. Admission holds each Job to
@@ -171,8 +179,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **A database outside the installation is behind a development flag.** A deployment bound to
-  one gets its schema there, and a removal does not drop it yet, so no released chart offers it
+- **A database outside the installation is behind a development flag.** An upgrade that takes
+  away or moves a database a resource binding names is refused only by the governance plane's
+  register, after Helm has given the operator the new location, so no released chart offers it
   ([a database outside the installation](#a-database-outside-the-installation),
   [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
   plane does not read the check's result, so the operator, not the deployment's decision, waits for
