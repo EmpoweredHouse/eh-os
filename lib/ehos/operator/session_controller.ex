@@ -83,11 +83,11 @@ defmodule Ehos.Operator.SessionController do
   defp realised(%Axn{resource: resource} = axn) do
     with false <- ended?(resource),
          {:ok, session} <- Session.from_object(resource),
+         :ok <- in_installation(axn.conn, session),
          {:ok, ceiling} <- ceiling(),
          :ok <- within(session, ceiling),
          :ok <- not_past(session),
-         {:ok, binding} <- binding(axn.conn, session),
-         :ok <- in_installation(binding) do
+         {:ok, binding} <- binding(axn.conn, session) do
       made(axn, session, binding)
     else
       :outside -> outside(axn)
@@ -127,15 +127,31 @@ defmodule Ehos.Operator.SessionController do
     end
   end
 
-  # D-170: the chart's settings, never the deployment's spec, say the database is outside.
-  defp in_installation(binding) do
-    case Settings.current().environment() do
-      %{} = settings ->
-        if Environment.outside?(settings, binding.resource), do: :outside, else: :ok
-
-      nil ->
-        :ok
+  # D-170: the chart's settings, never the deployment's spec, say the database is outside. Asked
+  # before any other refusal, each of which ends the session's role in ehos-data, where an operator
+  # with no instance listed may not look. A deployment that cannot be read says nothing here: the
+  # binding's own refusal follows.
+  defp in_installation(conn, session) do
+    with %{} = settings <- Settings.current().environment(),
+         {:ok, deployment} <- deployment(conn, session),
+         {:ok, %Binding{application: application, environment: environment} = binding}
+         when application == session.application and environment == session.environment <-
+           Binding.from_deployment(deployment),
+         true <- Environment.outside?(settings, binding.resource) do
+      :outside
+    else
+      _in_installation_or_unknown -> :ok
     end
+  end
+
+  defp deployment(conn, session) do
+    Kube.current().get(
+      conn,
+      "#{Ehos.Cluster.group()}/v1alpha1",
+      "EhosDeployment",
+      Ehos.Cluster.namespace(),
+      session.application <> "-" <> session.environment
+    )
   end
 
   # D-170: no role is made and none is looked for, so the session is ended and dropped at once,
@@ -318,9 +334,19 @@ defmodule Ehos.Operator.SessionController do
   defp removed(%Axn{resource: resource, conn: conn} = axn) do
     name = resource["metadata"]["name"]
 
-    if condition_of(resource["status"], "Ended")["reason"] == @outside,
+    if outside_ended?(resource) or outside_now?(conn, resource),
       do: released(axn),
       else: role_removed(axn, conn, name)
+  end
+
+  defp outside_ended?(resource),
+    do: condition_of(resource["status"], "Ended")["reason"] == @outside
+
+  defp outside_now?(conn, resource) do
+    case Session.from_object(resource) do
+      {:ok, session} -> in_installation(conn, session) == :outside
+      {:error, _message} -> false
+    end
   end
 
   defp role_removed(axn, conn, name) do

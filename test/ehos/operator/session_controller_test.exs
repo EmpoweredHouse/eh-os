@@ -179,6 +179,21 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert %{"status" => "False"} = condition(status, "RoleApplied")
     end
 
+    # Every other refusal ends the role in ehos-data, where an operator with no instance listed
+    # has no right to look.
+    test "past its end, is ended as outside without reading ehos-data" do
+      {session, _axn} = passes(session(end: from_now(-10)), 1)
+
+      assert %{"status" => "True", "reason" => "OutsideInstallation"} =
+               condition(session["status"], "Ended")
+    end
+
+    test "deleted before any pass, lets its object go" do
+      run(:modify, session(deleting: true))
+
+      assert_received {:finalizers, []}
+    end
+
     test "lets its object go when it is deleted, with nothing to end" do
       {session, _axn} = passes(session(), 1)
 
