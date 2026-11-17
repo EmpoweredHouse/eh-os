@@ -119,7 +119,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
 
       assert has_element?(view, "#data-sessions")
       refute has_element?(view, "#data-session-#{others.id}")
-      assert has_element?(view, "#no-data-sessions")
+      assert has_element?(view, "#no-data-sessions", "You have no open data session here.")
     end
 
     test "shows no section, and records no refusal, for someone who may only deploy there", c do

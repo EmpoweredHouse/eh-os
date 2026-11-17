@@ -282,8 +282,11 @@ defmodule EhosWeb.ApplicationLive do
           viewer_id={@current_scope.person.id}
         >
           <:empty>
-            <span id="no-data-sessions">
+            <span :if={@data_every?} id="no-data-sessions">
               No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open.
+            </span>
+            <span :if={not @data_every?} id="no-data-sessions">
+              You have no open data session here. Your data session shows here from when you open it until it ends.
             </span>
           </:empty>
         </.data_sessions>
@@ -1091,7 +1094,7 @@ defmodule EhosWeb.ApplicationLive do
   # records a refusal.
   def handle_event(
         "end_data_session",
-        params,
+        %{} = params,
         %{assigns: %{environment: %{} = environment}} = socket
       ) do
     scope = socket.assigns.current_scope

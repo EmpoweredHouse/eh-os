@@ -559,20 +559,17 @@ defmodule Ehos.DataAccessTest do
       manager = person_fixture()
       bind_role(manager, "ehos.application_administrator", {:application, c.application.id})
       reader = reader(c)
-      own = insert_session(c, reader)
+      own = insert_session(c, reader, opened_at: DateTime.add(DateTime.utc_now(), -60, :second))
       others = insert_session(c, reader(c))
 
       assert DataAccess.open_sessions(Scope.api(member), c.application, c.staging) == :none
 
-      assert {:own, [listed]} =
-               DataAccess.open_sessions(Scope.api(reader), c.application, c.staging)
+      assert ids(DataAccess.open_sessions(Scope.api(reader), c.application, c.staging)) ==
+               {:own, [own.id]}
 
-      assert listed.id == own.id
+      assert ids(DataAccess.open_sessions(Scope.api(manager), c.application, c.staging)) ==
+               {:every, [others.id, own.id]}
 
-      assert {:every, every} =
-               DataAccess.open_sessions(Scope.api(manager), c.application, c.staging)
-
-      assert every |> Enum.map(& &1.id) |> Enum.sort() == Enum.sort([own.id, others.id])
       assert events("data.session.read") == []
     end
   end
@@ -768,6 +765,8 @@ defmodule Ehos.DataAccessTest do
 
   defp condition(type, status, reason \\ "Done", message \\ "Done."),
     do: %{"type" => type, "status" => status, "reason" => reason, "message" => message}
+
+  defp ids({whose, sessions}), do: {whose, Enum.map(sessions, & &1.id)}
 
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)

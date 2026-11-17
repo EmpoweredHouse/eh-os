@@ -47,7 +47,7 @@ defmodule EhosWeb.MyDataSessionsLive do
   def handle_params(_params, _uri, socket), do: {:noreply, read(socket)}
 
   @impl true
-  def handle_event("end_data_session", params, socket) do
+  def handle_event("end_data_session", %{} = params, socket) do
     scope = socket.assigns.current_scope
 
     socket =
@@ -58,6 +58,8 @@ defmodule EhosWeb.MyDataSessionsLive do
 
     {:noreply, read(socket)}
   end
+
+  def handle_event("end_data_session", _params, socket), do: {:noreply, socket}
 
   defp read(socket), do: assign(socket, :sessions, DataAccess.mine(socket.assigns.current_scope))
 end
