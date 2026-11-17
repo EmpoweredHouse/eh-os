@@ -70,7 +70,7 @@ application does ([reaching a host outside](../operation/hosts-outside.md),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). The operator
 marks a utility service's pods, and they open no direct connection to the other pods of their
 environment; through the ingress controller they still reach every public entry, as every pod
-does. A person who may deploy a utility service in an environment gives and withdraws a
+does ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network)). A person who may deploy a utility service in an environment gives and withdraws a
 service agreement there, in the console, the API or `ehosctl`. EHOS records each one
 ([`Ehos.Services.Agreements`](../../../lib/ehos/services/agreements.ex),
 [the agreements API](../../agreements-api.md#service-agreements)). Where the service's version in
@@ -87,7 +87,7 @@ may approve for each caller, and agrees for each caller's side, so none is cut o
 [`test/ehos/service_hosts_promotion_test.exs`](../../../test/ehos/service_hosts_promotion_test.exs)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
 them the service's address; a change reaches the cluster without a deployment of either side,
-and a connection open at a withdrawal stays open
+except while the service's rollout is stalled, as below
 ([the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
 refuses to deploy an application to a production environment where a utility service it asks for
@@ -116,9 +116,13 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **Hosts measured against what runs.** As for an application, a utility service's added hosts are
   measured against its version in force, not against what its deployment in force reaches
   ([#931](https://github.com/EmpoweredHouse/eh-os/issues/931)).
-- **A withdrawal while the service's rollout is stalled.** The operator does not write the
-  service's rule again, so the withdrawn application still reaches the service
+- **A withdrawal and a stalled rollout of the service.** EHOS leaves a stalled service's object as
+  it is, and the operator keeps the callers of the service's last available version. A withdrawn
+  application then reaches the service until a deployment of the service ends the stall
   ([#1611](https://github.com/EmpoweredHouse/eh-os/issues/1611)).
+- **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
+  is already open stays open
+  ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 - **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
   address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
 - **A utility service in another application's ephemeral environment.** Not designed: only the
