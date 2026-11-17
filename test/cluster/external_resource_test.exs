@@ -499,11 +499,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       managed = "ehos-env-#{name}"
 
-      # The operator makes the namespace first and its own RoleBinding there second, so the
-      # namespace alone does not say that the operator may write the rule yet.
-      await("the operator holds no rights in #{managed}", 60, fn ->
-        can_i?(operator(), "create", "networkpolicies.networking.k8s.io", managed)
-      end)
+      await_operator_rights(managed)
 
       %{managed: managed, rule_dir: dir}
     end

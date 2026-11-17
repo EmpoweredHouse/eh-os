@@ -248,6 +248,21 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Waits until the operator holds its rights in the environment's namespace `managed`, and fails the
+  test after 90 s.
+
+  The operator makes the namespace first and the RoleBinding that gives it its rights there second,
+  so a namespace that exists does not yet say that the operator may write in it. Only that
+  RoleBinding's role lets it create a NetworkPolicy.
+  """
+  @spec await_operator_rights(String.t()) :: true
+  def await_operator_rights(managed) do
+    await("the operator held no rights in #{managed}", 90, fn ->
+      can_i?(service_account("operator"), "create", "networkpolicies.networking.k8s.io", managed)
+    end)
+  end
+
+  @doc """
   Asks whether `user` may `verb` `resource` in `namespace`, as the API server decides it.
 
   A subresource is named with `subresource:`. Written as `resource/status`, kubectl would read
