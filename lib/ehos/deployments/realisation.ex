@@ -396,7 +396,7 @@ defmodule Ehos.Deployments.Realisation do
   # its mapped domains are not those served there now (D-155), a mapping having moved on since it
   # was written, or when it does not carry the service agreements that hold there now (D-175), one
   # having been given or withdrawn since. D-185 (#1611): so is the stalled decision, with its own
-  # spec, as long as no later one was decided there: the operator keeps it stalled whatever its
+  # spec, while the object still carries it: the operator keeps it stalled whatever its
   # generation, so a withdrawal reaches the rule admitting a utility service's callers.
   defp put_right(%Deployment{state: state} = deployment, %{} = object, wanted)
        when state in [:activating, :active] do
@@ -417,17 +417,28 @@ defmodule Ehos.Deployments.Realisation do
   defp put_right(_deployment, _object, _wanted), do: :ok
 
   # The deployment the object should carry, and what must still hold of it under the lock: the one
-  # in force, or, on a stalled object, the decision it carries, the one in force or one that failed
-  # for the stall, never another (D-185). One no row of this pair has is left as it is.
+  # in force, or, on a stalled object, the decision it carries, never one decided before it (D-67,
+  # D-185). A stall the operator recorded before it named the decision is left as it is until it
+  # does: a write before then would move the generation past the only mark the operator has. A
+  # stalled decision older than the one in force was written over that one late, after its own
+  # write timed out, and the one in force is written again over it, as its writer meant. One no row
+  # of this pair has is left as it is.
   defp to_write(object, deployment) do
     carried = get_in(object, ["spec", "deployment"])
 
     cond do
       not stalled?(object) -> {deployment, &in_force?/1}
-      carried == deployment.id -> {deployment, &latest?/1}
-      stalled = decided(deployment, carried) -> {stalled, &latest?/1}
+      get_in(object, ["status", "stalledDeployment"]) != carried -> nil
+      carried == deployment.id -> {deployment, &still_carried?/1}
+      stalled = decided(deployment, carried) -> stalled_or_in_force(stalled, deployment)
       true -> nil
     end
+  end
+
+  defp stalled_or_in_force(stalled, in_force) do
+    if DateTime.after?(in_force.inserted_at, stalled.inserted_at),
+      do: {in_force, &in_force?/1},
+      else: {stalled, &still_carried?/1}
   end
 
   defp decided(%Deployment{} = latest, id) when is_binary(id) do
@@ -479,9 +490,13 @@ defmodule Ehos.Deployments.Realisation do
     {:ok, if(still?.(deployment), do: written(deployment), else: :ok)}
   end
 
-  # A stalled decision is written again only while no later one was decided there, whose writer
-  # may have written it already.
-  defp latest?(deployment), do: not later?(deployment)
+  # A stalled decision is written again only while its object still carries it: a later decision's
+  # writer, which takes the same lock, may have written over it, and a later one that failed leaves
+  # it there.
+  defp still_carried?(%Deployment{id: id, spec: spec}) do
+    name = Cluster.name(spec["application"], spec["environment"])
+    match?({:ok, %{"deployment" => ^id}}, Cluster.current().deployment_spec(name))
+  end
 
   defp in_force?(%Deployment{} = deployment) do
     latest =
