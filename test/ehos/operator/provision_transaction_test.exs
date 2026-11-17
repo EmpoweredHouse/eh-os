@@ -5,7 +5,7 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
   # pg_database, which every sandboxed test of Ehos.Operator.ProvisionTest holds until it ends.
   use ExUnit.Case, async: false
 
-  alias Ehos.Operator.{Binding, Provision}
+  alias Ehos.Operator.{Binding, Grants, Provision}
   alias Ehos.Repo
 
   @moduletag evidence: "D-170"
@@ -201,7 +201,7 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       Postgrex.query!(admin, "SET ROLE #{owner}", [])
 
       for sql <-
-            Ehos.Operator.Grants.statements(schema, owner, "#{schema}_app") ++
+            Grants.statements(schema, owner, "#{schema}_app") ++
               ["CREATE TABLE #{schema}.entries (id bigserial PRIMARY KEY)"],
           do: Postgrex.query!(admin, sql, [])
 
