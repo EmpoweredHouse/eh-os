@@ -717,6 +717,107 @@ defmodule Ehos.Operator.DeploymentControllerTest do
              )
     end
 
+    # `a-b` in `production` and `a` in `b-production` name one schema, and so one password's
+    # Secret in ehos-data: the second is refused before its password replaces the first's.
+    test "refuses a binding of a schema whose password another binding holds", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+
+      other = %{
+        @binding
+        | application: "a",
+          environment: "b-production",
+          schema: "ehos_a_b_production"
+      }
+
+      put(
+        cluster,
+        Binding.password(
+          other,
+          :owner,
+          String.duplicate("o", 43),
+          "ehos-env-b-production",
+          settings()
+        )
+      )
+
+      flush_writes()
+
+      resource =
+        deployment()
+        |> put_in(["spec", "application"], "a-b")
+        |> put_in(["spec", "data", "schema"], "ehos_a_b_production")
+
+      assert %{"reason" => "RoleTaken", "message" => message} = data_ready(run(:add, resource))
+      assert message == "The roles of ehos_a_b_production are a in b-production's."
+      refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
+    end
+
+    test "waits for the grants Job once it is there, and runs no provisioning again", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, deployment())
+      # The provisioning Job goes with its TTL while the grants Job still runs.
+      remove(cluster, "Job", "ehos-data", provisioning["metadata"]["name"])
+      flush_writes()
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+      refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
+    end
+
+    test "reads the result of the Job's own pod, not of an earlier Job's of its name", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, deployment())
+      provisioning = provisioning_job(cluster)
+      name = provisioning["metadata"]["name"]
+
+      update(cluster, "Job", "ehos-data", name, fn job ->
+        job
+        |> put_in(["spec", "selector"], %{
+          "matchLabels" => %{"batch.kubernetes.io/controller-uid" => "now"}
+        })
+        |> Map.put("status", %{"conditions" => [%{"type" => "Complete", "status" => "True"}]})
+      end)
+
+      for {pod, uid} <- [{"earlier", "before"}, {"now", "now"}] do
+        put(cluster, %{
+          "apiVersion" => "v1",
+          "kind" => "Pod",
+          "metadata" => %{
+            "name" => pod,
+            "namespace" => "ehos-data",
+            "labels" => %{
+              "batch.kubernetes.io/job-name" => name,
+              "batch.kubernetes.io/controller-uid" => uid
+            }
+          }
+        })
+      end
+
+      stub(KubeMock, :log, fn
+        _conn, "ehos-data", "now", _bytes ->
+          {:ok, ~s(ehos-provision {"provisioned":true,"reason":"Provisioned","message":"Done."})}
+
+        _conn, "ehos-data", "earlier", _bytes ->
+          {:ok, ~s(ehos-provision {"provisioned":false,"reason":"SchemaTaken","message":"No."})}
+      end)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
     test "says a Job that ended without a result failed", %{cluster: cluster} do
       checked(cluster)
       run(:add, deployment())

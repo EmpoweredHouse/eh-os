@@ -26,12 +26,14 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
   @data Binding.data_namespace()
   @log_bytes 65_536
+  @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
 
   @impl true
   def provision(conn, binding, settings, granted) do
     entry = Map.fetch!(settings.external_resources, binding.resource)
 
     with :ok <- fit(conn, binding.resource),
+         :ok <- not_another_bindings(conn, binding),
          {:ok, copies} <- Passwords.written(conn, binding, settings),
          :ok <-
            applied(conn, Binding.network_policy(binding, settings), "NetworkPolicyNotApplied") do
@@ -45,9 +47,70 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
     end
   end
 
+  # A grants Job already there follows a provisioning that succeeded: it is waited for, even once
+  # the provisioning Job has gone with its TTL, which would otherwise run again.
   defp granted_after(conn, binding, settings, %{"metadata" => %{"name" => name}} = job, granted) do
-    with :ok <- provisioned(conn, job),
-         do: GrantsRun.run(conn, binding, Binding.grants_job(binding, settings, name), granted)
+    grants = Binding.grants_job(binding, settings, name)
+
+    case Kube.current().get(
+           conn,
+           "batch/v1",
+           "Job",
+           Binding.namespace(binding),
+           grants["metadata"]["name"]
+         ) do
+      {:ok, _there} ->
+        GrantsRun.run(conn, binding, grants, granted)
+
+      _not_there ->
+        with :ok <- provisioned(conn, job), do: GrantsRun.run(conn, binding, grants, granted)
+    end
+  end
+
+  # D-55: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in ehos-data.
+  # On an instance the roles' objects say whose it is; here the operator writes the Secret before
+  # the Job reads PostgreSQL, so another binding of the same schema whose password's copy is there
+  # refuses this one before its password replaces that binding's.
+  defp not_another_bindings(conn, binding) do
+    binding
+    |> same_schema()
+    |> Enum.find_value(:ok, &copy_of(conn, &1))
+  end
+
+  defp same_schema(%Binding{application: application, environment: environment} = binding) do
+    words = String.split("#{application}-#{environment}", "-")
+
+    for at <- 1..(length(words) - 1)//1,
+        {first, rest} <- [Enum.split(words, at)],
+        other = %{binding | application: Enum.join(first, "-"), environment: Enum.join(rest, "-")},
+        other.application != application,
+        Ehos.Cluster.application_name?(other.application),
+        other.environment =~ @environment_pattern,
+        do: other
+  end
+
+  defp copy_of(conn, other) do
+    case Kube.current().get(
+           conn,
+           "v1",
+           "Secret",
+           Binding.namespace(other),
+           Binding.secret_name(other, :owner)
+         ) do
+      {:ok, copy} -> taken(copy, other)
+      {:error, :not_found} -> nil
+      {:error, reason} -> {:error, "PasswordNotWritten", describe(reason)}
+    end
+  end
+
+  defp taken(copy, other) do
+    labels = get_in(copy, ["metadata", "labels"]) || %{}
+
+    if labels == Map.take(Binding.labels(other), Map.keys(labels)) and labels != %{},
+      do:
+        {:error, "RoleTaken",
+         "The roles of #{other.schema} are #{other.application} in #{other.environment}'s."},
+      else: nil
   end
 
   # D-170: the check's word, which the operator wrote: a managing role it found unfit runs nothing.
@@ -108,7 +171,7 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
   defp state(conn, job, name) do
     if finished?(job),
-      do: conn |> result(name) |> reported(name),
+      do: conn |> result(job) |> reported(name),
       else: Jobs.running(conn, job, {"Provisioning", "ProvisioningUnschedulable", "provisioning"})
   end
 
@@ -119,9 +182,14 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
     )
   end
 
+  # The Job's own pods, by its selector, which names its uid: not a pod of an earlier Job of the
+  # same name, whose result may be another.
   defp result(conn, job) do
-    with {:ok, [pod | _rest]} <-
-           Kube.current().list(conn, "v1", "Pod", @data, %{"batch.kubernetes.io/job-name" => job}),
+    selector =
+      get_in(job, ["spec", "selector", "matchLabels"]) ||
+        %{"batch.kubernetes.io/job-name" => job["metadata"]["name"]}
+
+    with {:ok, [pod | _rest]} <- Kube.current().list(conn, "v1", "Pod", @data, selector),
          {:ok, log} <- Kube.current().log(conn, @data, pod["metadata"]["name"], @log_bytes) do
       ProvisionJob.result(log)
     else
