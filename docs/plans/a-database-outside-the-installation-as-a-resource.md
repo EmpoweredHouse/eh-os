@@ -26,7 +26,7 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 0 · The decision record, the milestone and the plan's issue | ☑ | [D-170](../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), accepted on 16 November 2026; [#1543](https://github.com/EmpoweredHouse/eh-os/issues/1543); [#1546](https://github.com/EmpoweredHouse/eh-os/pull/1546), [#1627](https://github.com/EmpoweredHouse/eh-os/pull/1627) |
 | 1 · The chart lists a database outside the installation, and EHOS registers it | ☑ | [#1634](https://github.com/EmpoweredHouse/eh-os/issues/1634); [#1638](https://github.com/EmpoweredHouse/eh-os/pull/1638) |
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
-| 3 · A deployment gets its schema and roles there | ☐ | |
+| 3 · A deployment gets its schema and roles there | ◐ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664) |
 | 4 · A removal drops what a deployment got | ☐ | |
 | 5 · The console, the API and `ehosctl` show and check it | ☐ | |
 | 6 · The guides, and the way through for an administrator and a developer | ☐ | |
@@ -346,6 +346,9 @@ Console (`ehos-dev:voice` for every string, `docs/DESIGN.md` for the page):
 - **The sessions of an application** (Stage 14's step 7, when it is there): for an environment
   bound to a database outside, the same sentence where the list of sessions would be.
 - **A deployment's page**: the new reasons, in words, with what to do.
+
+The governance plane reads each `EhosResource`'s status and refuses, recorded, a deployment bound to a
+resource whose check does not pass (D-170, FM-28); step 3's operator only waits for the check.
 
 API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `state`;
 `GET /api/v1/resources/:name`, with what the last check found and when.
