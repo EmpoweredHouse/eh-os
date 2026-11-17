@@ -256,26 +256,25 @@ defmodule Ehos.Cluster.DataGatewayTest do
     [{:Certificate, ca, :not_encrypted}] =
       :public_key.pem_decode(c.session["dataCa"]["certificate"])
 
-    conn =
-      start_supervised!(
-        Supervisor.child_spec(
-          {Postgrex,
-           hostname: "127.0.0.1",
-           port: port,
-           username: c.session["database"]["user"],
-           password: c.password,
-           database: c.session["database"]["name"],
-           ssl: [
-             verify: :verify_peer,
-             cacerts: [ca],
-             server_name_indication: String.to_charlist(c.session["database"]["host"])
-           ],
-           pool_size: 1,
-           backoff_type: :stop,
-           queue_target: 10_000,
-           queue_interval: 20_000},
-          restart: :temporary
-        )
+    # Never `start_supervised!`: its error prints the child's spec, the password with it.
+    {:ok, conn} =
+      start_supervised(
+        {Postgrex,
+         hostname: "127.0.0.1",
+         port: port,
+         username: c.session["database"]["user"],
+         password: c.password,
+         database: c.session["database"]["name"],
+         ssl: [
+           verify: :verify_peer,
+           cacerts: [ca],
+           server_name_indication: String.to_charlist(c.session["database"]["host"])
+         ],
+         pool_size: 1,
+         backoff_type: :stop,
+         queue_target: 10_000,
+         queue_interval: 20_000},
+        restart: :temporary
       )
 
     {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
