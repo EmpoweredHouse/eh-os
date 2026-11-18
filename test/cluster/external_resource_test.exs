@@ -613,6 +613,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       ns = "ehos-env-#{environment}"
       on_exit(fn -> outside_eval!(action: "remove", environment: environment) end)
 
+      # D-170: the governance plane refuses a deployment until the check of the entry as it is
+      # now passes, and an upgrade earlier in the run writes the object again.
+      await_fit("stand-in-fit")
+
       outside_eval!(
         action: "deploy",
         environment: environment,
@@ -905,6 +909,22 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # The object's status once the operator has written a check's result.
   defp await_checked(name) do
     await("#{name} was not checked", 300, fn -> checked(name) end)
+  end
+
+  # Fit for the object's current generation, as the governance plane needs before it decides.
+  defp await_fit(name) do
+    await("#{name} was not found fit", 300, fn ->
+      with {json, 0} <- kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]),
+           %{"metadata" => %{"generation" => generation}, "status" => %{} = status} <-
+             Jason.decode!(json) do
+        Enum.any?(
+          List.wrap(status["conditions"]),
+          &match?(%{"type" => "Fit", "status" => "True", "observedGeneration" => ^generation}, &1)
+        )
+      else
+        _not_yet -> false
+      end
+    end)
   end
 
   defp checked(name) do
