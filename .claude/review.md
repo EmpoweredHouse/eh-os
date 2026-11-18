@@ -161,8 +161,9 @@ Look for these on purpose; each one has already happened here.
 
 - A rule about which resource may be bound needs every way a binding is made: a person's binds
   (`bind_default`, `bind_application`, `bind_template`), the copy of an environment template's
-  defaults (`Ehos.EnvironmentLifecycle.bind_from/2`), and a first deployment's claim through a
-  default (`Ehos.Resources.resolve/4`). #1712's first round refused only the person's binds, so an
+  defaults (`Ehos.EnvironmentLifecycle.bind_from/2`), and a first deployment's claim: what
+  `Ehos.Resources.resolve/4` chose, and what `Ehos.Resources.claim/5` writes later in the decision,
+  which must hold the rule again under a lock, since the chart's list can change between the two. #1712's first round refused only the person's binds, so an
   ephemeral environment from a template still got a new schema on a resource the chart no longer
   lists.
 

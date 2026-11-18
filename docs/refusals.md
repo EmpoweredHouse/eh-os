@@ -127,7 +127,7 @@ passes.
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
-| `not_listed` | Conflict | The chart no longer lists that resource, so you cannot bind it. The installation administrator lists it again under dataResources in the chart's values. |
+| `not_listed` | Conflict | The chart no longer lists that resource, so you cannot bind it. The installation administrator lists it again under dataResources in the chart's values and upgrades EHOS. Then bind it again. |
 
 ### Why a deployment's data waits, on a database outside the installation
 
