@@ -828,7 +828,7 @@ name, the major version it runs, the one database EHOS is given there (`host`, `
 `database`), the certificates that signed its server's (`ca`), the IPv4 ranges it answers from,
 the Secret in ehos-data that holds the managing role, and the administrator's own role, "" when
 none is given. The chart takes a list with an entry only with `externalUnderDevelopment`: until
-EHOS can make a schema there and drop one, no released chart offers it.
+the database's check is settled on Cloud SQL and RDS, no released chart offers it (D-170).
 */}}
 {{- define "ehos.dataExternal" -}}
 {{- $resources := .Values.dataResources | default dict -}}
@@ -837,13 +837,14 @@ EHOS can make a schema there and drop one, no released chart offers it.
 {{- fail "dataResources.external must be a list of databases outside the installation" -}}
 {{- end -}}
 {{- if and $given (ne (toString $resources.externalUnderDevelopment) "true") -}}
-{{- fail "dataResources.external: this version of EHOS cannot make a schema on a database outside the installation, nor remove one. Remove the list, or set dataResources.externalUnderDevelopment to develop it (D-170)" -}}
+{{- fail "dataResources.external: this version of EHOS offers a database outside the installation for development only, until its check is settled on Cloud SQL and RDS. Remove the list, or set dataResources.externalUnderDevelopment to develop it (D-170)" -}}
 {{- end -}}
 {{- $names := dict -}}
 {{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
 {{- $_ := set $names .name "dataResources.postgres" -}}
 {{- end -}}
 {{- $databases := list -}}
+{{- $locations := dict -}}
 {{- range $given -}}
 {{- if not (kindIs "map" .) -}}
 {{- fail "dataResources.external: each entry must be a map with a name, a version, a host, a database, a ca, addressRanges and a managingRoleSecret" -}}
@@ -936,6 +937,14 @@ roles start with ehos_, PostgreSQL's own with pg_, and public names every role. 
 {{- fail (printf "dataResources.external %s: administratorRole must not start with ehos_ or pg_, nor be public: those name EHOS's roles and PostgreSQL's own" $name) -}}
 {{- end -}}
 {{- end -}}
+{{- /* D-187: one entry for one database. Roles are the server's, and two entries' checks would
+each grant the same groups to their own administratorRole and take them back from the other's.
+The chart cannot tell that two names or ports reach one server; the README asks for one name. */ -}}
+{{- $location := printf "%s:%v/%s" $host $port $database -}}
+{{- if hasKey $locations $location -}}
+{{- fail (printf "dataResources.external %s: %s is also %s's database; list a database once" $name $location (get $locations $location)) -}}
+{{- end -}}
+{{- $_ := set $locations $location $name -}}
 {{- $databases = append $databases (dict
       "name" $name
       "version" (int $version)

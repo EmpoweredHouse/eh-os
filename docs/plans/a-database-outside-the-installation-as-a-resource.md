@@ -27,15 +27,15 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 1 · The chart lists a database outside the installation, and EHOS registers it | ☑ | [#1634](https://github.com/EmpoweredHouse/eh-os/issues/1634); [#1638](https://github.com/EmpoweredHouse/eh-os/pull/1638) |
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
 | 3 · A deployment gets its schema and roles there | ☑ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664); [#1670](https://github.com/EmpoweredHouse/eh-os/pull/1670) |
-| 4 · A removal drops what a deployment got | ◐ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684) (merged), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
+| 4 · A removal drops what a deployment got | ☑ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
 | 5 · The console, the API and `ehosctl` show and check it | ☐ | |
 | 6 · The guides, and the way through for an administrator and a developer | ☐ | |
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 4.
+**Current:** step 4 is done; step 5 has not started.
 
-**Next:** step 5.
+**Next:** step 5. Its follow-ups from step 4: [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682), [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1691](https://github.com/EmpoweredHouse/eh-os/issues/1691), [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708).
 
 ## Context
 
@@ -317,7 +317,7 @@ schema as the runtime role, and cannot reach another range. The development flag
 - The governance plane records when a binding's first deployment had its data ready and says so
   in each later deployment; the provisioning Job, told so, makes no schema that is not there
   (D-170). Admission lists the variable.
-- The development flag of step 1 goes.
+- The development flag of step 1 stays: step 7 removes it (the user, 18 November 2026, #1678).
 - Two things step 3 left, in [its closing comment on #1664](https://github.com/EmpoweredHouse/eh-os/issues/1664#issuecomment-6957032531): the provisioning Job
   writes no drop mark on the roles it makes, and a binding outside the installation keeps its
   roles' password Secrets in `ehos-data`, which no removal deletes yet.
@@ -373,8 +373,9 @@ API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `s
   opens no data session there.
 
 Depends on: step 3 for the state; may run beside step 4, and `ehosctl`'s command that adds a
-database is released once step 4's flag is gone. Ends with: the LiveView tests by element
-id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released with the commands.
+database is merged with this step and released once step 7 has removed the flag. Ends with: the
+LiveView tests by element id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released
+with the other commands.
 
 ### 6 · The guides, and the way through for an administrator and a developer
 
@@ -437,7 +438,9 @@ For a developer of EHOS:
 
 - `mix ehos.cluster` starts the PostgreSQL that stands for a cloud's (step 2) with one option,
   listed, checked and ready to bind, and `docs/DEVELOPMENT.md` says how, so the path can be tried
-  on a laptop without an account in a cloud. No value of the released chart turns off a refusal
+  on a laptop without an account in a cloud. Until step 7 removes the development flag, the
+  how-tos set `dataResources.externalUnderDevelopment`, and say that it goes. No value of the
+  released chart turns off a refusal
   of a range or the check to make this work: if the stand-in's address falls in a range the chart
   refuses, the step gives it one that does not. Its password and its CA are the development
   cluster's alone and appear in no how-to an administrator follows.
@@ -463,9 +466,14 @@ stumbled on, and how long it took, is on the step's issue, and is fixed before t
   command beside each step, and the second how-to gains the cloud's way in for a person
   (`gcloud`, the AWS CLI).
 - This needs an account on each cloud, which #273 still waits for.
+- Once the runs have settled the check's list, the development flag of step 1,
+  `dataResources.externalUnderDevelopment`, goes, with every guard and doc line that names it, and
+  `CHANGELOG.md` says a user can list a database outside the installation. The user decided on
+  18 November 2026 that it stays until then: D-170 asks the check's list to be settled by these
+  runs before a release offers it (#1678). What a real installation meets once it goes is on #1678.
 
 Depends on: steps 4 and 6. Ends with: the two runs recorded on the step's issue, with the commands
-and what they printed, and the how-tos corrected by them.
+and what they printed, the how-tos corrected by them, and the flag gone.
 
 ### 8 · Close the plan
 

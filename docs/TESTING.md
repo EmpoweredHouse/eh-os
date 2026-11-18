@@ -317,6 +317,15 @@ No test reaches a network outside the fixture. A test that needs the internet is
 internet. The server check is not a test of the suite: its fixture is a server in a cloud, and the
 internet is part of what it checks.
 
+Two cluster tests are an exception: `test/cluster/application_egress_test.exs` and
+`test/cluster/utility_service_test.exs`. Each shows that a workload reaches a host outside the
+installation that it names, through its own proxy. Only a real host outside proves it, so each test
+reaches `example.com`. If the internet, the DNS of the CI runner or `example.com` fails, these tests
+fail, and EHOS can still work. Read such a failure before you take it as a defect of EHOS. The
+other half of each test needs no internet: the proxy refuses `www.iana.org` before it resolves the
+name. If these tests fail in CI for that reason, a fixture inside the cluster replaces
+`example.com`.
+
 ---
 
 ## Evidence

@@ -42,8 +42,11 @@ defmodule Ehos.Operator.ResourceCheckTest do
 
   defp database, do: Repo.query!("SELECT current_database()").rows |> hd() |> hd()
 
-  # The schema's two groups, made as the managing role makes them, which so holds ADMIN on each.
+  # The schema and its two groups, made as the managing role makes them, which so holds ADMIN on
+  # each.
   defp groups(%{managing: managing, schema: schema}) do
+    Repo.query!("CREATE ROLE #{schema}_owner NOLOGIN")
+    Repo.query!("CREATE SCHEMA IF NOT EXISTS #{schema} AUTHORIZATION #{schema}_owner")
     Repo.query!("SET LOCAL ROLE #{managing}")
     Repo.query!("SET LOCAL createrole_self_grant = ''")
     Repo.query!("CREATE ROLE #{schema}_read NOLOGIN")
@@ -123,7 +126,6 @@ defmodule Ehos.Operator.ResourceCheckTest do
          context do
     prepared()
     groups(context)
-    Repo.query!("CREATE SCHEMA #{schema}")
     Repo.query!("CREATE TABLE #{schema}.t (id int)")
     Repo.query!("GRANT USAGE ON SCHEMA #{schema} TO #{schema}_read")
     Repo.query!("GRANT SELECT ON #{schema}.t TO #{schema}_read")
@@ -157,6 +159,99 @@ defmodule Ehos.Operator.ResourceCheckTest do
              &(&1["listed"] ==
                  [%{"role" => administrator, "admin" => true, "inherit" => false, "set" => false}])
            )
+  end
+
+  # D-187: a role taken out of administratorRole loses each group, and what it granted with it.
+  describe "a former administrator's role" do
+    setup %{managing: managing, administrator: administrator, version: version} = context do
+      prepared()
+      groups(context)
+      checked(managing, version, administrator)
+
+      # A person's role, granted the read group by the administrator as themselves.
+      person = "check_person_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{person} NOLOGIN")
+      Repo.query!("SET LOCAL ROLE #{administrator}")
+      Repo.query!("GRANT #{context.schema}_read TO #{person} WITH INHERIT TRUE, SET FALSE")
+      Repo.query!("RESET ROLE")
+
+      %{person: person}
+    end
+
+    defp members(group) do
+      Repo.query!(
+        "SELECT m.rolname FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid " <>
+          "JOIN pg_roles m ON m.oid = a.member WHERE g.rolname = $1 ORDER BY 1",
+        [group]
+      ).rows
+      |> List.flatten()
+    end
+
+    test "loses each group, with what it granted, when another is named",
+         %{managing: managing, administrator: former, version: version, schema: schema} do
+      named = "check_dba_next_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{named} NOLOGIN")
+
+      checked(managing, version, named)
+
+      assert members("#{schema}_read") == Enum.sort([managing, named])
+      assert members("#{schema}_write") == Enum.sort([managing, named])
+      refute former in members("#{schema}_write")
+    end
+
+    test "loses each group, with what it granted, when none is named",
+         %{managing: managing, version: version, schema: schema} do
+      checked(managing, version, nil)
+
+      assert members("#{schema}_read") == [managing]
+      assert members("#{schema}_write") == [managing]
+    end
+
+    test "keeps them while the role named does not pass its line",
+         %{managing: managing, administrator: former, version: version, schema: schema} = c do
+      checked(managing, version, "check_missing_#{System.unique_integer([:positive])}")
+
+      assert members("#{schema}_read") == Enum.sort([managing, former, c.person])
+    end
+
+    # Roles are the server's: another entry with the same managing role on another database keeps
+    # its own administrator.
+    test "keeps the groups of a schema in another database",
+         %{managing: managing, administrator: former, version: version, schema: schema} do
+      Repo.query!("DROP SCHEMA #{schema}")
+      named = "check_dba_other_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{named} NOLOGIN")
+
+      checked(managing, version, named)
+
+      assert former in members("#{schema}_read")
+      refute named in members("#{schema}_read")
+    end
+
+    # A role that may create schemas here makes one of another database's groups' name.
+    test "keeps the groups whose schema here another role than their owner role owns",
+         %{managing: managing, administrator: former, version: version, schema: schema} do
+      Repo.query!("DROP SCHEMA #{schema}")
+      Repo.query!("CREATE SCHEMA #{schema}")
+      named = "check_dba_planted_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{named} NOLOGIN")
+
+      checked(managing, version, named)
+
+      assert former in members("#{schema}_read")
+      refute named in members("#{schema}_read")
+    end
+
+    test "keeps a group granted by another role than the managing role",
+         %{managing: managing, administrator: administrator, version: version, schema: schema} do
+      other = "check_other_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{other} NOLOGIN")
+      Repo.query!("GRANT #{schema}_write TO #{other}")
+
+      checked(managing, version, administrator)
+
+      assert other in members("#{schema}_write")
+    end
   end
 
   test "a superuser, a role that may create databases, or one that may not create roles fails",

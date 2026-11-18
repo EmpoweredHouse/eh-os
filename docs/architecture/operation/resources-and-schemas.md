@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -95,8 +95,9 @@ pod is reachable, and reaches out, for a moment before its network rules are in 
 ## A database outside the installation
 
 The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
-as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). What runs today, behind a development
-flag of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
+as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
+[D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today, behind a development flag
+of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
 checks each one with a Job, every hour and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
@@ -105,10 +106,17 @@ as on an instance; a bound session is ended without a role. When an ephemeral en
 taken down, the second Job checks that the binding's roles are ones it marked to drop, a Job
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
 and the operator deletes their passwords; production keeps its data, as on an
-instance ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). What
-refuses an upgrade that moves a database a resource binding names before the chart's objects
-change, and the governance plane's refusal of a deployment whose check does not pass, do not run
-yet; the first is [proposed](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md).
+instance, and the database's administrator drops it later as the managing role, without its
+password. An upgrade that takes away or moves a database a resource binding names is refused by a
+Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
+When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
+and the upgrade goes on. Such an upgrade, and a binding made while the upgrade runs, after the Job
+read the bindings, are refused only by the new governance plane's register, after Helm changed the
+release. The check takes back each group of its database's schemas, each owned by its owner
+role, from a role that is no longer the one the chart names to grant them, while every line of the
+check passes
+([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
+plane's refusal of a deployment whose check does not pass does not run yet.
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
@@ -182,13 +190,15 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **A database outside the installation is behind a development flag.** An upgrade that takes
-  away or moves a database a resource binding names is refused only by the governance plane's
-  register, after Helm has given the operator the new location, so no released chart offers it
-  ([a database outside the installation](#a-database-outside-the-installation),
-  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
-  plane does not read the check's result, so the operator, not the deployment's decision, waits for
-  it.
+- **A database outside the installation is behind a development flag**, until its check is
+  settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
+- **A database outside the installation: what the governance plane does not see.** It does not
+  read the check's result, so the operator, not the deployment's decision, waits for it; an
+  upgrade run without Helm's hooks skips the check before it, and only the register refuses the
+  list, after the operator has the new location; and kept data dropped by hand leaves its binding,
+  which then refuses every deployment there
+  ([#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682),
+  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
 
 ## Where the detail is
 

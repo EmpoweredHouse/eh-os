@@ -380,12 +380,12 @@ dataResources:
   # dash, which name the Secrets of EHOS and of the instances; and optionally the
   # `administratorRole`, your own role there, not starting with `ehos_` or `pg_`. List a host
   # name that you control: a restore makes a new server, and you then point the name at it. Do
-  # not change the `host`, `port` or `database` of an entry while a resource binding names it:
-  # the new governance plane then does not start, though the operator has the new values.
+  # not take an entry away, or change its `host`, `port` or `database`, while a resource binding
+  # names it: the upgrade is then refused before it changes anything.
   external: []
-  # -- Takes a non-empty `external` list. This version of EHOS registers such a database, but
-  # cannot make a schema there or remove one, so a deployment bound to it fails. Set it only to
-  # develop EHOS.
+  # -- Takes a non-empty `external` list. This version of EHOS offers a database outside the
+  # installation for development only, until its check is settled on Cloud SQL and RDS. Set it
+  # only to develop EHOS.
   externalUnderDevelopment: false
   ca:
     # -- The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be

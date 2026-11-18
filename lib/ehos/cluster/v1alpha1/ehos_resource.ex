@@ -137,6 +137,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosResource do
         format: :"date-time",
         description: "When the check that the status reports ran."
       },
+      notListedSince: %{
+        type: :string,
+        format: :"date-time",
+        description:
+          "Since when the operator's settings have not listed the resource. An hour after, the " <>
+            "operator deletes the object (D-187)."
+      },
       serverVersion: %{type: :string, description: "The version the server reported."},
       checks: %{
         type: :array,

@@ -412,8 +412,9 @@ defmodule Ehos.Resources do
   chart no longer lists stays registered, since bindings may name it.
 
   The list is refused as a whole, and nothing of it registered, when it gives a resource that a
-  resource binding names another `host`, `port` or `database`, a provider's change included
-  (D-170): the binding's workloads would reach a database where their schema is not. The refusal
+  resource binding names another `host`, `port` or `database`, a provider's change included, or
+  leaves out a database outside the installation that a binding names (`moves/1`, D-170, D-187):
+  the binding's workloads would reach a database where their schema is not, or none. The refusal
   is recorded as `resource.register`, with the resources it names, and a changed `version` alone
   still registers.
   """
@@ -446,31 +447,98 @@ defmodule Ehos.Resources do
 
   defp register_refused(registered), do: registered
 
-  # The names of the resources that a resource binding names and that `entries` locate elsewhere,
-  # in the list's order.
+  # The names of the resources that a resource binding names and that `entries` move or take away
+  # (`moves/1`), once their rows are locked.
   defp moved(entries) do
     names = Enum.map(entries, & &1.name)
 
     # #1637: a binding's insert holds FOR KEY SHARE on its resource's row until it commits, which
     # FOR UPDATE waits for; and one that starts after waits for this transaction. So the bindings
     # read next are every one committed, under READ COMMITTED, and none is made before the
-    # register commits.
+    # register commits. Every database outside the installation's row too, since one the list no
+    # longer names is checked as well.
     _locked =
-      Repo.all(from r in Resource, where: r.name in ^names, lock: "FOR UPDATE", select: r.id)
-
-    bound =
       Repo.all(
         from r in Resource,
-          where: r.name in ^names,
-          where: r.id in subquery(from b in Binding, select: b.resource_id),
-          select: {r.name, map(r, ^@location)}
+          where: r.name in ^names or r.provider == "external",
+          lock: "FOR UPDATE",
+          select: r.id
       )
-      |> Map.new()
 
-    for %{name: name} = entry <- entries,
-        Map.has_key?(bound, name),
-        Map.take(entry, @location) != bound[name],
-        do: name
+    moves(entries)
+  end
+
+  # D-187: the check before an upgrade runs these within its Job's deadline, after its wait for the
+  # database. Ecto's default, stated here as the bound the check is sized against; a query past it
+  # leaves the upgrade unchecked (Ehos.Release.refuse_moves/1).
+  @moves_timeout :timer.seconds(15)
+
+  @doc """
+  The names of the resources that a resource binding names and that `entries`, the chart's list,
+  would move (D-170, D-187): a `host`, a `port` or a `database` changed, a provider's change
+  included, which covers a name moved between the instances and the databases outside the
+  installation; and a database outside the installation that the list no longer names. Those the
+  list names come first, in its order, then those it leaves out, by name. An instance the list no
+  longer names stays, as its `Cluster` does.
+
+  The check before an upgrade (`Ehos.Release.refuse_moves/1`) runs it against the database of the
+  version before, whose migrations have not run, so it reads only the columns of resources and
+  resource bindings that every version has, and the location where it is there: a database
+  without it holds no resource outside the installation.
+  """
+  @spec moves([entry()]) :: [String.t()]
+  def moves(entries) do
+    entries = Enum.map(entries, &Map.merge(Map.from_keys(@location, nil), &1))
+    listed = MapSet.new(entries, & &1.name)
+    bound = bound_resources()
+
+    changed =
+      for %{name: name} = entry <- entries,
+          {_provider, location} <- [Map.get(bound, name)],
+          Map.take(entry, @location) != location,
+          do: name
+
+    gone =
+      for {name, {"external", _location}} <- bound,
+          not MapSet.member?(listed, name),
+          do: name
+
+    changed ++ Enum.sort(gone)
+  end
+
+  defp bound_resources do
+    if located?() do
+      from(r in Resource, where: r.id in subquery(from b in Binding, select: b.resource_id))
+      |> select([r], {r.name, {r.provider, map(r, ^@location)}})
+      |> Repo.all(timeout: @moves_timeout)
+      |> Map.new()
+    else
+      unlocated_resources()
+    end
+  end
+
+  # A database the location's migration has not reached, before the upgrade that brings it:
+  # every resource there is an instance.
+  # The table the queries name, as the search path finds it.
+  defp located? do
+    Repo.exists?(
+      from(a in "pg_attribute",
+        prefix: "pg_catalog",
+        where:
+          a.attrelid == fragment("to_regclass('resources')") and a.attname == "host" and
+            not a.attisdropped
+      ),
+      timeout: @moves_timeout
+    )
+  end
+
+  defp unlocated_resources do
+    from(r in Resource,
+      where: r.id in subquery(from b in Binding, select: b.resource_id),
+      select: {r.name, r.provider}
+    )
+    |> Repo.all(timeout: @moves_timeout)
+    |> Map.new(fn {name, provider} -> {name, {provider, Map.from_keys(@location, nil)}} end)
   end
 
   defp register_one(%{name: name} = entry) do
