@@ -1357,7 +1357,12 @@ defmodule Ehos.Operator.Workload do
       else: []
   end
 
-  @doc "A `Service` per entry: the stable address inside the installation (D-55)."
+  @doc """
+  A `Service` per entry: the stable address inside the installation (D-55). It answers on
+  `Ehos.Cluster.entry_port/0`, which a caller's address and the public route name, whatever port
+  the entry's pods serve, and on the entry's own port too, which an address given before
+  `entry_port/0` names (#1693).
+  """
   @spec services(t()) :: [map()]
   def services(%__MODULE__{} = workload) do
     for serve <- workload.serves do
@@ -1368,17 +1373,26 @@ defmodule Ehos.Operator.Workload do
         "spec" => %{
           "type" => "ClusterIP",
           "selector" => selector(workload),
-          "ports" => [
-            %{
-              "name" => serve.name,
-              "port" => serve.port,
-              "targetPort" => serve.name,
-              "protocol" => "TCP"
-            }
-          ]
+          "ports" => service_ports(serve)
         }
       }
     end
+  end
+
+  # Each to the entry's container port by its name, so a pod that serves the entry on another
+  # port is reached by the same Service port. The second port's name starts with a digit, which
+  # no entry's name does, so the two never meet.
+  defp service_ports(serve) do
+    stable = %{
+      "name" => serve.name,
+      "port" => Ehos.Cluster.entry_port(),
+      "targetPort" => serve.name,
+      "protocol" => "TCP"
+    }
+
+    if serve.port == Ehos.Cluster.entry_port(),
+      do: [stable],
+      else: [stable, %{stable | "name" => "0-own", "port" => serve.port}]
   end
 
   @doc "The namespace every environment's addresses are in (D-117), as `Ehos.Cluster` names it."
@@ -1520,7 +1534,9 @@ defmodule Ehos.Operator.Workload do
         "spec" => %{
           "type" => "ExternalName",
           "externalName" => "#{host_label}.#{namespace(workload)}.svc.cluster.local",
-          "ports" => [%{"name" => serve.name, "port" => serve.port, "protocol" => "TCP"}]
+          "ports" => [
+            %{"name" => serve.name, "port" => Ehos.Cluster.entry_port(), "protocol" => "TCP"}
+          ]
         }
       }
 

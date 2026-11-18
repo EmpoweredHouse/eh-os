@@ -41,6 +41,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- The address of an entry inside the installation, which a caller of a utility service gets in
+  `EHOS_SERVICE_<NAME>_URL`, uses port 8080, whatever port the entry is served on. When a utility
+  service moves an entry to another port, its callers keep their address and are not started
+  again. The entry's own port still answers, for an address given before.
 - EHOS refuses a deployment of a utility service that serves nothing while applications have a
   service agreement for it in that environment. The refusal names those applications. Withdraw
   their service agreements first. Before, the deployment went through, and each of them lost the

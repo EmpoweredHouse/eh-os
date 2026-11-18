@@ -831,13 +831,38 @@ defmodule Ehos.Operator.WorkloadTest do
                http["paths"]
     end
 
+    # #1693: a caller's address and the public route name port 8080, so an entry that moves its
+    # port keeps its address; the entry's own port is kept for an address given before.
+    test "an entry's Service answers on port 8080 and on the entry's own port, both to the entry by name" do
+      [web, api] = Workload.services(workload!())
+
+      assert web["spec"]["ports"] == [
+               %{"name" => "web", "port" => 8080, "targetPort" => "web", "protocol" => "TCP"},
+               %{"name" => "0-own", "port" => 4000, "targetPort" => "web", "protocol" => "TCP"}
+             ]
+
+      assert Enum.map(api["spec"]["ports"], &{&1["port"], &1["targetPort"]}) ==
+               [{8080, "api"}, {4002, "api"}]
+    end
+
+    test "an entry served on port 8080 has its Service answer once" do
+      [served] =
+        Workload.services(
+          workload!(%{"serves" => [%{"name" => "web", "port" => 8080, "public" => true}]})
+        )
+
+      assert served["spec"]["ports"] == [
+               %{"name" => "web", "port" => 8080, "targetPort" => "web", "protocol" => "TCP"}
+             ]
+    end
+
     test "an address's Service names the entry's own Service in its environment, on its port" do
       [{_host_label, service, _ingress}] = Workload.addresses(workload!(), settings(), @uid)
 
       assert service["spec"] == %{
                "type" => "ExternalName",
                "externalName" => "ledger.ehos-env-production.svc.cluster.local",
-               "ports" => [%{"name" => "web", "port" => 4000, "protocol" => "TCP"}]
+               "ports" => [%{"name" => "web", "port" => 8080, "protocol" => "TCP"}]
              }
     end
 

@@ -513,7 +513,8 @@ defmodule Ehos.Services.AgreementsTest do
     end
 
     # The address the service's object carries, whose Service and callers' rule the operator
-    # writes from the same spec.
+    # writes from the same spec. #1693: the port is the entry's Service's, which does not move with
+    # the entry's own.
     test "with the address its newest deployment serves, as its object does", c do
       {:ok, _agreement} = agree(c)
       reconciled(c.service_deployment)
@@ -527,7 +528,7 @@ defmodule Ehos.Services.AgreementsTest do
 
       deploy(c.admin, c.target, moved, @later)
 
-      assert [%{address: %{entry: "api", port: 9090}}] = holding(c)
+      assert [%{address: %{entry: "api", port: 8080}}] = holding(c)
     end
 
     test "with no address while the service has no deployment in force there", c do

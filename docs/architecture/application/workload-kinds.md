@@ -86,7 +86,10 @@ may approve for each caller, and agrees for each caller's side, so none is cut o
 ([`Ehos.Promotions.Callers`](../../../lib/ehos/promotions/callers.ex),
 [`test/ehos/service_hosts_promotion_test.exs`](../../../test/ehos/service_hosts_promotion_test.exs)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
-them the service's address; a change reaches the cluster without a deployment of either side,
+them the service's address. The address names a port of the entry's `Service` that does not move
+when the service serves the entry on another port, so a caller keeps it
+([`Ehos.Cluster.entry_port/0`](../../../lib/ehos/cluster.ex)). A change reaches the cluster without
+a deployment of either side,
 also while the service's rollout is stalled
 ([D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md),
 [the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
