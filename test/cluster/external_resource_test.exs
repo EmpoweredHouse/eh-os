@@ -44,6 +44,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
      "pg15." <> @domain, 2}
   ]
 
+  # D-187: the chart lists a database once, so the entries the server of PostgreSQL 16 answers for,
+  # each checked for one fault, reach it by names of their own.
+  @aliases ["pg16-other-ca." <> @domain, "pg16-superuser." <> @domain]
+
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-stand-in-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -106,12 +110,22 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert "16." <> _minor = status["serverVersion"]
 
-      # The groups of the module's other deployments there are listed too when the check ran again
-      # after they were made: each is a group, and the administrator's alone.
+      # D-187: the check gives the administrator's role the groups of each schema in its database,
+      # as the server's init makes one before any deployment, and lists one whose schema is in no
+      # database of the entry, given to nobody. Groups of the module's other deployments may be
+      # listed too, each the administrator's alone.
       dba = [%{"role" => "dba", "admin" => true, "inherit" => false, "set" => false}]
-      groups = status["groups"]
 
-      assert %{"name" => "ehos_ledger_stand_in_read", "members" => 1, "listed" => dba} in groups
+      assert {[schemaless], groups} =
+               Enum.split_with(status["groups"], &(&1["name"] == "ehos_ledger_stand_in_read"))
+
+      assert schemaless == %{
+               "name" => "ehos_ledger_stand_in_read",
+               "members" => 0,
+               "listed" => []
+             }
+
+      assert %{"name" => "ehos_ledger_stand_in_kept_read", "members" => 1, "listed" => dba} in groups
 
       assert Enum.all?(
                groups,
@@ -565,7 +579,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       for {why, data} <- [
             {"taken away", %{"external" => others}},
-            {"another host", %{"external" => [Map.put(fit, "host", "pg15.#{@domain}") | others]}},
+            {"another host",
+             %{"external" => [Map.put(fit, "host", "elsewhere.#{@domain}") | others]}},
             {"another port", %{"external" => [Map.put(fit, "port", 6432) | others]}},
             {"another database", %{"external" => [Map.put(fit, "database", "other") | others]}},
             {"moved to the instances' list",
@@ -612,6 +627,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       environment = "outside-#{System.unique_integer([:positive])}"
       ns = "ehos-env-#{environment}"
       on_exit(fn -> outside_eval!(action: "remove", environment: environment) end)
+
+      # D-170: the governance plane refuses a deployment until the check of the entry as it is
+      # now passes, and an upgrade earlier in the run writes the object again.
+      await_fit("stand-in-fit")
 
       outside_eval!(
         action: "deploy",
@@ -907,6 +926,26 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     await("#{name} was not checked", 300, fn -> checked(name) end)
   end
 
+  # Fit for the object's current generation, as the governance plane needs before it decides.
+  defp await_fit(name) do
+    await("#{name} was not found fit", 300, fn ->
+      with {json, 0} <- kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]),
+           %{"metadata" => %{"generation" => generation}, "status" => %{} = status} <-
+             Jason.decode!(json) do
+        status["observedGeneration"] == generation and
+          Enum.any?(
+            List.wrap(status["conditions"]),
+            &match?(
+              %{"type" => "Fit", "status" => "True", "observedGeneration" => ^generation},
+              &1
+            )
+          )
+      else
+        _not_yet -> false
+      end
+    end)
+  end
+
   defp checked(name) do
     with {json, 0} <- kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]),
          %{"checks" => checks} = status when is_list(checks) <- Jason.decode!(json)["status"] do
@@ -1044,8 +1083,13 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
     [
       fit,
-      %{fit | "name" => "stand-in-wrong-ca", "ca" => other_ca},
-      %{fit | "name" => "stand-in-superuser", "managingRoleSecret" => "stand-in-superuser"},
+      %{fit | "name" => "stand-in-wrong-ca", "host" => Enum.at(@aliases, 0), "ca" => other_ca},
+      %{
+        fit
+        | "name" => "stand-in-superuser",
+          "host" => Enum.at(@aliases, 1),
+          "managingRoleSecret" => "stand-in-superuser"
+      },
       %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain}
     ]
   end
@@ -1078,8 +1122,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   defp token, do: 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-  # A CA of the test's own, a server certificate for both names from it, and a second CA that
-  # signed nothing the servers present.
+  # A CA of the test's own, a server certificate from it for every name the stand-ins answer to,
+  # and a second CA that signed nothing the servers present.
   defp certificates!(dir) do
     path = &Path.join(dir, &1)
 
@@ -1097,7 +1141,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       ~w(req -new -key #{path.("server.key")} -subj /CN=pg16.#{@domain} -out #{path.("server.csr")})
     )
 
-    File.write!(path.("san.ext"), "subjectAltName=DNS:pg16.#{@domain},DNS:pg15.#{@domain}\n")
+    names = Enum.map_join(["pg16." <> @domain, "pg15." <> @domain | @aliases], ",", &"DNS:#{&1}")
+    File.write!(path.("san.ext"), "subjectAltName=#{names}\n")
 
     openssl!(
       ~w(x509 -req -in #{path.("server.csr")} -CA #{path.("ca.crt")} -CAkey #{path.("ca.key")}
@@ -1110,7 +1155,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   # A server that takes connections over TLS alone, prepared as D-170 tells an administrator: the
   # managing role may create roles and has CREATE on its one database, PUBLIC has no TEMPORARY or
-  # CREATE there and no CONNECT elsewhere. Its own group stands for one a provisioning made.
+  # CREATE there and no CONNECT elsewhere. Its own groups stand for ones a provisioning made: one
+  # whose schema is in its database, which the check gives the administrator's role, and one with
+  # no schema there, which the check gives nobody (D-187).
   defp server!(name, image, address, passwords, dir) do
     File.write!(Path.join(dir, "pg_hba.conf"), """
     local all all trust
@@ -1130,6 +1177,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
     SET ROLE manager;
     CREATE ROLE ehos_ledger_stand_in_read NOLOGIN;
+    \\connect ehos
+    SET ROLE manager;
+    CREATE ROLE ehos_ledger_stand_in_kept_owner NOLOGIN;
+    CREATE ROLE ehos_ledger_stand_in_kept_read NOLOGIN;
+    RESET ROLE;
+    CREATE SCHEMA ehos_ledger_stand_in_kept AUTHORIZATION ehos_ledger_stand_in_kept_owner;
     """)
 
     for file <- ["pg_hba.conf", "init/init.sql"], do: File.chmod!(Path.join(dir, file), 0o644)
@@ -1190,6 +1243,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     hosts =
       for {{_name, _image, host, _index}, address} <- Enum.zip(@servers, addresses),
           do: "    #{address} #{host}"
+
+    # The other names of the server of PostgreSQL 16, the first of the servers.
+    hosts = hosts ++ for alias <- @aliases, do: "    #{hd(addresses)} #{alias}"
 
     block = "#{@domain}:53 {\n  hosts {\n#{Enum.join(hosts, "\n")}\n  }\n}\n"
     patch = Jason.encode!(%{"data" => %{@coredns_key => block}})

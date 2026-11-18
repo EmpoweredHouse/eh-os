@@ -203,6 +203,7 @@ defmodule EhosWeb.ApplicationLive do
         streams={@streams}
         deploy?={@deploy?}
         graph?={@graph?}
+        waiting={@waiting}
       />
 
       <.sign_in_requests
@@ -275,7 +276,14 @@ defmodule EhosWeb.ApplicationLive do
           <% end %>
         </:description>
 
+        <.notice :if={@data_outside} id="data-sessions-outside">
+          The database of {@application.name} in {@environment.name} is outside the installation.
+          EHOS opens no data session there. The administrator of that database gives a person a
+          way in through its provider, as a member of {@data_outside}_read or {@data_outside}_write.
+        </.notice>
+
         <.data_sessions
+          :if={is_nil(@data_outside)}
           id="data-sessions-list"
           sessions={@data_sessions}
           people={@data_people}
@@ -400,6 +408,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:environment, nil)
      |> assign(:history, nil)
+     |> assign(:waiting, nil)
      |> assign(:graph?, false)
      |> assign(:description, nil)
      |> assign(:deploy?, false)
@@ -410,7 +419,8 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:service_agreements, [])
      |> assign(:secrets, nil)
      |> assign(:secrets_manage?, false)
-     |> assign(data_sessions: nil, data_people: %{}, data_every?: false)
+     |> assign(data_sessions: nil, data_people: %{}, data_every?: false, data_outside: nil)
+     |> assign(:data_binding, nil)
      |> assign(:secret_form, empty_secret_form())
      |> assign(:default_form, empty_default_form())
      |> assign(:setting, nil)
@@ -695,6 +705,7 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:mail, mail)
       |> assign(:service_agreements, services)
       |> assign_secrets(application, environment)
+      |> assign(:data_binding, Ehos.Resources.used_binding(environment, application, "postgres"))
       |> assign_data_sessions(application, environment)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
@@ -702,6 +713,20 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:logs?, Telemetry.readable?(scope, application, environment))
       # The list is streamed, and only the rest is kept.
       |> assign(:history, Map.delete(history, :before))
+      # D-170: why the deployment in force waits for its data on a database outside.
+      |> then(
+        &assign(
+          &1,
+          :waiting,
+          history.in_force &&
+            Deployments.waiting(
+              history.in_force.deployment,
+              application,
+              environment,
+              &1.assigns.data_binding
+            )
+        )
+      )
       # D-134: whether the deployment in force carried graph documents to draw.
       |> assign(
         :graph?,
@@ -1202,6 +1227,7 @@ defmodule EhosWeb.ApplicationLive do
     case DataAccess.open_sessions(socket.assigns.current_scope, application, environment) do
       {whose, sessions} ->
         assign(socket,
+          data_outside: outside_schema(socket.assigns.data_binding),
           data_sessions: sessions,
           data_people: Principals.labels(Enum.map(sessions, & &1.person_id)),
           data_every?: whose == :every
@@ -1211,4 +1237,9 @@ defmodule EhosWeb.ApplicationLive do
         assign(socket, data_sessions: nil, data_people: %{}, data_every?: false)
     end
   end
+
+  # D-170: the schema whose groups a person asks for, where the application's database there, as a
+  # deployment used it, is outside the installation; nil where it is not, or where it has none.
+  defp outside_schema(%{resource: %{provider: "external"}, schema: schema}), do: schema
+  defp outside_schema(_instance_or_none), do: nil
 end

@@ -301,10 +301,29 @@ defmodule Ehos.ResourcesTest do
       assert %Resource{version: 18} = Resources.get_resource_by_name(entry.name)
     end
 
-    test "keeps a resource the chart no longer lists" do
+    test "keeps a resource the chart no longer lists, marked not listed and recorded" do
       Resources.register([@entry])
+      assert Resources.register([]) == {:ok, [{"shared", :unlisted}]}
+      assert %Resource{listed: false} = Resources.get_resource_by_name("shared")
+
+      assert [_registered, unlisted] = events("resource.register")
+      assert unlisted.details["name"] == "shared"
+      assert unlisted.details["listed"] == false
+
+      # Marked once: the next list that leaves it out changes nothing.
       assert Resources.register([]) == {:ok, []}
-      assert Resources.get_resource_by_name("shared")
+    end
+
+    test "lists a resource again when the chart names it again" do
+      Resources.register([@entry])
+      Resources.register([])
+
+      assert Resources.register([@entry]) == {:ok, [{"shared", :changed}]}
+      assert %Resource{listed: true} = Resources.get_resource_by_name("shared")
+
+      assert [_registered, _unlisted, relisted] = events("resource.register")
+      assert relisted.details["listed"] == true
+      assert relisted.details["previous"]["listed"] == false
     end
   end
 
@@ -374,6 +393,15 @@ defmodule Ehos.ResourcesTest do
       assert Resources.bind_chosen_default(c.operator, production, Ecto.UUID.generate()) == :none
       assert Resources.bind_chosen_default(c.operator, production, "not-an-id") == :none
       assert events("resource.bind") == []
+    end
+
+    test "is refused, recorded, to a resource the chart no longer lists", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture(listed: false)
+
+      assert Resources.bind_default(c.operator, production, resource) == {:error, :not_listed}
+      assert [%{outcome: :refused, reason: "not_listed"}] = events("resource.bind")
+      refute resource.id in Enum.map(Resources.bindable(production), & &1.id)
     end
 
     test "chosen with an ephemeral environment, binds nothing", c do
@@ -487,6 +515,20 @@ defmodule Ehos.ResourcesTest do
                  "ledger",
                  resource_fixture()
                )
+    end
+
+    test "is refused, recorded, to a resource the chart no longer lists", c do
+      production = environment_fixture(%{type: "production"})
+      application = application()
+
+      assert Resources.bind_application(
+               c.operator,
+               production,
+               application,
+               resource_fixture(listed: false)
+             ) == {:error, :not_listed}
+
+      assert [%{outcome: :refused, reason: "not_listed"}] = events("resource.bind")
     end
 
     test "is refused for a name no application has, with nothing recorded", c do
@@ -719,6 +761,29 @@ defmodule Ehos.ResourcesTest do
                Resources.resolve(production, "ledger", "postgres", "16")
     end
 
+    test "makes no new schema on a resource the chart no longer lists, and keeps a used binding",
+         c do
+      production = environment_fixture(%{type: "production"})
+      unlisted = resource_fixture(listed: false)
+      default_binding_fixture(production, unlisted)
+
+      assert Resources.resolve(production, "ledger", "postgres") ==
+               {:error, {:not_listed, unlisted}}
+
+      # A binding of its own, made while the resource was listed, makes no new schema either,
+      # and one a deployment used keeps its data where it is (D-54).
+      application = application()
+      Repo.update!(Ecto.Changeset.change(unlisted, listed: true))
+      {:ok, binding} = Resources.bind_application(c.operator, production, application, unlisted)
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(unlisted), listed: false))
+
+      assert {:error, {:not_listed, %Resource{}}} =
+               Resources.resolve(production, "ledger", "postgres")
+
+      Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
+      assert {:ok, %Resource{}, _schema} = Resources.resolve(production, "ledger", "postgres")
+    end
+
     test "is refused when the derived schema is another binding's or too long", c do
       production = environment_fixture(%{type: "production", name: "b-c"})
       other = environment_fixture(%{type: "production", name: "c"})
@@ -761,6 +826,42 @@ defmodule Ehos.ResourcesTest do
 
       assert binding.resource_id == c.resource.id
       assert binding.schema == "claimed_x"
+    end
+
+    test "makes no new or unused binding on a resource the chart stopped listing since", c do
+      Repo.update!(Ecto.Changeset.change(c.resource, listed: false))
+
+      assert {:error, {:not_listed, %Resource{}}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      refute Repo.get_by(Binding, schema: "claimed_x")
+
+      # One of its own that a person made while the resource was listed, not used yet, neither.
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: true))
+
+      {:ok, made} =
+        Resources.bind_application(c.operator, c.environment, c.application, c.resource)
+
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: false))
+
+      assert {:error, {:not_listed, %Resource{}}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, made.schema)
+
+      assert is_nil(Repo.reload!(made).used_at)
+      Repo.delete!(made)
+
+      # One a deployment used keeps its data where it is (D-54).
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: true))
+
+      {:ok, used} =
+        Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: false))
+
+      assert {:ok, %Binding{id: id}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      assert id == used.id
     end
 
     test "keeps the time a binding was first used", c do
@@ -822,6 +923,13 @@ defmodule Ehos.ResourcesTest do
                {:error, :not_registered}
 
       assert events("environment_template.bind") == []
+    end
+
+    test "refuses a resource the chart no longer lists", c do
+      unlisted = resource_fixture(serves: :non_production, listed: false)
+
+      assert Resources.bind_template_named(c.operator, c.template, unlisted.name) ==
+               {:error, :not_listed}
     end
 
     test "is refused as the template's own decision refuses it", c do

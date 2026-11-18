@@ -13,7 +13,7 @@ image:
 # project is opened.
 imagePullSecrets: []
 
-# What the installation is, shown on the console's Installation page and by `ehosctl installation`
+# What the installation is, shown on the console's Installation page and by `ehosctl status`
 # (D-90). Each is a line of text of at most 100 characters, or empty to say nothing;
 # `ehosctl install` and `mix ehos.cluster` fill them.
 installation:

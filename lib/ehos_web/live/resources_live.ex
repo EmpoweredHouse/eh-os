@@ -1,8 +1,10 @@
 defmodule EhosWeb.ResourcesLive do
   @moduledoc """
   Shows the register of data resources (D-54) and sets a resource's class: each resource the
-  chart installs, its kind, provider and PostgreSQL version, and whether it serves production
-  environments or non-production ones (D-57).
+  chart lists, its kind, where it is, its PostgreSQL version, whether it serves production
+  environments or non-production ones (D-57), and for a database outside the installation the
+  state of its last check and when it ran (D-170). Each name leads to the resource's page,
+  `EhosWeb.ResourceLive`.
 
   Whoever holds a platform capability at any scope may see it, as the environments, whose pages
   name the resources they bind. Setting a resource's class needs `ehos.resource.manage` on
@@ -13,7 +15,10 @@ defmodule EhosWeb.ResourcesLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  import EhosWeb.ResourceComponents
+
   alias Ehos.Resources
+  alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.Forms
 
   @impl true
@@ -61,7 +66,8 @@ defmodule EhosWeb.ResourcesLive do
       <.header :if={is_nil(@classifying)}>
         Resources
         <:subtitle>
-          A resource is a PostgreSQL instance that the chart installs and EHOS registers. An
+          A resource is a PostgreSQL database that the chart lists and EHOS registers: an instance
+          in the installation, or a database outside it, which the operator checks every hour. An
           application that needs a database gets a schema of its own on a resource in each
           environment. A resource serves production environments or non-production environments,
           not both. Thus a candidate cannot reach the data of production.
@@ -77,12 +83,34 @@ defmodule EhosWeb.ResourcesLive do
         rows={@streams.resources}
         align="middle"
       >
-        <:col :let={{_id, resource}} label="Name">
-          <span class="font-mono">{resource.name}</span>
+        <:col :let={{id, resource}} label="Name">
+          <.link
+            id={"#{id}-link"}
+            navigate={~p"/resources/#{resource.name}"}
+            class="font-mono underline"
+          >
+            {resource.name}
+          </.link>
+          <span :if={not resource.listed} id={"#{id}-not-listed"} class="block text-xs">
+            The chart no longer lists it.
+          </span>
         </:col>
         <:col :let={{_id, resource}} label="Kind">{resource.kind}</:col>
-        <:col :let={{_id, resource}} label="Provider">{resource.provider}</:col>
+        <:col :let={{id, resource}} label="Where">
+          <span id={"#{id}-provider"}>{provider(resource)}</span>
+          <span :if={address(resource)} id={"#{id}-address"} class="block font-mono text-xs">
+            {address(resource)}
+          </span>
+        </:col>
         <:col :let={{_id, resource}} label="Version">PostgreSQL {resource.version}</:col>
+        <:col :let={{id, resource}} label="Check">
+          <span :if={check = @checks[resource.name]} class="flex flex-col items-start gap-1">
+            <.check_badge id={"#{id}-check"} check={check} />
+            <span :if={check.checked_at} id={"#{id}-checked-at"} class="eh-record">
+              {Format.at(check.checked_at)}
+            </span>
+          </span>
+        </:col>
         <:col :let={{id, resource}} label="Serves">
           <span :if={resource.serves} id={"#{id}-serves"}>{serves(resource.serves)}</span>
           <span :if={is_nil(resource.serves) and not @manage?} id={"#{id}-serves"}>
@@ -116,6 +144,7 @@ defmodule EhosWeb.ResourcesLive do
      socket
      |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
      |> assign(:classifying, nil)
+     |> assign(:checks, %{})
      |> stream(:resources, [])}
   end
 
@@ -218,6 +247,7 @@ defmodule EhosWeb.ResourcesLive do
     resources = Resources.list_resources()
 
     socket
+    |> assign(:checks, Resources.checks(resources))
     |> stream(:resources, resources, reset: true)
   end
 
@@ -248,6 +278,12 @@ defmodule EhosWeb.ResourcesLive do
 
   def refusal(:not_classified),
     do: "The class of that resource is not set. Set it on the Resources page first."
+
+  def refusal(:not_listed),
+    do:
+      "The chart no longer lists that resource, so you cannot bind it. " <>
+        "The installation administrator lists it again under dataResources in the chart's values " <>
+        "and upgrades EHOS. Then bind it again."
 
   def refusal(:across_the_line),
     do:

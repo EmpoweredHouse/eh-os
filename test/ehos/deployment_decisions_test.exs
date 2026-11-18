@@ -347,6 +347,42 @@ defmodule Ehos.DeploymentDecisionsTest do
       refute Repo.get_by(Binding, environment_id: staging.id)
     end
 
+    # D-170: the check of a database outside the installation, as the operator wrote it.
+    @tag evidence: "FM-28"
+    test "when its database outside the installation is not fit, with the check's reason", c do
+      staging = environment_fixture()
+      outside = resource_fixture(provider: "external", serves: :non_production)
+      default_binding_fixture(staging, outside)
+
+      for {state, said} <- [
+            not_fit: "The certificate does not verify.",
+            not_checked: "EHOS has not checked #{outside.name} yet."
+          ] do
+        mock_resource_object({:ok, ehos_resource_object(outside, state)})
+
+        assert deploy(c.admin, staging, v2()) == {:error, :unbound}
+        assert [event | _] = Enum.reverse(events(:refused))
+
+        assert ["needs.database: " <> why] = event.details["needs"]
+        assert why =~ "#{outside.name}, bound in #{staging.name}, is a database outside"
+        assert why =~ said
+      end
+
+      assert deployments() == []
+    end
+
+    test "when the check of its database outside the installation cannot be read", c do
+      staging = environment_fixture()
+      outside = resource_fixture(provider: "external", serves: :non_production)
+      default_binding_fixture(staging, outside)
+      mock_resource_object({:error, :timeout})
+
+      assert deploy(c.admin, staging, v2()) == {:error, :unbound}
+      assert [event] = events(:refused)
+      assert [why] = event.details["needs"]
+      assert why =~ "EHOS cannot read the check"
+    end
+
     test "when an entry's name is another application's there", c do
       mock_apply_application_reported()
       mock_apply_deployment_reported()
@@ -745,6 +781,9 @@ defmodule Ehos.DeploymentDecisionsTest do
       refute Map.has_key?(event.details, "egress")
     end
   end
+
+  defp mock_resource_object(answer),
+    do: expect(Ehos.Resources.ClusterMock, :resource_object, fn _name -> answer end)
 
   defp mock_apply_application(answer),
     do: stub(ClusterMock, :apply_application, fn _name -> answer end)

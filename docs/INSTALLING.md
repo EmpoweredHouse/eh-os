@@ -536,7 +536,7 @@ After the move, do these steps in this order:
    gh variable delete EHOSCTL_CA_PEM --repo <owner>/<repository>
    ```
 
-   `install` prints these commands when the move ends. `ehosctl trust list --app <application>`
+   `install` prints these commands when the move ends. `ehosctl trusts list --app <application>`
    lists the repositories that EHOS trusts for an application. Give another pipeline that runs
    `ehosctl` the new `EHOSCTL_URL`, and the contents of `~/.ehos/trial/ca.crt` as
    `EHOSCTL_CA_FILE`.

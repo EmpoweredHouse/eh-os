@@ -1063,6 +1063,13 @@ defmodule Ehos.Deployments do
       {:error, :moved} ->
         {:error, :binding_moved}
 
+      # #1691: the chart stopped listing it since the need was resolved.
+      {:error, {:not_listed, unlisted}} ->
+        {:error, :unbound,
+         details: %{
+           "needs" => ["needs.database: " <> Checks.not_listed(unlisted, environment.name)]
+         }}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:error, changeset}
     end
@@ -1262,6 +1269,40 @@ defmodule Ehos.Deployments do
   """
   @spec listed_landscapes(Scope.t() | nil) :: {:ok, [Environment.t()]} | {:error, :forbidden}
   defdelegate listed_landscapes(scope), to: Reads
+
+  @doc """
+  Why `deployment`, still activating, waits for its data on a database outside the installation,
+  as the operator says it in its object's `DataReady` condition (D-170): `%{reason:, message:}`,
+  or nil when its data is ready, it is not activating, or its object cannot be read now. A reason
+  from before the operator looked at the data, such as its environment not being ready, is the
+  `DataReady` condition's too.
+  `binding` is the application's binding there that a deployment used (`Ehos.Resources.used_binding/3`):
+  the cluster is read only when it is on a database outside the installation.
+  """
+  @spec waiting(
+          Deployment.t(),
+          Application.t(),
+          Environment.t(),
+          Ehos.Resources.Binding.t() | nil
+        ) ::
+          %{reason: String.t(), message: String.t()} | nil
+  def waiting(
+        %Deployment{state: :activating},
+        %Application{} = application,
+        %Environment{} = environment,
+        %{resource: %{provider: "external"}}
+      ) do
+    case Cluster.current().deployment_data_ready(Cluster.name(application.name, environment.name)) do
+      {:ok, %{"status" => "False", "reason" => reason, "message" => message}}
+      when is_binary(reason) and is_binary(message) ->
+        %{reason: reason, message: message}
+
+      _ready_or_unread ->
+        nil
+    end
+  end
+
+  def waiting(_deployment, _application, _environment, _binding), do: nil
 
   @doc """
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`

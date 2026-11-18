@@ -92,6 +92,7 @@ defmodule Ehos do
       Services.Agreements,
       Resources,
       Resources.Binding,
+      Resources.Check,
       Resources.Resource,
       Review,
       SignIn,

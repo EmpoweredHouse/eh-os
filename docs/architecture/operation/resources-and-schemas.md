@@ -116,7 +116,10 @@ release. The check takes back each group of its database's schemas, each owned b
 role, from a role that is no longer the one the chart names to grant them, while every line of the
 check passes
 ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
-plane's refusal of a deployment whose check does not pass does not run yet.
+plane reads what the check found and refuses, recorded, a deployment bound to a database whose
+check of its entry as it is now did not pass, or that it cannot read
+([`Ehos.Resources.Check`](../../../lib/ehos/resources/check.ex)); the console and its API show it. A resource that the chart no longer lists stays registered for the resource
+bindings that name it, and EHOS binds it nowhere new.
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
@@ -140,8 +143,9 @@ plane's refusal of a deployment whose check does not pass does not run yet.
   PostgreSQL's plain drop, which refuses a role that still owns anything. Once a deployment of the binding had its
   data ready, the governance plane says so in each later one, and the Job makes no schema that is
   not there: a name that now points at another database gets no empty schema. Another Job checks the
-  resource on a schedule, and a deployment bound to a resource whose check does not pass waits
-  until it passes; the governance plane does not refuse it yet. What the check found is the operator's word, so
+  resource on a schedule. The governance plane refuses a deployment bound to a resource whose
+  check does not pass, recorded, before it writes the deployment to the cluster, and the operator waits for the check of one that
+  reaches it all the same. What the check found is the operator's word, so
   it guards against a mistake and not against a compromised operator. Admission holds each Job to
   the pod EHOS's code makes. No pod of EHOS's but these Jobs mounts the managing role's password;
   the cluster's administrator and the controllers that read every Secret can read it

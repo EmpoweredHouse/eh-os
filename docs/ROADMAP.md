@@ -202,7 +202,7 @@ API and the same authorization as the console.
 - Everything the console does, through the API and the CLI: people, deploying, environments and
   resources, role bindings, approving a version, the audit record, agents. A route calls the
   function the console calls, so there is one decision and one record.
-- `installation`: where the installation runs and what it uses, its nodes' and its applications'
+- `status`: where the installation runs and what it uses, its nodes' and its applications'
   CPU and memory, for the people who run the platform.
 - `verify`: the project checks itself against its own contract.
 - Versions: what `ehosctl`, the installation and an application's EHOS libraries are at, what is

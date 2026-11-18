@@ -610,6 +610,25 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
 
+    test "waits on a failed check of the entry before, as the governance plane reads it",
+         %{cluster: cluster} do
+      checked(cluster, "False", "certificate: The server's certificate does not verify.", 99)
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+    end
+
+    # A Job of the entry before that ends after the entry changed: its result carries the object's
+    # generation on the condition, and its own in the status.
+    test "waits on a result of a Job that checked the entry before, passed or failed",
+         %{cluster: cluster} do
+      for {status, message} <- [{"True", "Every line of the check passed."}, {"False", "No."}] do
+        checked(cluster, status, message, 1, 0)
+
+        assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment())),
+               status
+      end
+    end
+
     # The operator rolls with the chart's new values before Helm's hook writes the object again:
     # a Fit for the entry before is no check of the entry now.
     test "waits for a check of the entry as the operator's settings list it", %{cluster: cluster} do
@@ -1278,7 +1297,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
          cluster,
          status \\ "True",
          message \\ "Every line of the check passed.",
-         generation \\ 1
+         generation \\ 1,
+         checked_generation \\ nil
        ) do
     put(cluster, %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
@@ -1296,6 +1316,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         "managingRoleSecret" => "billing-managing-role"
       },
       "status" => %{
+        # The generation the Job checked, which the operator writes from its annotation.
+        "observedGeneration" => checked_generation || generation,
         "conditions" => [
           %{
             "type" => "Fit",
