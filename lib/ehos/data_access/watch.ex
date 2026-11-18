@@ -2,7 +2,8 @@ defmodule Ehos.DataAccess.Watch do
   @moduledoc """
   One watch of the `EhosSession`s in `ehos-system`, on each governance node, that serves every
   request waiting there for a session's role (D-171, D-177), and keeps EHOS's sessions in step
-  with what the operator reports (`Ehos.DataAccess.observed/1`, `Ehos.DataAccess.reconcile/1`).
+  with what the operator reports (`Ehos.DataAccess.observed/1`, `Ehos.DataAccess.reconcile/1`)
+  and with who still may hold them (`Ehos.DataAccess.revoke_unheld/1`).
 
   A request waits with `await/2`: the watch answers it once the operator says the role is
   applied, or that it ends, or after `wait`, 45 seconds unless given: longer than CloudNativePG's
@@ -272,13 +273,18 @@ defmodule Ehos.DataAccess.Watch do
   # so none waits behind another.
   defp reconciled(%{reconciling: true} = state, _objects, _listed_at), do: state
 
+  #
+  # #1686: each pass also ends the sessions whose person lost the right, whether or not the list
+  # came, and apart from the comparison, so neither a cluster that does not answer nor an object
+  # that fails the comparison holds it back.
   defp reconciled(state, objects, listed_at) do
     watch = self()
 
     _queued =
       work(state, fn ->
         try do
-          DataAccess.reconcile(objects, listed_at)
+          _compared = objects && safely(fn -> DataAccess.reconcile(objects, listed_at) end)
+          DataAccess.revoke_unheld()
         after
           send(watch, :reconciled)
         end
@@ -327,7 +333,7 @@ defmodule Ehos.DataAccess.Watch do
 
         {:error, reason} ->
           Logger.warning("Listing the sessions failed: #{Ehos.Cluster.describe(reason)}")
-          state
+          reconciled(state, nil, nil)
       end
 
     state |> watching() |> scheduled()
