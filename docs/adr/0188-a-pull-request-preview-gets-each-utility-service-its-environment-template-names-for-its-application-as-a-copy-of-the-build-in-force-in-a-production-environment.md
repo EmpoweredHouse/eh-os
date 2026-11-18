@@ -21,9 +21,10 @@ accepts it.*
 made a utility service an application with no contract, deployed to environments as any other, and
 reached by an application of the same environment only through a service agreement. The operator's
 network rule for a service admits the pods of each agreed caller and names no namespace, so it
-admits pods of the service's own environment only. An application learns the service's address
-from `EHOS_SERVICE_<NAME>_URL`, which the governance plane writes into its deployment's object
-while a service agreement holds (`Ehos.Deployments.Calling`).
+admits pods of the service's own environment only. While a service agreement holds, the
+governance plane writes the service into the application's deployment object as `calls`, and the
+operator gives the application the service's address as `EHOS_SERVICE_<NAME>_URL`
+(`Ehos.Deployments.Calling`).
 
 An ephemeral environment belongs to one application, and only that application is deployed there
 ([D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)).
@@ -111,13 +112,19 @@ the person who made it, and the entry keeps each setter, whose authority is chec
 ephemeral environment of it made from the template, by a person or by a pipeline, EHOS decides,
 for each service entry of the template for that application, under the environment's lock:
 
-1. the entry is skipped, and the skip recorded, when a setter no longer holds the authority that
+1. the entry is passed over, with nothing recorded, unless the version being put in force asks for
+   the service in `needs.services`. A service entry never puts a workload into a preview whose
+   application does not call it, as a service agreement for a caller that does not ask is refused
+   `not_requested` today ([service agreements](../agreements-api.md#service-agreements)). Where a
+   copy from the template is already there and the new version no longer asks for the service,
+   EHOS withdraws the copy and its service agreement;
+2. the entry is skipped, and the skip recorded, when a setter no longer holds the authority that
    set it, when the source has no version of the service in force, or when that version names a
    host the application's side did not agree to. The application then runs without that service's
    address, as today;
-2. otherwise, EHOS puts that build of the service in force in the preview, unless it is already
+3. otherwise, EHOS puts that build of the service in force in the preview, unless it is already
    there, with the template as its origin and the entry's service-side setter named in the record;
-3. and gives the service agreement there, with the template as its origin, and with the
+4. and gives the service agreement there, with the template as its origin, and with the
    application's side given where the service names hosts.
 
 What would refuse a deployment of the service there refuses the application's deployment, with the
@@ -163,8 +170,9 @@ with the preview, D-100); and an ephemeral environment of a utility service that
 - Good, because test data stays in the preview's namespace: it reaches no production workload, no
   production log and no production secret, and production's network rules do not change.
 - Good, because nobody gains authority through a preview: the service's side decides which service
-  runs beside which application, and the application's side agrees to hosts, each checked again at
-  each copy, as D-161 checks a role entry.
+  runs beside which application, and only where the application's version asks for it; the
+  application's side agrees to hosts; each is checked again at each copy, as D-161 checks a role
+  entry.
 - Good, because a preview tests what will be promoted: the application against the service as
   production has it.
 - Bad, because each preview pays for each copy: CPU, memory and a pod against its quota, and the
@@ -189,11 +197,13 @@ with the preview, D-100); and an ephemeral environment of a utility service that
 - Bad, because a service whose host list grows in production stops being copied into previews until
   the application's side agrees again on the entry.
 - Bad, because a change to a service is still not tried with its callers before it reaches
-  production: its own ephemeral environment holds no caller. Mitigation, for now: an ephemeral
-  environment of no application, which only the release command makes and in which any application
-  and service agreement is allowed today
+  production: its own ephemeral environment holds no caller. An installer can try one in an
+  ephemeral environment of no application, in which any application and service agreement is
+  allowed today
   ([D-133](0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md),
-  `Ehos.Environments.of_application?/2`).
+  `Ehos.Environments.of_application?/2`). That is no mitigation for a service's developer: only
+  the release command makes such an environment (`Scope.release/0`, `Ehos.Environments`), so it is
+  not open to them, and pairing new builds stays a later record.
 - Bad, because templates carry one more kind of entry, with its pages in the console, its routes in
   the API and its commands in `ehosctl`, and each preview's deployment decides more under one lock.
 - Neutral: a template that names no service entry, and an application that asks for no service,
@@ -214,6 +224,13 @@ None of these tests exists; each must be written once the record is accepted, an
   template, by a person and by a pipeline, the service's build in force in the source is put in
   force there, a service agreement with the template as origin holds, and the application's object
   carries the service's address.
+- No copy is made in a preview whose version does not ask for the service in `needs.services`,
+  even where the template holds an entry for the service and the application; the preview's quota,
+  refusals and logs then hold nothing of the service. A copy already there is withdrawn, with its
+  service agreement, when a version that no longer asks is put in force.
+- The copy's secrets resolve to the preview's value or the template's default for the service, and
+  never to a value of a production environment, the source's included (FM-23 for the service); a
+  secret with neither is refused, as below.
 - The copy is skipped, and the skip recorded, when a setter has lost the authority, when the source
   has no version in force, and when that version names a host the entry did not agree to; the
   application is still deployed, with no address.
