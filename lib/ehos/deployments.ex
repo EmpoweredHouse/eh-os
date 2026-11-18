@@ -1263,26 +1263,31 @@ defmodule Ehos.Deployments do
 
   @doc """
   Why `deployment`, still activating, waits for its data on a database outside the installation,
-  as the operator says it in its object's `Ready` condition (D-170): `%{reason:, message:}`, or nil
-  when it does not wait for that reason, is not activating, or its object cannot be read now. The
-  cluster is read only for a deployment bound to a database outside the installation, whose reasons
-  the console says in words.
+  as the operator says it in its object's `DataReady` condition (D-170): `%{reason:, message:}`,
+  or nil when it does not wait for its data, is not activating, or its object cannot be read now.
+  `binding` is the application's binding there that a deployment used (`Ehos.Resources.used_binding/3`):
+  the cluster is read only when it is on a database outside the installation.
   """
-  @spec waiting(Deployment.t(), Application.t(), Environment.t()) ::
+  @spec waiting(Deployment.t(), Environment.t(), Ehos.Resources.Binding.t() | nil) ::
           %{reason: String.t(), message: String.t()} | nil
-  def waiting(%Deployment{state: :activating}, %Application{} = application, environment) do
-    with {:ok, %{provider: "external"}, _schema} <-
-           Resources.resolve(environment, application.name, "postgres"),
-         {:ok, %{"status" => "False", "reason" => reason, "message" => message}}
-         when is_binary(reason) and is_binary(message) <-
-           Cluster.current().deployment_ready(Cluster.name(application.name, environment.name)) do
-      %{reason: reason, message: message}
-    else
-      _not_waiting -> nil
+  def waiting(
+        %Deployment{state: :activating} = deployment,
+        %Environment{} = environment,
+        %{resource: %{provider: "external"}}
+      ) do
+    application = Repo.preload(deployment, :application).application
+
+    case Cluster.current().deployment_data_ready(Cluster.name(application.name, environment.name)) do
+      {:ok, %{"status" => "False", "reason" => reason, "message" => message}}
+      when is_binary(reason) and is_binary(message) ->
+        %{reason: reason, message: message}
+
+      _ready_or_unread ->
+        nil
     end
   end
 
-  def waiting(_deployment, _application, _environment), do: nil
+  def waiting(_deployment, _environment, _binding), do: nil
 
   @doc """
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`

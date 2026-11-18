@@ -87,6 +87,13 @@ defmodule EhosWeb.OutsideDatabaseNotesLiveTest do
     view |> form("#bind-form", binding: %{scope: scope}) |> render_change()
     refute has_element?(view, "#binding-outside-notice")
 
+    # A role that grants no data capability opens nothing to say.
+    view
+    |> form("#bind-form", binding: %{scope: scope, roles: ["ehos.registrar"]})
+    |> render_change()
+
+    refute has_element?(view, "#binding-outside-notice")
+
     view
     |> form("#bind-form", binding: %{scope: scope, roles: ["ehos.data_reader"]})
     |> render_change()
@@ -95,10 +102,10 @@ defmodule EhosWeb.OutsideDatabaseNotesLiveTest do
   end
 
   test "an application's tab says where its data sessions would be, and why it waits", c do
-    expect(Ehos.Deployments.ClusterMock, :deployment_ready, 2, fn _name ->
+    expect(Ehos.Deployments.ClusterMock, :deployment_data_ready, 2, fn _name ->
       {:ok,
        %{
-         "type" => "Ready",
+         "type" => "DataReady",
          "status" => "False",
          "reason" => "ResourceNotFit",
          "message" => "The check of the database does not pass."

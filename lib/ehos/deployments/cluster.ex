@@ -55,10 +55,11 @@ defmodule Ehos.Deployments.Cluster do
   @callback deployment_spec(name :: String.t()) :: {:ok, map()} | {:error, Ehos.Cluster.error()}
 
   @doc """
-  The `Ready` condition of the deployment's object, `<application>-<environment>`, as the operator
-  wrote it, or nil when it has none: why a deployment waits, which the console says (D-170).
+  The `DataReady` condition of the deployment's object, `<application>-<environment>`, as the
+  operator wrote it, or nil when it has none: why a deployment waits for its data, which the
+  console says (D-170).
   """
-  @callback deployment_ready(name :: String.t()) ::
+  @callback deployment_data_ready(name :: String.t()) ::
               {:ok, map() | nil} | {:error, Ehos.Cluster.error()}
 
   @doc """
@@ -317,7 +318,7 @@ defmodule Ehos.Deployments.ClusterImpl do
   end
 
   @impl true
-  def deployment_ready(name) do
+  def deployment_data_ready(name) do
     operation =
       K8s.Client.get(@api_version, "EhosDeployment",
         namespace: Ehos.Cluster.namespace(),
@@ -326,7 +327,7 @@ defmodule Ehos.Deployments.ClusterImpl do
 
     with {:ok, object} <- read(operation) do
       conditions = object |> get_in(["status", "conditions"]) |> List.wrap()
-      {:ok, Enum.find(conditions, &(is_map(&1) and &1["type"] == "Ready"))}
+      {:ok, Enum.find(conditions, &(is_map(&1) and &1["type"] == "DataReady"))}
     end
   end
 

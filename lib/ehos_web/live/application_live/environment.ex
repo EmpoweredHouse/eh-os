@@ -512,5 +512,10 @@ defmodule EhosWeb.ApplicationLive.Environment do
 
   def waiting("ProvisioningNotStarted"), do: "The Job that makes its schema, which cannot start"
   def waiting("Provisioning"), do: "The Job that makes its schema and roles"
-  def waiting(reason), do: reason
+  def waiting("RoleNotApplied"), do: "Its roles, which the operator is making"
+  def waiting("PasswordNotWritten"), do: "The passwords of its roles"
+  def waiting("Granting"), do: "The grants on its schema"
+  def waiting("GrantsNotStarted"), do: "The Job that grants on its schema, which cannot start"
+  def waiting("GrantsFailed"), do: "The grants on its schema, which failed"
+  def waiting(_reason), do: "Its data"
 end
