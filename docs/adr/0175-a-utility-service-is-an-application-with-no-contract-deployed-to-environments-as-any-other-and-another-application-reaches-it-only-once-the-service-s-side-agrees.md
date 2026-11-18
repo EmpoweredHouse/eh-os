@@ -9,6 +9,8 @@ consulted: []
 
 *Extends [D-19](../ADR.md#d-19), and narrows it and [D-22](../ADR.md#d-22).*
 
+*Amended by [D-188](0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md) (accepted, 18 November 2026):* a pull request preview gets a utility service its application calls, as a copy of the build in force in a production environment, where its environment template names it.
+
 ## Context and problem statement
 
 [D-19](../ADR.md#d-19) decided that EHOS deploys two kinds of workload: a business application,
