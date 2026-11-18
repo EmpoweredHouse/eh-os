@@ -245,9 +245,9 @@ tests:
       - hasDocuments:
           count: 0
 
-  # CloudNativePG makes the owner's Secret and the CA's apart: a Job without the CA's would wait
-  # for its volume until its deadline and fail the upgrade.
-  - it: writes no check while the governance database's CA Secret is not there
+  # CloudNativePG's CA Secret holds the CA's private key; CloudNativePG makes it before the owner's
+  # URL, so Helm reads only the URL's.
+  - it: does not read CloudNativePG's CA Secret, which holds the CA's private key
     release:
       name: ehos
       namespace: ehos-system
@@ -264,6 +264,37 @@ tests:
           kind: Secret
           metadata:
             name: ehos-governance-db-app
+            namespace: ehos-system
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - isKind:
+          of: Job
+
+  # An installer's governance database with a CA Secret that is not there yet: a Job without it
+  # would wait for its volume until its deadline and fail the upgrade.
+  - it: writes no check while the CA Secret of an installer's governance database is not there
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: external-db
+      governance.database.caSecretName: external-db-ca
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
             namespace: ehos-system
     asserts:
       - hasDocuments:

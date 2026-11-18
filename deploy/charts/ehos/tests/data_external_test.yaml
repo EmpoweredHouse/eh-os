@@ -93,6 +93,20 @@ tests:
       - failedTemplate:
           errorPattern: '"billing" is listed twice'
 
+  # D-187: two entries' checks would take the same groups back from each other's administrator.
+  - it: refuses two entries for one database
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - *billing
+        - <<: *billing
+          name: billing-reports
+          administratorRole: reports_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing-reports: .* is also billing's database; list a database once"
+
   - it: refuses a version before 16
     set:
       dataResources.postgres: []

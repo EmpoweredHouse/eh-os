@@ -468,6 +468,10 @@ defmodule Ehos.Resources do
     moves(entries)
   end
 
+  # D-187: the check before an upgrade waits for these within its Job's deadline, after its wait
+  # for the database; each is bounded on its own.
+  @moves_timeout :timer.seconds(15)
+
   @doc """
   The names of the resources that a resource binding names and that `entries`, the chart's list,
   would move (D-170, D-187): a `host`, a `port` or a `database` changed, a provider's change
@@ -505,7 +509,7 @@ defmodule Ehos.Resources do
     if located?() do
       from(r in Resource, where: r.id in subquery(from b in Binding, select: b.resource_id))
       |> select([r], {r.name, {r.provider, map(r, ^@location)}})
-      |> Repo.all()
+      |> Repo.all(timeout: @moves_timeout)
       |> Map.new()
     else
       unlocated_resources()
@@ -517,11 +521,13 @@ defmodule Ehos.Resources do
   # The table the queries name, as the search path finds it.
   defp located? do
     Repo.exists?(
-      from a in "pg_attribute",
+      from(a in "pg_attribute",
         prefix: "pg_catalog",
         where:
           a.attrelid == fragment("to_regclass('resources')") and a.attname == "host" and
             not a.attisdropped
+      ),
+      timeout: @moves_timeout
     )
   end
 
@@ -530,7 +536,7 @@ defmodule Ehos.Resources do
       where: r.id in subquery(from b in Binding, select: b.resource_id),
       select: {r.name, r.provider}
     )
-    |> Repo.all()
+    |> Repo.all(timeout: @moves_timeout)
     |> Map.new(fn {name, provider} -> {name, {provider, Map.from_keys(@location, nil)}} end)
   end
 

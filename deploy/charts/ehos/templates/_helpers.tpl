@@ -844,6 +844,7 @@ the database's check is settled on Cloud SQL and RDS, no released chart offers i
 {{- $_ := set $names .name "dataResources.postgres" -}}
 {{- end -}}
 {{- $databases := list -}}
+{{- $locations := dict -}}
 {{- range $given -}}
 {{- if not (kindIs "map" .) -}}
 {{- fail "dataResources.external: each entry must be a map with a name, a version, a host, a database, a ca, addressRanges and a managingRoleSecret" -}}
@@ -936,6 +937,13 @@ roles start with ehos_, PostgreSQL's own with pg_, and public names every role. 
 {{- fail (printf "dataResources.external %s: administratorRole must not start with ehos_ or pg_, nor be public: those name EHOS's roles and PostgreSQL's own" $name) -}}
 {{- end -}}
 {{- end -}}
+{{- /* D-187: one entry for one database. Roles are the server's, and two entries' checks would
+each grant the same groups to their own administratorRole and take them back from the other's. */ -}}
+{{- $location := printf "%s:%v/%s" $host $port $database -}}
+{{- if hasKey $locations $location -}}
+{{- fail (printf "dataResources.external %s: %s is also %s's database; list a database once" $name $location (get $locations $location)) -}}
+{{- end -}}
+{{- $_ := set $locations $location $name -}}
 {{- $databases = append $databases (dict
       "name" $name
       "version" (int $version)

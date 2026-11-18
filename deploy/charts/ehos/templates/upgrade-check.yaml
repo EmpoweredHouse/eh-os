@@ -16,12 +16,15 @@ names no priority class, which an upgrade from before 0.23.0 does not have yet, 
 once it succeeded. A database that does not answer is not checked, and the upgrade goes on. So
 is one whose Secrets, the owner's URL and its CA, the release before has not made: the first
 upgrade to a governance database the chart makes, whose Secrets CloudNativePG makes only after
-this release's Cluster, would otherwise hold the upgrade it is part of.
+this release's Cluster, would otherwise hold the upgrade it is part of. CloudNativePG's CA Secret
+holds the CA's private key too, so Helm does not read it: CloudNativePG makes it before the owner's
+URL, which Helm reads. A CA Secret of the installer's is read.
 */ -}}
 {{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
 {{- $databaseUrl := include "ehos.databaseUrl" . | fromYaml -}}
 {{- $namespace := include "ehos.namespace" . -}}
-{{- $secretsThere := and (lookup "v1" "Secret" $namespace $databaseUrl.name) (or (not $databaseCa) (lookup "v1" "Secret" $namespace ($databaseCa | default dict).name)) -}}
+{{- $cloudnativepg := .Values.governance.database.cloudnativepg.enabled -}}
+{{- $secretsThere := and (lookup "v1" "Secret" $namespace $databaseUrl.name) (or (not $databaseCa) $cloudnativepg (lookup "v1" "Secret" $namespace ($databaseCa | default dict).name)) -}}
 {{- if and .Release.IsUpgrade $secretsThere }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
