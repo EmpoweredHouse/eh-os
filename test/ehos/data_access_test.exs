@@ -641,6 +641,62 @@ defmodule Ehos.DataAccessTest do
     end
   end
 
+  # #1686: a session whose person lost the right is ended at the watch's next pass, with no
+  # tunnel open, so its role cannot sign in from elsewhere until it expires.
+  describe "a session whose person no longer may hold it" do
+    test "is ended as revoked once its role binding is removed, recorded", c do
+      person = person_fixture()
+
+      binding =
+        bind_role(person, "ehos.data_reader", {:application, c.application.id, c.staging.id})
+
+      session = insert_session(c, person)
+      kept = insert_session(c, reader(c))
+      test = self()
+
+      Hammox.expect(ClusterMock, :end_session, fn name, _at ->
+        send(test, {:ended, name})
+        :ok
+      end)
+
+      assert :ok = DataAccess.revoke_unheld()
+      assert %Session{ended_at: nil} = Repo.get!(Session, session.id)
+
+      Repo.delete!(binding)
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{end_reason: :revoked, verifier: nil} = Repo.get!(Session, session.id)
+      assert_received {:ended, name}
+      assert name == Session.object_name(session)
+      assert [%Event{details: %{"reason" => "revoked"}}] = events("data.session.end")
+      assert %Session{ended_at: nil} = Repo.get!(Session, kept.id)
+    end
+
+    test "is ended once its person is disabled", c do
+      person = reader(c)
+      session = insert_session(c, person)
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator", :platform)
+
+      assert {:ok, _disabled} = Ehos.Accounts.disable_person(Scope.api(administrator), person)
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{end_reason: :revoked} = Repo.get!(Session, session.id)
+    end
+
+    test "is left alone once it expired or ended", c do
+      person = person_fixture()
+      expired = insert_session(c, person, expires_at: DateTime.add(DateTime.utc_now(), -1))
+      ended = insert_session(c, person, ended_at: DateTime.utc_now(), end_reason: :ended)
+
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{ended_at: nil} = Repo.get!(Session, expired.id)
+      assert %Session{end_reason: :ended} = Repo.get!(Session, ended.id)
+      assert events("data.session.end") == []
+    end
+  end
+
   describe "the operator's end of an open session" do
     test "is recorded as its role gone when the same report says it was applied", c do
       session = insert_session(c, reader(c), applied_at: nil)

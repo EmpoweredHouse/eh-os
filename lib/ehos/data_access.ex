@@ -1437,6 +1437,24 @@ defmodule Ehos.DataAccess do
   end
 
   @doc """
+  Ends, as `revoked`, every open session whose person no longer may open it, as the data gateway's
+  check asks it (#1686): a role binding removed, a grant revoked, an entry of an environment
+  template removed or the person disabled. Each is recorded as `data.session.end` and its
+  object's end moves to now, so the operator ends its role, whether or not a tunnel is open. Each
+  of the watch's passes calls it, so a session outlives the right that admitted it by about one
+  pass, not until it expires.
+  """
+  @spec revoke_unheld(DateTime.t()) :: :ok
+  def revoke_unheld(now \\ DateTime.utc_now()) do
+    Repo.all(from s in Session, where: is_nil(s.ended_at) and s.expires_at > ^now)
+    |> Enum.group_by(&{&1.person_id, &1.application_id, &1.environment_id, &1.level})
+    |> Enum.reject(fn {_key, [session | _same]} -> holds_now?(session) end)
+    |> Enum.each(fn {_key, sessions} ->
+      Enum.each(sessions, &finish(&1, :revoked, Scope.governance(), %{}))
+    end)
+  end
+
+  @doc """
   Compares every `EhosSession` with the sessions EHOS keeps, as `objects` lists them: each object
   is `observed/1`; a session whose object is gone is `gone/1`; an object no session names is
   deleted, so the operator ends its role. A row or an object younger than a minute, at

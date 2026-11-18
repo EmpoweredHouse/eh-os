@@ -2,7 +2,8 @@ defmodule Ehos.DataAccess.Watch do
   @moduledoc """
   One watch of the `EhosSession`s in `ehos-system`, on each governance node, that serves every
   request waiting there for a session's role (D-171, D-177), and keeps EHOS's sessions in step
-  with what the operator reports (`Ehos.DataAccess.observed/1`, `Ehos.DataAccess.reconcile/1`).
+  with what the operator reports (`Ehos.DataAccess.observed/1`, `Ehos.DataAccess.reconcile/1`)
+  and with who still may hold them (`Ehos.DataAccess.revoke_unheld/1`).
 
   A request waits with `await/2`: the watch answers it once the operator says the role is
   applied, or that it ends, or after `wait`, 45 seconds unless given: longer than CloudNativePG's
@@ -279,6 +280,7 @@ defmodule Ehos.DataAccess.Watch do
       work(state, fn ->
         try do
           DataAccess.reconcile(objects, listed_at)
+          DataAccess.revoke_unheld()
         after
           send(watch, :reconciled)
         end
