@@ -219,8 +219,8 @@ defmodule Ehos.Deployments.Checks do
   defp not_active(name, true = _rolling_out?, environment),
     do:
       "needs.services: the utility service #{name} is still rolling out in " <>
-        "#{environment.name}. Deploy this application again once the deployment of " <>
-        "#{name} there is active"
+        "#{environment.name}. Ask again once the deployment of #{name} there is " <>
+        "active"
 
   defp not_active(name, false = _rolling_out?, environment),
     do:

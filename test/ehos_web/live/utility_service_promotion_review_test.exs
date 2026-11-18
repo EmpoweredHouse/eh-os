@@ -61,8 +61,8 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
     }
 
     # The service in production, and one application there with a service agreement for it.
-    promoted(c, c.service, candidate(c, c.service, service_manifest(c.service, [])))
-    promoted(c, c.caller, candidate(c, c.caller, caller_manifest(c.caller, c.service)))
+    {:ok, _} = promoted(c, c.service, candidate(c, c.service, service_manifest(c.service, [])))
+    {:ok, _} = promoted(c, c.caller, candidate(c, c.caller, caller_manifest(c.caller, c.service)))
     service = Applications.get_application_by_name(c.service)
     caller = Applications.get_application_by_name(c.caller)
     {:ok, _} = Agreements.agree(admin, service.id, caller.id, c.production.id)
