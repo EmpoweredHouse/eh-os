@@ -468,7 +468,11 @@ defmodule Ehos.Services.AgreementsTest do
       assert {:error, [reason]} =
                Deployments.deploy(c.admin, c.target, @later, Jason.encode!(serving_nothing))
 
-      assert reason =~ "would serve nothing in #{c.target.name}, where #{c.caller.name} call it"
+      assert reason ==
+               "serves: the utility service #{c.service.name} would serve nothing in " <>
+                 "#{c.target.name}, where #{c.caller.name} have a service agreement for it. " <>
+                 "Withdraw those service agreements first, or keep an entry in serves"
+
       assert [%{application_id: caller_id}] = holding(c)
       assert caller_id == c.caller.id
 

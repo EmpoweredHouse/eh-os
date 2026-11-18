@@ -101,8 +101,8 @@ names a host, a service agreement there holds only after both sides agree: a per
 the service, and a person who may approve the releases of the application there. The two sides
 can be one person.
 
-While a service agreement for a utility service holds or waits in an environment, EHOS refuses a
-deployment of the service there that serves nothing. The refusal names the applications. Withdraw
+While an application has a service agreement for a utility service in an environment that is not
+withdrawn, EHOS refuses a deployment of the service there that serves nothing. The refusal names the applications. Withdraw
 their service agreements first.
 
 | Call | Answer |

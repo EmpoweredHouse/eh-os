@@ -210,7 +210,7 @@ defmodule Ehos.Deployments.Checks do
         {:error,
          [
            "serves: the utility service #{service.name} would serve nothing in " <>
-             "#{environment.name}, where #{names} call it under a service agreement. Withdraw " <>
+             "#{environment.name}, where #{names} have a service agreement for it. Withdraw " <>
              "those service agreements first, or keep an entry in serves"
          ]}
     end
