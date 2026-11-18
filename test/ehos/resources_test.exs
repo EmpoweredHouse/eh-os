@@ -828,6 +828,28 @@ defmodule Ehos.ResourcesTest do
       assert binding.schema == "claimed_x"
     end
 
+    test "makes no new or unused binding on a resource the chart stopped listing since", c do
+      Repo.update!(Ecto.Changeset.change(c.resource, listed: false))
+
+      assert {:error, {:not_listed, %Resource{}}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      refute Repo.get_by(Binding, schema: "claimed_x")
+
+      # One a deployment used keeps its data where it is (D-54).
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: true))
+
+      {:ok, used} =
+        Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: false))
+
+      assert {:ok, %Binding{id: id}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      assert id == used.id
+    end
+
     test "keeps the time a binding was first used", c do
       {:ok, first} =
         Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")

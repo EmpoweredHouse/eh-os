@@ -1109,7 +1109,8 @@ defmodule Ehos.Resources do
   `resolve/4` found them, and marks the binding used, for a deployment that has authorized it,
   inside its transaction (D-54). An application with no binding of its own there gets one, the
   default's resource with its schema, so its data stays where it was put when the default moves.
-  Once used, a binding does not move.
+  Once used, a binding does not move. A binding not used yet goes on no resource the chart no
+  longer lists, read again here under a lock: `{:not_listed, resource}`.
 
   The unique index on the schema's name is what keeps two applications on one default from sharing
   a derived name (`a-b` in `c`, `a` in `b-c`): the second is refused with `{:schema_taken, schema}`.
@@ -1118,21 +1119,22 @@ defmodule Ehos.Resources do
   """
   @spec claim(Environment.t(), Application.t(), String.t(), Resource.t(), String.t()) ::
           {:ok, Binding.t()}
-          | {:error, :moved | {:schema_taken, String.t()} | Ecto.Changeset.t()}
+          | {:error,
+             :moved
+             | {:schema_taken, String.t()}
+             | {:not_listed, Resource.t()}
+             | Ecto.Changeset.t()}
   def claim(%Environment{} = environment, %Application{} = application, kind, resource, schema) do
     now = DateTime.utc_now(:second)
 
     case locked_binding(environment, kind, application.id) do
       nil ->
-        %Binding{
-          environment_id: environment.id,
-          kind: kind,
-          application_id: application.id,
-          schema: schema
-        }
-        |> Binding.changeset(%{resource_id: resource.id, used_at: now})
-        |> Repo.insert()
-        |> claimed(schema)
+        claimed_new(environment, application, kind, resource, schema, now)
+
+      %Binding{resource_id: resource_id, schema: ^schema, used_at: nil} = binding
+      when resource_id == resource.id ->
+        with {:ok, _listed} <- listed_now(resource),
+             do: {:ok, binding |> Binding.changeset(%{used_at: now}) |> Repo.update!()}
 
       %Binding{resource_id: resource_id, schema: ^schema} = binding
       when resource_id == resource.id ->
@@ -1140,6 +1142,30 @@ defmodule Ehos.Resources do
 
       %Binding{} ->
         {:error, :moved}
+    end
+  end
+
+  # #1691: a new schema goes on no resource the chart no longer lists, read again under FOR SHARE,
+  # so a register that marks it waits for this claim or is seen by it.
+  defp claimed_new(environment, application, kind, resource, schema, now) do
+    with {:ok, _listed} <- listed_now(resource) do
+      %Binding{
+        environment_id: environment.id,
+        kind: kind,
+        application_id: application.id,
+        schema: schema
+      }
+      |> Binding.changeset(%{resource_id: resource.id, used_at: now})
+      |> Repo.insert()
+      |> claimed(schema)
+    end
+  end
+
+  defp listed_now(resource) do
+    case current(resource) do
+      {:ok, %Resource{listed: true} = listed} -> {:ok, listed}
+      {:ok, %Resource{} = unlisted} -> {:error, {:not_listed, unlisted}}
+      {:error, :not_found} -> {:error, :moved}
     end
   end
 
@@ -1272,8 +1298,10 @@ defmodule Ehos.Resources do
     end
   end
 
+  # FOR SHARE until the binding commits: a register that marks the resource not listed waits for
+  # it, or is seen by it (#1691).
   defp current(%Resource{id: id}) do
-    case Repo.get(Resource, id) do
+    case Repo.one(from r in Resource, where: r.id == ^id, lock: "FOR SHARE") do
       nil -> {:error, :not_found}
       resource -> {:ok, resource}
     end
