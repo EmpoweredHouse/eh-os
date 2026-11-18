@@ -112,6 +112,11 @@ defmodule Ehos.Deployments.Checks do
          "#{resource.name}, bound in #{name}, runs PostgreSQL #{resource.version}, and the " <>
            "manifest asks for #{asks.version}"}
 
+      {:error, {:not_listed, resource}} ->
+        {:refused,
+         "#{resource.name}, the default of #{name}, is no longer listed by the chart, and EHOS " <>
+           "makes no new schema on it"}
+
       {:error, {:across_the_line, resource}} ->
         {:refused,
          "#{resource.name}, bound in #{name}, does not serve " <>

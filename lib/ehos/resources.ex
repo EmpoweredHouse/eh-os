@@ -135,6 +135,7 @@ defmodule Ehos.Resources do
           :unbound
           | {:across_the_line, Resource.t()}
           | {:version, Resource.t()}
+          | {:not_listed, Resource.t()}
           | {:schema_taken, String.t()}
           | {:schema_too_long, String.t()}
           | {:schema_too_long_elsewhere, environments :: [String.t()]}
@@ -560,13 +561,23 @@ defmodule Ehos.Resources do
 
           _ =
             Audit.allowed!(Scope.release(), "resource.register",
-              details: Map.put(details(changed), "previous", registered_details(resource))
+              details:
+                changed
+                |> details()
+                |> Map.put("previous", registered_details(resource))
+                |> relisted(resource)
             )
 
           {name, :changed}
         end
     end
   end
+
+  # #1691: a resource listed again says so, as its unlisting did.
+  defp relisted(details, %Resource{listed: false}),
+    do: details |> Map.put("listed", true) |> put_in(["previous", "listed"], false)
+
+  defp relisted(details, %Resource{}), do: details
 
   # #1691: a resource the list no longer names, marked once, each recorded.
   defp unlisted(entries) do
@@ -1182,6 +1193,11 @@ defmodule Ehos.Resources do
     cond do
       default == nil ->
         {:error, :unbound}
+
+      # #1691: a new schema goes on no resource the chart no longer lists; an environment made
+      # from a template copies its default as it is.
+      not default.resource.listed ->
+        {:error, {:not_listed, default.resource}}
 
       String.length(schema) > @max_schema_length ->
         {:error, {:schema_too_long, schema}}

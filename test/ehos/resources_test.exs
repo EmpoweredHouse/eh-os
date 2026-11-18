@@ -320,6 +320,10 @@ defmodule Ehos.ResourcesTest do
 
       assert Resources.register([@entry]) == {:ok, [{"shared", :changed}]}
       assert %Resource{listed: true} = Resources.get_resource_by_name("shared")
+
+      assert [_registered, _unlisted, relisted] = events("resource.register")
+      assert relisted.details["listed"] == true
+      assert relisted.details["previous"]["listed"] == false
     end
   end
 
@@ -755,6 +759,24 @@ defmodule Ehos.ResourcesTest do
 
       assert {:error, {:version, _resource}} =
                Resources.resolve(production, "ledger", "postgres", "16")
+    end
+
+    test "makes no new schema on a default the chart no longer lists, and keeps an own binding",
+         c do
+      production = environment_fixture(%{type: "production"})
+      unlisted = resource_fixture(listed: false)
+      default_binding_fixture(production, unlisted)
+
+      assert Resources.resolve(production, "ledger", "postgres") ==
+               {:error, {:not_listed, unlisted}}
+
+      # A binding of its own, made while the resource was listed, still resolves (D-54).
+      application = application()
+      Repo.update!(Ecto.Changeset.change(unlisted, listed: true))
+      {:ok, _binding} = Resources.bind_application(c.operator, production, application, unlisted)
+      Repo.update!(Ecto.Changeset.change(unlisted, listed: false))
+
+      assert {:ok, %Resource{}, _schema} = Resources.resolve(production, "ledger", "postgres")
     end
 
     test "is refused when the derived schema is another binding's or too long", c do
