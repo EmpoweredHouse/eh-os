@@ -240,8 +240,10 @@ database, and only the new governance plane refuses a list that moves a bound da
 with `--wait`, so that Helm reports such an upgrade as failed. An
 entry that no binding names can leave the list; its `EhosResource` goes an hour later.
 
-If you change or remove `administratorRole`, the check takes back each group from the role it
-named before, with every grant of a group that role made, within the hour.
+If you change or remove `administratorRole`, the check takes back each group of the database's
+schemas from the role it named before, with every grant of a group that role made, within the hour
+while every line of the check passes. A database with the same managing role on the same server
+keeps its own administrator.
 
 A deployment removed from a production environment keeps its schema, its two roles and its two
 groups there. To drop them, run these statements as the database's administrator, as the role

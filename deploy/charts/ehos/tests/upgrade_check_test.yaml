@@ -25,6 +25,29 @@ tests:
       name: ehos
       namespace: ehos-system
       upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
     documentSelector:
       path: kind
       value: Job
@@ -63,6 +86,29 @@ tests:
       name: ehos
       namespace: ehos-system
       upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
     documentSelector:
       path: kind
       value: Job
@@ -81,6 +127,29 @@ tests:
       name: ehos
       namespace: ehos-system
       upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
     documentSelector:
       path: kind
       value: NetworkPolicy
@@ -115,6 +184,29 @@ tests:
       name: ehos
       namespace: ehos-system
       upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: external-db
@@ -141,3 +233,14 @@ tests:
       - lengthEqual:
           path: spec.egress
           count: 2
+
+  # The first upgrade to a governance database the chart makes: CloudNativePG makes its Secrets
+  # only after this release's Cluster, so a check that needs them would hold the upgrade.
+  - it: writes no check when the governance database's Secrets are not there yet
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    asserts:
+      - hasDocuments:
+          count: 0

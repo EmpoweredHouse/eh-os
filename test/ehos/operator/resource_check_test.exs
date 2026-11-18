@@ -42,8 +42,10 @@ defmodule Ehos.Operator.ResourceCheckTest do
 
   defp database, do: Repo.query!("SELECT current_database()").rows |> hd() |> hd()
 
-  # The schema's two groups, made as the managing role makes them, which so holds ADMIN on each.
+  # The schema and its two groups, made as the managing role makes them, which so holds ADMIN on
+  # each.
   defp groups(%{managing: managing, schema: schema}) do
+    Repo.query!("CREATE SCHEMA IF NOT EXISTS #{schema}")
     Repo.query!("SET LOCAL ROLE #{managing}")
     Repo.query!("SET LOCAL createrole_self_grant = ''")
     Repo.query!("CREATE ROLE #{schema}_read NOLOGIN")
@@ -123,7 +125,6 @@ defmodule Ehos.Operator.ResourceCheckTest do
          context do
     prepared()
     groups(context)
-    Repo.query!("CREATE SCHEMA #{schema}")
     Repo.query!("CREATE TABLE #{schema}.t (id int)")
     Repo.query!("GRANT USAGE ON SCHEMA #{schema} TO #{schema}_read")
     Repo.query!("GRANT SELECT ON #{schema}.t TO #{schema}_read")
@@ -210,6 +211,20 @@ defmodule Ehos.Operator.ResourceCheckTest do
       checked(managing, version, "check_missing_#{System.unique_integer([:positive])}")
 
       assert members("#{schema}_read") == Enum.sort([managing, former, c.person])
+    end
+
+    # Roles are the server's: another entry with the same managing role on another database keeps
+    # its own administrator.
+    test "keeps the groups of a schema in another database",
+         %{managing: managing, administrator: former, version: version, schema: schema} do
+      Repo.query!("DROP SCHEMA #{schema}")
+      named = "check_dba_other_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{named} NOLOGIN")
+
+      checked(managing, version, named)
+
+      assert former in members("#{schema}_read")
+      refute named in members("#{schema}_read")
     end
 
     test "keeps a group granted by another role than the managing role",

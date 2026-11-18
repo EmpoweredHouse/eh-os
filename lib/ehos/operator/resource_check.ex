@@ -27,8 +27,8 @@ defmodule Ehos.Operator.ResourceCheck do
     * `administratorRole`, when the chart names one: the role exists, is not the managing role,
       is not a predefined role, and is not a role a provider gives every user.
 
-  Where every line it ran passes, the `administratorRole`'s too, it grants each schema's group,
-  which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
+  Where every line it ran passes, the `administratorRole`'s too, it grants each group of a schema
+  in this database, which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
   so a role named after the group was made gets the grant. And it takes back, from every other
   role, a group the managing role granted it with `ADMIN OPTION`, with `CASCADE`, so a role that
   is no longer the `administratorRole` loses each group and what it granted with it (D-187);
@@ -427,7 +427,7 @@ defmodule Ehos.Operator.ResourceCheck do
   # D-187: a role the managing role granted a group WITH ADMIN, which is not the administrator's
   # now, loses it, and with CASCADE every grant of the group it made with it.
   defp taken_back(query, administrator) do
-    groups = List.flatten(query.(groups_sql(), []))
+    groups = List.flatten(query.(database_groups_sql(), []))
 
     former =
       query.(
@@ -455,7 +455,7 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   defp granted(query, administrator) do
-    for [group] <- query.(groups_sql(), []) do
+    for [group] <- query.(database_groups_sql(), []) do
       _rows =
         query.(
           "GRANT #{quoted(group)} TO #{quoted(administrator)} " <>
@@ -500,6 +500,22 @@ defmodule Ehos.Operator.ResourceCheck do
       true ->
         passed("administratorRole", "#{administrator} may grant each schema's groups.")
     end
+  end
+
+  # D-187: the groups of this database's schemas alone. Roles are the server's, so another entry
+  # with the same managing role on another database of the server keeps its own administrator.
+  defp database_groups_sql do
+    """
+    SELECT g.rolname FROM pg_catalog.pg_roles g
+    JOIN pg_catalog.pg_auth_members a ON a.roleid = g.oid AND a.admin_option
+    WHERE a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+      AND NOT g.rolcanlogin AND g.rolname ~ '^ehos_[a-z0-9_]+_(read|write)$'
+      AND EXISTS (
+        SELECT FROM pg_catalog.pg_namespace n
+        WHERE n.nspname = regexp_replace(g.rolname, '_(read|write)$', '')
+      )
+    ORDER BY g.rolname
+    """
   end
 
   # The groups the managing role made and so administers: <schema>_read and <schema>_write.

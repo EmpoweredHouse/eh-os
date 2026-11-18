@@ -345,13 +345,15 @@ defmodule Ehos.Operator.ResourceController do
   defp not_listed_since(axn, since),
     do: Axn.update_status(axn, &Map.put(&1, "notListedSince", since))
 
-  defp object_deleted(%Axn{resource: %{"metadata" => %{"name" => name}}} = axn) do
-    case Kube.current().delete(
+  # The object it read, by its uid: Helm may have written another of the same name meanwhile.
+  defp object_deleted(%Axn{resource: %{"metadata" => %{"name" => name} = metadata}} = axn) do
+    case Kube.current().delete_exact(
            axn.conn,
            "#{Ehos.Cluster.group()}/v1alpha1",
            "EhosResource",
            Ehos.Cluster.namespace(),
-           name
+           name,
+           metadata["uid"]
          ) do
       result when result in [:ok, {:error, :not_found}] ->
         Logger.info("EhosResource #{name}: not listed for an hour, deleted.")

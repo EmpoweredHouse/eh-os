@@ -307,8 +307,8 @@ defmodule Ehos.Operator.ResourceControllerTest do
     test "is deleted an hour after it was first seen not listed" do
       test = self()
 
-      stub(KubeMock, :delete, fn _conn, api, kind, namespace, name ->
-        send(test, {:deleted, {api, kind, namespace, name}})
+      stub(KubeMock, :delete_exact, fn _conn, api, kind, namespace, name, uid ->
+        send(test, {:deleted, {api, kind, namespace, name, uid}})
         :ok
       end)
 
@@ -317,9 +317,10 @@ defmodule Ehos.Operator.ResourceControllerTest do
 
       run(unlisted)
 
+      # The object it read, by its uid: Helm may have written another of the same name meanwhile.
       assert_received {:deleted,
                        {"ehos.empowered.house/v1alpha1", "EhosResource", "ehos-system",
-                        "elsewhere"}}
+                        "elsewhere", @uid}}
     end
 
     test "is not deleted once listed again, and forgets since when" do

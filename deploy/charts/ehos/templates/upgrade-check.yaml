@@ -13,10 +13,16 @@ not the name the governance plane's Service and Deployment select by, so no requ
 A rule of its own, written before it as a hook too, lets it reach DNS and the governance database
 alone, as the migrations do from the governance plane's pod. It holds no service account's token,
 names no priority class, which an upgrade from before 0.23.0 does not have yet, and is deleted
-once it succeeded. A database that does not answer is not checked, and the upgrade goes on.
+once it succeeded. A database that does not answer is not checked, and the upgrade goes on. So
+is one whose Secrets, the owner's URL and its CA, the release before has not made: the first
+upgrade to a governance database the chart makes, whose Secrets CloudNativePG makes only after
+this release's Cluster, would otherwise hold the upgrade it is part of.
 */ -}}
-{{- if .Release.IsUpgrade }}
 {{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
+{{- $databaseUrl := include "ehos.databaseUrl" . | fromYaml -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $secretsThere := and (lookup "v1" "Secret" $namespace $databaseUrl.name) (or (not $databaseCa) (lookup "v1" "Secret" $namespace ($databaseCa | default dict).name)) -}}
+{{- if and .Release.IsUpgrade $secretsThere }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

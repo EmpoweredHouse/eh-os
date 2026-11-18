@@ -108,8 +108,10 @@ drops the schema as the owner role, the second Job then drops the two roles and 
 and the operator deletes their passwords; production keeps its data, as on an
 instance, and the database's administrator drops it later as the managing role, without its
 password. An upgrade that takes away or moves a database a resource binding names is refused by a
-Job of the chart before Helm changes anything, and the check takes back each group from a role
-that is no longer the one the chart names to grant them
+Job of the chart before Helm changes anything; a binding made while the upgrade runs, after the
+Job read the bindings, is refused only by the new governance plane's register, after Helm changed
+the release. The check takes back each group of its database's schemas from a role that is no
+longer the one the chart names to grant them, while every line of the check passes
 ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
 plane's refusal of a deployment whose check does not pass does not run yet.
 
