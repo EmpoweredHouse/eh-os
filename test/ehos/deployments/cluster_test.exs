@@ -186,6 +186,33 @@ defmodule Ehos.Deployments.ClusterTest do
     assert deployment_spec("missing") == {:error, :not_found}
   end
 
+  # D-170: why a deployment waits, which the console says.
+  test "reads a deployment's DataReady condition, nil without one, and says when there is none",
+       context do
+    serve(context, fn
+      %{path_info: [_, _, _, _, _, _, "missing"]} = conn ->
+        status(conn, 404, "NotFound", "missing")
+
+      %{path_info: [_, _, _, _, _, _, "new"]} = conn ->
+        respond(conn, 200, %{"metadata" => %{"name" => "new"}})
+
+      conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "ledger-production"},
+          "status" => %{
+            "conditions" => [
+              %{"type" => "Ready", "status" => "False"},
+              %{"type" => "DataReady", "status" => "False", "reason" => "ResourceNotFit"}
+            ]
+          }
+        })
+    end)
+
+    assert {:ok, %{"reason" => "ResourceNotFit"}} = deployment_data_ready("ledger-production")
+    assert deployment_data_ready("new") == {:ok, nil}
+    assert deployment_data_ready("missing") == {:error, :not_found}
+  end
+
   test "lists no deployment's object when the API server gives no items", context do
     serve(context, fn conn ->
       respond(conn, 200, %{"kind" => "EhosDeploymentList", "items" => nil})

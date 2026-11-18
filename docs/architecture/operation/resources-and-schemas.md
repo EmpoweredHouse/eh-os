@@ -118,7 +118,7 @@ check passes
 ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
 plane reads what the check found and refuses, recorded, a deployment bound to a database whose
 check of its entry as it is now did not pass, or that it cannot read
-([`Ehos.Resources.Check`](../../../lib/ehos/resources/check.ex)); its API shows it. A resource that the chart no longer lists stays registered for the resource
+([`Ehos.Resources.Check`](../../../lib/ehos/resources/check.ex)); the console and its API show it. A resource that the chart no longer lists stays registered for the resource
 bindings that name it, and EHOS binds it nowhere new.
 
 - **The chart lists it.** The installation administrator names its address, the certificate

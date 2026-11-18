@@ -196,6 +196,62 @@ defmodule Ehos.ResourcesCheckTest do
     end
   end
 
+  describe "the environments where a data role opens nothing" do
+    test "are those within the place a role binding names, with a database outside" do
+      outside = resource_fixture(provider: "external")
+      instance = resource_fixture()
+      [on_outside, on_instance] = for _ <- 1..2, do: environment_fixture(%{type: "production"})
+      default_binding_fixture(on_outside, outside)
+      default_binding_fixture(on_instance, instance)
+
+      application =
+        Repo.insert!(%Ehos.Applications.Application{
+          name: "a#{System.unique_integer([:positive])}"
+        })
+
+      assert Resources.outside_environments(:platform) == [on_outside.name]
+
+      assert Resources.outside_environments({:application, application.id, on_outside.id}) ==
+               [on_outside.name]
+
+      assert Resources.outside_environments({:application, application.id, on_instance.id}) == []
+      assert Resources.outside_environments({:application, application.id}) == []
+
+      Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: on_instance.id,
+        kind: "postgres",
+        application_id: application.id,
+        resource_id: outside.id,
+        schema: "ehos_#{application.name}_x"
+      })
+
+      assert Resources.outside_environments({:application, application.id}) == [on_instance.name]
+
+      # In one environment, the application's own binding decides, and another's never counts.
+      assert Resources.outside_environments({:application, application.id, on_instance.id}) ==
+               [on_instance.name]
+
+      other =
+        Repo.insert!(%Ehos.Applications.Application{
+          name: "o#{System.unique_integer([:positive])}"
+        })
+
+      Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: on_outside.id,
+        kind: "postgres",
+        application_id: application.id,
+        resource_id: instance.id,
+        schema: "ehos_#{application.name}_y"
+      })
+
+      assert Resources.outside_environments({:application, application.id, on_outside.id}) == []
+
+      assert Resources.outside_environments({:application, other.id, on_outside.id}) == [
+               on_outside.name
+             ]
+    end
+  end
+
   defp mock_resource_object(answer),
     do: expect(ClusterMock, :resource_object, fn _name -> answer end)
 

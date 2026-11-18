@@ -29,7 +29,7 @@ defmodule EhosWeb.EnvironmentLive do
   alias Ehos.Environments
   alias Ehos.Environments.{Ephemeral, Quotas}
   alias Ehos.Resources
-  alias EhosWeb.{EnvironmentsLive, Forms, ResourcesLive, TemplateResources}
+  alias EhosWeb.{EnvironmentsLive, Forms, ResourceComponents, ResourcesLive, TemplateResources}
 
   # How often the operator's report is read again while the page is open.
   @refresh_ms 5_000
@@ -174,6 +174,13 @@ defmodule EhosWeb.EnvironmentLive do
             of an application, its resource does not change. A new default resource does not move
             its data.
           </:description>
+
+          <ResourceComponents.outside_notice
+            :if={@outside != []}
+            id="environment-outside-notice"
+            resources={@outside}
+            class="mb-4"
+          />
 
           <.resource_panel
             title="Default resource"
@@ -415,6 +422,13 @@ defmodule EhosWeb.EnvironmentLive do
         </.link>
       </:description>
 
+      <ResourceComponents.outside_notice
+        :if={Enum.any?(@bindable, &ResourceComponents.outside?/1)}
+        id="resource-outside-notice"
+        resources={Enum.filter(@bindable, &ResourceComponents.outside?/1)}
+        class="mb-4"
+      />
+
       <.form
         :if={@setting == :default}
         for={@default_form}
@@ -425,7 +439,7 @@ defmodule EhosWeb.EnvironmentLive do
           field={@default_form[:resource]}
           type="select"
           label="Resource"
-          options={Enum.map(@bindable, &{&1.name, &1.id})}
+          options={Enum.map(@bindable, &ResourceComponents.option/1)}
           prompt="Choose a resource"
         />
         <.button variant="primary" id="bind-default" phx-disable-with="Setting...">
@@ -449,7 +463,7 @@ defmodule EhosWeb.EnvironmentLive do
           field={@override_form[:resource]}
           type="select"
           label="Resource"
-          options={Enum.map(@bindable, &{&1.name, &1.id})}
+          options={Enum.map(@bindable, &ResourceComponents.option/1)}
           prompt="Choose a resource"
         />
         <.button variant="primary" id="bind-application" phx-disable-with="Giving...">
@@ -523,6 +537,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:default_form, resource_form(:default_form, %{}))
          |> assign(:override_form, resource_form(:override_form, %{}))
          |> stream(:overrides, [])
+         |> assign(:outside, [])
          |> quota_settings()
          |> quota_loaded(environment)
          |> ask()}
@@ -898,6 +913,16 @@ defmodule EhosWeb.EnvironmentLive do
 
     socket
     |> assign(:default, default)
+    # D-170: the databases outside the installation bound here, where a data role opens nothing.
+    |> assign(
+      :outside,
+      for(
+        %{resource: resource} <- defaults ++ overrides,
+        ResourceComponents.outside?(resource),
+        uniq: true,
+        do: resource
+      )
+    )
     # A default a deployment used does not move (D-54), so it is neither removed nor replaced.
     |> assign(:default_used?, default != nil and default.used_at != nil)
     |> stream(:overrides, overrides, reset: true)
