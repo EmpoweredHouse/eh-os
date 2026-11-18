@@ -1,7 +1,7 @@
 defmodule Ehos.ServiceCallsTest do
   # D-175: an application that asks for a utility service reaches production only where the service
-  # runs: the promotion's approval is refused, before anything reaches the cluster, while the
-  # service has no deployment in force there. In an ephemeral environment of its own, where no
+  # runs: the promotion's request and approval are refused, before anything reaches the cluster,
+  # while the service has no active deployment there (#1706). In an ephemeral environment of its own, where no
   # utility service runs, it is deployed and given no address.
   use Ehos.DataCase, async: true
 
