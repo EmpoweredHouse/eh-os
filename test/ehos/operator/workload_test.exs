@@ -194,7 +194,9 @@ defmodule Ehos.Operator.WorkloadTest do
                          }
                        }
                      ],
-                     "ports" => [%{"port" => 8080, "protocol" => "TCP"}]
+                     # #1613: by the entry's name, which each pod resolves, so a rollout that
+                     # moves the entry's port admits callers to the old pods and the new.
+                     "ports" => [%{"port" => "http", "protocol" => "TCP"}]
                    }
                  ]
                }
@@ -890,7 +892,8 @@ defmodule Ehos.Operator.WorkloadTest do
       assert rule["spec"]["podSelector"] == %{"matchLabels" => Workload.selector(workload!())}
       assert rule["spec"]["policyTypes"] == ["Ingress"]
 
-      assert [%{"from" => [from], "ports" => [%{"port" => 4000, "protocol" => "TCP"}]}] =
+      # By the entry's name, which each pod resolves, as the callers' rule admits (#1613).
+      assert [%{"from" => [from], "ports" => [%{"port" => "web", "protocol" => "TCP"}]}] =
                rule["spec"]["ingress"]
 
       assert from["podSelector"] == %{"matchLabels" => %{"app.kubernetes.io/name" => "traefik"}}
