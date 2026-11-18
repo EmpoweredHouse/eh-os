@@ -653,21 +653,32 @@ defmodule Ehos.Resources do
   end
 
   @doc """
-  The names of the environments, not removed, with a resource binding to a database outside the
-  installation (D-170), where a role binding of a data role opens nothing. In name order.
+  The names of the environments, not removed, within `place` where a resource binding names a
+  database outside the installation (D-170), and so where a role binding of a data role opens
+  nothing, in name order. `place` is a role binding's scope: the whole platform, an application,
+  whose own bindings count, or an application in one environment, whose environment counts.
   """
-  @spec outside_environments() :: [String.t()]
-  def outside_environments do
-    Repo.all(
-      from b in Binding,
-        join: r in assoc(b, :resource),
-        join: e in assoc(b, :environment),
-        where: r.provider == "external" and is_nil(e.removed_at),
-        distinct: true,
-        order_by: e.name,
-        select: e.name
+  @spec outside_environments(Authority.scope()) :: [String.t()]
+  def outside_environments(place) do
+    from(b in Binding,
+      join: r in assoc(b, :resource),
+      join: e in assoc(b, :environment),
+      where: r.provider == "external" and is_nil(e.removed_at),
+      distinct: true,
+      order_by: e.name,
+      select: e.name
     )
+    |> within(place)
+    |> Repo.all()
   end
+
+  defp within(query, :platform), do: query
+
+  defp within(query, {:application, application_id}),
+    do: where(query, [b], b.application_id == ^application_id)
+
+  defp within(query, {:application, _application_id, environment_id}),
+    do: where(query, [b], b.environment_id == ^environment_id)
 
   @doc """
   What the last check of `resource` found (D-170), as its `EhosResource` says it, read from the

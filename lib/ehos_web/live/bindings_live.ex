@@ -152,7 +152,7 @@ defmodule EhosWeb.BindingsLive do
           Choose a place. The roles that you can bind there show here.
         </p>
         <ResourceComponents.outside_notice
-          :if={@outside_environments != [] and Enum.any?(@chosen, &(&1 in @data_roles))}
+          :if={@outside_environments != [] and Enum.any?(@chosen, &(&1 in data_roles()))}
           id="binding-outside-notice"
           environments={@outside_environments}
         />
@@ -279,9 +279,8 @@ defmodule EhosWeb.BindingsLive do
      |> assign(held: MapSet.new(), held_for: nil)
      |> assign(scopes: %{}, role_groups: [], places: [], roles_here: [], chosen: [])
      |> assign(:binding?, false)
-     # D-170: where a data role opens nothing, said when one is chosen.
-     |> assign(:data_roles, ["ehos.data_reader", "ehos.data_writer"])
-     |> assign(:outside_environments, Ehos.Resources.outside_environments())
+     # D-170: where a data role opens nothing in the place chosen, said when one is chosen.
+     |> assign(:outside_environments, [])
      |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
      |> stream_configure(:groups, dom_id: & &1.id)
      |> stream(:principals, [])
@@ -589,6 +588,7 @@ defmodule EhosWeb.BindingsLive do
     {:noreply,
      socket
      |> assign(:bind_form, bind_form(draft))
+     |> assign(:outside_environments, outside_in(socket.assigns.scopes, draft["scope"]))
      |> chosen_held(draft["principal_id"])
      |> assign(:chosen, keys(binding))
      |> roles_here()}
@@ -762,6 +762,18 @@ defmodule EhosWeb.BindingsLive do
   end
 
   defp keys(_binding), do: []
+
+  # D-170: the roles that grant the data capabilities, which open nothing on a database outside.
+  defp data_roles,
+    do: for({role, capabilities} <- Authority.roles(), "ehos.data.read" in capabilities, do: role)
+
+  # Only within the place the binder chose, which they manage: no other environment is named.
+  defp outside_in(scopes, encoded) do
+    case Map.fetch(scopes, encoded) do
+      {:ok, place} -> Ehos.Resources.outside_environments(place)
+      :error -> []
+    end
+  end
 
   defp encode(:platform), do: "platform"
   defp encode({:application, application_id}), do: "application:#{application_id}"
