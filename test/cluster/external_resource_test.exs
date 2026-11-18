@@ -110,12 +110,22 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert "16." <> _minor = status["serverVersion"]
 
-      # The groups of the module's other deployments there are listed too when the check ran again
-      # after they were made: each is a group, and the administrator's alone.
+      # D-187: the check gives the administrator's role the groups of each schema in its database,
+      # as the server's init makes one before any deployment, and lists one whose schema is in no
+      # database of the entry, given to nobody. Groups of the module's other deployments may be
+      # listed too, each the administrator's alone.
       dba = [%{"role" => "dba", "admin" => true, "inherit" => false, "set" => false}]
-      groups = status["groups"]
 
-      assert %{"name" => "ehos_ledger_stand_in_read", "members" => 1, "listed" => dba} in groups
+      assert {[schemaless], groups} =
+               Enum.split_with(status["groups"], &(&1["name"] == "ehos_ledger_stand_in_read"))
+
+      assert schemaless == %{
+               "name" => "ehos_ledger_stand_in_read",
+               "members" => 0,
+               "listed" => []
+             }
+
+      assert %{"name" => "ehos_ledger_stand_in_kept_read", "members" => 1, "listed" => dba} in groups
 
       assert Enum.all?(
                groups,
@@ -1145,7 +1155,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   # A server that takes connections over TLS alone, prepared as D-170 tells an administrator: the
   # managing role may create roles and has CREATE on its one database, PUBLIC has no TEMPORARY or
-  # CREATE there and no CONNECT elsewhere. Its own group stands for one a provisioning made.
+  # CREATE there and no CONNECT elsewhere. Its own groups stand for ones a provisioning made: one
+  # whose schema is in its database, which the check gives the administrator's role, and one with
+  # no schema there, which the check gives nobody (D-187).
   defp server!(name, image, address, passwords, dir) do
     File.write!(Path.join(dir, "pg_hba.conf"), """
     local all all trust
@@ -1165,6 +1177,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
     SET ROLE manager;
     CREATE ROLE ehos_ledger_stand_in_read NOLOGIN;
+    \\connect ehos
+    SET ROLE manager;
+    CREATE ROLE ehos_ledger_stand_in_kept_owner NOLOGIN;
+    CREATE ROLE ehos_ledger_stand_in_kept_read NOLOGIN;
+    RESET ROLE;
+    CREATE SCHEMA ehos_ledger_stand_in_kept AUTHORIZATION ehos_ledger_stand_in_kept_owner;
     """)
 
     for file <- ["pg_hba.conf", "init/init.sql"], do: File.chmod!(Path.join(dir, file), 0o644)
