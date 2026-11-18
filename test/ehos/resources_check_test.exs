@@ -28,10 +28,11 @@ defmodule Ehos.ResourcesCheckTest do
     end
 
     test "is fit when every line of the check of the object's generation passed", c do
-      check = Check.from_object(c.resource, {:ok, ehos_resource_object(c.resource, :fit)})
+      object = ehos_resource_object(c.resource, :fit)
+      {:ok, at, 0} = DateTime.from_iso8601(object["status"]["checkedAt"])
+      check = Check.from_object(c.resource, {:ok, object}, at)
 
-      assert %Check{state: :fit, server_version: "17.2"} = check
-      assert DateTime.diff(DateTime.utc_now(), check.checked_at) in 60..70
+      assert %Check{state: :fit, server_version: "17.2", checked_at: ^at} = check
 
       assert [%{name: "reachable", passed: true}, %{name: "version", passed: true}] =
                check.lines
@@ -82,6 +83,13 @@ defmodule Ehos.ResourcesCheckTest do
 
       assert %Check{state: :not_checked, message: "The database " <> _} =
                Check.from_object(c.resource, {:error, :not_found})
+    end
+
+    test "is not checked while a failed check is of the entry before", c do
+      object = put_in(ehos_resource_object(c.resource, :not_fit), ["metadata", "generation"], 3)
+
+      assert %Check{state: :not_checked, message: "The entry of " <> _} =
+               Check.from_object(c.resource, {:ok, object})
     end
 
     test "is not checked while the status's own generation is an older one", c do
