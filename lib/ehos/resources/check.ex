@@ -61,12 +61,22 @@ defmodule Ehos.Resources.Check do
           t()
   def from_object(resource, found, now \\ DateTime.utc_now())
 
+  # #1691: a database the chart no longer lists takes no deployment, whatever its last check found
+  # and also once the operator has deleted its object.
+  def from_object(%Resource{listed: false, name: name}, _found, _now),
+    do: %__MODULE__{
+      state: :not_fit,
+      message:
+        "The chart no longer lists #{name}, so EHOS deploys nothing to it. The administrator of " <>
+          "the installation lists it again under dataResources."
+    }
+
   def from_object(%Resource{} = resource, {:ok, %{} = object}, now) do
     status = if is_map(object["status"]), do: object["status"], else: %{}
     checked_at = checked_at(status["checkedAt"])
 
     resource
-    |> state(object, fit_condition(status))
+    |> state(object, status)
     |> stale(checked_at, now)
     |> Map.merge(%{
       checked_at: checked_at,
@@ -108,20 +118,11 @@ defmodule Ehos.Resources.Check do
 
   # The object's spec must still be the database EHOS registered: one the register has moved, or
   # the chart not yet written again, reports on another database.
-  defp state(resource, object, condition) do
+  defp state(resource, object, status) do
+    condition = fit_condition(status)
     generation = get_in(object, ["metadata", "generation"])
 
     cond do
-      # #1691: a database the chart no longer lists takes no new deployment, whatever its last
-      # check found.
-      not resource.listed ->
-        %__MODULE__{
-          state: :not_fit,
-          message:
-            "The chart no longer lists #{resource.name}, so EHOS makes no new schema on it. The " <>
-              "administrator of the installation lists it again under dataResources."
-        }
-
       not same_database?(resource, object["spec"]) ->
         %__MODULE__{
           state: :not_checked,
@@ -136,7 +137,9 @@ defmodule Ehos.Resources.Check do
           message: text(condition["message"]) || "The check of #{resource.name} does not pass."
         }
 
-      match?(%{"status" => "True", "observedGeneration" => ^generation}, condition) ->
+      # The status's own generation is the one the Job checked; the condition's, when it was written.
+      match?(%{"status" => "True", "observedGeneration" => ^generation}, condition) and
+          status["observedGeneration"] == generation ->
         %__MODULE__{state: :fit, message: "Every line of the check passed."}
 
       match?(%{"status" => "True"}, condition) ->
@@ -158,11 +161,12 @@ defmodule Ehos.Resources.Check do
   end
 
   # A pass the operator has not renewed for three of its hourly checks: the database may have
-  # changed since, and the operator may have stopped.
+  # changed since, and the operator may have stopped. One as far in the future is a clock or a
+  # write gone wrong, and not trusted either.
   defp stale(%__MODULE__{state: :fit}, nil, _now), do: stale_check()
 
   defp stale(%__MODULE__{state: :fit} = check, %DateTime{} = checked_at, now) do
-    if DateTime.diff(now, checked_at) > @stale_after, do: stale_check(), else: check
+    if abs(DateTime.diff(now, checked_at)) > @stale_after, do: stale_check(), else: check
   end
 
   defp stale(check, _checked_at, _now), do: check
@@ -171,8 +175,8 @@ defmodule Ehos.Resources.Check do
     do: %__MODULE__{
       state: :not_checked,
       message:
-        "The last check that passed is more than #{div(@stale_after, 3600)} hours old, or has no " <>
-          "time. The operator checks every hour: the administrator of the installation looks at " <>
+        "The last check that passed is more than #{div(@stale_after, 3600)} hours away from " <>
+          "now, or has no time. The operator checks every hour: the administrator of the installation looks at " <>
           "why it has not."
     }
 

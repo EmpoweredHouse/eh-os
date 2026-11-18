@@ -91,6 +91,7 @@ defmodule Ehos.ResourcesFixtures do
     %{
       "checkedAt" => DateTime.to_iso8601(ehos_resource_checked_at()),
       "serverVersion" => "17.2",
+      "observedGeneration" => generation,
       "conditions" => [
         %{
           "type" => "Fit",

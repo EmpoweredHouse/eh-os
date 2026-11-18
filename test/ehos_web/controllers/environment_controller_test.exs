@@ -91,7 +91,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
     test "lists each resource with where it is, and a database outside with its check", c do
       instance = resource_fixture()
       outside = resource_fixture(provider: "external")
-      mock_resource_objects({:ok, [ehos_resource_object(outside, :not_fit)]})
+      object = ehos_resource_object(outside, :not_fit)
+      mock_resource_objects({:ok, [object]})
 
       assert %{"resources" => resources} =
                c.conn |> as(c.operator) |> get(~p"/api/v1/resources") |> json_response(200)
@@ -115,7 +116,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
                "checked_at" => checked_at
              } = Enum.find(resources, &(&1["name"] == outside.name))
 
-      assert checked_at == DateTime.to_iso8601(ehos_resource_checked_at())
+      assert checked_at == object["status"]["checkedAt"]
     end
 
     @tag evidence: "D-170"

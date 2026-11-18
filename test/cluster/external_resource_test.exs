@@ -917,10 +917,14 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       with {json, 0} <- kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"]),
            %{"metadata" => %{"generation" => generation}, "status" => %{} = status} <-
              Jason.decode!(json) do
-        Enum.any?(
-          List.wrap(status["conditions"]),
-          &match?(%{"type" => "Fit", "status" => "True", "observedGeneration" => ^generation}, &1)
-        )
+        status["observedGeneration"] == generation and
+          Enum.any?(
+            List.wrap(status["conditions"]),
+            &match?(
+              %{"type" => "Fit", "status" => "True", "observedGeneration" => ^generation},
+              &1
+            )
+          )
       else
         _not_yet -> false
       end

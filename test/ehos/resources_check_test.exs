@@ -39,13 +39,16 @@ defmodule Ehos.ResourcesCheckTest do
 
     test "is not checked when the last pass is more than three hours old, or has no time", c do
       object = ehos_resource_object(c.resource, :fit)
-      at = ehos_resource_checked_at()
+      {:ok, at, 0} = DateTime.from_iso8601(object["status"]["checkedAt"])
 
       assert %Check{state: :fit} =
                Check.from_object(c.resource, {:ok, object}, DateTime.add(at, 3 * 3_600))
 
       assert %Check{state: :not_checked, message: "The last check that passed is more" <> _} =
                Check.from_object(c.resource, {:ok, object}, DateTime.add(at, 3 * 3_600 + 1))
+
+      assert %Check{state: :not_checked} =
+               Check.from_object(c.resource, {:ok, object}, DateTime.add(at, -3 * 3_600 - 1))
 
       untimed = update_in(object, ["status"], &Map.delete(&1, "checkedAt"))
       assert %Check{state: :not_checked} = Check.from_object(c.resource, {:ok, untimed})
@@ -56,6 +59,9 @@ defmodule Ehos.ResourcesCheckTest do
 
       assert %Check{state: :not_fit, message: "The chart no longer lists " <> _} =
                Check.from_object(unlisted, {:ok, ehos_resource_object(unlisted, :fit)})
+
+      assert %Check{state: :not_fit, message: "The chart no longer lists " <> _} =
+               Check.from_object(unlisted, {:error, :not_found})
     end
 
     test "is unread for an answer that is not an object", c do
@@ -76,6 +82,11 @@ defmodule Ehos.ResourcesCheckTest do
 
       assert %Check{state: :not_checked, message: "The database " <> _} =
                Check.from_object(c.resource, {:error, :not_found})
+    end
+
+    test "is not checked while the status's own generation is an older one", c do
+      object = put_in(ehos_resource_object(c.resource, :fit), ["status", "observedGeneration"], 1)
+      assert %Check{state: :not_checked} = Check.from_object(c.resource, {:ok, object})
     end
 
     test "is not checked when the object names another database than the register", c do
