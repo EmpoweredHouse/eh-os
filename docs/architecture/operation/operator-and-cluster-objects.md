@@ -68,7 +68,7 @@ asked to remove, checks the roles before the reclaim Job drops the schema, drops
 to drop after it, and the operator deletes the roles' passwords. It never reads the managing role's
 password or the roles', and admission holds each Job to the pod EHOS's code makes. It deletes a
 Resource object the chart has not listed for an hour, which Helm leaves since the chart writes it
-as a hook
+as a hook. This runs behind a development flag of the chart
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [resources and schemas](resources-and-schemas.md#a-database-outside-the-installation)).
 
 ## What each may do in the cluster

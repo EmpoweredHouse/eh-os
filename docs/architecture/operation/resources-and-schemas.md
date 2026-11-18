@@ -19,7 +19,8 @@ binding** that says which resource an environment uses, and the **schema** EHOS 
 
 A **resource** is something real that satisfies a kind of need. Today there is one kind,
 PostgreSQL. The chart's instances run inside the installation, by CloudNativePG; a database outside
-the installation is a second provider ([below](#a-database-outside-the-installation)). By default the chart installs two instances
+the installation is a second provider, behind a development flag
+([below](#a-database-outside-the-installation)). By default the chart installs two instances
 ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
 
 - `shared`, for production environments;
@@ -95,7 +96,8 @@ pod is reachable, and reaches out, for a moment before its network rules are in 
 
 The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
 as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
-[D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today: the chart lists it and refuses an entry that is not correct, EHOS registers it
+[D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today, behind a development flag
+of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
 checks each one with a Job, every hour and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
@@ -183,6 +185,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
+- **A database outside the installation is behind a development flag**, until its check is
+  settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
 - **A database outside the installation: what the governance plane does not see.** It does not
   read the check's result, so the operator, not the deployment's decision, waits for it; an
   upgrade run without Helm's hooks skips the check before it, and only the register refuses the

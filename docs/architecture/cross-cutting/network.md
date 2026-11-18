@@ -83,7 +83,8 @@ short:
   only the instance its application is bound to, on the database's port, over TLS. Each application
   has its own schema and roles there, and EHOS's own database is apart from both
   ([resources and schemas](../operation/resources-and-schemas.md)).
-- **A database outside the installation.** A workload bound to one reaches
+- **A database outside the installation**, behind a development flag of the chart. A workload
+  bound to one reaches
   the address ranges the chart lists for it, on its port, directly and over TLS. It is the one
   rule in an environment that names addresses and not pods, and admission holds it to the chart's
   list ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)). PostgreSQL starts TLS after a request in plain text, so a workload's proxy for

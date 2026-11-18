@@ -9,6 +9,7 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
   dataResources.postgres: []
+  dataResources.externalUnderDevelopment: true
 tests:
   # D-170: where the database is holds no secret; the register keeps it and a person sees it.
   - it: registers the database with its host, port and database, and none of its secrets

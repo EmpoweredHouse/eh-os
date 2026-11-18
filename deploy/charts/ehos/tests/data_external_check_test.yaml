@@ -12,6 +12,7 @@ chart:
 set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
+  dataResources.externalUnderDevelopment: true
   dataResources.external:
     - name: billing
       version: 17

@@ -11,14 +11,6 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- An installation can list a PostgreSQL database outside the installation, such as Cloud SQL or
-  RDS, under `dataResources.external`, and bind applications to it. EHOS checks the database
-  every hour, makes each bound application's schema and roles there with a Job, and drops them
-  when an ephemeral environment is taken down. A deployment removed from production keeps its
-  data there. EHOS takes no backup of such a database, and opens no data session on it. An upgrade
-  that takes away or moves such a database while a resource binding names it is refused before
-  it changes anything. The chart's README, "Databases outside the installation", says how to list
-  one and how to drop kept data.
 - The data gateway carries a person's data session to its database, at `data.<host>`: one
   WebSocket for each database connection, with TLS between the client and the database inside it.
   The gateway accepts a connection only from the client that holds the key of the session. It
