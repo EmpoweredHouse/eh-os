@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- A deployment whose workload was available once moves to active, though a later rollout of it,
+  for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
+  stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
+
 ## [0.30.0] - 2026-11-18
 
 ### Added
@@ -82,9 +88,6 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
-- A deployment whose workload was available once moves to active, though a later rollout of it,
-  for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
-  stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
 - While an upgrade of EHOS rolls out, a server of the earlier version that still answers makes no
   decision once the new version has changed the database: no deployment, build, promotion,
   registration, other change or credential. A sign-in to the console is the one exception. Its
