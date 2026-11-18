@@ -26,7 +26,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☑ merged in ehos-tools on 17 November 2026 (`b4d751dd`) and released in [`ehosctl` 0.42.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.42.0); not yet run against a real data gateway | [EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924); ehos-tools PRs [#961](https://github.com/EmpoweredHouse/ehos-tools/pull/961), [#967](https://github.com/EmpoweredHouse/ehos-tools/pull/967) |
 | 7 · The console's sessions | ☑ merged on 17 November 2026 (`f302f50b`); Cluster does not run for it (no path it installs or runs) | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647); PR #1650 |
 | 8 · The closing test | ☑ merged 18 November 2026: all eight points passed on CI's Cluster job, with `ehosctl` 0.44.0 | [#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668); PRs #1669, #1671, #1715 |
-| 9 · Close the stage | ☐ | |
+| 9 · Close the stage | ◐ | [#1721](https://github.com/EmpoweredHouse/eh-os/issues/1721) |
 
 **Current:** step 5 is merged: the data gateway carries a person's data session to its database
 at `data.<host>`, one WebSocket for each database connection, with TLS between the client and the
