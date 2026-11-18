@@ -129,11 +129,16 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
     end
   end
 
+  # The condition's generation is the object's when the result was written; the status's is the
+  # one the Job checked. Both must be the object's now, or the result is of the entry before.
   defp fitness(object, resource) do
     generation = get_in(object, ["metadata", "generation"])
 
     condition =
       Enum.find(get_in(object, ["status", "conditions"]) || [], &(&1["type"] == "Fit")) || %{}
+
+    condition =
+      if get_in(object, ["status", "observedGeneration"]) == generation, do: condition, else: %{}
 
     case condition do
       %{"status" => "True", "observedGeneration" => ^generation} ->
