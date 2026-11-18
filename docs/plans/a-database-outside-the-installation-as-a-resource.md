@@ -28,14 +28,14 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
 | 3 · A deployment gets its schema and roles there | ☑ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664); [#1670](https://github.com/EmpoweredHouse/eh-os/pull/1670) |
 | 4 · A removal drops what a deployment got | ☑ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
-| 5 · The console, the API and `ehosctl` show and check it | ◐ | [#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712); [#1717](https://github.com/EmpoweredHouse/eh-os/pull/1717), the console's pull request after it; [EmpoweredHouse/ehos-tools#992](https://github.com/EmpoweredHouse/ehos-tools/issues/992), [EmpoweredHouse/ehos-tools#996](https://github.com/EmpoweredHouse/ehos-tools/pull/996) |
+| 5 · The console, the API and `ehosctl` show and check it | ◐ | [#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712); [#1717](https://github.com/EmpoweredHouse/eh-os/pull/1717), [#1719](https://github.com/EmpoweredHouse/eh-os/pull/1719); [EmpoweredHouse/ehos-tools#992](https://github.com/EmpoweredHouse/ehos-tools/issues/992), [EmpoweredHouse/ehos-tools#996](https://github.com/EmpoweredHouse/ehos-tools/pull/996), [EmpoweredHouse/ehos-tools#997](https://github.com/EmpoweredHouse/ehos-tools/pull/997) |
 | 6 · The guides, and the way through for an administrator and a developer | ☐ | |
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 5 is in review ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)): the governance plane's refusal and the API (#1717), the console (stacked on #1717), and `ehosctl` (EmpoweredHouse/ehos-tools#996), each open. The command that adds a database waits for the user's decision on the proposed T-29 in ehos-tools; nothing that depends on it is built.
+**Current:** step 5 is in review ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)). The governance plane's refusal and the API (#1717) and the console (#1719) are merged. `ehosctl` shows and checks a resource in EmpoweredHouse/ehos-tools#996, and adds a database, as the accepted T-29 decides, in EmpoweredHouse/ehos-tools#997, stacked on it; both are open.
 
-**Next:** the user decides T-29; the three pull requests merge (#1717 first, the console's after it, then EmpoweredHouse/ehos-tools#996); then step 6, with [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708). [#1691](https://github.com/EmpoweredHouse/eh-os/issues/1691) closes with #1717; [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1714](https://github.com/EmpoweredHouse/eh-os/issues/1714) and [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) wait with the milestone's follow-ups.
+**Next:** EmpoweredHouse/ehos-tools#996 merges, then EmpoweredHouse/ehos-tools#997; step 5 closes; then step 6, with [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708). [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) and [#1720](https://github.com/EmpoweredHouse/eh-os/issues/1720) wait with the milestone's follow-ups.
 
 ## Context
 
@@ -449,7 +449,7 @@ Two follow-ups step 5 left are this step's: [#1682](https://github.com/Empowered
 (a binding whose data was dropped on purpose refuses every deployment; a governed action to start
 it again) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708) (a schema made again over
 kept groups takes back a former administrator's grants). The command that adds a database follows
-T-29 in ehos-tools once the user decides it.
+T-29 in ehos-tools, built in EmpoweredHouse/ehos-tools#997: the how-to uses `ehosctl resources add-database`.
 
 Depends on: steps 4 and 5. Ends with: a person who did not build it follows the first how-to on
 the local cluster as it is written, from a new cluster to an application that serves from the
