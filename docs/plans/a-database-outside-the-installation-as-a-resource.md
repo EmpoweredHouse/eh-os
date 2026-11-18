@@ -373,8 +373,9 @@ API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `s
   opens no data session there.
 
 Depends on: step 3 for the state; may run beside step 4, and `ehosctl`'s command that adds a
-database is released once step 7 has removed the flag. Ends with: the LiveView tests by element
-id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released with the commands.
+database is merged with this step and released once step 7 has removed the flag. Ends with: the
+LiveView tests by element id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released
+with the other commands.
 
 ### 6 · The guides, and the way through for an administrator and a developer
 
@@ -437,7 +438,9 @@ For a developer of EHOS:
 
 - `mix ehos.cluster` starts the PostgreSQL that stands for a cloud's (step 2) with one option,
   listed, checked and ready to bind, and `docs/DEVELOPMENT.md` says how, so the path can be tried
-  on a laptop without an account in a cloud. No value of the released chart turns off a refusal
+  on a laptop without an account in a cloud. Until step 7 removes the development flag, the
+  how-tos set `dataResources.externalUnderDevelopment`, and say that it goes. No value of the
+  released chart turns off a refusal
   of a range or the check to make this work: if the stand-in's address falls in a range the chart
   refuses, the step gives it one that does not. Its password and its CA are the development
   cluster's alone and appear in no how-to an administrator follows.

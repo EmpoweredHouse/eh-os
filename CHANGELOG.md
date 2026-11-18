@@ -39,6 +39,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- Each upgrade runs a Job first, with the new image, which signs in to EHOS's database as its
+  owner and refuses an upgrade that takes away or moves a database outside the installation that a
+  resource binding names. Helm deletes the Job once it succeeds and keeps one that refused, with
+  its log (`kubectl -n ehos-system logs job/<release>-upgrade-check`). When EHOS's database does
+  not answer within 90 seconds, the Job checks nothing and the upgrade goes on. The operator may
+  now delete an `EhosResource`, which it does an hour after the chart stops listing it.
+
 - The console's review of a promotion of a utility service says that the approver confirms that
   the service does what the applications that call it need. It no longer speaks of
   specifications or subscriptions, and shows no rows for capabilities or roles. While the
@@ -54,7 +61,7 @@ GitHub (`docs/releases.md`).
   stay, and the gateway refuses a new connection for it.
 - The chart installs the CRD `EhosResource`, also where no database outside the installation is
   used. The operator may list nodes and `networking.k8s.io/servicecidrs` in the cluster. It may
-  read `ehosresources` in its namespace and write their status. The governance plane may read
+  read `ehosresources` in its namespace, write their status and delete one. The governance plane may read
   `ehosresources` in its namespace. Where the data gateway runs, the governance plane may also
   create `tokenreviews`. Where `dataResources.external` lists a database, the operator may create
   and delete Jobs and Secrets in `ehos-data` and read its pods' logs. If `crds.enabled` is

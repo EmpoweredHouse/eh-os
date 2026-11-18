@@ -103,7 +103,7 @@ admits SSH only from the addresses that `ehosctl server up` is given or finds. W
 is behind the ingress controller, its listeners admit, of the cluster's pods, the ingress
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
 Security, can reach them too. The rows of a database outside the installation are not in the
-picture: they run behind a development flag.
+picture yet; they run behind a development flag.
 
 ### Where people come in
 
@@ -151,7 +151,8 @@ Decided ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-i
 of the database, a deployment's schema and roles there, what an ephemeral environment's teardown
 drops there, the refusal of an upgrade that moves a database a resource binding names, and the
 admission of the rules and Jobs, behind a development flag of the chart until the check is settled
-on Cloud SQL and RDS.
+on Cloud SQL and RDS. The check before an upgrade, which signs in to EHOS's own database as its
+owner, and the operator's right to delete a database's Resource object are in every installation.
 
 | Boundary | What crosses | Guard | Shown by | Open |
 | --- | --- | --- | --- | --- |
