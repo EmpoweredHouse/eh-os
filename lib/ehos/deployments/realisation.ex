@@ -332,7 +332,7 @@ defmodule Ehos.Deployments.Realisation do
         # #1688: the operator keeps a spec once it is available, so one that carries this decision
         # was available once. A later rollout of the same decision, for a service agreement, a
         # switched mapped domain or a restart, that does not progress is not its stall.
-        available_once?(status, id) ->
+        available_once?(status, deployment) ->
           activated(deployment)
 
         true ->
@@ -345,7 +345,14 @@ defmodule Ehos.Deployments.Realisation do
 
   defp compared(_active, _object, _now, _pending_after), do: []
 
-  defp available_once?(status, id), do: get_in(status, ["lastAvailable", "deployment"]) == id
+  # Its decision and its image, as the Available clause asks two fields of the operator, so a kept
+  # spec of the decision with another image, a mistake, does not activate it.
+  defp available_once?(status, %Deployment{id: id, spec: spec}) do
+    kept = status["lastAvailable"]
+
+    is_map(kept) and kept["deployment"] == id and is_binary(kept["image"]) and
+      kept["image"] == spec["image"]
+  end
 
   defp condition(status, type) do
     Enum.find(List.wrap(status["conditions"]), %{}, &(is_map(&1) and &1["type"] == type))

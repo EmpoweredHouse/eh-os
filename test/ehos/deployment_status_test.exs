@@ -221,6 +221,35 @@ defmodule Ehos.DeploymentStatusTest do
       assert [%Deployment{state: :active}] = reconcile(object(c.deployment, later))
     end
 
+    test "stays activating while the spec kept as available carries another image", c do
+      other =
+        Map.put(
+          written_spec(c.deployment),
+          "image",
+          "ghcr.io/acme/other@sha256:" <> String.duplicate("b", 64)
+        )
+
+      kept =
+        c.deployment
+        |> status(progressing: {"False", "ProgressDeadlineExceeded"})
+        |> Map.put("lastAvailable", other)
+
+      assert reconcile(object(c.deployment, kept)) == []
+      assert state(c.deployment) == :activating
+    end
+
+    # An operator of an earlier version may record a stall of a later rollout of a decision that was
+    # available: the stall is recorded, so the deployment fails, as before.
+    test "becomes failed, not active, when a stall is recorded though its decision was available once",
+         c do
+      stalled =
+        c.deployment
+        |> stalled()
+        |> Map.put("lastAvailable", written_spec(c.deployment))
+
+      assert [%Deployment{state: :failed}] = reconcile(object(c.deployment, stalled))
+    end
+
     test "stays activating while the spec kept as available is another decision's", c do
       earlier = Map.put(written_spec(c.deployment), "deployment", Ecto.UUID.generate())
 
