@@ -121,7 +121,9 @@ spec:
 # gateway CA, which `ehosctl` keeps as a trust anchor: a Certificate of that issuer names exactly
 # one of the two, is no CA and serves TLS alone; a CertificateRequest for it comes from
 # cert-manager's controller alone, which makes it from such a Certificate; and no Kubernetes
-# CertificateSigningRequest names its signer, as D-59 holds the data CA.
+# CertificateSigningRequest names its signer, as D-59 holds the data CA. The gateway's one name
+# starts with `data.`, so it is never the internal listener's; which name it is, which a move to
+# another host changes, is the next policy's, from the ConfigMap below (D-186).
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -153,7 +155,8 @@ spec:
     - expression: >-
         !variables.gateway || request.resource.resource != 'certificates' ||
         ((object.metadata.name == {{ printf "%s-tls" $name | squote }} &&
-          object.spec.?dnsNames.orValue([]) == [{{ $host | squote }}]) ||
+          object.spec.?dnsNames.orValue([]).size() == 1 &&
+          object.spec.dnsNames[0].startsWith('data.')) ||
          (object.metadata.name == {{ $internal | squote }} &&
           object.spec.?dnsNames.orValue([]) == [{{ printf "%s.%s.svc" $governanceName $namespace | squote }}])) &&
         !object.spec.?isCA.orValue(false) &&
@@ -183,6 +186,72 @@ metadata:
     app.kubernetes.io/component: gateway
 spec:
   policyName: {{ $name }}-ca-issuance
+  validationActions: ["Deny"]
+---
+# D-186 (#1673): the gateway's host, which the next policy reads. A move to another host changes
+# it in the same upgrade as the gateway's certificate, and Helm applies a ConfigMap before every
+# kind it does not know, so it is written before the certificate it admits; the expression above,
+# which Helm applies after the certificate, names no host.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-host
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+data:
+  host: {{ $host | quote }}
+---
+# D-181, D-186: the gateway's certificate names the host of the ConfigMap above, and nothing else.
+# It matches that one Certificate alone: a binding whose parameter is missing refuses every request
+# its policy matches, so with the ConfigMap gone the gateway's certificate waits, and no other.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-ca-host
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $namespace }}
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates"]
+        resourceNames: [{{ printf "%s-tls" $name | quote }}]
+        operations: ["CREATE", "UPDATE"]
+  validations:
+    - expression: >-
+        object.spec.issuerRef.name != {{ $name | squote }} ||
+        object.spec.issuerRef.?kind.orValue('Issuer') != 'Issuer' ||
+        !(object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']) ||
+        object.metadata.name != {{ printf "%s-tls" $name | squote }} ||
+        (params.?data.?host.orValue('') != '' &&
+         object.spec.?dnsNames.orValue([]) == [params.data.host])
+      message: The gateway CA issues the gateway's certificate for the gateway's host alone.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-ca-host
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  policyName: {{ $name }}-ca-host
+  paramRef:
+    name: {{ $name }}-host
+    namespace: {{ $namespace }}
+    parameterNotFoundAction: Deny
   validationActions: ["Deny"]
 ---
 # D-179: the data CA's certificate, for the governance plane to hand to clients. trust-manager
