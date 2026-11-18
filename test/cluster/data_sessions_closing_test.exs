@@ -28,7 +28,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   # `search_path` (#1656).
   #
   # `db connect` starts psql on the terminal it runs in, so it runs in a pseudo-terminal of
-  # `script`'s, and psql runs the statements of a `PSQLRC` file, which ends with `\q`. psql 16 or
+  # `script`'s. psql runs the statements of a `PSQLRC` file, which ends with a marker; the test
+  # then types `\q` on the terminal, since a `\q` in the file ends only the file. psql 16 or
   # later is needed for `require_auth` (CI's runner has 16).
   #
   # What it needs, besides Stage 7's closing test's (EHOSCTL_RELEASE_TOKEN, ehos.localhost

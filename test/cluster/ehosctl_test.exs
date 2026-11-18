@@ -13,7 +13,7 @@ defmodule Ehos.Cluster.EhosctlTest do
   # 5. the colleague, an auditor of ledger, whose roles do not grant that command, is refused the
   #    same call by ledger, and ledger's record of the refusal is the one the same call through
   #    the API leaves (FM-21, P-4);
-  # 6. `installation` answers the developer, who holds platform capabilities (D-90), and refuses
+  # 6. `status` answers the developer, who holds platform capabilities (D-90), and refuses
   #    the colleague, recorded as the console records it (D-82);
   # 7. `verify` passes on ehos-ledger's checkout, EHOS's check of its ehos.yaml and manifest
   #    included.
