@@ -616,6 +616,8 @@ defmodule Ehos.Deployments do
          :ok <- Applications.same_kind(known, parsed),
          # D-175: a utility service it calls in production runs there.
          :ok <- Checks.services_deployed(environment, runtime),
+         # #1614: nor does a utility service stop serving the applications that call it.
+         :ok <- Checks.serves_its_callers(environment, known, runtime),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),

@@ -119,7 +119,8 @@ and gives the reason.
 `schema` and `ehos_yaml` alone, and offers no role
 ([the application manifest](manifest.md#ehosmanifestv9)). The console registers a utility
 service from its `ehos.yaml`, on the **Applications** page. EHOS deploys and promotes a utility
-service as it does an application, and refuses one that names a host in `needs.egress`.
+service as it does an application. A utility service can name hosts outside the installation in
+`needs.egress`, and reaches them through a proxy of its own.
 
 A person who can deploy a utility service in an environment gives a service agreement on the
 environment tab of the service, or with `ehosctl services agree`. While it holds, EHOS gives the

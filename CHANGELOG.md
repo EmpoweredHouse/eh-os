@@ -39,6 +39,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- EHOS refuses a deployment of a utility service that serves nothing while applications have a
+  service agreement for it in that environment. The refusal names those applications. Withdraw
+  their service agreements first. Before, the deployment went through, and each of them lost the
+  service's address without a record.
 - `GET /api/v1/resources` gives each resource its `host`, `port` and `database`, whether the chart
   still lists it (`listed`), and for a database outside the installation the state of its last
   check and when it ran. `GET /api/v1/resources/:name` shows one resource, the lines of its last

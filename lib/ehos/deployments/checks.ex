@@ -18,6 +18,7 @@ defmodule Ehos.Deployments.Checks do
   alias Ehos.Resources
   alias Ehos.Resources.Check
   alias Ehos.Secrets
+  alias Ehos.Services.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -214,6 +215,36 @@ defmodule Ehos.Deployments.Checks do
   end
 
   def services_deployed(_environment, _runtime), do: :ok
+
+  # #1614: a utility service's newest deployment gives its callers their address, so one that
+  # serves nothing would cut off every application with a service agreement for it there. Refused,
+  # naming them, until their service agreements are withdrawn. Read under the service's row, which
+  # a service agreement for it takes too.
+  @spec serves_its_callers(Environment.t(), Application.t() | nil, EhosYaml.t()) ::
+          :ok | {:error, [String.t()]}
+  def serves_its_callers(
+        %Environment{} = environment,
+        %Application{kind: :service, id: id} = service,
+        %EhosYaml{serves: []}
+      )
+      when is_binary(id) do
+    case Agreements.callers(id, environment.id) do
+      [] ->
+        :ok
+
+      callers ->
+        names = Enum.map_join(callers, ", ", & &1.name)
+
+        {:error,
+         [
+           "serves: the utility service #{service.name} would serve nothing in " <>
+             "#{environment.name}, where #{names} have a service agreement for it. Withdraw " <>
+             "those service agreements first, or keep an entry in serves"
+         ]}
+    end
+  end
+
+  def serves_its_callers(_environment, _application, _runtime), do: :ok
 
   # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
   # An application EHOS does not know yet is not it.
