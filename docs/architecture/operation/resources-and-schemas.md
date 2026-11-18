@@ -62,8 +62,8 @@ is its member gets its rights ([D-171](../../adr/0171-a-person-s-database-sessio
 - a **write group**, which may also insert, update and delete rows.
 
 Neither group may change the schema, call a routine the migrations made, or give its rights to
-another role. A person's session will get a role that is a member of one group
-([reaching an application's data](data-sessions.md)); until then, no role is a member of either.
+another role. A person's data session gets a role that is a member of one group
+([reaching an application's data](data-sessions.md)); no other role is a member of either.
 
 On an instance, the operator makes the roles and the groups through CloudNativePG's own objects;
 on a database outside the installation, a Job does
@@ -171,8 +171,8 @@ CloudNativePG reach it; an external one is the installation administrator's to c
 
 The installation administrator's access to the cluster reaches every database, outside EHOS and
 unrecorded ([installation and upgrade](../platform/installation-and-upgrade.md#what-holds)).
-A person has no governed way in to look at an application's data; one is
-[decided, not built](data-sessions.md).
+A person's governed way in to an application's data is a
+[data session](data-sessions.md).
 
 On a database outside the installation, as decided ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)):
 

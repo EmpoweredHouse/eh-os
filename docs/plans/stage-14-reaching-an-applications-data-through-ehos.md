@@ -26,34 +26,16 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☑ merged in ehos-tools on 17 November 2026 (`b4d751dd`) and released in [`ehosctl` 0.42.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.42.0); not yet run against a real data gateway | [EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924); ehos-tools PRs [#961](https://github.com/EmpoweredHouse/ehos-tools/pull/961), [#967](https://github.com/EmpoweredHouse/ehos-tools/pull/967) |
 | 7 · The console's sessions | ☑ merged on 17 November 2026 (`f302f50b`); Cluster does not run for it (no path it installs or runs) | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647); PR #1650 |
 | 8 · The closing test | ☑ merged 18 November 2026: all eight points passed on CI's Cluster job, with `ehosctl` 0.44.0 | [#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668); PRs #1669, #1671, #1715 |
-| 9 · Close the stage | ◐ | [#1721](https://github.com/EmpoweredHouse/eh-os/issues/1721) |
+| 9 · Close the stage | ☑ the evidence record ([stage-14.md](../evidence/stage-14.md)), the roadmap and the architecture | [#1721](https://github.com/EmpoweredHouse/eh-os/issues/1721) |
 
-**Current:** step 5 is merged: the data gateway carries a person's data session to its database
-at `data.<host>`, one WebSocket for each database connection, with TLS between the client and the
-database inside it ([#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623)). It accepts a
-tunnel only from the client that holds the session's key, and its check every fifteen seconds
-closes the tunnels of a session that ended or whose person lost the role binding. Its cluster
-tests had not finished on CI when it merged. `ehosctl`'s commands, step 6, are released in
-`ehosctl` 0.42.0, so a person reaches a session on an installation that runs the gateway; no
-release of EHOS runs it yet. Step 7 is merged: an environment's tab
-lists the open data sessions there and a
-person's page lists their own, each ended as the API ends it
-([#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647)). Step 8 is merged
-([#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668)): the closing test passes all eight
-points in the full tier of CI's Cluster job, with `ehosctl` 0.44.0.
+**Current:** closed, on the merge of [the evidence record](../evidence/stage-14.md). A person
+opens a data session with `ehosctl` 0.44.0 or later on an installation that runs the data gateway;
+EHOS 0.29.0, the last release, does not.
 
-**Next:**
-
-1. Step 9, close the stage: the evidence record from the milestone's closing comments, the
-   roadmap's status line, and the milestone closed.
-2. Step 6 in ehos-tools, `ehosctl db connect` and `db tunnel`
-   ([EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924)), is
-   released in `ehosctl` 0.42.0. A session's answer names no schema, so `db connect` cannot set `search_path` until the answer
-   carries `database.schema` ([#1656](https://github.com/EmpoweredHouse/eh-os/issues/1656)).
-3. Before a write session reaches a person, the user decides #1075 (what a write session may
-   execute), which with D-171 is a grant to the write group; and whether D-169 is amended for data
-   sessions' bounded refusals (#1606). Follow-ups: #1594, #1595 (step 3c's), #1601, #1604 (step
-   3d's), #1609 (CI's Cluster job's CPU), #1625 (step 5's).
+**Next:** nothing in this stage. Left to the user: what a write session may execute
+([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)), and whether D-169 is amended for
+data sessions' bounded refusals ([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). The
+follow-ups still open are listed in the evidence record.
 
 ## Context
 

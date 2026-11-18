@@ -201,8 +201,6 @@ drafted, three such paths were found:
   [#458](https://github.com/EmpoweredHouse/eh-os/issues/458).
 - **Events between applications**, which are not built
   ([event delivery](../system/event-delivery.md)).
-- **A person's data session** from a released client: `ehosctl db connect` and `db tunnel` are not
-  built ([data sessions](../operation/data-sessions.md)).
 - **Repository and organization settings** that only an organization's administrator can read,
   such as the CI App's permissions.
 
