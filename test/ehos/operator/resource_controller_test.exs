@@ -292,7 +292,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
     assert DateTime.diff(DateTime.utc_now(), since) < 60
   end
 
-  # D-186: the chart writes it as a hook, which Helm does not delete.
+  # D-187: the chart writes it as a hook, which Helm does not delete.
   describe "an object the chart no longer lists" do
     test "keeps the time it was first seen not listed" do
       since = ago(600)

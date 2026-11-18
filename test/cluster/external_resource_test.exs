@@ -523,7 +523,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     end
   end
 
-  # D-186: an upgrade that would move a database a resource binding names is refused by the
+  # D-187: an upgrade that would move a database a resource binding names is refused by the
   # chart's Job before Helm changes anything: the operator keeps its settings, and the
   # EhosResource its spec. One that no binding names may leave the list.
   describe "an upgrade that moves a bound database outside" do
@@ -715,9 +715,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       managed = "ehos-env-#{name}"
 
-      await("#{managed} was not made", 60, fn ->
-        match?({_output, 0}, kubectl(["get", "namespace", managed]))
-      end)
+      await_operator_rights(managed)
 
       %{managed: managed, rule_dir: dir}
     end

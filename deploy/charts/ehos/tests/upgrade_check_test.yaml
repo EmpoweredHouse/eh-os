@@ -8,7 +8,7 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
 tests:
-  # D-186: nothing to check on a first install.
+  # D-187: nothing to check on a first install.
   - it: writes no Job on an install
     release:
       name: ehos
@@ -18,7 +18,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  # D-186: Helm runs it before it changes any object of the release, and keeps it only when it
+  # D-187: Helm runs it before it changes any object of the release, and keeps it only when it
   # refused, so its log says why.
   - it: runs the new image's check before an upgrade, as the migrations' owner
     release:

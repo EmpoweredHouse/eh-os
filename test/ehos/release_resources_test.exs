@@ -57,7 +57,7 @@ defmodule Ehos.ReleaseResourcesTest do
     end
   end
 
-  # D-186: as the last check, a removal too.
+  # D-187: as the last check, a removal too.
   test "fails when the chart takes away a database outside that a resource binding names" do
     entry = bound_outside()
 
@@ -67,7 +67,7 @@ defmodule Ehos.ReleaseResourcesTest do
   end
 
   describe "the check before an upgrade" do
-    # D-186: what the chart's Job before an upgrade runs, with the new list.
+    # D-187: what the chart's Job before an upgrade runs, with the new list.
     test "refuses a list that takes away a database outside that a resource binding names" do
       entry = bound_outside()
 

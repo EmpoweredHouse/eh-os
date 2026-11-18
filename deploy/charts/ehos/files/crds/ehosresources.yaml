@@ -191,7 +191,7 @@ spec:
                   minimum: 0
                   type: integer
                 notListedSince:
-                  description: Since when the operator's settings have not listed the resource. An hour after, the operator deletes the object (D-186).
+                  description: Since when the operator's settings have not listed the resource. An hour after, the operator deletes the object (D-187).
                   format: date-time
                   type: string
                 observedGeneration:

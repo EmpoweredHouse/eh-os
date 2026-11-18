@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-186](../../adr/0186-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -95,7 +95,7 @@ pod is reachable, and reaches out, for a moment before its network rules are in 
 
 The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
 as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
-[D-186](../../adr/0186-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today: the chart lists it and refuses an entry that is not correct, EHOS registers it
+[D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
 checks each one with a Job, every hour and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its

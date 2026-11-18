@@ -17,7 +17,7 @@ defmodule Ehos.Operator.ResourceController do
   first line that failed; `Unknown` while it waits for a check.
 
   An object whose name the settings have not listed for an hour, which `notListedSince` in its
-  status records, it deletes (D-186): the chart writes the object as a hook, which Helm does not
+  status records, it deletes (D-187): the chart writes the object as a hook, which Helm does not
   delete when the entry leaves the list. The hour keeps it from deleting, during an upgrade, an
   object the chart wrote for an entry that the operator of the release before does not know yet;
   an operator of the release before that still leads an hour after an upgrade, the new one never
@@ -322,7 +322,7 @@ defmodule Ehos.Operator.ResourceController do
     end
   end
 
-  # D-186: deleted an hour after the settings stopped listing it, as its status records.
+  # D-187: deleted an hour after the settings stopped listing it, as its status records.
   defp not_listed(axn, message, now) do
     since = get_in(axn.resource, ["status", "notListedSince"])
 

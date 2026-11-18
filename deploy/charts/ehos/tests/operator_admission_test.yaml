@@ -8,7 +8,7 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.localhost
 tests:
-  # D-186: in EHOS's namespace the operator writes an object's status and finalizers, and deletes
+  # D-187: in EHOS's namespace the operator writes an object's status and finalizers, and deletes
   # only an EhosResource, which the chart writes as a hook and Helm leaves.
   - it: lets the operator delete an EhosResource and no other EHOS object
     documentIndex: 0

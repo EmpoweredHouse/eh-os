@@ -31,7 +31,7 @@ defmodule Ehos.Operator.ResourceCheck do
   which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
   so a role named after the group was made gets the grant. And it takes back, from every other
   role, a group the managing role granted it with `ADMIN OPTION`, with `CASCADE`, so a role that
-  is no longer the `administratorRole` loses each group and what it granted with it (D-186);
+  is no longer the `administratorRole` loses each group and what it granted with it (D-187);
   without an `administratorRole`, from every role. The operator adds a line of its own
   afterwards, `overlap` (`Ehos.Operator.ResourceController`), which this grant does not wait for.
   Then it reads each group's direct members, but the managing role: how many, and up to twenty,
@@ -414,7 +414,7 @@ defmodule Ehos.Operator.ResourceCheck do
   defp administered(lines, query, administrator) do
     line = administrator_role(query, administrator)
 
-    # D-170: a managing role that failed a line grants nothing, even where it could; D-186: nor
+    # D-170: a managing role that failed a line grants nothing, even where it could; D-187: nor
     # takes anything back, so a mistyped role does not cost the one before its grants.
     if line["passed"] and Enum.all?(lines, & &1["passed"]) do
       :ok = granted(query, administrator)
@@ -424,7 +424,7 @@ defmodule Ehos.Operator.ResourceCheck do
     Map.merge(%{"checks" => lines ++ [line]}, groups(query))
   end
 
-  # D-186: a role the managing role granted a group WITH ADMIN, which is not the administrator's
+  # D-187: a role the managing role granted a group WITH ADMIN, which is not the administrator's
   # now, loses it, and with CASCADE every grant of the group it made with it.
   defp taken_back(query, administrator) do
     groups = List.flatten(query.(groups_sql(), []))

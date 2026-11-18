@@ -26,7 +26,7 @@ defmodule Ehos.Release do
   @wait_attempts 60
   @wait_check 1_000
   @wait_interval 2_000
-  # D-186: the check before an upgrade waits half as long, inside its Job's five minutes, which
+  # D-187: the check before an upgrade waits half as long, inside its Job's five minutes, which
   # also count the pull of the new image.
   @hook_wait_attempts 30
 
@@ -76,7 +76,7 @@ defmodule Ehos.Release do
   chart on every install and upgrade (D-54).
 
   Raises when the register refuses the list because it moves a database that resource bindings
-  name, or takes one outside the installation away (D-170, D-186): `bin/migrate` then fails, so
+  name, or takes one outside the installation away (D-170, D-187): `bin/migrate` then fails, so
   the new governance plane does not start and the one before it keeps serving. The check before
   the upgrade (`refuse_moves/1`) refuses the same list earlier, before Helm changes anything.
   """
@@ -97,7 +97,7 @@ defmodule Ehos.Release do
   @doc """
   Refuses the chart's list of data resources, `entries`, by default as `config/runtime.exs` read
   them, when it moves a database that resource bindings name or takes one outside the
-  installation away (`Ehos.Resources.moves/1`, D-186). The chart's Job before an upgrade runs it,
+  installation away (`Ehos.Resources.moves/1`, D-187). The chart's Job before an upgrade runs it,
   with the new release's image and values, against the database as the version before left it:
   it raises, and Helm then changes nothing of the release. Prints that the list moves nothing
   otherwise. It writes nothing, and records nothing.
@@ -131,7 +131,7 @@ defmodule Ehos.Release do
     end
   end
 
-  # D-186: only a list that moves something holds the upgrade; a database that does not answer,
+  # D-187: only a list that moves something holds the upgrade; a database that does not answer,
   # which the upgrade may be there to repair, or holds no register yet, does not. Any other error
   # fails the check, and with it the upgrade.
   defp moves_when_ready(repo, entries) do

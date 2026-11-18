@@ -1,5 +1,5 @@
 {{- /*
-D-186: before an upgrade changes anything, a Job of the new release's image checks the new list of
+D-187: before an upgrade changes anything, a Job of the new release's image checks the new list of
 data resources against EHOS's database as the version before left it: a database that resource
 bindings name may not be taken away from dataResources.external, nor change its host, port,
 database or provider (Ehos.Release.refuse_moves/0, Ehos.Resources.moves/1). When it refuses, Helm

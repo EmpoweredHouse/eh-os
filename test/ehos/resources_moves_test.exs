@@ -1,5 +1,5 @@
 defmodule Ehos.ResourcesMovesTest do
-  # D-170, D-186: what the chart's list would move of the databases that resource bindings name,
+  # D-170, D-187: what the chart's list would move of the databases that resource bindings name,
   # which the check before an upgrade and the register refuse. Not async: the last test drops a
   # column of resources inside its transaction, as a database of a version before it holds, which
   # would hold every other test's query of that table until it ends.
@@ -68,7 +68,7 @@ defmodule Ehos.ResourcesMovesTest do
     assert Resources.moves([outside(name)]) == [name]
   end
 
-  # D-186: an upgrade that may be there to repair EHOS's database is not held by the check; only
+  # D-187: an upgrade that may be there to repair EHOS's database is not held by the check; only
   # a list that moves something is.
   test "the check before an upgrade says it did not check a database with no register yet" do
     Repo.query!("ALTER TABLE resources RENAME TO resources_not_yet")

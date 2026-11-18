@@ -254,7 +254,7 @@ concepts:
     area: operation
     title: Resources, resource bindings and schemas
     badge: built
-    records: [D-54, D-57, D-60, D-63, D-108, D-170, D-186]
+    records: [D-54, D-57, D-60, D-63, D-108, D-170, D-187]
     stages: [5]
     pulls: [527]
     gaps: [G-23]
@@ -322,7 +322,7 @@ concepts:
     area: operation
     title: Reaching an application's data
     badge: building
-    records: [D-116, D-149, D-171, D-177, D-178, D-170, D-179, D-180, D-181]
+    records: [D-116, D-149, D-171, D-177, D-178, D-170, D-179, D-180, D-181, D-186]
     plans: [stage-14-reaching-an-applications-data-through-ehos.md]
   certificates:
     area: operation

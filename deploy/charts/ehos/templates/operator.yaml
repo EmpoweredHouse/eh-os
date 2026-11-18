@@ -40,7 +40,7 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosresources"]
     verbs: ["get", "list", "watch"]
-  # D-186: it deletes an EhosResource its settings have not listed for an hour, which the chart
+  # D-187: it deletes an EhosResource its settings have not listed for an hour, which the chart
   # writes as a hook and Helm does not delete.
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosresources"]

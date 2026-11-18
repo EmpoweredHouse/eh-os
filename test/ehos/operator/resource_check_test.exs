@@ -159,7 +159,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
            )
   end
 
-  # D-186: a role taken out of administratorRole loses each group, and what it granted with it.
+  # D-187: a role taken out of administratorRole loses each group, and what it granted with it.
   describe "a former administrator's role" do
     setup %{managing: managing, administrator: administrator, version: version} = context do
       prepared()

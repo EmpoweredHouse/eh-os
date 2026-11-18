@@ -155,7 +155,7 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
     %{binding: binding}
   end
 
-  # D-186: what the chart's README gives the database's administrator to drop data kept from a
+  # D-187: what the chart's README gives the database's administrator to drop data kept from a
   # deployment removed from production: run as the role that made the managing role, which is no
   # superuser, signed in as itself, with no password of EHOS's roles.
   describe "the statements that drop kept data" do

@@ -413,7 +413,7 @@ defmodule Ehos.Resources do
 
   The list is refused as a whole, and nothing of it registered, when it gives a resource that a
   resource binding names another `host`, `port` or `database`, a provider's change included, or
-  leaves out a database outside the installation that a binding names (`moves/1`, D-170, D-186):
+  leaves out a database outside the installation that a binding names (`moves/1`, D-170, D-187):
   the binding's workloads would reach a database where their schema is not, or none. The refusal
   is recorded as `resource.register`, with the resources it names, and a changed `version` alone
   still registers.
@@ -470,7 +470,7 @@ defmodule Ehos.Resources do
 
   @doc """
   The names of the resources that a resource binding names and that `entries`, the chart's list,
-  would move (D-170, D-186): a `host`, a `port` or a `database` changed, a provider's change
+  would move (D-170, D-187): a `host`, a `port` or a `database` changed, a provider's change
   included, which covers a name moved between the instances and the databases outside the
   installation; and a database outside the installation that the list no longer names. Those the
   list names come first, in its order, then those it leaves out, by name. An instance the list no

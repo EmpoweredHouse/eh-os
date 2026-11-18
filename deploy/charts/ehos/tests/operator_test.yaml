@@ -86,7 +86,7 @@ tests:
             apiGroups: ["ehos.empowered.house"]
             resources: ["ehosresources"]
             verbs: ["get", "list", "watch"]
-      # D-186: and deletes one its settings have not listed for an hour, nothing else of EHOS's.
+      # D-187: and deletes one its settings have not listed for an hour, nothing else of EHOS's.
       - equal:
           path: rules[2]
           value:
