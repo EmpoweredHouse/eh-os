@@ -7,6 +7,10 @@ consulted: [D-149, D-158, D-179, "#1623", "RFC 4592", "RFC 8659"]
 
 # D-181 · The data gateway's certificate comes from a CA the chart makes, which `ehosctl` keeps from its first login as it keeps the data CA
 
+*Amended by [D-186](0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md) (accepted, 17 November 2026):* admission reads
+the gateway's host from a ConfigMap the chart writes, through a second policy; the first policy
+names no host, and holds the gateway's one name to `data.`.
+
 Amends [D-179](0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)
 ("The gateway's address": where the gateway's certificate comes from, and what a client verifies
 it against) and, for that one point,

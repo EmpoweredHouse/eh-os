@@ -127,8 +127,16 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "('ehos_' + self.application + '_' + self.environment).replace('-', '_')",
                 message: "spec.data.schema must be ehos_<application>_<environment>, with - as _."
               },
+              # D-170: the binding does not move; whether its data was ready is the governance
+              # plane's word, which a later deployment adds. An earlier decision in force, written
+              # again over a later one's late write (Ehos.Deployments.Realisation), may lack it.
               %{
-                rule: "!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)",
+                rule:
+                  "!has(oldSelf.data) || (has(self.data) && " <>
+                    "self.data.resource == oldSelf.data.resource && " <>
+                    "self.data.schema == oldSelf.data.schema && " <>
+                    "has(self.data.reclaim) == has(oldSelf.data.reclaim) && " <>
+                    "(!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim))",
                 message: "spec.data does not move once given."
               },
               %{
@@ -637,7 +645,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           resource: %{
             type: :string,
             pattern: @resource,
-            description: "The data resource: a CloudNativePG Cluster in ehos-data."
+            description:
+              "The data resource: a CloudNativePG Cluster in ehos-data, or a database " <>
+                "outside the installation that the chart lists (D-170)."
           },
           schema: %{
             type: :string,
@@ -652,6 +662,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 "deployment is deleted, which the governance plane asks only in an ephemeral " <>
                 "environment, and which the operator refuses in a production one (D-100). " <>
                 "Without it, they are kept (D-54)."
+          },
+          ready: %{
+            type: :boolean,
+            description:
+              "true: an earlier deployment of this binding had its data ready, as the " <>
+                "governance plane recorded it. On a database outside the installation the " <>
+                "provisioning Job then makes no schema that is not there (D-170)."
           }
         }
       }

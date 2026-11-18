@@ -32,9 +32,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       File.rm_rf!(dir)
     end)
 
-    await("#{managed} was not made", 60, fn ->
-      match?({_output, 0}, kubectl(["get", "namespace", managed]))
-    end)
+    await_operator_rights(managed)
 
     %{name: name, managed: managed, unlabelled: unlabelled, operator: service_account("operator")}
   end

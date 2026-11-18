@@ -83,6 +83,8 @@ GitHub (`docs/releases.md`).
   name the entry, not its port. Before, they admitted only the new port, so the old pods were cut
   off until the new pods were ready. The callers of a utility service still get a new address
   with the new port, and are started again with it.
+- When EHOS refuses to list service agreements, the message now also names `ehos.release.approve`,
+  which admits the listing for an application that is not a utility service.
 - A service agreement for a caller that is no application, or that is a utility service, is now
   refused with 409 `not_requested`, as for an application that does not ask to call the service.
   Before, EHOS answered 404 `not_found`, so a person who may deploy the utility service could
@@ -90,6 +92,9 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- While an upgrade of EHOS rolls out, a console page that a server of the earlier version refuses
+  is logged as one line. Before, the report of the page's stop held the form's fields and the
+  page's state, such as the email address of a person being invited.
 - Plug 1.20.4, from 1.20.3, for EEF-CVE-2026-120287: the multipart parser counted a part with no
   headers as 0 bytes towards its length limit. A request with many such parts could make a node
   read and parse much more than the limit. EHOS parses multipart bodies on its public endpoint

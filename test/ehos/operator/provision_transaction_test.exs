@@ -10,52 +10,52 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
 
   @moduletag evidence: "D-170"
 
-  describe "the Job's transaction" do
-    setup do
-      config = Repo.config() |> Keyword.take([:hostname, :port, :database, :username, :password])
-      suffix = System.unique_integer([:positive])
-      managing = "provision_tx_#{suffix}"
-      application = "tx#{suffix}"
-      schema = "ehos_#{application}_stand_in"
+  setup do
+    config = Repo.config() |> Keyword.take([:hostname, :port, :database, :username, :password])
+    suffix = System.unique_integer([:positive])
+    managing = "provision_tx_#{suffix}"
+    application = "tx#{suffix}"
+    schema = "ehos_#{application}_stand_in"
+    {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+    Postgrex.query!(admin, "CREATE ROLE #{managing} NOLOGIN CREATEROLE", [])
+    Postgrex.query!(admin, "GRANT CREATE ON DATABASE #{database()} TO #{managing}", [])
+
+    on_exit(fn ->
       {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
-      Postgrex.query!(admin, "CREATE ROLE #{managing} NOLOGIN CREATEROLE", [])
-      Postgrex.query!(admin, "GRANT CREATE ON DATABASE #{database()} TO #{managing}", [])
 
-      on_exit(fn ->
-        {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+      for sql <- [
+            "DROP SCHEMA IF EXISTS #{schema}",
+            "DROP ROLE IF EXISTS #{schema}_owner, #{schema}_app, #{schema}_read, #{schema}_write",
+            "REVOKE CREATE ON DATABASE #{database()} FROM #{managing}",
+            "DROP ROLE IF EXISTS #{managing}"
+          ],
+          do: Postgrex.query!(admin, sql, [])
+    end)
 
-        for sql <- [
-              "DROP SCHEMA IF EXISTS #{schema}",
-              "DROP ROLE IF EXISTS #{schema}_owner, #{schema}_app, #{schema}_read, #{schema}_write",
-              "REVOKE CREATE ON DATABASE #{database()} FROM #{managing}",
-              "DROP ROLE IF EXISTS #{managing}"
-            ],
-            do: Postgrex.query!(admin, sql, [])
-      end)
-
-      {:ok, conn} =
-        Postgrex.start_link(
-          Keyword.merge(config,
-            pool_size: 1,
-            after_connect: &Postgrex.query!(&1, "SET ROLE #{managing}", [])
-          )
+    {:ok, conn} =
+      Postgrex.start_link(
+        Keyword.merge(config,
+          pool_size: 1,
+          after_connect: &Postgrex.query!(&1, "SET ROLE #{managing}", [])
         )
+      )
 
-      request = %{
-        binding: %Binding{
-          application: application,
-          environment: "stand-in",
-          resource: "external",
-          schema: schema
-        },
-        passwords: %{owner: password(), app: password()},
-        limits: %{owner: 5, app: 20},
-        administrator: nil
-      }
+    request = %{
+      binding: %Binding{
+        application: application,
+        environment: "stand-in",
+        resource: "external",
+        schema: schema
+      },
+      passwords: %{owner: password(), app: password()},
+      limits: %{owner: 5, app: 20},
+      administrator: nil
+    }
 
-      %{admin: admin, conn: conn, request: request, schema: schema}
-    end
+    %{admin: admin, conn: conn, request: request, schema: schema}
+  end
 
+  describe "the Job's transaction" do
     test "commits what it made", %{admin: admin, conn: conn, request: request, schema: schema} do
       assert {:ok, %{"provisioned" => true}} =
                Postgrex.transaction(conn, &Provision.transaction(&1, request))
@@ -99,6 +99,60 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       refute message =~ "SCRAM"
       assert made(admin, schema) == []
     end
+  end
+
+  describe "the removal's transaction" do
+    setup :provisioned_to_drop
+
+    # D-170: PostgreSQL's plain DROP ROLE refuses a role that owns something, and none of the
+    # binding's four roles is dropped then.
+    test "keeps every role when one still owns something", %{
+      admin: admin,
+      conn: conn,
+      binding: binding,
+      schema: schema
+    } do
+      config = Repo.config() |> Keyword.take([:hostname, :port, :database, :username, :password])
+      left = "public.#{schema}_left"
+
+      on_exit(fn ->
+        {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+        Postgrex.query!(admin, "DROP TABLE IF EXISTS #{left}", [])
+      end)
+
+      Postgrex.query!(admin, "CREATE TABLE #{left} (id int)", [])
+      Postgrex.query!(admin, "ALTER TABLE #{left} OWNER TO #{schema}_owner", [])
+
+      assert {:error, %{"reason" => "ProvisioningFailed", "message" => message}} =
+               Postgrex.transaction(conn, &Provision.removal_transaction(&1, %{binding: binding}))
+
+      assert message =~ "cannot be dropped because some objects depend on it"
+      assert length(made(admin, schema)) == 4
+    end
+
+    test "commits the drop of the four roles", %{
+      admin: admin,
+      conn: conn,
+      binding: binding,
+      schema: schema
+    } do
+      assert {:ok, %{"provisioned" => true, "reason" => "Removed"}} =
+               Postgrex.transaction(conn, &Provision.removal_transaction(&1, %{binding: binding}))
+
+      assert made(admin, schema) == []
+    end
+  end
+
+  # What the provisioning made for a binding whose data is dropped, committed, and its schema
+  # dropped as the reclaim Job would.
+  defp provisioned_to_drop(%{admin: admin, conn: conn, request: request, schema: schema}) do
+    binding = %{request.binding | reclaim: true}
+
+    {:ok, %{"provisioned" => true}} =
+      Postgrex.transaction(conn, &Provision.transaction(&1, %{request | binding: binding}))
+
+    Postgrex.query!(admin, "DROP SCHEMA #{schema}", [])
+    %{binding: binding}
   end
 
   defp made(admin, schema) do

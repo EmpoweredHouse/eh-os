@@ -117,6 +117,13 @@ Look for these on purpose; each one has already happened here.
   before any claim, where the instance path first reads its role objects: a binding colliding
   with another's kept roles would have replaced their password. Read each write in ehos-data on
   the new path, and ask what the old one checks first.
+- On a database outside the installation, the Jobs' SQL holds what admission holds on an instance
+  (D-170). #1678's first draft let a binding whose data is dropped take over roles kept for a
+  removed production environment's data of the same name, which its teardown then dropped; and it
+  started the reclaim Job, which signs in as the binding's owner role, for a binding whose
+  provisioning never made that role, so the teardown never ended. For each destructive step there,
+  ask which earlier check proves the data is the binding's and dropped with it, and whether the
+  role a Job signs in as is there.
 - The operator reads only in namespaces it made or the chart gave it a Role in. Elsewhere, an
   environment that does not exist included, the API server answers 403, not 404, and the unit
   tests' fake cluster answers 404 everywhere. #1664's first guard read another environment's

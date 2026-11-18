@@ -36,7 +36,9 @@ defmodule Ehos.Operator.Binding do
   # D-100: whether its data is dropped with its deployment, as the spec asks.
   # D-143: the environment's type, which the operator reads from the EhosEnvironment, and the Jobs'
   # PriorityClass follows.
-  defstruct @enforce_keys ++ [reclaim: false, environment_type: nil]
+  # D-170: whether an earlier deployment of the binding had its data ready, as the governance plane
+  # recorded it; on a database outside the installation, the provisioning Job then makes no schema.
+  defstruct @enforce_keys ++ [reclaim: false, data_ready: false, environment_type: nil]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
@@ -45,6 +47,7 @@ defmodule Ehos.Operator.Binding do
           resource: String.t(),
           schema: String.t(),
           reclaim: boolean(),
+          data_ready: boolean(),
           environment_type: :production | :ephemeral | nil
         }
 
@@ -105,7 +108,8 @@ defmodule Ehos.Operator.Binding do
          environment: environment,
          resource: resource,
          schema: schema,
-         reclaim: data["reclaim"] == "delete"
+         reclaim: data["reclaim"] == "delete",
+         data_ready: data["ready"] == true
        }}
     else
       _invalid ->

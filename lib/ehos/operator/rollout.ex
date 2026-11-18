@@ -109,11 +109,17 @@ defmodule Ehos.Operator.Rollout do
 
   # Only the operator writes the status, and only from a spec the definition held to its rules,
   # which do not reach the status. So a spec kept there is put back only for the same application
-  # and environment, with the same data, which a spec never changes.
+  # and environment, with the same binding, which a spec never changes. D-170: a later spec may say
+  # the binding's data was ready, which an earlier one did not, and the definition lets it.
   defp keepable?(%{} = kept, spec),
-    do: Enum.all?(["application", "environment", "data"], &(kept[&1] == spec[&1]))
+    do:
+      kept["application"] == spec["application"] and kept["environment"] == spec["environment"] and
+        bound_to(kept["data"]) == bound_to(spec["data"])
 
   defp keepable?(_kept, _spec), do: false
+
+  defp bound_to(%{} = data), do: Map.delete(data, "ready")
+  defp bound_to(data), do: data
 
   @doc """
   Whether `deployment`, the `Deployment` as the API server returned it, reports the rollout of

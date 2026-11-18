@@ -179,6 +179,16 @@ defmodule Ehos.Operator.RolloutTest do
       end
     end
 
+    # D-170: a later deployment says its binding's data was ready; the binding is the same.
+    test "a spec kept before its binding's data was ready is put back" do
+      data = %{"resource" => "shared", "schema" => "ehos_ledger_production"}
+      kept = Map.put(spec(@old, "d-0"), "data", data)
+      stalled = Map.put(spec(@new), "data", Map.put(data, "ready", true))
+      resource = resource(stalled, 2, %{"stalled" => 2, "lastAvailable" => kept})
+
+      assert Rollout.source(resource) == {:restore, kept}
+    end
+
     test "a later rollout of an available spec that did not progress is not progressing" do
       stalled =
         deployment("2", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})

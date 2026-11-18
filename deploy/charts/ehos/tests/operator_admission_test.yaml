@@ -466,17 +466,30 @@ tests:
           path: spec.variables[?(@.name == "dataJobCommand")].expression
           pattern: "'Ehos.Operator.ResourceCheck.run\\(\\)' : 'Ehos.Operator.Provision.run\\(\\)'"
       - matchRegex:
-          path: spec.variables[?(@.name == "dataJobVariables")].expression
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
           pattern: "'EHOS_OWNER_PASSWORD:ehos-role-ehos-' \\+ variables.provisionApplication \\+ '-' \\+\\s+variables.provisionEnvironment \\+ '-owner/password'"
       - matchRegex:
           path: spec.variables[?(@.name == "provisionApplication")].expression
           pattern: "matches\\('\\^\\[a-z\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\$'\\)"
       - matchRegex:
           path: spec.variables[?(@.name == "dataJob")].expression
-          pattern: "variables.dataJobEnv == variables.dataJobVariables"
+          pattern: "variables.dataJobVariables.exists\\(set, set == variables.dataJobEnv\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionBinding")].expression
+          pattern: "\\('ehos_' \\+ variables.provisionApplication \\+ '_' \\+ variables.provisionEnvironment\\).size\\(\\) > 57 \\? \\['-'\\]"
+
+  # D-170: after the binding's names, a provisioning's two passwords and then, each only when
+  # set, that its data is dropped with it and that an earlier deployment had it ready; or a
+  # removal's action, with no password.
+  - it: lets a provisioning Job say its data is dropped or was ready, and a removal Job remove without a password
+    documentIndex: 0
+    asserts:
       - matchRegex:
           path: spec.variables[?(@.name == "dataJobVariables")].expression
-          pattern: "\\('ehos_' \\+ variables.provisionApplication \\+ '_' \\+ variables.provisionEnvironment\\).size\\(\\) > 57 \\? \\['-'\\]"
+          pattern: "variables.provisionPasswords,\\s+variables.provisionPasswords \\+ \\['EHOS_RECLAIM=delete'\\],\\s+variables.provisionPasswords \\+ \\['EHOS_DATA_READY=true'\\],\\s+variables.provisionPasswords \\+ \\['EHOS_RECLAIM=delete', 'EHOS_DATA_READY=true'\\],\\s+variables.provisionBinding \\+ \\['EHOS_ACTION=remove'\\]\\]"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
+          pattern: "^variables.provisionBinding \\+ \\["
 
   # The keeper's pull credentials in ehos-data, whose copies the installer makes there.
   - it: lets a check Job pull with the keeper's credentials alone
