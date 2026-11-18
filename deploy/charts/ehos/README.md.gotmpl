@@ -245,7 +245,8 @@ schemas from the role it named before, with every grant of a group that role mad
 while every line of the check passes. It counts only the schemas in that database that the
 deployment's owner role owns, so a database with the same managing role on the same server keeps its
 own administrator.
-The chart refuses two entries for one database. A group whose schema was dropped while its
+The chart refuses two entries with the same `host`, `port` and `database`. It cannot tell that
+two names or ports reach one server: list each database once, under one name. A group whose schema was dropped while its
 roles stay is not taken back.
 
 A deployment removed from a production environment keeps its schema, its two roles and its two

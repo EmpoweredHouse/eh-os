@@ -468,8 +468,9 @@ defmodule Ehos.Resources do
     moves(entries)
   end
 
-  # D-187: the check before an upgrade waits for these within its Job's deadline, after its wait
-  # for the database; each is bounded on its own.
+  # D-187: the check before an upgrade runs these within its Job's deadline, after its wait for the
+  # database. Ecto's default, stated here as the bound the check is sized against; a query past it
+  # leaves the upgrade unchecked (Ehos.Release.refuse_moves/1).
   @moves_timeout :timer.seconds(15)
 
   @doc """

@@ -108,7 +108,7 @@ drops the schema as the owner role, the second Job then drops the two roles and 
 and the operator deletes their passwords; production keeps its data, as on an
 instance, and the database's administrator drops it later as the managing role, without its
 password. An upgrade that takes away or moves a database a resource binding names is refused by a
-Job of the chart before Helm changes anything, when EHOS's database answers and holds the register.
+Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
 and the upgrade goes on. Such an upgrade, and a binding made while the upgrade runs, after the Job
 read the bindings, are refused only by the new governance plane's register, after Helm changed the

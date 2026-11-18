@@ -938,7 +938,8 @@ roles start with ehos_, PostgreSQL's own with pg_, and public names every role. 
 {{- end -}}
 {{- end -}}
 {{- /* D-187: one entry for one database. Roles are the server's, and two entries' checks would
-each grant the same groups to their own administratorRole and take them back from the other's. */ -}}
+each grant the same groups to their own administratorRole and take them back from the other's.
+The chart cannot tell that two names or ports reach one server; the README asks for one name. */ -}}
 {{- $location := printf "%s:%v/%s" $host $port $database -}}
 {{- if hasKey $locations $location -}}
 {{- fail (printf "dataResources.external %s: %s is also %s's database; list a database once" $name $location (get $locations $location)) -}}
