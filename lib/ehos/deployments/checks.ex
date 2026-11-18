@@ -210,20 +210,21 @@ defmodule Ehos.Deployments.Checks do
         :ok
 
       missing ->
-        {:error,
-         for name <- missing do
-           if name in rolling_out,
-             do:
-               "needs.services: the utility service #{name} is still rolling out in " <>
-                 "#{environment.name}. Deploy this application again once the deployment of " <>
-                 "#{name} there is active",
-             else:
-               "needs.services: the utility service #{name} is not deployed in " <>
-                 "#{environment.name}. Promote it to #{environment.name} first, or remove it " <>
-                 "from needs.services"
-         end}
+        {:error, Enum.map(missing, &not_active(&1, &1 in rolling_out, environment))}
     end
   end
+
+  defp not_active(name, true = _rolling_out?, environment),
+    do:
+      "needs.services: the utility service #{name} is still rolling out in " <>
+        "#{environment.name}. Deploy this application again once the deployment of " <>
+        "#{name} there is active"
+
+  defp not_active(name, false = _rolling_out?, environment),
+    do:
+      "needs.services: the utility service #{name} is not deployed in " <>
+        "#{environment.name}. Promote it to #{environment.name} first, or remove it " <>
+        "from needs.services"
 
   def services_deployed(_environment, _runtime), do: :ok
 
