@@ -223,6 +223,9 @@ defmodule EhosWeb.EnvironmentController do
       id: binding.id,
       kind: binding.kind,
       resource: binding.resource.name,
+      # D-170: `external` for a database outside the installation, where EHOS opens no data
+      # session, which `ehosctl env bind` says.
+      provider: binding.resource.provider,
       application: binding.application && binding.application.name,
       schema: binding.schema,
       used: not is_nil(binding.used_at)
