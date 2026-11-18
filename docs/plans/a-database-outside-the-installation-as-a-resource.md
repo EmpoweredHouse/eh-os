@@ -28,12 +28,12 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
 | 3 · A deployment gets its schema and roles there | ☑ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664); [#1670](https://github.com/EmpoweredHouse/eh-os/pull/1670) |
 | 4 · A removal drops what a deployment got | ☑ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
-| 5 · The console, the API and `ehosctl` show and check it | ☐ | |
+| 5 · The console, the API and `ehosctl` show and check it | ◐ | [#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712) |
 | 6 · The guides, and the way through for an administrator and a developer | ☐ | |
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 4 is done; step 5 has not started.
+**Current:** step 5 has started ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)).
 
 **Next:** step 5. Its follow-ups from step 4: [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682), [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1691](https://github.com/EmpoweredHouse/eh-os/issues/1691), [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708).
 
