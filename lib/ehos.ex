@@ -38,6 +38,7 @@ defmodule Ehos do
       Audit,
       Audit.Event,
       Audit.NewerDatabase,
+      Audit.NewerDatabaseLog,
       DataAccess,
       DataAccess.GatewayTokens,
       DataAccess.Session,

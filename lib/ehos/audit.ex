@@ -35,7 +35,7 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Actor, Event, NewerDatabase, Unrecorded]
+    exports: [Actor, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
 
   import Ecto.Query, warn: false
 
