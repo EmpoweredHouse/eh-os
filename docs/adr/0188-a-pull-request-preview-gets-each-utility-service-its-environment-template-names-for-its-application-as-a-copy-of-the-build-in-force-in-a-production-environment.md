@@ -1,19 +1,19 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-18
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
 # D-188 · A pull request preview gets each utility service its environment template names for its application, as a copy of the build in force in a production environment
 
-*Would amend [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)
+*Amends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)
 (only the owning application is deployed in its ephemeral environment) and
 [D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
-("Not designed"), and extend
+("Not designed"), and extends
 [D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)
-(what an environment template gives an environment). Proposed: none of it holds until the user
-accepts it.*
+(what an environment template gives an environment). Not built yet:
+[#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713).*
 
 ## Context and problem statement
 
@@ -81,7 +81,7 @@ before the second one.
 
 ## Decision outcome
 
-Proposed option: **"1. The environment template names the utility services to deploy beside the
+Chosen option: **"1. The environment template names the utility services to deploy beside the
 application"**, because it is the only option that keeps every preview's data and traffic inside
 the preview's own namespace (driver 1) while it shows the service as production runs it (driver 4).
 It reuses D-161's mechanism, a template's entry set by whoever could give what it gives and checked
@@ -300,9 +300,10 @@ None of these tests exists; each must be written once the record is accepted, an
 
 Decided under [#1681](https://github.com/EmpoweredHouse/eh-os/issues/1681), where the options were
 first listed. The user decided there, on 18 November 2026, that this record is written with a
-recommendation and the status `proposed`, and that the user accepts it.
+recommendation and the status `proposed`, and that the user accepts it. The user accepted it on 18
+November 2026. [#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713) builds it.
 
-Once accepted, D-98 and D-175 each get a line under their title naming this record, and
+D-98 and D-175 each have a line under their title naming this record. Once it is built,
 [docs/ehos-yaml.md](../ehos-yaml.md) and [docs/agreements-api.md](../agreements-api.md) stop saying
 that an application in its ephemeral environment gets no address.
 

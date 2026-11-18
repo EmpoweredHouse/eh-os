@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1621) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md), [D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md)
+**Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md), [D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md), [D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)
 
 <!-- /generated -->
 
@@ -134,11 +134,13 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 - **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
   address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
-- **A utility service in another application's ephemeral environment.** Not designed: only the
-  application that owns an ephemeral environment is deployed there, so a pull request preview is
-  to run without the services it asks for.
-  [D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md),
-  which is proposed, not decided, would let an environment template name services to copy there.
+- **A utility service in a pull request preview.** The target: an environment template names, for
+  an application, the utility services to copy into each of its previews from a production
+  environment, where the version deployed there asks for them
+  ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)).
+  Not built ([#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713)): only the application
+  that owns an ephemeral environment is deployed there, so a preview runs without the services it
+  asks for.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
   of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
