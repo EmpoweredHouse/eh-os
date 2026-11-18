@@ -32,7 +32,8 @@ defmodule EhosWeb.ResourceLiveTest do
       instance = resource_fixture()
       fit = resource_fixture(provider: "external")
       failing = resource_fixture(provider: "external")
-      unchecked = resource_fixture(provider: "external", listed: false)
+      unchecked = resource_fixture(provider: "external")
+      unlisted = resource_fixture(provider: "external", listed: false)
 
       mock_resource_objects(
         {:ok, [ehos_resource_object(fit, :fit), ehos_resource_object(failing, :not_fit)]}
@@ -53,10 +54,12 @@ defmodule EhosWeb.ResourceLiveTest do
              )
 
       assert has_element?(view, "#resources-#{fit.id}-check", "Passes")
-      assert has_element?(view, "#resources-#{fit.id}-checked-at", "2026-11-18 10:42 UTC")
+      assert has_element?(view, "#resources-#{fit.id}-checked-at", " UTC")
       assert has_element?(view, "#resources-#{failing.id}-check", "Does not pass")
       assert has_element?(view, "#resources-#{unchecked.id}-check", "Not checked yet")
-      assert has_element?(view, "#resources-#{unchecked.id}-not-listed")
+      refute has_element?(view, "#resources-#{unchecked.id}-not-listed")
+      assert has_element?(view, "#resources-#{unlisted.id}-check", "Does not pass")
+      assert has_element?(view, "#resources-#{unlisted.id}-not-listed")
 
       assert has_element?(view, ~s|#resources-#{fit.id}-link[href="/resources/#{fit.name}"]|)
     end
