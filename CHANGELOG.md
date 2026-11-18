@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-18
+
 ### Added
 
 - The data gateway carries a person's data session to its database, at `data.<host>`: one
