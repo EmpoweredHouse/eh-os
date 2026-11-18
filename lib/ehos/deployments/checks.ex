@@ -17,6 +17,7 @@ defmodule Ehos.Deployments.Checks do
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.Secrets
+  alias Ehos.Services.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -199,7 +200,7 @@ defmodule Ehos.Deployments.Checks do
         %EhosYaml{serves: []}
       )
       when is_binary(id) do
-    case Ehos.Services.Agreements.callers(id, environment.id) do
+    case Agreements.callers(id, environment.id) do
       [] ->
         :ok
 

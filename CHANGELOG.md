@@ -39,6 +39,10 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- EHOS refuses a deployment of a utility service that serves nothing while applications call it
+  in that environment under a service agreement. The refusal names those applications. Withdraw
+  their service agreements first. Before, the deployment went through, and each of them lost the
+  service's address without a record.
 - The console's review of a promotion of a utility service says that the approver confirms that
   the service does what the applications that call it need. It no longer speaks of
   specifications or subscriptions, and shows no rows for capabilities or roles. While the

@@ -101,6 +101,10 @@ names a host, a service agreement there holds only after both sides agree: a per
 the service, and a person who may approve the releases of the application there. The two sides
 can be one person.
 
+While a service agreement for a utility service holds or waits in an environment, EHOS refuses a
+deployment of the service there that serves nothing. The refusal names the applications. Withdraw
+their service agreements first.
+
 | Call | Answer |
 | --- | --- |
 | `GET /api/v1/applications/:name/environments/:environment/services` | 200 `{"application", "kind", "environment", "requests": [...]}`. For a utility service, each application that asks to call it there or is agreed to. For an application, each utility service that it asks to call there or is agreed for. |
