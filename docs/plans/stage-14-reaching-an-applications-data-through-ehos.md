@@ -35,7 +35,7 @@ EHOS 0.29.0, the last release, does not.
 **Next:** nothing in this stage. Left to the user: what a write session may execute
 ([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)), and whether D-169's bound on
 recorded refusals covers a data session's ([#1723](https://github.com/EmpoweredHouse/eh-os/issues/1723)). The
-follow-ups still open are listed in the evidence record.
+follow-ups still open moved to the *Hardening* milestone; the evidence record lists them.
 
 ## Context
 

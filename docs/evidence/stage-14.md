@@ -119,9 +119,10 @@ From [ROADMAP.md, Stage 14](../ROADMAP.md#stage-14--reaching-an-applications-dat
 - **The data gateway's close after a session's end** failed its cluster test now and then: the test
   takes either close within the check's time (PR #1658).
 
-## Left
+## Carried
 
-Open under the milestone on 18 November 2026, each with its reason on the issue:
+Moved to the *Hardening* milestone on 18 November 2026, as the user decided, each with a comment
+on why and its reason on the issue:
 
 - The user's decisions: [#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075), what a write
   session may execute (an insert where a default calls a routine of the schema is refused); and
