@@ -79,7 +79,8 @@ gone from the cluster; until then creating one of that name is `being_removed`. 
 environment down within a minute of its expiry, recorded as `environment.expire` and made by EHOS
 itself.
 
-A binding is `{"id", "kind", "resource", "application", "schema", "used"}`: `application` and
+A binding is `{"id", "kind", "resource", "provider", "application", "schema", "used"}`, with its
+resource's `provider` (below): `application` and
 `schema` are null for an environment's default, and `used` says a deployment has used it, after
 which it does not move (D-54).
 
@@ -155,7 +156,7 @@ template is named by its name, and the resource it names for a kind of need by t
 | `POST /api/v1/environment-templates` `{"name", "seed_profile"?, "default"?, "quota"?, "limits"?}` | 201 `{"template": ...}`; one made the default takes that place from the one that had it |
 | `PATCH /api/v1/environment-templates/:name` `{"seed_profile"?, "default"?, "quota"?, "limits"?}` | 200 `{"template": ...}` |
 | `DELETE /api/v1/environment-templates/:name` | 200 `{"template": {"name"}}`; its name is free again, and environments made from it keep what they were made with. 409 `in_use` while it holds an application's secret as a default ([secrets-api.md](secrets-api.md)), which the template's `secret_defaults` show: those are deleted first |
-| `POST /api/v1/environment-templates/:name/bindings` `{"resource"}` | 201 `{"binding": {"kind", "resource"}}`, in place of the one it named for that kind |
+| `POST /api/v1/environment-templates/:name/bindings` `{"resource"}` | 201 `{"binding": {"kind", "resource", "provider"}}`, in place of the one it named for that kind |
 | `DELETE /api/v1/environment-templates/:name/bindings/:kind` | 200 `{"binding": {"kind"}}`; 404 when it names no resource of that kind |
 
 A template is `{"name", "seed_profile", "default", "quota", "limits", "bindings": [{"kind",

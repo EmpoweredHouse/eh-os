@@ -193,8 +193,9 @@ defmodule EhosWeb.DataSessionController do
   def message(:outside_installation, application, environment),
     do:
       "The database of #{application} in #{environment} is outside the installation, and " <>
-        "EHOS opens no data session there. Ask the administrator of that database for a " <>
-        "way in through its provider."
+        "EHOS opens no data session there. Ask the administrator of that database to make a " <>
+        "role of your own a member of #{group(application, environment, "read")} to read, or " <>
+        "of #{group(application, environment, "write")} to write, through its provider."
 
   def message(:not_applied, _application, _environment),
     do:
@@ -241,4 +242,8 @@ defmodule EhosWeb.DataSessionController do
   defp status(reason)
        when reason in [:instance_full, :not_applied, :cluster_refused, :ehos_unavailable],
        do: :service_unavailable
+
+  # D-170: the schema's two groups, which the administrator of a database outside grants.
+  defp group(application, environment, kind),
+    do: Ehos.Resources.schema_name(application, environment) <> "_" <> kind
 end

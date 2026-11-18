@@ -159,7 +159,11 @@ defmodule EhosWeb.EnvironmentTemplateController do
   end
 
   defp listed_binding(%TemplateBinding{} = binding),
-    do: %{kind: binding.kind, resource: binding.resource.name, provider: binding.resource.provider}
+    do: %{
+      kind: binding.kind,
+      resource: binding.resource.name,
+      provider: binding.resource.provider
+    }
 
   defp unreadable(conn) do
     refuse(

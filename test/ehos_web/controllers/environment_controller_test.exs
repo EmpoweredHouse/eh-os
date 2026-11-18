@@ -73,6 +73,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  "id" => binding.id,
                  "kind" => "postgres",
                  "resource" => resource.name,
+                 "provider" => "cloudnativepg",
                  "application" => nil,
                  "schema" => nil,
                  "used" => false

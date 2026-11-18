@@ -99,7 +99,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
-| `outside_installation` | Conflict | The database of `<application>` in `<environment>` is outside the installation, and EHOS opens no data session there. Ask the administrator of that database for a way in through its provider. |
+| `outside_installation` | Conflict | The database of `<application>` in `<environment>` is outside the installation, and EHOS opens no data session there. Ask the administrator of that database to make a role of your own a member of `<schema>_read` to read, or of `<schema>_write` to write, through its provider. |
 
 ### A deployment bound to a database outside the installation
 

@@ -204,10 +204,13 @@ defmodule EhosWeb.DataSessionControllerTest do
              )
              |> json_response(409)
 
+    schema = Ehos.Resources.schema_name(c.application.name, outside.name)
+
     assert message ==
              "The database of #{c.application.name} in #{outside.name} is outside the " <>
                "installation, and EHOS opens no data session there. Ask the administrator of " <>
-               "that database for a way in through its provider."
+               "that database to make a role of your own a member of #{schema}_read to read, " <>
+               "or of #{schema}_write to write, through its provider."
   end
 
   defp as(conn, person) do

@@ -613,16 +613,15 @@ defmodule Ehos.Resources do
           {:ok, %{resource: Resource.t(), check: Check.t() | nil, bindings: [Binding.t()]}}
           | {:error, :forbidden | :not_found}
   def show(scope, name) when is_binary(name) do
-    with :ok <- Environments.may_read(scope, "resource.read") do
-      case get_resource_by_name(name) do
-        nil ->
-          {:error, :not_found}
+    with :ok <- Environments.may_read(scope, "resource.read"),
+         do: shown(get_resource_by_name(name), scope)
+  end
 
-        resource ->
-          check = resource |> check() |> members_for(scope)
-          {:ok, %{resource: resource, check: check, bindings: bound_to(resource)}}
-      end
-    end
+  defp shown(nil, _scope), do: {:error, :not_found}
+
+  defp shown(%Resource{} = resource, scope) do
+    check = resource |> check() |> members_for(scope)
+    {:ok, %{resource: resource, check: check, bindings: bound_to(resource)}}
   end
 
   defp members_for(nil, _scope), do: nil
