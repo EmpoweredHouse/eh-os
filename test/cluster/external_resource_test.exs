@@ -499,9 +499,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       managed = "ehos-env-#{name}"
 
-      await("#{managed} was not made", 60, fn ->
-        match?({_output, 0}, kubectl(["get", "namespace", managed]))
-      end)
+      await_operator_rights(managed)
 
       %{managed: managed, rule_dir: dir}
     end
