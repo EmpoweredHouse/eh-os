@@ -214,6 +214,8 @@ defmodule Ehos.Deployments.Checks do
     end
   end
 
+  def services_deployed(_environment, _runtime), do: :ok
+
   defp not_active(name, true = _rolling_out?, environment),
     do:
       "needs.services: the utility service #{name} is still rolling out in " <>
@@ -225,8 +227,6 @@ defmodule Ehos.Deployments.Checks do
       "needs.services: the utility service #{name} is not deployed in " <>
         "#{environment.name}. Promote it to #{environment.name} first, or remove it " <>
         "from needs.services"
-
-  def services_deployed(_environment, _runtime), do: :ok
 
   # #1614: a utility service's newest deployment gives its callers their address, so one that
   # serves nothing would cut off every application with a service agreement for it there. Refused,
