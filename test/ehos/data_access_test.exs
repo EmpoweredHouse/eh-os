@@ -684,6 +684,23 @@ defmodule Ehos.DataAccessTest do
       assert %Session{end_reason: :revoked} = Repo.get!(Session, session.id)
     end
 
+    test "is ended by the watch's pass, also while the cluster does not list the sessions", c do
+      session = insert_session(c, person_fixture())
+      test = self()
+      Hammox.stub(ClusterMock, :list_sessions, fn -> {:error, :timeout} end)
+
+      Hammox.stub(ClusterMock, :end_session, fn name, _at ->
+        send(test, {:ended, name})
+        :ok
+      end)
+
+      start_supervised!({Watch, name: :"watch_#{System.unique_integer([:positive])}"}, id: :pass)
+
+      assert_receive {:ended, name}, 2_000
+      assert name == Session.object_name(session)
+      assert %Session{end_reason: :revoked} = Repo.get!(Session, session.id)
+    end
+
     test "is left alone once it expired or ended", c do
       person = person_fixture()
       expired = insert_session(c, person, expires_at: DateTime.add(DateTime.utc_now(), -1))
