@@ -48,7 +48,8 @@ names exist, and the record keeps what they gave.
 | `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
 | `DELETE /api/v1/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
-| `GET /api/v1/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
+| `GET /api/v1/resources` | 200 `{"resources": [...]}`, each a resource as [A resource](#a-resource) says, by name |
+| `GET /api/v1/resources/:name` | 200 `{"resource": {..., "check", "bindings"}}`, as [A resource](#a-resource) says; 404 `not_found` |
 | `POST /api/v1/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
 
 An environment is `{"name", "type", "application", "template", "expires_at", "quota", "limits",
@@ -84,6 +85,39 @@ which it does not move (D-54).
 
 Registering a resource is not a call: it stays a platform operation, `mix ehos.resources.register`
 or the release command.
+
+### A resource
+
+A resource is `{"name", "kind", "provider", "version", "host", "port", "database", "listed",
+"serves", "state", "checked_at"}`:
+
+| Field | What it holds |
+| --- | --- |
+| `provider` | `cloudnativepg` for an instance in the installation, `external` for a database outside it |
+| `host`, `port`, `database` | Where a database outside the installation is. They are null for an instance. |
+| `listed` | False when the chart no longer lists the resource. EHOS keeps it for the bindings that name it, and refuses a new binding to it (`not_listed`). |
+| `serves` | `production`, `non_production`, or null until a person sets it |
+| `state` | What the last check of a database outside the installation found: `fit`, `not_fit`, `not_checked` or `unread`. It is null for an instance. |
+| `checked_at` | When that check ran, or null |
+
+The operator checks a database outside the installation every hour, and when its entry in the chart
+changes. A deployment bound to it is refused unless `state` is `fit`.
+
+- `fit`: each line of the check of the entry as it is now passed.
+- `not_fit`: a line failed.
+- `not_checked`: the check has not run yet, or not since the entry changed.
+- `unread`: EHOS cannot read the check from the cluster now.
+
+`GET /api/v1/resources/:name` adds two fields:
+
+- `check` is null for an instance. For a database outside it is `{"message", "server_version",
+  "lines", "groups", "groups_omitted"}`. `message` says why the state is what it is. Each line is
+  `{"name", "passed", "message"}`, in the order the check ran them. Each group is a group role of a
+  schema, `{"name", "members", "listed"}`: `members` is how many roles are its direct members, and
+  `listed` names up to 20 of them as `{"role", "admin", "inherit", "set"}`. `listed` is null for a
+  caller who does not hold `ehos.resource.manage`.
+- `bindings` lists the bindings that name the resource, each `{"environment", "application",
+  "schema", "used"}`.
 
 ### An environment's own quota
 
@@ -161,6 +195,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 409 | `being_removed` | The cluster still removes an environment of that name. Try again later |
 | 409 | `not_its_environment` | Binding an application's resource in an ephemeral environment of another application, which holds nothing of this one (D-98, #654) |
 | 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
+| 409 | `not_listed` | Binding a resource that the chart no longer lists |
 | 409 | `default_taken` | Another decision made a different template the default meanwhile; trying again takes the place from it |
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |

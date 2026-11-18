@@ -30,6 +30,7 @@ defmodule Ehos.Environments.Templates do
           :forbidden
           | :not_found
           | :not_classified
+          | :not_listed
           | :across_the_line
           | :default_taken
           | :no_binding

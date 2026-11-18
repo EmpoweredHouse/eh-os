@@ -7,7 +7,10 @@ defmodule Ehos.ResourcesFixtures do
   alias Ehos.Repo
   alias Ehos.Resources.{Binding, Resource}
 
-  @doc "A registered PostgreSQL resource, serving `serves` (nil: not classified)."
+  @doc """
+  A registered PostgreSQL resource, serving `serves` (nil: not classified), that the chart lists
+  unless `listed: false`.
+  """
   def resource_fixture(attrs \\ %{}) do
     attrs = Map.new(attrs)
     serves = Map.get(attrs, :serves, :production)
@@ -26,7 +29,8 @@ defmodule Ehos.ResourcesFixtures do
           provider: Map.get(attrs, :provider, "cloudnativepg"),
           version: Map.get(attrs, :version, 18),
           serves: serves,
-          serves_set_at: serves && DateTime.utc_now(:second)
+          serves_set_at: serves && DateTime.utc_now(:second),
+          listed: Map.get(attrs, :listed, true)
         },
         location
       )
@@ -40,5 +44,63 @@ defmodule Ehos.ResourcesFixtures do
       kind: resource.kind,
       resource_id: resource.id
     })
+  end
+
+  @doc """
+  The `EhosResource` object the operator would leave for `resource`, a database outside the
+  installation, after a check of `state`: `:fit`, `:not_fit`, `:stale` (a pass of an earlier
+  generation) or `:not_checked`. `groups` is the status's list as the check writes it.
+  """
+  def ehos_resource_object(resource, state, groups \\ []) do
+    %{
+      "metadata" => %{"name" => resource.name, "generation" => 2},
+      "spec" => %{
+        "provider" => "external",
+        "host" => resource.host,
+        "port" => resource.port,
+        "database" => resource.database
+      },
+      "status" => ehos_resource_status(state, groups)
+    }
+  end
+
+  defp ehos_resource_status(:not_checked, _groups), do: %{}
+
+  defp ehos_resource_status(state, groups) do
+    {fit, generation, line} =
+      case state do
+        :fit ->
+          {"True", 2, %{"name" => "version", "passed" => true, "message" => "PostgreSQL 17."}}
+
+        :stale ->
+          {"True", 1, %{"name" => "version", "passed" => true, "message" => "PostgreSQL 17."}}
+
+        :not_fit ->
+          {"False", 2,
+           %{
+             "name" => "certificate",
+             "passed" => false,
+             "message" => "The certificate does not verify."
+           }}
+      end
+
+    %{
+      "checkedAt" => "2026-11-18T10:42:00Z",
+      "serverVersion" => "17.2",
+      "conditions" => [
+        %{
+          "type" => "Fit",
+          "status" => fit,
+          "observedGeneration" => generation,
+          "message" => line["message"]
+        }
+      ],
+      "checks" => [
+        %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
+        line
+      ],
+      "groups" => groups,
+      "groupsOmitted" => 0
+    }
   end
 end

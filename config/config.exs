@@ -49,6 +49,7 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
 # The governance plane reaches no Kubernetes API unless config/dev.exs or config/runtime.exs names
 # its connection.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, conn: nil
+config :ehos, Ehos.Resources.Cluster, impl: Ehos.Resources.ClusterImpl
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl

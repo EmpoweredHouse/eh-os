@@ -16,6 +16,7 @@ defmodule Ehos.Deployments.Checks do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.Resources.Check
   alias Ehos.Secrets
 
   import Ecto.Query, only: [from: 2]
@@ -101,7 +102,7 @@ defmodule Ehos.Deployments.Checks do
   defp bind(%Environment{name: name} = environment, %EhosYaml.Database{} = asks, resolved) do
     case resolved do
       {:ok, resource, schema} ->
-        {:bound, "#{resource.name}, PostgreSQL #{resource.version}, schema #{schema}"}
+        checked(resource, name, schema)
 
       {:error, :unbound} ->
         {:refused, "#{name} has no resource bound for a #{asks.engine} database"}
@@ -131,6 +132,20 @@ defmodule Ehos.Deployments.Checks do
         {:refused,
          "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
            Resources.listed(environments)}
+    end
+  end
+
+  # D-170, FM-28: a database outside the installation takes a deployment only while the last check
+  # of its entry as it is now passed, as the operator reads it; an instance has no such check.
+  defp checked(resource, environment, schema) do
+    case Resources.check(resource) do
+      %Check{state: state, message: message} when state != :fit ->
+        {:refused,
+         "#{resource.name}, bound in #{environment}, is a database outside the installation " <>
+           "that EHOS has not found fit: #{message}"}
+
+      _fit_or_instance ->
+        {:bound, "#{resource.name}, PostgreSQL #{resource.version}, schema #{schema}"}
     end
   end
 

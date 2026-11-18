@@ -237,6 +237,8 @@ defmodule EhosWeb.Router do
       post "/environment-templates/:name/bindings", EnvironmentTemplateController, :bind
       delete "/environment-templates/:name/bindings/:kind", EnvironmentTemplateController, :unbind
       get "/resources", ResourceController, :index
+      # D-170 (#1712): one resource, with what the last check of a database outside found.
+      get "/resources/:name", ResourceController, :show
       post "/resources/:name/classify", ResourceController, :classify
       get "/role-bindings", RoleBindingController, :index
       get "/role-bindings/roles", RoleBindingController, :roles

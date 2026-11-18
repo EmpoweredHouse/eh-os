@@ -39,6 +39,12 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- `GET /api/v1/resources` gives each resource its `host`, `port` and `database`, whether the chart
+  still lists it (`listed`), and for a database outside the installation the state of its last
+  check and when it ran. `GET /api/v1/resources/:name` shows one resource, the lines of its last
+  check, and the bindings that name it.
+- EHOS refuses to bind a resource that the chart no longer lists, with `not_listed`. An upgrade
+  marks such a resource, and an upgrade that lists it again takes the mark away.
 - Each upgrade runs a Job first, with the new image, which signs in to EHOS's database as its
   owner and refuses an upgrade that takes away or moves a database outside the installation that a
   resource binding names. Helm deletes the Job once it succeeds and keeps one that refused, with
