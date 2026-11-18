@@ -182,6 +182,8 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
       # #1033: the deployments and registrations each caller reads the parts of at once.
       EhosWeb.PartsReaders,
+      # #1620: the hosts each manifest version names, read once on a node.
+      Ehos.Applications.HostsKept,
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
       {Ehos.DeploymentIdentities.Refusals, flush: settings.starts.refusals_flush},

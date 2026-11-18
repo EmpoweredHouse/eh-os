@@ -39,7 +39,8 @@ defmodule Ehos.Applications do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Scope}
-  alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion, VersionInForce}
+  alias Ehos.Applications.{Application, EhosYaml, HostsKept, Manifest, ManifestVersion}
+  alias Ehos.Applications.VersionInForce
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments.Environment
@@ -869,26 +870,41 @@ defmodule Ehos.Applications do
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => [String.t()]}
   def egress_in_force([]), do: %{}
 
-  def egress_in_force(pairs) when is_list(pairs),
-    do:
-      pairs |> versions_in_force() |> each_once(&(&1 |> ManifestVersion.authority() |> egress()))
+  # A version never changes, so its hosts are read from its manifest once on a node (#1620): the
+  # poller asks for them each pass.
+  def egress_in_force(pairs) when is_list(pairs) do
+    in_force = version_ids_in_force(pairs)
+    hosts = in_force |> Map.values() |> Enum.uniq() |> HostsKept.hosts(&egress_of_versions/1)
 
-  # The version in force for each pair that has one: the keys first, light, over every application
-  # × environment the pairs name; then only the versions in force where a pair asks.
-  defp versions_in_force(pairs) do
+    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(hosts, version_id)} end)
+  end
+
+  defp egress_of_versions(version_ids),
+    do:
+      Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
+      |> Map.new(&{&1.id, &1 |> ManifestVersion.authority() |> egress()})
+
+  # The id of the version in force for each pair that has one: over every application ×
+  # environment the pairs name, then only where a pair asks.
+  defp version_ids_in_force(pairs) do
     wanted = MapSet.new(pairs)
     applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    in_force =
-      Repo.all(
-        from f in VersionInForce,
-          where: f.application_id in ^applications and f.environment_id in ^environments,
-          select: {{f.application_id, f.environment_id}, f.manifest_version_id}
-      )
-      |> Enum.filter(fn {pair, _version_id} -> MapSet.member?(wanted, pair) end)
+    Repo.all(
+      from f in VersionInForce,
+        where: f.application_id in ^applications and f.environment_id in ^environments,
+        select: {{f.application_id, f.environment_id}, f.manifest_version_id}
+    )
+    |> Enum.filter(fn {pair, _version_id} -> MapSet.member?(wanted, pair) end)
+    |> Map.new()
+  end
 
-    version_ids = in_force |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+  # The version in force for each pair that has one: the keys first, light, then only the versions
+  # in force where a pair asks.
+  defp versions_in_force(pairs) do
+    in_force = version_ids_in_force(pairs)
+    version_ids = in_force |> Map.values() |> Enum.uniq()
 
     versions =
       if version_ids == [],
