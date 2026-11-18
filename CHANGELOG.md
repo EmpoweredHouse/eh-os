@@ -87,6 +87,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- EHOS ends a person's database session within about 10 seconds once the person no longer may
+  hold it: a role binding removed, a grant revoked, an entry of an environment template removed,
+  or the person disabled. Before, it ended such a session only when a tunnel through the data
+  gateway was open, so the session's role could sign in from elsewhere until it expired.
 - While an upgrade of EHOS rolls out, a console page that a server of the earlier version refuses
   is logged as one line. Before, the report of the page's stop held the form's fields and the
   page's state, such as the email address of a person being invited.
