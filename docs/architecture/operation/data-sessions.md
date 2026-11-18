@@ -11,8 +11,8 @@
 A person who needs to look at the rows behind a bug asks EHOS for a **data session**: a
 time-limited way into one application's database in one environment
 ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)).
-EHOS decides it from the person's role bindings, and records its opening, its refusal and its
-end.
+EHOS decides it from the person's role bindings, and records its opening, a refusal to open it,
+and its end.
 
 A data session is for the instances EHOS runs. On a
 [database outside the installation](resources-and-schemas.md#a-database-outside-the-installation)
@@ -93,8 +93,13 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   seconds, and each of 50 opened together within 30 seconds
   ([D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)).
 - **A connection that took its group on, an open cursor and an open transaction** keep what they
-  had after a session's end, until the keeper ends the connection. With the keeper stopped, a
-  connection made from an environment's pod, which passes no gateway, stays open.
+  had after a session's end, until the keeper ends the connection. With the keeper stopped, or not
+  reaching an instance (an instance taken out of the chart's list, its own stale connections, an
+  IPv6-only cluster: [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
+  [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection made from an
+  environment's pod, which passes no gateway, stays open.
+- **A tunnel the gateway refuses leaves no record**
+  ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)).
 - **What a session made as its group**, a large object or a default privilege, belongs to the
   group and stays after the session; the next session of that level can use it. A session can
   fill an instance's storage with large objects until it ends.
@@ -104,8 +109,8 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   reads every session to that instance, and a `db tunnel` session to another whose client does not
   enforce channel binding.
 - **A session's role signs in from any address that reaches its instance.** A person who holds
-  its password can sign in from a pod of an application bound to the same instance, outside the
-  gateway and its checks ([#1707](https://github.com/EmpoweredHouse/eh-os/issues/1707)).
+  its password can sign in from a pod of an application bound to the same instance, in any
+  environment, outside the gateway and its checks ([#1707](https://github.com/EmpoweredHouse/eh-os/issues/1707)).
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
 

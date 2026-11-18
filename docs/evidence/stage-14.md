@@ -15,7 +15,7 @@ to step 9's (#1721), and EmpoweredHouse/ehos-tools#924 for step 6. The plan is
 
 | Item | Value |
 | --- | --- |
-| EHOS | `main` at `d97af54a`, the merge of PR #1715 on 18 November 2026, which holds every step and the closing test with `ehosctl` 0.44.0. The closing test passed all eight points in PR #1715's [run 44258958729](https://github.com/EmpoweredHouse/eh-os/actions/runs/44258958729) on `f1edd02b`, shard "full": 26 passed, none skipped. The other shards of that run passed but "core 3 of 3", which failed only in `Ehos.Cluster.ExternalResourceTest`'s `setup_all` (#1718, a test of another plan, fixed by PR #1717 and on `main` from `82f78b1b`); `DataGatewayTest` passed in that shard. `main` at `93c200f1`, which holds that fix, ran every tier by hand in [run 44390972877](https://github.com/EmpoweredHouse/eh-os/actions/runs/44390972877) |
+| EHOS | `main` at `d97af54a`, the merge of PR #1715 on 18 November 2026, which holds every step and the closing test with `ehosctl` 0.44.0. The closing test passed all eight points in PR #1715's [run 44258958729](https://github.com/EmpoweredHouse/eh-os/actions/runs/44258958729) on `f1edd02b`, shard "full": 26 passed, none skipped. The other shards of that run passed but "core 3 of 3", which failed only in `Ehos.Cluster.ExternalResourceTest`'s `setup_all` (#1718, a test of another plan, fixed by PR #1717, on `main` from `d2f96846`); `DataGatewayTest` passed in that shard. #1686's fix, PR #1711, merged after it (`82f78b1b`): its own [run 44253398299](https://github.com/EmpoweredHouse/eh-os/actions/runs/44253398299) on `d2329085` passed every core shard. `main` at `93c200f1`, which holds both fixes, ran every tier by hand in [run 44390972877](https://github.com/EmpoweredHouse/eh-os/actions/runs/44390972877) |
 | `ehosctl` | 0.42.0, tag `v0.42.0` in ehos-tools, published on 17 November 2026: `db connect`, `db tunnel`, `db sessions` and `db end` (EmpoweredHouse/ehos-tools#924, PRs EmpoweredHouse/ehos-tools#961 and #967). 0.44.0, tag `v0.44.0`, published on 18 November 2026: `db connect` starts `psql` on a terminal (EmpoweredHouse/ehos-tools#976, #977, #986). The cluster tests run 0.44.0, pinned by SHA-256 in `Ehos.Dev.Ehosctl` |
 | `ehos_tunnel` | 0.1.0, from ehos-tools at the commit tagged `ehos_tunnel-v0.1.0`, which `mix.exs` pins: the tunnel's wire, shared by the data gateway, eh-os's tests and `ehosctl` ([D-180](../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md)) |
 | The cluster | CI's k3d cluster, its two instances `shared`, with a standby, and `trial`, CloudNativePG 1.30.1 and PostgreSQL 18; the closing test's application is ehos-ledger in production on `shared` |
@@ -36,7 +36,7 @@ to step 9's (#1721), and EmpoweredHouse/ehos-tools#924 for step 6. The plan is
 | 3d · The keeper, D-178 | PR #1602 (`f5e26bd7`), 14 November 2026 | Run 43597643744 on `48deb77b`, twice: every keeper test passed, and `RolloutTest` failed in its setup for want of CPU (#1609, fixed by PR #1610) |
 | 4 · A session: decided, recorded, ended | PR #1608 (`f307f962`), #1617 (`73518f0b`), 16 November 2026 | [Run 43678840690](https://github.com/EmpoweredHouse/eh-os/actions/runs/43678840690) on #1608's head, 273 passed; [run 43717709806](https://github.com/EmpoweredHouse/eh-os/actions/runs/43717709806) on #1617's head, 273 passed |
 | 5 · The data gateway, D-179 to D-181 | PR #1626 (`c4125e0b`), 17 November 2026 | On its head `e4f4d62d`, run 44033730157 failed in `DataGatewayTest`'s close after an end, which PR #1658 made wait for either close. On `main`, [run 44099477364](https://github.com/EmpoweredHouse/eh-os/actions/runs/44099477364) at `708ee76f`: every core shard passed |
-| 6 · `ehosctl db connect` and `db tunnel` | ehos-tools PRs #961, #967 (`b4d751dd`), 17 November 2026; `ehosctl` 0.42.0 | ehos-tools' own CI |
+| 6 · `ehosctl db connect` and `db tunnel` | ehos-tools PRs #961 (`b4d751dd`), #967 (`d9da711f`), 17 November 2026; `ehosctl` 0.42.0 | ehos-tools' own CI |
 | 7 · The console's sessions | PR #1650 (`f302f50b`), #1659, 17 November 2026 | No path Cluster runs. Cluster ran on #1650's head anyway, run 44046859029, and failed only in the same `DataGatewayTest` close, before PR #1658 |
 | 8 · The closing test | PR #1669, #1671 (`54a4359c`), #1715 (`d97af54a`), 17 and 18 November 2026 | [Run 44258958729](https://github.com/EmpoweredHouse/eh-os/actions/runs/44258958729), shard "full", all eight points |
 
@@ -73,7 +73,7 @@ cites its run.
 | --- | --- | --- |
 | D-116, D-171 | P-3 with a role an `EhosSession` made: a temporary table, another schema, a routine of the migrations | In part. `binding_test.exs` shows each with a role made a member of the group as a session's role is, and point 8 that no role holds two schemas ([#1538](https://github.com/EmpoweredHouse/eh-os/issues/1538)) |
 | D-116 | No password in the instance's log after a failed statement | Not shown ([#1538](https://github.com/EmpoweredHouse/eh-os/issues/1538)) |
-| D-116 | A resource binding taken down ends its sessions, and no other binding's | In Check only: `test/ehos/operator/session_controller_test.exs`, "with no deployment, or one being removed, is ended, and nothing is written"; `data_access_test.exs`, "ends every open session on its application × environment first, recorded, writing nothing to the cluster" |
+| D-116 | A resource binding taken down ends its sessions, and no other resource binding's | In Check only: `test/ehos/operator/session_controller_test.exs`, "with no deployment, or one being removed, is ended, and nothing is written"; `data_access_test.exs`, "ends every open session on its application × environment first, recorded, writing nothing to the cluster" |
 | D-171 | The keeper signs in and ends an expired session while sessions hold every connection the instance does not reserve | Not shown ([#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601), item 3) |
 | D-171 | After an upgrade from 0.28.0, `ehos_sessions` is disarmed and dropped | On an instance made as 0.28.0 left it, not by an upgrade: `sessions_role_test.exs`, "an instance 0.28.0 left the role on keeps it disarmed while a kept schema holds it, …" (core 2) |
 | D-171, D-177 | One session signs in within 2 seconds, each of 50 together within 30 | Pass in the load shard of run 44258958729: `test/cluster/data_session_test.exs`, "a session opened alone signs in within 2 seconds, and its end through the API takes its sign-in", "of 50 sessions opened together, each signs in within 30 seconds of its request". The bound of 30 seconds failed twice on a busy node ([#1624](https://github.com/EmpoweredHouse/eh-os/issues/1624)) |
@@ -125,7 +125,8 @@ Open under the milestone on 18 November 2026, each with its reason on the issue:
 
 - The user's decisions: [#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075), what a write
   session may execute (an insert where a default calls a routine of the schema is refused); and
-  whether D-169 is amended for data sessions' bounded refusals, asked on #1606;
+  [#1723](https://github.com/EmpoweredHouse/eh-os/issues/1723), whether D-169's bound on recorded
+  refusals covers a data session's;
 - [#1707](https://github.com/EmpoweredHouse/eh-os/issues/1707), admit a session's role only from the
   data gateway, which the user chose as a second guard to #1686;
 - [#1656](https://github.com/EmpoweredHouse/eh-os/issues/1656), a session's answer names no schema,
@@ -179,6 +180,9 @@ and a second person for production data ([#1072](https://github.com/EmpoweredHou
   for a schema kept from a removed deployment (#1558).
 - **Several steps merged before their Cluster job ended** (3a, 3b, 3c, 5). Each one's Cluster on
   `main` is in the table of steps; 3b's failed once on `main` in its own area before it passed.
+- **EHOS 0.29.0 opens sessions through the API and runs no data gateway.** It holds step 4 and not
+  step 5, so on that release a session's role is reached only from a pod bound to its instance
+  (#1707), and without #1686's fix.
 - **The full tier ran on a pull request's run.** Run 44258958729 is PR #1715's, as D-183 lets a
   pull request with the label `cluster-full` run every tier; its shard "core 3 of 3" failed only on
   #1718.

@@ -23,7 +23,7 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 3d · The keeper | ☑ merged on 14 November 2026 (`f5e26bd7`); its keeper tests passed on CI's Cluster job, which failed in `RolloutTest` for want of CPU on its node ([#1609](https://github.com/EmpoweredHouse/eh-os/issues/1609)); [D-178](../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) accepted | [#1600](https://github.com/EmpoweredHouse/eh-os/issues/1600); PR #1602 |
 | 4 · A session: decided, recorded, ended | ☑ merged on 16 November 2026 (`73518f0b`), Cluster passed on both pull requests | [#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606); PRs #1608, #1617 |
 | 5 · The data gateway | ☑ merged on 17 November 2026 (`c4125e0b`), before CI's Cluster job on it ended; [D-179](../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md) and [D-181](../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md) accepted by the user | [#1623](https://github.com/EmpoweredHouse/eh-os/issues/1623); PR #1626 |
-| 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☑ merged in ehos-tools on 17 November 2026 (`b4d751dd`) and released in [`ehosctl` 0.42.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.42.0); not yet run against a real data gateway | [EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924); ehos-tools PRs [#961](https://github.com/EmpoweredHouse/ehos-tools/pull/961), [#967](https://github.com/EmpoweredHouse/ehos-tools/pull/967) |
+| 6 · `ehosctl db connect` and `db tunnel` (ehos-tools) | ☑ merged in ehos-tools on 17 November 2026 (`b4d751dd`) and released in [`ehosctl` 0.42.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.42.0); run against the data gateway in step 8's closing test with 0.44.0 | [EmpoweredHouse/ehos-tools#924](https://github.com/EmpoweredHouse/ehos-tools/issues/924); ehos-tools PRs [#961](https://github.com/EmpoweredHouse/ehos-tools/pull/961), [#967](https://github.com/EmpoweredHouse/ehos-tools/pull/967) |
 | 7 · The console's sessions | ☑ merged on 17 November 2026 (`f302f50b`); Cluster does not run for it (no path it installs or runs) | [#1647](https://github.com/EmpoweredHouse/eh-os/issues/1647); PR #1650 |
 | 8 · The closing test | ☑ merged 18 November 2026: all eight points passed on CI's Cluster job, with `ehosctl` 0.44.0 | [#1668](https://github.com/EmpoweredHouse/eh-os/issues/1668); PRs #1669, #1671, #1715 |
 | 9 · Close the stage | ☑ the evidence record ([stage-14.md](../evidence/stage-14.md)), the roadmap and the architecture | [#1721](https://github.com/EmpoweredHouse/eh-os/issues/1721) |
@@ -33,8 +33,8 @@ opens a data session with `ehosctl` 0.44.0 or later on an installation that runs
 EHOS 0.29.0, the last release, does not.
 
 **Next:** nothing in this stage. Left to the user: what a write session may execute
-([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)), and whether D-169 is amended for
-data sessions' bounded refusals ([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). The
+([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)), and whether D-169's bound on
+recorded refusals covers a data session's ([#1723](https://github.com/EmpoweredHouse/eh-os/issues/1723)). The
 follow-ups still open are listed in the evidence record.
 
 ## Context

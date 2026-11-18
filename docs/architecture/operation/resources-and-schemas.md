@@ -63,7 +63,8 @@ is its member gets its rights ([D-171](../../adr/0171-a-person-s-database-sessio
 
 Neither group may change the schema, call a routine the migrations made, or give its rights to
 another role. A person's data session gets a role that is a member of one group
-([reaching an application's data](data-sessions.md)); no other role is a member of either.
+([reaching an application's data](data-sessions.md)); on an instance EHOS runs, no other role is a
+member of either.
 
 On an instance, the operator makes the roles and the groups through CloudNativePG's own objects;
 on a database outside the installation, a Job does

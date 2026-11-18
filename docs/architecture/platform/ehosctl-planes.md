@@ -55,10 +55,10 @@ and choosing among the installations `ehosctl` knows.
   decided and recorded once.
 - No command on the platform plane bypasses EHOS to reach an application.
 
-What runs today departs from this: a person reaches an application's database through EHOS
-([how](../operation/data-sessions.md)), but reaching a port it serves is decided and not built
-([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md);
-[#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)),
+What runs today departs from this: reaching a port an application serves waits for a decision of
+its own ([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md);
+[#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)), the console lists and ends a
+[data session](../operation/data-sessions.md) but does not open one,
 some routes of EHOS's API have no command yet, and a few actions are recorded otherwise than the
 console records them; [ehosctl.md](../../ehosctl.md) names each.
 
