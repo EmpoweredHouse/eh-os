@@ -28,15 +28,15 @@ defmodule Ehos.Operator.ResourceCheck do
       is not a predefined role, and is not a role a provider gives every user.
 
   Where every line it ran passes, the `administratorRole`'s too, it grants each group of a schema
-  in this database that its owner role owns, which the managing role made, to that role again,
-  `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`, so a role named after the group was made gets the
-  grant. And it takes back, from every other
+  in this database that its owner role owns, which the managing role administers, to that role
+  again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`, so a role named after the group was made gets
+  the grant. And it takes back, from every other
   role, a group the managing role granted it with `ADMIN OPTION`, with `CASCADE`, so a role that
   is no longer the `administratorRole` loses each group and what it granted with it (D-187);
   without an `administratorRole`, from every role. The operator adds a line of its own
   afterwards, `overlap` (`Ehos.Operator.ResourceController`), which this grant does not wait for.
-  Then it reads the direct members of each group the managing role made on the server, a schema
-  in another database or none included, but the managing role: how many, and up to twenty,
+  Then it reads the direct members of each group the managing role administers on the server, a
+  schema in another database or none included, but the managing role: how many, and up to twenty,
   each with what it may do with the group, whoever granted it.
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
@@ -524,7 +524,7 @@ defmodule Ehos.Operator.ResourceCheck do
     """
   end
 
-  # The groups the managing role made and so administers: <schema>_read and <schema>_write.
+  # The groups the managing role administers: <schema>_read and <schema>_write.
   defp groups_sql do
     """
     SELECT g.rolname FROM pg_catalog.pg_roles g
