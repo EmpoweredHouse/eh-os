@@ -164,7 +164,7 @@ defmodule Ehos.Operator.WorkloadTest do
       before = deployment(calling([call]))
       moved = deployment(calling([Map.put(call, "port", 9090)]))
 
-      assert pod(moved) == pod(before)
+      assert moved["spec"]["template"] == before["spec"]["template"]
     end
 
     test "gives an application that calls none no address" do

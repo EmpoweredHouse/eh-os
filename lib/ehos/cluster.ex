@@ -287,9 +287,6 @@ defmodule Ehos.Cluster do
 
       iex> Ehos.Cluster.entry_port()
       8080
-
-  It is in the range of an entry's own ports, which an operator of an earlier version holds a
-  caller's address to.
   """
   @spec entry_port() :: 8080
   def entry_port, do: 8080
