@@ -31,10 +31,36 @@ defmodule Ehos.ResourcesCheckTest do
       check = Check.from_object(c.resource, {:ok, ehos_resource_object(c.resource, :fit)})
 
       assert %Check{state: :fit, server_version: "17.2"} = check
-      assert check.checked_at == ~U[2026-11-18 10:42:00Z]
+      assert DateTime.diff(DateTime.utc_now(), check.checked_at) in 60..70
 
       assert [%{name: "reachable", passed: true}, %{name: "version", passed: true}] =
                check.lines
+    end
+
+    test "is not checked when the last pass is more than three hours old, or has no time", c do
+      object = ehos_resource_object(c.resource, :fit)
+      at = ehos_resource_checked_at()
+
+      assert %Check{state: :fit} =
+               Check.from_object(c.resource, {:ok, object}, DateTime.add(at, 3 * 3_600))
+
+      assert %Check{state: :not_checked, message: "The last check that passed is more" <> _} =
+               Check.from_object(c.resource, {:ok, object}, DateTime.add(at, 3 * 3_600 + 1))
+
+      untimed = update_in(object, ["status"], &Map.delete(&1, "checkedAt"))
+      assert %Check{state: :not_checked} = Check.from_object(c.resource, {:ok, untimed})
+    end
+
+    test "is not fit for a database the chart no longer lists, whatever the check found", c do
+      unlisted = %{c.resource | listed: false}
+
+      assert %Check{state: :not_fit, message: "The chart no longer lists " <> _} =
+               Check.from_object(unlisted, {:ok, ehos_resource_object(unlisted, :fit)})
+    end
+
+    test "is unread for an answer that is not an object", c do
+      assert %Check{state: :unread, message: message} = Check.from_object(c.resource, {:ok, []})
+      assert message =~ "not an object"
     end
 
     test "is not fit with the line that failed", c do

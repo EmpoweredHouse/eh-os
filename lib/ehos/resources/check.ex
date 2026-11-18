@@ -7,9 +7,11 @@ defmodule Ehos.Resources.Check do
   `state` is one of:
 
     * `:fit` — every line of the check of the entry as it is now passed;
-    * `:not_fit` — a line failed, which `message` says;
-    * `:not_checked` — there is no object yet, the check has not run, or it has not run since the
-      entry changed or since the object stopped agreeing with the register;
+    * `:not_fit` — a line failed, which `message` says, or the chart no longer lists the
+      database;
+    * `:not_checked` — there is no object yet, the check has not run, it has not run since the
+      entry changed or since the object stopped agreeing with the register, or its last pass is
+      more than three hours old;
     * `:unread` — the object cannot be read now.
 
   Only `:fit` lets a deployment bound to the resource through (FM-28). `groups` holds each
@@ -18,6 +20,9 @@ defmodule Ehos.Resources.Check do
   """
 
   alias Ehos.Resources.Resource
+
+  # Three of the operator's hourly checks (D-170).
+  @stale_after 3 * 3_600
 
   @type state :: :fit | :not_fit | :not_checked | :unread
 
@@ -52,14 +57,19 @@ defmodule Ehos.Resources.Check do
   What `object`, the resource's `EhosResource` as the API server returned it, says of the check of
   `resource`. `{:error, :not_found}` is no object yet; another error is a read that failed.
   """
-  @spec from_object(Resource.t(), {:ok, map()} | {:error, Ehos.Cluster.error()}) :: t()
-  def from_object(%Resource{} = resource, {:ok, %{} = object}) do
+  @spec from_object(Resource.t(), {:ok, map()} | {:error, Ehos.Cluster.error()}, DateTime.t()) ::
+          t()
+  def from_object(resource, found, now \\ DateTime.utc_now())
+
+  def from_object(%Resource{} = resource, {:ok, %{} = object}, now) do
     status = if is_map(object["status"]), do: object["status"], else: %{}
+    checked_at = checked_at(status["checkedAt"])
 
     resource
     |> state(object, fit_condition(status))
+    |> stale(checked_at, now)
     |> Map.merge(%{
-      checked_at: checked_at(status["checkedAt"]),
+      checked_at: checked_at,
       server_version: text(status["serverVersion"]),
       lines: list(status["checks"], &line/1),
       groups: list(status["groups"], &group/1),
@@ -67,7 +77,7 @@ defmodule Ehos.Resources.Check do
     })
   end
 
-  def from_object(%Resource{name: name}, {:error, :not_found}),
+  def from_object(%Resource{name: name}, {:error, :not_found}, _now),
     do: %__MODULE__{
       state: :not_checked,
       message:
@@ -75,7 +85,7 @@ defmodule Ehos.Resources.Check do
           "writes one for each database it lists."
     }
 
-  def from_object(%Resource{name: name}, {:error, reason}),
+  def from_object(%Resource{name: name}, {:error, reason}, _now),
     do: %__MODULE__{
       state: :unread,
       message:
@@ -83,8 +93,13 @@ defmodule Ehos.Resources.Check do
           Ehos.Cluster.describe(reason) <> "."
     }
 
-  def from_object(%Resource{} = resource, {:ok, _not_an_object}),
-    do: from_object(resource, {:error, :not_a_list})
+  def from_object(%Resource{name: name}, {:ok, _not_an_object}, _now),
+    do: %__MODULE__{
+      state: :unread,
+      message:
+        "EHOS cannot read the check of the database #{name} now: the Kubernetes API answered " <>
+          "something that is not an object."
+    }
 
   @doc "The check without the groups' members, for a reader who may not manage resources (D-170)."
   @spec without_members(t()) :: t()
@@ -97,6 +112,16 @@ defmodule Ehos.Resources.Check do
     generation = get_in(object, ["metadata", "generation"])
 
     cond do
+      # #1691: a database the chart no longer lists takes no new deployment, whatever its last
+      # check found.
+      not resource.listed ->
+        %__MODULE__{
+          state: :not_fit,
+          message:
+            "The chart no longer lists #{resource.name}, so EHOS makes no new schema on it. The " <>
+              "administrator of the installation lists it again under dataResources."
+        }
+
       not same_database?(resource, object["spec"]) ->
         %__MODULE__{
           state: :not_checked,
@@ -131,6 +156,25 @@ defmodule Ehos.Resources.Check do
         }
     end
   end
+
+  # A pass the operator has not renewed for three of its hourly checks: the database may have
+  # changed since, and the operator may have stopped.
+  defp stale(%__MODULE__{state: :fit}, nil, _now), do: stale_check()
+
+  defp stale(%__MODULE__{state: :fit} = check, %DateTime{} = checked_at, now) do
+    if DateTime.diff(now, checked_at) > @stale_after, do: stale_check(), else: check
+  end
+
+  defp stale(check, _checked_at, _now), do: check
+
+  defp stale_check,
+    do: %__MODULE__{
+      state: :not_checked,
+      message:
+        "The last check that passed is more than #{div(@stale_after, 3600)} hours old, or has no " <>
+          "time. The operator checks every hour: the administrator of the installation looks at " <>
+          "why it has not."
+    }
 
   defp same_database?(%Resource{} = resource, %{} = spec) do
     spec["host"] == resource.host and spec["port"] == resource.port and

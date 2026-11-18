@@ -64,6 +64,10 @@ defmodule Ehos.ResourcesFixtures do
     }
   end
 
+  @doc "When the check that `ehos_resource_object/3` reports ran: a minute ago, to the second."
+  def ehos_resource_checked_at,
+    do: DateTime.utc_now() |> DateTime.add(-60) |> DateTime.truncate(:second)
+
   defp ehos_resource_status(:not_checked, _groups), do: %{}
 
   defp ehos_resource_status(state, groups) do
@@ -85,7 +89,7 @@ defmodule Ehos.ResourcesFixtures do
       end
 
     %{
-      "checkedAt" => "2026-11-18T10:42:00Z",
+      "checkedAt" => DateTime.to_iso8601(ehos_resource_checked_at()),
       "serverVersion" => "17.2",
       "conditions" => [
         %{

@@ -112,8 +112,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
                "port" => 5432,
                "database" => "apps",
                "state" => "not_fit",
-               "checked_at" => "2026-11-18T10:42:00Z"
+               "checked_at" => checked_at
              } = Enum.find(resources, &(&1["name"] == outside.name))
+
+      assert checked_at == DateTime.to_iso8601(ehos_resource_checked_at())
     end
 
     @tag evidence: "D-170"
