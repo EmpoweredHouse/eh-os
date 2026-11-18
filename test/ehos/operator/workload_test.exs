@@ -151,10 +151,20 @@ defmodule Ehos.Operator.WorkloadTest do
       assert %{
                "EHOS_SERVICE_INVOICE_PDF_URL" =>
                  "http://invoice-pdf-http.ehos-env-production.svc:8080",
-               "EHOS_SERVICE_STAMPS_URL" => "http://stamps.ehos-env-production.svc:4000"
+               "EHOS_SERVICE_STAMPS_URL" => "http://stamps.ehos-env-production.svc:8080"
              } = variables(container(deployment))
 
       refute Map.has_key?(variables(migration(deployment)), "EHOS_SERVICE_STAMPS_URL")
+    end
+
+    # #1693: the entry's own port is not in the address, so a caller's pods do not change when the
+    # service moves the entry.
+    test "gives the same address whatever port the service's entry is on" do
+      call = %{"service" => "invoice-pdf", "entry" => "http", "port" => 8080}
+      before = deployment(calling([call]))
+      moved = deployment(calling([Map.put(call, "port", 9090)]))
+
+      assert pod(moved) == pod(before)
     end
 
     test "gives an application that calls none no address" do
@@ -841,8 +851,10 @@ defmodule Ehos.Operator.WorkloadTest do
                %{"name" => "0-own", "port" => 4000, "targetPort" => "web", "protocol" => "TCP"}
              ]
 
-      assert Enum.map(api["spec"]["ports"], &{&1["port"], &1["targetPort"]}) ==
-               [{8080, "api"}, {4002, "api"}]
+      assert api["spec"]["ports"] == [
+               %{"name" => "api", "port" => 8080, "targetPort" => "api", "protocol" => "TCP"},
+               %{"name" => "0-own", "port" => 4002, "targetPort" => "api", "protocol" => "TCP"}
+             ]
     end
 
     test "an entry served on port 8080 has its Service answer once" do

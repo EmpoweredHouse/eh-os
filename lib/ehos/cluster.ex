@@ -281,9 +281,9 @@ defmodule Ehos.Cluster do
     do: "EHOS_SERVICE_" <> String.upcase(String.replace(service, "-", "_")) <> "_URL"
 
   @doc """
-  The port of an entry's `Service`, the same for every entry, which a caller's address carries
-  (D-175): an entry that moves to another port in its pods keeps its address, so its callers are
-  not started again and their pods that run reach it meanwhile.
+  The port of an entry's `Service`, the same for every entry, which a caller's address and the
+  public route name (D-175): an entry that moves to another port in its pods keeps its address, so
+  its callers are not started again and their pods reach it meanwhile.
 
       iex> Ehos.Cluster.entry_port()
       8080

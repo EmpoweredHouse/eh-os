@@ -275,9 +275,10 @@ defmodule Ehos.Services.Agreements do
   end
 
   # The newest deployment in force of each utility service in each environment not removed, as the
-  # entry of its first entry and the port of the entry's Service, or nil when it serves none: the
-  # spec its object carries, from which the operator writes the entry's Service and the callers'
-  # rule.
+  # entry and port of its first entry, or nil when it serves none: the spec its object carries, from
+  # which the operator writes the entry's Service and the callers' rule. While a deployment that
+  # moves the entry's port rolls out, the service's older pods serve the old port, which the rule
+  # no longer admits, until the newer ones are ready.
   defp deployed(where) do
     from(d in "deployments",
       join: a in Application,
@@ -303,10 +304,8 @@ defmodule Ehos.Services.Agreements do
   defp filtered(query, environment_ids: ids),
     do: from([d] in query, where: d.environment_id in type(^ids, {:array, :binary_id}))
 
-  # #1693: the entry's Service answers on one port whatever the entry's own, so the address does
-  # not move with it.
   defp address(%{"name" => entry, "port" => port}) when is_binary(entry) and is_integer(port),
-    do: %{entry: entry, port: Ehos.Cluster.entry_port()}
+    do: %{entry: entry, port: port}
 
   defp address(_serve), do: nil
 

@@ -89,8 +89,7 @@ admits the workload pods of that application, and no other pod, to the service's
 them the service's address. The address names a port of the entry's `Service` that does not move
 when the service serves the entry on another port, so a caller keeps it
 ([`Ehos.Cluster.entry_port/0`](../../../lib/ehos/cluster.ex)). A change reaches the cluster without
-a deployment of either side,
-also while the service's rollout is stalled
+a deployment of either side, also while the service's rollout is stalled
 ([D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md),
 [the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
