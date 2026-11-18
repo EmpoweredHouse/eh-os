@@ -28,14 +28,14 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
 | 3 · A deployment gets its schema and roles there | ☑ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664); [#1670](https://github.com/EmpoweredHouse/eh-os/pull/1670) |
 | 4 · A removal drops what a deployment got | ☑ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
-| 5 · The console, the API and `ehosctl` show and check it | ◐ | [#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712) |
+| 5 · The console, the API and `ehosctl` show and check it | ◐ | [#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712); [#1717](https://github.com/EmpoweredHouse/eh-os/pull/1717), the console's pull request after it; [EmpoweredHouse/ehos-tools#992](https://github.com/EmpoweredHouse/ehos-tools/issues/992), [EmpoweredHouse/ehos-tools#996](https://github.com/EmpoweredHouse/ehos-tools/pull/996) |
 | 6 · The guides, and the way through for an administrator and a developer | ☐ | |
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 5 has started ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)).
+**Current:** step 5 is in review ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)): the governance plane's refusal and the API (#1717), the console (stacked on #1717), and `ehosctl` (EmpoweredHouse/ehos-tools#996), each open. The command that adds a database waits for the user's decision on the proposed T-29 in ehos-tools; nothing that depends on it is built.
 
-**Next:** step 5. Its follow-ups from step 4: [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682), [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1691](https://github.com/EmpoweredHouse/eh-os/issues/1691), [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708).
+**Next:** the user decides T-29; the three pull requests merge (#1717 first, the console's after it, then EmpoweredHouse/ehos-tools#996); then step 6, with [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708). [#1691](https://github.com/EmpoweredHouse/eh-os/issues/1691) closes with #1717; [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1714](https://github.com/EmpoweredHouse/eh-os/issues/1714) and [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) wait with the milestone's follow-ups.
 
 ## Context
 
@@ -346,8 +346,8 @@ Console (`ehos-dev:voice` for every string, `docs/DESIGN.md` for the page):
 - **An environment's Resources section** and **an environment template's**: the provider beside
   each resource in the chooser, so nobody binds production to a database outside by its name
   alone. Before a person binds one, the page says what changes: EHOS opens no data session there.
-- **The sessions of an application** (Stage 14's step 7, when it is there): for an environment
-  bound to a database outside, the same sentence where the list of sessions would be.
+- **The sessions of an application** (Stage 14's step 7, merged): for an environment bound to a
+  database outside, the same sentence where the list of sessions would be.
 - **A deployment's page**: the new reasons, in words, with what to do.
 
 The governance plane reads each `EhosResource`'s status and refuses, recorded, a deployment bound to a
@@ -366,9 +366,9 @@ API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `s
   argument, adds the entry to the installation's values and upgrades. Its shape follows how
   `ehosctl install` keeps an installation's values, which this plan has not read: the ehos-tools
   issue decides it.
-- `ehosctl db connect` and `db tunnel` (Stage 14's step 6) print the refusal for a database
-  outside: what it is, why EHOS opens no session there, and the two groups to ask the
-  administrator for. They are released with Stage 14's step 6, not with this step.
+- `ehosctl db connect` and `db tunnel` (Stage 14's step 6, merged and released) print the refusal
+  for a database outside: what it is, why EHOS opens no session there, and the two groups to ask
+  the administrator for, which EHOS's refusal now names.
 - `ehosctl env bind` and `ehosctl env template bind` say, when the resource is outside, that EHOS
   opens no data session there.
 
@@ -444,6 +444,12 @@ For a developer of EHOS:
   of a range or the check to make this work: if the stand-in's address falls in a range the chart
   refuses, the step gives it one that does not. Its password and its CA are the development
   cluster's alone and appear in no how-to an administrator follows.
+
+Two follow-ups step 5 left are this step's: [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682)
+(a binding whose data was dropped on purpose refuses every deployment; a governed action to start
+it again) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708) (a schema made again over
+kept groups takes back a former administrator's grants). The command that adds a database follows
+T-29 in ehos-tools once the user decides it.
 
 Depends on: steps 4 and 5. Ends with: a person who did not build it follows the first how-to on
 the local cluster as it is written, from a new cluster to an application that serves from the
