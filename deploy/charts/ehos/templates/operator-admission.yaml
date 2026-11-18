@@ -169,23 +169,40 @@ spec:
           ? variables.dataJobEnv[variables.provisionAt + 1].substring(17) : ''
     # D-63: and their schema, ehos_<application>_<environment>, no longer than a name the operator
     # writes: PostgreSQL would cut a longer one to 63 bytes.
-    - name: dataJobVariables
+    - name: provisionBinding
       expression: >-
-        variables.checkName != '' ? variables.checks[?variables.checkName].orValue(['-']) :
         variables.provisionApplication == '' || variables.provisionEnvironment == '' ||
         ('ehos_' + variables.provisionApplication + '_' + variables.provisionEnvironment).size() > 57 ? ['-'] :
         variables.provisions[?variables.provisionName].orValue(['-']) + [
           'EHOS_APPLICATION=' + variables.provisionApplication,
-          'EHOS_ENVIRONMENT=' + variables.provisionEnvironment,
+          'EHOS_ENVIRONMENT=' + variables.provisionEnvironment]
+    # D-170: after them, a provisioning's two passwords, then whether the binding's data is dropped
+    # with its deployment and whether an earlier one had it ready, each only when set; or, for a
+    # removal, that it removes, and no password.
+    - name: provisionPasswords
+      expression: >-
+        variables.provisionBinding + [
           'EHOS_OWNER_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
             variables.provisionEnvironment + '-owner/password',
           'EHOS_RUNTIME_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
             variables.provisionEnvironment + '-app/password']
+    # Each list of variables a Job of its label may set, as Ehos.Operator.ResourceCheckJob and
+    # Ehos.Operator.ProvisionJob set them.
+    - name: dataJobVariables
+      expression: >-
+        variables.checkName != '' ? [variables.checks[?variables.checkName].orValue(['-'])] : [
+          variables.provisionPasswords,
+          variables.provisionPasswords + ['EHOS_RECLAIM=delete'],
+          variables.provisionPasswords + ['EHOS_DATA_READY=true'],
+          variables.provisionPasswords + ['EHOS_RECLAIM=delete', 'EHOS_DATA_READY=true'],
+          variables.provisionBinding + ['EHOS_ACTION=remove']]
     # D-170: a Job there is the pod Ehos.Operator.ResourceCheckJob or Ehos.Operator.ProvisionJob
     # makes, the whole of it: one pod, run once, within five minutes; EHOS's image and its one
     # command for that Job, with no probe or hook that would run another; the variables it sets,
     # from the chart's values for the resource its label names and, for a provisioning, the
-    # binding's names and its two roles' passwords, with no other variable or argument; that
+    # binding's names, its two roles' passwords and, each only when set, that its data is dropped
+    # with its deployment and that an earlier one had it ready, or, for a removal, the binding's
+    # names and that it removes; with no other variable or argument; that
     # resource's CA and a scratch directory, and no other volume; one container, no init
     # container, no service account's token, no name of its own for a host, and no class or node
     # of its choice; the pull credentials the keeper pulls with there, or none; the one label the
@@ -231,7 +248,7 @@ spec:
            volume.configMap.name == 'ehos-data-ca-' + variables.dataJobName) ||
           (volume.name == 'tmp' && has(volume.emptyDir))) &&
         object.spec.template.spec.containers.size() == 1 &&
-        variables.dataJobEnv == variables.dataJobVariables &&
+        variables.dataJobVariables.exists(set, set == variables.dataJobEnv) &&
         object.spec.template.spec.containers.all(container,
           container.image == {{ include "ehos.image" . | squote }} &&
           container.?command.orValue([]) == variables.dataJobCommand &&

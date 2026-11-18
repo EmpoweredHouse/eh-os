@@ -20,7 +20,9 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
 
   import Ehos.Operator.DeploymentController.Objects, only: [applied: 3, each: 2, describe: 1]
 
-  alias Ehos.Operator.{Binding, Environment, Kube, ProvisionJob, ResourceController}
+  alias Ehos.Operator.DeploymentController.Objects
+
+  alias Ehos.Operator.{Binding, Environment, Kube, Provision, ProvisionJob, ResourceController}
   alias Ehos.Operator.DeploymentController.Data.{GrantsRun, Passwords}
   alias Ehos.Operator.DeploymentController.Jobs
 
@@ -149,17 +151,55 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
     end
   end
 
+  @provisioning %{
+    waiting: "Provisioning",
+    not_started: "ProvisioningNotStarted",
+    unschedulable: "ProvisioningUnschedulable",
+    kind: "provisioning"
+  }
+
   defp provisioned(conn, %{"metadata" => %{"name" => name}} = job) do
-    case Kube.current().get(conn, "batch/v1", "Job", @data, name) do
-      {:error, :not_found} -> after_earlier(conn, job)
-      {:ok, found} -> state(conn, found, name)
-      {:error, reason} -> {:error, "ProvisioningNotStarted", describe(reason)}
+    case ran(conn, job, @provisioning) do
+      {:finished, result} -> reported(result, name)
+      waiting -> waiting
     end
   end
 
-  # One provisioning at a time for an application: an earlier Job, made with a password the copies
-  # no longer hold, would set it after this one set the new one, if it ran last.
-  defp after_earlier(conn, %{"metadata" => %{"name" => name, "labels" => labels}} = job) do
+  @typedoc """
+  The words a Job's state is said in: the reason while it waits or runs, when it cannot be
+  started, and when it cannot be placed, and what the Job is called.
+  """
+  @type words :: %{
+          waiting: String.t(),
+          not_started: String.t(),
+          unschedulable: String.t(),
+          kind: String.t()
+        }
+
+  @typedoc """
+  What a provisioning Job's pod said, once it finished: its result, `:error` when it printed none,
+  or `{:unread, why}` when its log cannot be read now.
+  """
+  @type finished :: {:ok, Provision.result()} | :error | {:unread, String.t()}
+
+  @doc """
+  Runs `job`, a provisioning Job or one asked to remove (`Ehos.Operator.ProvisionJob`), in
+  `ehos-data`: starts it once no other Job of its application is running there, and answers what
+  its pod said once it finished, or why it waits, in `words`.
+  """
+  @spec ran(K8s.Conn.t(), map(), words()) :: {:finished, finished()} | Objects.error()
+  def ran(conn, %{"metadata" => %{"name" => name}} = job, words) do
+    case Kube.current().get(conn, "batch/v1", "Job", @data, name) do
+      {:error, :not_found} -> after_earlier(conn, job, words)
+      {:ok, found} -> state(conn, found, words)
+      {:error, reason} -> {:error, words.not_started, describe(reason)}
+    end
+  end
+
+  # One Job at a time for an application: an earlier provisioning, made with a password the copies
+  # no longer hold, would set it after this one set the new one, if it ran last; and a removal
+  # drops what a provisioning still running would make.
+  defp after_earlier(conn, %{"metadata" => %{"name" => name, "labels" => labels}} = job, words) do
     prefix = String.replace(name, ~r/[0-9a-f]{10}\z/, "")
 
     case Kube.current().list(conn, "batch/v1", "Job", @data, labels) do
@@ -170,31 +210,31 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
         |> Enum.find(fn {other, found} ->
           other != name and String.starts_with?(other, prefix) and not finished?(found)
         end)
-        |> started_after(conn, job)
+        |> started_after(conn, job, words)
 
       {:error, reason} ->
-        {:error, "ProvisioningNotStarted", describe(reason)}
+        {:error, words.not_started, describe(reason)}
     end
   end
 
-  defp started_after(nil, conn, %{"metadata" => %{"name" => name}} = job),
-    do: started(Kube.current().create(conn, job), name)
+  defp started_after(nil, conn, %{"metadata" => %{"name" => name}} = job, words),
+    do: started(Kube.current().create(conn, job), name, words)
 
-  defp started_after({earlier, _job}, _conn, _job_now),
+  defp started_after({earlier, _job}, _conn, _job_now, words),
     do:
-      {:error, "Provisioning",
-       "The provisioning Job #{earlier}, made with an earlier password, is still running; " <>
-         "the next one waits for it."}
+      {:error, words.waiting,
+       "The Job #{earlier}, which provisions or removes the same application's data, is " <>
+         "still running; the #{words.kind} Job waits for it."}
 
-  defp started(result, name) when result in [:ok, {:error, :already_exists}],
-    do: {:error, "Provisioning", "The provisioning Job #{name} is starting."}
+  defp started(result, name, words) when result in [:ok, {:error, :already_exists}],
+    do: {:error, words.waiting, "The #{words.kind} Job #{name} is starting."}
 
-  defp started({:error, reason}, _name), do: {:error, "ProvisioningNotStarted", describe(reason)}
+  defp started({:error, reason}, _name, words), do: {:error, words.not_started, describe(reason)}
 
-  defp state(conn, job, name) do
+  defp state(conn, job, words) do
     if finished?(job),
-      do: conn |> result(job) |> reported(name),
-      else: Jobs.running(conn, job, {"Provisioning", "ProvisioningUnschedulable", "provisioning"})
+      do: {:finished, result(conn, job)},
+      else: Jobs.running(conn, job, {words.waiting, words.unschedulable, words.kind})
   end
 
   defp finished?(job) do

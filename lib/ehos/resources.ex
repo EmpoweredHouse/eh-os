@@ -451,6 +451,13 @@ defmodule Ehos.Resources do
   defp moved(entries) do
     names = Enum.map(entries, & &1.name)
 
+    # #1637: a binding's insert holds FOR KEY SHARE on its resource's row until it commits, which
+    # FOR UPDATE waits for; and one that starts after waits for this transaction. So the bindings
+    # read next are every one committed, under READ COMMITTED, and none is made before the
+    # register commits.
+    _locked =
+      Repo.all(from r in Resource, where: r.name in ^names, lock: "FOR UPDATE", select: r.id)
+
     bound =
       Repo.all(
         from r in Resource,
@@ -942,6 +949,28 @@ defmodule Ehos.Resources do
       %Binding{} ->
         {:error, :moved}
     end
+  end
+
+  @doc """
+  Records that a deployment of `application_id` in `environment_id` had the data of its binding
+  whose schema is `schema` ready, the first time it did (D-170): each later deployment says so, and
+  a database outside the installation then gets no empty schema in its place. A binding that
+  recorded it already keeps its first time.
+  """
+  @spec data_ready(Ecto.UUID.t(), Ecto.UUID.t(), String.t()) :: :ok
+  def data_ready(application_id, environment_id, schema) do
+    # The `where` makes it once: two nodes that see one deployment active keep the first time.
+    {_count, nil} =
+      Repo.update_all(
+        from(b in Binding,
+          where:
+            b.application_id == ^application_id and b.environment_id == ^environment_id and
+              b.schema == ^schema and is_nil(b.data_ready_at)
+        ),
+        set: [data_ready_at: DateTime.utc_now(:second)]
+      )
+
+    :ok
   end
 
   defp claimed({:ok, binding}, _schema), do: {:ok, binding}

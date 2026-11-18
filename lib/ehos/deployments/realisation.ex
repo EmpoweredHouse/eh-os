@@ -353,6 +353,7 @@ defmodule Ehos.Deployments.Realisation do
             {:ok, []}
 
           active ->
+            :ok = data_ready(active)
             superseded = superseded_before(active)
             # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
             _withdrawn = Ehos.Deployments.withdraw_with_candidates(Enum.map(superseded, & &1.id))
@@ -362,6 +363,12 @@ defmodule Ehos.Deployments.Realisation do
 
     moved
   end
+
+  # D-170: a deployment that became active had its data ready, which its binding then records.
+  defp data_ready(%Deployment{spec: %{"data" => %{"schema" => schema}}} = active),
+    do: Ehos.Resources.data_ready(active.application_id, active.environment_id, schema)
+
+  defp data_ready(%Deployment{}), do: :ok
 
   defp superseded_before(%Deployment{} = active) do
     {_count, superseded} =

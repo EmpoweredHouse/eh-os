@@ -751,6 +751,33 @@ defmodule Ehos.Environments.TeardownTest do
       production = %{deployment | data: %{deployment.data | reclaim: false}}
       refute Map.has_key?(DeploymentsCluster.spec(production, id)["data"], "reclaim")
     end
+
+    # D-170: data dropped with its deployment may be gone while its binding stays, so an earlier
+    # deployment's ready data says nothing of it.
+    test "says the data was ready only where it is kept" do
+      runtime = %EhosYaml{
+        version: "ehos.yaml/v3",
+        serves: [],
+        health: %EhosYaml.Health{port: 4001, ready: "/r", live: "/l"},
+        database: %EhosYaml.Database{engine: "postgres"}
+      }
+
+      deployment = %{
+        application: "ledger",
+        environment: "pr-1",
+        image: "ghcr.io/empoweredhouse/ledger@" <> @digest,
+        runtime: runtime,
+        data: %{resource: "trials", schema: "ehos_ledger_pr_1", reclaim: true, ready: true},
+        seed: nil
+      }
+
+      id = Ecto.UUID.generate()
+
+      refute Map.has_key?(DeploymentsCluster.spec(deployment, id)["data"], "ready")
+
+      kept = %{deployment | data: %{deployment.data | reclaim: false}}
+      assert DeploymentsCluster.spec(kept, id)["data"]["ready"] == true
+    end
   end
 
   defp mock_delete_environment_once(name, answer \\ :ok),
