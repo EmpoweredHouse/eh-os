@@ -27,7 +27,7 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 1 · The chart lists a database outside the installation, and EHOS registers it | ☑ | [#1634](https://github.com/EmpoweredHouse/eh-os/issues/1634); [#1638](https://github.com/EmpoweredHouse/eh-os/pull/1638) |
 | 2 · The operator checks the database and keeps the network to it closed | ☑ | [#1641](https://github.com/EmpoweredHouse/eh-os/issues/1641); [#1648](https://github.com/EmpoweredHouse/eh-os/pull/1648) |
 | 3 · A deployment gets its schema and roles there | ☑ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664); [#1670](https://github.com/EmpoweredHouse/eh-os/pull/1670) |
-| 4 · A removal drops what a deployment got | ◐ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678) |
+| 4 · A removal drops what a deployment got | ◐ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684) (merged), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
 | 5 · The console, the API and `ehosctl` show and check it | ☐ | |
 | 6 · The guides, and the way through for an administrator and a developer | ☐ | |
 | 7 · On Cloud SQL and on RDS | ☐ | |
