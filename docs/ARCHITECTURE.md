@@ -60,8 +60,8 @@ running, so a change reaches production only as the company allows, and every de
 
 ![EHOS runs beside the client's applications: the client's application, with the eh_os_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
-EHOS is one image that starts in one of two roles that decide and act, and a third that only
-forwards ([D-26](adr/0026-one-image-two-roles.md)):
+EHOS is one image that starts in one of two roles that decide and act, or in one of two that act
+for data sessions, beside a third part that only forwards ([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
   database, and writes the desired state as EHOS's cluster objects. Through the cluster's API it
@@ -75,8 +75,9 @@ forwards ([D-26](adr/0026-one-image-two-roles.md)):
 A third role decides nothing: the **egress proxy**, Squid, through which the governance plane
 reaches the internet, admitting only the hosts it names
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
-Two more decide nothing either: the **keeper** ends a data session's connections on each instance
-at the session's end, and the **data gateway** carries a data session's connections to its instance
+The image's two other roles decide no session, though each reaches every instance's PostgreSQL:
+the **keeper** ends a data session's connections on each instance at the session's end, and the
+**data gateway** carries a data session's connections to its instance, within bounds of its own
 ([reaching an application's data](architecture/operation/data-sessions.md)).
 
 The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own,

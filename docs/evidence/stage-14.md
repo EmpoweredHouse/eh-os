@@ -181,8 +181,8 @@ and a second person for production data ([#1072](https://github.com/EmpoweredHou
 - **Several steps merged before their Cluster job ended** (3a, 3b, 3c, 5). Each one's Cluster on
   `main` is in the table of steps; 3b's failed once on `main` in its own area before it passed.
 - **EHOS 0.29.0 opens sessions through the API and runs no data gateway.** It holds step 4 and not
-  step 5, so on that release a session's role is reached only from a pod bound to its instance
-  (#1707), and without #1686's fix.
+  step 5, so on that release a person signs in with a session's role only from a pod of an
+  application bound to its instance (#1707). 0.29.0 also lacks #1686's fix.
 - **The full tier ran on a pull request's run.** Run 44258958729 is PR #1715's, as D-183 lets a
   pull request with the label `cluster-full` run every tier; its shard "core 3 of 3" failed only on
   #1718.

@@ -11,8 +11,8 @@
 A person who needs to look at the rows behind a bug asks EHOS for a **data session**: a
 time-limited way into one application's database in one environment
 ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)).
-EHOS decides it from the person's role bindings, and records its opening, a refusal to open it,
-and its end.
+EHOS decides it from the person's role bindings, and records its opening, a refusal to open it
+(up to a bound per person: [#1723](https://github.com/EmpoweredHouse/eh-os/issues/1723)), and its end.
 
 A data session is for the instances EHOS runs. On a
 [database outside the installation](resources-and-schemas.md#a-database-outside-the-installation)
@@ -98,8 +98,8 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   IPv6-only cluster: [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
   [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection made from an
   environment's pod, which passes no gateway, stays open.
-- **A tunnel the gateway refuses leaves no record**
-  ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)).
+- **A tunnel the gateway refuses leaves no record**, but for one refused because its person lost
+  the right, which ends the session ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)).
 - **What a session made as its group**, a large object or a default privilege, belongs to the
   group and stays after the session; the next session of that level can use it. A session can
   fill an instance's storage with large objects until it ends.
