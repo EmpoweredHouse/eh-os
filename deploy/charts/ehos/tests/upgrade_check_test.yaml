@@ -244,3 +244,27 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  # CloudNativePG makes the owner's Secret and the CA's apart: a Job without the CA's would wait
+  # for its volume until its deadline and fail the upgrade.
+  - it: writes no check while the governance database's CA Secret is not there
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -28,13 +28,15 @@ defmodule Ehos.Operator.ResourceCheck do
       is not a predefined role, and is not a role a provider gives every user.
 
   Where every line it ran passes, the `administratorRole`'s too, it grants each group of a schema
-  in this database, which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
-  so a role named after the group was made gets the grant. And it takes back, from every other
+  in this database that its owner role owns, which the managing role made, to that role again,
+  `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`, so a role named after the group was made gets the
+  grant. And it takes back, from every other
   role, a group the managing role granted it with `ADMIN OPTION`, with `CASCADE`, so a role that
   is no longer the `administratorRole` loses each group and what it granted with it (D-187);
   without an `administratorRole`, from every role. The operator adds a line of its own
   afterwards, `overlap` (`Ehos.Operator.ResourceController`), which this grant does not wait for.
-  Then it reads each group's direct members, but the managing role: how many, and up to twenty,
+  Then it reads the direct members of each group the managing role made on the server, a schema
+  in another database or none included, but the managing role: how many, and up to twenty,
   each with what it may do with the group, whoever granted it.
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
@@ -503,7 +505,9 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   # D-187: the groups of this database's schemas alone. Roles are the server's, so another entry
-  # with the same managing role on another database of the server keeps its own administrator.
+  # with the same managing role on another database of the server keeps its own administrator. A
+  # schema counts only when its owner role owns it, which provisioning makes so: a role that may
+  # create schemas here cannot make another database's groups this one's by a schema's name.
   defp database_groups_sql do
     """
     SELECT g.rolname FROM pg_catalog.pg_roles g
@@ -512,7 +516,9 @@ defmodule Ehos.Operator.ResourceCheck do
       AND NOT g.rolcanlogin AND g.rolname ~ '^ehos_[a-z0-9_]+_(read|write)$'
       AND EXISTS (
         SELECT FROM pg_catalog.pg_namespace n
+        JOIN pg_catalog.pg_roles o ON o.oid = n.nspowner
         WHERE n.nspname = regexp_replace(g.rolname, '_(read|write)$', '')
+          AND o.rolname = regexp_replace(g.rolname, '_(read|write)$', '_owner')
       )
     ORDER BY g.rolname
     """

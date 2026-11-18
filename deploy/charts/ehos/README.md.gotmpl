@@ -242,8 +242,9 @@ entry that no binding names can leave the list; its `EhosResource` goes an hour 
 
 If you change or remove `administratorRole`, the check takes back each group of the database's
 schemas from the role it named before, with every grant of a group that role made, within the hour
-while every line of the check passes. A database with the same managing role on the same server
-keeps its own administrator.
+while every line of the check passes. It counts a schema only while the deployment's owner role
+owns it, so a database with the same managing role on the same server keeps its own administrator.
+A group whose schema was dropped while its roles stay is not taken back.
 
 A deployment removed from a production environment keeps its schema, its two roles and its two
 groups there. To drop them, run these statements as the database's administrator, as the role

@@ -45,7 +45,8 @@ defmodule Ehos.Operator.ResourceCheckTest do
   # The schema and its two groups, made as the managing role makes them, which so holds ADMIN on
   # each.
   defp groups(%{managing: managing, schema: schema}) do
-    Repo.query!("CREATE SCHEMA IF NOT EXISTS #{schema}")
+    Repo.query!("CREATE ROLE #{schema}_owner NOLOGIN")
+    Repo.query!("CREATE SCHEMA IF NOT EXISTS #{schema} AUTHORIZATION #{schema}_owner")
     Repo.query!("SET LOCAL ROLE #{managing}")
     Repo.query!("SET LOCAL createrole_self_grant = ''")
     Repo.query!("CREATE ROLE #{schema}_read NOLOGIN")
@@ -219,6 +220,20 @@ defmodule Ehos.Operator.ResourceCheckTest do
          %{managing: managing, administrator: former, version: version, schema: schema} do
       Repo.query!("DROP SCHEMA #{schema}")
       named = "check_dba_other_#{System.unique_integer([:positive])}"
+      Repo.query!("CREATE ROLE #{named} NOLOGIN")
+
+      checked(managing, version, named)
+
+      assert former in members("#{schema}_read")
+      refute named in members("#{schema}_read")
+    end
+
+    # A role that may create schemas here makes one of another database's groups' name.
+    test "keeps the groups whose schema here another role than their owner role owns",
+         %{managing: managing, administrator: former, version: version, schema: schema} do
+      Repo.query!("DROP SCHEMA #{schema}")
+      Repo.query!("CREATE SCHEMA #{schema}")
+      named = "check_dba_planted_#{System.unique_integer([:positive])}"
       Repo.query!("CREATE ROLE #{named} NOLOGIN")
 
       checked(managing, version, named)
