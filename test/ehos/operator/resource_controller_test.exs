@@ -284,10 +284,51 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
   end
 
-  test "a database the chart does not list is not checked" do
+  test "a database the chart does not list is not checked, and says since when" do
     axn = run(put_in(object(), ["metadata", "name"], "elsewhere"))
 
     assert %{"status" => "False", "reason" => "NotListed"} = condition(axn)
+    assert {:ok, since, 0} = DateTime.from_iso8601(axn.status["notListedSince"])
+    assert DateTime.diff(DateTime.utc_now(), since) < 60
+  end
+
+  # D-187: the chart writes it as a hook, which Helm does not delete.
+  describe "an object the chart no longer lists" do
+    test "keeps the time it was first seen not listed" do
+      since = ago(600)
+      unlisted = put_in(object(%{"notListedSince" => since}), ["metadata", "name"], "elsewhere")
+
+      axn = run(unlisted)
+
+      assert axn.status["notListedSince"] == since
+      assert %{"reason" => "NotListed"} = condition(axn)
+    end
+
+    test "is deleted an hour after it was first seen not listed" do
+      test = self()
+
+      stub(KubeMock, :delete_exact, fn _conn, api, kind, namespace, name, uid ->
+        send(test, {:deleted, {api, kind, namespace, name, uid}})
+        :ok
+      end)
+
+      since = ago(ResourceController.every_seconds() + 1)
+      unlisted = put_in(object(%{"notListedSince" => since}), ["metadata", "name"], "elsewhere")
+
+      run(unlisted)
+
+      # The object it read, by its uid: Helm may have written another of the same name meanwhile.
+      assert_received {:deleted,
+                       {"ehos.empowered.house/v1alpha1", "EhosResource", "ehos-system",
+                        "elsewhere", @uid}}
+    end
+
+    test "is not deleted once listed again, and forgets since when" do
+      mock_jobs([job(state: :running)])
+      axn = run(object(%{"notListedSince" => ago(ResourceController.every_seconds() + 1)}))
+
+      refute Map.has_key?(axn.status, "notListedSince")
+    end
   end
 
   test "an object that differs from the operator's settings waits for the upgrade to finish" do

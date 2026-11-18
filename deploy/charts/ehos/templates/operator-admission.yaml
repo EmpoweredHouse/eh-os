@@ -315,17 +315,23 @@ spec:
       message: The operator writes no lease but its own, {{ $lease }}.
       reason: Forbidden
     # In its own namespace an EHOS object's spec, labels and annotations are the governance
-    # plane's. The operator writes its status, and patches it only for its finalizer.
+    # plane's. The operator writes its status, and patches it only for its finalizer. D-187: it
+    # deletes an EhosResource, which the chart writes as a hook and Helm leaves, once its settings
+    # have not listed it for an hour.
     - expression: >-
         request.namespace != {{ $namespace | squote }} ||
         request.resource.group != 'ehos.empowered.house' ||
         request.?subResource.orValue('') == 'status' ||
+        (request.operation == 'DELETE' && request.resource.resource == 'ehosresources' &&
+         request.?subResource.orValue('') == '') ||
         (request.operation == 'UPDATE' &&
          object.?spec.orValue({}) == oldObject.?spec.orValue({}) &&
          variables.newLabels == variables.oldLabels &&
          object.metadata.?annotations.orValue({}) == oldObject.metadata.?annotations.orValue({}) &&
          object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]))
-      message: The operator changes only the finalizers and the status of an EHOS object.
+      message: >-
+        The operator changes only the finalizers and the status of an EHOS object, and deletes
+        only an EhosResource.
       reason: Forbidden
     # A namespace is created as an environment's, restricted, and never changed afterwards; only
     # one the operator made may be deleted. D-172: it may carry the uid of its environment's object;

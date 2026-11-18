@@ -1710,11 +1710,12 @@ defmodule Ehos.Operator.Workload do
   """
   @spec network_policy(t(), settings()) :: map() | nil
   def network_policy(%__MODULE__{} = workload, settings) do
-    case for(serve <- workload.serves, serve.public, do: serve.port) do
+    # By the entry's name, as `callers_policy/1` admits, for the same rollout.
+    case for(serve <- workload.serves, serve.public, do: serve.name) do
       [] ->
         nil
 
-      ports ->
+      names ->
         %{"namespace" => namespace, "podLabels" => pod_labels} = settings.ingress_controller
 
         %{
@@ -1734,7 +1735,7 @@ defmodule Ehos.Operator.Workload do
                     "podSelector" => %{"matchLabels" => pod_labels}
                   }
                 ],
-                "ports" => for(port <- ports, do: %{"port" => port, "protocol" => "TCP"})
+                "ports" => for(name <- names, do: %{"port" => name, "protocol" => "TCP"})
               }
             ]
           }
@@ -1778,8 +1779,10 @@ defmodule Ehos.Operator.Workload do
                 }
               }
             ],
+            # By the entry's name, which each pod resolves as its `Service`'s `targetPort` does, so
+            # callers reach the old pods and the new while a rollout moves an entry's port (#1613).
             "ports" =>
-              for(serve <- workload.serves, do: %{"port" => serve.port, "protocol" => "TCP"})
+              for(serve <- workload.serves, do: %{"port" => serve.name, "protocol" => "TCP"})
           }
         ]
       }
