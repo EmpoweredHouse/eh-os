@@ -753,9 +753,10 @@ defmodule Ehos.Resources do
   def bind_template(scope, %Template{} = template, %Resource{} = resource),
     do: Templates.bind(scope, template, resource, &non_production/1)
 
-  # D-57: only what serves non-production, read again so a class set meanwhile is seen.
+  # D-57: only what serves non-production, read again so a class set meanwhile is seen, and under
+  # FOR SHARE, so a register that marks it not listed waits for this bind or is seen by it.
   defp non_production(%Resource{id: id}) do
-    case Repo.get(Resource, id) do
+    case Repo.one(from r in Resource, where: r.id == ^id, lock: "FOR SHARE") do
       %Resource{listed: false} -> {:error, :not_listed}
       %Resource{serves: :non_production} = resource -> {:ok, resource}
       %Resource{serves: nil} -> {:error, :not_classified}
@@ -1135,9 +1136,10 @@ defmodule Ehos.Resources do
       when resource_id == resource.id ->
         first_used(binding, resource, now)
 
+      # Used already: its data stays where it is (D-54).
       %Binding{resource_id: resource_id, schema: ^schema} = binding
       when resource_id == resource.id ->
-        {:ok, binding |> Binding.changeset(%{used_at: binding.used_at || now}) |> Repo.update!()}
+        {:ok, binding}
 
       %Binding{} ->
         {:error, :moved}

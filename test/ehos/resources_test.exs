@@ -836,6 +836,20 @@ defmodule Ehos.ResourcesTest do
 
       refute Repo.get_by(Binding, schema: "claimed_x")
 
+      # One of its own that a person made while the resource was listed, not used yet, neither.
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: true))
+
+      {:ok, made} =
+        Resources.bind_application(c.operator, c.environment, c.application, c.resource)
+
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: false))
+
+      assert {:error, {:not_listed, %Resource{}}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, made.schema)
+
+      assert is_nil(Repo.reload!(made).used_at)
+      Repo.delete!(made)
+
       # One a deployment used keeps its data where it is (D-54).
       Repo.update!(Ecto.Changeset.change(Repo.reload!(c.resource), listed: true))
 

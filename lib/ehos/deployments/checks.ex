@@ -113,9 +113,7 @@ defmodule Ehos.Deployments.Checks do
            "manifest asks for #{asks.version}"}
 
       {:error, {:not_listed, resource}} ->
-        {:refused,
-         "#{resource.name}, bound in #{name}, is no longer listed by the chart, and EHOS " <>
-           "makes no new schema on it"}
+        {:refused, not_listed(resource, name)}
 
       {:error, {:across_the_line, resource}} ->
         {:refused,
@@ -140,6 +138,15 @@ defmodule Ehos.Deployments.Checks do
     do:
       "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
         Resources.listed(environments)
+
+  @doc false
+  # #1691: why a need gets no new schema on a resource the chart no longer lists, said where it is
+  # resolved and where it is claimed.
+  @spec not_listed(Ehos.Resources.Resource.t(), String.t()) :: String.t()
+  def not_listed(resource, environment),
+    do:
+      "#{resource.name}, bound in #{environment}, is no longer listed by the chart, and EHOS " <>
+        "makes no new schema on it"
 
   # D-170, FM-28: a database outside the installation takes a deployment only while the last check
   # of its entry as it is now passed, as the operator reads it; an instance has no such check.
