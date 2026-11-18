@@ -1,0 +1,301 @@
+suite: the check before an upgrade
+templates:
+  - templates/upgrade-check.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-187: nothing to check on a first install.
+  - it: writes no Job on an install
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # D-187: Helm runs it before it changes any object of the release, and keeps it only when it
+  # refused, so its log says why.
+  - it: runs the new image's check before an upgrade, as the migrations' owner
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - notExists:
+          path: spec.template.spec.priorityClassName
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["/app/bin/ehos", "eval", "Ehos.Release.refuse_moves()"]
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ROLE
+            value: governance
+      - exists:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_DATA_RESOURCES")]
+
+  # The governance database's rule admits the release's instance and the governance component; the
+  # governance plane's Service selects by the name too, so no request reaches the Job's pod.
+  - it: labels its pod so the governance database admits it and the console's Service does not route to it
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: governance
+            ehos.empowered.house/upgrade-check: "true"
+
+  # The migrations' credentials reach DNS and the governance database alone, as from the
+  # governance plane's pod; the rule is written before the Job, as a hook too.
+  - it: lets its pod reach DNS and the governance database alone, from a rule written before it
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-10"
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            ehos.empowered.house/upgrade-check: "true"
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/cluster: ehos-governance-db
+            ports:
+              - port: 5432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  # A governance database outside the cluster: the rules the governance plane reaches it by.
+  - it: reaches a governance database outside the cluster by the governance plane's extra rules
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: external-db
+      governance.egress.extraRules:
+        - to:
+            - ipBlock:
+                cidr: 10.30.0.0/24
+          ports:
+            - port: 5432
+              protocol: TCP
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 10.30.0.0/24
+            ports:
+              - port: 5432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  # The first upgrade to a governance database the chart makes: CloudNativePG makes its Secrets
+  # only after this release's Cluster, so a check that needs them would hold the upgrade.
+  - it: writes no check when the governance database's Secrets are not there yet
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # CloudNativePG's CA Secret holds the CA's private key; CloudNativePG makes it before the owner's
+  # URL, so Helm reads only the URL's.
+  - it: does not read CloudNativePG's CA Secret, which holds the CA's private key
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - isKind:
+          of: Job
+
+  # An installer's governance database with a CA Secret that is not there yet: a Job without it
+  # would wait for its volume until its deadline and fail the upgrade.
+  - it: writes no check while the CA Secret of an installer's governance database is not there
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: external-db
+      governance.database.caSecretName: external-db-ca
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: external-db
+            namespace: ehos-system
+    asserts:
+      - hasDocuments:
+          count: 0

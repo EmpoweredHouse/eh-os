@@ -51,7 +51,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  # Until EHOS can make a schema there and remove one, no released chart offers the list.
+  # Until the database's check is settled on Cloud SQL and RDS, no released chart offers the list.
   - it: refuses the list without the development flag
     set:
       dataResources.postgres: []
@@ -60,7 +60,7 @@ tests:
         - *billing
     asserts:
       - failedTemplate:
-          errorPattern: "this version of EHOS cannot make a schema on a database outside the installation, nor remove one"
+          errorPattern: "this version of EHOS offers a database outside the installation for development only, until its check is settled on Cloud SQL and RDS"
 
   - it: refuses one name in both lists
     set:
@@ -92,6 +92,20 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: '"billing" is listed twice'
+
+  # D-187: two entries' checks would take the same groups back from each other's administrator.
+  - it: refuses two entries for one database
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - *billing
+        - <<: *billing
+          name: billing-reports
+          administratorRole: reports_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing-reports: .* is also billing's database; list a database once"
 
   - it: refuses a version before 16
     set:

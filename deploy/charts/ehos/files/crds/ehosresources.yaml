@@ -190,6 +190,10 @@ spec:
                   description: How many groups the status leaves out, past the most it lists.
                   minimum: 0
                   type: integer
+                notListedSince:
+                  description: Since when the operator's settings have not listed the resource. An hour after, the operator deletes the object (D-187).
+                  format: date-time
+                  type: string
                 observedGeneration:
                   format: int64
                   type: integer

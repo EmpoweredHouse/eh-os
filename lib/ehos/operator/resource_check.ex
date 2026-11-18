@@ -27,11 +27,16 @@ defmodule Ehos.Operator.ResourceCheck do
     * `administratorRole`, when the chart names one: the role exists, is not the managing role,
       is not a predefined role, and is not a role a provider gives every user.
 
-  Where every line it ran passes, the `administratorRole`'s too, it grants each schema's group,
-  which the managing role made, to that role again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`,
-  so a role named after the group was made gets the grant. The operator adds a line of its own
+  Where every line it ran passes, the `administratorRole`'s too, it grants each group of a schema
+  in this database that its owner role owns, which the managing role administers, to that role
+  again, `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`, so a role named after the group was made gets
+  the grant. And it takes back, from every other
+  role, a group the managing role granted it with `ADMIN OPTION`, with `CASCADE`, so a role that
+  is no longer the `administratorRole` loses each group and what it granted with it (D-187);
+  without an `administratorRole`, from every role. The operator adds a line of its own
   afterwards, `overlap` (`Ehos.Operator.ResourceController`), which this grant does not wait for.
-  Then it reads each group's direct members, but the managing role: how many, and up to twenty,
+  Then it reads the direct members of each group the managing role administers on the server, a
+  schema in another database or none included, but the managing role: how many, and up to twenty,
   each with what it may do with the group, whoever granted it.
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
@@ -403,19 +408,56 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   # The administrator's grant on every group, then the groups' members.
-  defp administered(lines, query, nil), do: %{"checks" => lines} |> Map.merge(groups(query))
+  defp administered(lines, query, nil) do
+    if Enum.all?(lines, & &1["passed"]), do: taken_back(query, nil)
+    Map.merge(%{"checks" => lines}, groups(query))
+  end
 
   defp administered(lines, query, administrator) do
     line = administrator_role(query, administrator)
 
-    # D-170: a managing role that failed a line grants nothing, even where it could.
-    if line["passed"] and Enum.all?(lines, & &1["passed"]), do: granted(query, administrator)
+    # D-170: a managing role that failed a line grants nothing, even where it could; D-187: nor
+    # takes anything back, so a mistyped role does not cost the one before its grants.
+    if line["passed"] and Enum.all?(lines, & &1["passed"]) do
+      :ok = granted(query, administrator)
+      taken_back(query, administrator)
+    end
 
     Map.merge(%{"checks" => lines ++ [line]}, groups(query))
   end
 
+  # D-187: a role the managing role granted a group WITH ADMIN, which is not the administrator's
+  # now, loses it, and with CASCADE every grant of the group it made with it.
+  defp taken_back(query, administrator) do
+    groups = List.flatten(query.(database_groups_sql(), []))
+
+    former =
+      query.(
+        """
+        SELECT g.rolname, m.rolname FROM pg_catalog.pg_auth_members a
+        JOIN pg_catalog.pg_roles g ON g.oid = a.roleid
+        JOIN pg_catalog.pg_roles m ON m.oid = a.member
+        WHERE g.rolname = ANY($1) AND a.admin_option
+          AND a.grantor = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+          AND m.rolname <> current_user AND m.rolname IS DISTINCT FROM $2::text
+        ORDER BY 1, 2
+        """,
+        [groups, administrator]
+      )
+
+    for [group, member] <- former do
+      _rows =
+        query.(
+          "REVOKE #{quoted(group)} FROM #{quoted(member)} GRANTED BY CURRENT_USER CASCADE",
+          []
+        )
+    end
+
+    :ok
+  end
+
   defp granted(query, administrator) do
-    for [group] <- query.(groups_sql(), []) do
+    for [group] <- query.(database_groups_sql(), []) do
       _rows =
         query.(
           "GRANT #{quoted(group)} TO #{quoted(administrator)} " <>
@@ -462,7 +504,27 @@ defmodule Ehos.Operator.ResourceCheck do
     end
   end
 
-  # The groups the managing role made and so administers: <schema>_read and <schema>_write.
+  # D-187: the groups of this database's schemas alone. Roles are the server's, so another entry
+  # with the same managing role on another database of the server keeps its own administrator. A
+  # schema counts only when its owner role owns it, which provisioning makes so: a role that may
+  # create schemas here cannot make another database's groups this one's by a schema's name.
+  defp database_groups_sql do
+    """
+    SELECT g.rolname FROM pg_catalog.pg_roles g
+    JOIN pg_catalog.pg_auth_members a ON a.roleid = g.oid AND a.admin_option
+    WHERE a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+      AND NOT g.rolcanlogin AND g.rolname ~ '^ehos_[a-z0-9_]+_(read|write)$'
+      AND EXISTS (
+        SELECT FROM pg_catalog.pg_namespace n
+        JOIN pg_catalog.pg_roles o ON o.oid = n.nspowner
+        WHERE n.nspname = regexp_replace(g.rolname, '_(read|write)$', '')
+          AND o.rolname = regexp_replace(g.rolname, '_(read|write)$', '_owner')
+      )
+    ORDER BY g.rolname
+    """
+  end
+
+  # The groups the managing role administers: <schema>_read and <schema>_write.
   defp groups_sql do
     """
     SELECT g.rolname FROM pg_catalog.pg_roles g
