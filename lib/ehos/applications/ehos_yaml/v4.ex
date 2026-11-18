@@ -92,26 +92,18 @@ defmodule Ehos.Applications.EhosYaml.V4 do
   end
 
   # D-99: a name is one variable, so the workload is given it once.
-  defp each_secret_once(valid) do
-    secrets = valid |> get_in(["needs", "secrets"]) |> List.wrap() |> Enum.with_index()
-
-    {errors, _first} =
-      Enum.reduce(secrets, {[], %{}}, fn {%{"name" => name}, index}, {errors, first} ->
-        case first do
-          %{^name => earlier} ->
-            error =
-              V1.error(
-                ["needs", "secrets", index, "name"],
-                "is also the name of needs.secrets[#{earlier}]"
-              )
-
-            {[error | errors], first}
-
-          _new ->
-            {errors, Map.put(first, name, index)}
+  defp each_secret_once(valid),
+    do:
+      valid
+      |> get_in(["needs", "secrets"])
+      |> List.wrap()
+      |> V1.each_once(
+        & &1["name"],
+        fn _secret, index, earlier ->
+          V1.error(
+            ["needs", "secrets", index, "name"],
+            "is also the name of needs.secrets[#{earlier}]"
+          )
         end
-      end)
-
-    Enum.reverse(errors)
-  end
+      )
 end

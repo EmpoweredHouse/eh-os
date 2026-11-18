@@ -83,6 +83,10 @@ GitHub (`docs/releases.md`).
   name the entry, not its port. Before, they admitted only the new port, so the old pods were cut
   off until the new pods were ready. The callers of a utility service still get a new address
   with the new port, and are started again with it.
+- A service agreement for a caller that is no application, or that is a utility service, is now
+  refused with 409 `not_requested`, as for an application that does not ask to call the service.
+  Before, EHOS answered 404 `not_found`, so a person who may deploy the utility service could
+  learn which application names exist.
 
 ### Security
 
