@@ -1264,7 +1264,9 @@ defmodule Ehos.Deployments do
   @doc """
   Why `deployment`, still activating, waits for its data on a database outside the installation,
   as the operator says it in its object's `DataReady` condition (D-170): `%{reason:, message:}`,
-  or nil when it does not wait for its data, is not activating, or its object cannot be read now.
+  or nil when its data is ready, it is not activating, or its object cannot be read now. A reason
+  from before the operator looked at the data, such as its environment not being ready, is the
+  `DataReady` condition's too.
   `binding` is the application's binding there that a deployment used (`Ehos.Resources.used_binding/3`):
   the cluster is read only when it is on a database outside the installation.
   """

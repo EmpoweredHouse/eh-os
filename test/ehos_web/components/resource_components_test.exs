@@ -34,9 +34,11 @@ defmodule EhosWeb.ResourceComponentsTest do
     reasons =
       ~w(ResourceNotChecked ResourceNotFit DatabaseUnreachable CertificateNotVerified
          ManagingRoleRefused RoleTaken SchemaTaken SchemaLeft DataGone ProvisioningFailed
-         ProvisioningUnschedulable ProvisioningNotStarted Provisioning)
+         ProvisioningUnschedulable ProvisioningNotStarted Provisioning RoleNotApplied
+         PasswordNotWritten Granting GrantsNotStarted GrantsFailed EnvironmentNotReady)
 
-    for reason <- reasons, do: refute(Environment.waiting(reason) == reason)
-    assert Environment.waiting("Later") == "Its data"
+    fallback = Environment.waiting("Later")
+    assert fallback == "What the operator says below"
+    for reason <- reasons, do: refute(Environment.waiting(reason) in [reason, fallback])
   end
 end

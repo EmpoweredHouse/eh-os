@@ -517,5 +517,6 @@ defmodule EhosWeb.ApplicationLive.Environment do
   def waiting("Granting"), do: "The grants on its schema"
   def waiting("GrantsNotStarted"), do: "The Job that grants on its schema, which cannot start"
   def waiting("GrantsFailed"), do: "The grants on its schema, which failed"
-  def waiting(_reason), do: "Its data"
+  def waiting("EnvironmentNotReady"), do: "Its environment, which is not ready yet"
+  def waiting(_reason), do: "What the operator says below"
 end

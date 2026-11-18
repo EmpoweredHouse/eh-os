@@ -238,7 +238,9 @@ defmodule EhosWeb.TemplatesLive do
                 value={@bind_form[:resource].value}
                 type="select"
                 label="Resource"
-                options={Enum.map(@bindable, &{ResourceComponents.label(&1), &1.name})}
+                options={
+                  Enum.map(@bindable, &{"#{ResourceComponents.label(&1)}, #{&1.kind}", &1.name})
+                }
                 class={"w-full select#{if Forms.errors(@bind_form, :resource) != [], do: " select-error"}"}
               />
             </div>
