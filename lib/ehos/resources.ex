@@ -1188,17 +1188,22 @@ defmodule Ehos.Resources do
           preload: :resource
       )
 
-    schema = schema_name(application, environment.name)
-
-    cond do
-      default == nil ->
+    case default do
+      nil ->
         {:error, :unbound}
 
       # #1691: a new schema goes on no resource the chart no longer lists; an environment made
       # from a template copies its default as it is.
-      not default.resource.listed ->
-        {:error, {:not_listed, default.resource}}
+      %Binding{resource: %Resource{listed: false} = resource} ->
+        {:error, {:not_listed, resource}}
 
+      %Binding{resource: resource} ->
+        new_schema(resource, schema_name(application, environment.name), application)
+    end
+  end
+
+  defp new_schema(resource, schema, application) do
+    cond do
       String.length(schema) > @max_schema_length ->
         {:error, {:schema_too_long, schema}}
 
@@ -1212,7 +1217,7 @@ defmodule Ehos.Resources do
         {:error, {:schema_too_long_elsewhere, elsewhere}}
 
       true ->
-        {:ok, default.resource, schema}
+        {:ok, resource, schema}
     end
   end
 

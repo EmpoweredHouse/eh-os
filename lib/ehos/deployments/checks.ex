@@ -122,23 +122,24 @@ defmodule Ehos.Deployments.Checks do
          "#{resource.name}, bound in #{name}, does not serve " <>
            "#{String.replace(to_string(Resources.serves(environment)), "_", "-")} environments"}
 
-      {:error, {:schema_taken, schema}} ->
-        {:refused, "the schema #{schema} is another binding's"}
-
-      {:error, {:schema_reserved, schema}} ->
-        {:refused, "the schema #{schema} is a name PostgreSQL reserves"}
-
-      {:error, {:schema_too_long, schema}} ->
-        {:refused,
-         "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"}
-
-      # D-63: its first binding anywhere, checked against every environment.
-      {:error, {:schema_too_long_elsewhere, environments}} ->
-        {:refused,
-         "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
-           Resources.listed(environments)}
+      {:error, schema_refusal} ->
+        {:refused, schema_refused(schema_refusal)}
     end
   end
+
+  defp schema_refused({:schema_taken, schema}), do: "the schema #{schema} is another binding's"
+
+  defp schema_refused({:schema_reserved, schema}),
+    do: "the schema #{schema} is a name PostgreSQL reserves"
+
+  defp schema_refused({:schema_too_long, schema}),
+    do: "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"
+
+  # D-63: its first binding anywhere, checked against every environment.
+  defp schema_refused({:schema_too_long_elsewhere, environments}),
+    do:
+      "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
+        Resources.listed(environments)
 
   # D-170, FM-28: a database outside the installation takes a deployment only while the last check
   # of its entry as it is now passed, as the operator reads it; an instance has no such check.
