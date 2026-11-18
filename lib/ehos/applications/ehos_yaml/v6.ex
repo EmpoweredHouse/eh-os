@@ -110,26 +110,16 @@ defmodule Ehos.Applications.EhosYaml.V6 do
   # D-140: an agreement covers each domain it names, so the file names each once.
   defp each_domain_once(%EhosYaml{mail: nil}), do: []
 
-  defp each_domain_once(%EhosYaml{mail: %Mail{reply_domains: domains}}) do
-    {errors, _first} =
-      domains
-      |> Enum.with_index()
-      |> Enum.reduce({[], %{}}, fn {domain, index}, {errors, first} ->
-        case first do
-          %{^domain => earlier} ->
-            error =
-              V1.error(
-                ["needs", "mail", "reply_domains", index],
-                "is also needs.mail.reply_domains[#{earlier}]"
-              )
-
-            {[error | errors], first}
-
-          _new ->
-            {errors, Map.put(first, domain, index)}
+  defp each_domain_once(%EhosYaml{mail: %Mail{reply_domains: domains}}),
+    do:
+      V1.each_once(
+        domains,
+        & &1,
+        fn _domain, index, earlier ->
+          V1.error(
+            ["needs", "mail", "reply_domains", index],
+            "is also needs.mail.reply_domains[#{earlier}]"
+          )
         end
-      end)
-
-    Enum.reverse(errors)
-  end
+      )
 end

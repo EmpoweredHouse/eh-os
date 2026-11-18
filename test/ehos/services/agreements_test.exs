@@ -252,14 +252,20 @@ defmodule Ehos.Services.AgreementsTest do
       assert events("service.agree") == [{:refused, "not_requested"}]
     end
 
-    test "when the service is not a utility service, or the caller is one", c do
+    test "when the service is not a utility service, and as not asked when the caller is one",
+         c do
       assert Agreements.agree(c.admin, c.caller.id, c.caller.id, c.target.id) ==
                {:error, :not_found}
 
       assert Agreements.agree(c.admin, c.service.id, c.service.id, c.target.id) ==
-               {:error, :not_found}
+               {:error, :not_requested}
 
       assert Agreements.agree(c.admin, c.caller.id, c.service.id, c.target.id) ==
+               {:error, :not_found}
+
+      # The same request the wrong way round on the application's side: the first row is no
+      # utility service, so it is refused before the second row is taken.
+      assert Agreements.agree_for_application(c.admin, c.caller.id, c.service.id, c.target.id, []) ==
                {:error, :not_found}
     end
 
@@ -336,7 +342,7 @@ defmodule Ehos.Services.AgreementsTest do
   end
 
   describe "a caller that is none" do
-    test "is not found to a person who may deploy the service there alone", c do
+    test "is refused as one that does not ask, to a person who may deploy the service there", c do
       deployer = person_fixture()
 
       bind_role(
@@ -347,13 +353,57 @@ defmodule Ehos.Services.AgreementsTest do
 
       scope = Scope.for_person(deployer)
 
-      assert Agreements.agree(scope, c.service.id, "office-typo", c.target.id) ==
-               {:error, :not_found}
+      # #1612: an application that exists and does not ask is refused the same way, so the
+      # refusal does not tell whether an application of that name exists.
+      other = "office-#{System.unique_integer([:positive])}"
+      deploy(c.admin, c.target, caller_manifest(other, []))
+      other = Applications.get_application_by_name(other)
 
+      assert Agreements.agree(scope, c.service.id, "office-typo", c.target.id) ==
+               {:error, :not_requested}
+
+      assert Agreements.agree(scope, c.service.id, Ecto.UUID.generate(), c.target.id) ==
+               {:error, :not_requested}
+
+      assert Agreements.agree(scope, c.service.id, other.id, c.target.id) ==
+               {:error, :not_requested}
+
+      # A withdrawal is refused the same way for a caller that is none and one with no agreement.
       assert Agreements.withdraw(scope, c.service.id, Ecto.UUID.generate(), c.target.id) ==
                {:error, :not_found}
 
-      assert events("service.agree") == [{:refused, "not_found"}]
+      assert Agreements.withdraw(scope, c.service.id, other.id, c.target.id) ==
+               {:error, :not_found}
+
+      assert events("service.agree") == [
+               {:refused, "not_requested"},
+               {:refused, "not_requested"},
+               {:refused, "not_requested"}
+             ]
+    end
+
+    test "is not found in an ephemeral environment, as an application that exists is", c do
+      owned = environment_fixture()
+
+      {:ok, template} =
+        Templates.create(c.admin, %{"name" => "try-#{System.unique_integer([:positive])}"})
+
+      Repo.update_all(from(e in Environment, where: e.id == ^owned.id),
+        set: [
+          application_id: c.service.id,
+          template_id: template.id,
+          expires_at: DateTime.add(DateTime.utc_now(:second), 3600)
+        ]
+      )
+
+      assert Agreements.agree(c.admin, c.service.id, c.caller.id, owned.id) ==
+               {:error, :not_found}
+
+      assert Agreements.agree(c.admin, c.service.id, Ecto.UUID.generate(), owned.id) ==
+               {:error, :not_found}
+
+      assert Agreements.agree(c.admin, c.service.id, "office-typo", owned.id) ==
+               {:error, :not_found}
     end
   end
 

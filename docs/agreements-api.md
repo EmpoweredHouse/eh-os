@@ -143,10 +143,12 @@ Refusals:
 
 - 403 `forbidden`: the person may not deploy the utility service there. EHOS decides this before it
   looks up a name.
-- 404 `not_found`: a name is no utility service, no application or no environment that is not
-  removed. An ephemeral environment also gives 404, because it belongs to one application. A
-  withdrawal gives 404 when no service agreement is given.
+- 404 `not_found`: a name is no utility service, or no environment that is not removed. An
+  ephemeral environment also gives 404, because it belongs to one application. A withdrawal gives
+  404 when no service agreement is given, also when `:caller` is no application.
 - 409 `not_requested`: no deployment of the application in force there asks to call the service.
+  EHOS gives the same answer when `:caller` is no application or is a utility service, so the
+  answer does not tell if an application of that name exists.
 - 409 `too_many_callers`: the utility service has 128 service agreements there, the most that EHOS
   gives.
 - 409 `no_hosts`: the side of the application is given, and the utility service names no host
@@ -156,8 +158,9 @@ Refusals:
   now. Read them again with `GET`, then agree to them.
 
 For the side of the application, 403 `forbidden` means that the person may not approve the releases
-of the application there, and 404 `not_found` also means that no service agreement is given, or,
-for a withdrawal, that the side of the application is not given.
+of the application there. 404 `not_found` means that `:name` is no application, `:service` is no
+utility service, or the environment is none or removed. It also means that no service agreement is
+given, or, for a withdrawal, that the side of the application is not given.
 
 EHOS records each one as `service.agree`, `service.withdraw`, `service.agree_application` or
 `service.withdraw_application`, allowed or refused. A refused
