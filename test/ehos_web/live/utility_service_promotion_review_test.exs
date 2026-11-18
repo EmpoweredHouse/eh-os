@@ -172,7 +172,13 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
 
   defp promoted(c, name, candidate) do
     {:ok, promotion} = Promotions.request(c.admin, name, candidate.id, c.production.name)
-    {:ok, _} = Promotions.approve(Scope.for_person(c.approver), promotion.id)
+    # #1706: an application that asks for a utility service is deployed in production only beside
+    # an active deployment of it, so what a promotion deploys is moved to active as the poller would.
+    with {:ok, %{deployment: %Deployment{} = deployed}} = approved <-
+           Promotions.approve(Scope.for_person(c.approver), promotion.id) do
+      activated(deployed)
+      approved
+    end
   end
 
   defp service_manifest(name, egress) do
