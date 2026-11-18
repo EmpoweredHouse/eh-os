@@ -137,6 +137,8 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **A utility service in another application's ephemeral environment.** Not designed: only the
   application that owns an ephemeral environment is deployed there, so a pull request preview is
   to run without the services it asks for.
+  [D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md),
+  which is proposed, not decided, would let an environment template name services to copy there.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
   of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
