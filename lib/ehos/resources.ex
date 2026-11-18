@@ -656,11 +656,13 @@ defmodule Ehos.Resources do
   The names of the environments, not removed, within `place` where a resource binding names a
   database outside the installation (D-170), and so where a role binding of a data role opens
   nothing, in name order. `place` is a role binding's scope: the whole platform, an application,
-  whose own bindings count, or an application in one environment, whose environment counts.
+  whose own bindings count, or an application in one environment, where its own binding counts, or
+  else the environment's default.
   """
   @spec outside_environments(Authority.scope()) :: [String.t()]
   def outside_environments(place) do
     from(b in Binding,
+      as: :binding,
       join: r in assoc(b, :resource),
       join: e in assoc(b, :environment),
       where: r.provider == "external" and is_nil(e.removed_at),
@@ -677,8 +679,23 @@ defmodule Ehos.Resources do
   defp within(query, {:application, application_id}),
     do: where(query, [b], b.application_id == ^application_id)
 
-  defp within(query, {:application, _application_id, environment_id}),
-    do: where(query, [b], b.environment_id == ^environment_id)
+  # The application's own binding there, or else the environment's default, as a deployment of it
+  # would be bound (`resolve/4`); no other application's binding counts.
+  defp within(query, {:application, application_id, environment_id}) do
+    where(
+      query,
+      [b],
+      b.environment_id == ^environment_id and
+        (b.application_id == ^application_id or
+           (is_nil(b.application_id) and
+              not exists(
+                from o in Binding,
+                  where:
+                    o.environment_id == ^environment_id and o.application_id == ^application_id and
+                      o.kind == parent_as(:binding).kind
+              )))
+    )
+  end
 
   @doc """
   What the last check of `resource` found (D-170), as its `EhosResource` says it, read from the

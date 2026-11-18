@@ -19,6 +19,7 @@ defmodule Ehos.DeploymentsWaitingTest do
     application = Repo.insert!(%Application{name: "w#{System.unique_integer([:positive])}"})
 
     %{
+      application: application,
       deployment: %Deployment{state: :activating, application_id: application.id},
       environment: %Environment{name: "staging"},
       outside: %Binding{resource: %Resource{provider: "external"}},
@@ -33,7 +34,7 @@ defmodule Ehos.DeploymentsWaitingTest do
       {:ok, %{"status" => "False", "reason" => "ResourceNotFit", "message" => "It fails."}}
     end)
 
-    assert Deployments.waiting(c.deployment, c.environment, c.outside) ==
+    assert Deployments.waiting(c.deployment, c.application, c.environment, c.outside) ==
              %{reason: "ResourceNotFit", message: "It fails."}
   end
 
@@ -46,7 +47,7 @@ defmodule Ehos.DeploymentsWaitingTest do
           {:error, :timeout}
         ] do
       expect(ClusterMock, :deployment_data_ready, fn _name -> answer end)
-      assert Deployments.waiting(c.deployment, c.environment, c.outside) == nil
+      assert Deployments.waiting(c.deployment, c.application, c.environment, c.outside) == nil
     end
   end
 
@@ -54,8 +55,14 @@ defmodule Ehos.DeploymentsWaitingTest do
     expect(ClusterMock, :deployment_data_ready, 0, fn _name -> {:ok, nil} end)
     instance = %Binding{resource: %Resource{provider: "cloudnativepg"}}
 
-    assert Deployments.waiting(%{c.deployment | state: :active}, c.environment, c.outside) == nil
-    assert Deployments.waiting(c.deployment, c.environment, instance) == nil
-    assert Deployments.waiting(c.deployment, c.environment, nil) == nil
+    assert Deployments.waiting(
+             %{c.deployment | state: :active},
+             c.application,
+             c.environment,
+             c.outside
+           ) == nil
+
+    assert Deployments.waiting(c.deployment, c.application, c.environment, instance) == nil
+    assert Deployments.waiting(c.deployment, c.application, c.environment, nil) == nil
   end
 end

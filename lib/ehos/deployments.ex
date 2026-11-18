@@ -1268,15 +1268,19 @@ defmodule Ehos.Deployments do
   `binding` is the application's binding there that a deployment used (`Ehos.Resources.used_binding/3`):
   the cluster is read only when it is on a database outside the installation.
   """
-  @spec waiting(Deployment.t(), Environment.t(), Ehos.Resources.Binding.t() | nil) ::
+  @spec waiting(
+          Deployment.t(),
+          Application.t(),
+          Environment.t(),
+          Ehos.Resources.Binding.t() | nil
+        ) ::
           %{reason: String.t(), message: String.t()} | nil
   def waiting(
-        %Deployment{state: :activating} = deployment,
+        %Deployment{state: :activating},
+        %Application{} = application,
         %Environment{} = environment,
         %{resource: %{provider: "external"}}
       ) do
-    application = Repo.preload(deployment, :application).application
-
     case Cluster.current().deployment_data_ready(Cluster.name(application.name, environment.name)) do
       {:ok, %{"status" => "False", "reason" => reason, "message" => message}}
       when is_binary(reason) and is_binary(message) ->
@@ -1287,7 +1291,7 @@ defmodule Ehos.Deployments do
     end
   end
 
-  def waiting(_deployment, _environment, _binding), do: nil
+  def waiting(_deployment, _application, _environment, _binding), do: nil
 
   @doc """
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`

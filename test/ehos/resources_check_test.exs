@@ -218,6 +218,29 @@ defmodule Ehos.ResourcesCheckTest do
       })
 
       assert Resources.outside_environments({:application, application.id}) == [on_instance.name]
+
+      # In one environment, the application's own binding decides, and another's never counts.
+      assert Resources.outside_environments({:application, application.id, on_instance.id}) ==
+               [on_instance.name]
+
+      other =
+        Repo.insert!(%Ehos.Applications.Application{
+          name: "o#{System.unique_integer([:positive])}"
+        })
+
+      Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: on_outside.id,
+        kind: "postgres",
+        application_id: application.id,
+        resource_id: instance.id,
+        schema: "ehos_#{application.name}_y"
+      })
+
+      assert Resources.outside_environments({:application, application.id, on_outside.id}) == []
+
+      assert Resources.outside_environments({:application, other.id, on_outside.id}) == [
+               on_outside.name
+             ]
     end
   end
 

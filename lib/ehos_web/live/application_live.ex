@@ -719,7 +719,12 @@ defmodule EhosWeb.ApplicationLive do
           &1,
           :waiting,
           history.in_force &&
-            Deployments.waiting(history.in_force.deployment, environment, &1.assigns.data_binding)
+            Deployments.waiting(
+              history.in_force.deployment,
+              application,
+              environment,
+              &1.assigns.data_binding
+            )
         )
       )
       # D-134: whether the deployment in force carried graph documents to draw.
