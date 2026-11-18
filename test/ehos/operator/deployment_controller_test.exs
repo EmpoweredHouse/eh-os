@@ -610,6 +610,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
 
+    test "waits on a failed check of the entry before, as the governance plane reads it",
+         %{cluster: cluster} do
+      checked(cluster, "False", "certificate: The server's certificate does not verify.", 99)
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+    end
+
     # The operator rolls with the chart's new values before Helm's hook writes the object again:
     # a Fit for the entry before is no check of the entry now.
     test "waits for a check of the entry as the operator's settings list it", %{cluster: cluster} do
