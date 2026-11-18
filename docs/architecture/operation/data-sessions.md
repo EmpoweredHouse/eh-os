@@ -2,7 +2,7 @@
 
 <!-- generated: concept data-sessions -->
 
-**Maturity:** [Building](../../plans/stage-14-reaching-an-applications-data-through-ehos.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-14.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md)
 
@@ -11,8 +11,8 @@
 A person who needs to look at the rows behind a bug asks EHOS for a **data session**: a
 time-limited way into one application's database in one environment
 ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)).
-EHOS decides it from the person's role bindings, and records its opening, its refusal and its
-end.
+EHOS decides it from the person's role bindings, and records its opening, a refusal to open it
+(up to a bound per person: [#1723](https://github.com/EmpoweredHouse/eh-os/issues/1723)), and its end.
 
 A data session is for the instances EHOS runs. On a
 [database outside the installation](resources-and-schemas.md#a-database-outside-the-installation)
@@ -93,8 +93,13 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   seconds, and each of 50 opened together within 30 seconds
   ([D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)).
 - **A connection that took its group on, an open cursor and an open transaction** keep what they
-  had after a session's end, until the keeper ends the connection. With the keeper stopped, a
-  connection made from an environment's pod, which passes no gateway, stays open.
+  had after a session's end, until the keeper ends the connection. With the keeper stopped, or not
+  reaching an instance (an instance taken out of the chart's list, its own stale connections, an
+  IPv6-only cluster: [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
+  [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection made from an
+  environment's pod, which passes no gateway, stays open.
+- **A tunnel the gateway refuses leaves no record**, but for one refused because its person lost
+  the right, which ends the session ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)).
 - **What a session made as its group**, a large object or a default privilege, belongs to the
   group and stays after the session; the next session of that level can use it. A session can
   fill an instance's storage with large objects until it ends.
@@ -103,12 +108,19 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)), and with an instance's key it
   reads every session to that instance, and a `db tunnel` session to another whose client does not
   enforce channel binding.
+- **A session's role signs in from any address that reaches its instance.** A person who holds
+  its password can sign in from a pod of an application bound to the same instance, in any
+  environment, outside the gateway and its checks ([#1707](https://github.com/EmpoweredHouse/eh-os/issues/1707)).
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
 
 ## What runs today
 
-No person reaches an application's database through EHOS yet: `ehosctl`'s commands are not built.
+A person opens a session with `ehosctl db connect`, which starts `psql` on it, or `db tunnel`,
+which serves it at a local port for another client ([`docs/ehosctl.md`](../../ehosctl.md)). Both
+run as a person does in `test/cluster/data_sessions_closing_test.exs`, with the released
+`ehosctl` ([the evidence](../../evidence/stage-14.md)). `db connect` sets no search path, so a
+statement names the schema of each table ([#1656](https://github.com/EmpoweredHouse/eh-os/issues/1656)).
 
 The data gateway carries a session's connections
 (`deploy/charts/ehos/templates/gateway.yaml`, `Ehos.Gateway`). It answers at its own address on
@@ -209,12 +221,13 @@ What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-data
   logs each sign-in with its role and prepares no transaction (D-149).
 
 The owner's and the runtime role's passwords are written only into the application's own namespace
-([resources and schemas](resources-and-schemas.md)). The way a person reaches the data today is the
-cluster's own access, outside the product, and nothing EHOS keeps records it
+([resources and schemas](resources-and-schemas.md)). The cluster's own access still reaches every
+database, outside the product, and nothing EHOS keeps records it
 ([`ehosctl` and its two planes](../platform/ehosctl-planes.md)).
 
 ## Where the detail is
 
-The record, and [the plan that builds it](../../plans/stage-14-reaching-an-applications-data-through-ehos.md).
+The record, [the plan that built it](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)
+and [its evidence](../../evidence/stage-14.md).
 
 Part of [Operation](../operation.md).

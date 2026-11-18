@@ -76,7 +76,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
 | [The operator and EHOS's cluster objects](operation/operator-and-cluster-objects.md) | Built |
 | [Reaching a host outside the installation](operation/hosts-outside.md) | Built |
 | [Logs and telemetry](operation/logs-and-telemetry.md) | Built |
-| [Reaching an application's data](operation/data-sessions.md) | Building |
+| [Reaching an application's data](operation/data-sessions.md) | Built |
 | [Certificates inside an installation](operation/certificates.md) | Built |
 
 <!-- /generated -->

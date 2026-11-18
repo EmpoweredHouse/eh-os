@@ -55,8 +55,9 @@ The operator also watches the data instances themselves, to disarm and drop an e
 role on each, bound or not, and the roles it makes for sessions there, so what CloudNativePG
 says of one reaches its session at once and a role whose session is gone is ended
 ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). On each instance it also writes the keeper's
-role, and lends it an ended session's role that cannot be dropped because it owns something. Who
-writes a session is decided and not built ([reaching an application's data](data-sessions.md)).
+role, and lends it an ended session's role that cannot be dropped because it owns something. The
+governance plane writes a session's object when it opens a session
+([reaching an application's data](data-sessions.md)).
 
 A fifth kind, a **Resource** object, says a database outside the installation that the chart
 lists. The chart writes it, and the governance plane only reads it. For one, the operator writes a
