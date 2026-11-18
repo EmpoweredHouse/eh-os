@@ -248,18 +248,46 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Waits until the operator holds its rights in the environment's namespace `managed`, and fails the
+  test after 90 s.
+
+  The operator makes the namespace first and the RoleBinding that gives it its rights there second,
+  so a namespace that exists does not yet say that the operator may write in it. Only that
+  RoleBinding's role lets it create a NetworkPolicy.
+  """
+  @spec await_operator_rights(String.t()) :: true
+  def await_operator_rights(managed) do
+    what = "the operator held no rights in #{managed}"
+    deadline = System.monotonic_time(:second) + 90
+
+    # Each question is bounded, and so is the whole wait: a question that hangs would otherwise
+    # hold `await/3` past its 90 tries.
+    await(what, 90, fn ->
+      if System.monotonic_time(:second) > deadline,
+        do: ExUnit.Assertions.flunk("#{what} within 90 s")
+
+      can_i?(service_account("operator"), "create", "networkpolicies.networking.k8s.io", managed,
+        request_timeout: "5s"
+      )
+    end)
+  end
+
+  @doc """
   Asks whether `user` may `verb` `resource` in `namespace`, as the API server decides it.
 
-  A subresource is named with `subresource:`. Written as `resource/status`, kubectl would read
-  `status` as the name of an object instead. For a resource of no namespace, such as nodes,
+  A bound on the request is given with `request_timeout:`, such as `"5s"`, and a request that runs
+  out answers no. A subresource is named with `subresource:`. Written as `resource/status`, kubectl
+  would read `status` as the name of an object instead. For a resource of no namespace, such as nodes,
   kubectl still asks in `namespace`, where a RoleBinding may answer yes for a request the API
   server refuses. The warning kubectl prints then, before its answer, is skipped.
   """
   @spec can_i?(String.t(), String.t(), String.t(), String.t(), keyword()) :: boolean()
   def can_i?(user, verb, resource, namespace, opts \\ []) do
     subresource = for s <- List.wrap(opts[:subresource]), do: "--subresource=" <> s
+    timeout = for t <- List.wrap(opts[:request_timeout]), do: "--request-timeout=" <> t
+    args = ["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource]
 
-    case kubectl(["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource]) do
+    case kubectl(args ++ timeout) do
       {output, 0} -> output |> String.split("\n", trim: true) |> List.last() == "yes"
       {_output, _refused} -> false
     end

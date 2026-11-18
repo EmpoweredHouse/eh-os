@@ -51,9 +51,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     env_namespace = "ehos-env-#{environment}"
 
-    await("#{env_namespace} was not made", 60, fn ->
-      match?({_output, 0}, kubectl(["get", "namespace", env_namespace]))
-    end)
+    await_operator_rights(env_namespace)
 
     %{environment: environment, env_namespace: env_namespace}
   end

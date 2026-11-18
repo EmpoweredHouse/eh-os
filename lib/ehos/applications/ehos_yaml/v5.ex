@@ -115,25 +115,13 @@ defmodule Ehos.Applications.EhosYaml.V5 do
   # D-135: the proxy admits a host on a port once, so the file names it once; a port left out is
   # 443, so `{host: a}` and `{host: a, port: 443}` are the same.
   defp each_host_once(model) do
-    {errors, _first} =
-      model.egress
-      |> Enum.with_index()
-      |> Enum.reduce({[], %{}}, fn {%Egress{host: host, port: port}, index}, {errors, first} ->
-        case first do
-          %{{^host, ^port} => earlier} ->
-            error =
-              V1.error(
-                ["needs", "egress", index],
-                "names #{host} on port #{port}, as needs.egress[#{earlier}] does"
-              )
-
-            {[error | errors], first}
-
-          _new ->
-            {errors, Map.put(first, {host, port}, index)}
-        end
-      end)
-
-    Enum.reverse(errors)
+    V1.each_once(model.egress, &{&1.host, &1.port}, fn %Egress{host: host, port: port},
+                                                       index,
+                                                       earlier ->
+      V1.error(
+        ["needs", "egress", index],
+        "names #{host} on port #{port}, as needs.egress[#{earlier}] does"
+      )
+    end)
   end
 end

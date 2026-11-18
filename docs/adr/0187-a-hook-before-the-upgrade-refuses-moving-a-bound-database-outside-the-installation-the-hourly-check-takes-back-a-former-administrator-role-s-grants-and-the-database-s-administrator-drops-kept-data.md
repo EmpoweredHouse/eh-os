@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-54, D-55, D-60, D-100, D-101, D-170, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
-# D-186 · A hook before the upgrade refuses moving a bound database outside the installation, the hourly check takes back a former `administratorRole`'s grants, and the database's administrator drops kept data as the managing role, without its password
+# D-187 · A hook before the upgrade refuses moving a bound database outside the installation, the hourly check takes back a former `administratorRole`'s grants, and the database's administrator drops kept data as the managing role, without its password
 
 Amends: [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
 which leaves these three to the plan's step 4.

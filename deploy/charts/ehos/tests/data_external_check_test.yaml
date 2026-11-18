@@ -4,6 +4,11 @@ templates:
 release:
   name: ehos
   namespace: ehos-system
+# A version of its own, so the labels below that name the chart's version do not change with each
+# release (#1679).
+chart:
+  version: 0.0.0-test
+  appVersion: 0.0.0-test
 set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
@@ -99,10 +104,10 @@ tests:
             name: ehos-data-ca-billing
             namespace: ehos-data
             labels:
-              helm.sh/chart: ehos-0.30.0-dev
+              helm.sh/chart: ehos-0.0.0-test
               app.kubernetes.io/name: ehos
               app.kubernetes.io/instance: ehos
-              app.kubernetes.io/version: 0.30.0-dev
+              app.kubernetes.io/version: 0.0.0-test
               app.kubernetes.io/managed-by: Helm
               app.kubernetes.io/part-of: ehos
               app.kubernetes.io/component: data

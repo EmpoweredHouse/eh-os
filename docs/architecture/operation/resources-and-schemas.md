@@ -108,7 +108,7 @@ and the operator deletes their passwords; production keeps its data, as on an
 instance ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). What
 refuses an upgrade that moves a database a resource binding names before the chart's objects
 change, and the governance plane's refusal of a deployment whose check does not pass, do not run
-yet; the first is [proposed](../../adr/0186-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md).
+yet; the first is [proposed](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md).
 
 - **The chart lists it.** The installation administrator names its address, the certificate
   authorities it is verified against, the address ranges it answers at, and the Secret that holds
