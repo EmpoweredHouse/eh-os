@@ -139,8 +139,22 @@ defmodule EhosWeb.ServiceAgreementControllerTest do
 
     assert message =~ "ehos.application.deploy for #{c.service}"
 
-    assert %{"error" => "forbidden"} =
-             stranger |> call(:get, c.base <> "/services") |> json_response(403)
+    # The refusal of a listing names each capability that admits it, in one sentence for a utility
+    # service, an application and a name that is none, so it does not tell which one it is.
+    for name <- [c.service, c.caller, "nothing"] do
+      assert %{"error" => "forbidden", "message" => listing} =
+               stranger
+               |> call(
+                 :get,
+                 "/api/v1/applications/#{name}/environments/#{c.target.name}/services"
+               )
+               |> json_response(403)
+
+      assert listing ==
+               "Reading the service agreements of #{name} in #{c.target.name} needs " <>
+                 "ehos.application.deploy or ehos.application.register for it there, or " <>
+                 "ehos.release.approve for it there if it is not a utility service."
+    end
 
     assert outcomes("service.agree") == [{:refused, "forbidden"}]
   end
