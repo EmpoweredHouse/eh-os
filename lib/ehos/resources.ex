@@ -1133,8 +1133,7 @@ defmodule Ehos.Resources do
 
       %Binding{resource_id: resource_id, schema: ^schema, used_at: nil} = binding
       when resource_id == resource.id ->
-        with {:ok, _listed} <- listed_now(resource),
-             do: {:ok, binding |> Binding.changeset(%{used_at: now}) |> Repo.update!()}
+        first_used(binding, resource, now)
 
       %Binding{resource_id: resource_id, schema: ^schema} = binding
       when resource_id == resource.id ->
@@ -1159,6 +1158,12 @@ defmodule Ehos.Resources do
       |> Repo.insert()
       |> claimed(schema)
     end
+  end
+
+  # An own binding a person made, used for the first time: its resource must still be listed.
+  defp first_used(binding, resource, now) do
+    with {:ok, _listed} <- listed_now(resource),
+         do: {:ok, binding |> Binding.changeset(%{used_at: now}) |> Repo.update!()}
   end
 
   defp listed_now(resource) do
