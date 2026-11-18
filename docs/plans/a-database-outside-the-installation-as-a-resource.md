@@ -317,7 +317,7 @@ schema as the runtime role, and cannot reach another range. The development flag
 - The governance plane records when a binding's first deployment had its data ready and says so
   in each later deployment; the provisioning Job, told so, makes no schema that is not there
   (D-170). Admission lists the variable.
-- The development flag of step 1 goes.
+- The development flag of step 1 stays: step 7 removes it (the user, 18 November 2026, #1678).
 - Two things step 3 left, in [its closing comment on #1664](https://github.com/EmpoweredHouse/eh-os/issues/1664#issuecomment-6957032531): the provisioning Job
   writes no drop mark on the roles it makes, and a binding outside the installation keeps its
   roles' password Secrets in `ehos-data`, which no removal deletes yet.
@@ -373,7 +373,7 @@ API: `GET /api/v1/resources` gains `provider`, `host`, `port`, `database` and `s
   opens no data session there.
 
 Depends on: step 3 for the state; may run beside step 4, and `ehosctl`'s command that adds a
-database is released once step 4's flag is gone. Ends with: the LiveView tests by element
+database is released once step 7 has removed the flag. Ends with: the LiveView tests by element
 id, the API's tests, `docs/ehosctl.md`'s test, and `ehosctl` released with the commands.
 
 ### 6 · The guides, and the way through for an administrator and a developer
@@ -463,9 +463,14 @@ stumbled on, and how long it took, is on the step's issue, and is fixed before t
   command beside each step, and the second how-to gains the cloud's way in for a person
   (`gcloud`, the AWS CLI).
 - This needs an account on each cloud, which #273 still waits for.
+- Once the runs have settled the check's list, the development flag of step 1,
+  `dataResources.externalUnderDevelopment`, goes, with every guard and doc line that names it, and
+  `CHANGELOG.md` says a user can list a database outside the installation. The user decided on
+  18 November 2026 that it stays until then: D-170 asks the check's list to be settled by these
+  runs before a release offers it (#1678). What a real installation meets once it goes is on #1678.
 
 Depends on: steps 4 and 6. Ends with: the two runs recorded on the step's issue, with the commands
-and what they printed, and the how-tos corrected by them.
+and what they printed, the how-tos corrected by them, and the flag gone.
 
 ### 8 · Close the plan
 
