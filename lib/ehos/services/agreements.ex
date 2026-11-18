@@ -917,11 +917,13 @@ defmodule Ehos.Services.Agreements do
     end
   end
 
+  # #1689: by name, each the application's or the environment's when it is one, as an allowed
+  # decision names them, so a refusal does not tell whether an application of that name exists.
   defp details({service_id, application_id, environment_id}),
     do: %{
-      "service_id" => Audit.given(service_id),
-      "application_id" => Audit.given(application_id),
-      "environment_id" => Audit.given(environment_id)
+      "service" => Audit.given(Applications.as_named(service_id)),
+      "application" => Audit.given(Applications.as_named(application_id)),
+      "environment" => Audit.given(Environments.as_named(environment_id))
     }
 
   defp allowed(scope, capability, at) do

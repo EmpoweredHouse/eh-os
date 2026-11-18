@@ -48,7 +48,10 @@ are not bounded so: some write a row for every call
 also lists what is refused without a record).
 
 **Who reads it.** `ehos.audit.read`, within the scopes where it is held: the administrator role, an application's administrators, and the platform operator role. Every person sees
-their own acts, and their agents', on their activity page, which needs no capability.
+their own acts, and their agents', on their activity page, which needs no capability. A refused
+service agreement, people agreement or mail agreement names the application and the environment as
+the person named them, so their own record does not tell whether an application of that name
+exists ([#1689](https://github.com/EmpoweredHouse/eh-os/issues/1689)).
 
 **How it is protected.** EHOS's running server connects to its database as a role that may add rows
 and never change or delete them, and triggers refuse it again ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). That is all: the database's

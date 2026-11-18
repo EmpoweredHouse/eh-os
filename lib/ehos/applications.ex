@@ -671,6 +671,24 @@ defmodule Ehos.Applications do
     do: Repo.one(from a in Application, where: a.id == ^id, lock: "FOR NO KEY UPDATE")
 
   @doc """
+  What a person named for an application, as a record of a decision keeps it: the application's
+  name when `given` is an application's id, which a console or API looked up from the name the
+  person sent, and `given` as it came otherwise. A refusal then reads the same whether the name
+  is an application's or none, so the person's own record does not tell which (#1689).
+  """
+  @spec as_named(term()) :: term()
+  def as_named(given) when is_binary(given) and byte_size(given) == 36 do
+    with {:ok, id} <- Ecto.UUID.cast(given),
+         %Application{name: name} <- Repo.get(Application, id) do
+      name
+    else
+      _none -> given
+    end
+  end
+
+  def as_named(given), do: given
+
+  @doc """
   Whether `name` is one an application can have (D-38, D-48): a DNS label of at most 63
   characters that starts with a letter. It is `Ehos.Cluster.application_name?/1`, the rule the
   operator checks too, which may not call into this module.

@@ -241,6 +241,39 @@ defmodule Ehos.Services.AgreementsTest do
       assert holding(c) == []
     end
 
+    # #1689: the person reads their own refusals, so each names what they sent, the same whether
+    # an application of that name exists or not.
+    test "naming the applications by name, whether each is one or not", c do
+      stranger = Scope.for_person(person_fixture())
+      missing = "office-#{System.unique_integer([:positive])}"
+
+      assert agree(c, stranger) == {:error, :forbidden}
+
+      assert Agreements.agree(stranger, c.service.id, missing, c.target.id) ==
+               {:error, :forbidden}
+
+      named =
+        Repo.all(
+          from e in Event,
+            where: e.action == "service.agree",
+            order_by: e.occurred_at,
+            select: e.details
+        )
+
+      assert named == [
+               %{
+                 "service" => c.service.name,
+                 "application" => c.caller.name,
+                 "environment" => c.target.name
+               },
+               %{
+                 "service" => c.service.name,
+                 "application" => missing,
+                 "environment" => c.target.name
+               }
+             ]
+    end
+
     test "for an application that does not ask for the service", c do
       other = "office-#{System.unique_integer([:positive])}"
       deploy(c.admin, c.target, caller_manifest(other, []))
