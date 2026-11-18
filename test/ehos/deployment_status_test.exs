@@ -208,6 +208,31 @@ defmodule Ehos.DeploymentStatusTest do
       assert [%Deployment{state: :active}] = reconcile(object(c.deployment, restart))
     end
 
+    # #1688: its decision was available once, then written again (a service agreement, a switched
+    # mapped domain, a restart) before a pass moved it; that rollout did not progress.
+    test "becomes active when its decision was available once and a later rollout of it did not " <>
+           "progress",
+         c do
+      later =
+        c.deployment
+        |> status(progressing: {"False", "ProgressDeadlineExceeded"})
+        |> Map.put("lastAvailable", written_spec(c.deployment))
+
+      assert [%Deployment{state: :active}] = reconcile(object(c.deployment, later))
+    end
+
+    test "stays activating while the spec kept as available is another decision's", c do
+      earlier = Map.put(written_spec(c.deployment), "deployment", Ecto.UUID.generate())
+
+      kept =
+        c.deployment
+        |> status(progressing: {"False", "ProgressDeadlineExceeded"})
+        |> Map.put("lastAvailable", earlier)
+
+      assert reconcile(object(c.deployment, kept)) == []
+      assert state(c.deployment) == :activating
+    end
+
     # D-65: once a stalled spec is put back, the previous copy is Available under the stalled
     # deployment's id, with its digest, which may be the same image.
     test "becomes failed, not active, when the spec put back after a stall is available", c do
@@ -415,7 +440,8 @@ defmodule Ehos.DeploymentStatusTest do
           "lastAvailable" => carried.spec
         })
 
-      assert reconcile(object(carried, status)) == []
+      # #1688: a spec kept as available carries its decision, so the deployment moves to active.
+      assert [%Deployment{state: :active}] = reconcile(object(carried, status))
 
       assert Deployments.served_domains(in_force.application_id, in_force.environment_id) ==
                %{domains: [web], reported: [report], available: [web]}

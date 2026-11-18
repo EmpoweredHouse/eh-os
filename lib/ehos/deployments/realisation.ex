@@ -329,6 +329,12 @@ defmodule Ehos.Deployments.Realisation do
         available["status"] == "True" and status["image"] == deployment.image_digest ->
           activated(deployment)
 
+        # #1688: the operator keeps a spec once it is available, so one that carries this decision
+        # was available once. A later rollout of the same decision, for a service agreement, a
+        # switched mapped domain or a restart, that does not progress is not its stall.
+        available_once?(status, id) ->
+          activated(deployment)
+
         true ->
           []
       end
@@ -338,6 +344,8 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp compared(_active, _object, _now, _pending_after), do: []
+
+  defp available_once?(status, id), do: get_in(status, ["lastAvailable", "deployment"]) == id
 
   defp condition(status, type) do
     Enum.find(List.wrap(status["conditions"]), %{}, &(is_map(&1) and &1["type"] == type))
