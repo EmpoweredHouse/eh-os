@@ -56,13 +56,13 @@ defmodule Ehos.Applications.EhosYaml.V1 do
   @doc false
   @spec beside_the_schema(map()) :: :ok | {:error, [Schema.error()]}
   def beside_the_schema(valid) do
-    serves = valid |> Map.get("serves", []) |> Enum.with_index()
+    serves = Map.get(valid, "serves", [])
     health_port = get_in(valid, ["health", "port"])
 
     errors =
       repeated(serves, "name", &"is also the name of serves[#{&1}]") ++
         repeated(serves, "port", &"is also the port of serves[#{&1}]") ++
-        for {%{"port" => ^health_port}, index} <- serves,
+        for {%{"port" => ^health_port}, index} <- Enum.with_index(serves),
             do:
               error(
                 ["health", "port"],
@@ -72,22 +72,13 @@ defmodule Ehos.Applications.EhosYaml.V1 do
     if errors == [], do: :ok, else: {:error, errors}
   end
 
-  defp repeated(serves, key, message) do
-    {errors, _first} =
-      Enum.reduce(serves, {[], %{}}, fn {serve, index}, {errors, first} ->
-        value = Map.fetch!(serve, key)
-
-        case first do
-          %{^value => earlier} ->
-            {[error(["serves", index, key], message.(earlier)) | errors], first}
-
-          _new ->
-            {errors, Map.put(first, value, index)}
-        end
-      end)
-
-    Enum.reverse(errors)
-  end
+  defp repeated(serves, key, message),
+    do:
+      each_once(
+        serves,
+        &Map.fetch!(&1, key),
+        fn _serve, index, earlier -> error(["serves", index, key], message.(earlier)) end
+      )
 
   @doc false
   @spec model(map(), String.t()) :: EhosYaml.t()
@@ -123,4 +114,29 @@ defmodule Ehos.Applications.EhosYaml.V1 do
   @doc false
   @spec error(list(), String.t()) :: Schema.error()
   def error(path, message), do: %{path: path, line: nil, message: message}
+
+  @doc false
+  # Each entry of a list that the file names once, by `key`: `repeated` gives the error of a
+  # repeated entry, from the entry, its index and the index of the first entry with the same key.
+  # In the entries' order.
+  @spec each_once(
+          [term()],
+          (term() -> term()),
+          (term(), non_neg_integer(), non_neg_integer() -> Schema.error())
+        ) :: [Schema.error()]
+  def each_once(entries, key, repeated) do
+    {errors, _first} =
+      entries
+      |> Enum.with_index()
+      |> Enum.reduce({[], %{}}, fn {entry, index}, {errors, first} ->
+        value = key.(entry)
+
+        case first do
+          %{^value => earlier} -> {[repeated.(entry, index, earlier) | errors], first}
+          _new -> {errors, Map.put(first, value, index)}
+        end
+      end)
+
+    Enum.reverse(errors)
+  end
 end
