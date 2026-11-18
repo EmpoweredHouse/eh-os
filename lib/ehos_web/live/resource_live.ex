@@ -132,17 +132,17 @@ defmodule EhosWeb.ResourceLive do
             The environments that use this resource as their default, and the applications that
             have it as their own there.
           </:description>
-          <.table id="resource-binding-list" rows={@bindings} row_id={&"bound-#{&1.id}"}>
-            <:col :let={binding} label="Environment">
+          <.table id="resource-binding-list" rows={@streams.bindings}>
+            <:col :let={{_id, binding}} label="Environment">
               <.link navigate={~p"/environments/#{binding.environment.name}"} class="font-mono">
                 {binding.environment.name}
               </.link>
             </:col>
-            <:col :let={binding} label="Application">
+            <:col :let={{_id, binding}} label="Application">
               <span :if={binding.application} class="font-mono">{binding.application.name}</span>
               <span :if={is_nil(binding.application)}>The default of the environment</span>
             </:col>
-            <:col :let={binding} label="Schema">
+            <:col :let={{_id, binding}} label="Schema">
               <span class="font-mono">{binding.schema}</span>
             </:col>
             <:empty>
@@ -165,7 +165,9 @@ defmodule EhosWeb.ResourceLive do
         {:ok,
          socket
          |> assign(:page_title, shown.resource.name)
-         |> assign(shown)}
+         |> assign(resource: shown.resource, check: shown.check)
+         |> stream_configure(:bindings, dom_id: &"bound-#{&1.id}")
+         |> stream(:bindings, shown.bindings)}
 
       {:error, _not_found_or_forbidden} ->
         {:ok,

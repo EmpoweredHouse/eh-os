@@ -16,10 +16,14 @@ defmodule EhosWeb.ResourceComponents do
   def provider("external"), do: "Outside the installation"
   def provider(_cloudnativepg), do: "In the installation"
 
-  @doc "A resource as a chooser offers it: its name and where it is, so nobody binds by name alone."
+  @doc "A resource as a chooser says it: its name and where it is, so nobody binds by name alone."
+  @spec label(Resource.t()) :: String.t()
+  def label(%Resource{} = resource),
+    do: "#{resource.name} (#{String.downcase(provider(resource))})"
+
+  @doc "A resource as a chooser offers it: its `label/1`, and its id as the value."
   @spec option(Resource.t()) :: {String.t(), String.t()}
-  def option(%Resource{} = resource),
-    do: {"#{resource.name} (#{String.downcase(provider(resource))})", resource.id}
+  def option(%Resource{} = resource), do: {label(resource), resource.id}
 
   @doc "Whether a database is outside the installation."
   @spec outside?(Resource.t() | nil) :: boolean()
@@ -92,9 +96,9 @@ defmodule EhosWeb.ResourceComponents do
           <span class="font-mono">{Enum.join(@environments, ", ")}</span>
           {if(length(@environments) == 1, do: "uses", else: "use")} a database outside the installation.
         </span>
-        EHOS opens no data session on a database outside the installation. A role binding of
-        ehos.data.read or ehos.data.write gives no way to its data there, and removing one takes
-        nothing away. The administrator of the database decides who reaches its data, through its
+        EHOS opens no data session on a database outside the installation. A role binding of a
+        role that grants ehos.data.read or ehos.data.write gives no way to its data there, and
+        removing one takes nothing away. The administrator of the database decides who reaches its data, through its
         provider.
       </p>
     </.notice>

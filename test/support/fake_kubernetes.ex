@@ -44,7 +44,8 @@ defmodule Ehos.FakeKubernetes do
       %{"name" => "ehosenvironments", "kind" => "EhosEnvironment", "namespaced" => true},
       %{"name" => "ehosapplications", "kind" => "EhosApplication", "namespaced" => true},
       %{"name" => "ehosdeployments", "kind" => "EhosDeployment", "namespaced" => true},
-      %{"name" => "ehossessions", "kind" => "EhosSession", "namespaced" => true}
+      %{"name" => "ehossessions", "kind" => "EhosSession", "namespaced" => true},
+      %{"name" => "ehosresources", "kind" => "EhosResource", "namespaced" => true}
     ],
     "postgresql.cnpg.io/v1" => [
       %{"name" => "databases", "kind" => "Database", "namespaced" => true}

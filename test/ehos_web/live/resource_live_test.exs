@@ -115,6 +115,13 @@ defmodule EhosWeb.ResourceLiveTest do
       assert has_element?(view, "#no-resource-bindings")
     end
 
+    test "is refused to a person who holds no platform capability", c do
+      resource = resource_fixture(provider: "external")
+
+      assert {:error, {:redirect, _to}} =
+               c.conn |> log_in_person(person_fixture()) |> live(~p"/resources/#{resource.name}")
+    end
+
     test "goes back to the list for a name EHOS does not have", c do
       assert {:error, {:live_redirect, %{to: "/resources"}}} =
                c.conn |> log_in_person(c.manager) |> live(~p"/resources/nothing")

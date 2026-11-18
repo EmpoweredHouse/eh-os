@@ -94,7 +94,7 @@ defmodule EhosWeb.TemplatesLive do
               label={kind}
               prompt="None"
               value={@chosen[kind]}
-              options={Enum.map(resources, &{elem(ResourceComponents.option(&1), 0), &1.name})}
+              options={Enum.map(resources, &{ResourceComponents.label(&1), &1.name})}
             />
           </div>
         </fieldset>
@@ -238,13 +238,7 @@ defmodule EhosWeb.TemplatesLive do
                 value={@bind_form[:resource].value}
                 type="select"
                 label="Resource"
-                options={
-                  Enum.map(
-                    @bindable,
-                    &{"#{&1.name} (#{&1.kind}, #{String.downcase(ResourceComponents.provider(&1))})",
-                     &1.name}
-                  )
-                }
+                options={Enum.map(@bindable, &{ResourceComponents.label(&1), &1.name})}
                 class={"w-full select#{if Forms.errors(@bind_form, :resource) != [], do: " select-error"}"}
               />
             </div>
