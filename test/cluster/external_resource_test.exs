@@ -1112,8 +1112,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   defp token, do: 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-  # A CA of the test's own, a server certificate for both names from it, and a second CA that
-  # signed nothing the servers present.
+  # A CA of the test's own, a server certificate from it for every name the stand-ins answer to,
+  # and a second CA that signed nothing the servers present.
   defp certificates!(dir) do
     path = &Path.join(dir, &1)
 
