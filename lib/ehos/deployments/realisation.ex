@@ -316,7 +316,6 @@ defmodule Ehos.Deployments.Realisation do
 
     if status["deployment"] == id do
       progressing = condition(status, "Progressing")
-      available = condition(status, "Available")
 
       cond do
         # Only a stall the operator acts on, which it records (D-65, D-67). Progressing is False for
@@ -326,13 +325,7 @@ defmodule Ehos.Deployments.Realisation do
           failure = "#{progressing["reason"]}: #{progressing["message"]}"
           List.wrap(failed(deployment, failure))
 
-        available["status"] == "True" and status["image"] == deployment.image_digest ->
-          activated(deployment)
-
-        # #1688: the operator keeps a spec once it is available, so one that carries this decision
-        # was available once. A later rollout of the same decision, for a service agreement, a
-        # switched mapped domain or a restart, that does not progress is not its stall.
-        available_once?(status, deployment) ->
+        available?(status, deployment) ->
           activated(deployment)
 
         true ->
@@ -344,6 +337,15 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp compared(_active, _object, _now, _pending_after), do: []
+
+  # Available now, running its digest; or available once: the operator keeps a spec once it is
+  # available, so one that carries this decision ran, and a later rollout of the same decision, for
+  # a service agreement, a switched mapped domain or a restart, that does not progress is not its
+  # stall (#1688).
+  defp available?(status, deployment) do
+    (condition(status, "Available")["status"] == "True" and
+       status["image"] == deployment.image_digest) or available_once?(status, deployment)
+  end
 
   # Its decision and its image, as the Available clause asks two fields of the operator, so a kept
   # spec of the decision with another image, a mistake, does not activate it.
