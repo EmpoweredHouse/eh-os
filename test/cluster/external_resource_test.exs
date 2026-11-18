@@ -111,11 +111,19 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       assert "16." <> _minor = status["serverVersion"]
 
       # The groups of the module's other deployments there are listed too when the check ran again
-      # after they were made: each is a group, and the administrator's alone.
+      # after they were made: each is a group, and the administrator's alone. D-187: a group whose
+      # schema is in no database of the entry, as the server's init makes one, is listed and
+      # given to nobody.
       dba = [%{"role" => "dba", "admin" => true, "inherit" => false, "set" => false}]
-      groups = status["groups"]
 
-      assert %{"name" => "ehos_ledger_stand_in_read", "members" => 1, "listed" => dba} in groups
+      {[schemaless], groups} =
+        Enum.split_with(status["groups"], &(&1["name"] == "ehos_ledger_stand_in_read"))
+
+      assert schemaless == %{
+               "name" => "ehos_ledger_stand_in_read",
+               "members" => 0,
+               "listed" => []
+             }
 
       assert Enum.all?(
                groups,
