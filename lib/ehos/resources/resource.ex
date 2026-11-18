@@ -11,6 +11,11 @@ defmodule Ehos.Resources.Resource do
   `session_connections` is how many connections people's database sessions may take on it
   (D-149), as the chart says.
 
+  `listed` says whether the chart's list, as the last install or upgrade registered it, still
+  names the resource. One it no longer names stays registered for the bindings that name it, and is
+  bound nowhere new: a person's bind is refused, and an environment template's default, which a new
+  ephemeral environment copies as it is, gives a first deployment no schema there.
+
   `serves` says whether it serves production environments or non-production ones (D-57). It is
   nil until a person sets it, once, and a resource whose class is not set is bound nowhere.
   """
@@ -32,6 +37,7 @@ defmodule Ehos.Resources.Resource do
     field :port, :integer
     field :database, :string
     field :session_connections, :integer, default: 10
+    field :listed, :boolean, default: true
     field :serves, Ecto.Enum, values: [:production, :non_production]
     field :serves_set_at, :utc_datetime
 

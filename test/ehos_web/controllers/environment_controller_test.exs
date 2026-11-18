@@ -73,6 +73,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  "id" => binding.id,
                  "kind" => "postgres",
                  "resource" => resource.name,
+                 "provider" => "cloudnativepg",
                  "application" => nil,
                  "schema" => nil,
                  "used" => false
@@ -84,6 +85,85 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       assert %{"kind" => "postgres", "serves" => "production"} =
                Enum.find(resources, &(&1["name"] == resource.name))
+    end
+
+    @tag evidence: "D-170"
+    test "lists each resource with where it is, and a database outside with its check", c do
+      instance = resource_fixture()
+      outside = resource_fixture(provider: "external")
+      object = ehos_resource_object(outside, :not_fit)
+      mock_resource_objects({:ok, [object]})
+
+      assert %{"resources" => resources} =
+               c.conn |> as(c.operator) |> get(~p"/api/v1/resources") |> json_response(200)
+
+      assert %{
+               "provider" => "cloudnativepg",
+               "host" => nil,
+               "port" => nil,
+               "database" => nil,
+               "listed" => true,
+               "state" => nil,
+               "checked_at" => nil
+             } = Enum.find(resources, &(&1["name"] == instance.name))
+
+      assert %{
+               "provider" => "external",
+               "host" => "billing-db.example.com",
+               "port" => 5432,
+               "database" => "apps",
+               "state" => "not_fit",
+               "checked_at" => checked_at
+             } = Enum.find(resources, &(&1["name"] == outside.name))
+
+      assert checked_at == object["status"]["checkedAt"]
+    end
+
+    @tag evidence: "D-170"
+    test "shows a resource, its check and its bindings, the members only to a manager", c do
+      outside = resource_fixture(provider: "external")
+      environment = environment_fixture(%{type: "production"})
+      default_binding_fixture(environment, outside)
+      reader = person_fixture()
+      bind_role(reader, "ehos.registrar")
+
+      group = %{
+        "name" => "ehos_ledger_production_read",
+        "members" => 1,
+        "listed" => [%{"role" => "ana", "admin" => false, "inherit" => true, "set" => false}]
+      }
+
+      mock_resource_object({:ok, ehos_resource_object(outside, :fit, [group])})
+      mock_resource_object({:ok, ehos_resource_object(outside, :fit, [group])})
+      path = ~p"/api/v1/resources/#{outside.name}"
+
+      assert %{"resource" => shown} = c.conn |> as(c.operator) |> get(path) |> json_response(200)
+
+      assert %{
+               "state" => "fit",
+               "check" => %{
+                 "server_version" => "17.2",
+                 "lines" => [%{"name" => "reachable", "passed" => true} | _],
+                 "groups" => [%{"members" => 1, "listed" => [%{"role" => "ana"}]}]
+               },
+               "bindings" => [%{"environment" => env_name, "application" => nil}]
+             } = shown
+
+      assert env_name == environment.name
+
+      assert %{"resource" => %{"check" => %{"groups" => [%{"members" => 1, "listed" => nil}]}}} =
+               c.conn |> as(reader) |> get(path) |> json_response(200)
+    end
+
+    test "answers 404 for a resource of no name EHOS has, and 403 without a capability", c do
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> get(~p"/api/v1/resources/nothing")
+               |> json_response(404)
+
+      assert %{"error" => "forbidden"} =
+               c.conn |> as(c.nobody) |> get(~p"/api/v1/resources/nothing") |> json_response(403)
     end
 
     test "refuses someone with no platform capability, recorded, as the pages do", c do
@@ -472,4 +552,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
   defp mock_delete_environment_once,
     do: expect(ClusterMock, :delete_environment, fn _name -> :ok end)
+
+  defp mock_resource_object(answer),
+    do: expect(Ehos.Resources.ClusterMock, :resource_object, fn _name -> answer end)
+
+  defp mock_resource_objects(answer),
+    do: expect(Ehos.Resources.ClusterMock, :resource_objects, fn -> answer end)
 end

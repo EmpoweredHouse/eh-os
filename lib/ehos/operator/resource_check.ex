@@ -469,6 +469,8 @@ defmodule Ehos.Operator.ResourceCheck do
     :ok
   end
 
+  # D-170: no line names the role, which can be a person's address: the status's lines go to
+  # every reader of a resource, its groups' members only to whoever manages resources.
   defp administrator_role(query, administrator) do
     exists? = query.("SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = $1", [administrator])
     [[managing]] = query.("SELECT current_user::text", [])
@@ -477,7 +479,7 @@ defmodule Ehos.Operator.ResourceCheck do
       exists? == [] ->
         failed(
           "administratorRole",
-          "The role #{administrator} does not exist. Make it, or correct the entry."
+          "The administrator's role does not exist. Make it, or correct the entry."
         )
 
       administrator == managing ->
@@ -489,18 +491,19 @@ defmodule Ehos.Operator.ResourceCheck do
       String.starts_with?(administrator, "pg_") ->
         failed(
           "administratorRole",
-          "#{administrator} is one of PostgreSQL's own roles. Name your own role instead."
+          "The administrator's role is one of PostgreSQL's own roles. Name your own role " <>
+            "instead."
         )
 
       administrator in @providers_roles ->
         failed(
           "administratorRole",
-          "#{administrator} is a role the provider gives every user it makes. Name your own " <>
-            "role instead."
+          "The administrator's role is a role the provider gives every user it makes. Name " <>
+            "your own role instead."
         )
 
       true ->
-        passed("administratorRole", "#{administrator} may grant each schema's groups.")
+        passed("administratorRole", "The administrator's role may grant each schema's groups.")
     end
   end
 

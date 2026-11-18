@@ -40,7 +40,7 @@ defmodule Ehos.Resources do
       Ehos.Environments,
       Ehos.Repo
     ],
-    exports: [Binding, Resource]
+    exports: [Binding, Check, Resource]
 
   import Ecto.Query, warn: false
 
@@ -52,7 +52,7 @@ defmodule Ehos.Resources do
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Template, TemplateBinding, Templates}
   alias Ehos.Repo
-  alias Ehos.Resources.{Binding, Resource}
+  alias Ehos.Resources.{Binding, Check, Cluster, Resource}
 
   @manage Authority.capability!("ehos.resource.manage")
 
@@ -121,6 +121,7 @@ defmodule Ehos.Resources do
           | :invalid
           | :already_set
           | :not_classified
+          | :not_listed
           | :across_the_line
           | :used
           | :schema_taken
@@ -134,6 +135,7 @@ defmodule Ehos.Resources do
           :unbound
           | {:across_the_line, Resource.t()}
           | {:version, Resource.t()}
+          | {:not_listed, Resource.t()}
           | {:schema_taken, String.t()}
           | {:schema_too_long, String.t()}
           | {:schema_too_long_elsewhere, environments :: [String.t()]}
@@ -409,7 +411,8 @@ defmodule Ehos.Resources do
   Registers each resource the chart lists, as the installation (`Scope.release/0`): a new one is
   inserted with no class, and one whose kind, provider, version or location changed is updated.
   Each is recorded as `resource.register`; one that is unchanged records nothing. A resource the
-  chart no longer lists stays registered, since bindings may name it.
+  chart no longer lists stays registered, since bindings may name it, and is marked not listed,
+  recorded too, so nothing new is bound to it; listed again, it is bound as before.
 
   The list is refused as a whole, and nothing of it registered, when it gives a resource that a
   resource binding names another `host`, `port` or `database`, a provider's change included, or
@@ -419,7 +422,7 @@ defmodule Ehos.Resources do
   still registers.
   """
   @spec register([entry()]) ::
-          {:ok, [{String.t(), :registered | :changed | :unchanged}]}
+          {:ok, [{String.t(), :registered | :changed | :unchanged | :unlisted}]}
           | {:error, register_refusal()}
   def register(entries) do
     # An entry with no location, as `config/dev.exs` lists an instance, has none.
@@ -429,7 +432,7 @@ defmodule Ehos.Resources do
       _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
 
       case moved(entries) do
-        [] -> {:ok, Enum.map(entries, &register_one/1)}
+        [] -> {:ok, Enum.map(entries, &register_one/1) ++ unlisted(entries)}
         names -> {:error, {:moved, names}}
       end
     end)
@@ -542,7 +545,7 @@ defmodule Ehos.Resources do
   end
 
   defp register_one(%{name: name} = entry) do
-    fields = Map.take(entry, @registered)
+    fields = entry |> Map.take(@registered) |> Map.put(:listed, true)
 
     case Repo.get_by(Resource, name: name) do
       nil ->
@@ -551,18 +554,49 @@ defmodule Ehos.Resources do
         {name, :registered}
 
       %Resource{} = resource ->
-        if Map.take(resource, @registered) == fields do
+        if Map.take(resource, [:listed | @registered]) == fields do
           {name, :unchanged}
         else
           changed = resource |> Ecto.Changeset.change(fields) |> Repo.update!()
 
           _ =
             Audit.allowed!(Scope.release(), "resource.register",
-              details: Map.put(details(changed), "previous", registered_details(resource))
+              details:
+                changed
+                |> details()
+                |> Map.put("previous", registered_details(resource))
+                |> relisted(resource)
             )
 
           {name, :changed}
         end
+    end
+  end
+
+  # #1691: a resource listed again says so, as its unlisting did.
+  defp relisted(details, %Resource{listed: false}),
+    do: details |> Map.put("listed", true) |> put_in(["previous", "listed"], false)
+
+  defp relisted(details, %Resource{}), do: details
+
+  # #1691: a resource the list no longer names, marked once, each recorded.
+  defp unlisted(entries) do
+    names = Enum.map(entries, & &1.name)
+    now = DateTime.utc_now(:second)
+
+    {_count, unlisted} =
+      Repo.update_all(
+        from(r in Resource, where: r.listed and r.name not in ^names, select: r),
+        set: [listed: false, updated_at: now]
+      )
+
+    for resource <- Enum.sort_by(unlisted, & &1.name) do
+      _ =
+        Audit.allowed!(Scope.release(), "resource.register",
+          details: Map.put(details(resource), "listed", false)
+        )
+
+      {resource.name, :unlisted}
     end
   end
 
@@ -580,11 +614,96 @@ defmodule Ehos.Resources do
   @spec list_resources() :: [Resource.t()]
   def list_resources, do: Repo.all(from r in Resource, order_by: r.name)
 
-  @doc "The resources `environment` may be bound to: its class's, of any kind, in name order."
+  @doc """
+  The resource named `name`, for `scope`, who must hold one of D-82's platform capabilities
+  anywhere, as `list/1` asks: with what the last check of a database outside the installation
+  found (`check/1`, nil for an instance), the groups' members left out unless `scope` may manage
+  resources (D-170), and the bindings that name it. A refusal is recorded as `resource.read`.
+  """
+  @spec show(Scope.t() | nil, String.t()) ::
+          {:ok, %{resource: Resource.t(), check: Check.t() | nil, bindings: [Binding.t()]}}
+          | {:error, :forbidden | :not_found}
+  def show(scope, name) when is_binary(name) do
+    with :ok <- Environments.may_read(scope, "resource.read"),
+         do: shown(get_resource_by_name(name), scope)
+  end
+
+  defp shown(nil, _scope), do: {:error, :not_found}
+
+  defp shown(%Resource{} = resource, scope) do
+    check = resource |> check() |> members_for(scope)
+    {:ok, %{resource: resource, check: check, bindings: bound_to(resource)}}
+  end
+
+  defp members_for(nil, _scope), do: nil
+
+  defp members_for(%Check{} = check, scope),
+    do: if(manage?(scope), do: check, else: Check.without_members(check))
+
+  # Each binding that names `resource`, with its environment and application, in their names' order.
+  defp bound_to(%Resource{id: id}) do
+    Repo.all(
+      from b in Binding,
+        where: b.resource_id == ^id,
+        join: e in assoc(b, :environment),
+        left_join: a in assoc(b, :application),
+        order_by: [asc: e.name, asc: not is_nil(b.application_id), asc: a.name],
+        preload: [environment: e, application: a]
+    )
+  end
+
+  @doc """
+  What the last check of `resource` found (D-170), as its `EhosResource` says it, read from the
+  cluster now; nil for an instance in `ehos-data`, which the operator does not check this way.
+  """
+  @spec check(Resource.t()) :: Check.t() | nil
+  def check(%Resource{provider: "external", name: name} = resource),
+    do: Check.from_object(resource, Cluster.current().resource_object(name))
+
+  def check(%Resource{}), do: nil
+
+  @doc """
+  `check/1` for each database outside the installation among `resources`, by name, from one read
+  of the cluster; an instance has no entry. Without one, the cluster is not read.
+  """
+  @spec checks([Resource.t()]) :: %{String.t() => Check.t()}
+  def checks(resources) do
+    case Enum.filter(resources, &(&1.provider == "external")) do
+      [] -> %{}
+      external -> external |> checked(Cluster.current().resource_objects()) |> Map.new()
+    end
+  end
+
+  defp checked(resources, {:ok, objects}) do
+    by_name =
+      Map.new(for %{"metadata" => %{"name" => name}} = object <- objects, do: {name, object})
+
+    for resource <- resources do
+      found =
+        case Map.fetch(by_name, resource.name) do
+          {:ok, object} -> {:ok, object}
+          :error -> {:error, :not_found}
+        end
+
+      {resource.name, Check.from_object(resource, found)}
+    end
+  end
+
+  defp checked(resources, {:error, reason}),
+    do:
+      for(
+        resource <- resources,
+        do: {resource.name, Check.from_object(resource, {:error, reason})}
+      )
+
+  @doc """
+  The resources `environment` may be bound to: its class's, of any kind, that the chart still
+  lists, in name order.
+  """
   @spec bindable(Environment.t()) :: [Resource.t()]
   def bindable(%Environment{} = environment) do
     serves = serves(environment)
-    Repo.all(from r in Resource, where: r.serves == ^serves, order_by: r.name)
+    Repo.all(from r in Resource, where: r.serves == ^serves and r.listed, order_by: r.name)
   end
 
   @doc "Gets the resource with this id, or nil, also when the id is not a UUID."
@@ -626,16 +745,19 @@ defmodule Ehos.Resources do
   @doc """
   Names `resource` as `template`'s default for its kind of need, in place of the one it named, as
   a decision of `scope`, who needs `ehos.environment.manage` (`Ehos.Environments.Templates.bind/4`).
-  Refused for a resource whose class is not set, and for one serving production (D-57).
+  Refused for a resource whose class is not set, for one serving production (D-57), and for one
+  the chart no longer lists.
   """
   @spec bind_template(Scope.t() | nil, Template.t(), Resource.t()) ::
           {:ok, TemplateBinding.t()} | {:error, Templates.refusal()}
   def bind_template(scope, %Template{} = template, %Resource{} = resource),
     do: Templates.bind(scope, template, resource, &non_production/1)
 
-  # D-57: only what serves non-production, read again so a class set meanwhile is seen.
+  # D-57: only what serves non-production, read again so a class set meanwhile is seen, and under
+  # FOR SHARE, so a register that marks it not listed waits for this bind or is seen by it.
   defp non_production(%Resource{id: id}) do
-    case Repo.get(Resource, id) do
+    case Repo.one(from r in Resource, where: r.id == ^id, lock: "FOR SHARE") do
+      %Resource{listed: false} -> {:error, :not_listed}
       %Resource{serves: :non_production} = resource -> {:ok, resource}
       %Resource{serves: nil} -> {:error, :not_classified}
       %Resource{serves: :production} -> {:error, :across_the_line}
@@ -713,8 +835,8 @@ defmodule Ehos.Resources do
 
   @doc """
   Binds `resource` as `environment`'s default for its kind, as a decision of `scope`, in place of
-  the default there was. Refused across D-57's line, to a resource whose class is not set, and
-  when a deployment has used the default there was.
+  the default there was. Refused across D-57's line, to a resource whose class is not set or that
+  the chart no longer lists, and when a deployment has used the default there was.
   """
   @spec bind_default(Scope.t() | nil, Environment.t(), Resource.t()) ::
           {:ok, Binding.t()} | {:error, refusal() | Ecto.Changeset.t()}
@@ -725,6 +847,7 @@ defmodule Ehos.Resources do
       with :ok <- permitted(scope),
            {:ok, environment} <- locked(environment),
            {:ok, resource} <- current(resource),
+           :ok <- still_listed(resource),
            :ok <- on_its_side(environment, resource),
            do: put_default(environment, resource)
     end)
@@ -770,7 +893,8 @@ defmodule Ehos.Resources do
   @doc """
   Binds `resource` as `application`'s own in `environment`, as a decision of `scope`: its schema
   there, `ehos_<application>_<environment>`, goes on that resource rather than on the default's.
-  Refused across D-57's line, to a resource whose class is not set, when the application's binding
+  Refused across D-57's line, to a resource whose class is not set or that the chart no longer
+  lists, when the application's binding
   there has been used by a deployment, when the schema's name is another binding's or too long, and,
   for the application's first binding, when its schema would be too long in another environment
   (D-63).
@@ -795,6 +919,7 @@ defmodule Ehos.Resources do
       with :ok <- permitted(scope),
            {:ok, environment} <- locked(environment),
            {:ok, resource} <- current(resource),
+           :ok <- still_listed(resource),
            :ok <- on_its_side(environment, resource),
            :ok <- its_own(environment, application),
            :ok <- fits(schema),
@@ -985,7 +1110,8 @@ defmodule Ehos.Resources do
   `resolve/4` found them, and marks the binding used, for a deployment that has authorized it,
   inside its transaction (D-54). An application with no binding of its own there gets one, the
   default's resource with its schema, so its data stays where it was put when the default moves.
-  Once used, a binding does not move.
+  Once used, a binding does not move. A binding not used yet goes on no resource the chart no
+  longer lists, read again here under a lock: `{:not_listed, resource}`.
 
   The unique index on the schema's name is what keeps two applications on one default from sharing
   a derived name (`a-b` in `c`, `a` in `b-c`): the second is refused with `{:schema_taken, schema}`.
@@ -994,28 +1120,59 @@ defmodule Ehos.Resources do
   """
   @spec claim(Environment.t(), Application.t(), String.t(), Resource.t(), String.t()) ::
           {:ok, Binding.t()}
-          | {:error, :moved | {:schema_taken, String.t()} | Ecto.Changeset.t()}
+          | {:error,
+             :moved
+             | {:schema_taken, String.t()}
+             | {:not_listed, Resource.t()}
+             | Ecto.Changeset.t()}
   def claim(%Environment{} = environment, %Application{} = application, kind, resource, schema) do
     now = DateTime.utc_now(:second)
 
     case locked_binding(environment, kind, application.id) do
       nil ->
-        %Binding{
-          environment_id: environment.id,
-          kind: kind,
-          application_id: application.id,
-          schema: schema
-        }
-        |> Binding.changeset(%{resource_id: resource.id, used_at: now})
-        |> Repo.insert()
-        |> claimed(schema)
+        claimed_new(environment, application, kind, resource, schema, now)
 
+      %Binding{resource_id: resource_id, schema: ^schema, used_at: nil} = binding
+      when resource_id == resource.id ->
+        first_used(binding, resource, now)
+
+      # Used already: its data stays where it is (D-54).
       %Binding{resource_id: resource_id, schema: ^schema} = binding
       when resource_id == resource.id ->
-        {:ok, binding |> Binding.changeset(%{used_at: binding.used_at || now}) |> Repo.update!()}
+        {:ok, binding}
 
       %Binding{} ->
         {:error, :moved}
+    end
+  end
+
+  # #1691: a new schema goes on no resource the chart no longer lists, read again under FOR SHARE,
+  # so a register that marks it waits for this claim or is seen by it.
+  defp claimed_new(environment, application, kind, resource, schema, now) do
+    with {:ok, _listed} <- listed_now(resource) do
+      %Binding{
+        environment_id: environment.id,
+        kind: kind,
+        application_id: application.id,
+        schema: schema
+      }
+      |> Binding.changeset(%{resource_id: resource.id, used_at: now})
+      |> Repo.insert()
+      |> claimed(schema)
+    end
+  end
+
+  # An own binding a person made, used for the first time: its resource must still be listed.
+  defp first_used(binding, resource, now) do
+    with {:ok, _listed} <- listed_now(resource),
+         do: {:ok, binding |> Binding.changeset(%{used_at: now}) |> Repo.update!()}
+  end
+
+  defp listed_now(resource) do
+    case current(resource) do
+      {:ok, %Resource{listed: true} = listed} -> {:ok, listed}
+      {:ok, %Resource{} = unlisted} -> {:error, {:not_listed, unlisted}}
+      {:error, :not_found} -> {:error, :moved}
     end
   end
 
@@ -1052,6 +1209,16 @@ defmodule Ehos.Resources do
 
   defp claimed({:error, %Ecto.Changeset{} = changeset}, _schema), do: {:error, changeset}
 
+  # #1691: a binding of its own that no deployment used yet makes a new schema too, which goes on
+  # no resource the chart no longer lists; one in use keeps its data where it is (D-54).
+  defp own_or_default(
+         %Binding{used_at: nil, resource: %Resource{listed: false} = resource},
+         _environment,
+         _app,
+         _kind
+       ),
+       do: {:error, {:not_listed, resource}}
+
   defp own_or_default(%Binding{resource: resource, schema: schema}, _environment, _app, _kind),
     do: {:ok, resource, schema}
 
@@ -1064,12 +1231,22 @@ defmodule Ehos.Resources do
           preload: :resource
       )
 
-    schema = schema_name(application, environment.name)
-
-    cond do
-      default == nil ->
+    case default do
+      nil ->
         {:error, :unbound}
 
+      # #1691: a new schema goes on no resource the chart no longer lists; an environment made
+      # from a template copies its default as it is.
+      %Binding{resource: %Resource{listed: false} = resource} ->
+        {:error, {:not_listed, resource}}
+
+      %Binding{resource: resource} ->
+        new_schema(resource, schema_name(application, environment.name), application)
+    end
+  end
+
+  defp new_schema(resource, schema, application) do
+    cond do
       String.length(schema) > @max_schema_length ->
         {:error, {:schema_too_long, schema}}
 
@@ -1083,7 +1260,7 @@ defmodule Ehos.Resources do
         {:error, {:schema_too_long_elsewhere, elsewhere}}
 
       true ->
-        {:ok, default.resource, schema}
+        {:ok, resource, schema}
     end
   end
 
@@ -1128,12 +1305,20 @@ defmodule Ehos.Resources do
     end
   end
 
+  # FOR SHARE until the binding commits: a register that marks the resource not listed waits for
+  # it, or is seen by it (#1691).
   defp current(%Resource{id: id}) do
-    case Repo.get(Resource, id) do
+    case Repo.one(from r in Resource, where: r.id == ^id, lock: "FOR SHARE") do
       nil -> {:error, :not_found}
       resource -> {:ok, resource}
     end
   end
+
+  # #1691: a resource the chart no longer lists is bound nowhere new by a person. An environment
+  # template's default is copied to a new environment as it is, and gets no schema there:
+  # `own_or_default/4` and `claim/5` refuse it.
+  defp still_listed(%Resource{listed: true}), do: :ok
+  defp still_listed(%Resource{}), do: {:error, :not_listed}
 
   # D-57: a production environment binds only a resource serving production, any other only one
   # serving non-production; a resource whose class is not set binds nowhere.

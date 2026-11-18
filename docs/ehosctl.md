@@ -123,6 +123,7 @@ words, starting with "None:".
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
 | GET | /api/v1/resources | `ehosctl resources list` |
+| GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
 | GET | /api/v1/role-bindings | `ehosctl role-bindings list` |
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
@@ -222,7 +223,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | promotion.withdraw | `POST /api/v1/promotions/:id/withdraw`; a withdrawal by a newer request, or with a candidate no longer active, is the consequence of another decision ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)) |
 | resource.bind | `POST /api/v1/environments/:name/bindings` |
 | resource.classify | `POST /api/v1/resources/:name/classify` |
-| resource.read | `GET /api/v1/resources` |
+| resource.read | `GET /api/v1/resources`, `GET /api/v1/resources/:name` |
 | resource.register | None: the release task registers what the chart lists, not a person |
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
 | role_binding.bind | `POST /api/v1/role-bindings` |

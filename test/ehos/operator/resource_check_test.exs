@@ -364,6 +364,19 @@ defmodule Ehos.Operator.ResourceCheckTest do
              lines(checked(managing, version, "cloudsqlsuperuser"))
   end
 
+  # D-170: the role can be a person's address, and the lines go to every reader of a resource.
+  test "no line names the administrator's role, passed or failed",
+       %{managing: managing, administrator: administrator, version: version} do
+    prepared()
+    missing = "check_missing_#{System.unique_integer([:positive])}"
+
+    for role <- [administrator, missing, "pg_read_all_data"] do
+      %{"checks" => lines} = checked(managing, version, role)
+      assert %{"message" => message} = Enum.find(lines, &(&1["name"] == "administratorRole"))
+      refute message =~ role
+    end
+  end
+
   test "a server before PostgreSQL 16, or of another major version than listed, fails at once" do
     old = fn _sql, [] -> [[150_007, "15.7"]] end
 
