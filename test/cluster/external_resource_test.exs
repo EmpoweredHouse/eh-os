@@ -44,6 +44,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
      "pg15." <> @domain, 2}
   ]
 
+  # D-187: the chart lists a database once, so the entries the server of PostgreSQL 16 answers for,
+  # each checked for one fault, reach it by names of their own.
+  @aliases ["pg16-other-ca." <> @domain, "pg16-superuser." <> @domain]
+
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-stand-in-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -565,7 +569,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       for {why, data} <- [
             {"taken away", %{"external" => others}},
-            {"another host", %{"external" => [Map.put(fit, "host", "pg15.#{@domain}") | others]}},
+            {"another host",
+             %{"external" => [Map.put(fit, "host", "elsewhere.#{@domain}") | others]}},
             {"another port", %{"external" => [Map.put(fit, "port", 6432) | others]}},
             {"another database", %{"external" => [Map.put(fit, "database", "other") | others]}},
             {"moved to the instances' list",
@@ -1068,8 +1073,13 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
     [
       fit,
-      %{fit | "name" => "stand-in-wrong-ca", "ca" => other_ca},
-      %{fit | "name" => "stand-in-superuser", "managingRoleSecret" => "stand-in-superuser"},
+      %{fit | "name" => "stand-in-wrong-ca", "host" => Enum.at(@aliases, 0), "ca" => other_ca},
+      %{
+        fit
+        | "name" => "stand-in-superuser",
+          "host" => Enum.at(@aliases, 1),
+          "managingRoleSecret" => "stand-in-superuser"
+      },
       %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain}
     ]
   end
@@ -1121,7 +1131,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       ~w(req -new -key #{path.("server.key")} -subj /CN=pg16.#{@domain} -out #{path.("server.csr")})
     )
 
-    File.write!(path.("san.ext"), "subjectAltName=DNS:pg16.#{@domain},DNS:pg15.#{@domain}\n")
+    names = Enum.map_join(["pg16." <> @domain, "pg15." <> @domain | @aliases], ",", &"DNS:#{&1}")
+    File.write!(path.("san.ext"), "subjectAltName=#{names}\n")
 
     openssl!(
       ~w(x509 -req -in #{path.("server.csr")} -CA #{path.("ca.crt")} -CAkey #{path.("ca.key")}
@@ -1214,6 +1225,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     hosts =
       for {{_name, _image, host, _index}, address} <- Enum.zip(@servers, addresses),
           do: "    #{address} #{host}"
+
+    # The other names of the server of PostgreSQL 16, the first of the servers.
+    hosts = hosts ++ for alias <- @aliases, do: "    #{hd(addresses)} #{alias}"
 
     block = "#{@domain}:53 {\n  hosts {\n#{Enum.join(hosts, "\n")}\n  }\n}\n"
     patch = Jason.encode!(%{"data" => %{@coredns_key => block}})
