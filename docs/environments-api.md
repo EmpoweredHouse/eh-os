@@ -105,8 +105,8 @@ The operator checks a database outside the installation every hour, and when its
 changes. A deployment bound to it is refused unless `state` is `fit`.
 
 - `fit`: each line of the check of the entry as it is now passed.
-- `not_fit`: a line failed.
-- `not_checked`: the check has not run yet, or not since the entry changed.
+- `not_fit`: a line failed, or the chart no longer lists the database.
+- `not_checked`: the check has not run yet, not since the entry changed, or not for 3 hours.
 - `unread`: EHOS cannot read the check from the cluster now.
 
 `GET /api/v1/resources/:name` adds two fields:

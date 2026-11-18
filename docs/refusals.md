@@ -109,10 +109,13 @@ that database passes. The refusal is `unbound`, and its `needs` give one sentenc
 | When | Sentence in `needs` |
 | --- | --- |
 | The check failed, has not run yet, or cannot be read | needs.database: `<resource>`, bound in `<environment>`, is a database outside the installation that EHOS has not found fit: `<what the check says>` |
+| The environment's default is a resource the chart no longer lists, and the application has no resource of its own there | needs.database: `<resource>`, the default of `<environment>`, is no longer listed by the chart, and EHOS makes no new schema on it |
 
 What the check says is one of these sentences:
 
-- The line of the check that failed, as the operator wrote it.
+- The line of the check that failed, as the operator wrote it, or, when it wrote none: The check of `<resource>` does not pass.
+- The chart no longer lists `<resource>`, so EHOS makes no new schema on it. The administrator of the installation lists it again under dataResources.
+- The last check that passed is more than 3 hours old, or has no time. The operator checks every hour: the administrator of the installation looks at why it has not.
 - The database `<resource>` has no EhosResource yet, so EHOS has not checked it. The chart writes one for each database it lists.
 - EHOS has not checked `<resource>` yet. The operator checks it when its entry changes, and every hour.
 - The entry of `<resource>` changed, and its check has not run since. The operator checks it again soon.
