@@ -139,7 +139,8 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
       %{"status" => "True", "observedGeneration" => ^generation} ->
         :ok
 
-      %{"status" => "False", "message" => message} ->
+      # A failed check of the entry as it is now; one of the entry before waits for the next.
+      %{"status" => "False", "observedGeneration" => ^generation, "message" => message} ->
         {:error, "ResourceNotFit",
          "The check of the database #{resource} does not pass: #{message} The administrator " <>
            "of the installation fixes what the check says."}

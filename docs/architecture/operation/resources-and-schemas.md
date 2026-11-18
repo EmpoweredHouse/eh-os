@@ -144,7 +144,7 @@ bindings that name it, and EHOS binds it nowhere new.
   data ready, the governance plane says so in each later one, and the Job makes no schema that is
   not there: a name that now points at another database gets no empty schema. Another Job checks the
   resource on a schedule. The governance plane refuses a deployment bound to a resource whose
-  check does not pass, before anything is written, and the operator waits for the check of one that
+  check does not pass, recorded, before it writes the deployment to the cluster, and the operator waits for the check of one that
   reaches it all the same. What the check found is the operator's word, so
   it guards against a mistake and not against a compromised operator. Admission holds each Job to
   the pod EHOS's code makes. No pod of EHOS's but these Jobs mounts the managing role's password;

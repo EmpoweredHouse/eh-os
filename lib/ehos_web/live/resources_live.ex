@@ -282,7 +282,8 @@ defmodule EhosWeb.ResourcesLive do
   def refusal(:not_listed),
     do:
       "The chart no longer lists that resource, so you cannot bind it. " <>
-        "The installation administrator lists it again under dataResources in the chart's values."
+        "The installation administrator lists it again under dataResources in the chart's values " <>
+        "and upgrades EHOS. Then bind it again."
 
   def refusal(:across_the_line),
     do:

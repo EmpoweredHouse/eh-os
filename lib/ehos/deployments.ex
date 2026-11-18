@@ -1061,6 +1061,13 @@ defmodule Ehos.Deployments do
       {:error, :moved} ->
         {:error, :binding_moved}
 
+      # #1691: the chart stopped listing it since the need was resolved.
+      {:error, {:not_listed, unlisted}} ->
+        {:error, :unbound,
+         details: %{
+           "needs" => ["needs.database: " <> Checks.not_listed(unlisted, environment.name)]
+         }}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:error, changeset}
     end

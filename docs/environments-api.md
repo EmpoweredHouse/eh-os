@@ -160,7 +160,7 @@ template is named by its name, and the resource it names for a kind of need by t
 | `DELETE /api/v1/environment-templates/:name/bindings/:kind` | 200 `{"binding": {"kind"}}`; 404 when it names no resource of that kind |
 
 A template is `{"name", "seed_profile", "default", "quota", "limits", "bindings": [{"kind",
-"resource"}], "secret_defaults": {"applications": [{"name", "secrets"}], "others"}}`.
+"resource", "provider"}], "secret_defaults": {"applications": [{"name", "secrets"}], "others"}}`.
 `secret_defaults` are the applications keeping secret defaults on it, by name with how many, for
 each whose secrets the caller may list (`ehos.secret.manage` or `ehos.application.deploy` on it);
 `others` counts the rest, which are not named. Never a secret's name or value (#988). A removal

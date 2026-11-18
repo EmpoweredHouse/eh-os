@@ -131,7 +131,8 @@ defmodule Ehos.Resources.Check do
               "The check runs once the chart writes it again."
         }
 
-      match?(%{"status" => "False"}, condition) ->
+      match?(%{"status" => "False", "observedGeneration" => ^generation}, condition) and
+          status["observedGeneration"] == generation ->
         %__MODULE__{
           state: :not_fit,
           message: text(condition["message"]) || "The check of #{resource.name} does not pass."
@@ -142,7 +143,8 @@ defmodule Ehos.Resources.Check do
           status["observedGeneration"] == generation ->
         %__MODULE__{state: :fit, message: "Every line of the check passed."}
 
-      match?(%{"status" => "True"}, condition) ->
+      # A result of the entry before, which a check of the entry as it is now has not replaced.
+      condition["status"] in ["True", "False"] ->
         %__MODULE__{
           state: :not_checked,
           message:
