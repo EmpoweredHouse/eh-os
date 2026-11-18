@@ -1359,7 +1359,9 @@ defmodule Ehos.Resources do
     end
   end
 
-  # #1691: a resource the chart no longer lists is bound nowhere new.
+  # #1691: a resource the chart no longer lists is bound nowhere new by a person. An environment
+  # template's default is copied to a new environment as it is, and gets no schema there:
+  # `own_or_default/4` and `claim/5` refuse it.
   defp still_listed(%Resource{listed: true}), do: :ok
   defp still_listed(%Resource{}), do: {:error, :not_listed}
 
