@@ -44,15 +44,15 @@ words, starting with "None:".
 | GET | /api/v1/github-accounts | `ehosctl people github list`; `ehosctl people github confirm` to show the claim and its run |
 | POST | /api/v1/github-accounts/:id/confirm | `ehosctl people github confirm` |
 | DELETE | /api/v1/github-accounts/:id | `ehosctl people github remove` |
-| GET | /api/v1/applications/:name/deployment-trusts | `ehosctl trust list` |
-| POST | /api/v1/applications/:name/deployment-trusts | `ehosctl trust add` |
-| DELETE | /api/v1/applications/:name/deployment-trusts/:id | `ehosctl trust remove` |
-| GET | /api/v1/applications/:name/environments/:environment/secrets | `ehosctl secret list` |
-| PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | `ehosctl secret set`, `secret rotate` |
-| DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | `ehosctl secret delete` |
-| GET | /api/v1/applications/:name/templates/:template/secrets | `ehosctl secret list --template` |
-| PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret set --template`, `secret rotate --template` |
-| DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secret delete --template` |
+| GET | /api/v1/applications/:name/deployment-trusts | `ehosctl trusts list` |
+| POST | /api/v1/applications/:name/deployment-trusts | `ehosctl trusts add` |
+| DELETE | /api/v1/applications/:name/deployment-trusts/:id | `ehosctl trusts remove` |
+| GET | /api/v1/applications/:name/environments/:environment/secrets | `ehosctl secrets list` |
+| PUT | /api/v1/applications/:name/environments/:environment/secrets/:secret | `ehosctl secrets set`, `secrets rotate` |
+| DELETE | /api/v1/applications/:name/environments/:environment/secrets/:secret | `ehosctl secrets delete` |
+| GET | /api/v1/applications/:name/templates/:template/secrets | `ehosctl secrets list --template` |
+| PUT | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secrets set --template`, `secrets rotate --template` |
+| DELETE | /api/v1/applications/:name/templates/:template/secrets/:secret | `ehosctl secrets delete --template` |
 | GET | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry list` (D-161, EmpoweredHouse/ehos-tools#836) |
 | POST | /api/v1/applications/:name/templates/:template/role-entries | `ehosctl env template role-entry set` (D-161, EmpoweredHouse/ehos-tools#836) |
 | DELETE | /api/v1/applications/:name/templates/:template/role-entries/:id | `ehosctl env template role-entry remove` (D-161, EmpoweredHouse/ehos-tools#836) |
@@ -96,9 +96,9 @@ words, starting with "None:".
 | DELETE | /api/v1/environment-templates/:name/bindings/:kind | `ehosctl env template unbind` |
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
-| GET | /api/v1/installation | `ehosctl installation` |
-| GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain`, which exits 1 while a record is not right (D-162) |
-| POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl installation domain --check` (D-162) |
+| GET | /api/v1/installation | `ehosctl status` |
+| GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
+| POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
 | GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155) |
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
 | GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |

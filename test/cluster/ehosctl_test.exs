@@ -351,9 +351,9 @@ defmodule Ehos.Cluster.EhosctlTest do
   # TESTING.md's Stage 7 row: "`installation` refused and recorded without a platform capability
   # (D-82)"; D-90 is the reading it answers with.
   @tag evidence: "D-82"
-  test "installation answers a holder of a platform capability, and refuses the colleague, recorded as the console records it",
+  test "status answers a holder of a platform capability, and refuses the colleague, recorded as the console records it",
        %{terminals: terminals, colleague: colleague, url: url} do
-    reading = json!(terminals.developer, ["installation"])
+    reading = json!(terminals.developer, ["status"])
 
     assert %{"installation" => %{"console" => console_url}, "environments" => environments} =
              reading
@@ -361,8 +361,8 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert console_url == url
     assert @environment in Enum.map(environments, & &1["name"])
 
-    {status, output} = run(terminals.colleague, ["installation", "--json"])
-    assert status == @refused, "ehosctl installation exited #{status}:\n#{shown(output)}"
+    {status, output} = run(terminals.colleague, ["status", "--json"])
+    assert status == @refused, "ehosctl status exited #{status}:\n#{shown(output)}"
 
     recorded = governance_eval!(@script, @marker, action: "console", person_id: colleague["id"])
 

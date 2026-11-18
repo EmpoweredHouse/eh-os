@@ -6,7 +6,7 @@ is, each node's capacity and use now, and each environment's quota, what is requ
 and what it and each of its applications use now, and which EHOS runs, from which commit, and
 when it was installed
 ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
-`ehosctl installation` is built on it. Set by Stage 7's step 11
+`ehosctl status` is built on it. Set by Stage 7's step 11
 ([#349](https://github.com/EmpoweredHouse/eh-os/issues/349)).
 
 ## Calling it

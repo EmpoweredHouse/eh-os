@@ -177,11 +177,6 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     }
   end
 
-  # ehosctl 0.43.0 cannot start psql: the shell its port runs has no controlling terminal
-  # (EmpoweredHouse/ehos-tools#976). Runs again once a release that fixes it is pinned. Skipped,
-  # not :known_defect: `mix test --only cluster_full` includes a test its tier names whatever is
-  # excluded, and only :skip holds against it.
-  @tag skip: "ehosctl db connect cannot start psql (EmpoweredHouse/ehos-tools#976)"
   test "1. a reader selects through ehosctl db connect, and is refused an insert", c do
     # Another test's writer may have added a row, in whichever order the tests run.
     rows = count!("SELECT count(*) FROM #{@table}")
@@ -239,11 +234,6 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     end
   end
 
-  # ehosctl 0.43.0 cannot start psql: the shell its port runs has no controlling terminal
-  # (EmpoweredHouse/ehos-tools#976). Runs again once a release that fixes it is pinned. Skipped,
-  # not :known_defect: `mix test --only cluster_full` includes a test its tier names whatever is
-  # excluded, and only :skip holds against it.
-  @tag skip: "ehosctl db connect cannot start psql (EmpoweredHouse/ehos-tools#976)"
   test "3. a writer inserts through ehosctl db connect --write, and cannot create a table", c do
     output =
       db_connect(c.terminals["writer"], ["--write"], """
