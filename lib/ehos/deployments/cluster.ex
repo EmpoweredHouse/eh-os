@@ -55,6 +55,13 @@ defmodule Ehos.Deployments.Cluster do
   @callback deployment_spec(name :: String.t()) :: {:ok, map()} | {:error, Ehos.Cluster.error()}
 
   @doc """
+  The `Ready` condition of the deployment's object, `<application>-<environment>`, as the operator
+  wrote it, or nil when it has none: why a deployment waits, which the console says (D-170).
+  """
+  @callback deployment_ready(name :: String.t()) ::
+              {:ok, map() | nil} | {:error, Ehos.Cluster.error()}
+
+  @doc """
   Every `EhosDeployment` in `ehos-system`, as the API server returns it, by name: what the poller
   compares the deployments' rows with (D-65). One request.
   """
@@ -307,6 +314,20 @@ defmodule Ehos.Deployments.ClusterImpl do
 
     with {:ok, object} <- read(operation),
          do: {:ok, object["spec"] || %{}}
+  end
+
+  @impl true
+  def deployment_ready(name) do
+    operation =
+      K8s.Client.get(@api_version, "EhosDeployment",
+        namespace: Ehos.Cluster.namespace(),
+        name: name
+      )
+
+    with {:ok, object} <- read(operation) do
+      conditions = object |> get_in(["status", "conditions"]) |> List.wrap()
+      {:ok, Enum.find(conditions, &(is_map(&1) and &1["type"] == "Ready"))}
+    end
   end
 
   @impl true

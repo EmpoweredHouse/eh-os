@@ -561,6 +561,8 @@ defmodule EhosWeb.Router do
       live "/templates/:name", TemplatesLive, :show
       live "/templates/:name/edit", TemplatesLive, :edit
       live "/resources", ResourcesLive, :index
+      # D-170 (#1712): one resource, with what the check of a database outside found.
+      live "/resources/:name", ResourceLive, :show
       live "/installation", InstallationLive, :index
       # D-158, D-162 (#1282): the company's DNS records for the installation's domain.
       live "/installation/domain", InstallationDomainLive, :index

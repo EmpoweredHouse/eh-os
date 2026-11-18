@@ -31,6 +31,7 @@ defmodule EhosWeb.TemplatesLive do
   alias Ehos.Secrets
   alias Ehos.TemplateEntries
   alias EhosWeb.Forms
+  alias EhosWeb.ResourceComponents
   alias EhosWeb.ResourcesLive
   alias EhosWeb.TemplateResources
 
@@ -93,7 +94,7 @@ defmodule EhosWeb.TemplatesLive do
               label={kind}
               prompt="None"
               value={@chosen[kind]}
-              options={Enum.map(resources, &{&1.name, &1.name})}
+              options={Enum.map(resources, &{elem(ResourceComponents.option(&1), 0), &1.name})}
             />
           </div>
         </fieldset>
@@ -215,6 +216,12 @@ defmodule EhosWeb.TemplatesLive do
               template.
             </:empty>
           </.table>
+          <ResourceComponents.outside_notice
+            :if={@manage? and Enum.any?(@bindable, &ResourceComponents.outside?/1)}
+            id="template-outside-notice"
+            resources={Enum.filter(@bindable, &ResourceComponents.outside?/1)}
+            class="mb-3"
+          />
           <.form
             :if={@manage? and @bindable != []}
             for={@bind_form}
@@ -231,7 +238,13 @@ defmodule EhosWeb.TemplatesLive do
                 value={@bind_form[:resource].value}
                 type="select"
                 label="Resource"
-                options={Enum.map(@bindable, &{"#{&1.name} (#{&1.kind})", &1.name})}
+                options={
+                  Enum.map(
+                    @bindable,
+                    &{"#{&1.name} (#{&1.kind}, #{String.downcase(ResourceComponents.provider(&1))})",
+                     &1.name}
+                  )
+                }
                 class={"w-full select#{if Forms.errors(@bind_form, :resource) != [], do: " select-error"}"}
               />
             </div>

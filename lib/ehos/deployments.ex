@@ -1262,6 +1262,29 @@ defmodule Ehos.Deployments do
   defdelegate listed_landscapes(scope), to: Reads
 
   @doc """
+  Why `deployment`, still activating, waits for its data on a database outside the installation,
+  as the operator says it in its object's `Ready` condition (D-170): `%{reason:, message:}`, or nil
+  when it does not wait for that reason, is not activating, or its object cannot be read now. The
+  cluster is read only for a deployment bound to a database outside the installation, whose reasons
+  the console says in words.
+  """
+  @spec waiting(Deployment.t(), Application.t(), Environment.t()) ::
+          %{reason: String.t(), message: String.t()} | nil
+  def waiting(%Deployment{state: :activating}, %Application{} = application, environment) do
+    with {:ok, %{provider: "external"}, _schema} <-
+           Resources.resolve(environment, application.name, "postgres"),
+         {:ok, %{"status" => "False", "reason" => reason, "message" => message}}
+         when is_binary(reason) and is_binary(message) <-
+           Cluster.current().deployment_ready(Cluster.name(application.name, environment.name)) do
+      %{reason: reason, message: message}
+    else
+      _not_waiting -> nil
+    end
+  end
+
+  def waiting(_deployment, _application, _environment), do: nil
+
+  @doc """
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`
   or `ehos.application.register` for it there: the latest that the cluster has or is being given,
   which is in force, and the addresses of its public entries (D-55); then the other deployments

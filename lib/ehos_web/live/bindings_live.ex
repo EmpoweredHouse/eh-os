@@ -24,6 +24,7 @@ defmodule EhosWeb.BindingsLive do
   alias Ehos.Environments
   alias Ehos.RoleBindings
   alias EhosWeb.Forms
+  alias EhosWeb.ResourceComponents
 
   # Refusals about the request, not a role: the first one decides the rest, which are not asked.
   @not_by_role [:forbidden, :unknown_principal, :unknown_scope, :not_its_environment]
@@ -150,6 +151,11 @@ defmodule EhosWeb.BindingsLive do
         >
           Choose a place. The roles that you can bind there show here.
         </p>
+        <ResourceComponents.outside_notice
+          :if={@outside_environments != [] and Enum.any?(@chosen, &(&1 in @data_roles))}
+          id="binding-outside-notice"
+          environments={@outside_environments}
+        />
         <.field_errors id="binding_roles-errors" errors={Forms.errors(@bind_form, :roles)} />
         <div class="pt-2">
           <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
@@ -273,6 +279,9 @@ defmodule EhosWeb.BindingsLive do
      |> assign(held: MapSet.new(), held_for: nil)
      |> assign(scopes: %{}, role_groups: [], places: [], roles_here: [], chosen: [])
      |> assign(:binding?, false)
+     # D-170: where a data role opens nothing, said when one is chosen.
+     |> assign(:data_roles, ["ehos.data_reader", "ehos.data_writer"])
+     |> assign(:outside_environments, Ehos.Resources.outside_environments())
      |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
      |> stream_configure(:groups, dom_id: & &1.id)
      |> stream(:principals, [])

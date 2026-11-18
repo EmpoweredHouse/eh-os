@@ -653,6 +653,23 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  The names of the environments, not removed, with a resource binding to a database outside the
+  installation (D-170), where a role binding of a data role opens nothing. In name order.
+  """
+  @spec outside_environments() :: [String.t()]
+  def outside_environments do
+    Repo.all(
+      from b in Binding,
+        join: r in assoc(b, :resource),
+        join: e in assoc(b, :environment),
+        where: r.provider == "external" and is_nil(e.removed_at),
+        distinct: true,
+        order_by: e.name,
+        select: e.name
+    )
+  end
+
+  @doc """
   What the last check of `resource` found (D-170), as its `EhosResource` says it, read from the
   cluster now; nil for an instance in `ehos-data`, which the operator does not check this way.
   """
