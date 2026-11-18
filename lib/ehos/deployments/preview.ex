@@ -139,6 +139,7 @@ defmodule Ehos.Deployments.Preview do
 
     kind(application, parsed) ++
       services(environment, runtime) ++
+      callers_served(environment, application, runtime) ++
       for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
       naming ++
       Checks.unresolved_secrets(application, environment, runtime) ++ room
@@ -155,6 +156,14 @@ defmodule Ehos.Deployments.Preview do
   # D-175: a utility service it asks for that is not deployed in its production environment.
   defp services(environment, runtime) do
     case Checks.services_deployed(environment, runtime) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
+  end
+
+  # #1614: a utility service that would serve nothing while applications call it there.
+  defp callers_served(environment, application, runtime) do
+    case Checks.serves_its_callers(environment, application, runtime) do
       :ok -> []
       {:error, reasons} -> reasons
     end

@@ -132,8 +132,11 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
   is already open stays open
   ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
-- **A utility service removed from under its callers.** Nothing refuses it: each caller loses the
-  address and the rule, and is not told ([#1614](https://github.com/EmpoweredHouse/eh-os/issues/1614)).
+- **A utility service whose first deployment fails.** A caller deployed while the service's first
+  rollout runs gets the address, and loses it if that rollout fails
+  ([#1706](https://github.com/EmpoweredHouse/eh-os/issues/1706)). EHOS refuses a deployment of the
+  service that serves nothing while a service agreement names it, and takes down an ephemeral
+  environment's callers with the service, so no other path takes the service from under them.
 - **A utility service in another application's ephemeral environment.** Not designed: only the
   application that owns an ephemeral environment is deployed there, so a pull request preview is
   to run without the services it asks for.

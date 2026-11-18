@@ -454,6 +454,44 @@ defmodule Ehos.Services.AgreementsTest do
     end
   end
 
+  # #1614: a utility service is not taken from under its callers. Its newest deployment gives them
+  # their address, so one that serves nothing is refused while a service agreement names it; an
+  # ephemeral environment taken down whole withdraws its callers with it.
+  describe "a utility service with callers" do
+    test "is refused a deployment that serves nothing, naming them, until they are withdrawn",
+         c do
+      {:ok, _agreement} = agree(c)
+
+      serving_nothing =
+        c.service.name |> service_manifest() |> Jason.decode!() |> Map.delete("serves")
+
+      assert {:error, [reason]} =
+               Deployments.deploy(c.admin, c.target, @later, Jason.encode!(serving_nothing))
+
+      assert reason =~ "would serve nothing in #{c.target.name}, where #{c.caller.name} call it"
+      assert [%{application_id: caller_id}] = holding(c)
+      assert caller_id == c.caller.id
+
+      {:ok, _withdrawn} = withdraw(c)
+
+      assert {:ok, _deployment} =
+               Deployments.deploy(c.admin, c.target, @later, Jason.encode!(serving_nothing))
+    end
+
+    test "is withdrawn with them when their environment is taken down", c do
+      {:ok, _agreement} = agree(c)
+
+      stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+      stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+
+      assert {:ok, _removed} = Ehos.EnvironmentLifecycle.remove(c.admin, c.target, c.target.name)
+
+      assert Repo.get!(Deployments.Deployment, c.service_deployment.id).state == :withdrawn
+      assert Repo.get!(Deployments.Deployment, c.caller_deployment.id).state == :withdrawn
+      assert holding(c) == []
+    end
+  end
+
   describe "a service agreement holds only" do
     test "while a deployment of the application in force there asks for the service", c do
       {:ok, _agreement} = agree(c)
