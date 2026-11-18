@@ -13,20 +13,20 @@ defmodule Ehos.Dev.Ehosctl do
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
   # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
-  @version "0.43.0"
+  @version "0.44.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.43.0 on 17 November 2026: from v0.42.0 on, `ehosctl` has `db connect` and
-  # `db tunnel`, which Stage 14's closing test runs (#1668). It runs the OpenTofu, Helm and kubectl
-  # that .tool-versions names, as v0.37.0 did.
+  # here. Copied from v0.44.0 on 18 November 2026: from v0.44.0 on, `ehosctl db connect` starts
+  # psql on a terminal (EmpoweredHouse/ehos-tools#976), which Stage 14's closing test runs (#1668).
+  # It runs the OpenTofu, Helm and kubectl that .tool-versions names, as v0.37.0 did.
   @pinned_sha256sums """
-  5cfe87d30091b25f74b53f9f10a999f5afc233f38065195556e089252686b292  ehosctl_linux_arm64
-  3027bdd634d0719615205efaef350c889e3508263282e23e6e41ce6cd28dc412  ehosctl_linux_x64
-  d5dea5bd8a3518ac5f1b3b07393097b55f632f4255eab087b86664e57410db0d  ehosctl_macos_arm64
-  8a1a8bddf570b33868083d4493cff2dcadfdbad8ab1297741b6955ae6640c353  ehosctl_macos_x64
+  e98813809e9db3c40ac392c7bd406bb5b7d13faf5787c7fbaa1bb118fda6357b  ehosctl_linux_arm64
+  2e071dabc82cb9fcb4ca18e7a1ed428a10c7cd9c5ab7075328aa67a7cc5f2b45  ehosctl_linux_x64
+  36be2388d484c0de31c548eef3ef7f3b0b2f8070aefcfa19605688e13f252e2f  ehosctl_macos_arm64
+  098b418703a07219d8e7b93600b83ce526c6d9425e876f8aea2290b8597d3857  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @api "https://api.github.com/repos/#{@repository}"

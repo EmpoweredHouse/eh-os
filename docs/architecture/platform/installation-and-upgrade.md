@@ -88,7 +88,7 @@ What runs departs from this in places:
 `ehosctl` records which release, and which digests, it installed, in the installation itself. So it
 can tell an upgrade from a reinstall, and refuse a reinstall of the same version with other digests.
 EHOS records for itself which version, from which commit, an install or upgrade first ran, and
-when; the console's Installation page and `ehosctl installation` show it.
+when; the console's Installation page and `ehosctl status` show it.
 
 ## Where it runs
 

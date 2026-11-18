@@ -3,7 +3,7 @@ defmodule EhosWeb.InstallationLive do
   Shows where the installation runs and what it uses (D-87, D-90): what the
   installer said it is, which EHOS runs, from which commit and since when it is installed, each
   node's capacity and use, and each environment's and application's use
-  against its quota. `ehosctl installation` reads the same, from the same function,
+  against its quota. `ehosctl status` reads the same, from the same function,
   `Ehos.Installation.read/1`.
 
   Someone who holds `ehos.mail.manage` also sees the applications that ask to send mail, and
