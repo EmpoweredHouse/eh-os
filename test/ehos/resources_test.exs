@@ -761,7 +761,7 @@ defmodule Ehos.ResourcesTest do
                Resources.resolve(production, "ledger", "postgres", "16")
     end
 
-    test "makes no new schema on a default the chart no longer lists, and keeps an own binding",
+    test "makes no new schema on a resource the chart no longer lists, and keeps a used binding",
          c do
       production = environment_fixture(%{type: "production"})
       unlisted = resource_fixture(listed: false)
@@ -770,12 +770,17 @@ defmodule Ehos.ResourcesTest do
       assert Resources.resolve(production, "ledger", "postgres") ==
                {:error, {:not_listed, unlisted}}
 
-      # A binding of its own, made while the resource was listed, still resolves (D-54).
+      # A binding of its own, made while the resource was listed, makes no new schema either,
+      # and one a deployment used keeps its data where it is (D-54).
       application = application()
       Repo.update!(Ecto.Changeset.change(unlisted, listed: true))
-      {:ok, _binding} = Resources.bind_application(c.operator, production, application, unlisted)
-      Repo.update!(Ecto.Changeset.change(unlisted, listed: false))
+      {:ok, binding} = Resources.bind_application(c.operator, production, application, unlisted)
+      Repo.update!(Ecto.Changeset.change(Repo.reload!(unlisted), listed: false))
 
+      assert {:error, {:not_listed, %Resource{}}} =
+               Resources.resolve(production, "ledger", "postgres")
+
+      Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
       assert {:ok, %Resource{}, _schema} = Resources.resolve(production, "ledger", "postgres")
     end
 

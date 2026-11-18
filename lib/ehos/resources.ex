@@ -1176,6 +1176,16 @@ defmodule Ehos.Resources do
 
   defp claimed({:error, %Ecto.Changeset{} = changeset}, _schema), do: {:error, changeset}
 
+  # #1691: a binding of its own that no deployment used yet makes a new schema too, which goes on
+  # no resource the chart no longer lists; one in use keeps its data where it is (D-54).
+  defp own_or_default(
+         %Binding{used_at: nil, resource: %Resource{listed: false} = resource},
+         _environment,
+         _app,
+         _kind
+       ),
+       do: {:error, {:not_listed, resource}}
+
   defp own_or_default(%Binding{resource: resource, schema: schema}, _environment, _app, _kind),
     do: {:ok, resource, schema}
 
