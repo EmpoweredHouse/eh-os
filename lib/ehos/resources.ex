@@ -1121,7 +1121,8 @@ defmodule Ehos.Resources do
   # A deployment decided before the reset, still on its way to active, would record the data
   # ready again when it gets there (Ehos.Deployments.Realisation), and the next deployment would
   # then refuse the data gone: refused until it is active or failed. Read without the schema,
-  # which is Ehos.Deployments', as the binding's environment is locked.
+  # which is Ehos.Deployments', under the binding's lock, which a deployment's claim of the
+  # binding takes too, so one decided meanwhile is seen or sees the reset.
   defp settled(%Binding{application_id: application_id, environment_id: environment_id}) do
     deploying =
       Repo.exists?(

@@ -316,13 +316,17 @@ defmodule Ehos.Dev.OutsideDatabase do
     path
   end
 
+  # The directory is its owner's alone, so the container's root copies what PostgreSQL reads, as
+  # its own user, out of it first.
   defp start_command do
-    "cp /stand-in/server.key /stand-in/server.crt /var/lib/postgresql/ && " <>
-      "chown postgres:postgres /var/lib/postgresql/server.key /var/lib/postgresql/server.crt && " <>
+    "cp /stand-in/server.key /stand-in/server.crt /stand-in/pg_hba.conf /var/lib/postgresql/ && " <>
+      "chown postgres:postgres /var/lib/postgresql/server.key /var/lib/postgresql/server.crt " <>
+      "/var/lib/postgresql/pg_hba.conf && " <>
       "chmod 600 /var/lib/postgresql/server.key && " <>
       "exec docker-entrypoint.sh postgres -c ssl=on " <>
       "-c ssl_cert_file=/var/lib/postgresql/server.crt " <>
-      "-c ssl_key_file=/var/lib/postgresql/server.key -c hba_file=/stand-in/pg_hba.conf"
+      "-c ssl_key_file=/var/lib/postgresql/server.key " <>
+      "-c hba_file=/var/lib/postgresql/pg_hba.conf"
   end
 
   defp hba do
