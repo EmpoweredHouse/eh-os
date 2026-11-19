@@ -9,35 +9,7 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-### Changed
-
-- EHOS deploys an application that asks for a utility service to a production environment only
-  once the service's deployment there is active. While the service rolls out, the deployment and a
-  promotion's request and approval are refused, and the reason says to ask again once it is
-  active. Before, the application got the service's address at once, and lost it if that rollout
-  failed.
-- The address of an entry inside the installation, which a caller of a utility service gets in
-  `EHOS_SERVICE_<NAME>_URL`, uses port 8080, whatever port the entry is served on. When a utility
-  service moves an entry to another port, its callers keep their address and are not started
-  again. The entry's own port still answers, for an address given before. When the operator is
-  upgraded, each caller of an entry not on port 8080 starts again once; if the operator is rolled
-  back, such a caller reaches the service only once it has started again.
-
-### Fixed
-
-- A deployment whose workload was available once moves to active, though a later rollout of it,
-  for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
-  stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
-
-### Security
-
-- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, a
-  long label in a domain that a person maps to an application cost the server about a fifth of a
-  second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
-  one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
-  mapped, and is still found and removed by the name it is kept as.
-
-## [0.30.0] - 2026-11-18
+## [0.30.0] - 2026-11-19
 
 ### Added
 
@@ -107,6 +79,17 @@ GitHub (`docs/releases.md`).
   create `tokenreviews`. Where `dataResources.external` lists a database, the operator may create
   and delete Jobs and Secrets in `ehos-data` and read its pods' logs. If `crds.enabled` is
   `false`, apply the CRDs in the chart's `files/crds/` before the upgrade.
+- EHOS deploys an application that asks for a utility service to a production environment only
+  once the service's deployment there is active. While the service rolls out, the deployment and a
+  promotion's request and approval are refused, and the reason says to ask again once it is
+  active. Before, the application got the service's address at once, and lost it if that rollout
+  failed.
+- The address of an entry inside the installation, which a caller of a utility service gets in
+  `EHOS_SERVICE_<NAME>_URL`, uses port 8080, whatever port the entry is served on. When a utility
+  service moves an entry to another port, its callers keep their address and are not started
+  again. The entry's own port still answers, for an address given before. When the operator is
+  upgraded, each caller of an entry not on port 8080 starts again once; if the operator is rolled
+  back, such a caller reaches the service only once it has started again.
 
 ### Fixed
 
@@ -137,6 +120,9 @@ GitHub (`docs/releases.md`).
   refused with 409 `not_requested`, as for an application that does not ask to call the service.
   Before, EHOS answered 404 `not_found`, so a person who may deploy the utility service could
   learn which application names exist.
+- A deployment whose workload was available once moves to active, though a later rollout of it,
+  for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
+  stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
 
 ### Security
 
@@ -157,6 +143,11 @@ GitHub (`docs/releases.md`).
   until a new deployment of the service. A connection that is open at the withdrawal can stay
   open. For a rollout that stalled before the upgrade, this holds after the operator and the
   governance plane have each passed on it, which takes seconds.
+- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, a
+  long label in a domain that a person maps to an application cost the server about a fifth of a
+  second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
+  one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
+  mapped, and is still found and removed by the name it is kept as.
 
 ## [0.29.0] - 2026-11-16
 
