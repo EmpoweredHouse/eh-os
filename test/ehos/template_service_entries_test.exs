@@ -12,7 +12,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Environments.{Templates, TemplateServiceEntry}
+  alias Ehos.Environments.{Template, Templates, TemplateServiceEntry}
   alias Ehos.TemplateEntries
 
   @moduletag evidence: "D-188"
@@ -448,18 +448,8 @@ defmodule Ehos.TemplateServiceEntriesTest do
 
     refute Templates.holds_entries?(c.template)
 
-    # The removal is no longer held back by a service entry.
-    case Ehos.Secrets.remove_template(c.admin, c.template) do
-      {:ok, _removed} -> :ok
-      {:error, :in_use} -> refute "service_entries" in last_named_by(c)
-    end
-  end
-
-  defp last_named_by(c) do
-    events("environment_template.remove")
-    |> Enum.filter(&(&1.details["template_id"] == c.template.id))
-    |> List.last()
-    |> get_in([:details, "named_by"])
+    assert {:ok, %Template{removed_at: %DateTime{}}} =
+             Ehos.Secrets.remove_template(c.admin, c.template)
   end
 
   # Another application that calls the service, registered with no entry.

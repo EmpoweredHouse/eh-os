@@ -296,10 +296,12 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
 
   defp locked_template(_name), do: {:error, :not_found}
 
-  # Held shared until the decision commits, as other decisions that name an environment hold it:
-  # a removal of the source either committed first and is seen, or waits for the entry.
+  # A production environment, held shared until the decision commits, as other decisions that
+  # name an environment hold it: a removal that committed first is seen. A removal that waits goes
+  # on after the entry, which then names a source with no version in force, which a copy skips.
+  # Only a production row is locked, so a name of another kind answers at once, as one that is none.
   defp production(name) when is_binary(name) do
-    with %Environment{id: id} <- Environments.get_environment_by_name(name),
+    with %Environment{type: :production, id: id} <- Environments.get_environment_by_name(name),
          %Environment{type: :production} = source <- Environments.lock_current(id) do
       {:ok, source}
     else
