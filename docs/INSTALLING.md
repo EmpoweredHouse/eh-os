@@ -854,7 +854,8 @@ says.
 What you need first:
 
 - A PostgreSQL server at version 16 or later. Several databases of EHOS can be on one server, and
-  the roles of each database connect to that database only. Applications on one server share its
+  the roles that EHOS makes for each database connect to that database only. You, the managing
+  role and the `administratorRole` can give a role the right to connect to more. Applications on one server share its
   connections, its catalogue and its locks.
 - A route from the server of EHOS to a private address of the database. On GCP, use VPC peering
   or Private Service Connect. On AWS, use the same VPC. Write down the subnets that the database answers
@@ -1460,7 +1461,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `✗ grantConnect: The managing role may not grant CONNECT on the database` | The managing role cannot give the roles of EHOS the right to connect | As the owner of the database, run `GRANT CONNECT ON DATABASE "apps" TO "ehos_manager" WITH GRANT OPTION;` |
 | `✗ superuser`, `✗ createDatabase`, `✗ createRole` or `✗ memberships` | The managing role has more rights than EHOS needs, or fewer | Run the statements of `ehosctl resources prepare-sql` again for a new role, or change the role as the line says. Do not give EHOS the administrator role of the provider |
 | `✗ publicDatabase: PUBLIC holds …` | Every role may create objects in the database of EHOS | Run the `REVOKE` that the line names, as your own role |
-| `✗ publicConnect: PUBLIC may connect to …` | Every role may connect to a database of the server, the database of EHOS included | Run `REVOKE CONNECT ON DATABASE … FROM PUBLIC` as the owner of each database that the line names. Before you take it from the database of EHOS on an installation that ran before, give the managing role the right in the row above. Applications there then cannot open new connections for a few minutes, until the check passes and EHOS gives their roles the right |
+| `✗ publicConnect: PUBLIC may connect to …` | Every role may connect to a database of the server, the database of EHOS included | Run `REVOKE CONNECT ON DATABASE … FROM PUBLIC` as the owner of each database that the line names. Before you take it from the database of EHOS on an installation that ran before, give the managing role the right in the row above. Applications there then cannot open new connections until the next check passes, within the hour, and EHOS gives their roles the right. Do not give the roles of EHOS `CONNECT` yourself: a removal then cannot drop them |
 | `✗ administratorRole: …` | The entry names no role of your own as `administratorRole` | Name the role that you sign in with, not the managing role, a role of PostgreSQL or a role that the provider gives every user |
 | `✗ overlap: … covers …` | A listed range also holds the nodes, the pods or the services of the cluster | List only the subnets of the database |
 | `needs.database: billing, bound in production, is a database outside the installation that EHOS has not found fit` | EHOS refuses a deployment while the check of its database does not pass | Fix what `ehosctl resources check billing` says, then deploy again |

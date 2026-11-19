@@ -210,8 +210,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   grant the group roles, since a role that may grant a group can give it to itself. EHOS shows the
   members of each group to whoever manages resources.
 - **Two resources on different servers of one subnet** are kept apart by their passwords alone, and the operator can
-  open a listed address range in any environment. On one server, each database's roles may connect
-  to that database alone, and no role connects to one through `PUBLIC`
+  open a listed address range in any environment. On one server, the roles EHOS makes for each
+  database connect to that database alone, and no role connects to one through `PUBLIC`; the
+  managing role and the role named to grant the group roles can give a role more
   ([D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md)). A bound workload reaches whatever
   else answers in a listed range on that port.
 - **A compromised operator** can run a Job for a resource binding nobody decided, and replace a
