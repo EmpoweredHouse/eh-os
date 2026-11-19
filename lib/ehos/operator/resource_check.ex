@@ -370,12 +370,34 @@ defmodule Ehos.Operator.ResourceCheck do
         passed("memberships", "The managing role is a member of no role but EHOS's own.")
 
       roles ->
-        failed(
-          "memberships",
-          "The managing role is a member of #{Enum.join(roles, ", ")}. Revoke each from it."
-        )
+        failed("memberships", "The managing role is a member of #{held(roles)}.")
     end
   end
+
+  # #1716: the line goes to every reader of the resource, and a role of the company's own can be
+  # a person's, whose name on Cloud SQL is their address. It names only PostgreSQL's, a
+  # provider's and EHOS's own roles, and counts the others.
+  defp held(roles) do
+    {named, others} =
+      Enum.split_with(roles, fn role ->
+        String.starts_with?(role, ["pg_", "ehos_"]) or role in @providers_roles
+      end)
+
+    case {named, length(others)} do
+      {named, 0} ->
+        Enum.join(named, ", ") <> ". Revoke each from it"
+
+      {[], count} ->
+        "#{roles(count)} of your own. Revoke each from it. \\du in psql lists them"
+
+      {named, count} ->
+        "#{Enum.join(named, ", ")} and #{roles(count)} of your own. Revoke each from it. " <>
+          "\\du in psql lists them"
+    end
+  end
+
+  defp roles(1), do: "1 role"
+  defp roles(count), do: "#{count} roles"
 
   defp public(query) do
     [[create, temporary]] =

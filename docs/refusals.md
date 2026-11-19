@@ -147,7 +147,7 @@ cause of each.
 | `superuser` | The managing role is a superuser. Give EHOS a role of its own that is not one. |
 | `createDatabase` | The managing role may create databases. Run ALTER ROLE with NOCREATEDB for it. |
 | `createRole` | The managing role may not create roles. Run ALTER ROLE with CREATEROLE for it. |
-| `memberships` | The managing role is a member of `<roles>`. Revoke each from it. |
+| `memberships` | The managing role is a member of `<roles of PostgreSQL, of the provider or of EHOS>` and `<count>` roles of your own. Revoke each from it. \du in psql lists them. The line names no role of your own: every person who may read the resource reads it. |
 | `publicDatabase` | PUBLIC holds `<CREATE and TEMPORARY>` on the database. Run REVOKE `<privileges>` ON DATABASE ... FROM PUBLIC. |
 | `publicConnect` | PUBLIC may connect to `<databases>`. Run REVOKE CONNECT ON DATABASE ... FROM PUBLIC for each. |
 | `administratorRole` | The administrator's role does not exist. Make it, or correct the entry. Or: is the managing role, is one of PostgreSQL's own roles, or is a role the provider gives every user it makes. Name your own role instead. |
