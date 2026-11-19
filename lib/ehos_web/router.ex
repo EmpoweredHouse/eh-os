@@ -371,6 +371,28 @@ defmodule EhosWeb.Router do
              TemplateEntryController,
              :people_withdraw
 
+      # D-188 (#1744): the utility services an ephemeral environment made from a template gets a
+      # copy of, for the application.
+      get "/applications/:name/templates/:template/service-entries",
+          TemplateServiceEntryController,
+          :index
+
+      post "/applications/:name/templates/:template/service-entries",
+           TemplateServiceEntryController,
+           :create
+
+      delete "/applications/:name/templates/:template/service-entries/:service",
+             TemplateServiceEntryController,
+             :delete
+
+      put "/applications/:name/templates/:template/service-entries/:service/application",
+          TemplateServiceEntryController,
+          :agree
+
+      delete "/applications/:name/templates/:template/service-entries/:service/application",
+             TemplateServiceEntryController,
+             :withdraw
+
       # D-110 (#530): an application's trusts of GitHub repositories, each its deployment identity.
       get "/applications/:name/deployment-trusts", DeploymentTrustController, :index
       post "/applications/:name/deployment-trusts", DeploymentTrustController, :create

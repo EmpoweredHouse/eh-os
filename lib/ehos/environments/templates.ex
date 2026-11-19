@@ -20,7 +20,15 @@ defmodule Ehos.Environments.Templates do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.{Template, TemplateBinding, TemplatePeopleAgreement, TemplateRoleEntry}
+
+  alias Ehos.Environments.{
+    Template,
+    TemplateBinding,
+    TemplatePeopleAgreement,
+    TemplateRoleEntry,
+    TemplateServiceEntry
+  }
+
   alias Ehos.Repo
 
   @manage Authority.capability!("ehos.environment.manage")
@@ -191,13 +199,15 @@ defmodule Ehos.Environments.Templates do
 
   # #503: its applications' defaults are deleted first, by their own decisions: a template of the
   # same name made later starts with none, and nobody else may delete them. D-161, rule 9: so are
-  # its role entries and standing people agreements, by whoever may set them.
+  # its role entries and standing people agreements, by whoever may set them; D-188, rule 7: and its
+  # service entries.
   defp not_in_use(%Template{id: id}, held_by) do
     named_by =
       held_by.(id) ++
         for {name, query} <- [
               {"role_entries", where(TemplateRoleEntry, template_id: ^id)},
-              {"people_agreements", where(TemplatePeopleAgreement, template_id: ^id)}
+              {"people_agreements", where(TemplatePeopleAgreement, template_id: ^id)},
+              {"service_entries", where(TemplateServiceEntry, template_id: ^id)}
             ],
             Repo.exists?(query),
             do: name
@@ -206,15 +216,16 @@ defmodule Ehos.Environments.Templates do
   end
 
   @doc """
-  The ids of the templates that hold a role entry or a standing people agreement for any
-  application (D-161), which keep each from removal as `remove/3` refuses it, for the Templates
+  The ids of the templates that hold a role entry, a standing people agreement (D-161) or a
+  service entry (D-188) for any application, which keep each from removal as `remove/3` refuses it, for the Templates
   page: one query each.
   """
   @spec holding_entries() :: MapSet.t(Ecto.UUID.t())
   def holding_entries do
     entries = Repo.all(from e in TemplateRoleEntry, distinct: true, select: e.template_id)
     agreed = Repo.all(from a in TemplatePeopleAgreement, distinct: true, select: a.template_id)
-    MapSet.new(entries ++ agreed)
+    services = Repo.all(from e in TemplateServiceEntry, distinct: true, select: e.template_id)
+    MapSet.new(entries ++ agreed ++ services)
   end
 
   @doc """
@@ -226,12 +237,16 @@ defmodule Ehos.Environments.Templates do
   def origin(%Template{name: name, removed_at: nil}), do: name
   def origin(%Template{name: name}), do: "#{name} (removed)"
 
-  @doc "Whether `template` holds a role entry or a standing people agreement (D-161)."
+  @doc """
+  Whether `template` holds a role entry or a standing people agreement (D-161), or a service entry
+  (D-188).
+  """
   @spec holds_entries?(Template.t()) :: boolean()
   def holds_entries?(%Template{id: id}),
     do:
       Repo.exists?(where(TemplateRoleEntry, template_id: ^id)) or
-        Repo.exists?(where(TemplatePeopleAgreement, template_id: ^id))
+        Repo.exists?(where(TemplatePeopleAgreement, template_id: ^id)) or
+        Repo.exists?(where(TemplateServiceEntry, template_id: ^id))
 
   @doc """
   Names `resource` as `template`'s default for its kind of need, in place of the one it named, as

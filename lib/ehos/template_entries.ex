@@ -14,9 +14,14 @@ defmodule Ehos.TemplateEntries do
     environment made from the template. A person who holds `ehos.people.manage` at the whole
     platform sets and withdraws it, as a people agreement is given.
 
+  - **A service entry** (D-188) names a utility service an application's ephemeral environments
+    are to get a copy of, from a production environment, set by whoever may deploy the service,
+    with the application's side agreeing to its hosts outside (`Ehos.TemplateEntries.ServiceEntries`).
+    A later step of D-188 makes the copy; until then nothing is copied.
+
   An ephemeral environment made with `template_entries` true gets the role entries for its
   application as role bindings when its first version is in force there (`give_role_bindings/2`).
-  A template that holds either is not removed (`Ehos.Secrets.remove_template/2`).
+  A template that holds any of these is not removed (`Ehos.Secrets.remove_template/2`).
 
   Each function takes the application and the template by their names, as EHOS's API names them.
   A name that names nothing is told apart from a refusal only to someone who holds the capability
@@ -38,18 +43,26 @@ defmodule Ehos.TemplateEntries do
     ]
 
   import Ecto.Query, warn: false
+  import Ehos.TemplateEntries.Decision
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
-  alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
-  alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
+
+  alias Ehos.Environments.{
+    Template,
+    TemplatePeopleAgreement,
+    TemplateRoleEntry,
+    Templates,
+    TemplateServiceEntry
+  }
+
   alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.TemplateEntries.{Given, GivenAgreement}
+  alias Ehos.TemplateEntries.{Given, GivenAgreement, ServiceEntries}
 
   @bind "ehos.role_binding.manage"
   @people "ehos.people.manage"
@@ -100,6 +113,45 @@ defmodule Ehos.TemplateEntries do
   @spec give_people_agreement(Scope.t() | nil, GivenAgreement.deployment()) ::
           {:ok, Ehos.People.Agreement.t() | nil}
   defdelegate give_people_agreement(scope, deployment), to: GivenAgreement, as: :people_agreement
+
+  @doc "The service entries `template` holds for `application` (D-188, `Ehos.TemplateEntries.ServiceEntries.list/3`)."
+  @spec service_entries(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, [ServiceEntries.listed()]} | {:error, :forbidden | :not_found}
+  defdelegate service_entries(scope, application, template), to: ServiceEntries, as: :list
+
+  @doc "Sets a service entry (D-188, `Ehos.TemplateEntries.ServiceEntries.set/5`)."
+  @spec set_service_entry(Scope.t() | nil, String.t(), String.t(), String.t(), String.t()) ::
+          {:ok, ServiceEntries.listed()} | {:error, ServiceEntries.refusal()}
+  defdelegate set_service_entry(scope, application, template, service, source),
+    to: ServiceEntries,
+    as: :set
+
+  @doc "Removes a service entry (D-188, `Ehos.TemplateEntries.ServiceEntries.remove/4`)."
+  @spec remove_service_entry(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, TemplateServiceEntry.t()} | {:error, ServiceEntries.refusal()}
+  defdelegate remove_service_entry(scope, application, template, service),
+    to: ServiceEntries,
+    as: :remove
+
+  @doc """
+  Gives a service entry's application's side, for the hosts shown (D-188,
+  `Ehos.TemplateEntries.ServiceEntries.agree/5`).
+  """
+  @spec agree_service_entry(Scope.t() | nil, String.t(), String.t(), String.t(), term()) ::
+          {:ok, ServiceEntries.listed()} | {:error, ServiceEntries.refusal()}
+  defdelegate agree_service_entry(scope, application, template, service, shown),
+    to: ServiceEntries,
+    as: :agree
+
+  @doc """
+  Withdraws a service entry's application's side (D-188,
+  `Ehos.TemplateEntries.ServiceEntries.withdraw/4`).
+  """
+  @spec withdraw_service_entry(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, ServiceEntries.listed()} | {:error, ServiceEntries.refusal()}
+  defdelegate withdraw_service_entry(scope, application, template, service),
+    to: ServiceEntries,
+    as: :withdraw
 
   @typedoc """
   What an application's page shows of one environment template: its role entries, or nil for a
@@ -434,25 +486,6 @@ defmodule Ehos.TemplateEntries do
     end
   end
 
-  # D-47: whoever decides keeps their own role bindings while their authority is relied on, so the
-  # decision asks again what `may_decide/5` asked before it, under the lock. A capability lost
-  # between the two is recorded as missing, as a refused read is, and told as `:forbidden`. Any
-  # other refusal inside it counts against the bound of a refusal in a decision, apart from the
-  # bound of a missing capability, so that cheap refusals here hide no missing capability (D-169).
-  defp decide(scope, action, entry, decided) do
-    locked = fn ->
-      :ok = Authority.lock_bindings(:shared)
-      decided.()
-    end
-
-    scope
-    |> Audit.decide(action, entry, locked, bounded: true)
-    |> told()
-  end
-
-  defp told({:error, :missing_capability}), do: {:error, :forbidden}
-  defp told(result), do: result
-
   defp agreement(template, app),
     do: Repo.get_by(TemplatePeopleAgreement, template_id: template.id, application_id: app.id)
 
@@ -527,15 +560,6 @@ defmodule Ehos.TemplateEntries do
       {:ok, principal}
     else
       _ -> {:error, :unknown_principal}
-    end
-  end
-
-  # Held until the decision commits, as `Ehos.Environments.Templates` locks it: a removal waits for
-  # the entry, and the count below is the template's own.
-  defp lock_template(%Template{id: id}) do
-    case Repo.one(from t in Templates.current(), where: t.id == ^id, lock: "FOR UPDATE") do
-      nil -> {:error, :not_found}
-      locked -> {:ok, locked}
     end
   end
 
@@ -623,64 +647,10 @@ defmodule Ehos.TemplateEntries do
     end
   end
 
-  defp may(scope, capability, at, action, given) do
-    if Authority.allowed?(principal(scope), capability, at) do
-      :ok
-    else
-      refused(scope, action, capability: capability, scope: at, details: given)
-    end
-  end
-
-  # D-161, rule 2, and the capability, asked before the decision as `allowed/3` asks them in it,
-  # so that a caller looping on a change it may not make is bounded as a refused read is.
-  defp may_decide(scope, capability, at, action, entry) do
-    case allowed(scope, capability, at) do
-      {:ok, _setter} -> :ok
-      {:error, reason} -> refused(scope, action, reason, entry)
-    end
-  end
-
-  defp refused(scope, action, entry), do: refused(scope, action, :missing_capability, entry)
-
-  # D-145, D-169: a caller looping on what it may not read or change is refused all the same,
-  # unrecorded past its bound, so it cannot fill the record.
-  defp refused(scope, action, reason, entry) do
-    _recorded =
-      Audit.recordable_refusal?(scope, action, :capability) and
-        Audit.refused(scope, action, reason, entry)
-
-    told({:error, reason})
-  end
-
-  # D-161, rule 2: a person sets each, never an agent, since the person's authority is what is
-  # checked again when an environment takes it.
-  defp allowed(%Scope{person: %Person{} = person}, capability, at) do
-    if Authority.allowed?(person, capability, at),
-      do: {:ok, person},
-      else: {:error, :missing_capability}
-  end
-
-  defp allowed(%Scope{person: %{}}, _capability, _at), do: {:error, :not_a_person}
-  defp allowed(_scope, _capability, _at), do: {:error, :missing_capability}
-
-  defp principal(%Scope{person: person}), do: person
-  defp principal(_scope), do: nil
-
-  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
-  defp uuid?(id),
-    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _}, Ecto.UUID.cast(id))
-
   defp details(app, template),
     do: %{
       "application" => app.name,
       "template" => template.name,
       "template_id" => template.id
     }
-
-  # What the caller sent, as the record keeps it (D-46).
-  defp given(given) do
-    given
-    |> Map.reject(fn {_key, value} -> is_nil(value) end)
-    |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
-  end
 end

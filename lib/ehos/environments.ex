@@ -42,6 +42,7 @@ defmodule Ehos.Environments do
       TemplateBinding,
       TemplatePeopleAgreement,
       TemplateRoleEntry,
+      TemplateServiceEntry,
       Templates
     ]
 

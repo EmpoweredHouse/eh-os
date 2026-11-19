@@ -230,8 +230,9 @@ defmodule Ehos.TemplateEntriesTest do
     test "is refused to an agent, even one that holds the capability, and recorded as such",
          context do
       %{application: app, template: template, binder: binder, tester: tester} = context
-      {:ok, agent} = Ehos.Agents.create_agent(binder, "entries")
-      # Bound directly, past what its owner holds, so only the person rule can refuse it.
+      # An administrator's agent, bound as one, holds every capability, so only the person rule
+      # can refuse it. An agent that holds none is refused as anyone else is (#1689).
+      {:ok, agent} = Ehos.Agents.create_agent(context.administrator, "entries")
       bind_role(agent, "ehos.administrator")
       as_agent = %Scope{person: agent, via: :api}
 
