@@ -153,7 +153,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosResource do
         required: ["caDigest", "role"],
         properties: %{
           caDigest: %{type: :string, pattern: "^[0-9a-f]{64}$"},
-          role: %{type: :string, minLength: 1, maxLength: 63}
+          # PGUSER as the administrator's Secret holds it: PostgreSQL cuts a longer name to 63
+          # bytes and still signs it in, so the status takes what admission takes.
+          role: %{type: :string, minLength: 1, maxLength: 256}
         }
       },
       checks: %{

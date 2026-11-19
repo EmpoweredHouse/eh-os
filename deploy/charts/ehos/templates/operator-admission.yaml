@@ -184,7 +184,7 @@ spec:
       expression: >-
         variables.dataJobEnv.size() > variables.provisionAt + 5 &&
         variables.dataJobEnv[variables.provisionAt + 4].matches('^EHOS_CHECKED_CA_DIGEST=[0-9a-f]{64}$') &&
-        variables.dataJobEnv[variables.provisionAt + 5].matches('^EHOS_CHECKED_ROLE=.{1,63}$')
+        variables.dataJobEnv[variables.provisionAt + 5].matches('^EHOS_CHECKED_ROLE=.{1,256}$')
           ? [variables.dataJobEnv[variables.provisionAt + 4], variables.dataJobEnv[variables.provisionAt + 5]]
           : ['-']
     - name: provisionPasswords

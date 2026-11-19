@@ -111,7 +111,7 @@ spec:
                       pattern: ^[0-9a-f]{64}$
                       type: string
                     role:
-                      maxLength: 63
+                      maxLength: 256
                       minLength: 1
                       type: string
                   required:

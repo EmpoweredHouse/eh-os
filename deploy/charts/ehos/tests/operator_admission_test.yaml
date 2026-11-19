@@ -513,7 +513,7 @@ tests:
           pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 4\\].matches\\('\\^EHOS_CHECKED_CA_DIGEST=\\[0-9a-f\\]\\{64\\}\\$'\\)"
       - matchRegex:
           path: spec.variables[?(@.name == "provisionChecked")].expression
-          pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 5\\].matches\\('\\^EHOS_CHECKED_ROLE=.\\{1,63\\}\\$'\\)"
+          pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 5\\].matches\\('\\^EHOS_CHECKED_ROLE=.\\{1,256\\}\\$'\\)"
       - matchRegex:
           path: spec.variables[?(@.name == "provisionChecked")].expression
           pattern: ": \\['-'\\]$"
