@@ -175,6 +175,7 @@ defmodule EhosWeb.EnvironmentController do
 
   # #1682 (D-170): EHOS forgets that the binding's data was ready, so the next deployment makes
   # the schema again, empty.
+  @spec data_dropped(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def data_dropped(conn, %{"name" => name, "id" => id}) do
     scope = conn.assigns.current_scope
     given = %{"environment" => name, "binding" => id}

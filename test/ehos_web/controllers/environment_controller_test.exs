@@ -10,6 +10,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   import Hammox
   import Ehos.ClusterMocks
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Environments.ClusterMock
   alias Ehos.Repo
@@ -507,12 +508,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
       {:ok, binding} =
-        Ehos.Resources.bind_application(
-          Ehos.Accounts.Scope.for_person(c.operator),
-          env,
-          application,
-          resource
-        )
+        Ehos.Resources.bind_application(Scope.for_person(c.operator), env, application, resource)
 
       Repo.update!(Ecto.Changeset.change(binding, data_ready_at: DateTime.utc_now(:second)))
       path = ~p"/api/v1/environments/#{env.name}/bindings/#{binding.id}/data-ready"

@@ -189,8 +189,9 @@ the new key, and once every workload has restarted with both certificates, remov
 
 A company can run an application's PostgreSQL database outside the installation, for example on
 Cloud SQL or RDS. `dataResources.external` lists each such database, and EHOS registers it as a
-resource on each install and upgrade. EHOS checks each database every hour, and 5 minutes after a check that failed, makes each bound
-application's schema and roles there, and drops them when an ephemeral environment is taken down.
+resource on each install and upgrade. EHOS checks each database every hour, and 5 minutes after a check that failed. It makes each
+bound application's schema and roles there, and drops them when an ephemeral environment is taken
+down.
 EHOS takes no backup of such a database and does not restore it: the provider and you do. This
 version of EHOS offers it for development only, until its check is settled on Cloud SQL and RDS,
 so the chart takes the list only with `dataResources.externalUnderDevelopment: true`.
