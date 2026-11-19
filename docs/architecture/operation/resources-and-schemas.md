@@ -100,7 +100,7 @@ as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql
 [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today, behind a development flag
 of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
-checks each one with a Job, every hour, sooner after a check that failed, and when its entry changes, and keeps what the check found
+checks each one with a Job, every hour, more often for an hour after a check fails, and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
 two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
 as on an instance; a bound session is ended without a role. When an ephemeral environment is

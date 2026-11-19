@@ -271,7 +271,9 @@ defmodule Ehos.Operator.ResourceControllerTest do
       status = %{
         "observedGeneration" => 1,
         "checkedAt" => ago(ResourceController.unfit_every_seconds() - 30),
-        "conditions" => [%{"type" => "Fit", "status" => "False"}]
+        "conditions" => [
+          %{"type" => "Fit", "status" => "False", "lastTransitionTime" => ago(600)}
+        ]
       }
 
       mock_jobs([])
@@ -280,6 +282,20 @@ defmodule Ehos.Operator.ResourceControllerTest do
       mock_jobs([])
       expect(KubeMock, :create, fn _conn, _job -> :ok end)
       run(object(%{status | "checkedAt" => ago(ResourceController.unfit_every_seconds())}))
+    end
+
+    # A password the server refuses is not tried every 5 minutes for days.
+    test "is checked hourly again once it has not passed for an hour" do
+      since = ago(ResourceController.every_seconds() + 60)
+
+      status = %{
+        "observedGeneration" => 1,
+        "checkedAt" => ago(ResourceController.unfit_every_seconds() + 60),
+        "conditions" => [%{"type" => "Fit", "status" => "False", "lastTransitionTime" => since}]
+      }
+
+      mock_jobs([])
+      assert run(object(status)).status == nil
     end
 
     test "is checked again when its object changes" do

@@ -7,8 +7,8 @@ defmodule Ehos.Operator.ResourceController do
   An object is checked only when the operator's own settings list a database of its name, from
   the same values the chart wrote it from, and only while the two agree: the operator never
   checks a database the object alone names. A check runs when the object's generation has none
-  yet, and once an hour after the last, or 5 minutes after the last while it is not fit, one at a
-  time for an object. A pass that finds the check
+  yet, and once an hour after the last, or 5 minutes after the last during the first hour it is
+  not fit, one at a time for an object. A pass that finds the check
   still running waits for the next; one that finds it finished reads its result from the pod's
   log, writes it, and deletes the Job. The object is seen when it is added or changed, and again
   at the periodic list, every 30 seconds, on the replica that holds the lease.
@@ -36,7 +36,9 @@ defmodule Ehos.Operator.ResourceController do
   # D-170: a check each hour.
   @every_seconds 3_600
   # #1737: a database that did not pass is checked again sooner, so the administrator who fixed
-  # it, on the server or in its Secret, which changes no object, does not wait the hour.
+  # it, on the server or in its Secret, which changes no object, does not wait the hour; for an
+  # hour after it stopped passing, so a password the server refuses is not tried every 5 minutes
+  # for days, which a provider may lock the role or alert for.
   @unfit_every_seconds 300
   # Far more than a result: 200 groups of 20 members, each a line of JSON.
   @log_bytes 1_048_576
@@ -178,11 +180,27 @@ defmodule Ehos.Operator.ResourceController do
   end
 
   defp every(status) do
-    fit? =
-      Enum.any?(status["conditions"] || [], &(&1["type"] == "Fit" and &1["status"] == "True"))
+    case Enum.find(status["conditions"] || [], &(&1["type"] == "Fit")) do
+      %{"status" => "True"} ->
+        @every_seconds
 
-    if fit?, do: @every_seconds, else: @unfit_every_seconds
+      %{"lastTransitionTime" => since} ->
+        if recent?(since), do: @unfit_every_seconds, else: @every_seconds
+
+      _no_condition ->
+        @unfit_every_seconds
+    end
   end
+
+  # Whether the condition took its status less than an hour ago.
+  defp recent?(since) when is_binary(since) do
+    case DateTime.from_iso8601(since) do
+      {:ok, at, _offset} -> DateTime.diff(DateTime.utc_now(), at) < @every_seconds
+      {:error, _reason} -> false
+    end
+  end
+
+  defp recent?(_since), do: false
 
   defp checked_at(%{"checkedAt" => at}) when is_binary(at) do
     case DateTime.from_iso8601(at) do

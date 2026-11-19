@@ -935,8 +935,8 @@ Keep the password file until the check passes.
 
 ### 3 · Read the check
 
-EHOS checks the database about one minute after the installation, then every hour. A check that
-failed runs again after 5 minutes. Run:
+EHOS checks the database about one minute after the installation, then every hour. During the first hour that the
+check fails, it runs every 5 minutes. Run:
 
 ```bash
 ehosctl resources check billing

@@ -153,8 +153,8 @@ cause of each.
 | `administratorRole` | The administrator's role does not exist. Make it, or correct the entry. Or: is the managing role, is one of PostgreSQL's own roles, or is a role the provider gives every user it makes. Name your own role instead. |
 | `overlap` | `<range>` covers `<the nodes, pods or services of the cluster>`. List the database's own subnets alone. |
 
-The operator checks a database every hour, 5 minutes after a check that did not pass, and when its
-entry changes.
+The operator checks a database every hour, every 5 minutes during the first hour that its check
+does not pass, and when its entry changes.
 
 ### Why a deployment's data waits, on a database outside the installation
 
