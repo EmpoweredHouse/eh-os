@@ -296,12 +296,16 @@ defmodule Ehos.Dev.OutsideDatabase do
         :ok
 
       {:error, _message} = error ->
-        _cleared = removed(runner)
+        cleared(runner, dir, error)
+    end
+  end
 
-        case dir |> Path.join("init/init.sql") |> File.rm() |> init_removed() do
-          :ok -> error
-          {:error, _not_deleted} = not_deleted -> not_deleted
-        end
+  defp cleared(runner, dir, error) do
+    _cleared = removed(runner)
+
+    case dir |> Path.join("init/init.sql") |> File.rm() |> init_removed() do
+      :ok -> error
+      {:error, _not_deleted} = not_deleted -> not_deleted
     end
   end
 
