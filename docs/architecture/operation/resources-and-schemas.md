@@ -231,7 +231,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   the application again without data, and only a new version runs its migrations in the schema
   made again. Two databases of one server cannot both pass
   the check ([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739),
-  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
+  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)); a proposed
+  record, [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md),
+  plans a way.
 
 ## Where the detail is
 
