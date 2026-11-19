@@ -39,7 +39,6 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
           | :not_found
           | :not_a_person
           | :not_a_service
-          | :not_a_caller
           | :not_production
           | :no_hosts
           | :hosts_changed
@@ -77,9 +76,9 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   def list(scope, application, template) do
     given = given(%{"application" => application, "template" => template})
 
-    with {:ok, app, template} <- found(scope, application, template, given),
-         {:ok, entries} <- readable(scope, app, entries(app, template), given) do
-      {:ok, listed(entries)}
+    with {:ok, app} <- named(scope, application, :service, given, @read),
+         {:ok, template} <- read_template(scope, app, template, given) do
+      readable(scope, app, entries(app, template), given)
     end
   end
 
@@ -88,11 +87,12 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   the production environment `source`, as a decision of `scope`, who needs
   `ehos.application.deploy` over the service. An entry already there takes the new source and
   setter; where the source changes, its application's side is cleared, since the hosts it agreed
-  to were another environment's.
+  to were another environment's. Set again with the same source, it keeps the application's side,
+  which still holds only for the hosts it agreed to.
 
   Refused, and recorded up to D-169's bound: `:not_a_service` when `service` is not a utility
-  service; `:not_a_caller` when `application` is one; `:not_production` when `source` is not a
-  production environment, or is none.
+  service; `:not_found` when `application` names no application that may call one, or `template`
+  no template; `:not_production` when `source` is not a production environment, or is none.
   """
   @spec set(Scope.t() | nil, String.t(), String.t(), String.t(), String.t()) ::
           {:ok, listed()} | {:error, refusal()}
@@ -107,20 +107,21 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
         "source" => source
       })
 
-    with {:ok, app, template, service} <-
-           found(scope, {application, template, service}, given, action, :service),
+    with {:ok, service} <- named(scope, service, :service, given, action),
          entry = [capability: @deploy, scope: {:application, service.id}, details: given],
          :ok <- may_decide(scope, @deploy, {:application, service.id}, action, entry) do
-      decide(scope, action, entry, fn -> set_decided(scope, app, template, service, source) end)
+      decide(scope, action, entry, fn ->
+        set_decided(scope, {application, template, source}, service)
+      end)
     end
   end
 
-  defp set_decided(scope, app, template, service, source) do
+  defp set_decided(scope, {application, template, source}, service) do
     with {:ok, setter} <- allowed(scope, @deploy, {:application, service.id}),
          :ok <- utility_service(service),
-         :ok <- caller(app),
-         {:ok, source} <- production(source),
-         {:ok, locked} <- lock_template(template) do
+         {:ok, app} <- caller(application),
+         {:ok, locked} <- locked_template(template),
+         {:ok, source} <- production(source) do
       entry = entry_set(locked, app, service, source, setter)
       [listed] = listed([%{entry | service: service, source: source}])
 
@@ -133,7 +134,8 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   Removes the service entry on `template` for `application` and `service`, as a decision of
   `scope`, who needs `ehos.application.deploy` over the service. A copy already in an ephemeral
   environment stays until the application's next deployment there (D-188, rule 6). Refused, and
-  recorded up to D-169's bound, as `:not_found` when the template holds no such entry.
+  recorded up to D-169's bound, as `:not_found` when the template holds no such entry, which is
+  also the answer for an application or a template that is none.
   """
   @spec remove(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, TemplateServiceEntry.t()} | {:error, refusal()}
@@ -143,18 +145,21 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
     given =
       given(%{"application" => application, "template" => template, "service" => service})
 
-    with {:ok, app, template, service} <-
-           found(scope, {application, template, service}, given, action, :service),
+    with {:ok, service} <- named(scope, service, :service, given, action),
          entry = [capability: @deploy, scope: {:application, service.id}, details: given],
          :ok <- may_decide(scope, @deploy, {:application, service.id}, action, entry) do
       decide(scope, action, entry, fn ->
-        with {:ok, _setter} <- allowed(scope, @deploy, {:application, service.id}),
-             {:ok, locked} <- lock_template(template),
-             {:ok, entry} <- held(locked, app, service) do
-          source = Repo.get!(Environment, entry.source_id)
-          {:ok, Repo.delete!(entry), details: details(app, locked, service, source)}
-        end
+        remove_decided(scope, {application, template}, service)
       end)
+    end
+  end
+
+  defp remove_decided(scope, {application, template}, service) do
+    with {:ok, _setter} <- allowed(scope, @deploy, {:application, service.id}),
+         {:ok, app} <- caller(application),
+         {:ok, locked} <- locked_template(template),
+         {:ok, entry} <- held(locked, app, service) do
+      {:ok, Repo.delete!(entry), details: details(app, locked, service, entry.source)}
     end
   end
 
@@ -165,9 +170,10 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   shown, each `host:port`, which are those the service's version in force in the source names. The
   entry and the audit record keep them.
 
-  Refused, and recorded up to D-169's bound: `:not_found` when the template holds no such entry;
-  `:no_hosts` when the service's version in force in the source names no host, so the service's
-  side alone is enough; `:hosts_changed` when `shown` are not those hosts.
+  Refused, and recorded up to D-169's bound: `:not_found` when the template holds no such entry,
+  which is also the answer for a service or a template that is none; `:no_hosts` when the
+  service's version in force in the source names no host, so the service's side alone is enough;
+  `:hosts_changed` when `shown` are not those hosts.
   """
   @spec agree(Scope.t() | nil, String.t(), String.t(), String.t(), term()) ::
           {:ok, listed()} | {:error, refusal()}
@@ -182,19 +188,18 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
         "hosts" => shown
       })
 
-    with {:ok, app, template, service} <-
-           found(scope, {application, template, service}, given, action, :application),
+    with {:ok, app} <- named(scope, application, :application, given, action),
          entry = [capability: @approve, scope: {:application, app.id}, details: given],
          :ok <- may_decide(scope, @approve, {:application, app.id}, action, entry) do
       decide(scope, action, entry, fn ->
-        agree_decided(scope, app, template, service, shown)
+        agree_decided(scope, app, {template, service}, shown)
       end)
     end
   end
 
-  defp agree_decided(scope, app, template, service, shown) do
+  defp agree_decided(scope, app, {template, service}, shown) do
     with {:ok, person} <- allowed(scope, @approve, {:application, app.id}),
-         {:ok, locked} <- lock_template(template),
+         {:ok, locked} <- locked_template(template),
          {:ok, entry} <- held(locked, app, service),
          {:ok, hosts} <- named_hosts(entry),
          :ok <- as_shown(shown, hosts) do
@@ -207,11 +212,13 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
         )
         |> Repo.update!()
 
-      source = Repo.get!(Environment, entry.source_id)
-      [listed] = listed([%{agreed | service: service, source: source}])
+      [listed] = listed([agreed])
 
       {:ok, listed,
-       details: Map.merge(details(app, locked, service, source), %{"hosts" => listed.hosts})}
+       details:
+         Map.merge(details(app, locked, agreed.service, agreed.source), %{
+           "hosts" => listed.hosts
+         })}
     end
   end
 
@@ -229,43 +236,63 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
     given =
       given(%{"application" => application, "template" => template, "service" => service})
 
-    with {:ok, app, template, service} <-
-           found(scope, {application, template, service}, given, action, :application),
+    with {:ok, app} <- named(scope, application, :application, given, action),
          entry = [capability: @approve, scope: {:application, app.id}, details: given],
          :ok <- may_decide(scope, @approve, {:application, app.id}, action, entry) do
       decide(scope, action, entry, fn ->
-        with {:ok, _person} <- allowed(scope, @approve, {:application, app.id}),
-             {:ok, locked} <- lock_template(template),
-             {:ok, %{application_agreed_at: %DateTime{}} = entry} <- held(locked, app, service) do
-          withdrawn =
-            entry
-            |> Ecto.Changeset.change(
-              application_agreed_by_id: nil,
-              application_agreed_at: nil,
-              application_hosts: []
-            )
-            |> Repo.update!()
-
-          source = Repo.get!(Environment, entry.source_id)
-          [listed] = listed([%{withdrawn | service: service, source: source}])
-          {:ok, listed, details: details(app, locked, service, source)}
-        else
-          {:ok, _not_given} -> {:error, :not_found}
-          refused -> refused
-        end
+        withdraw_decided(scope, app, {template, service})
       end)
     end
   end
+
+  defp withdraw_decided(scope, app, {template, service}) do
+    with {:ok, _person} <- allowed(scope, @approve, {:application, app.id}),
+         {:ok, locked} <- locked_template(template),
+         {:ok, entry} <- held(locked, app, service),
+         :ok <- side_given(entry) do
+      withdrawn =
+        entry
+        |> Ecto.Changeset.change(
+          application_agreed_by_id: nil,
+          application_agreed_at: nil,
+          application_hosts: []
+        )
+        |> Repo.update!()
+
+      [listed] = listed([withdrawn])
+      {:ok, listed, details: details(app, locked, withdrawn.service, withdrawn.source)}
+    end
+  end
+
+  defp side_given(%TemplateServiceEntry{application_agreed_at: %DateTime{}}), do: :ok
+  defp side_given(_entry), do: {:error, :not_found}
 
   # D-188, rule 1: a utility service, called by an application that is not one.
   defp utility_service(%Application{kind: :service}), do: :ok
   defp utility_service(_application), do: {:error, :not_a_service}
 
-  defp caller(%Application{kind: :application}), do: :ok
-  defp caller(_service), do: {:error, :not_a_caller}
+  # #1689: an application that is none, or a utility service, which calls none, is told as no
+  # entry is, so the service's side learns no more of a name than a change it may make tells it.
+  defp caller(name) when is_binary(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{kind: :application} = app -> {:ok, app}
+      _none -> {:error, :not_found}
+    end
+  end
+
+  defp caller(_name), do: {:error, :not_found}
+
+  defp locked_template(name) when is_binary(name) do
+    case template_named(name) do
+      %Template{} = template -> lock_template(template)
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp locked_template(_name), do: {:error, :not_found}
 
   defp production(name) when is_binary(name) do
-    case Repo.one(from e in Environments.current(), where: e.name == ^name) do
+    case Environments.get_environment_by_name(name) do
       %Environment{type: :production} = source -> {:ok, source}
       _ephemeral_or_none -> {:error, :not_production}
     end
@@ -305,15 +332,32 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
     end
   end
 
-  defp held(template, app, service) do
-    case Repo.get_by(TemplateServiceEntry,
-           template_id: template.id,
-           application_id: app.id,
-           service_id: service.id
-         ) do
-      nil -> {:error, :not_found}
-      entry -> {:ok, entry}
-    end
+  # The entry, with its service and source; a service named by a name that is none holds none.
+  defp held(template, app, %Application{id: service_id}),
+    do: held_query(template, app, dynamic([e], e.service_id == ^service_id))
+
+  defp held(template, app, service) when is_binary(service) do
+    held_query(
+      template,
+      app,
+      dynamic([e, service: s], s.name == ^service and s.kind == :service)
+    )
+  end
+
+  defp held(_template, _app, _service), do: {:error, :not_found}
+
+  defp held_query(template, app, service) do
+    entry =
+      Repo.one(
+        from e in TemplateServiceEntry,
+          join: s in assoc(e, :service),
+          as: :service,
+          where: e.template_id == ^template.id and e.application_id == ^app.id,
+          where: ^service,
+          preload: [service: s, source: []]
+      )
+
+    if entry, do: {:ok, entry}, else: {:error, :not_found}
   end
 
   # The hosts a person agrees to are those they were shown, in any order. A version names at most
@@ -347,17 +391,35 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   # The application's people read every entry; a service's deployer, those of their services.
   defp readable(scope, app, entries, given) do
     person = principal(scope)
-    at = {:application, app.id}
 
-    if Authority.allowed?(person, @deploy, at) or Authority.allowed?(person, @approve, at) do
-      {:ok, entries}
-    else
-      case Enum.filter(entries, &deploys?(person, &1.service_id)) do
-        [] -> refused(scope, @read, capability: @deploy, scope: at, details: given)
-        theirs -> {:ok, theirs}
-      end
+    if application_reader?(person, app),
+      do: {:ok, listed(entries)},
+      else: theirs(scope, app, Enum.filter(entries, &deploys?(person, &1.service_id)), given)
+  end
+
+  defp theirs(scope, app, [], given),
+    do: refused(scope, @read, capability: @deploy, scope: {:application, app.id}, details: given)
+
+  defp theirs(_scope, _app, entries, _given), do: {:ok, listed(entries)}
+
+  # A template that is none is told to whoever reads every entry the application holds, as for its
+  # role entries; anyone else is refused as where it holds none of theirs.
+  defp read_template(scope, app, name, given) do
+    case template_named(name) do
+      %Template{} = template ->
+        {:ok, template}
+
+      nil ->
+        if application_reader?(principal(scope), app),
+          do: {:error, :not_found},
+          else: theirs(scope, app, [], given)
     end
   end
+
+  defp application_reader?(person, app),
+    do:
+      Authority.allowed?(person, @deploy, {:application, app.id}) or
+        Authority.allowed?(person, @approve, {:application, app.id})
 
   defp deploys?(person, service_id),
     do: Authority.allowed?(person, @deploy, {:application, service_id})
@@ -388,59 +450,29 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
     end
   end
 
-  @doc false
-  @spec application_side(TemplateServiceEntry.t(), [String.t()]) :: application_side()
-  def application_side(_entry, []), do: :not_needed
+  # Agreed while every host in force is one it agreed to: a host the source's version drops keeps it
+  # agreed, and one it adds makes it wait, so nobody agrees to a host they were not shown.
+  defp application_side(_entry, []), do: :not_needed
 
-  def application_side(%TemplateServiceEntry{application_agreed_at: %DateTime{}} = entry, hosts),
+  defp application_side(%TemplateServiceEntry{application_agreed_at: %DateTime{}} = entry, hosts),
     do: if(Enum.all?(hosts, &(&1 in entry.application_hosts)), do: :agreed, else: :waiting)
 
-  def application_side(_entry, _hosts), do: :waiting
+  defp application_side(_entry, _hosts), do: :waiting
 
-  # The application and the template, for a read.
-  defp found(scope, application, template, given)
-       when is_binary(application) and is_binary(template) do
-    case {Applications.get_application_by_name(application), template_named(template)} do
-      {%Application{} = app, %Template{} = template} -> {:ok, app, template}
-      _none -> unknown(scope, :platform, given, @read, :service)
+  # The party the caller acts for, looked up first, so the capability over it decides before any
+  # other name is read. D-82's way: a name that is none is told only to someone who holds the
+  # side's capability at the whole platform, where every application is (#1689).
+  defp named(scope, name, side, given, action) do
+    case is_binary(name) and Applications.get_application_by_name(name) do
+      %Application{} = app -> {:ok, app}
+      _none -> unknown(scope, side, given, action)
     end
   end
 
-  defp found(scope, _application, _template, given),
-    do: unknown(scope, :platform, given, @read, :service)
-
-  # The application, the template and the service, for a change by `side`.
-  defp found(scope, {application, template, service}, given, action, side)
-       when is_binary(application) and is_binary(template) and is_binary(service) do
-    app = Applications.get_application_by_name(application)
-    found_service = Applications.get_application_by_name(service)
-
-    case {app, template_named(template), found_service} do
-      {%Application{} = app, %Template{} = template, %Application{} = service} ->
-        {:ok, app, template, service}
-
-      {%Application{} = app, nil, %Application{} = service} ->
-        unknown(scope, side_scope(side, app, service), given, action, side)
-
-      _none ->
-        unknown(scope, :platform, given, action, side)
-    end
-  end
-
-  defp found(scope, _names, given, action, side),
-    do: unknown(scope, :platform, given, action, side)
-
-  defp side_scope(:service, _app, service), do: {:application, service.id}
-  defp side_scope(:application, app, _service), do: {:application, app.id}
-
-  # D-82's way: an application, a service or a template that is none is told only to someone who
-  # holds the side's capability at the whole platform, where every application is, as #1689 keeps
-  # a name's existence from anyone else. A template alone that is none is told to whoever holds it
-  # over the application or the service, as for role entries.
-  defp unknown(scope, at, given, action, side) do
+  defp unknown(scope, side, given, action) do
     capability = capability(side)
 
-    if Authority.allowed?(principal(scope), capability, at) do
+    if Authority.allowed?(principal(scope), capability, :platform) do
       {:error, :not_found}
     else
       refused(scope, action, capability: capability, details: given)

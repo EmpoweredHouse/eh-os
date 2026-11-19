@@ -9,11 +9,10 @@ defmodule Ehos.TemplateServiceEntriesTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ServiceCopiesFixtures
-  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.Environments.{TemplateServiceEntry, Templates}
+  alias Ehos.Environments.{Templates, TemplateServiceEntry}
   alias Ehos.TemplateEntries
 
   @moduletag evidence: "D-188"
@@ -23,8 +22,6 @@ defmodule Ehos.TemplateServiceEntriesTest do
     %{"host" => "files.office.example.org", "port" => 443}
   ]
   @shown ["api.office.example.org:443", "files.office.example.org:443"]
-
-  setup :verify_on_exit!
 
   setup do
     c = service_copies()
@@ -162,7 +159,8 @@ defmodule Ehos.TemplateServiceEntriesTest do
                events_of(c, "environment_template.set_service_entry")
     end
 
-    test "refuses a service that is not a utility service, and a caller that is one", c do
+    test "refuses a service that is not a utility service, and tells a caller that is one as none",
+         c do
       assert TemplateEntries.set_service_entry(
                c.admin,
                c.caller,
@@ -177,7 +175,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
                c.template.name,
                c.service,
                c.production.name
-             ) == {:error, :not_a_caller}
+             ) == {:error, :not_found}
     end
 
     test "is refused to an agent that deploys the service", c do
@@ -188,33 +186,37 @@ defmodule Ehos.TemplateServiceEntriesTest do
       assert set(c, %Scope{person: agent, via: :api}) == {:error, :not_a_person}
     end
 
-    test "tells a name that is none only to someone who deploys at the whole platform", c do
+    test "tells a service that is none only to someone who deploys at the whole platform", c do
       none = "nope-#{System.unique_integer([:positive])}"
+      set_none = &TemplateEntries.set_service_entry(&1, c.caller, c.template.name, none, "x")
 
-      assert TemplateEntries.set_service_entry(
-               c.admin,
-               none,
-               c.template.name,
-               c.service,
-               c.production.name
-             ) == {:error, :not_found}
+      assert set_none.(c.admin) == {:error, :not_found}
+      assert set_none.(c.deployer) == {:error, :forbidden}
+    end
 
-      assert TemplateEntries.set_service_entry(
-               c.deployer,
-               none,
-               c.template.name,
-               c.service,
-               c.production.name
-             ) == {:error, :forbidden}
+    # #1689: the service's side learns whether an application of a name exists only from a change
+    # it may make; a refusal reads the same for a name that is none and one that holds no entry.
+    test "answers the service's side the same for an application that is none and one with no entry",
+         c do
+      none = "nope-#{System.unique_integer([:positive])}"
+      other = caller_app_fixture(c)
 
-      # A template alone that is none is told to whoever deploys the service.
-      assert TemplateEntries.set_service_entry(
-               c.deployer,
-               c.caller,
-               none,
-               c.service,
-               c.production.name
-             ) == {:error, :not_found}
+      remove = &TemplateEntries.remove_service_entry(c.deployer, &1, c.template.name, c.service)
+      assert remove.(none) == remove.(other.name)
+      assert remove.(none) == {:error, :not_found}
+
+      set_without_template = fn application ->
+        TemplateEntries.set_service_entry(
+          c.deployer,
+          application,
+          none,
+          c.service,
+          c.production.name
+        )
+      end
+
+      assert set_without_template.(none) == set_without_template.(c.caller)
+      assert set_without_template.(none) == {:error, :not_found}
     end
   end
 
@@ -275,6 +277,23 @@ defmodule Ehos.TemplateServiceEntriesTest do
 
       assert {:ok, %{application_side: :agreed}} = set(c, c.admin)
     end
+
+    test "is not withdrawn where it is not given, nor agreed to for a service that is none", c do
+      {:ok, _listed} = set(c, c.deployer)
+      none = "nope-#{System.unique_integer([:positive])}"
+
+      assert TemplateEntries.withdraw_service_entry(c.owner, c.caller, c.template.name, c.service) ==
+               {:error, :not_found}
+
+      # #1689: as for a service that holds no entry here.
+      other = service_app_fixture(c)
+
+      agree_to =
+        &TemplateEntries.agree_service_entry(c.owner, c.caller, c.template.name, &1, @shown)
+
+      assert agree_to.(none) == agree_to.(other.name)
+      assert agree_to.(none) == {:error, :not_found}
+    end
   end
 
   test "the application's side is refused where the source's version names no host", c do
@@ -321,23 +340,59 @@ defmodule Ehos.TemplateServiceEntriesTest do
   end
 
   describe "reading the service entries" do
-    test "shows the application's people every entry, and a service's deployer theirs", c do
-      {:ok, _listed} = set(c, c.deployer)
-
-      assert {:ok, [_entry]} = TemplateEntries.service_entries(c.owner, c.caller, c.template.name)
-
-      other = person_fixture()
+    test "shows the application's people every entry, and a service's deployer theirs alone", c do
+      {:ok, ours} = set(c, c.deployer)
       other_service = service_app_fixture(c)
-      bind_role(other, "ehos.application_administrator", {:application, other_service.id})
+      {:ok, _promoted} = {:ok, promote_other(c, other_service)}
 
-      assert TemplateEntries.service_entries(Scope.for_person(other), c.caller, c.template.name) ==
-               {:error, :forbidden}
+      {:ok, theirs} =
+        TemplateEntries.set_service_entry(
+          c.admin,
+          c.caller,
+          c.template.name,
+          other_service.name,
+          c.production.name
+        )
 
-      assert [%{outcome: :refused}] =
+      assert {:ok, every} = TemplateEntries.service_entries(c.owner, c.caller, c.template.name)
+
+      assert Enum.map(every, & &1.entry.id) |> Enum.sort() ==
+               Enum.sort([ours.entry.id, theirs.entry.id])
+
+      assert {:ok, [only]} =
+               TemplateEntries.service_entries(c.deployer, c.caller, c.template.name)
+
+      assert only.entry.id == ours.entry.id
+
+      stranger = person_fixture()
+      unrelated = service_app_fixture(c)
+      bind_role(stranger, "ehos.application_administrator", {:application, unrelated.id})
+
+      assert TemplateEntries.service_entries(
+               Scope.for_person(stranger),
+               c.caller,
+               c.template.name
+             ) == {:error, :forbidden}
+
+      assert [%{outcome: :refused, reason: "missing_capability"}] =
                Enum.filter(
                  events("environment_template.read_entries"),
                  &(&1.details["application"] == c.caller)
                )
+    end
+
+    test "tells a name that is none to whoever may read it, and refuses anyone else", c do
+      none = "nope-#{System.unique_integer([:positive])}"
+
+      assert TemplateEntries.service_entries(c.owner, c.caller, none) == {:error, :not_found}
+
+      assert TemplateEntries.service_entries(c.admin, none, c.template.name) ==
+               {:error, :not_found}
+
+      assert TemplateEntries.service_entries(c.deployer, none, c.template.name) ==
+               {:error, :forbidden}
+
+      assert TemplateEntries.service_entries(c.deployer, c.caller, none) == {:error, :forbidden}
     end
   end
 
@@ -361,6 +416,20 @@ defmodule Ehos.TemplateServiceEntriesTest do
 
     refute Templates.holds_entries?(c.template)
   end
+
+  # Another application that calls the service, registered with no entry.
+  defp caller_app_fixture(c) do
+    name = "ledger-#{System.unique_integer([:positive])}"
+
+    {:ok, _version, _created} =
+      Ehos.Applications.submit_manifest(c.admin, caller_manifest(name, [c.service]))
+
+    Ehos.Applications.get_application_by_name(name)
+  end
+
+  # Another utility service in force in production, under the name of `service`.
+  defp promote_other(c, service),
+    do: service_in_production(%{c | service: service.name})
 
   # Another utility service, registered and deployed nowhere.
   defp service_app_fixture(c) do

@@ -14,9 +14,13 @@ defmodule Ehos.TemplateEntries do
     environment made from the template. A person who holds `ehos.people.manage` at the whole
     platform sets and withdraws it, as a people agreement is given.
 
+  - **A service entry** (D-188) names a utility service an application's ephemeral environments
+    get a copy of, from a production environment, set by whoever may deploy the service, with the
+    application's side agreeing to its hosts outside (`Ehos.TemplateEntries.ServiceEntries`).
+
   An ephemeral environment made with `template_entries` true gets the role entries for its
   application as role bindings when its first version is in force there (`give_role_bindings/2`).
-  A template that holds either is not removed (`Ehos.Secrets.remove_template/2`).
+  A template that holds any of these is not removed (`Ehos.Secrets.remove_template/2`).
 
   Each function takes the application and the template by their names, as EHOS's API names them.
   A name that names nothing is told apart from a refusal only to someone who holds the capability
@@ -50,8 +54,8 @@ defmodule Ehos.TemplateEntries do
     Template,
     TemplatePeopleAgreement,
     TemplateRoleEntry,
-    TemplateServiceEntry,
-    Templates
+    Templates,
+    TemplateServiceEntry
   }
 
   alias Ehos.Principals

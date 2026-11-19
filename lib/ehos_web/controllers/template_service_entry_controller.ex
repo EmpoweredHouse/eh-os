@@ -164,11 +164,6 @@ defmodule EhosWeb.TemplateServiceEntryController do
   def message(:not_a_service, _application, _template),
     do: "That application is not a utility service. A service entry names a utility service."
 
-  def message(:not_a_caller, application, _template),
-    do:
-      "#{application} is a utility service. A service entry is for an application that calls " <>
-        "one."
-
   def message(:not_production, _application, _template),
     do:
       "The source is not a production environment. A preview copies the service from the " <>
@@ -188,7 +183,7 @@ defmodule EhosWeb.TemplateServiceEntryController do
   defp status(:not_found), do: :not_found
   defp status(:not_a_person), do: :forbidden
 
-  defp status(reason) when reason in [:not_a_service, :not_a_caller, :not_production],
+  defp status(reason) when reason in [:not_a_service, :not_production],
     do: :unprocessable_entity
 
   defp status(_reason), do: :conflict
