@@ -158,8 +158,8 @@ defmodule EhosWeb.TemplateServiceEntryController do
 
   def message(:not_a_person, _application, _template),
     do:
-      "Only a person sets a service entry or agrees to its hosts, not an agent. EHOS checks " <>
-        "that person's authority again when a preview takes it."
+      "Only a person sets or removes a service entry or agrees to its hosts, not an agent. " <>
+        "EHOS records the person who changes an entry."
 
   def message(:not_a_service, _application, _template),
     do: "That application is not a utility service. A service entry names a utility service."

@@ -8,11 +8,11 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
 
   - **The service's side** sets and removes an entry: a person who holds `ehos.application.deploy`
     over the service, at its scope or the whole platform. `ehos.environment.manage` is not enough.
-  - **The application's side**, needed only where the service's version in force in the source
-    names hosts outside the installation: a person who holds `ehos.release.approve` over the
-    application, at its scope or the whole platform, agrees to the hosts they were shown, which
-    the entry keeps. The agreement covers builds no person reviewed, since a pipeline makes most
-    previews.
+  - **The application's side**: a person who holds `ehos.release.approve` over the application, at
+    its scope or the whole platform. Where the service's version in force in the source names hosts
+    outside the installation, it agrees to the hosts it was shown, which the entry keeps; the
+    agreement covers builds no person reviewed, since a pipeline makes most previews. It removes an
+    entry too, so that an entry whose copy cannot be made never holds its previews up (D-190).
 
   Each change is a decision, recorded allowed, or refused up to D-169's bound, with the setter on
   the entry. Each function takes the names EHOS's API takes. A name that names nothing is told apart
@@ -136,35 +136,90 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
 
   @doc """
   Removes the service entry on `template` for `application` and `service`, as a decision of
-  `scope`, who needs `ehos.application.deploy` over the service. A copy already in an ephemeral
-  environment stays until the application's next deployment there (D-188, rule 6). Refused, and
-  recorded up to D-169's bound, as `:not_found` when the template holds no such entry, which is
-  also the answer for an application or a template that is none.
+  `scope`, for either side (D-190): who holds `ehos.release.approve` over the application is
+  decided as the application's side, and anyone else as the service's side, who needs
+  `ehos.application.deploy` over the service. The record names the side. A copy already in an
+  ephemeral environment stays until the application's next deployment there (D-188, rule 6).
+
+  Refused, and recorded up to D-169's bound, as `:not_found` when the template holds no such entry,
+  which is also the answer for a template that is none, and for each side for the name of the other
+  side's party that is none.
   """
   @spec remove(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, TemplateServiceEntry.t()} | {:error, refusal()}
   def remove(scope, application, template, service) do
-    action = "environment_template.remove_service_entry"
-
     given =
       given(%{"application" => application, "template" => template, "service" => service})
+
+    case removing_side(scope, application) do
+      {:application, app} -> remove_as_application(scope, app, {template, service}, given)
+      :not_found -> {:error, :not_found}
+      :service -> remove_as_service(scope, {application, template, service}, given)
+    end
+  end
+
+  # D-190: the application's side is asked first, with nothing recorded, so that a caller who acts
+  # for the application reads no other name before its capability over it is found. Anyone else is
+  # the service's side, decided as before D-190, whatever the application's name is; a holder of
+  # the application's side at the whole platform is told an application that is none, as `agree/5`
+  # tells it (#1689).
+  defp removing_side(scope, application) do
+    person = principal(scope)
+
+    case is_binary(application) and Applications.get_application_by_name(application) do
+      %Application{} = app ->
+        if Authority.allowed?(person, @approve, {:application, app.id}),
+          do: {:application, app},
+          else: :service
+
+      _none ->
+        if Authority.allowed?(person, @approve, :platform), do: :not_found, else: :service
+    end
+  end
+
+  defp remove_as_application(scope, app, {template, service}, given) do
+    action = "environment_template.remove_service_entry"
+    entry = [capability: @approve, scope: {:application, app.id}, details: given]
+
+    with :ok <- may_decide(scope, @approve, {:application, app.id}, action, entry) do
+      decide(scope, action, entry, fn ->
+        removed_by_application(scope, app, {template, service})
+      end)
+    end
+  end
+
+  defp removed_by_application(scope, app, {template, service}) do
+    with {:ok, _person} <- allowed(scope, @approve, {:application, app.id}),
+         {:ok, locked} <- locked_template(template),
+         {:ok, entry} <- held(locked, app, service) do
+      removed(entry, app, locked, "application")
+    end
+  end
+
+  defp remove_as_service(scope, {application, template, service}, given) do
+    action = "environment_template.remove_service_entry"
 
     with {:ok, service} <- named(scope, service, :service, given, action),
          entry = [capability: @deploy, scope: {:application, service.id}, details: given],
          :ok <- may_decide(scope, @deploy, {:application, service.id}, action, entry) do
       decide(scope, action, entry, fn ->
-        remove_decided(scope, {application, template}, service)
+        removed_by_service(scope, {application, template}, service)
       end)
     end
   end
 
-  defp remove_decided(scope, {application, template}, service) do
+  defp removed_by_service(scope, {application, template}, service) do
     with {:ok, _setter} <- allowed(scope, @deploy, {:application, service.id}),
          {:ok, app} <- caller(application),
          {:ok, locked} <- locked_template(template),
          {:ok, entry} <- held(locked, app, service) do
-      {:ok, Repo.delete!(entry), details: details(app, locked, service, entry.source)}
+      removed(entry, app, locked, "service")
     end
+  end
+
+  defp removed(entry, app, template, side) do
+    details = Map.put(details(app, template, entry.service, entry.source), "side", side)
+    {:ok, Repo.delete!(entry), details: details}
   end
 
   @doc """

@@ -58,7 +58,7 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/templates/:template/role-entries/:id | `ehosctl env template role-entry remove` (D-161, EmpoweredHouse/ehos-tools#836) |
 | GET | /api/v1/applications/:name/templates/:template/service-entries | `ehosctl env template service-entry list` (D-188, EmpoweredHouse/ehos-tools#1008) |
 | POST | /api/v1/applications/:name/templates/:template/service-entries | `ehosctl env template service-entry set` (D-188, EmpoweredHouse/ehos-tools#1008) |
-| DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service | `ehosctl env template service-entry remove` (D-188, EmpoweredHouse/ehos-tools#1008) |
+| DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service | `ehosctl env template service-entry remove` (D-188, D-190, EmpoweredHouse/ehos-tools#1008) |
 | PUT | /api/v1/applications/:name/templates/:template/service-entries/:service/application | `ehosctl env template service-entry agree` (D-188, EmpoweredHouse/ehos-tools#1008) |
 | DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service/application | `ehosctl env template service-entry withdraw` (D-188, EmpoweredHouse/ehos-tools#1008) |
 | GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836) |
@@ -189,7 +189,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment_template.read_entries | `GET /api/v1/applications/:name/templates/:template/role-entries`, `GET /api/v1/applications/:name/templates/:template/people`, `GET /api/v1/applications/:name/templates/:template/service-entries`, recorded only when refused |
 | environment_template.remove | `DELETE /api/v1/environment-templates/:name` |
 | environment_template.remove_role_entry | `DELETE /api/v1/applications/:name/templates/:template/role-entries/:id` (D-161) |
-| environment_template.remove_service_entry | `DELETE /api/v1/applications/:name/templates/:template/service-entries/:service` (D-188) |
+| environment_template.remove_service_entry | `DELETE /api/v1/applications/:name/templates/:template/service-entries/:service` (D-188, D-190) |
 | environment_template.set_role_entry | `POST /api/v1/applications/:name/templates/:template/role-entries` (D-161) |
 | environment_template.set_service_entry | `POST /api/v1/applications/:name/templates/:template/service-entries` (D-188) |
 | environment_template.unbind | `DELETE /api/v1/environment-templates/:name/bindings/:kind` |
