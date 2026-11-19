@@ -33,12 +33,12 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   def provision(conn, binding, settings, granted) do
     entry = Map.fetch!(settings.external_resources, binding.resource)
 
-    with :ok <- fit(conn, binding.resource, entry),
+    with {:ok, checked} <- fit(conn, binding.resource, entry),
          :ok <- not_another_bindings(conn, binding),
          {:ok, copies} <- Passwords.written(conn, binding, settings),
          :ok <-
            applied(conn, Binding.network_policy(binding, settings), "NetworkPolicyNotApplied") do
-      provisioning = ProvisionJob.job(binding, entry, settings, copies)
+      provisioning = ProvisionJob.job(binding, entry, settings, copies, checked)
       name = provisioning["metadata"]["name"]
       grants = Binding.job_name(binding, settings, name)
 
@@ -104,6 +104,7 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   end
 
   # D-170: the check's word, which the operator wrote: a managing role it found unfit runs nothing.
+  # #1720: and what the pass signed in with, which the provisioning Job holds itself to.
   defp fit(conn, resource, entry) do
     case Kube.current().get(
            conn,
@@ -140,15 +141,22 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
     condition =
       if get_in(object, ["status", "observedGeneration"]) == generation, do: condition, else: %{}
 
-    case condition do
-      %{"status" => "True", "observedGeneration" => ^generation} ->
-        :ok
+    case {condition, get_in(object, ["status", "checkedWith"])} do
+      {%{"status" => "True", "observedGeneration" => ^generation},
+       %{"caDigest" => ca_digest, "role" => role}} ->
+        {:ok, %{ca_digest: ca_digest, role: role}}
 
       # A failed check of the entry as it is now; one of the entry before waits for the next.
-      %{"status" => "False", "observedGeneration" => ^generation, "message" => message} ->
+      {%{"status" => "False", "observedGeneration" => ^generation, "message" => message}, _with} ->
         {:error, "ResourceNotFit",
          "The check of the database #{resource} does not pass: #{message} The administrator " <>
            "of the installation fixes what the check says."}
+
+      # #1720: a pass an operator before it wrote, which does not say what it signed in with.
+      {%{"status" => "True", "observedGeneration" => ^generation}, _unrecorded} ->
+        {:error, "ResourceNotChecked",
+         "The check of the database #{resource} does not say what it signed in with. The " <>
+           "deployment waits for the next check, within 5 minutes."}
 
       _unknown ->
         {:error, "ResourceNotChecked",

@@ -43,16 +43,21 @@ defmodule Ehos.Operator.ProvisionJob do
   @doc """
   The Job's name: the application's, and a digest of everything it provisions with, where the
   database is, the image, the limits, the `administratorRole`, whether the binding's data is
-  dropped with it or was ready before, `copies`, the uids of the two passwords' copies in the
+  dropped with it or was ready before, what the check's pass signed in with (`checked`),
+  `copies`, the uids of the two passwords' copies in the
   environment, which change when a password does, and the governance plane's decision the
   deployment carries: so a change of any of them, and each deployment, runs it again, and the same
   deployment does not. #1737: a deployment of an unchanged binding runs it too, so data dropped
   by hand is seen (`DataGone`), and a binding started again without data gets its schema.
   """
-  @spec name(Binding.t(), Environment.external_resource(), Environment.t(), %{
-          Binding.role() => String.t()
-        }) :: String.t()
-  def name(binding, entry, settings, copies) do
+  @spec name(
+          Binding.t(),
+          Environment.external_resource(),
+          Environment.t(),
+          %{Binding.role() => String.t()},
+          checked()
+        ) :: String.t()
+  def name(binding, entry, settings, copies, checked) do
     digest =
       :crypto.hash(
         :sha256,
@@ -74,7 +79,9 @@ defmodule Ehos.Operator.ProvisionJob do
             copies.app,
             binding.reclaim,
             binding.data_ready,
-            binding.decision || ""
+            binding.decision || "",
+            checked.ca_digest,
+            checked.role
           ],
           "\n"
         )
@@ -133,19 +140,29 @@ defmodule Ehos.Operator.ProvisionJob do
 
   defp prefix(binding), do: "ehos-provision-#{String.slice(binding.application, 0, 36)}-"
 
+  @typedoc """
+  What the pass of the resource's check signed in with (`Ehos.Operator.ResourceCheck.signed_in_with/1`):
+  the SHA-256 of the CA, and the managing role. The Job refuses to sign in with another (#1720).
+  """
+  @type checked :: %{ca_digest: String.t(), role: String.t()}
+
   @doc """
   The provisioning Job for `binding` on the database outside the installation `entry`, as the
-  chart's settings list it, named for `copies` (`name/4`).
+  chart's settings list it, named for `copies` and `checked` (`name/5`).
   """
-  @spec job(Binding.t(), Environment.external_resource(), Environment.t(), %{
-          Binding.role() => String.t()
-        }) :: map()
-  def job(binding, entry, settings, copies) do
+  @spec job(
+          Binding.t(),
+          Environment.external_resource(),
+          Environment.t(),
+          %{Binding.role() => String.t()},
+          checked()
+        ) :: map()
+  def job(binding, entry, settings, copies, checked) do
     built(
       binding,
       settings,
-      name(binding, entry, settings, copies),
-      variables(binding, entry, settings)
+      name(binding, entry, settings, copies, checked),
+      variables(binding, entry, settings, checked)
     )
   end
 
@@ -245,15 +262,18 @@ defmodule Ehos.Operator.ProvisionJob do
     do: %{"imagePullSecrets" => Enum.map(names, &%{"name" => &1})}
 
   # The chart's values for the resource and the limits first, in the order admission has them;
-  # then the binding's, which admission holds to their patterns, and the two that say what the
-  # governance plane recorded of it, each only when it is set.
-  defp variables(binding, entry, settings) do
+  # then the binding's and what the check's pass signed in with, which admission holds to their
+  # patterns, and the two that say what the governance plane recorded of the binding, each only
+  # when it is set.
+  defp variables(binding, entry, settings, checked) do
     chart_variables(entry, settings) ++
       [
         %{"name" => "EHOS_APPLICATION", "value" => binding.application},
         %{"name" => "EHOS_ENVIRONMENT", "value" => binding.environment},
         secret("EHOS_OWNER_PASSWORD", Binding.secret_name(binding, :owner), "password"),
-        secret("EHOS_RUNTIME_PASSWORD", Binding.secret_name(binding, :app), "password")
+        secret("EHOS_RUNTIME_PASSWORD", Binding.secret_name(binding, :app), "password"),
+        %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => checked.ca_digest},
+        %{"name" => "EHOS_CHECKED_ROLE", "value" => checked.role}
       ] ++
       flag(binding.reclaim, "EHOS_RECLAIM", "delete") ++
       flag(binding.data_ready, "EHOS_DATA_READY", "true")

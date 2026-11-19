@@ -283,10 +283,31 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert %{"memberships" => false} = lines(result)
     refute ResourceCheck.fit?(result)
 
-    assert Enum.find(result["checks"], &(&1["name"] == "memberships"))["message"] ==
-             "The managing role is a member of check_provider_#{suffix}, pg_read_all_data. " <>
-               "Revoke each from it."
+    assert memberships(result) ==
+             "The managing role is a member of pg_read_all_data and 1 role of your own. " <>
+               "Revoke each from it. \\du in psql lists them."
   end
+
+  # #1716: every reader of the resource reads the line, and a role of the company's own can be a
+  # person's, named by their address.
+  test "a member of a person's role fails, and no line names that role",
+       %{managing: managing, version: version} do
+    prepared()
+    person = "jan.#{System.unique_integer([:positive])}@acme.example"
+    Repo.query!(~s|CREATE ROLE "#{person}" NOLOGIN|)
+    Repo.query!(~s|GRANT "#{person}" TO #{managing}|)
+
+    result = checked(managing, version, nil)
+
+    assert memberships(result) ==
+             "The managing role is a member of 1 role of your own. Revoke each from it. " <>
+               "\\du in psql lists them."
+
+    refute result |> Jason.encode!() |> String.contains?(person)
+  end
+
+  defp memberships(result),
+    do: Enum.find(result["checks"], &(&1["name"] == "memberships"))["message"]
 
   test "a member of an ehos_ role that is a superuser or may create databases fails",
        %{managing: managing, version: version} do
@@ -503,6 +524,21 @@ defmodule Ehos.Operator.ResourceCheckTest do
 
       assert [%{"name" => "reachable", "passed" => false}] = printed_result()
     end
+  end
+
+  # #1720: what the provisioning Job holds itself to, read the same way by both Jobs.
+  @tag :tmp_dir
+  test "says what it signs in with: the CA's SHA-256 and the managing role", %{tmp_dir: dir} do
+    env = variables(dir, 1)
+    File.write!(env["PGSSLROOTCERT"], "-----BEGIN CERTIFICATE-----\n")
+
+    assert ResourceCheck.signed_in_with(env) == %{
+             "caDigest" =>
+               :sha256
+               |> :crypto.hash("-----BEGIN CERTIFICATE-----\n")
+               |> Base.encode16(case: :lower),
+             "role" => Repo.config()[:username]
+           }
   end
 
   # The test database's server, as the Job's variables name a database outside.

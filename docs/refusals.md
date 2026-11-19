@@ -147,7 +147,7 @@ cause of each.
 | `superuser` | The managing role is a superuser. Give EHOS a role of its own that is not one. |
 | `createDatabase` | The managing role may create databases. Run ALTER ROLE with NOCREATEDB for it. |
 | `createRole` | The managing role may not create roles. Run ALTER ROLE with CREATEROLE for it. |
-| `memberships` | The managing role is a member of `<roles>`. Revoke each from it. |
+| `memberships` | The managing role is a member of `<roles of PostgreSQL, of the provider or of EHOS>` and `<count>` roles of your own. Revoke each from it. \du in psql lists them. The line names no role of your own unless its name starts with `ehos_`: every person who may read the resource reads it. |
 | `publicDatabase` | PUBLIC holds `<CREATE and TEMPORARY>` on the database. Run REVOKE `<privileges>` ON DATABASE ... FROM PUBLIC. |
 | `publicConnect` | PUBLIC may connect to `<databases>`. Run REVOKE CONNECT ON DATABASE ... FROM PUBLIC for each. |
 | `administratorRole` | The administrator's role does not exist. Make it, or correct the entry. Or: is the managing role, is one of PostgreSQL's own roles, or is a role the provider gives every user it makes. Name your own role instead. |
@@ -174,6 +174,8 @@ its values, or the administrator of the database, who owns the server.
 | `DatabaseUnreachable` | The server does not answer: `<what the connection found>`. Check the host, the port and the address ranges of its entry. EHOS tries again within 5 minutes. |
 | `CertificateNotVerified` | The server's certificate does not verify against the entry's ca, for its host's name: `<what the TLS check found>`. Correct the ca or the host of its entry. EHOS tries again within 5 minutes. |
 | `ManagingRoleRefused` | The server refuses the managing role: `<what the server said>`. Correct the password in its managingRoleSecret, or the role's rights. EHOS tries again within 5 minutes. When a statement is refused: The server refuses the managing role: `<what the server said>`. Give the role the rights its check lists. EHOS tries again within 5 minutes. |
+| `ResourceNotChecked`, after an upgrade | The check of the database `<resource>` does not say what it signed in with. The deployment waits for the next check, within 5 minutes. |
+| `ResourceNotChecked`, from the provisioning Job | The entry's ca is not the one the database's check verified the server against. The deployment waits for the check of the ca as it is now. EHOS tries again within 5 minutes. Or: The managingRoleSecret names another role than the one the database's check signed in as. The deployment waits for the next check, within the hour. EHOS tries again within 5 minutes. |
 | `RoleTaken`, from the provisioning Job | The role `<role>` is there and is not one EHOS made for `<application>` in `<environment>`. The administrator of the database renames or drops it. EHOS tries again within 5 minutes. |
 | `SchemaTaken` | The schema `<schema>` is owned by another role. The administrator of the database moves it, or gives it to `<schema>_owner`. EHOS tries again within 5 minutes. |
 | `SchemaLeft` | The schema `<schema>` is there without its roles: its data was kept from an earlier deployment whose roles are gone. The administrator of the database moves or drops it. EHOS tries again within 5 minutes. |
