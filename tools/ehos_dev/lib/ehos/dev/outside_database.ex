@@ -106,8 +106,7 @@ defmodule Ehos.Dev.OutsideDatabase do
          :ok <- certificates(runner, progress, dir),
          {:ok, range, address} <- address(runner, cluster),
          :ok <- server(runner, progress, dir, cluster, address, made?),
-         :ok <- ready(runner, address, attempts),
-         :ok <- dir |> Path.join("init/init.sql") |> File.rm() |> init_removed(),
+         :ok <- ready(runner, address, attempts, dir),
          :ok <- names(runner, progress, cluster, address),
          :ok <- secret(runner, progress, cluster, dir),
          :ok <- listed(runner, progress, cluster, dir, range),
@@ -241,37 +240,42 @@ defmodule Ehos.Dev.OutsideDatabase do
         run(runner, "docker", ["start", @container])
 
       _absent_or_made_again ->
-        progress.("Starting PostgreSQL 16 as #{@container}, at #{address}")
-        File.write!(Path.join(dir, "pg_hba.conf"), hba())
-        File.write!(Path.join([dir, "init", "init.sql"]), init(dir))
+        made(runner, progress, dir, cluster, address)
+    end
+  end
 
-        for file <- ["pg_hba.conf", "init/init.sql"],
-            do: File.chmod!(Path.join(dir, file), 0o644)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp made(runner, progress, dir, cluster, address) do
+    progress.("Starting PostgreSQL 16 as #{@container}, at #{address}")
+    File.write!(Path.join(dir, "pg_hba.conf"), hba())
+    File.write!(Path.join([dir, "init", "init.sql"]), init(dir))
 
-        File.chmod!(Path.join(dir, "init"), 0o755)
+    for file <- ["pg_hba.conf", "init/init.sql"],
+        do: File.chmod!(Path.join(dir, file), 0o644)
 
-        with :ok <- removed(runner) do
-          run(runner, "docker", [
-            "run",
-            "-d",
-            "--name",
-            @container,
-            "--network",
-            network(cluster),
-            "--ip",
-            address,
-            "--env-file",
-            env_file(dir),
-            "-v",
-            "#{Path.expand(dir)}:/stand-in:ro",
-            "-v",
-            "#{Path.expand(Path.join(dir, "init"))}:/docker-entrypoint-initdb.d:ro",
-            @image,
-            "sh",
-            "-c",
-            start_command()
-          ])
-        end
+    File.chmod!(Path.join(dir, "init"), 0o755)
+
+    with :ok <- removed(runner) do
+      run(runner, "docker", [
+        "run",
+        "-d",
+        "--name",
+        @container,
+        "--network",
+        network(cluster),
+        "--ip",
+        address,
+        "--env-file",
+        env_file(dir),
+        "-v",
+        "#{Path.expand(dir)}:/stand-in:ro",
+        "-v",
+        "#{Path.expand(Path.join(dir, "init"))}:/docker-entrypoint-initdb.d:ro",
+        @image,
+        "sh",
+        "-c",
+        start_command()
+      ])
     end
   end
 
@@ -318,6 +322,14 @@ defmodule Ehos.Dev.OutsideDatabase do
     REVOKE CONNECT ON DATABASE "postgres" FROM PUBLIC;
     REVOKE CONNECT ON DATABASE "template1" FROM PUBLIC;
     """
+  end
+
+  # The init, with the passwords in clear, goes whether the server took connections or not.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp ready(runner, address, attempts, dir) do
+    ready = ready(runner, address, attempts)
+    removed = dir |> Path.join("init/init.sql") |> File.rm() |> init_removed()
+    if ready == :ok, do: removed, else: ready
   end
 
   defp ready(runner, address, attempts) do

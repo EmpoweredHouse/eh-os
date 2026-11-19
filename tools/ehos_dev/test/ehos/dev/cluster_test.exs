@@ -4,6 +4,7 @@ defmodule Ehos.Dev.ClusterTest do
   import Hammox
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.CommandRunnerMock
 
   doctest Cluster
@@ -695,7 +696,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "keeps the database outside the installation that outside-database listed", %{
       tmp_dir: dir
     } do
-      entry = Ehos.Dev.OutsideDatabase.entry("a CA", "172.18.255.240/28")
+      entry = OutsideDatabase.entry("a CA", "172.18.255.240/28")
       File.mkdir_p!(outside_dir())
       File.write!(Path.join(outside_dir(), "values.json"), Jason.encode!(entry))
       mock_programs_recording(exists: true)

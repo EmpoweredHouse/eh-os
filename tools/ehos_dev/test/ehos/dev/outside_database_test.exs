@@ -116,6 +116,15 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       end
     end
 
+    test "deletes the init with its passwords when the server does not take connections", %{
+      tmp_dir: dir
+    } do
+      mock_programs_recording(isready: {"no response", 2})
+
+      assert {:error, "ehos-outside-database did not take connections"} = start(dir)
+      refute File.exists?(Path.join([dir, "init", "init.sql"]))
+    end
+
     test "says what the check found when it does not pass", %{tmp_dir: dir} do
       mock_programs_recording(fit: "False")
 
@@ -212,6 +221,10 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   end
 
   defp answer("kubectl", [_, _, "get", "nodes" | _], _opts), do: {"v1.37.1+k3s1", 0}
+
+  defp answer("docker", ["exec", _container, "pg_isready" | _], opts),
+    do: Keyword.get(opts, :isready, {"accepting connections", 0})
+
   defp answer("docker", ["network", "inspect", _network], _opts), do: {@network, 0}
 
   defp answer("docker", ["inspect" | _], opts) do

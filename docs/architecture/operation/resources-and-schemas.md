@@ -146,7 +146,8 @@ bindings that name it, and EHOS binds it nowhere new.
   not there: a name that now points at another database gets no empty schema. A person who
   manages resources can say that the data was dropped on purpose, recorded, and the next
   deployment makes the schema again, empty. Before the Job makes a schema again over group roles
-  that were kept, it takes each group back from every role, with each grant made with it, and
+  that were kept, it takes each group back from every role the managing role gave it to, with each grant made
+  from that, and
   gives it to the role the chart names again. Another Job checks the
   resource on a schedule. The governance plane refuses a deployment bound to a resource whose
   check does not pass, recorded, before it writes the deployment to the cluster, and the operator waits for the check of one that
