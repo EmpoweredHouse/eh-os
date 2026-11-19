@@ -1,0 +1,123 @@
+<!-- title: What signs in to a database outside the installation -->
+<!-- desc: A bound workload and EHOS's Jobs sign in to the database outside the installation; the governance plane, the operator and the data gateway hold no role there, and a person connects with their own role. -->
+<!-- words: database outside the installation, governance plane, data gateway, operator, workload, person -->
+<!-- technical: Jobs -->
+<!-- verbs: writes, signs in, connects -->
+<!-- parts: governance = components-and-interfaces, gateway = data-sessions, operator = operator-and-cluster-objects, workload = given-at-start, jobs = resources-and-schemas, database = resources-and-schemas, person = - -->
+<svg viewBox="0 0 1000 780" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="outside-database-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon class="head" points="0 0, 8 3, 0 6"/></marker>
+  </defs>
+
+  <rect class="bg" width="100%" height="100%"/>
+
+  <!-- Zones -->
+  <rect class="zone" x="40" y="32" width="920" height="304" rx="8"/>
+  <rect class="mask" x="56" y="26" width="144" height="12" rx="2"/>
+  <text class="zlabel" x="60" y="35">THE INSTALLATION</text>
+
+  <rect class="zone" x="40" y="424" width="920" height="128" rx="8"/>
+  <rect class="mask" x="56" y="418" width="200" height="12" rx="2"/>
+  <text class="zlabel" x="60" y="427">OUTSIDE THE INSTALLATION</text>
+
+  <!-- Connectors (behind the parts) -->
+  <line class="arr" x1="840" y1="120" x2="840" y2="231" marker-end="url(#outside-database-arrow)"/>
+  <polyline class="arr" points="160,296 160,488 339,488" marker-end="url(#outside-database-arrow)"/>
+  <polyline class="arr" points="780,296 780,392 560,392 560,455" marker-end="url(#outside-database-arrow)"/>
+  <line class="arr" x1="740" y1="488" x2="661" y2="488" marker-end="url(#outside-database-arrow)"/>
+
+  <!-- Connector labels, numbered to match the key -->
+  <rect class="mask" x="848" y="169" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="858" cy="176" r="6"/>
+  <text class="badget" x="858" y="179" text-anchor="middle">1</text>
+  <text class="lbl" x="870" y="179">WRITES</text>
+
+  <rect class="mask" x="168" y="373" width="80" height="14" rx="2"/>
+  <circle class="badge" cx="178" cy="380" r="6"/>
+  <text class="badget" x="178" y="383" text-anchor="middle">2</text>
+  <text class="lbl" x="190" y="383">SIGNS IN</text>
+
+  <rect class="mask" x="628" y="370" width="80" height="14" rx="2"/>
+  <circle class="badge" cx="638" cy="377" r="6"/>
+  <text class="badget" x="638" y="380" text-anchor="middle">3</text>
+  <text class="lbl" x="650" y="380">SIGNS IN</text>
+
+  <rect class="mask" x="664" y="464" width="72" height="14" rx="2"/>
+  <circle class="badge" cx="674" cy="471" r="6"/>
+  <text class="badget" x="674" y="474" text-anchor="middle">4</text>
+  <text class="lbl" x="686" y="474">CONNECTS</text>
+
+  <!-- The governance plane -->
+  <rect class="knock" x="60" y="56" width="200" height="64" rx="6"/>
+  <rect id="outside-database-governance" class="n-back" x="60" y="56" width="200" height="64" rx="6"/>
+  <text class="name" x="160" y="84" text-anchor="middle">Governance plane</text>
+  <text class="sub" x="160" y="102" text-anchor="middle">holds no role there</text>
+
+  <!-- The data gateway -->
+  <rect class="knock" x="400" y="56" width="200" height="64" rx="6"/>
+  <rect id="outside-database-gateway" class="n-back" x="400" y="56" width="200" height="64" rx="6"/>
+  <text class="name" x="500" y="84" text-anchor="middle">Data gateway</text>
+  <text class="sub" x="500" y="102" text-anchor="middle">holds no role there</text>
+
+  <!-- The operator -->
+  <rect class="knock" x="740" y="56" width="200" height="64" rx="6"/>
+  <rect id="outside-database-operator" class="n-back" x="740" y="56" width="200" height="64" rx="6"/>
+  <text class="name" x="840" y="84" text-anchor="middle">Operator</text>
+  <text class="sub" x="840" y="102" text-anchor="middle">holds no role there</text>
+
+  <!-- A bound workload -->
+  <rect class="knock" x="60" y="232" width="200" height="64" rx="6"/>
+  <rect id="outside-database-workload" class="n-shared" x="60" y="232" width="200" height="64" rx="6"/>
+  <text class="name" x="160" y="258" text-anchor="middle">Workload</text>
+  <text class="sub" x="160" y="276" text-anchor="middle">owner and runtime roles</text>
+
+  <!-- EHOS's Jobs in ehos-data -->
+  <rect class="knock" x="740" y="232" width="200" height="64" rx="6"/>
+  <rect id="outside-database-jobs" class="n-back" x="740" y="232" width="200" height="64" rx="6"/>
+  <text class="name" x="840" y="258" text-anchor="middle">Jobs</text>
+  <text class="sub" x="840" y="276" text-anchor="middle">check, provision, reclaim</text>
+
+  <!-- The database outside the installation -->
+  <rect class="knock" x="340" y="456" width="320" height="64" rx="6"/>
+  <rect id="outside-database-database" class="n-focal" x="340" y="456" width="320" height="64" rx="6"/>
+  <text class="name" x="500" y="482" text-anchor="middle">Database outside the installation</text>
+  <text class="sub" x="500" y="500" text-anchor="middle">backups and failover by its provider</text>
+
+  <!-- A person -->
+  <rect class="knock" x="740" y="456" width="200" height="64" rx="6"/>
+  <rect id="outside-database-person" class="n-ext" x="740" y="456" width="200" height="64" rx="6"/>
+  <text class="name" x="840" y="482" text-anchor="middle">Person</text>
+  <text class="sub" x="840" y="500" text-anchor="middle">a role of their own</text>
+
+  <!-- Key: the numbered connectors in words -->
+  <g class="key">
+  <line class="rule" x1="40" y1="584" x2="960" y2="584"/>
+  <text class="eyes" x="40" y="604">HOW TO READ IT</text>
+
+  <circle class="badge" cx="46" cy="624" r="6"/>
+  <text class="badget" x="46" y="627" text-anchor="middle">1</text>
+  <text class="keyt" x="60" y="628">The operator writes each Job, and connects to no database itself.</text>
+  <circle class="badge" cx="46" cy="648" r="6"/>
+  <text class="badget" x="46" y="651" text-anchor="middle">2</text>
+  <text class="keyt" x="60" y="652">A bound workload signs in as the roles of its own schema.</text>
+  <circle class="badge" cx="506" cy="624" r="6"/>
+  <text class="badget" x="506" y="627" text-anchor="middle">3</text>
+  <text class="keyt" x="520" y="628">The Jobs sign in as the managing role, or as the owner role.</text>
+  <circle class="badge" cx="506" cy="648" r="6"/>
+  <text class="badget" x="506" y="651" text-anchor="middle">4</text>
+  <text class="keyt" x="520" y="652">A person connects through the provider, outside EHOS.</text>
+  </g>
+
+  <!-- Legend strip -->
+  <g class="legend">
+  <line class="rule" x1="40" y1="704" x2="960" y2="704"/>
+  <rect class="n-focal" x="40" y="720" width="14" height="10" rx="2"/>
+  <text class="legt" x="60" y="729">The database</text>
+  <rect class="n-back" x="190" y="720" width="14" height="10" rx="2"/>
+  <text class="legt" x="210" y="729">Part of EHOS</text>
+  <rect class="n-shared" x="340" y="720" width="14" height="10" rx="2"/>
+  <text class="legt" x="360" y="729">An application's</text>
+  <rect class="n-ext" x="500" y="720" width="14" height="10" rx="2"/>
+  <text class="legt" x="520" y="729">Outside EHOS</text>
+  </g>
+</svg>
