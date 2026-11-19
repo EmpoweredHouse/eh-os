@@ -19,7 +19,7 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
       assert error.message ==
                "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-                 "down [--yes] | ledger"
+                 "down [--yes] | ledger | outside-database"
     end
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
