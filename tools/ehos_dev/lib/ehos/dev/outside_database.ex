@@ -100,8 +100,8 @@ defmodule Ehos.Dev.OutsideDatabase do
          :ok <- fit(runner, progress, cluster, attempts),
          :ok <- classified(runner, progress, cluster) do
       {:ok,
-       "The database #{@name} outside the installation is fit, at #{@host}:5432/#{@database}, " <>
-         "and serves non-production. Bind an environment to it on its Resources page"}
+       "The stand-in database #{@name} is fit, at #{@host}:5432/#{@database}, and serves " <>
+         "non-production environments. Bind an environment to it on its page under Resources"}
     end
   end
 
@@ -447,12 +447,20 @@ defmodule Ehos.Dev.OutsideDatabase do
   defp classified(runner, progress, cluster) do
     progress.("Setting the class of #{@name} to non-production")
 
+    # The release does not start distribution, so the script starts the repository itself, as
+    # Ehos.Release's commands do.
     script = """
-    resource = Ehos.Resources.get_resource_by_name("#{@name}")
-    case Ehos.Resources.classify(Ehos.Accounts.Scope.release(), resource, :non_production) do
-      {:ok, _classified} -> :ok
-      {:error, :already_set} -> :ok
-    end
+    _loaded = Application.load(:ehos)
+
+    {:ok, :ok, _apps} =
+      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+        resource = Ehos.Resources.get_resource_by_name("#{@name}")
+
+        case Ehos.Resources.classify(Ehos.Accounts.Scope.release(), resource, :non_production) do
+          {:ok, _classified} -> :ok
+          {:error, :already_set} -> :ok
+        end
+      end)
     """
 
     run(runner, "kubectl", [

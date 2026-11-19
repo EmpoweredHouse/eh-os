@@ -20,7 +20,7 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
          %{tmp_dir: dir} do
       calls = mock_programs_recording()
 
-      assert {:ok, "The database outside outside the installation is fit" <> _} = start(dir)
+      assert {:ok, "The stand-in database outside is fit" <> _} = start(dir)
 
       assert [run] = for({"docker", ["run" | args]} <- calls.(), do: args)
       assert value_of(run, "--ip") == "172.18.255.245"
