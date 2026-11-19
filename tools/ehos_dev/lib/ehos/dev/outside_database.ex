@@ -288,14 +288,20 @@ defmodule Ehos.Dev.OutsideDatabase do
 
     File.chmod!(Path.join(dir, "init"), 0o755)
 
-    # The init holds the passwords in clear: a server that did not start leaves none of it.
+    # The init holds the passwords in clear: a server that did not start leaves none of it, and
+    # no container that `docker run` made and could not start, which a later run would start
+    # with no init to prepare it.
     case run_server(runner, dir, cluster, address) do
       :ok ->
         :ok
 
       {:error, _message} = error ->
-        _ = File.rm(Path.join([dir, "init", "init.sql"]))
-        error
+        _cleared = removed(runner)
+
+        case dir |> Path.join("init/init.sql") |> File.rm() |> init_removed() do
+          :ok -> error
+          {:error, _not_deleted} = not_deleted -> not_deleted
+        end
     end
   end
 

@@ -112,10 +112,15 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
     end
 
     test "deletes the init with its passwords when the server cannot be made", %{tmp_dir: dir} do
-      mock_programs_recording(run: {"docker: Error response from daemon: conflict\n", 125})
+      calls =
+        mock_programs_recording(run: {"docker: Error response from daemon: conflict\n", 125})
 
       assert {:error, "`docker` failed with exit status 125:" <> _} = start(dir)
       refute File.exists?(Path.join([dir, "init", "init.sql"]))
+
+      # A container docker run made and could not start goes too: no later run starts it unready.
+      assert [_before, _after_failure] =
+               for({"docker", ["rm", "-f", "-v" | _]} <- calls.(), do: :removed)
     end
 
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
