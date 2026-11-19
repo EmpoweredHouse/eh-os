@@ -17,19 +17,20 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-188, accepted on 18 November 2026, in [#1710](https://github.com/EmpoweredHouse/eh-os/pull/1710) |
 | 1 · An environment template holds service entries | ☑ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744); [#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748), [EmpoweredHouse/ehos-tools#1011](https://github.com/EmpoweredHouse/ehos-tools/pull/1011) |
+| 1a · The application's side removes a service entry too | ☐ | |
 | 2 · A preview gets a copy of the service when the application is deployed | ☐ | |
 | 3 · A copy is skipped, withdrawn and taken down | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · `ehosctl` and the cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** step 1 is done. D-190, which would let the application's side remove a service entry
-too and have the next deployment withdraw its copy, is proposed in
-[#1754](https://github.com/EmpoweredHouse/eh-os/pull/1754) and waits for the user.
+**Current:** step 1 is done. [D-190](../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md), accepted on 19 November 2026 in
+[#1754](https://github.com/EmpoweredHouse/eh-os/pull/1754), amends D-188: the application's side
+may remove a service entry too, and the next deployment withdraws a copy whose entry is gone.
 
-**Next:** once D-190 is decided, its change to step 1's removal if it is accepted, then step 2.
+**Next:** step 1a.
 
-Steps 1 to 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
+Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
 
 ## Context
@@ -65,6 +66,18 @@ holds a service entry is refused removal, as with role entries. The API routes a
 remove an entry and give the application's side. Depends on nothing. Ends with D-188's Confirmation
 tests on who sets an entry, on the hosts, and on the refused source and service.
 
+### 1a · The application's side removes a service entry too
+
+[D-190](../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md): the removal route also takes a person who holds `ehos.release.approve` over the
+application at its scope or the whole platform. The route asks the application's side first, with
+nothing recorded, and decides any other caller, and any caller for an application that is none, as
+the service's side, as step 1 does; a holder of `ehos.release.approve` at the whole platform is told
+an application that is none as `not_found`. A person who holds both is recorded as the
+application's side, and the audit record names the side. An agent is refused. The refusal message
+and `docs/refusals.md`'s `not_a_person` row name removal too, and `ehosctl`'s page and messages say
+that either side removes. Depends on step 1. Ends with D-190's Confirmation tests, except the
+withdrawal at deployment, which is step 2's.
+
 ### 2 · A preview gets a copy of the service when the application is deployed
 
 When a version of the application that asks for the service in `needs.services` is put in force in
@@ -79,8 +92,10 @@ secret of the service with no value in the preview or as the template's default 
 never a production value (FM-23). D-98's check that only the environment's application is deployed
 there admits the copy, and still refuses a person who deploys a utility service there by hand. A
 promotion of the service in the source reaches a preview at the application's next deployment.
-Depends on step 1. Ends with D-188's Confirmation tests on the copy, its address, its secrets, its
-refusals, the promotion, and the deployment by hand.
+Before it counts the quota, the deployment withdraws each copy from the template, and its service
+agreement, whose service the template no longer names for the application (D-190). Depends on step
+1a. Ends with D-188's Confirmation tests on the copy, its address, its secrets, its refusals, the
+promotion, and the deployment by hand, and D-190's on the withdrawal of a copy whose entry is gone.
 
 ### 3 · A copy is skipped, withdrawn and taken down
 
