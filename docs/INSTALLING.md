@@ -996,10 +996,9 @@ them because the data is gone. To start again:
 
 1. On the page of the environment, a person who manages resources selects **Start again without
    data** for the application. The command is `ehosctl env start-without-data production ledger`.
-2. Deploy the application again. The deployment makes the schema again, empty.
-
-If the first deployment of the application there is less than 1 hour old, EHOS does not run the
-provisioning again yet. Deploy again after that hour.
+2. Deploy a new version of the application. The deployment makes the schema again, empty, and
+   the new version runs its migrations there. Each person who had a group of the schema loses
+   it: give it again where it is still right.
 
 ## Give a person a way to an application's data on a database outside the installation
 
@@ -1464,7 +1463,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A deployment waits at `DatabaseUnreachable`, `CertificateNotVerified` or `ManagingRoleRefused` | The provisioning Job found what the check finds | The rows of `reachable`, `certificate` and `signIn` above |
 | A deployment waits at `RoleTaken`, `SchemaTaken`, `SchemaLeft` or `DataKept` | The database has a role or a schema with the names of the deployment that EHOS did not make for it | The administrator of the database moves or drops it, as the reason says. EHOS tries again within 5 minutes |
 | A deployment waits at `DataGone` | An earlier deployment had its data, which is not on the database now | If you dropped it on purpose, start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)). If not, put the entry or the data back |
-| The pods of an application on a database outside do not become ready after you dropped its data | EHOS does not see data dropped while its environment lives | Start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)) |
+| The pods of an application on a database outside do not become ready after you dropped its data | EHOS sees data dropped while its environment lives only at the next deployment, which then waits at `DataGone` | Start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)) |
 
 ## What it does not do yet
 

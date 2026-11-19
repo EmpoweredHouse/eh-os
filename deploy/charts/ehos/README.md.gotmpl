@@ -248,8 +248,9 @@ deployment's owner role owns, so a database with the same managing role on the s
 own administrator.
 The chart refuses two entries with the same `host`, `port` and `database`. It cannot tell that
 two names or ports reach one server: list each database once, under one name. A group whose schema was dropped while its
-roles stay is taken back only when a deployment makes the schema again: every role but the
-`administratorRole` then loses it, with each grant of it that role made.
+roles stay is taken back only when a deployment makes the schema again: every role then loses
+it, with each grant of it that role made, and the `administratorRole` gets it again, with no
+members.
 
 A production environment that is removed keeps the schema, the two roles and the two groups of
 each deployment there. A production environment made again with the same name takes them again. To drop them, run these statements as the database's administrator, as the role
@@ -275,8 +276,8 @@ COMMIT;
 `ehos_manager` is the managing role that `managingRoleSecret` names. If you drop the data of an
 environment that is not removed, EHOS refuses the next deployment there, since its data is gone.
 A person who manages resources then selects **Start again without data** on the page of the
-environment, or runs `ehosctl env start-without-data`, and the next deployment makes the schema
-again, empty.
+environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
+makes the schema again, empty, and runs its migrations there.
 
 ## What it installs
 
