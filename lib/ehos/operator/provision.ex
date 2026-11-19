@@ -40,20 +40,26 @@ defmodule Ehos.Operator.Provision do
   reassigns nothing a role owns (`removed/2`). Run before the reclaim Job, it says whether there is
   a schema of the binding's to drop.
 
+  Before it connects, it compares the CA and the managing role it signs in with against what the
+  pass of the resource's check signed in with, which the operator gives it, and refuses another
+  (`as_checked/2`).
+
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
   pod's log: `provisioned` or `removed`, or why not, as the reason a deployment or its removal
-  waits for. It raises only when its variables are not ones `Ehos.Operator.ProvisionJob` sets.
+  waits for. It raises only when its variables are not ones `Ehos.Operator.ProvisionJob` sets, or the CA they
+  name cannot be read.
 
       $ bin/ehos eval "Ehos.Operator.Provision.run()"
 
   It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` and
   `PGSSLROOTCERT`, and `EHOS_APPLICATION`, `EHOS_ENVIRONMENT`, `EHOS_OWNER_PASSWORD`,
   `EHOS_RUNTIME_PASSWORD`, `EHOS_OWNER_CONNECTION_LIMIT`, `EHOS_RUNTIME_CONNECTION_LIMIT`,
-  `EHOS_ADMINISTRATOR_ROLE`, `EHOS_RECLAIM`, `EHOS_DATA_READY` and `EHOS_ACTION`, through
+  `EHOS_ADMINISTRATOR_ROLE`, `EHOS_CHECKED_CA_DIGEST`, `EHOS_CHECKED_ROLE`, `EHOS_RECLAIM`,
+  `EHOS_DATA_READY` and `EHOS_ACTION`, through
   `Ehos.Operator.JobEnvironment`.
   """
 
-  alias Ehos.Operator.{Binding, JobEnvironment, ResourceCheck}
+  alias Ehos.Operator.{Binding, JobEnvironment, ProvisionJob, ResourceCheck}
 
   @marker "ehos-provision "
   # D-170: written after a role's comment, which only a role with CREATEROLE and ADMIN OPTION on
@@ -70,7 +76,8 @@ defmodule Ehos.Operator.Provision do
           binding: Binding.t(),
           passwords: %{Binding.role() => String.t()},
           limits: %{Binding.role() => pos_integer()},
-          administrator: String.t() | nil
+          administrator: String.t() | nil,
+          checked: ProvisionJob.checked()
         }
 
   @typedoc "What the Job is asked to drop, from its variables: the binding's roles and groups."
@@ -111,7 +118,7 @@ defmodule Ehos.Operator.Provision do
   defp result(env) do
     case Map.get(env, "EHOS_ACTION") do
       nil ->
-        connected(env, request(env), &transaction/2, "provisioning")
+        provisioned_as_checked(env, request(env))
 
       "remove" ->
         env |> connected(removal(env), &removal_transaction/2, "removal") |> as_removal()
@@ -119,6 +126,40 @@ defmodule Ehos.Operator.Provision do
       _other ->
         raise ArgumentError, "EHOS_ACTION is not one EHOS sets"
     end
+  end
+
+  @doc """
+  Whether the Job signs in with what the pass of the resource's check signed in with, `checked`
+  (#1720): the CA it verifies the server against and the managing role in the administrator's
+  Secret, both read before it connects. A CA or a role no check has seen yet is refused, and the
+  deployment waits for the check of the entry as it is now.
+  """
+  @spec as_checked(%{optional(String.t()) => String.t()}, ProvisionJob.checked()) ::
+          :ok | result()
+  def as_checked(env, checked) do
+    case ResourceCheck.signed_in_with(env) do
+      %{"caDigest" => ca} when ca != checked.ca_digest ->
+        refused(
+          "ResourceNotChecked",
+          "The entry's ca is not the one the database's check verified the server against. " <>
+            "The deployment waits for the check of the ca as it is now."
+        )
+
+      %{"role" => role} when role != checked.role ->
+        refused(
+          "ResourceNotChecked",
+          "The managingRoleSecret names another role than the one the database's check signed " <>
+            "in as. The deployment waits for the next check, within the hour."
+        )
+
+      _same ->
+        :ok
+    end
+  end
+
+  defp provisioned_as_checked(env, request) do
+    with :ok <- as_checked(env, request.checked),
+         do: connected(env, request, &transaction/2, "provisioning")
   end
 
   @doc "The line of the log that holds `result`, which the operator reads."
@@ -267,7 +308,11 @@ defmodule Ehos.Operator.Provision do
         case Map.get(env, "EHOS_ADMINISTRATOR_ROLE", "") do
           "" -> nil
           role -> role
-        end
+        end,
+      checked: %{
+        ca_digest: matching!(env, "EHOS_CHECKED_CA_DIGEST", &(&1 =~ ~r/\A[0-9a-f]{64}\z/)),
+        role: matching!(env, "EHOS_CHECKED_ROLE", &(&1 != ""))
+      }
     }
   end
 

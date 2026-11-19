@@ -376,8 +376,29 @@ defmodule Ehos.Operator.ProvisionTest do
                binding: %Binding{schema: "ehos_ledger_stand_in", application: "ledger"},
                passwords: %{owner: ^owner, app: ^app},
                limits: %{owner: 5, app: 20},
-               administrator: nil
+               administrator: nil,
+               checked: %{ca_digest: digest, role: role}
              } = Provision.request(variables(owner, app))
+
+      assert digest == digest("")
+      assert role == Repo.config()[:username]
+    end
+
+    # #1720: what the pass of the resource's check signed in with, which it holds itself to.
+    test "refuses a digest that is not a SHA-256, or no role, naming only the variable" do
+      variables = variables(password(), password())
+
+      assert_raise ArgumentError, "EHOS_CHECKED_CA_DIGEST is not one EHOS sets", fn ->
+        Provision.request(%{variables | "EHOS_CHECKED_CA_DIGEST" => "C0FFEE"})
+      end
+
+      assert_raise ArgumentError, "EHOS_CHECKED_ROLE is not one EHOS sets", fn ->
+        Provision.request(%{variables | "EHOS_CHECKED_ROLE" => ""})
+      end
+
+      assert_raise ArgumentError, "the job's environment lacks EHOS_CHECKED_ROLE", fn ->
+        Provision.request(Map.delete(variables, "EHOS_CHECKED_ROLE"))
+      end
     end
 
     test "refuses a variable EHOS does not set, naming only the variable" do
@@ -490,6 +511,73 @@ defmodule Ehos.Operator.ProvisionTest do
     end
   end
 
+  # #1720: a CA changed by an upgrade before the object's check, or another role in the same
+  # Secret, is not used before a check has seen it.
+  describe "a run of the Job given what the check signed in with" do
+    setup :verify_on_exit!
+
+    @tag :tmp_dir
+    test "refuses a CA the check did not verify the server against, before it connects",
+         %{tmp_dir: dir} do
+      ca = Path.join(dir, "ca.crt")
+      File.write!(ca, "-----BEGIN CERTIFICATE-----\nanother\n")
+
+      variables =
+        Map.merge(variables(password(), password()), %{
+          # Nothing answers here: a Job that connected would say so.
+          "PGHOST" => "127.0.0.1",
+          "PGPORT" => "1",
+          "PGDATABASE" => "apps",
+          "PGUSER" => Repo.config()[:username],
+          "PGPASSWORD" => "unused",
+          "PGSSLROOTCERT" => ca
+        })
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
+
+      assert ran() == %{
+               "provisioned" => false,
+               "reason" => "ResourceNotChecked",
+               "message" =>
+                 "The entry's ca is not the one the database's check verified the server " <>
+                   "against. The deployment waits for the check of the ca as it is now."
+             }
+    end
+
+    @tag :tmp_dir
+    test "refuses a managing role the check did not sign in as, before it connects",
+         %{tmp_dir: dir} do
+      ca = Path.join(dir, "ca.crt")
+      File.write!(ca, "")
+
+      variables =
+        Map.merge(variables(password(), password()), %{
+          "PGHOST" => "127.0.0.1",
+          "PGPORT" => "1",
+          "PGDATABASE" => "apps",
+          "PGUSER" => "another_managing_role",
+          "PGPASSWORD" => "unused",
+          "PGSSLROOTCERT" => ca
+        })
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)
+
+      assert %{"provisioned" => false, "reason" => "ResourceNotChecked", "message" => message} =
+               ran()
+
+      assert message ==
+               "The managingRoleSecret names another role than the one the database's check " <>
+                 "signed in as. The deployment waits for the next check, within the hour."
+    end
+  end
+
+  defp ran do
+    capture_io(&Provision.run/0)
+    |> String.trim()
+    |> String.replace_prefix(Provision.marker(), "")
+    |> Jason.decode!()
+  end
+
   describe "a run of the Job asked to remove" do
     setup :verify_on_exit!
 
@@ -591,9 +679,14 @@ defmodule Ehos.Operator.ProvisionTest do
       "EHOS_OWNER_PASSWORD" => owner,
       "EHOS_RUNTIME_PASSWORD" => app,
       "EHOS_OWNER_CONNECTION_LIMIT" => "5",
-      "EHOS_RUNTIME_CONNECTION_LIMIT" => "20"
+      "EHOS_RUNTIME_CONNECTION_LIMIT" => "20",
+      # What a check signed in with: an empty CA, as the runs below mount, and the test's role.
+      "EHOS_CHECKED_CA_DIGEST" => digest(""),
+      "EHOS_CHECKED_ROLE" => Repo.config()[:username]
     }
   end
+
+  defp digest(ca), do: :sha256 |> :crypto.hash(ca) |> Base.encode16(case: :lower)
 
   defp privilege?(role, table),
     do:

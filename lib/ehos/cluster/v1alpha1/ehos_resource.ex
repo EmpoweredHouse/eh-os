@@ -145,6 +145,19 @@ defmodule Ehos.Cluster.V1Alpha1.EhosResource do
             "operator deletes the object (D-187)."
       },
       serverVersion: %{type: :string, description: "The version the server reported."},
+      checkedWith: %{
+        type: :object,
+        description:
+          "What the check signed in with: the SHA-256 of the CA it verified the server " <>
+            "against, and the managing role. A provisioning Job refuses another (#1720).",
+        required: ["caDigest", "role"],
+        properties: %{
+          caDigest: %{type: :string, pattern: "^[0-9a-f]{64}$"},
+          # PGUSER as the administrator's Secret holds it: PostgreSQL cuts a longer name to 63
+          # bytes and still signs it in, so the status takes what admission takes.
+          role: %{type: :string, minLength: 1, maxLength: 256}
+        }
+      },
       checks: %{
         type: :array,
         description: "Each line the check ran, in order, and what it found.",

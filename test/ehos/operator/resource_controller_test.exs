@@ -127,9 +127,12 @@ defmodule Ehos.Operator.ResourceControllerTest do
     %{"name" => "version", "passed" => true, "message" => "PostgreSQL 17."}
   ]
 
+  @checked_with %{"caDigest" => String.duplicate("c", 64), "role" => "ehos_managing"}
+
   @result %{
     "checks" => @fit,
     "serverVersion" => "17.2",
+    "checkedWith" => @checked_with,
     "groups" => [%{"name" => "ehos_ledger_production_read", "members" => 0, "listed" => []}],
     "groupsOmitted" => 0
   }
@@ -192,6 +195,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
 
       assert axn.status["groups"] == @result["groups"]
       assert axn.status["serverVersion"] == "17.2"
+      assert axn.status["checkedWith"] == @checked_with
       assert axn.status["checkedAt"] == started
       assert axn.status["observedGeneration"] == 1
       assert %{"status" => "True", "reason" => "Fit"} = condition(axn)
@@ -252,6 +256,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
       status = %{
         "observedGeneration" => 1,
         "checkedAt" => ago(600),
+        "checkedWith" => @checked_with,
         "conditions" => [%{"type" => "Fit", "status" => "True"}]
       }
 
@@ -263,6 +268,26 @@ defmodule Ehos.Operator.ResourceControllerTest do
       expect(KubeMock, :create, fn _conn, _job -> :ok end)
 
       assert run(object(%{status | "checkedAt" => ago(ResourceController.every_seconds())})).status ==
+               nil
+    end
+
+    # #1720: a pass an operator before it wrote does not say what it signed in with, and
+    # provisions nothing until a check does; a status that never keeps it is not checked each pass.
+    test "is checked again 5 minutes after a pass that does not say what it signed in with" do
+      status = %{
+        "observedGeneration" => 1,
+        "checkedAt" => ago(ResourceController.unfit_every_seconds() - 30),
+        "conditions" => [%{"type" => "Fit", "status" => "True"}]
+      }
+
+      mock_jobs([])
+
+      assert run(object(status)).status == nil
+
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+
+      assert run(object(%{status | "checkedAt" => ago(ResourceController.unfit_every_seconds())})).status ==
                nil
     end
 

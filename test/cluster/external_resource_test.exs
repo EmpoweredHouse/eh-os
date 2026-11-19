@@ -110,6 +110,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       assert "16." <> _minor = status["serverVersion"]
 
+      # #1720: what it signed in with, which the provisioning Job holds itself to.
+      assert %{"caDigest" => <<_digest::binary-size(64)>>, "role" => role} =
+               status["checkedWith"]
+
+      assert role != ""
+
       # D-187: the check gives the administrator's role the groups of each schema in its database,
       # as the server's init makes one before any deployment, and lists one whose schema is in no
       # database of the entry, given to nobody. Groups of the module's other deployments may be
@@ -675,10 +681,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       assert create_as(operator(), @data, job, dir) == :allowed
     end
 
-    test "refuses another command, administrator, password Secret, limit or binding's names", %{
-      job: job,
-      dir: dir
-    } do
+    test "refuses another command, administrator, password Secret, limit, binding's names or check's",
+         %{
+           job: job,
+           dir: dir
+         } do
       container = ["spec", "template", "spec", "containers", Access.at(0)]
 
       set = fn job, name, value ->
@@ -704,6 +711,13 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         # Another binding's names, whose passwords are not the ones it names.
         set.(job, "EHOS_APPLICATION", &%{&1 | "value" => "other"}),
         set.(job, "EHOS_ENVIRONMENT", &%{&1 | "value" => "Not A Label"}),
+        # #1720: what the check signed in with, held to its pattern, and never left out.
+        set.(job, "EHOS_CHECKED_CA_DIGEST", &%{&1 | "value" => "C0FFEE"}),
+        update_in(
+          job,
+          container ++ ["env"],
+          &Enum.reject(&1, fn variable -> variable["name"] == "EHOS_CHECKED_ROLE" end)
+        ),
         update_in(job, container ++ ["env"], &(&1 ++ [%{"name" => "PGOPTIONS", "value" => "x"}])),
         put_in(job, container ++ ["startupProbe"], %{
           "exec" => %{"command" => ["/app/bin/ehos", "eval", "System.halt(0)"]}
@@ -1026,7 +1040,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       schema: "ehos_ledger_admission"
     }
 
-    ProvisionJob.job(binding, listed, settings, %{owner: "a", app: "b"})
+    ProvisionJob.job(binding, listed, settings, %{owner: "a", app: "b"}, %{
+      ca_digest: String.duplicate("c", 64),
+      role: "stand_in_managing"
+    })
   end
 
   defp secret(env, name) do

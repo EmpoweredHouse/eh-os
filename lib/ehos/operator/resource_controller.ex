@@ -40,6 +40,8 @@ defmodule Ehos.Operator.ResourceController do
   # hour after it stopped passing, so a password the server refuses is not tried every 5 minutes
   # for days, which a provider may lock the role or alert for.
   @unfit_every_seconds 300
+  # What a check's result puts in the status, each replaced by the next result's.
+  @reported ["checks", "groups", "groupsOmitted", "serverVersion", "checkedWith"]
   # Far more than a result: 200 groups of 20 members, each a line of JSON.
   @log_bytes 1_048_576
 
@@ -174,9 +176,21 @@ defmodule Ehos.Operator.ResourceController do
     status = object["status"] || %{}
 
     case {status["observedGeneration"], checked_at(status)} do
-      {^generation, {:ok, at}} -> DateTime.diff(DateTime.utc_now(), at) >= every(status)
-      _never_for_this_generation -> true
+      {^generation, {:ok, at}} ->
+        since = DateTime.diff(DateTime.utc_now(), at)
+        since >= every(status) or (unrecorded?(status) and since >= @unfit_every_seconds)
+
+      _never_for_this_generation ->
+        true
     end
+  end
+
+  # #1720: a pass of a check that did not say what it signed in with, which an operator before it
+  # wrote, provisions nothing; it is checked again 5 minutes after, not each pass, so a status
+  # that never keeps it (a definition from before it) does not start a Job every 30 seconds.
+  defp unrecorded?(status) do
+    Enum.any?(status["conditions"] || [], &(&1["type"] == "Fit" and &1["status"] == "True")) and
+      not is_map(status["checkedWith"])
   end
 
   defp every(status) do
@@ -267,8 +281,8 @@ defmodule Ehos.Operator.ResourceController do
     axn
     |> Axn.update_status(fn status ->
       status
-      |> Map.drop(["checks", "groups", "groupsOmitted", "serverVersion"])
-      |> Map.merge(Map.take(result, ["checks", "groups", "groupsOmitted", "serverVersion"]))
+      |> Map.drop(@reported)
+      |> Map.merge(Map.take(result, @reported))
       |> Map.put("checkedAt", at)
       |> observed(generation)
     end)
