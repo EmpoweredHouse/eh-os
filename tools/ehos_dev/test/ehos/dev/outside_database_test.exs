@@ -123,6 +123,22 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
                for({"docker", ["rm", "-f", "-v" | _]} <- calls.(), do: :removed)
     end
 
+    test "deletes the init when the old server cannot be removed, and says both", %{tmp_dir: dir} do
+      mock_programs_recording(rm: {"Error response from daemon: device busy\n", 1})
+
+      assert {:error, message} = start(dir)
+      assert message =~ "`docker rm` failed with exit status 1"
+      refute File.exists?(Path.join([dir, "init", "init.sql"]))
+    end
+
+    # Its passwords come after every step that can stop, so a retry does not find them new.
+    test "makes no password when the cluster's network cannot be read", %{tmp_dir: dir} do
+      mock_programs_recording(network: {"Error: network not found\n", 1})
+
+      assert {:error, _message} = start(dir)
+      refute File.exists?(Path.join(dir, "manager.password"))
+    end
+
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
       calls = mock_programs_recording(running: "false")
       kept_passwords(dir)
@@ -286,7 +302,10 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   defp answer("docker", ["exec", _container, "pg_isready" | _], opts),
     do: Keyword.get(opts, :isready, {"accepting connections", 0})
 
-  defp answer("docker", ["network", "inspect", _network], _opts), do: {@network, 0}
+  defp answer("docker", ["network", "inspect", _network], opts),
+    do: Keyword.get(opts, :network, {@network, 0})
+
+  defp answer("docker", ["rm" | _], opts), do: Keyword.get(opts, :rm, {"", 0})
 
   defp answer("docker", ["inspect" | _], opts) do
     case Keyword.get(opts, :running) do

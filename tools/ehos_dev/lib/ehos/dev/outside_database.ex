@@ -131,12 +131,12 @@ defmodule Ehos.Dev.OutsideDatabase do
          :ok <- File.mkdir_p(Path.join(dir, "init")),
          # No other user of this machine reads the keys, the passwords or the init in it.
          :ok <- File.chmod(dir, 0o700),
-         # Before any password is made: Docker that cannot say stops here, so a later run does
-         # not find new passwords beside a server made with the old ones.
-         {:ok, state} <- state(runner),
-         {:ok, made?} <- secrets(dir),
          :ok <- certificates(runner, progress, dir),
          {:ok, range, address} <- address(runner, cluster),
+         # Passwords are made last before the server, after every step that can stop: a later
+         # run never finds new passwords beside a server made with the old ones.
+         {:ok, state} <- state(runner),
+         {:ok, made?} <- secrets(dir),
          :ok <- server(runner, progress, dir, cluster, address, state, made?),
          :ok <- ready(runner, address, attempts, dir),
          :ok <- names(runner, progress, cluster, address),
@@ -301,13 +301,17 @@ defmodule Ehos.Dev.OutsideDatabase do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp cleared(runner, dir, error) do
-    _cleared = removed(runner)
+  # Every failure is said, the first one first: a container that stays can be started later
+  # with no init, and an init that stays holds the passwords.
+  defp cleared(runner, dir, {:error, message}) do
+    failures =
+      for {:error, failure} <- [
+            removed(runner),
+            dir |> Path.join("init/init.sql") |> File.rm() |> init_removed()
+          ],
+          do: failure
 
-    case dir |> Path.join("init/init.sql") |> File.rm() |> init_removed() do
-      :ok -> error
-      {:error, _not_deleted} = not_deleted -> not_deleted
-    end
+    {:error, Enum.join([message | failures], "\n")}
   end
 
   defp run_server(runner, dir, cluster, address) do
