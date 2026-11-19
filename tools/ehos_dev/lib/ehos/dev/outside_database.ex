@@ -556,8 +556,13 @@ defmodule Ehos.Dev.OutsideDatabase do
     cond do
       check.() -> :ok
       attempts <= 1 -> {:error, message}
-      true -> Process.sleep(2_000) && await(attempts - 1, message, check)
+      true -> retried(attempts, message, check)
     end
+  end
+
+  defp retried(attempts, message, check) do
+    Process.sleep(2_000)
+    await(attempts - 1, message, check)
   end
 
   defp output(runner, program, args) do

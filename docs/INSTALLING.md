@@ -886,10 +886,11 @@ What you need first:
    ```
 
 3. On the machine that reaches the database, run the statements as your own role. Connect to the
-   database `postgres`; the statements name the database `apps` themselves:
+   database `postgres`; the statements name the database `apps` themselves. `psql` stops at the
+   first statement that fails, such as a role or a database that is there already:
 
    ```bash
-   psql "host=billing-db.example.com dbname=postgres user=your_role sslmode=verify-full sslrootcert=billing-ca.pem" -f prepare.sql
+   psql -v ON_ERROR_STOP=1 "host=billing-db.example.com dbname=postgres user=your_role sslmode=verify-full sslrootcert=billing-ca.pem" -f prepare.sql
    ```
 
 4. In `psql`, as your own role, set the password of the managing role. Paste the content of
