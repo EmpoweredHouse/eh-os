@@ -29,11 +29,11 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 3 · A deployment gets its schema and roles there | ☑ | [#1664](https://github.com/EmpoweredHouse/eh-os/issues/1664); [#1670](https://github.com/EmpoweredHouse/eh-os/pull/1670) |
 | 4 · A removal drops what a deployment got | ☑ | [#1678](https://github.com/EmpoweredHouse/eh-os/issues/1678); [#1684](https://github.com/EmpoweredHouse/eh-os/pull/1684), [#1692](https://github.com/EmpoweredHouse/eh-os/pull/1692) |
 | 5 · The console, the API and `ehosctl` show and check it | ☑ | [#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712); [#1717](https://github.com/EmpoweredHouse/eh-os/pull/1717), [#1719](https://github.com/EmpoweredHouse/eh-os/pull/1719); [EmpoweredHouse/ehos-tools#992](https://github.com/EmpoweredHouse/ehos-tools/issues/992), [EmpoweredHouse/ehos-tools#996](https://github.com/EmpoweredHouse/ehos-tools/pull/996), [EmpoweredHouse/ehos-tools#997](https://github.com/EmpoweredHouse/ehos-tools/pull/997), [EmpoweredHouse/ehos-tools#999](https://github.com/EmpoweredHouse/ehos-tools/pull/999) |
-| 6 · The guides, and the way through for an administrator and a developer | ☐ | |
+| 6 · The guides, and the way through for an administrator and a developer | ◐ | [#1737](https://github.com/EmpoweredHouse/eh-os/issues/1737) |
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 5 is done ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)): the governance plane's refusal and the API, the console, and `ehosctl`'s show, check and `resources add-database` are on `main`. Step 6 has not started.
+**Current:** step 5 is done ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)): the governance plane's refusal and the API, the console, and `ehosctl`'s show, check and `resources add-database` are on `main`. Step 6 has started ([#1737](https://github.com/EmpoweredHouse/eh-os/issues/1737)).
 
 **Next:** step 6, with [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708). [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) and [#1720](https://github.com/EmpoweredHouse/eh-os/issues/1720) wait with the milestone's follow-ups.
 
