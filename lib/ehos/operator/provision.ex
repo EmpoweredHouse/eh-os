@@ -7,7 +7,8 @@ defmodule Ehos.Operator.Provision do
   roles' passwords the operator wrote.
 
   In one transaction, after `createrole_self_grant` is set empty on it so the managing role
-  inherits no role it makes:
+  inherits no role it makes, and once the managing role holds `CONNECT WITH GRANT OPTION` on the
+  database (D-189):
 
     1. the claim: a role of the binding's four names that is there must be one the managing role
        made for this application in this environment, which its comment says
@@ -23,22 +24,26 @@ defmodule Ehos.Operator.Provision do
        owner role and may not act as it, is granted `SET` on it for the statement and has it
        taken back after;
     5. when the chart names an `administratorRole`, each group granted to it
-       `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`.
+       `WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`;
+    6. `CONNECT` on the database granted to the four roles, and read back from the database's
+       list of grants (D-189): they connect through their own grant, not `PUBLIC`'s, which the
+       check asks the administrator to take away.
 
   A role it makes carries the binding's comment, which it writes only when it makes the role, and,
   when the binding's data is dropped with its deployment, the drop mark after it (`drop_mark/0`):
   never on a role that is there already. Told that an earlier deployment had the binding's data
   ready, it makes no schema that is not there, and refuses (`DataGone`): the database may now be
   another behind the same name (D-170). Every name goes into a statement quoted as an identifier,
-  and the database's name into none. A provisioning that stops at any statement leaves nothing, a
+  the database's as `current_database()` gives it. A provisioning that stops at any statement leaves nothing, a
   membership of the managing role's included.
 
   Asked to remove (`EHOS_ACTION=remove`), it drops the binding's two roles and two groups in one
   transaction, only when each one there carries the binding's comment with the drop mark and was
   made by the managing role, and only once the reclaim Job has dropped the binding's schema; with
   PostgreSQL's plain `DROP ROLE`, which refuses a role that still owns anything: it drops or
-  reassigns nothing a role owns (`removed/2`). Run before the reclaim Job, it says whether there is
-  a schema of the binding's to drop.
+  reassigns nothing a role owns (`removed/2`), and takes back first the `CONNECT` it granted. Run
+  before the reclaim Job, it says whether there is a schema of the binding's to drop, and grants
+  the owner role `CONNECT`, which the reclaim Job signs in with.
 
   Before it connects, it compares the CA and the managing role it signs in with against what the
   pass of the resource's check signed in with, which the operator gives it, and refuses another
@@ -248,6 +253,8 @@ defmodule Ehos.Operator.Provision do
 
     case work.(query) do
       %{"provisioned" => true} = result -> result
+      # A removal before the reclaim keeps the owner role's CONNECT it granted (D-189).
+      %{"reason" => "SchemaNotDropped"} = result -> result
       refusal -> Postgrex.rollback(conn, refusal)
     end
   rescue
@@ -370,7 +377,8 @@ defmodule Ehos.Operator.Provision do
     _rows = query.("SET LOCAL createrole_self_grant = ''", [])
     roles = roles(binding)
 
-    with {:ok, found} <- claimed(query, binding, roles),
+    with :ok <- may_grant_connect(query),
+         {:ok, found} <- claimed(query, binding, roles),
          :ok <- schema_free(query, binding, roles, found),
          :ok <- data_there(query, binding) do
       made? = not schema?(query, binding.schema)
@@ -379,12 +387,70 @@ defmodule Ehos.Operator.Provision do
       if made?, do: taken_back(query, roles, found)
       schema(query, binding, roles.owner)
       administered(query, roles, request.administrator)
+      connect_granted(query, binding, Map.values(roles))
+    end
+  end
 
-      %{
-        "provisioned" => true,
-        "reason" => "Provisioned",
-        "message" => "The roles, the groups and the schema #{binding.schema} are in place."
-      }
+  # D-189: the roles it makes connect through a grant of their own, never through PUBLIC's, which
+  # the check asks the administrator to take away. A GRANT by a role that holds the privilege
+  # without its grant option only warns and grants nothing, so the grant option is asked first,
+  # and each grant is read back from the database's own list of grants: a role PUBLIC's grant
+  # still reaches would show CONNECT as its effective privilege, granted or not.
+  defp may_grant_connect(query) do
+    case query.(
+           "SELECT has_database_privilege(current_user, current_database(), " <>
+             "'CONNECT WITH GRANT OPTION')",
+           []
+         ) do
+      [[true]] ->
+        :ok
+
+      [[false]] ->
+        refused(
+          "ManagingRoleRefused",
+          "The managing role may not grant CONNECT on the database. As the owner of the " <>
+            "database, run GRANT CONNECT ON DATABASE ... TO it WITH GRANT OPTION."
+        )
+    end
+  end
+
+  defp connect_granted(query, binding, names) do
+    [[database]] = query.("SELECT current_database()::text", [])
+
+    query.(
+      "GRANT CONNECT ON DATABASE #{quoted(database)} TO " <>
+        Enum.map_join(Enum.sort(names), ", ", &quoted/1),
+      []
+    )
+
+    granted =
+      query.(
+        """
+        SELECT r.rolname FROM pg_catalog.pg_database d, aclexplode(d.datacl) a
+        JOIN pg_catalog.pg_roles r ON r.oid = a.grantee
+        WHERE d.datname = current_database() AND a.privilege_type = 'CONNECT'
+          AND a.grantor = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+          AND r.rolname = ANY($1)
+        """,
+        [names]
+      )
+
+    case names -- List.flatten(granted) do
+      [] ->
+        %{
+          "provisioned" => true,
+          "reason" => "Provisioned",
+          "message" => "The roles, the groups and the schema #{binding.schema} are in place."
+        }
+
+      missing ->
+        refused(
+          "ManagingRoleRefused",
+          "The server did not grant CONNECT on the database to " <>
+            "#{Enum.join(Enum.sort(missing), ", ")}. " <>
+            "As the owner of the database, run GRANT CONNECT ON DATABASE ... TO the managing " <>
+            "role WITH GRANT OPTION."
+        )
     end
   end
 
@@ -631,6 +697,8 @@ defmodule Ehos.Operator.Provision do
         )
 
       owned_by?(query, binding.schema, roles.owner) ->
+        reclaimable(query, roles.owner)
+
         refused(
           "SchemaNotDropped",
           "The schema #{binding.schema} is still there: its roles are dropped only once the " <>
@@ -653,9 +721,20 @@ defmodule Ehos.Operator.Provision do
         [schema]
       ) == [[owner]]
 
-  # The groups first, then the runtime role, then the owner.
+  # D-189: the reclaim Job signs in as the owner role, which a provisioning before D-189 granted no
+  # CONNECT of its own: it gets one, kept, since the removal's answer before the reclaim commits.
+  defp reclaimable(query, owner) do
+    [[database]] = query.("SELECT current_database()::text", [])
+    query.("GRANT CONNECT ON DATABASE #{quoted(database)} TO #{quoted(owner)}", [])
+  end
+
+  # The groups first, then the runtime role, then the owner; each loses the CONNECT the managing
+  # role granted it (D-189) first, which DROP ROLE would refuse.
   defp dropped(query, binding, roles, found) do
+    [[database]] = query.("SELECT current_database()::text", [])
+
     for role <- [:read, :write, :app, :owner], Map.has_key?(found, roles[role]) do
+      query.("REVOKE CONNECT ON DATABASE #{quoted(database)} FROM #{quoted(roles[role])}", [])
       query.("DROP ROLE #{quoted(roles[role])}", [])
     end
 

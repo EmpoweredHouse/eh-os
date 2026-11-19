@@ -19,6 +19,8 @@ defmodule Ehos.Operator.ProvisionTest do
     administrator = "provision_dba_#{suffix}"
     Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
     Repo.query!("GRANT CREATE ON DATABASE #{database()} TO #{managing}")
+    # D-189: the administrator's preparation, so the Job grants CONNECT to what it makes.
+    Repo.query!("GRANT CONNECT ON DATABASE #{database()} TO #{managing} WITH GRANT OPTION")
     Repo.query!("CREATE ROLE #{administrator} NOLOGIN")
     application = "ledger#{suffix}"
 
@@ -76,6 +78,11 @@ defmodule Ehos.Operator.ProvisionTest do
     ).rows
   end
 
+  defp connect?(role),
+    do:
+      Repo.query!("SELECT has_database_privilege($1, current_database(), 'CONNECT')", [role]).rows ==
+        [[true]]
+
   defp members(group) do
     Repo.query!(
       "SELECT m.rolname, a.admin_option, a.inherit_option, a.set_option " <>
@@ -110,6 +117,44 @@ defmodule Ehos.Operator.ProvisionTest do
     end
 
     assert schema_owner(binding.schema) == [[owner]]
+  end
+
+  # D-189: with PUBLIC holding no CONNECT, each role connects through a grant of its own, and a
+  # person's role through the group it is a member of.
+  test "grants CONNECT on the database to the two roles and the two groups", %{
+    managing: managing,
+    request: %{binding: binding} = request
+  } do
+    Repo.query!(~s|REVOKE CONNECT ON DATABASE "#{database()}" FROM PUBLIC|)
+    assert %{"provisioned" => true} = provisioned(managing, request)
+
+    for role <- [:owner, :app, :read, :write],
+        do: assert(connect?(Binding.role_name(binding, role)), inspect(role))
+
+    person = "provision_person_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{person} NOLOGIN")
+    refute connect?(person)
+    Repo.query!("GRANT #{Binding.role_name(binding, :read)} TO #{person} WITH INHERIT TRUE")
+    assert connect?(person)
+  end
+
+  # D-189: a GRANT without the grant option only warns; PUBLIC's CONNECT would hide it.
+  test "refuses a managing role that may not grant CONNECT, and makes nothing", %{
+    request: %{binding: binding} = request
+  } do
+    managing = "provision_nogrant_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+    Repo.query!("GRANT CREATE ON DATABASE #{database()} TO #{managing}")
+
+    assert provisioned(managing, request) == %{
+             "provisioned" => false,
+             "reason" => "ManagingRoleRefused",
+             "message" =>
+               "The managing role may not grant CONNECT on the database. As the owner of the " <>
+                 "database, run GRANT CONNECT ON DATABASE ... TO it WITH GRANT OPTION."
+           }
+
+    assert role(Binding.role_name(binding, :owner)) == []
   end
 
   test "leaves the managing role ADMIN OPTION on what it made, and no right to act as any",
@@ -315,6 +360,7 @@ defmodule Ehos.Operator.ProvisionTest do
        %{request: request} do
     plain = "provision_plain_#{System.unique_integer([:positive])}"
     Repo.query!("CREATE ROLE #{plain} NOLOGIN")
+    Repo.query!("GRANT CONNECT ON DATABASE #{database()} TO #{plain} WITH GRANT OPTION")
     error = assert_raise Postgrex.Error, fn -> provisioned(plain, request) end
     Repo.query!("RESET ROLE")
 
@@ -328,6 +374,7 @@ defmodule Ehos.Operator.ProvisionTest do
     # A managing role that may make roles but not schemas: CREATE SCHEMA fails after the grant.
     managing = "provision_noschema_#{System.unique_integer([:positive])}"
     Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+    Repo.query!("GRANT CONNECT ON DATABASE #{database()} TO #{managing} WITH GRANT OPTION")
 
     # As the Job's own transaction, which a refused statement rolls back whole.
     assert {:error, %Postgrex.Error{postgres: %{code: :insufficient_privilege}}} =
