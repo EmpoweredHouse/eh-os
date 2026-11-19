@@ -192,9 +192,13 @@ defmodule Ehos.MixProject do
       # D-155 (#1371): a mapped domain under a public suffix is refused, from the Public Suffix List
       # with its private section, which each release of the library carries and Dependabot updates.
       # The same library ehos_platform's installer refuses one with.
-      {:public_sufx, "~> 0.7"},
+      # 0.8.20261106 is the first whose wildcard rules compile with idna 8.
+      {:public_sufx, "~> 0.8.20261106"},
       # D-155: a domain is kept as its IDNA A-label; already a dependency of public_sufx.
-      {:idna, "~> 7.1"},
+      # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
+      # 63-octet limit, so one long label costs seconds of CPU (#1735). public_sufx and JSV still
+      # ask for idna 7, and work with 8; `override: true` goes once both allow 8.
+      {:idna, "~> 8.0", override: true},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
       {:telemetry_metrics, "~> 1.0"},

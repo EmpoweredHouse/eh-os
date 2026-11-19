@@ -17,6 +17,15 @@ GitHub (`docs/releases.md`).
   active. Before, the application got the service's address at once, and lost it if that rollout
   failed.
 
+### Security
+
+- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, one
+  long label in a domain that a person maps to an application could keep the server's CPU busy
+  for seconds. A domain to map is now checked by the rules of UTS #46: EHOS refuses a label of
+  digits, or one that starts with a digit, in a domain that also has a Hebrew or Arabic label, and
+  accepts a label with a symbol or an emoji, such as `a≠b` or `😀`, which it refused before.
+  A domain mapped before stays mapped, and is still found and removed by its name.
+
 ## [0.30.0] - 2026-11-18
 
 ### Added

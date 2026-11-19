@@ -360,6 +360,18 @@ defmodule Ehos.DomainsTest do
       assert Domains.remove(c.admin, "nothing.client.example") == {:error, :not_found}
       assert Repo.exists?(Mapping)
     end
+
+    # #1735: idna 8 refuses a label of digits beside a Hebrew one, which idna 7 mapped.
+    test "removes a mapping kept under a name the rules refuse now", c do
+      zone()
+      {:ok, _mapping} = Domains.map(c.admin, params(c))
+      kept = "1.xn--9dbne9b.client.example"
+      {1, _} = Repo.update_all(Mapping, set: [name: kept])
+
+      assert {:ok, %{name: ^kept}} = Domains.get(c.admin, kept)
+      assert {:ok, %{name: ^kept}} = Domains.remove(c.admin, " 1.XN--9dbne9b.client.example ")
+      refute Repo.exists?(Mapping)
+    end
   end
 
   describe "check_due/1" do
