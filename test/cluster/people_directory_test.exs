@@ -150,7 +150,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   # What a failure may show of a response: its status, never its body or headers, which can hold a
   # credential, a cookie or the people's names (a failure message can reach CI's log).
   defp status({:ok, %Req.Response{status: status}}), do: status
-  defp status({:error, exception}), do: {:error, exception.__struct__}
+  defp status({:error, exception}), do: {:error, Ehos.ClusterBrowser.failure(exception)}
 
   # A gateway's error or a failed connection is asked again, with a new assertion, since an
   # assertion is used once: just after the governance plane comes back, Traefik answers 503 for a

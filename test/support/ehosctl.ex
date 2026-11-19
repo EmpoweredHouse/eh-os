@@ -373,7 +373,7 @@ defmodule Ehos.Ehosctl do
         flunk("ehosctl's loopback address answered #{status}")
 
       {:error, exception} ->
-        flunk("ehosctl's loopback address: #{inspect(exception.__struct__)}")
+        flunk("ehosctl's loopback address: #{failure(exception)}")
     end
   end
 
