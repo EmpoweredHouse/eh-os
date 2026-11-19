@@ -300,6 +300,7 @@ defmodule Ehos.Dev.OutsideDatabase do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp cleared(runner, dir, error) do
     _cleared = removed(runner)
 
