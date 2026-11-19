@@ -248,7 +248,13 @@ defmodule Ehos.TemplateServiceEntriesTest do
     test "is needed where the source's version names hosts, and keeps the hosts agreed to", c do
       assert {:ok, %{application_side: :waiting, hosts: @shown}} = set(c, c.deployer)
 
+      {:ok, %{entry: %{set_at: set_at}}} =
+        TemplateEntries.service_entries(c.owner, c.caller, c.template.name)
+        |> then(fn {:ok, [one]} -> {:ok, one} end)
+
       assert {:ok, agreed} = agree(c, c.owner, Enum.reverse(@shown))
+      # The application's side leaves when the service's side set it.
+      assert agreed.entry.set_at == set_at
       assert agreed.application_side == :agreed
       assert agreed.application_agreed_by == c.owner.person.email
       assert agreed.entry.application_hosts == @shown
@@ -441,6 +447,19 @@ defmodule Ehos.TemplateServiceEntriesTest do
       TemplateEntries.remove_service_entry(c.deployer, c.caller, c.template.name, c.service)
 
     refute Templates.holds_entries?(c.template)
+
+    # The removal is no longer held back by a service entry.
+    case Ehos.Secrets.remove_template(c.admin, c.template) do
+      {:ok, _removed} -> :ok
+      {:error, :in_use} -> refute "service_entries" in last_named_by(c)
+    end
+  end
+
+  defp last_named_by(c) do
+    events("environment_template.remove")
+    |> Enum.filter(&(&1.details["template_id"] == c.template.id))
+    |> List.last()
+    |> get_in([:details, "named_by"])
   end
 
   # Another application that calls the service, registered with no entry.

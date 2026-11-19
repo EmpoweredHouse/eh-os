@@ -22,6 +22,8 @@ defmodule Ehos.Repo.Migrations.CreateEnvironmentTemplateServiceEntries do
 
       # Rule 2: each setter's authority is checked again when the entry is used.
       add :set_by_id, references(:principals, type: :binary_id, on_delete: :restrict), null: false
+      # When the service's side last set it; the application's side leaves it.
+      add :set_at, :utc_datetime_usec, null: false
 
       add :application_agreed_by_id,
           references(:principals, type: :binary_id, on_delete: :restrict)

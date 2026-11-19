@@ -2,7 +2,9 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   @moduledoc """
   The service entries of an environment template (D-188, rules 1 and 2): for one application, a
   utility service it may call, and a production environment, the source, whose version in force of
-  the service its ephemeral environments made from the template get a copy of.
+  the service its ephemeral environments made from the template are to get a copy of. Nothing is
+  copied yet: a later step of D-188 copies the service at the application's deployment, and checks
+  each setter's authority again then.
 
   - **The service's side** sets and removes an entry: a person who holds `ehos.application.deploy`
     over the service, at its scope or the whole platform. `ehos.environment.manage` is not enough.
@@ -216,10 +218,11 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
 
       [listed] = listed([agreed])
 
+      # The hosts agreed to, as compared, not a second read of those in force.
       {:ok, listed,
        details:
          Map.merge(details(app, locked, agreed.service, agreed.source), %{
-           "hosts" => listed.hosts
+           "hosts" => agreed.application_hosts
          })}
     end
   end
@@ -293,9 +296,13 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
 
   defp locked_template(_name), do: {:error, :not_found}
 
+  # Held shared until the decision commits, as other decisions that name an environment hold it:
+  # a removal of the source either committed first and is seen, or waits for the entry.
   defp production(name) when is_binary(name) do
-    case Environments.get_environment_by_name(name) do
-      %Environment{type: :production} = source -> {:ok, source}
+    with %Environment{id: id} <- Environments.get_environment_by_name(name),
+         %Environment{type: :production} = source <- Environments.lock_current(id) do
+      {:ok, source}
+    else
       _ephemeral_or_none -> {:error, :not_production}
     end
   end
@@ -315,17 +322,21 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
           application_id: app.id,
           service_id: service.id,
           source_id: source.id,
-          set_by_id: setter.id
+          set_by_id: setter.id,
+          set_at: DateTime.utc_now()
         })
 
       %TemplateServiceEntry{source_id: same} = entry when same == source.id ->
-        Repo.update!(Ecto.Changeset.change(entry, set_by_id: setter.id))
+        Repo.update!(
+          Ecto.Changeset.change(entry, set_by_id: setter.id, set_at: DateTime.utc_now())
+        )
 
       entry ->
         entry
         |> Ecto.Changeset.change(
           source_id: source.id,
           set_by_id: setter.id,
+          set_at: DateTime.utc_now(),
           application_agreed_by_id: nil,
           application_agreed_at: nil,
           application_hosts: []

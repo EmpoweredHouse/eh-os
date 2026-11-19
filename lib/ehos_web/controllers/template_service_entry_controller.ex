@@ -122,7 +122,7 @@ defmodule EhosWeb.TemplateServiceEntryController do
       service: listed.service,
       source: listed.source,
       set_by: listed.set_by,
-      set_at: listed.entry.updated_at,
+      set_at: listed.entry.set_at,
       hosts: listed.hosts,
       application_side: listed.application_side,
       application_agreed_by: listed.application_agreed_by,
