@@ -63,7 +63,7 @@ defmodule Ehos.ServiceCopiesFixtures do
   `%{"host" => …, "port" => …}`), and its application.
   """
   def service_in_production(c, egress \\ []) do
-    promoted(c, c.service, service_manifest(c.service, egress))
+    _active = promoted(c, c.service, service_manifest(c.service, egress))
     Applications.get_application_by_name(c.service)
   end
 

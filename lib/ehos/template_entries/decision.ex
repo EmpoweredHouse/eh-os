@@ -63,7 +63,7 @@ defmodule Ehos.TemplateEntries.Decision do
       Audit.recordable_refusal?(scope, action, :capability) and
         Audit.refused(scope, action, reason, entry)
 
-    told({:error, reason})
+    {:error, told_reason(reason)}
   end
 
   # D-161, rule 2, and D-188, rule 2: a person sets each, never an agent, since the person's
@@ -76,7 +76,14 @@ defmodule Ehos.TemplateEntries.Decision do
       else: {:error, :missing_capability}
   end
 
-  def allowed(%Scope{person: %{}}, _capability, _at), do: {:error, :not_a_person}
+  # An agent is told it is no person only where it holds the capability, so the answer tells it
+  # nothing of whether an application of the name it sent exists (#1689).
+  def allowed(%Scope{person: %{} = principal}, capability, at) do
+    if Authority.allowed?(principal, capability, at),
+      do: {:error, :not_a_person},
+      else: {:error, :missing_capability}
+  end
+
   def allowed(_scope, _capability, _at), do: {:error, :missing_capability}
 
   @spec principal(Scope.t() | nil) :: term()
@@ -109,6 +116,9 @@ defmodule Ehos.TemplateEntries.Decision do
     |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
   end
 
-  defp told({:error, :missing_capability}), do: {:error, :forbidden}
+  defp told({:error, reason}), do: {:error, told_reason(reason)}
   defp told(result), do: result
+
+  defp told_reason(:missing_capability), do: :forbidden
+  defp told_reason(reason), do: reason
 end

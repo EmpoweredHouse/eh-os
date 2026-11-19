@@ -76,7 +76,7 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   def list(scope, application, template) do
     given = given(%{"application" => application, "template" => template})
 
-    with {:ok, app} <- named(scope, application, :service, given, @read),
+    with {:ok, app} <- named(scope, application, :read, given, @read),
          {:ok, template} <- read_template(scope, app, template, given) do
       readable(scope, app, entries(app, template), given)
     end
@@ -119,9 +119,11 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   defp set_decided(scope, {application, template, source}, service) do
     with {:ok, setter} <- allowed(scope, @deploy, {:application, service.id}),
          :ok <- utility_service(service),
+         # The source first: it names no application, so its refusal reads the same whatever the
+         # other names are (#1689).
+         {:ok, source} <- production(source),
          {:ok, app} <- caller(application),
-         {:ok, locked} <- locked_template(template),
-         {:ok, source} <- production(source) do
+         {:ok, locked} <- locked_template(template) do
       entry = entry_set(locked, app, service, source, setter)
       [listed] = listed([%{entry | service: service, source: source}])
 
@@ -470,17 +472,19 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   end
 
   defp unknown(scope, side, given, action) do
-    capability = capability(side)
+    person = principal(scope)
 
-    if Authority.allowed?(principal(scope), capability, :platform) do
+    if Enum.any?(capabilities(side), &Authority.allowed?(person, &1, :platform)) do
       {:error, :not_found}
     else
-      refused(scope, action, capability: capability, details: given)
+      refused(scope, action, capability: hd(capabilities(side)), details: given)
     end
   end
 
-  defp capability(:service), do: @deploy
-  defp capability(:application), do: @approve
+  # A read is told a name that is none by either capability that reads every entry.
+  defp capabilities(:service), do: [@deploy]
+  defp capabilities(:application), do: [@approve]
+  defp capabilities(:read), do: [@deploy, @approve]
 
   defp details(app, template, service, source),
     do: %{

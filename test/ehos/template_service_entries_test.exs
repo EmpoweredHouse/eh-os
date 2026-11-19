@@ -186,6 +186,18 @@ defmodule Ehos.TemplateServiceEntriesTest do
       assert set(c, %Scope{person: agent, via: :api}) == {:error, :not_a_person}
     end
 
+    # #1689: an agent that holds nothing reads the same answer for a service that exists and one
+    # that is none.
+    test "answers an agent that holds nothing the same for a name that is none", c do
+      {:ok, agent} = Ehos.Agents.create_agent(c.deployer, "nothing")
+      as_agent = %Scope{person: agent, via: :api}
+      none = "nope-#{System.unique_integer([:positive])}"
+      set_as = &TemplateEntries.set_service_entry(as_agent, c.caller, c.template.name, &1, "x")
+
+      assert set_as.(c.service) == set_as.(none)
+      assert set_as.(none) == {:error, :forbidden}
+    end
+
     test "tells a service that is none only to someone who deploys at the whole platform", c do
       none = "nope-#{System.unique_integer([:positive])}"
       set_none = &TemplateEntries.set_service_entry(&1, c.caller, c.template.name, none, "x")
@@ -217,6 +229,13 @@ defmodule Ehos.TemplateServiceEntriesTest do
 
       assert set_without_template.(none) == set_without_template.(c.caller)
       assert set_without_template.(none) == {:error, :not_found}
+
+      # A source that is no production environment reads the same for either name.
+      set_bad_source =
+        &TemplateEntries.set_service_entry(c.deployer, &1, c.template.name, c.service, "nowhere")
+
+      assert set_bad_source.(none) == set_bad_source.(c.caller)
+      assert set_bad_source.(none) == {:error, :not_production}
     end
   end
 
@@ -343,7 +362,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
     test "shows the application's people every entry, and a service's deployer theirs alone", c do
       {:ok, ours} = set(c, c.deployer)
       other_service = service_app_fixture(c)
-      {:ok, _promoted} = {:ok, promote_other(c, other_service)}
+      _service = promote_other(c, other_service)
 
       {:ok, theirs} =
         TemplateEntries.set_service_entry(
@@ -393,6 +412,13 @@ defmodule Ehos.TemplateServiceEntriesTest do
                {:error, :forbidden}
 
       assert TemplateEntries.service_entries(c.deployer, c.caller, none) == {:error, :forbidden}
+
+      # Approving releases at the whole platform reads every entry, so a name that is none is told.
+      approver = person_fixture()
+      bind_role(approver, "ehos.process_owner")
+
+      assert TemplateEntries.service_entries(Scope.for_person(approver), none, c.template.name) ==
+               {:error, :not_found}
     end
   end
 
