@@ -999,10 +999,7 @@ them because the data is gone. To start again:
 
 1. On the page of the environment, a person who manages resources selects **Start again without
    data** for the application. The command is `ehosctl env start-without-data production ledger`.
-2. End the connections of the people who had a group of the schema: a connection that is open
-   keeps its rights until it ends. Run `pg_terminate_backend` as a role with the right to end
-   connections.
-3. Deploy a new version of the application. The deployment makes the schema again, empty, and
+2. Deploy a new version of the application. The deployment makes the schema again, empty, and
    the new version runs its migrations there. Each person who had a group of the schema loses
    it: give it again where it is still right.
 

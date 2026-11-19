@@ -199,7 +199,15 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "secret", "ehos-pull-credential" | _pull]},
                # D-170: whether the stand-in for a database outside runs, whose entry it keeps.
-               {"docker", ["inspect", "--format", "{{.State.Running}}", "ehos-outside-database"]},
+               {"docker",
+                [
+                  "inspect",
+                  "--type",
+                  "container",
+                  "--format",
+                  "{{.State.Running}}",
+                  "ehos-outside-database"
+                ]},
                {"helm", ["package", chart, "--destination", _dir]},
                # D-117: a console Certificate cert-manager made for the Ingress is handed over.
                {"kubectl",
@@ -1247,7 +1255,7 @@ defmodule Ehos.Dev.ClusterTest do
     {"Pulled: ghcr.io/traefik/helm/traefik\n", 0}
   end
 
-  defp answer("docker", ["inspect", "--format", _format, "ehos-outside-database"], _, _, _) do
+  defp answer("docker", ["inspect", "--type", "container" | _], _, _, _) do
     if Process.get({__MODULE__, :outside_running}),
       do: {"true\n", 0},
       else: {"Error: No such object: ehos-outside-database\n", 1}

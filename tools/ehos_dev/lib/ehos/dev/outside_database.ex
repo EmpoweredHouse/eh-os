@@ -83,7 +83,14 @@ defmodule Ehos.Dev.OutsideDatabase do
   # The container's state as Docker says it: running, stopped or absent; never absent for an
   # answer that is not Docker's "No such object".
   defp state(runner) do
-    case runner.run("docker", ["inspect", "--format", "{{.State.Running}}", @container]) do
+    case runner.run("docker", [
+           "inspect",
+           "--type",
+           "container",
+           "--format",
+           "{{.State.Running}}",
+           @container
+         ]) do
       {"true" <> _, 0} -> {:ok, :running}
       {"false" <> _, 0} -> {:ok, :stopped}
       {output, status} when is_integer(status) and status != 0 -> absent_or_failed(output, status)

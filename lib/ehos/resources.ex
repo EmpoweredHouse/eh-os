@@ -1101,6 +1101,7 @@ defmodule Ehos.Resources do
 
     Audit.decide(scope, "resource.data_dropped", entry, fn ->
       with :ok <- permitted(scope),
+           :ok <- deployments_held(binding.environment),
            {:ok, _environment} <- locked(binding.environment),
            %Binding{} = current <-
              Repo.one(from b in Binding, where: b.id == ^binding.id, lock: "FOR UPDATE") ||
@@ -1118,11 +1119,21 @@ defmodule Ehos.Resources do
 
   defp outside(_binding), do: {:error, :not_outside}
 
+  # The environment's deployment lock, which every decision of a deployment there takes first,
+  # rotations included (Ehos.Deployments.Locks, whose key this is): a decision made meanwhile is
+  # seen by `settled/1`, or waits for the reset and sees it. Taken first here too, so the two do
+  # not deadlock. Ehos.Deployments depends on this context, so the key is repeated.
+  @deploy_lock 0x45484450
+
+  defp deployments_held(%Environment{id: id}) do
+    _locked = Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@deploy_lock, id])
+    :ok
+  end
+
   # A deployment decided before the reset, still on its way to active, would record the data
   # ready again when it gets there (Ehos.Deployments.Realisation), and the next deployment would
   # then refuse the data gone: refused until it is active or failed. Read without the schema,
-  # which is Ehos.Deployments', under the binding's lock, which a deployment's claim of the
-  # binding takes too, so one decided meanwhile is seen or sees the reset.
+  # which is Ehos.Deployments'.
   defp settled(%Binding{application_id: application_id, environment_id: environment_id}) do
     deploying =
       Repo.exists?(
