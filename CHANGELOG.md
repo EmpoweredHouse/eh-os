@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- EHOS deploys an application that asks for a utility service to a production environment only
+  once the service's deployment there is active. While the service rolls out, the deployment and a
+  promotion's request and approval are refused, and the reason says to ask again once it is
+  active. Before, the application got the service's address at once, and lost it if that rollout
+  failed.
 - The address of an entry inside the installation, which a caller of a utility service gets in
   `EHOS_SERVICE_<NAME>_URL`, uses port 8080, whatever port the entry is served on. When a utility
   service moves an entry to another port, its callers keep their address and are not started

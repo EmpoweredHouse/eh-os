@@ -157,7 +157,13 @@ defmodule Ehos.ServiceHostsPromotionTest do
 
   defp promoted(c, name, candidate) do
     {:ok, promotion} = Promotions.request(c.admin, name, candidate.id, c.production.name)
-    Promotions.approve(c.approver, promotion.id)
+    # #1706: an application that asks for a utility service is deployed in production only beside
+    # an active deployment of it, so what a promotion deploys is moved to active as the poller would.
+    with {:ok, %{deployment: %Deployment{} = deployed}} = approved <-
+           Promotions.approve(c.approver, promotion.id) do
+      activated(deployed)
+      approved
+    end
   end
 
   # A promotion of the service, naming `egress`, asked for by the administrator.
