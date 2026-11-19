@@ -155,8 +155,14 @@ defmodule Ehos.Dev.OutsideDatabase do
   # leaves none of them.
   # sobelow_skip ["Traversal.FileModule"]
   defp secrets(dir) do
+    names = ["superuser.password", "manager.password", "dba.password"]
+
+    # Pending before the first new password: a run that stops after it makes the server again.
+    if Enum.any?(names, &(not File.exists?(Path.join(dir, &1)))),
+      do: File.write!(pending(dir), "")
+
     made =
-      for name <- ["superuser.password", "manager.password", "dba.password"],
+      for name <- names,
           path = Path.join(dir, name),
           not File.exists?(path) do
         File.touch!(path)
@@ -398,16 +404,15 @@ defmodule Ehos.Dev.OutsideDatabase do
     """
   end
 
-  # The init, with the passwords in clear, goes whether the server took connections or not.
-  # sobelow_skip ["Traversal.FileModule"]
-  # Only a server that took connections is no longer pending.
+  # The init, with the passwords in clear, goes whether the server took connections or not; only
+  # a server that took connections is no longer pending.
   # sobelow_skip ["Traversal.FileModule"]
   defp ready(runner, address, attempts, dir) do
     ready = ready(runner, address, attempts)
     removed = dir |> Path.join("init/init.sql") |> File.rm() |> init_removed()
 
     case {ready, removed} do
-      {:ok, :ok} -> dir |> pending() |> File.rm() |> init_removed()
+      {:ok, :ok} -> dir |> pending() |> File.rm() |> mark_removed(pending(dir))
       {:ok, error} -> error
       {error, :ok} -> error
       {{:error, first}, {:error, second}} -> {:error, first <> "\n" <> second}
@@ -415,6 +420,12 @@ defmodule Ehos.Dev.OutsideDatabase do
   end
 
   defp pending(dir), do: Path.join(dir, "pending")
+
+  defp mark_removed(:ok, _path), do: :ok
+  defp mark_removed({:error, :enoent}, _path), do: :ok
+
+  defp mark_removed({:error, reason}, path),
+    do: {:error, "The mark #{path} could not be deleted: #{reason}"}
 
   defp ready(runner, address, attempts) do
     await(attempts, "#{@container} did not take connections", fn ->

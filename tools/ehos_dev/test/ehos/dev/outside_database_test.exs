@@ -170,6 +170,31 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       refute File.exists?(Path.join(dir, "pending"))
     end
 
+    # A run that stopped after a new password, before the server, leaves the mark.
+    test "makes the server again when a run stopped after making a password", %{tmp_dir: dir} do
+      kept_passwords(dir)
+      File.rm!(Path.join(dir, "dba.password"))
+      mock_programs_recording(running: "true")
+
+      # The run stops right before the server is made.
+      stop = fn
+        "Starting PostgreSQL" <> _ -> raise "the machine stopped"
+        _line -> :ok
+      end
+
+      assert_raise RuntimeError, fn ->
+        OutsideDatabase.start(runner: CommandRunnerMock, dir: dir, attempts: 1, progress: stop)
+      end
+
+      assert File.exists?(Path.join(dir, "dba.password"))
+      assert File.exists?(Path.join(dir, "pending"))
+
+      calls = mock_programs_recording(running: "true")
+      assert {:ok, _message} = start(dir)
+      assert Enum.any?(calls.(), &match?({"docker", ["run" | _]}, &1))
+      refute File.exists?(Path.join(dir, "pending"))
+    end
+
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
       calls = mock_programs_recording(running: "false")
       kept_passwords(dir)
