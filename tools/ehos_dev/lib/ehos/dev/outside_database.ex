@@ -131,10 +131,13 @@ defmodule Ehos.Dev.OutsideDatabase do
          :ok <- File.mkdir_p(Path.join(dir, "init")),
          # No other user of this machine reads the keys, the passwords or the init in it.
          :ok <- File.chmod(dir, 0o700),
+         # Before any password is made: Docker that cannot say stops here, so a later run does
+         # not find new passwords beside a server made with the old ones.
+         {:ok, state} <- state(runner),
          {:ok, made?} <- secrets(dir),
          :ok <- certificates(runner, progress, dir),
          {:ok, range, address} <- address(runner, cluster),
-         :ok <- server(runner, progress, dir, cluster, address, made?),
+         :ok <- server(runner, progress, dir, cluster, address, state, made?),
          :ok <- ready(runner, address, attempts, dir),
          :ok <- names(runner, progress, cluster, address),
          :ok <- secret(runner, progress, cluster, dir),
@@ -258,22 +261,18 @@ defmodule Ehos.Dev.OutsideDatabase do
   # A server that takes connections over TLS alone. Its first start runs the init, which prepares
   # it with the statements of the administrator's guide.
   # sobelow_skip ["Traversal.FileModule"]
-  defp server(runner, progress, dir, cluster, address, made?) do
-    case state(runner) do
+  defp server(runner, progress, dir, cluster, address, state, made?) do
+    case state do
       # A server made with passwords this directory no longer has is made again.
-      {:ok, :running} when not made? ->
+      :running when not made? ->
         :ok
 
       # Stopped, as when Docker restarted: started again with its data.
-      {:ok, :stopped} when not made? ->
+      :stopped when not made? ->
         progress.("Starting #{@container} again")
         run(runner, "docker", ["start", @container])
 
-      # Docker that cannot say removes nothing.
-      {:error, _message} = error ->
-        error
-
-      {:ok, _absent_or_made_again} ->
+      _absent_or_made_again ->
         made(runner, progress, dir, cluster, address)
     end
   end
@@ -289,6 +288,18 @@ defmodule Ehos.Dev.OutsideDatabase do
 
     File.chmod!(Path.join(dir, "init"), 0o755)
 
+    # The init holds the passwords in clear: a server that did not start leaves none of it.
+    case run_server(runner, dir, cluster, address) do
+      :ok ->
+        :ok
+
+      {:error, _message} = error ->
+        _ = File.rm(Path.join([dir, "init", "init.sql"]))
+        error
+    end
+  end
+
+  defp run_server(runner, dir, cluster, address) do
     with :ok <- removed(runner) do
       run(runner, "docker", [
         "run",

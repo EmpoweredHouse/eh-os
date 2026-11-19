@@ -101,6 +101,23 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       refute Enum.any?(calls.(), &match?({"docker", [verb | _]} when verb in ["rm", "run"], &1))
     end
 
+    # A later run then finds the passwords beside no server made with others.
+    test "makes no password when Docker cannot say whether the server is there", %{
+      tmp_dir: dir
+    } do
+      mock_programs_recording(running: :unknown)
+
+      assert {:error, "`docker inspect` failed" <> _} = start(dir)
+      refute File.exists?(Path.join(dir, "manager.password"))
+    end
+
+    test "deletes the init with its passwords when the server cannot be made", %{tmp_dir: dir} do
+      mock_programs_recording(run: {"docker: Error response from daemon: conflict\n", 125})
+
+      assert {:error, "`docker` failed with exit status 125:" <> _} = start(dir)
+      refute File.exists?(Path.join([dir, "init", "init.sql"]))
+    end
+
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
       calls = mock_programs_recording(running: "false")
       kept_passwords(dir)
@@ -258,6 +275,8 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   end
 
   defp answer("kubectl", [_, _, "get", "nodes" | _], _opts), do: {"v1.37.1+k3s1", 0}
+
+  defp answer("docker", ["run" | _], opts), do: Keyword.get(opts, :run, {"an id\n", 0})
 
   defp answer("docker", ["exec", _container, "pg_isready" | _], opts),
     do: Keyword.get(opts, :isready, {"accepting connections", 0})
