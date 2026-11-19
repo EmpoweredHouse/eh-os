@@ -74,7 +74,9 @@ before the caller is found to hold a capability over its own party:
    that is none then answers as an entry not held.
 2. Any other caller, and any caller for an application that is none, is decided as the service's
    side, exactly as a removal is decided today: the service first, then the caller's
-   `ehos.application.deploy` over it.
+   `ehos.application.deploy` over it. The one exception: a caller who holds
+   `ehos.release.approve` at the whole platform is told an application that is none as
+   `not_found`, as the application's side's agreement tells it today.
 3. A caller who holds both is decided, and recorded, as the application's side.
 
 The removal is recorded with the person who made it, under the capability and the scope that
@@ -104,9 +106,11 @@ The rest of D-188 holds as written.
   may set an entry. Mitigation: the route asks each side's capability over that side's own party
   before it reads any other name, records one decision under the capability that allowed it, and
   answers a caller who holds neither as it does today.
-- Bad, because a deployment of the application now also withdraws copies, which D-188 left to the
-  service's side. Mitigation: it withdraws only a copy whose origin is the template and whose entry
-  is gone; a copy is withdrawn, never changed, and the next entry set puts it back.
+- Bad, because a deployment of the application now also withdraws a copy whose entry is gone,
+  beside the one D-188's rule 3 withdraws when the application stops asking. Mitigation: it
+  withdraws only a copy whose origin is the template, in the environment being deployed; a copy is
+  withdrawn, never changed, and the application's next deployment after the entry is set again
+  puts it back.
 
 ### Confirmation
 
@@ -120,7 +124,9 @@ The rest of D-188 holds as written.
   is recorded as the application's side.
 - An agent that holds `ehos.release.approve` over the application is refused `not_a_person`.
 - The application's side cannot set an entry or change its source.
-- For the application's side, a service or a template that is none answers as an entry not held.
+- For the application's side, a service or a template that is none answers as an entry not held,
+  and an application that is none answers `not_found` to a holder of `ehos.release.approve` at the
+  whole platform.
   For the service's side, the answers stay those of today: an application or a template that is
   none answers as an entry not held, and a service that is none as one the person may not deploy,
   unless they hold the capability at the whole platform (#1689). A caller who holds neither gets
