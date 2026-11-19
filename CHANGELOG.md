@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- EHOS deploys an application that asks for a utility service to a production environment only
+  once the service's deployment there is active. While the service rolls out, the deployment and a
+  promotion's request and approval are refused, and the reason says to ask again once it is
+  active. Before, the application got the service's address at once, and lost it if that rollout
+  failed.
+
 ### Fixed
 
 - A deployment whose workload was available once moves to active, though a later rollout of it,

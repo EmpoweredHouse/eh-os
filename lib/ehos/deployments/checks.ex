@@ -180,7 +180,7 @@ defmodule Ehos.Deployments.Checks do
   def not_production(_scope, _environment, _about, _action), do: :ok
 
   # D-175: an application calls a utility service in a production environment only where the service
-  # runs, so one it asks for has a deployment in force there. An ephemeral environment of the
+  # runs, so one it asks for has an active deployment there. An ephemeral environment of the
   # application holds no service, and its deployment runs without the address (D-98).
   @spec services_deployed(Environment.t(), EhosYaml.t()) :: :ok | {:error, [String.t()]}
   def services_deployed(
@@ -189,7 +189,9 @@ defmodule Ehos.Deployments.Checks do
       ) do
     asked = Enum.map(runtime.services, & &1.name)
 
-    deployed =
+    # #1706: only an active deployment counts. A caller deployed beside a first rollout that then
+    # fails would lose the service's address with nobody told, so it waits for the rollout.
+    states =
       Repo.all(
         from d in Deployment,
           join: a in assoc(d, :application),
@@ -197,24 +199,34 @@ defmodule Ehos.Deployments.Checks do
             d.environment_id == ^environment.id and d.state in @in_force and
               a.kind == :service and a.name in ^asked,
           distinct: true,
-          select: a.name
+          select: {a.name, d.state}
       )
 
-    case Enum.sort(asked -- deployed) do
+    active = for {name, :active} <- states, do: name
+    rolling_out = for {name, _state} <- states, name not in active, uniq: true, do: name
+
+    case Enum.sort(asked -- active) do
       [] ->
         :ok
 
       missing ->
-        {:error,
-         for name <- missing do
-           "needs.services: the utility service #{name} is not deployed in " <>
-             "#{environment.name}. Promote it to #{environment.name} first, or remove it from " <>
-             "needs.services"
-         end}
+        {:error, Enum.map(missing, &not_active(&1, &1 in rolling_out, environment))}
     end
   end
 
   def services_deployed(_environment, _runtime), do: :ok
+
+  defp not_active(name, true = _rolling_out?, environment),
+    do:
+      "needs.services: the utility service #{name} is still rolling out in " <>
+        "#{environment.name}. Ask again once the deployment of #{name} there is " <>
+        "active"
+
+  defp not_active(name, false = _rolling_out?, environment),
+    do:
+      "needs.services: the utility service #{name} is not deployed in " <>
+        "#{environment.name}. Promote it to #{environment.name} first, or remove it " <>
+        "from needs.services"
 
   # #1614: a utility service's newest deployment gives its callers their address, so one that
   # serves nothing would cut off every application with a service agreement for it there. Refused,
