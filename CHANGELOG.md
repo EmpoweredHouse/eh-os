@@ -29,6 +29,14 @@ GitHub (`docs/releases.md`).
   for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
   stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
 
+### Security
+
+- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, a
+  long label in a domain that a person maps to an application cost the server about a fifth of a
+  second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
+  one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
+  mapped, and is still found and removed by the name it is kept as.
+
 ## [0.30.0] - 2026-11-18
 
 ### Added
