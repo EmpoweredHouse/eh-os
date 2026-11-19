@@ -206,6 +206,26 @@ defmodule Ehos.Operator.ProvisionTest do
     end
   end
 
+  # The administrator stays, and the people it gave a group to for the dropped data lose it.
+  test "a schema made again over kept groups leaves none of the same administrator's grants",
+       %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+    read = Binding.role_name(binding, :read)
+    person = "#{binding.schema}_person"
+    Repo.query!("CREATE ROLE #{person} NOLOGIN")
+    Repo.query!("SET LOCAL ROLE #{administrator}")
+    Repo.query!("GRANT #{read} TO #{person} WITH INHERIT TRUE, SET FALSE")
+    Repo.query!("RESET ROLE")
+    Repo.query!("DROP SCHEMA #{binding.schema}")
+
+    assert %{"provisioned" => true} = provisioned(managing, request)
+
+    for group <- Binding.groups() do
+      assert members(Binding.role_name(binding, group)) ==
+               Enum.sort([[administrator, true, false, false], [managing, true, false, false]])
+    end
+  end
+
   test "a schema there keeps the grants of its groups when it runs again",
        %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
     provisioned(managing, request)

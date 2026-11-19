@@ -444,9 +444,18 @@ defmodule Ehos.Operator.ResourceCheck do
 
   # D-187: a role the managing role granted a group WITH ADMIN, which is not the administrator's
   # now, loses it, and with CASCADE every grant of the group it made with it.
-  defp taken_back(query, administrator) do
-    groups = List.flatten(query.(database_groups_sql(), []))
+  defp taken_back(query, administrator),
+    do: taken_back(query, List.flatten(query.(database_groups_sql(), [])), administrator)
 
+  @doc """
+  Takes `groups` back, with `query` run as the managing role, from every role the managing role
+  granted one of them `WITH ADMIN`, but `administrator` (nil: none is kept), with every grant of
+  the group that role made (`CASCADE`). The hourly check keeps the `administratorRole` the chart
+  names (D-187); the provisioning Job keeps none when it makes a schema again over kept groups,
+  and grants them to it again after (#1708).
+  """
+  @spec taken_back(query(), [String.t()], String.t() | nil) :: :ok
+  def taken_back(query, groups, administrator) do
     former =
       query.(
         """

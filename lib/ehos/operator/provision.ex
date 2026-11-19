@@ -17,8 +17,8 @@ defmodule Ehos.Operator.Provision do
        passwords, each sent as the SCRAM-SHA-256 verifier this module computes, never in clear;
     3. the schema's two group roles, which do not log in (D-171); when the schema is not there
        and the groups are, kept from data that is gone, every `ADMIN OPTION` the managing role
-       gave on them is taken back, with each grant made with it, but the administrator's now
-       (#1708);
+       gave on them is taken back, with each grant made with it, before step 5 gives them to the
+       administrator again (#1708);
     4. the schema, owned by the owner role: the managing role, which holds `ADMIN OPTION` on the
        owner role and may not act as it, is granted `SET` on it for the statement and has it
        taken back after;
@@ -331,7 +331,7 @@ defmodule Ehos.Operator.Provision do
       made? = not schema?(query, binding.schema)
       Enum.each([:owner, :app], &login_role(query, request, roles, found, &1))
       Enum.each(Binding.groups(), &group(query, binding, roles, found, &1))
-      if made?, do: taken_back(query, roles, found, request.administrator)
+      if made?, do: taken_back(query, roles, found)
       schema(query, binding, roles.owner)
       administered(query, roles, request.administrator)
 
@@ -478,7 +478,7 @@ defmodule Ehos.Operator.Provision do
             "another database, or the schema was dropped. EHOS makes no empty schema in its " <>
             "place. If the schema was dropped on purpose, a person who manages resources starts " <>
             "the application again without data on the page of the environment, then deploys " <>
-            "it again. If not, the administrator of the installation puts the entry or the " <>
+            "a new version. If not, the administrator of the installation puts the entry or the " <>
             "data back."
         )
   end
@@ -527,37 +527,14 @@ defmodule Ehos.Operator.Provision do
   end
 
   # #1708, D-187: a schema made again over groups kept from data that is gone gives none of the
-  # old grants of those groups to the new data. Each role but the administrator's now loses the
-  # ADMIN OPTION the managing role gave it, and with CASCADE every grant of the group it made: a
-  # former administrator, and the people it gave the group to, reach nothing the new schema holds.
-  # The hourly check takes back only the groups of a schema that is there, so it does not reach
-  # these.
-  defp taken_back(query, roles, found, administrator) do
+  # old grants of those groups to the new data. Every role loses the ADMIN OPTION the managing
+  # role gave it, the administrator's now included, and with CASCADE every grant of the group it
+  # made: a former administrator, and the people any administrator gave the group to for the old
+  # data, reach nothing the new schema holds. `administered/3` then grants the groups to the
+  # administrator again. The hourly check takes back only the groups of a schema that is there.
+  defp taken_back(query, roles, found) do
     kept = for group <- Binding.groups(), Map.has_key?(found, roles[group]), do: roles[group]
-
-    former =
-      query.(
-        """
-        SELECT g.rolname, m.rolname FROM pg_catalog.pg_auth_members a
-        JOIN pg_catalog.pg_roles g ON g.oid = a.roleid
-        JOIN pg_catalog.pg_roles m ON m.oid = a.member
-        WHERE g.rolname = ANY($1) AND a.admin_option
-          AND a.grantor = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
-          AND m.rolname <> current_user AND m.rolname IS DISTINCT FROM $2::text
-        ORDER BY 1, 2
-        """,
-        [kept, administrator]
-      )
-
-    for [group, member] <- former do
-      _rows =
-        query.(
-          "REVOKE #{quoted(group)} FROM #{quoted(member)} GRANTED BY CURRENT_USER CASCADE",
-          []
-        )
-    end
-
-    :ok
+    ResourceCheck.taken_back(query, kept, nil)
   end
 
   # D-170: the administrator grants a group as themselves, never signing in as the managing role.
