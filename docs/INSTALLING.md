@@ -853,9 +853,10 @@ says.
 
 What you need first:
 
-- A PostgreSQL server at version 16 or later, for EHOS alone. The check of a second database of
-  EHOS on the same server fails. Applications on one server also share its connections, its
-  catalogue and its locks.
+- A PostgreSQL server at version 16 or later. Several databases of EHOS can be on one server, and
+  the roles that EHOS makes for each database connect to that database only. You, the managing
+  role and the `administratorRole` can give a role the right to connect to more. Applications on one server share its
+  connections, its catalogue and its locks.
 - A route from the server of EHOS to a private address of the database. On GCP, use VPC peering
   or Private Service Connect. On AWS, use the same VPC. Write down the subnets that the database answers
   from, each `/20` or narrower. A managed database changes its address when it fails over.
@@ -902,9 +903,10 @@ What you need first:
    \password "ehos_manager"
    ```
 
-The statements make the managing role `ehos_manager`. It may create roles, and may create schemas
-in `apps` alone. They also take from `PUBLIC` the right to connect to each other database of the
-server. `PUBLIC` keeps the right to connect to `apps`, which the roles of EHOS need. `psql` shows a
+The statements make the managing role `ehos_manager`. It may create roles, may create schemas in
+`apps` alone, and may give the roles that EHOS makes the right to connect to `apps`. The
+statements also take from `PUBLIC` the right to connect to each database of the server, `apps`
+included: a role connects to `apps` only when EHOS or you give it that right. `psql` shows a
 warning for a database that you do not own. Ask its owner to run the same `REVOKE`, or the check
 fails.
 
@@ -1456,9 +1458,10 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, allow only SSL connections; on RDS, set `rds.force_ssl` to 1 |
 | `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |
 | `✗ version: The server runs PostgreSQL 17, and the chart lists 16` | The entry gives another version | Correct the version of the entry |
+| `✗ grantConnect: The managing role may not grant CONNECT on the database` | The managing role cannot give the roles of EHOS the right to connect | As the owner of the database, run `GRANT CONNECT ON DATABASE "apps" TO "ehos_manager" WITH GRANT OPTION;` |
 | `✗ superuser`, `✗ createDatabase`, `✗ createRole` or `✗ memberships` | The managing role has more rights than EHOS needs, or fewer | Run the statements of `ehosctl resources prepare-sql` again for a new role, or change the role as the line says. Do not give EHOS the administrator role of the provider |
 | `✗ publicDatabase: PUBLIC holds …` | Every role may create objects in the database of EHOS | Run the `REVOKE` that the line names, as your own role |
-| `✗ publicConnect: PUBLIC may connect to …` | Every role may connect to another database of the server | Run `REVOKE CONNECT ON DATABASE … FROM PUBLIC` as the owner of each database that the line names. A second database of EHOS on the same server does not pass: give EHOS a server of its own |
+| `✗ publicConnect: PUBLIC may connect to …` | Every role may connect to a database of the server, the database of EHOS included | Run `REVOKE CONNECT ON DATABASE … FROM PUBLIC` as the owner of each database that the line names. Before you take it from the database of EHOS on an installation that ran before, give the managing role the right in the row above. Applications there then cannot open new connections until the next check passes, within the hour, and EHOS gives their roles the right. Do not give the roles of EHOS `CONNECT` yourself: a removal then cannot drop them |
 | `✗ administratorRole: …` | The entry names no role of your own as `administratorRole` | Name the role that you sign in with, not the managing role, a role of PostgreSQL or a role that the provider gives every user |
 | `✗ overlap: … covers …` | A listed range also holds the nodes, the pods or the services of the cluster | List only the subnets of the database |
 | `needs.database: billing, bound in production, is a database outside the installation that EHOS has not found fit` | EHOS refuses a deployment while the check of its database does not pass | Fix what `ehosctl resources check billing` says, then deploy again |

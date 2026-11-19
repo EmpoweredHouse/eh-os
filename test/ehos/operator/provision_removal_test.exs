@@ -15,6 +15,8 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
     administrator = "removal_dba_#{suffix}"
     Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
     Repo.query!("GRANT CREATE ON DATABASE #{database()} TO #{managing}")
+    # D-189: the administrator's preparation, so the Job grants CONNECT to what it makes.
+    Repo.query!("GRANT CONNECT ON DATABASE #{database()} TO #{managing} WITH GRANT OPTION")
     Repo.query!("CREATE ROLE #{administrator} NOLOGIN")
     application = "ledger#{suffix}"
 
@@ -56,6 +58,16 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
         "WHERE rolname LIKE $1 ORDER BY rolname",
       [binding.schema <> "\\_%"]
     ).rows
+  end
+
+  # The roles granted CONNECT on the database, from its own list of grants (D-189).
+  defp connect_granted do
+    Repo.query!(
+      "SELECT r.rolname::text FROM pg_database d, aclexplode(d.datacl) a " <>
+        "JOIN pg_roles r ON r.oid = a.grantee " <>
+        "WHERE d.datname = current_database() AND a.privilege_type = 'CONNECT'"
+    ).rows
+    |> List.flatten()
   end
 
   defp schema?(schema),
@@ -257,6 +269,38 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
              }
 
       assert length(roles(binding)) == 4
+    end
+
+    # D-189: the reclaim Job signs in as the owner role, which a provisioning before D-189 granted
+    # no CONNECT of its own, once PUBLIC has none.
+    test "grants the owner role CONNECT before the reclaim Job, for a binding provisioned before",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      owner = Binding.role_name(binding, :owner)
+      Repo.query!(~s|SET LOCAL ROLE #{managing}|)
+      Repo.query!(~s|REVOKE CONNECT ON DATABASE "#{database()}" FROM "#{owner}"|)
+      Repo.query!("RESET ROLE")
+      refute owner in connect_granted()
+
+      assert %{"reason" => "SchemaNotDropped"} = removed(managing, binding)
+      assert owner in connect_granted()
+    end
+
+    # Review of D-189's build: without the grant option the GRANT only warns, and the reclaim Job
+    # would fail to sign in with no line saying why.
+    test "refuses before the reclaim Job when the managing role may not grant CONNECT",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      owner = Binding.role_name(binding, :owner)
+
+      Repo.query!(
+        "REVOKE GRANT OPTION FOR CONNECT ON DATABASE #{database()} FROM #{managing} CASCADE"
+      )
+
+      refute owner in connect_granted()
+
+      assert %{"provisioned" => false, "reason" => "ManagingRoleRefused"} =
+               removed(managing, binding)
     end
 
     # Before the reclaim Job, so a schema of roles not made to be dropped is never dropped.

@@ -413,7 +413,9 @@ defmodule Ehos.Dev.OutsideDatabase do
     CREATE ROLE "#{@administrator}" WITH LOGIN PASSWORD '#{password.("dba")}';
     CREATE DATABASE "#{@database}";
     GRANT CREATE ON DATABASE "#{@database}" TO "#{@manager}";
-    REVOKE CREATE, TEMPORARY ON DATABASE "#{@database}" FROM PUBLIC;
+    GRANT CONNECT ON DATABASE "#{@database}" TO "#{@manager}" WITH GRANT OPTION;
+    GRANT CONNECT ON DATABASE "#{@database}" TO "#{@administrator}";
+    REVOKE CONNECT, CREATE, TEMPORARY ON DATABASE "#{@database}" FROM PUBLIC;
     REVOKE CONNECT ON DATABASE "postgres" FROM PUBLIC;
     REVOKE CONNECT ON DATABASE "template1" FROM PUBLIC;
     """

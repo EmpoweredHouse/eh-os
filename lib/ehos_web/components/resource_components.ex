@@ -67,9 +67,10 @@ defmodule EhosWeb.ResourceComponents do
   def line("superuser"), do: "The managing role is no superuser"
   def line("createDatabase"), do: "The managing role cannot create databases"
   def line("createRole"), do: "The managing role can create roles"
+  def line("grantConnect"), do: "The managing role can grant CONNECT"
   def line("memberships"), do: "The managing role holds no other role"
   def line("publicDatabase"), do: "PUBLIC cannot create in the database"
-  def line("publicConnect"), do: "PUBLIC cannot connect to other databases"
+  def line("publicConnect"), do: "PUBLIC cannot connect to any database"
   def line("administratorRole"), do: "The administrator's role"
   def line("overlap"), do: "The address ranges are outside the cluster"
   def line(name), do: name

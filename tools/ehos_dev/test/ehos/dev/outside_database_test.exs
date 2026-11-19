@@ -74,7 +74,8 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       init = OutsideDatabase.init(dir)
       assert init =~ ~s(CREATE ROLE "ehos_manager" WITH LOGIN CREATEROLE NOCREATEDB)
       assert init =~ ~s(GRANT CREATE ON DATABASE "apps" TO "ehos_manager";)
-      assert init =~ ~s(REVOKE CREATE, TEMPORARY ON DATABASE "apps" FROM PUBLIC;)
+      assert init =~ ~s(GRANT CONNECT ON DATABASE "apps" TO "ehos_manager" WITH GRANT OPTION;)
+      assert init =~ ~s(REVOKE CONNECT, CREATE, TEMPORARY ON DATABASE "apps" FROM PUBLIC;)
     end
 
     test "starts no second server when one runs, and keeps its CA", %{tmp_dir: dir} do

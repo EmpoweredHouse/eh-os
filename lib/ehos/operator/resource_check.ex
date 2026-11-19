@@ -17,13 +17,16 @@ defmodule Ehos.Operator.ResourceCheck do
     * `version`: PostgreSQL 16 or later, and the major version the chart lists;
     * `superuser`, `createDatabase`, `createRole`: the managing role is no superuser, may not
       create databases, and may create roles;
+    * `grantConnect`: the managing role holds `CONNECT WITH GRANT OPTION` on the database, which
+      the provisioning Job grants to each role it makes (D-189);
     * `memberships`: the managing role is a member, itself or through another role, of no role
       but an `ehos_` one that may log in to nothing more: not of a provider's administrator role,
       nor of a predefined role, nor of a superuser, nor of a role that may create databases or
       pass row security;
     * `publicDatabase`: `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database;
-    * `publicConnect`: `PUBLIC` holds no `CONNECT` on another database that takes connections, a
-      provider's own aside;
+    * `publicConnect`: `PUBLIC` holds no `CONNECT` on a database that takes connections, this one
+      included, a provider's own aside: the roles EHOS makes connect through their own grant
+      (D-189);
     * `administratorRole`, when the chart names one: the role exists, is not the managing role,
       is not a predefined role, and is not a role a provider gives every user.
 
@@ -363,8 +366,28 @@ defmodule Ehos.Operator.ResourceCheck do
         "The managing role may create roles.",
         "The managing role may not create roles. Run ALTER ROLE with CREATEROLE for it."
       ),
+      grant_connect(query),
       memberships(query)
     ]
+  end
+
+  # D-189: the provisioning Job grants CONNECT on the database to each role it makes, which a GRANT
+  # without the grant option would only warn about.
+  defp grant_connect(query) do
+    [[granted]] =
+      query.(
+        "SELECT has_database_privilege(current_user, current_database(), " <>
+          "'CONNECT WITH GRANT OPTION')",
+        []
+      )
+
+    line(
+      granted,
+      "grantConnect",
+      "The managing role may grant CONNECT on the database.",
+      "The managing role may not grant CONNECT on the database. As the owner of the database, " <>
+        "run GRANT CONNECT ON DATABASE ... TO it WITH GRANT OPTION."
+    )
   end
 
   defp superuser_fix,
@@ -435,7 +458,7 @@ defmodule Ehos.Operator.ResourceCheck do
     others =
       query.(
         "SELECT datname FROM pg_catalog.pg_database WHERE datallowconn " <>
-          "AND datname <> current_database() AND NOT (datname = ANY($1)) " <>
+          "AND NOT (datname = ANY($1)) " <>
           "AND has_database_privilege('public', oid, 'CONNECT') ORDER BY datname",
         [@providers_databases]
       )
@@ -444,7 +467,7 @@ defmodule Ehos.Operator.ResourceCheck do
       public_database(create, temporary),
       case List.flatten(others) do
         [] ->
-          passed("publicConnect", "PUBLIC may connect to no other database.")
+          passed("publicConnect", "PUBLIC may connect to no database.")
 
         names ->
           failed(

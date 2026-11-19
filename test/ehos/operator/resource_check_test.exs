@@ -21,6 +21,8 @@ defmodule Ehos.Operator.ResourceCheckTest do
     [[number]] = Repo.query!("SELECT current_setting('server_version_num')::int").rows
 
     Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+    # D-189: the administrator's preparation, so the managing role may grant CONNECT.
+    Repo.query!("GRANT CONNECT ON DATABASE #{database()} TO #{managing} WITH GRANT OPTION")
     Repo.query!("CREATE ROLE #{administrator} NOLOGIN")
 
     %{
@@ -31,12 +33,12 @@ defmodule Ehos.Operator.ResourceCheckTest do
     }
   end
 
-  # What an administrator's preparation takes from PUBLIC (D-170).
+  # What an administrator's preparation takes from PUBLIC (D-170): CONNECT on every database, this
+  # one included (D-189).
   defp prepared do
     Repo.query!("REVOKE TEMPORARY, CREATE ON DATABASE #{database()} FROM PUBLIC")
 
     for [name] <- Repo.query!("SELECT datname FROM pg_database WHERE datallowconn").rows,
-        name != database(),
         do: Repo.query!(~s|REVOKE CONNECT ON DATABASE "#{name}" FROM PUBLIC|)
   end
 
@@ -72,7 +74,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
 
   defp lines(result), do: Map.new(result["checks"], &{&1["name"], &1["passed"]})
 
-  test "a managing role prepared as D-170 says is fit, and the administrator gets each group",
+  test "a managing role prepared as D-170 and D-189 say is fit, and the administrator gets each group",
        %{managing: managing, administrator: administrator, schema: schema, version: version} =
          context do
     prepared()
@@ -87,6 +89,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
              "superuser" => true,
              "createDatabase" => true,
              "createRole" => true,
+             "grantConnect" => true,
              "memberships" => true,
              "publicDatabase" => true,
              "publicConnect" => true,
@@ -355,6 +358,40 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert Enum.find(result["checks"], &(&1["name"] == "publicConnect"))["message"] ==
              "PUBLIC may connect to template1. Run REVOKE CONNECT ON DATABASE ... FROM PUBLIC " <>
                "for each."
+  end
+
+  # D-189: the roles EHOS makes connect through their own grant, so PUBLIC needs CONNECT on no
+  # database, the entry's own included, and a second database of EHOS on the server passes too.
+  test "PUBLIC holding CONNECT on the entry's own database fails", %{
+    managing: managing,
+    version: version
+  } do
+    prepared()
+    Repo.query!(~s|GRANT CONNECT ON DATABASE "#{database()}" TO PUBLIC|)
+    result = checked(managing, version, nil)
+
+    assert %{"publicConnect" => false} = lines(result)
+
+    assert Enum.find(result["checks"], &(&1["name"] == "publicConnect"))["message"] ==
+             "PUBLIC may connect to #{database()}. Run REVOKE CONNECT ON DATABASE ... FROM " <>
+               "PUBLIC for each."
+  end
+
+  # D-189: a GRANT without the grant option only warns, so the provisioning Job would grant
+  # nothing.
+  test "a managing role that may not grant CONNECT on the database fails", %{version: version} do
+    prepared()
+    managing = "check_nogrant_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{managing} NOLOGIN CREATEROLE")
+    Repo.query!("GRANT CONNECT ON DATABASE #{database()} TO #{managing}")
+    result = checked(managing, version, nil)
+
+    assert %{"grantConnect" => false} = lines(result)
+    refute ResourceCheck.fit?(result)
+
+    assert Enum.find(result["checks"], &(&1["name"] == "grantConnect"))["message"] ==
+             "The managing role may not grant CONNECT on the database. As the owner of the " <>
+               "database, run GRANT CONNECT ON DATABASE ... TO it WITH GRANT OPTION."
   end
 
   test "a managing role that failed a line grants the administrator nothing",

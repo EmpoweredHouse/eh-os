@@ -20,16 +20,17 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
     Postgrex.query!(admin, "CREATE ROLE #{managing} NOLOGIN CREATEROLE", [])
     Postgrex.query!(admin, "GRANT CREATE ON DATABASE #{database()} TO #{managing}", [])
 
+    Postgrex.query!(
+      admin,
+      "GRANT CONNECT ON DATABASE #{database()} TO #{managing} WITH GRANT OPTION",
+      []
+    )
+
     on_exit(fn ->
       {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
-
-      for sql <- [
-            "DROP SCHEMA IF EXISTS #{schema}",
-            "DROP ROLE IF EXISTS #{schema}_owner, #{schema}_app, #{schema}_read, #{schema}_write",
-            "REVOKE CREATE ON DATABASE #{database()} FROM #{managing}",
-            "DROP ROLE IF EXISTS #{managing}"
-          ],
-          do: Postgrex.query!(admin, sql, [])
+      Postgrex.query!(admin, "DROP SCHEMA IF EXISTS #{schema}", [])
+      dropped(admin, schema, managing)
+      Postgrex.query!(admin, "DROP ROLE IF EXISTS #{managing}", [])
     end)
 
     {:ok, conn} =
@@ -52,7 +53,7 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       administrator: nil
     }
 
-    %{admin: admin, conn: conn, request: request, schema: schema}
+    %{admin: admin, conn: conn, request: request, schema: schema, managing: managing}
   end
 
   describe "the Job's transaction" do
@@ -143,6 +144,102 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
     end
   end
 
+  # Review of D-189's build: a GRANT on the database writes its row in pg_database, and a second
+  # transaction that writes it meanwhile fails once the first commits. A Job waits for another's.
+  describe "two Jobs on one database" do
+    test "the second waits for the first's grants, then grants its own", %{
+      admin: admin,
+      conn: conn,
+      request: request
+    } do
+      config = Repo.config() |> Keyword.take([:hostname, :port, :database, :username, :password])
+      other = "provision_other_#{System.unique_integer([:positive])}"
+      Postgrex.query!(admin, "CREATE ROLE #{other} NOLOGIN", [])
+
+      on_exit(fn ->
+        {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+        Postgrex.query!(admin, "REVOKE CONNECT ON DATABASE #{database()} FROM #{other}", [])
+        Postgrex.query!(admin, "DROP ROLE IF EXISTS #{other}", [])
+      end)
+
+      {:ok, first} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+      [[backend]] = Postgrex.query!(conn, "SELECT pg_backend_pid()", []).rows
+      test = self()
+
+      # Another Job's transaction, which has written the database's grants and not committed.
+      holder =
+        Task.async(fn ->
+          Postgrex.transaction(first, fn first ->
+            # Ehos.Operator.Provision's lock on the database's grants.
+            Postgrex.query!(first, "SELECT pg_advisory_xact_lock($1)", [0x45484447])
+            Postgrex.query!(first, "GRANT CONNECT ON DATABASE #{database()} TO #{other}", [])
+            send(test, :held)
+            receive do: (:commit -> :ok)
+          end)
+        end)
+
+      assert_receive :held, 5_000
+
+      second =
+        Task.async(fn -> Postgrex.transaction(conn, &Provision.transaction(&1, request)) end)
+
+      # The second waits on a lock, the advisory one or, without it, the row's: then the first
+      # commits.
+      waiting(admin, backend)
+      send(holder.pid, :commit)
+
+      assert {:ok, :ok} = Task.await(holder)
+      assert {:ok, %{"provisioned" => true}} = Task.await(second, 15_000)
+    end
+  end
+
+  # D-189: the answer before the reclaim Job is a refusal, and still commits the owner role's
+  # CONNECT, which the reclaim Job signs in with.
+  describe "the removal's transaction before the reclaim Job" do
+    test "commits the owner role's CONNECT", %{admin: admin, conn: conn, request: request} do
+      binding = %{request.binding | reclaim: true}
+
+      {:ok, %{"provisioned" => true}} =
+        Postgrex.transaction(conn, &Provision.transaction(&1, %{request | binding: binding}))
+
+      owner = Binding.role_name(binding, :owner)
+      Postgrex.query!(conn, ~s|REVOKE CONNECT ON DATABASE "#{database()}" FROM "#{owner}"|, [])
+      refute owner in connect_granted(admin)
+
+      assert {:ok, %{"reason" => "SchemaNotDropped"}} =
+               Postgrex.transaction(conn, &Provision.removal_transaction(&1, %{binding: binding}))
+
+      assert owner in connect_granted(admin)
+    end
+  end
+
+  defp waiting(admin, backend, tries \\ 200) do
+    case Postgrex.query!(admin, "SELECT count(*) FROM pg_locks WHERE pid = $1 AND NOT granted", [
+           backend
+         ]).rows do
+      [[0]] when tries > 0 ->
+        Process.sleep(25)
+        waiting(admin, backend, tries - 1)
+
+      [[0]] ->
+        flunk("the second Job never waited on a lock")
+
+      _waiting ->
+        :ok
+    end
+  end
+
+  defp connect_granted(admin) do
+    Postgrex.query!(
+      admin,
+      "SELECT r.rolname::text FROM pg_database d, aclexplode(d.datacl) a " <>
+        "JOIN pg_roles r ON r.oid = a.grantee " <>
+        "WHERE d.datname = current_database() AND a.privilege_type = 'CONNECT'",
+      []
+    ).rows
+    |> List.flatten()
+  end
+
   # What the provisioning made for a binding whose data is dropped, committed, and its schema
   # dropped as the reclaim Job would.
   defp provisioned_to_drop(%{admin: admin, conn: conn, request: request, schema: schema}) do
@@ -172,10 +269,10 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       on_exit(fn ->
         {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
 
+        Postgrex.query!(admin, "DROP SCHEMA IF EXISTS #{schema} CASCADE", [])
+        dropped(admin, schema, manager)
+
         for sql <- [
-              "DROP SCHEMA IF EXISTS #{schema} CASCADE",
-              "DROP ROLE IF EXISTS #{schema}_owner, #{schema}_app, #{schema}_read, #{schema}_write",
-              "REVOKE CREATE ON DATABASE #{database()} FROM #{manager}",
               "DROP ROLE IF EXISTS #{manager}",
               "REVOKE CREATE ON DATABASE #{database()} FROM #{dba}",
               "DROP ROLE IF EXISTS #{dba}"
@@ -191,6 +288,13 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       # The administrator makes the managing role, as the guide says; EHOS provisions as it.
       Postgrex.query!(as_dba, "CREATE ROLE #{manager} NOLOGIN CREATEROLE", [])
       Postgrex.query!(admin, "GRANT CREATE ON DATABASE #{database()} TO #{manager}", [])
+
+      Postgrex.query!(
+        admin,
+        "GRANT CONNECT ON DATABASE #{database()} TO #{manager} WITH GRANT OPTION",
+        []
+      )
+
       Postgrex.query!(conn, "SET ROLE #{manager}", [])
 
       {:ok, %{"provisioned" => true}} =
@@ -232,6 +336,8 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
             ~s|ALTER DEFAULT PRIVILEGES FOR ROLE "#{schema}_owner" GRANT EXECUTE ON ROUTINES TO PUBLIC|,
             ~s|SET ROLE "#{manager}"|,
             ~s|REVOKE "#{schema}_owner" FROM "#{manager}"|,
+            # D-189: the CONNECT the provisioning granted them, which DROP ROLE would refuse.
+            ~s|REVOKE CONNECT ON DATABASE "#{database()}" FROM "#{schema}_read", "#{schema}_write", "#{schema}_app", "#{schema}_owner"|,
             ~s|DROP ROLE "#{schema}_read", "#{schema}_write", "#{schema}_app", "#{schema}_owner"|,
             "RESET ROLE",
             ~s|REVOKE "#{manager}" FROM CURRENT_USER|
@@ -253,6 +359,19 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
   end
 
   defp database, do: Repo.config()[:database]
+
+  # The binding's roles, each with the CONNECT the managing role granted it (D-189): a superuser's
+  # REVOKE acts as the database's owner, so it takes the managing role's grant option back with
+  # CASCADE, which takes what the managing role granted with it; then the roles go.
+  defp dropped(admin, schema, managing) do
+    Postgrex.query!(
+      admin,
+      "REVOKE CREATE, CONNECT ON DATABASE #{database()} FROM #{managing} CASCADE",
+      []
+    )
+
+    for role <- made(admin, schema), do: Postgrex.query!(admin, ~s|DROP ROLE "#{role}"|, [])
+  end
 
   defp password, do: Binding.new_password()
 end

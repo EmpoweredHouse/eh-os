@@ -250,9 +250,11 @@ entry, and `mix ehos.cluster down` deletes the container with the cluster. The p
 are in `_build/k3d/outside-database/`, on this machine alone. To run psql on the server as its
 superuser: `docker exec -it ehos-outside-database psql -U postgres -d apps`.
 
-The server holds one database of EHOS. A second entry on the same server does not pass its check,
-because each database lets `PUBLIC` connect
-([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739)).
+The server can hold more than one database of EHOS: `PUBLIC` connects to none, and the roles of each
+database connect to that database alone. A server that this command started before it gave the
+managing role the right to grant `CONNECT` fails the check's `grantConnect` and `publicConnect`
+lines. The command does not start a second server while one runs, so delete the old one first:
+`docker rm -f ehos-outside-database`, then run the command again.
 
 `test/cluster/external_resource_test.exs` starts servers of its own, which stand for four cases of
 the check, and does not use this one.
