@@ -86,14 +86,20 @@ may approve for each caller, and agrees for each caller's side, so none is cut o
 ([`Ehos.Promotions.Callers`](../../../lib/ehos/promotions/callers.ex),
 [`test/ehos/service_hosts_promotion_test.exs`](../../../test/ehos/service_hosts_promotion_test.exs)). While it holds, the operator
 admits the workload pods of that application, and no other pod, to the service's ports, and gives
-them the service's address; a change reaches the cluster without a deployment of either side,
-also while the service's rollout is stalled
+them the service's address. The address names a port of the entry's `Service` that does not move
+when the service serves the entry on another port, so a caller keeps it
+([`Ehos.Cluster.entry_port/0`](../../../lib/ehos/cluster.ex)). A change reaches the cluster without
+a deployment of either side, also while the service's rollout is stalled
 ([D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md),
 [the operator's network rules](../operation/operator-and-cluster-objects.md#the-network),
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
 refuses to deploy an application to a production environment where a utility service it asks for
-has no deployment, and in an ephemeral environment of its own gives it no address
-([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)). A build
+has no active deployment, so a first rollout of the service that fails takes no address from a
+caller, and in an ephemeral environment of its own gives it no address
+([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)). It
+refuses a deployment of the service that serves nothing while a service agreement names it, and
+takes down an ephemeral environment's callers with the service, so no other path takes the service
+from under them. A build
 may carry the service's OpenAPI file, which EHOS keeps as it came and gives as a download
 ([the bundle](../../bundle.md)). A workload with no contract can still be deployed by writing an
 application's manifest for it by hand, with a capability and a role, and EHOS cannot tell it from
@@ -132,11 +138,6 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
   is already open stays open
   ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
-- **A utility service whose first deployment fails.** A caller deployed while the service's first
-  rollout runs gets the address, and loses it if that rollout fails
-  ([#1706](https://github.com/EmpoweredHouse/eh-os/issues/1706)). EHOS refuses a deployment of the
-  service that serves nothing while a service agreement names it, and takes down an ephemeral
-  environment's callers with the service, so no other path takes the service from under them.
 - **A utility service in a pull request preview.** The target: an environment template names, for
   an application, the utility services to copy into each of its previews from a production
   environment, where the version deployed there asks for them

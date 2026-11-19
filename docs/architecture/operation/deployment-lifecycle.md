@@ -46,7 +46,9 @@ first so it cannot be removed meanwhile, and keeps it; a promotion and a rotatio
 
 - **pending → activating** once its object is written to the cluster, or **failed** if the cluster
   refuses it.
-- **activating → active** once its workload is available; the deployment it replaces becomes
+- **activating → active** once its workload is available, or once the operator reports that it
+  was available, though a later rollout of it (a restart, a new service agreement, a switched
+  mapped domain) has not finished; the deployment it replaces becomes
   **superseded**, and any promotion waiting on that one is withdrawn. A pending or activating
   deployment overtaken by a later one is superseded too.
 - **activating → failed** only when the operator marks its rollout stalled ([D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)).

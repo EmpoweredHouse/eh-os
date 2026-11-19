@@ -9,8 +9,33 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- EHOS deploys an application that asks for a utility service to a production environment only
+  once the service's deployment there is active. While the service rolls out, the deployment and a
+  promotion's request and approval are refused, and the reason says to ask again once it is
+  active. Before, the application got the service's address at once, and lost it if that rollout
+  failed.
+- The address of an entry inside the installation, which a caller of a utility service gets in
+  `EHOS_SERVICE_<NAME>_URL`, uses port 8080, whatever port the entry is served on. When a utility
+  service moves an entry to another port, its callers keep their address and are not started
+  again. The entry's own port still answers, for an address given before. When the operator is
+  upgraded, each caller of an entry not on port 8080 starts again once; if the operator is rolled
+  back, such a caller reaches the service only once it has started again.
+
+### Fixed
+
+- A deployment whose workload was available once moves to active, though a later rollout of it,
+  for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
+  stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
+
 ### Security
 
+- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, a
+  long label in a domain that a person maps to an application cost the server about a fifth of a
+  second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
+  one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
+  mapped, and is still found and removed by the name it is kept as.
 - In a person's own activity, in the console and through EHOS's API, a refused row shows its
   application only when the person may open that application, and its environment only when they
   may open the application there. A refused service agreement, people agreement, mail agreement or

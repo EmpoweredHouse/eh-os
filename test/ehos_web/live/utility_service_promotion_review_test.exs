@@ -61,8 +61,8 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
     }
 
     # The service in production, and one application there with a service agreement for it.
-    promoted(c, c.service, candidate(c, c.service, service_manifest(c.service, [])))
-    promoted(c, c.caller, candidate(c, c.caller, caller_manifest(c.caller, c.service)))
+    {:ok, _} = promoted(c, c.service, candidate(c, c.service, service_manifest(c.service, [])))
+    {:ok, _} = promoted(c, c.caller, candidate(c, c.caller, caller_manifest(c.caller, c.service)))
     service = Applications.get_application_by_name(c.service)
     caller = Applications.get_application_by_name(c.caller)
     {:ok, _} = Agreements.agree(admin, service.id, caller.id, c.production.id)
@@ -172,7 +172,13 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
 
   defp promoted(c, name, candidate) do
     {:ok, promotion} = Promotions.request(c.admin, name, candidate.id, c.production.name)
-    {:ok, _} = Promotions.approve(Scope.for_person(c.approver), promotion.id)
+    # #1706: an application that asks for a utility service is deployed in production only beside
+    # an active deployment of it, so what a promotion deploys is moved to active as the poller would.
+    with {:ok, %{deployment: %Deployment{} = deployed}} = approved <-
+           Promotions.approve(Scope.for_person(c.approver), promotion.id) do
+      activated(deployed)
+      approved
+    end
   end
 
   defp service_manifest(name, egress) do

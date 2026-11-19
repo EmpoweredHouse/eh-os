@@ -1,7 +1,7 @@
 defmodule Ehos.ServiceCallsTest do
   # D-175: an application that asks for a utility service reaches production only where the service
-  # runs: the promotion's approval is refused, before anything reaches the cluster, while the
-  # service has no deployment in force there. In an ephemeral environment of its own, where no
+  # runs: the promotion's request and approval are refused, before anything reaches the cluster,
+  # while the service has no active deployment there (#1706). In an ephemeral environment of its own, where no
   # utility service runs, it is deployed and given no address.
   use Ehos.DataCase, async: true
 
@@ -123,7 +123,13 @@ defmodule Ehos.ServiceCallsTest do
 
   defp promoted(c, name, candidate) do
     {:ok, promotion} = Promotions.request(c.admin, name, candidate.id, c.production.name)
-    Promotions.approve(c.approver, promotion.id)
+    # #1706: an application that asks for a utility service is deployed in production only beside
+    # an active deployment of it, so what a promotion deploys is moved to active as the poller would.
+    with {:ok, %{deployment: %Deployment{} = deployed}} = approved <-
+           Promotions.approve(c.approver, promotion.id) do
+      activated(deployed)
+      approved
+    end
   end
 
   test "an application is deployed in an ephemeral environment of its own, with no address", c do
@@ -194,6 +200,50 @@ defmodule Ehos.ServiceCallsTest do
     assert {:ok, %Promotion{state: :approved}} = promoted(c, c.caller, caller)
     assert_received {:written, %{"application" => application, "services" => [_asked]}}
     assert application == c.caller
+  end
+
+  # #1706: a caller deployed beside the service's first rollout would lose the address if that
+  # rollout failed, so it waits until the service's deployment there is active.
+  test "a promotion of an application is refused while the utility service is rolling out there",
+       c do
+    caller = candidate(c, c.caller, caller_manifest(c.caller, c.service))
+    service = candidate(c, c.service, service_manifest(c.service))
+    {:ok, request} = Promotions.request(c.admin, c.service, service.id, c.production.name)
+
+    {:ok, %Promotion{deployment: rolling_out}} = Promotions.approve(c.approver, request.id)
+    assert rolling_out.state in [:pending, :activating]
+    flush_written()
+
+    reason =
+      "needs.services: the utility service #{c.service} is still rolling out in " <>
+        "#{c.production.name}. Ask again once the deployment of #{c.service} there is " <>
+        "active"
+
+    assert Promotions.request(c.admin, c.caller, caller.id, c.production.name) ==
+             {:error, {:would_be_refused, [reason]}}
+
+    activated(rolling_out)
+    assert {:ok, %Promotion{state: :approved}} = promoted(c, c.caller, caller)
+  end
+
+  # #1706: a newer deployment of the service, failed or still rolling out, leaves the earlier one
+  # active, which still lets a caller in.
+  test "a promotion of an application goes through beside an earlier active deployment of the " <>
+         "utility service, while a newer one rolls out or failed",
+       c do
+    caller = candidate(c, c.caller, caller_manifest(c.caller, c.service))
+    service = candidate(c, c.service, service_manifest(c.service))
+    {:ok, %Promotion{deployment: active}} = promoted(c, c.service, service)
+    {:ok, request} = Promotions.request(c.admin, c.service, service.id, c.production.name)
+    {:ok, %Promotion{deployment: newer}} = Promotions.approve(c.approver, request.id)
+    assert {Repo.reload!(active).state, newer.state in [:pending, :activating]} == {:active, true}
+    flush_written()
+
+    assert {:ok, %Promotion{state: :requested} = rolling} =
+             Promotions.request(c.admin, c.caller, caller.id, c.production.name)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^newer.id), set: [state: :failed])
+    assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.approver, rolling.id)
   end
 
   test "an approval is refused when the utility service is gone since the request", c do

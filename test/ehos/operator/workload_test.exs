@@ -151,10 +151,20 @@ defmodule Ehos.Operator.WorkloadTest do
       assert %{
                "EHOS_SERVICE_INVOICE_PDF_URL" =>
                  "http://invoice-pdf-http.ehos-env-production.svc:8080",
-               "EHOS_SERVICE_STAMPS_URL" => "http://stamps.ehos-env-production.svc:4000"
+               "EHOS_SERVICE_STAMPS_URL" => "http://stamps.ehos-env-production.svc:8080"
              } = variables(container(deployment))
 
       refute Map.has_key?(variables(migration(deployment)), "EHOS_SERVICE_STAMPS_URL")
+    end
+
+    # #1693: the entry's own port is not in the address, so a caller's pods do not change when the
+    # service moves the entry.
+    test "gives the same address whatever port the service's entry is on" do
+      call = %{"service" => "invoice-pdf", "entry" => "http", "port" => 8080}
+      before = deployment(calling([call]))
+      moved = deployment(calling([Map.put(call, "port", 9090)]))
+
+      assert moved["spec"]["template"] == before["spec"]["template"]
     end
 
     test "gives an application that calls none no address" do
@@ -831,13 +841,40 @@ defmodule Ehos.Operator.WorkloadTest do
                http["paths"]
     end
 
+    # #1693: a caller's address and the public route name port 8080, so an entry that moves its
+    # port keeps its address; the entry's own port is kept for an address given before.
+    test "an entry's Service answers on port 8080 and on the entry's own port, both to the entry by name" do
+      [web, api] = Workload.services(workload!())
+
+      assert web["spec"]["ports"] == [
+               %{"name" => "web", "port" => 8080, "targetPort" => "web", "protocol" => "TCP"},
+               %{"name" => "0-own", "port" => 4000, "targetPort" => "web", "protocol" => "TCP"}
+             ]
+
+      assert api["spec"]["ports"] == [
+               %{"name" => "api", "port" => 8080, "targetPort" => "api", "protocol" => "TCP"},
+               %{"name" => "0-own", "port" => 4002, "targetPort" => "api", "protocol" => "TCP"}
+             ]
+    end
+
+    test "an entry served on port 8080 has its Service answer once" do
+      [served] =
+        Workload.services(
+          workload!(%{"serves" => [%{"name" => "web", "port" => 8080, "public" => true}]})
+        )
+
+      assert served["spec"]["ports"] == [
+               %{"name" => "web", "port" => 8080, "targetPort" => "web", "protocol" => "TCP"}
+             ]
+    end
+
     test "an address's Service names the entry's own Service in its environment, on its port" do
       [{_host_label, service, _ingress}] = Workload.addresses(workload!(), settings(), @uid)
 
       assert service["spec"] == %{
                "type" => "ExternalName",
                "externalName" => "ledger.ehos-env-production.svc.cluster.local",
-               "ports" => [%{"name" => "web", "port" => 4000, "protocol" => "TCP"}]
+               "ports" => [%{"name" => "web", "port" => 8080, "protocol" => "TCP"}]
              }
     end
 

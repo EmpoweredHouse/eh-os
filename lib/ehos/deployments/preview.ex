@@ -153,7 +153,7 @@ defmodule Ehos.Deployments.Preview do
     end
   end
 
-  # D-175: a utility service it asks for that is not deployed in its production environment.
+  # D-175: a utility service it asks for that has no active deployment in its production environment.
   defp services(environment, runtime) do
     case Checks.services_deployed(environment, runtime) do
       :ok -> []

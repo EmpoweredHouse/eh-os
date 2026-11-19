@@ -281,6 +281,17 @@ defmodule Ehos.Cluster do
     do: "EHOS_SERVICE_" <> String.upcase(String.replace(service, "-", "_")) <> "_URL"
 
   @doc """
+  The port of an entry's `Service`, the same for every entry, which a caller's address and the
+  public route name (D-175): an entry that moves to another port in its pods keeps its address, so
+  its callers are not started again and their pods reach it meanwhile.
+
+      iex> Ehos.Cluster.entry_port()
+      8080
+  """
+  @spec entry_port() :: 8080
+  def entry_port, do: 8080
+
+  @doc """
   What an application's entry is called in its environment, the name of its `Service` and, when it
   is public, of its `Ingress` and its host's first label (D-55): `<application>` for `web`,
   `<application>-<entry>` for any other. The governance plane refuses a deployment whose names

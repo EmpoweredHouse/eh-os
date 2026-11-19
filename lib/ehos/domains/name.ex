@@ -60,11 +60,19 @@ defmodule Ehos.Domains.Name do
 
     if dotted != "" and not String.starts_with?(dotted, ".") and
          not String.contains?(dotted, ".."),
-       do: name |> String.to_charlist() |> :idna.encode(uts46: true) |> to_string(),
+       do: name |> String.to_charlist() |> :idna.encode(uts46: true) |> idna2008(),
        else: :error
   catch
     # idna raises or exits on a label it cannot map; that is a name that is not one.
     _kind, _reason -> :error
+  end
+
+  # #1735: UTS #46 in idna 8 maps symbols and emoji, such as `≠` or `😀`, that IDNA2008 does not
+  # allow, and a certificate authority may refuse. The A-label is kept only when IDNA2008 reads
+  # it back; idna exits when it does not.
+  defp idna2008(a_label) do
+    _ = :idna.decode(a_label)
+    to_string(a_label)
   end
 
   # The installation's own rule for a DNS name, which its allowed domains follow too.
