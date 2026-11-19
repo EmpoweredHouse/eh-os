@@ -173,8 +173,11 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
-  # #1682 (D-170): EHOS forgets that the binding's data was ready, so the next deployment makes
-  # the schema again, empty.
+  @doc """
+  `DELETE /api/v1/environments/:name/bindings/:id/data-ready`: an application's resource binding
+  to a database outside the installation, whose data was dropped on purpose, starts again without
+  data (#1682, D-170): the next deployment makes the schema again, empty.
+  """
   @spec data_dropped(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def data_dropped(conn, %{"name" => name, "id" => id}) do
     scope = conn.assigns.current_scope

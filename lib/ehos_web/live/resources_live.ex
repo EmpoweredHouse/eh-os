@@ -293,6 +293,11 @@ defmodule EhosWeb.ResourcesLive do
   def refusal(:used),
     do: "A deployment has used this resource binding. You cannot change or remove it."
 
+  def refusal(:not_outside),
+    do:
+      "Only an application's resource binding to a database outside the installation can start " <>
+        "again without data."
+
   def refusal(:not_its_environment),
     do:
       "That is an ephemeral environment of another application. " <>

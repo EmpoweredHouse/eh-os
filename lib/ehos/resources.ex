@@ -129,6 +129,7 @@ defmodule Ehos.Resources do
           | :schema_too_long_elsewhere
           | :schema_reserved
           | :not_its_environment
+          | :not_outside
 
   @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
   @type unresolved ::
@@ -1077,11 +1078,14 @@ defmodule Ehos.Resources do
   Records, as a decision of `scope`, that `binding`'s data was dropped on purpose (#1682): EHOS
   forgets that an earlier deployment had it ready (`data_ready/3`), so the next deployment there
   makes the schema again, empty, where it would be refused because the data is gone (D-170). A
-  binding whose data no deployment had ready is left as it is.
+  binding whose data no deployment had ready is left as it is. Refused (`:not_outside`) for an
+  environment's default, and for a binding to a resource that is not a database outside the
+  installation, where nothing reads it.
 
-  The governance plane says whether the data was ready in each deployment (D-170), so this gives
-  no one a way that a deployment does not give already: it puts the decision in a person's hands,
-  and in the audit record.
+  The governance plane says whether the data was ready in each deployment (D-170), so a
+  compromised one gains nothing from this. A person who manages resources gains the decision
+  that the data was dropped on purpose: one taken when the entry points at another database makes
+  an empty schema there, which the guide and the `DataGone` sentence warn of. It is recorded.
   """
   @spec data_dropped(Scope.t() | nil, Binding.t()) :: {:ok, Binding.t()} | {:error, refusal()}
   def data_dropped(scope, %Binding{} = binding) do
@@ -1098,11 +1102,18 @@ defmodule Ehos.Resources do
            {:ok, _environment} <- locked(binding.environment),
            %Binding{} = current <-
              Repo.one(from b in Binding, where: b.id == ^binding.id, lock: "FOR UPDATE") ||
-               {:error, :not_found} do
+               {:error, :not_found},
+           :ok <- outside(binding) do
         forgotten(current)
       end
     end)
   end
+
+  defp outside(%Binding{application_id: id, resource: %Resource{provider: "external"}})
+       when not is_nil(id),
+       do: :ok
+
+  defp outside(_binding), do: {:error, :not_outside}
 
   defp forgotten(%Binding{data_ready_at: nil} = binding), do: {:ok, binding, []}
 

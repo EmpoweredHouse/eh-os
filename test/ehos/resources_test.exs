@@ -646,8 +646,8 @@ defmodule Ehos.ResourcesTest do
     setup c do
       production = environment_fixture(%{type: "production"})
 
-      {:ok, binding} =
-        Resources.bind_application(c.operator, production, application(), resource_fixture())
+      outside = resource_fixture(provider: "external")
+      {:ok, binding} = Resources.bind_application(c.operator, production, application(), outside)
 
       ready_at = ~U[2026-11-01 10:00:00Z]
 
@@ -682,6 +682,24 @@ defmodule Ehos.ResourcesTest do
       assert {:ok, %Binding{data_ready_at: nil}} = Resources.data_dropped(c.operator, c.binding)
       assert [%{outcome: :allowed} = event] = events("resource.data_dropped")
       refute Map.has_key?(event.details, "data_ready_at")
+    end
+
+    test "is refused, and recorded, for a default or a binding to an instance", c do
+      default = default_binding_fixture(c.production, resource_fixture(provider: "external"))
+
+      {:ok, instance} =
+        Resources.bind_application(
+          c.operator,
+          c.production,
+          application("other"),
+          resource_fixture()
+        )
+
+      assert Resources.data_dropped(c.operator, default) == {:error, :not_outside}
+      assert Resources.data_dropped(c.operator, instance) == {:error, :not_outside}
+
+      assert [%{reason: "not_outside"}, %{reason: "not_outside"}] =
+               events("resource.data_dropped")
     end
 
     test "is refused, and recorded, to someone who does not manage resources", c do
