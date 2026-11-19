@@ -15,6 +15,7 @@ defmodule Ehos.Services.AgreementsTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Principals
   alias Ehos.Services.{Agreement, Agreements}
 
   @moduletag evidence: "D-175"
@@ -239,6 +240,75 @@ defmodule Ehos.Services.AgreementsTest do
 
       assert events("service.agree") == [{:refused, "forbidden"}, {:refused, "forbidden"}]
       assert holding(c) == []
+    end
+
+    # #1689: the person reads their own refusals, so each names what they sent, the same whether
+    # an application of that name exists or not.
+    test "naming the applications by name, whether each is one or not", c do
+      stranger = Scope.for_person(person_fixture())
+      missing = "office-#{System.unique_integer([:positive])}"
+
+      assert agree(c, stranger) == {:error, :forbidden}
+
+      assert Agreements.agree(stranger, c.service.id, missing, c.target.id) ==
+               {:error, :forbidden}
+
+      named =
+        Repo.all(
+          from e in Event,
+            where: e.action == "service.agree",
+            order_by: e.occurred_at,
+            select: e.details
+        )
+
+      assert named == [
+               %{
+                 "service" => c.service.name,
+                 "application" => c.caller.name,
+                 "environment" => c.target.name
+               },
+               %{
+                 "service" => c.service.name,
+                 "application" => missing,
+                 "environment" => c.target.name
+               }
+             ]
+    end
+
+    # #1689: a refusal of the application's side is placed in the application when one of that
+    # name exists, so the person's own record names neither where they may not open it.
+    test "the application's side, read back the same by the person whether the application is one or not",
+         c do
+      stranger = Scope.for_person(person_fixture())
+      missing = "office-#{System.unique_integer([:positive])}"
+
+      for application <- [c.caller.id, missing] do
+        assert Agreements.agree_for_application(
+                 stranger,
+                 c.service.id,
+                 application,
+                 c.target.id,
+                 []
+               ) ==
+                 {:error, :forbidden}
+      end
+
+      read =
+        for %{event: event} <- Principals.list_own_events(stranger) do
+          {event.application_id, event.environment_id, event.application, event.environment,
+           event.details}
+        end
+
+      named = fn application ->
+        {nil, nil, nil, nil,
+         %{
+           "service" => c.service.name,
+           "application" => application,
+           "environment" => c.target.name
+         }}
+      end
+
+      assert read == [named.(missing), named.(c.caller.name)]
     end
 
     test "for an application that does not ask for the service", c do

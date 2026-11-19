@@ -25,6 +25,12 @@ defmodule EhosWeb.ApplicationLiveTest do
     }
   end
 
+  # #1689: a person's own record shows a refused row's application to whoever may open this page.
+  test "is opened with the capabilities that show an application in a person's own record" do
+    assert EhosWeb.ApplicationLive.__authorize__() ==
+             {Ehos.Authority.application_page(), :within_application}
+  end
+
   # D-135: each version lists the hosts outside the installation it lets the workload reach.
   @tag evidence: "D-135"
   test "lists each version's hosts outside the installation, none for a version naming none", %{

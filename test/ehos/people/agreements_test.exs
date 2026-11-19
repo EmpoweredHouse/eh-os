@@ -171,6 +171,28 @@ defmodule Ehos.People.AgreementsTest do
     assert Enum.all?(events, &(&1.outcome == :refused and &1.reason == "forbidden"))
   end
 
+  # #1689: the person reads their own refusals, so each names what they sent, the same whether an
+  # application of that name exists or not.
+  test "a refusal names the application by name, whether it is one or not", c do
+    deploy(c, true)
+    missing = "office-#{System.unique_integer([:positive])}"
+
+    assert Agreements.agree(c.reader, ledger().id, c.target.id) == {:error, :forbidden}
+    assert Agreements.agree(c.reader, missing, c.target.id) == {:error, :forbidden}
+
+    assert [%{details: known}, %{details: unknown}] = events("people.agree")
+
+    assert Map.take(known, ~w(application environment)) == %{
+             "application" => "ledger",
+             "environment" => c.target.name
+           }
+
+    assert Map.take(unknown, ~w(application environment)) == %{
+             "application" => missing,
+             "environment" => c.target.name
+           }
+  end
+
   test "only a request a deployment in force makes is agreed to", c do
     deploy(c, false)
 

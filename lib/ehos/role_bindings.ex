@@ -104,13 +104,16 @@ defmodule Ehos.RoleBindings do
   """
   @spec bind(Scope.t() | nil, String.t(), String.t(), Authority.scope()) ::
           {:ok, RoleBinding.t()} | {:error, refusal()}
-  def bind(scope, principal_id, role, binding_scope) when is_binary(role) do
+  def bind(scope, principal_id, role, binding_scope) when is_binary(role),
+    # D-46: until it is found to be a role, it is only what the console sent.
+    do: bind(scope, principal_id, role, binding_scope, %{"role" => Audit.given(role)})
+
+  defp bind(scope, principal_id, role, binding_scope, details) do
     entry = [
       capability: @manage,
       scope: binding_scope,
       subject_id: principal_id,
-      # D-46: until it is found to be a role, it is only what the console sent.
-      details: %{"role" => Audit.given(role)}
+      details: details
     ]
 
     Audit.decide(scope, "role_binding.bind", entry, fn ->
@@ -145,14 +148,15 @@ defmodule Ehos.RoleBindings do
       |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
 
     with :ok <- may_manage(scope, "role_binding.bind", given),
-         {:ok, binding_scope} <- named_scope(scope, application, environment, given) do
-      bind(scope, principal_id, role, binding_scope)
+         {:ok, binding_scope} <- named_scope(scope, principal_id, application, environment, given) do
+      # #1689: recorded as a name that is none is, so the binder's own record does not tell which.
+      bind(scope, principal_id, role, binding_scope, given)
     end
   end
 
-  defp named_scope(_scope, nil, nil, _given), do: {:ok, :platform}
+  defp named_scope(_scope, _principal_id, nil, nil, _given), do: {:ok, :platform}
 
-  defp named_scope(scope, application, environment, given) do
+  defp named_scope(scope, principal_id, application, environment, given) do
     with %Application{id: application_id} <- Applications.get_application_by_name(application),
          {:ok, environment} <- named_environment(environment),
          # D-98, #654: by name, another application's preview is no environment of this one's,
@@ -160,7 +164,7 @@ defmodule Ehos.RoleBindings do
          true <- is_nil(environment) or Environments.of_application?(environment, application_id) do
       application_scope(application_id, environment)
     else
-      _nothing -> unknown_scope(scope, given)
+      _nothing -> unknown_scope(scope, principal_id, given)
     end
   end
 
@@ -178,13 +182,19 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  defp unknown_scope(scope, given) do
+  defp unknown_scope(scope, principal_id, given) do
     reason =
       if Authority.allowed?(scope && scope.person, @manage, :platform),
         do: :unknown_scope,
         else: :forbidden
 
-    _ = Audit.refused(scope, "role_binding.bind", reason, capability: @manage, details: given)
+    _ =
+      Audit.refused(scope, "role_binding.bind", reason,
+        capability: @manage,
+        subject_id: principal_id,
+        details: given
+      )
+
     {:error, reason}
   end
 
