@@ -15,9 +15,11 @@ rules 2 and 3 (who removes a service entry, and what happens to its copy).*
 [D-188](0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)
 lets an environment template name, for an application, a utility service that EHOS copies into
 each ephemeral environment of the application from a production environment. Its rule 2 gives the
-entry to two sides: the service's side, a person who holds `ehos.application.deploy` over the
-service, sets and removes it; the application's side, a person who holds `ehos.release.approve`
-over the application, only agrees to the hosts outside the installation that the service names. Its
+entry two sides, each with its own part, and the first step that builds it reads the rule so: the
+service's side, a person who holds `ehos.application.deploy` over the service, sets and removes the
+entry; the application's side, a person who holds `ehos.release.approve` over the application,
+agrees to the hosts outside the installation that the service names, and may withdraw that
+agreement. Its
 rule 3 refuses the application's deployment in a preview when the copy cannot be made: the
 preview's quota has no room for both workloads, or a secret of the service has no value there.
 
@@ -109,8 +111,8 @@ The rest of D-188 holds as written.
 - Bad, because a deployment of the application now also withdraws a copy whose entry is gone,
   beside the one D-188's rule 3 withdraws when the application stops asking. Mitigation: it
   withdraws only a copy whose origin is the template, in the environment being deployed; a copy is
-  withdrawn, never changed, and the application's next deployment after the entry is set again
-  puts it back.
+  withdrawn, never changed, and once the entry is set again, the application's next deployment that
+  asks for the service puts it back, unless D-188's rule 3 skips it.
 
 ### Confirmation
 
@@ -131,8 +133,8 @@ The rest of D-188 holds as written.
   none answers as an entry not held, and a service that is none as one the person may not deploy,
   unless they hold the capability at the whole platform (#1689). A caller who holds neither gets
   the same answer whatever names it sends.
-- After either side removes an entry, the application's next deployment in a preview made from the
-  template withdraws the copy and its service agreement, recorded with the template as origin, and
+- After either side removes an entry, and unless the service's side sets it again first, the
+  application's next deployment in a preview made from the template withdraws the copy and its service agreement, recorded with the template as origin, and
   is not refused `no_room` for that copy.
 - In ehos-tools: `ehosctl env template service-entry remove` works for either side.
 
