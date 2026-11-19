@@ -247,7 +247,8 @@ deployment's owner role owns, so a database with the same managing role on the s
 own administrator.
 The chart refuses two entries with the same `host`, `port` and `database`. It cannot tell that
 two names or ports reach one server: list each database once, under one name. A group whose schema was dropped while its
-roles stay is not taken back.
+roles stay is taken back only when a deployment makes the schema again: every role but the
+`administratorRole` then loses it, with each grant of it that role made.
 
 A deployment removed from a production environment keeps its schema, its two roles and its two
 groups there. To drop them, run these statements as the database's administrator, as the role

@@ -181,6 +181,45 @@ defmodule Ehos.Operator.ProvisionTest do
     assert schema_owner(binding.schema) == [[Binding.role_name(binding, :owner)]]
   end
 
+  # #1708: the data was dropped and the roles kept, and the database's administrator changed. The
+  # former administrator, and the person it gave a group to, reach nothing the new schema holds.
+  test "a schema made again over kept groups leaves none of a former administrator's grants",
+       %{managing: managing, administrator: former, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+    read = Binding.role_name(binding, :read)
+    person = "#{binding.schema}_person"
+    Repo.query!("CREATE ROLE #{person} NOLOGIN")
+    Repo.query!("SET LOCAL ROLE #{former}")
+    Repo.query!("GRANT #{read} TO #{person} WITH INHERIT TRUE, SET FALSE")
+    Repo.query!("RESET ROLE")
+    Repo.query!("DROP SCHEMA #{binding.schema}")
+
+    administrator = "provision_dba_now_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{administrator} NOLOGIN")
+
+    assert %{"provisioned" => true} =
+             provisioned(managing, %{request | administrator: administrator})
+
+    for group <- Binding.groups() do
+      assert members(Binding.role_name(binding, group)) ==
+               Enum.sort([[administrator, true, false, false], [managing, true, false, false]])
+    end
+  end
+
+  test "a schema there keeps the grants of its groups when it runs again",
+       %{managing: managing, administrator: administrator, request: %{binding: binding} = request} do
+    provisioned(managing, request)
+    read = Binding.role_name(binding, :read)
+    person = "#{binding.schema}_person"
+    Repo.query!("CREATE ROLE #{person} NOLOGIN")
+    Repo.query!("SET LOCAL ROLE #{administrator}")
+    Repo.query!("GRANT #{read} TO #{person} WITH INHERIT TRUE, SET FALSE")
+    Repo.query!("RESET ROLE")
+
+    assert %{"provisioned" => true} = provisioned(managing, request)
+    assert [person, false, true, false] in members(read)
+  end
+
   test "refuses a role of the binding's names that it did not make for this binding",
        %{managing: managing, request: %{binding: binding} = request} do
     app = Binding.role_name(binding, :app)
