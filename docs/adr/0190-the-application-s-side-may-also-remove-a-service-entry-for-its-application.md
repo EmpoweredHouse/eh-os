@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-19
 decision-makers: [Emil]
 consulted: []
@@ -7,7 +7,7 @@ consulted: []
 
 # D-190 · The application's side may also remove a service entry for its application
 
-*Would amend, once accepted: [D-188](0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md),
+*Amends [D-188](0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md),
 rules 2 and 3 (who removes a service entry, and what happens to its copy).*
 
 ## Context and problem statement

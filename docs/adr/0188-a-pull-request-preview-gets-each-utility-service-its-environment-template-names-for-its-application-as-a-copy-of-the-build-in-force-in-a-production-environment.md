@@ -15,6 +15,8 @@ consulted: []
 (what an environment template gives an environment). Not built yet:
 [#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713).*
 
+*Amended by [D-190](0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md) (accepted, 19 November 2026):* the application's side may also remove a service entry for its application, and the application's next deployment in a preview withdraws a copy whose entry is gone before it counts the quota.
+
 ## Context and problem statement
 
 [D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
