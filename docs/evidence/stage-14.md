@@ -5,8 +5,9 @@ build, a run, an issue or a pull request.
 
 **Status: closed** on the merge of this record. A person opens a data session on an application's
 database with `ehosctl` 0.44.0, decided from their role bindings and recorded, and reaches the
-instance through the data gateway. No release of EHOS carries the data gateway yet: 0.29.0 came
-before it. Each step's record of decisions and proof is its issue under the
+instance through the data gateway. EHOS 0.30.0 is the first release that carries the data gateway
+([v0.30.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.30.0), at `f0755482`, where
+run 44536494959 passed every tier). Each step's record of decisions and proof is its issue under the
 [Stage 14 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/11), from step 1's (#609)
 to step 9's (#1721), and EmpoweredHouse/ehos-tools#924 for step 6. The plan is
 [stage-14-reaching-an-applications-data-through-ehos.md](../plans/stage-14-reaching-an-applications-data-through-ehos.md).

@@ -29,8 +29,8 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 9 · Close the stage | ☑ the evidence record ([stage-14.md](../evidence/stage-14.md)), the roadmap and the architecture | [#1721](https://github.com/EmpoweredHouse/eh-os/issues/1721) |
 
 **Current:** closed, on the merge of [the evidence record](../evidence/stage-14.md). A person
-opens a data session with `ehosctl` 0.44.0 or later on an installation that runs the data gateway;
-EHOS 0.29.0, the last release, does not.
+opens a data session with `ehosctl` 0.44.0 or later on an installation that runs the data gateway,
+which EHOS 0.30.0 is the first release to carry.
 
 **Next:** nothing in this stage. Left to the user: what a write session may execute
 ([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)), and whether D-169's bound on
