@@ -17,7 +17,7 @@ defmodule Ehos.Dev.OutsideDatabase do
     4. writes the managing role's Secret `outside-manager` in `ehos-data`;
     5. upgrades the release with the checkout's chart and the entry, with
        `dataResources.externalUnderDevelopment`, which `deploy/1` then keeps
-       (`Ehos.Dev.Cluster`'s values file);
+       (`Ehos.Dev.Cluster`'s values file, while the container is there);
     6. waits until the operator's check finds it fit, and sets its class to non-production with
        the release command, so an environment can be bound to it.
 
@@ -53,8 +53,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   def container, do: @container
 
   @doc """
-  The chart's values that list the stand-in, as `start/1` wrote them, or nil when it has not run:
-  `Ehos.Dev.Cluster.deploy/1` adds them to its own, so a deploy keeps the entry.
+  The chart's values that list the stand-in, as `start/1` wrote them, or nil when it has not run.
   """
   @spec values(Path.t()) :: map() | nil
   # The path is this module's own under _build, or a test's, never input from a request.
@@ -67,11 +66,24 @@ defmodule Ehos.Dev.OutsideDatabase do
   end
 
   @doc """
+  `values/1`, while the container is there, or nil: `Ehos.Dev.Cluster.up/1` and `deploy/1` add
+  them to their own, so a deploy keeps the entry, and a cluster made again does not list a server
+  that is gone.
+  """
+  @spec listed_values(module(), Path.t()) :: map() | nil
+  def listed_values(runner, dir \\ dir()) do
+    case runner.run("docker", ["inspect", "--format", "{{.State.Status}}", @container]) do
+      {_status, 0} -> values(dir)
+      _absent -> nil
+    end
+  end
+
+  @doc """
   Starts the stand-in and lists it in the release, as the module says.
 
   Options: `:runner`, `:config` and `:progress`, as for `Ehos.Dev.Cluster.up/1`; `:attempts`,
   how many times to ask whether the server takes connections and the check passed, 2 seconds
-  apart (90 by default); `:dir`, in place of `dir/0`.
+  apart (180 by default); `:dir`, in place of `dir/0`.
   """
   @spec start(keyword()) :: {:ok, String.t()} | {:error, String.t()}
   # The files are this module's own under _build, never input from a request.
@@ -84,16 +96,18 @@ defmodule Ehos.Dev.OutsideDatabase do
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _line -> :ok end)
-    attempts = Keyword.get(opts, :attempts, 90)
+    # Past the 5 minutes after which the operator checks an unfit database again.
+    attempts = Keyword.get(opts, :attempts, 180)
     dir = Keyword.get_lazy(opts, :dir, &dir/0)
 
     with :ok <- Cluster.require_cluster(opts),
          :ok <- File.mkdir_p(Path.join(dir, "init")),
-         :ok <- secrets(dir),
+         {:ok, made?} <- secrets(dir),
          :ok <- certificates(runner, progress, dir),
          {:ok, range, address} <- address(runner, cluster),
-         :ok <- server(runner, progress, dir, cluster, address),
+         :ok <- server(runner, progress, dir, cluster, address, made?),
          :ok <- ready(runner, address, attempts),
+         :ok <- dir |> Path.join("init/init.sql") |> File.rm() |> init_removed(),
          :ok <- names(runner, progress, cluster, address),
          :ok <- secret(runner, progress, cluster, dir),
          :ok <- listed(runner, progress, cluster, dir, range),
@@ -105,17 +119,27 @@ defmodule Ehos.Dev.OutsideDatabase do
     end
   end
 
+  # Each made readable by its owner alone before anything is written to it. Says whether it made
+  # one: a server that runs keeps the passwords it was made with.
   # sobelow_skip ["Traversal.FileModule"]
   defp secrets(dir) do
-    for name <- ["superuser.password", "manager.password", "dba.password"],
-        path = Path.join(dir, name),
-        not File.exists?(path) do
-      File.write!(path, 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
-      File.chmod!(path, 0o600)
-    end
+    made =
+      for name <- ["superuser.password", "manager.password", "dba.password"],
+          path = Path.join(dir, name),
+          not File.exists?(path) do
+        File.touch!(path)
+        File.chmod!(path, 0o600)
+        File.write!(path, 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
+      end
 
-    :ok
+    {:ok, made != []}
   end
+
+  # The init holds the passwords in clear; the server ran it, and a start of the same container
+  # does not run it again.
+  defp init_removed(:ok), do: :ok
+  defp init_removed({:error, :enoent}), do: :ok
+  defp init_removed({:error, reason}), do: {:error, "The init could not be deleted: #{reason}"}
 
   # A CA of the stand-in's own and the server's certificate for its name, made once.
   # sobelow_skip ["Traversal.FileModule"]
@@ -151,6 +175,8 @@ defmodule Ehos.Dev.OutsideDatabase do
                ~w(x509 -req -in #{path.("server.csr")} -CA #{path.("ca.crt")} -CAkey #{path.("ca.key")}
                   -CAcreateserial -days 3650 -extfile #{path.("san.ext")} -out #{path.("server.crt")})
              ) do
+        File.chmod!(path.("ca.key"), 0o600)
+        # The container copies them, as root, before PostgreSQL reads its own copy.
         Enum.each(["server.key", "server.crt"], &File.chmod!(path.(&1), 0o644))
       end
     end
@@ -203,12 +229,18 @@ defmodule Ehos.Dev.OutsideDatabase do
   # A server that takes connections over TLS alone. Its first start runs the init, which prepares
   # it with the statements of the administrator's guide.
   # sobelow_skip ["Traversal.FileModule"]
-  defp server(runner, progress, dir, cluster, address) do
+  defp server(runner, progress, dir, cluster, address, made?) do
     case runner.run("docker", ["inspect", "--format", "{{.State.Running}}", @container]) do
-      {"true" <> _, 0} ->
+      # A server made with passwords this directory no longer has is made again.
+      {"true" <> _, 0} when not made? ->
         :ok
 
-      _absent_or_stopped ->
+      # Stopped, as when Docker restarted: started again with its data.
+      {"false" <> _, 0} when not made? ->
+        progress.("Starting #{@container} again")
+        run(runner, "docker", ["start", @container])
+
+      _absent_or_made_again ->
         progress.("Starting PostgreSQL 16 as #{@container}, at #{address}")
         File.write!(Path.join(dir, "pg_hba.conf"), hba())
         File.write!(Path.join([dir, "init", "init.sql"]), init(dir))
@@ -217,28 +249,29 @@ defmodule Ehos.Dev.OutsideDatabase do
             do: File.chmod!(Path.join(dir, file), 0o644)
 
         File.chmod!(Path.join(dir, "init"), 0o755)
-        _ = runner.run("docker", ["rm", "-f", @container])
 
-        run(runner, "docker", [
-          "run",
-          "-d",
-          "--name",
-          @container,
-          "--network",
-          network(cluster),
-          "--ip",
-          address,
-          "--env-file",
-          env_file(dir),
-          "-v",
-          "#{Path.expand(dir)}:/stand-in:ro",
-          "-v",
-          "#{Path.expand(Path.join(dir, "init"))}:/docker-entrypoint-initdb.d:ro",
-          @image,
-          "sh",
-          "-c",
-          start_command()
-        ])
+        with :ok <- removed(runner) do
+          run(runner, "docker", [
+            "run",
+            "-d",
+            "--name",
+            @container,
+            "--network",
+            network(cluster),
+            "--ip",
+            address,
+            "--env-file",
+            env_file(dir),
+            "-v",
+            "#{Path.expand(dir)}:/stand-in:ro",
+            "-v",
+            "#{Path.expand(Path.join(dir, "init"))}:/docker-entrypoint-initdb.d:ro",
+            @image,
+            "sh",
+            "-c",
+            start_command()
+          ])
+        end
     end
   end
 
@@ -480,13 +513,30 @@ defmodule Ehos.Dev.OutsideDatabase do
   end
 
   @doc """
-  Deletes the container and `dir`, as `Ehos.Dev.Cluster.down/1` does with the cluster.
+  Deletes the container, with its data's volume, as `Ehos.Dev.Cluster.down/1` does before it
+  deletes the cluster, whose network the container is on. A container that is not there is
+  deleted already.
   """
-  @spec remove(module(), Path.t()) :: :ok
-  def remove(runner, dir \\ dir()) do
-    _ = runner.run("docker", ["rm", "-f", @container])
-    _ = File.rm_rf(dir)
-    :ok
+  @spec remove(module()) :: :ok | {:error, String.t()}
+  def remove(runner), do: removed(runner)
+
+  @doc "Deletes `dir`, once the cluster is deleted, so a cluster made again lists no stand-in."
+  @spec forget(Path.t()) :: :ok | {:error, String.t()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def forget(dir \\ dir()) do
+    case File.rm_rf(dir) do
+      {:ok, _deleted} -> :ok
+      {:error, reason, path} -> {:error, "#{path} could not be deleted: #{reason}"}
+    end
+  end
+
+  defp removed(runner) do
+    case runner.run("docker", ["rm", "-f", "-v", @container]) do
+      {_output, 0} -> :ok
+      {"Error response from daemon: No such container" <> _, _status} -> :ok
+      {:error, :not_found} -> {:error, "`docker` is not installed. Run `mix ehos.doctor`"}
+      {output, status} -> {:error, "`docker rm` failed with exit status #{status}:\n" <> output}
+    end
   end
 
   defp await(attempts, message, check) do

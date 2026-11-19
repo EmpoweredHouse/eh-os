@@ -197,6 +197,8 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "secret", "ehos-pull-credential" | _pull]},
+               # D-170: whether the stand-in for a database outside runs, whose entry it keeps.
+               {"docker", ["inspect", "--format", "{{.State.Status}}", "ehos-outside-database"]},
                {"helm", ["package", chart, "--destination", _dir]},
                # D-117: a console Certificate cert-manager made for the Ingress is handed over.
                {"kubectl",
@@ -1307,8 +1309,8 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   defp mock_cluster_delete do
-    expect(CommandRunnerMock, :run, fn "docker", ["rm", "-f", "ehos-outside-database"] ->
-      {"", 1}
+    expect(CommandRunnerMock, :run, fn "docker", ["rm", "-f", "-v", "ehos-outside-database"] ->
+      {"Error response from daemon: No such container: ehos-outside-database\n", 1}
     end)
 
     expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "delete", "--config", @config] ->

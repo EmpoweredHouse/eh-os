@@ -364,7 +364,7 @@ defmodule Ehos.Dev.Cluster do
     # The release is given the same values as the build, so the upgrade does not restart `shared`.
     with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
          :ok <- write_ca_certificate(cluster, target.runner, ca_file),
-         :ok <- write_values(values_file, outside_dir(opts)),
+         :ok <- write_values(values_file, target.runner, outside_dir(opts)),
          # The release's chart; the modules stay the checkout's, which nothing here reads.
          :ok <-
            Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
@@ -441,7 +441,7 @@ defmodule Ehos.Dev.Cluster do
          # the credential (ehos-tools#174).
          {:ok, pull_credential?} <- Install.pull_credential(target),
          values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
-         :ok <- write_values(values_file, outside_dir(opts)),
+         :ok <- write_values(values_file, runner, outside_dir(opts)),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
@@ -504,9 +504,9 @@ defmodule Ehos.Dev.Cluster do
   defp delete(cluster, runner, progress, outside_dir) do
     progress.("Deleting the cluster #{cluster.name}")
     # Its stand-in for a database outside the installation is on the cluster's network.
-    :ok = OutsideDatabase.remove(runner, outside_dir)
-
-    with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", config_file()]) do
+    with :ok <- OutsideDatabase.remove(runner),
+         :ok <- run(runner, "k3d", ["cluster", "delete", "--config", config_file()]),
+         :ok <- OutsideDatabase.forget(outside_dir) do
       {:ok, "The cluster #{cluster.name} and its registry are deleted"}
     end
   end
@@ -666,7 +666,7 @@ defmodule Ehos.Dev.Cluster do
   defp outside_dir(opts),
     do: Keyword.get_lazy(opts, :outside_database_dir, &OutsideDatabase.dir/0)
 
-  defp write_values(path, outside_dir) do
+  defp write_values(path, runner, outside_dir) do
     chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
 
     instances =
@@ -678,7 +678,8 @@ defmodule Ehos.Dev.Cluster do
 
     # D-170: the stand-in for a database outside the installation stays listed once
     # `mix ehos.cluster outside-database` listed it, since Helm replaces the list whole.
-    outside = get_in(OutsideDatabase.values(outside_dir) || %{}, ["dataResources"]) || %{}
+    outside =
+      get_in(OutsideDatabase.listed_values(runner, outside_dir) || %{}, ["dataResources"]) || %{}
 
     values = %{
       "dataResources" => Map.put(outside, "postgres", instances),

@@ -69,22 +69,51 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       mock_programs_recording()
       assert {:ok, _message} = start(dir)
 
-      init = File.read!(Path.join([dir, "init", "init.sql"]))
+      # The server ran it; it holds the passwords in clear, so it is gone.
+      refute File.exists?(Path.join([dir, "init", "init.sql"]))
+      init = OutsideDatabase.init(dir)
       assert init =~ ~s(CREATE ROLE "ehos_manager" WITH LOGIN CREATEROLE NOCREATEDB)
       assert init =~ ~s(GRANT CREATE ON DATABASE "apps" TO "ehos_manager";)
       assert init =~ ~s(REVOKE CREATE, TEMPORARY ON DATABASE "apps" FROM PUBLIC;)
     end
 
     test "starts no second server when one runs, and keeps its CA", %{tmp_dir: dir} do
-      calls = mock_programs_recording(running: true)
+      calls = mock_programs_recording(running: "true")
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.crt"), "kept")
+      kept_passwords(dir)
       File.write!(Path.join(dir, "ca.crt"), "the CA")
 
       assert {:ok, _message} = start(dir)
       refute Enum.any?(calls.(), &match?({"docker", ["run" | _]}, &1))
       refute Enum.any?(calls.(), &match?({"openssl", _}, &1))
       assert File.read!(Path.join(dir, "ca.crt")) == "the CA"
+    end
+
+    test "starts a stopped server again, with its data", %{tmp_dir: dir} do
+      calls = mock_programs_recording(running: "false")
+      kept_passwords(dir)
+
+      assert {:ok, _message} = start(dir)
+      assert {"docker", ["start", "ehos-outside-database"]} in calls.()
+      refute Enum.any?(calls.(), &match?({"docker", ["rm" | _]}, &1))
+    end
+
+    test "makes a running server again when its passwords are new", %{tmp_dir: dir} do
+      calls = mock_programs_recording(running: "true")
+
+      assert {:ok, _message} = start(dir)
+      assert {"docker", ["rm", "-f", "-v", "ehos-outside-database"]} in calls.()
+      assert Enum.any?(calls.(), &match?({"docker", ["run" | _]}, &1))
+    end
+
+    test "keeps each password and the CA's key from other users", %{tmp_dir: dir} do
+      mock_programs_recording()
+      assert {:ok, _message} = start(dir)
+
+      for file <- ["superuser.password", "manager.password", "dba.password", "ca.key"] do
+        assert Bitwise.band(File.stat!(Path.join(dir, file)).mode, 0o077) == 0, file
+      end
     end
 
     test "says what the check found when it does not pass", %{tmp_dir: dir} do
@@ -102,18 +131,50 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
     end
   end
 
-  describe "remove/2" do
-    test "deletes the container and the directory", %{tmp_dir: dir} do
+  describe "remove/1 and forget/1" do
+    test "delete the container with its volume, and the directory", %{tmp_dir: dir} do
       File.write!(Path.join(dir, "values.json"), "{}")
 
-      expect(CommandRunnerMock, :run, fn "docker", ["rm", "-f", "ehos-outside-database"] ->
+      expect(CommandRunnerMock, :run, fn "docker", ["rm", "-f", "-v", "ehos-outside-database"] ->
         {"", 0}
       end)
 
-      assert OutsideDatabase.remove(CommandRunnerMock, dir) == :ok
+      assert OutsideDatabase.remove(CommandRunnerMock) == :ok
+      assert OutsideDatabase.forget(dir) == :ok
       refute File.exists?(dir)
       assert OutsideDatabase.values(dir) == nil
     end
+
+    test "a container that is not there is deleted already; another failure is said" do
+      expect(CommandRunnerMock, :run, fn "docker", _args ->
+        {"Error response from daemon: No such container: ehos-outside-database\n", 1}
+      end)
+
+      assert OutsideDatabase.remove(CommandRunnerMock) == :ok
+
+      expect(CommandRunnerMock, :run, fn "docker", _args -> {"Cannot connect to Docker\n", 1} end)
+
+      assert {:error, "`docker rm` failed with exit status 1:\nCannot connect" <> _} =
+               OutsideDatabase.remove(CommandRunnerMock)
+    end
+  end
+
+  describe "listed_values/2" do
+    test "gives the entry while the container is there, and nothing once it is gone", %{
+      tmp_dir: dir
+    } do
+      File.write!(Path.join(dir, "values.json"), ~s({"dataResources":{}}))
+      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] -> {"running\n", 0} end)
+      assert OutsideDatabase.listed_values(CommandRunnerMock, dir) == %{"dataResources" => %{}}
+
+      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] -> {"No such object", 1} end)
+      assert OutsideDatabase.listed_values(CommandRunnerMock, dir) == nil
+    end
+  end
+
+  defp kept_passwords(dir) do
+    for name <- ["superuser.password", "manager.password", "dba.password"],
+        do: File.write!(Path.join(dir, name), "kept")
   end
 
   defp start(dir),
@@ -153,8 +214,12 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   defp answer("kubectl", [_, _, "get", "nodes" | _], _opts), do: {"v1.37.1+k3s1", 0}
   defp answer("docker", ["network", "inspect", _network], _opts), do: {@network, 0}
 
-  defp answer("docker", ["inspect" | _], opts),
-    do: if(Keyword.get(opts, :running), do: {"true\n", 0}, else: {"", 1})
+  defp answer("docker", ["inspect" | _], opts) do
+    case Keyword.get(opts, :running) do
+      nil -> {"Error: No such object: ehos-outside-database\n", 1}
+      state -> {state <> "\n", 0}
+    end
+  end
 
   defp answer("kubectl", [_, _, _, _, "get", "ehosresource" | _], opts),
     do: {Keyword.get(opts, :fit, "True"), 0}
