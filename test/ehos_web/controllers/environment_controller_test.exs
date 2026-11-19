@@ -76,7 +76,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  "provider" => "cloudnativepg",
                  "application" => nil,
                  "schema" => nil,
-                 "used" => false
+                 "used" => false,
+                 "data_ready_at" => nil
                }
              ]
 
@@ -496,6 +497,44 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       # Recorded as a read the caller could not make: no platform capability at all.
       assert [%{reason: "missing_capability"}] = refused("environment.remove")
+    end
+
+    # #1682 (D-170): the data of a database outside, dropped on purpose.
+    test "forgets that a binding's data was ready, and refuses whoever may not", c do
+      env = environment_fixture()
+      resource = resource_fixture(serves: :non_production, provider: "external")
+      version = submit_manifest!(c.operator)
+      application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+      {:ok, binding} =
+        Ehos.Resources.bind_application(
+          Ehos.Accounts.Scope.for_person(c.operator),
+          env,
+          application,
+          resource
+        )
+
+      Repo.update!(Ecto.Changeset.change(binding, data_ready_at: DateTime.utc_now(:second)))
+      path = ~p"/api/v1/environments/#{env.name}/bindings/#{binding.id}/data-ready"
+
+      assert %{"error" => "forbidden"} =
+               c.conn |> as(c.nobody) |> delete(path) |> json_response(403)
+
+      assert [%{reason: "forbidden"}] = refused("resource.data_dropped")
+      assert Repo.get!(Binding, binding.id).data_ready_at
+
+      assert %{"binding" => %{"id" => id, "data_ready_at" => nil, "provider" => "external"}} =
+               c.conn |> as(c.operator) |> delete(path) |> json_response(200)
+
+      assert id == binding.id
+      refute Repo.get!(Binding, binding.id).data_ready_at
+
+      other = environment_fixture()
+
+      assert c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environments/#{other.name}/bindings/#{binding.id}/data-ready")
+             |> json_response(404)
     end
 
     test "does not unbind a binding of another environment through this one", c do

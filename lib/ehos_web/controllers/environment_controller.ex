@@ -173,6 +173,24 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
+  # #1682 (D-170): EHOS forgets that the binding's data was ready, so the next deployment makes
+  # the schema again, empty.
+  def data_dropped(conn, %{"name" => name, "id" => id}) do
+    scope = conn.assigns.current_scope
+    given = %{"environment" => name, "binding" => id}
+
+    with :ok <- Resources.may_manage(scope, "resource.data_dropped", given),
+         {:ok, %Environment{id: environment_id}} <- environment_named(name),
+         %Binding{environment_id: ^environment_id} = binding <- Resources.get_binding(id),
+         {:ok, forgotten} <- Resources.data_dropped(scope, binding) do
+      json(conn, %{binding: listed_binding(Resources.with_names(forgotten))})
+    else
+      {:error, :not_found} -> no_binding(conn)
+      {:error, _reason} = error -> resource_refused(conn, error)
+      _gone -> no_binding(conn)
+    end
+  end
+
   defp environment_named(name) do
     case Environments.get_environment_by_name(name) do
       nil -> {:error, :no_environment}
@@ -228,7 +246,10 @@ defmodule EhosWeb.EnvironmentController do
       provider: binding.resource.provider,
       application: binding.application && binding.application.name,
       schema: binding.schema,
-      used: not is_nil(binding.used_at)
+      used: not is_nil(binding.used_at),
+      # #1682 (D-170): when a deployment first had its data ready; a deployment refuses its data
+      # gone until a person says it was dropped on purpose.
+      data_ready_at: binding.data_ready_at
     }
   end
 

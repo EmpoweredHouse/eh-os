@@ -250,8 +250,8 @@ two names or ports reach one server: list each database once, under one name. A 
 roles stay is taken back only when a deployment makes the schema again: every role but the
 `administratorRole` then loses it, with each grant of it that role made.
 
-A deployment removed from a production environment keeps its schema, its two roles and its two
-groups there. To drop them, run these statements as the database's administrator, as the role
+A production environment that is removed keeps the schema, the two roles and the two groups of
+each deployment there. A production environment made again with the same name takes them again. To drop them, run these statements as the database's administrator, as the role
 that made the managing role, with the deployment's schema in place of `ehos_app_env`. They name
 no password. They run in one transaction: if one fails, PostgreSQL drops nothing.
 
@@ -271,8 +271,11 @@ REVOKE "ehos_manager" FROM CURRENT_USER;
 COMMIT;
 ```
 
-`ehos_manager` is the managing role that `managingRoleSecret` names. EHOS's binding stays: a
-later deployment of that application there is refused, since its data is gone.
+`ehos_manager` is the managing role that `managingRoleSecret` names. If you drop the data of an
+environment that is not removed, EHOS refuses the next deployment there, since its data is gone.
+A person who manages resources then selects **Start again without data** on the page of the
+environment, or runs `ehosctl env start-without-data`, and the next deployment makes the schema
+again, empty.
 
 ## What it installs
 

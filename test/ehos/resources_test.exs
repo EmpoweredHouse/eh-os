@@ -641,6 +641,56 @@ defmodule Ehos.ResourcesTest do
     end
   end
 
+  # #1682 (D-170): the data of a database outside, dropped on purpose by its administrator.
+  describe "a binding's data dropped on purpose" do
+    setup c do
+      production = environment_fixture(%{type: "production"})
+
+      {:ok, binding} =
+        Resources.bind_application(c.operator, production, application(), resource_fixture())
+
+      ready_at = ~U[2026-11-01 10:00:00Z]
+
+      binding =
+        Repo.update!(
+          Ecto.Changeset.change(binding,
+            used_at: DateTime.utc_now(:second),
+            data_ready_at: ready_at
+          )
+        )
+
+      %{binding: binding, production: production, ready_at: ready_at}
+    end
+
+    test "is forgotten, so the next deployment makes the schema again, and recorded", c do
+      assert {:ok, %Binding{data_ready_at: nil}} = Resources.data_dropped(c.operator, c.binding)
+      assert Repo.get!(Binding, c.binding.id).data_ready_at == nil
+
+      # What the next deployment says: its data was not ready before.
+      Resources.data_ready(c.binding.application_id, c.production.id, c.binding.schema)
+      assert Repo.get!(Binding, c.binding.id).data_ready_at != nil
+
+      assert [%{outcome: :allowed} = event] = events("resource.data_dropped")
+
+      assert event.details["schema"] == c.binding.schema
+      assert event.details["data_ready_at"] == "2026-11-01T10:00:00Z"
+    end
+
+    test "changes nothing for a binding whose data no deployment had ready", c do
+      Repo.update!(Ecto.Changeset.change(c.binding, data_ready_at: nil))
+
+      assert {:ok, %Binding{data_ready_at: nil}} = Resources.data_dropped(c.operator, c.binding)
+      assert [%{outcome: :allowed} = event] = events("resource.data_dropped")
+      refute Map.has_key?(event.details, "data_ready_at")
+    end
+
+    test "is refused, and recorded, to someone who does not manage resources", c do
+      assert Resources.data_dropped(c.someone, c.binding) == {:error, :forbidden}
+      assert Repo.get!(Binding, c.binding.id).data_ready_at == c.ready_at
+      assert [%{reason: "forbidden"}] = events("resource.data_dropped")
+    end
+  end
+
   # D-63: an application's first binding is checked against every environment there is.
   describe "an application's first binding" do
     setup do

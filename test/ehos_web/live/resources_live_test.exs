@@ -227,6 +227,35 @@ defmodule EhosWeb.ResourcesLiveTest do
              )
     end
 
+    # #1682 (D-170): the data of a database outside, dropped on purpose by its administrator.
+    test "starts an application again without data on a database outside", %{
+      conn: conn,
+      operator: operator
+    } do
+      environment = environment_fixture(%{name: "production", type: "production"})
+      ledger = Repo.insert!(%Application{name: "ledger"})
+      outside = resource_fixture(provider: "external")
+      inside = resource_fixture()
+      kept = Repo.insert!(%Application{name: "kept"})
+
+      {:ok, binding} = Resources.bind_application(operator, environment, ledger, outside)
+      {:ok, other} = Resources.bind_application(operator, environment, kept, inside)
+      now = DateTime.utc_now(:second)
+
+      for b <- [binding, other],
+          do: Repo.update!(Ecto.Changeset.change(b, used_at: now, data_ready_at: now))
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      button = "#overrides-#{binding.id}-data-dropped"
+      assert has_element?(view, ~s(#{button}[data-confirm*="dropped the schema"]))
+      refute has_element?(view, "#overrides-#{other.id}-data-dropped")
+
+      assert view |> element(button) |> render_click() =~ "makes its schema again, empty"
+      refute Repo.get!(Resources.Binding, binding.id).data_ready_at
+      refute has_element?(view, button)
+    end
+
     # The page's lists are not rendered while a form is open, so what was streamed then is gone.
     test "lists each application's resource again when a form is left", %{
       conn: conn,

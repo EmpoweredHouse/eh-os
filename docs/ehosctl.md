@@ -96,6 +96,7 @@ words, starting with "None:".
 | DELETE | /api/v1/environment-templates/:name/bindings/:kind | `ehosctl env template unbind` |
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
+| DELETE | /api/v1/environments/:name/bindings/:id/data-ready | `ehosctl env start-without-data` |
 | GET | /api/v1/installation | `ehosctl status` |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
@@ -222,6 +223,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | promotion.request | `POST /api/v1/applications/:name/promotions` |
 | promotion.withdraw | `POST /api/v1/promotions/:id/withdraw`; a withdrawal by a newer request, or with a candidate no longer active, is the consequence of another decision ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)) |
 | resource.bind | `POST /api/v1/environments/:name/bindings` |
+| resource.data_dropped | `DELETE /api/v1/environments/:name/bindings/:id/data-ready` |
 | resource.classify | `POST /api/v1/resources/:name/classify` |
 | resource.read | `GET /api/v1/resources`, `GET /api/v1/resources/:name` |
 | resource.register | None: the release task registers what the chart lists, not a person |

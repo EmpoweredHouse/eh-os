@@ -260,6 +260,17 @@ defmodule EhosWeb.EnvironmentLive do
                   >
                     Remove resource binding
                   </.button>
+                  <%!-- #1682 (D-170): data on a database outside, dropped on purpose. --%>
+                  <.button
+                    :if={binding.data_ready_at && binding.resource.provider == "external"}
+                    id={"#{id}-data-dropped"}
+                    class="btn btn-secondary btn-sm ml-3"
+                    phx-click="data_dropped"
+                    phx-value-id={binding.id}
+                    data-confirm={data_dropped_confirmation(binding)}
+                  >
+                    Start again without data
+                  </.button>
                 </div>
               </:col>
               <:empty>
@@ -381,6 +392,13 @@ defmodule EhosWeb.EnvironmentLive do
   defp unbind_confirmation(binding, _default) do
     "Remove the resource binding of #{binding.application.name}? Its next deployment uses the " <>
       "default resource. You can give the application a resource again."
+  end
+
+  defp data_dropped_confirmation(binding) do
+    "Start #{binding.application.name} again without data here? Do this only after the " <>
+      "administrator of the database dropped the schema #{binding.schema} on purpose. EHOS " <>
+      "then refuses no deployment because the data is gone: the next deployment makes the " <>
+      "schema again, empty. You cannot undo this."
   end
 
   defp whose(%{type: :ephemeral, application_id: nil}),
@@ -786,6 +804,31 @@ defmodule EhosWeb.EnvironmentLive do
          true <- environment_id == socket.assigns.environment.id,
          {:ok, _removed} <- Resources.unbind(socket.assigns.current_scope, binding) do
       {:noreply, socket |> put_flash(:info, removed(binding)) |> load_bindings()}
+    else
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}
+
+      _gone ->
+        {:noreply,
+         socket |> put_flash(:error, "That resource binding no longer exists.") |> load_bindings()}
+    end
+  end
+
+  def handle_event("data_dropped", params, socket) do
+    id = if is_map(params), do: params["id"]
+
+    with %Resources.Binding{environment_id: environment_id} = binding <- Resources.get_binding(id),
+         true <- environment_id == socket.assigns.environment.id,
+         {:ok, forgotten} <- Resources.data_dropped(socket.assigns.current_scope, binding) do
+      name = Resources.with_names(forgotten).application.name
+
+      {:noreply,
+       socket
+       |> put_flash(
+         :info,
+         "The next deployment of #{name} here makes its schema again, empty."
+       )
+       |> load_bindings()}
     else
       {:error, reason} ->
         {:noreply, socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}

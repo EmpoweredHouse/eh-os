@@ -228,6 +228,8 @@ defmodule EhosWeb.Router do
       patch "/environments/:name", EnvironmentController, :update
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
+      # #1682 (D-170): a binding's data dropped on purpose; the next deployment starts empty.
+      delete "/environments/:name/bindings/:id/data-ready", EnvironmentController, :data_dropped
       # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from.
       get "/environment-templates", EnvironmentTemplateController, :index
       post "/environment-templates", EnvironmentTemplateController, :create
