@@ -101,8 +101,8 @@ A resource is `{"name", "kind", "provider", "version", "host", "port", "database
 | `state` | What the last check of a database outside the installation found: `fit`, `not_fit`, `not_checked` or `unread`. It is null for an instance. |
 | `checked_at` | When that check ran, or null |
 
-The operator checks a database outside the installation every hour, and when its entry in the chart
-changes. A deployment bound to it is refused unless `state` is `fit`.
+The operator checks a database outside the installation every hour, 5 minutes after a check that
+did not pass, and when its entry in the chart changes. A deployment bound to it is refused unless `state` is `fit`.
 
 - `fit`: each line of the check of the entry as it is now passed.
 - `not_fit`: a line failed, or the chart no longer lists the database.

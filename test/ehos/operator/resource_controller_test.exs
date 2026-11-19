@@ -249,7 +249,12 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
 
     test "is checked again an hour after the last check, and not before" do
-      status = %{"observedGeneration" => 1, "checkedAt" => ago(600)}
+      status = %{
+        "observedGeneration" => 1,
+        "checkedAt" => ago(600),
+        "conditions" => [%{"type" => "Fit", "status" => "True"}]
+      }
+
       mock_jobs([])
 
       assert run(object(status)).status == nil
@@ -259,6 +264,22 @@ defmodule Ehos.Operator.ResourceControllerTest do
 
       assert run(object(%{status | "checkedAt" => ago(ResourceController.every_seconds())})).status ==
                nil
+    end
+
+    # #1737: the administrator who fixed it waits minutes, not the hour.
+    test "is checked again 5 minutes after a check that did not pass, and not before" do
+      status = %{
+        "observedGeneration" => 1,
+        "checkedAt" => ago(ResourceController.unfit_every_seconds() - 30),
+        "conditions" => [%{"type" => "Fit", "status" => "False"}]
+      }
+
+      mock_jobs([])
+      assert run(object(status)).status == nil
+
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+      run(object(%{status | "checkedAt" => ago(ResourceController.unfit_every_seconds())}))
     end
 
     test "is checked again when its object changes" do

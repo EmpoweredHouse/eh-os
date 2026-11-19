@@ -7,7 +7,8 @@ defmodule Ehos.Operator.ResourceController do
   An object is checked only when the operator's own settings list a database of its name, from
   the same values the chart wrote it from, and only while the two agree: the operator never
   checks a database the object alone names. A check runs when the object's generation has none
-  yet, and once an hour after the last, one at a time for an object. A pass that finds the check
+  yet, and once an hour after the last, or 5 minutes after the last while it is not fit, one at a
+  time for an object. A pass that finds the check
   still running waits for the next; one that finds it finished reads its result from the pod's
   log, writes it, and deletes the Job. The object is seen when it is added or changed, and again
   at the periodic list, every 30 seconds, on the replica that holds the lease.
@@ -34,6 +35,9 @@ defmodule Ehos.Operator.ResourceController do
 
   # D-170: a check each hour.
   @every_seconds 3_600
+  # #1737: a database that did not pass is checked again sooner, so the administrator who fixed
+  # it, on the server or in its Secret, which changes no object, does not wait the hour.
+  @unfit_every_seconds 300
   # Far more than a result: 200 groups of 20 members, each a line of JSON.
   @log_bytes 1_048_576
 
@@ -50,6 +54,10 @@ defmodule Ehos.Operator.ResourceController do
   @doc "How long after a check the next one runs, in seconds."
   @spec every_seconds() :: pos_integer()
   def every_seconds, do: @every_seconds
+
+  @doc "How long after a check that did not pass the next one runs, in seconds."
+  @spec unfit_every_seconds() :: pos_integer()
+  def unfit_every_seconds, do: @unfit_every_seconds
 
   @doc false
   @spec handle_event(Axn.t(), keyword()) :: Axn.t()
@@ -164,9 +172,16 @@ defmodule Ehos.Operator.ResourceController do
     status = object["status"] || %{}
 
     case {status["observedGeneration"], checked_at(status)} do
-      {^generation, {:ok, at}} -> DateTime.diff(DateTime.utc_now(), at) >= @every_seconds
+      {^generation, {:ok, at}} -> DateTime.diff(DateTime.utc_now(), at) >= every(status)
       _never_for_this_generation -> true
     end
+  end
+
+  defp every(status) do
+    fit? =
+      Enum.any?(status["conditions"] || [], &(&1["type"] == "Fit" and &1["status"] == "True"))
+
+    if fit?, do: @every_seconds, else: @unfit_every_seconds
   end
 
   defp checked_at(%{"checkedAt" => at}) when is_binary(at) do
