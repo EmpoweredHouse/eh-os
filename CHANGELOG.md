@@ -13,7 +13,8 @@ GitHub (`docs/releases.md`).
 
 - An environment template holds service entries: for an application, a utility service and the
   production environment its ephemeral environments will copy the service from. A person who may
-  deploy the service sets and removes an entry. Where the service sends data to hosts outside the
+  deploy the service sets an entry. A person who may deploy the service, or one who may approve
+  the application's releases, removes it. Where the service sends data to hosts outside the
   installation, a person who may approve the application's releases agrees to those hosts.
   EHOS's API lists, sets and removes the entries. A template that holds one is not removed. No
   preview gets a copy yet.
