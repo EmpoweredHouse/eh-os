@@ -120,9 +120,17 @@ defmodule Ehos.Audit do
         "environments made from it (D-161)",
     "environment_template.withdraw_people" =>
       "Withdraw a template's standing agreement that an application may read the company's people",
+    "environment_template.set_service_entry" =>
+      "Set a service entry on a template: a utility service an application's ephemeral " <>
+        "environments get a copy of, from a production environment (D-188)",
+    "environment_template.remove_service_entry" => "Remove a service entry from a template",
+    "environment_template.agree_service_entry" =>
+      "Agree, for an application, to the hosts outside that a service entry's copy reaches (D-188)",
+    "environment_template.withdraw_service_entry" =>
+      "Withdraw an application's agreement to the hosts of a service entry's copy",
     "environment_template.read_entries" =>
-      "List a template's role entries or its standing people agreement for an application " <>
-        "(recorded only when refused)",
+      "List a template's role entries, standing people agreement or service entries for an " <>
+        "application (recorded only when refused)",
     "resource.register" => "Register a data resource the chart installs",
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",

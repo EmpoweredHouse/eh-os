@@ -70,6 +70,7 @@ defmodule Ehos do
       Environments.TemplateBinding,
       Environments.TemplatePeopleAgreement,
       Environments.TemplateRoleEntry,
+      Environments.TemplateServiceEntry,
       Environments.Templates,
       Grants,
       Health,
