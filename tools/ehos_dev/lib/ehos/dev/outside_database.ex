@@ -283,8 +283,9 @@ defmodule Ehos.Dev.OutsideDatabase do
   # sobelow_skip ["Traversal.FileModule"]
   defp env_file(dir) do
     path = Path.join(dir, "superuser.env")
-    File.write!(path, "POSTGRES_PASSWORD=" <> File.read!(Path.join(dir, "superuser.password")))
+    File.touch!(path)
     File.chmod!(path, 0o600)
+    File.write!(path, "POSTGRES_PASSWORD=" <> File.read!(Path.join(dir, "superuser.password")))
     path
   end
 

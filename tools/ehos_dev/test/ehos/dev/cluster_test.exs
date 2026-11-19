@@ -4,8 +4,8 @@ defmodule Ehos.Dev.ClusterTest do
   import Hammox
 
   alias Ehos.Dev.Cluster
-  alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.OutsideDatabase
 
   doctest Cluster
 
