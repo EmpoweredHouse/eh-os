@@ -33,9 +33,9 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 | 7 · On Cloud SQL and on RDS | ☐ | |
 | 8 · Close the plan | ☐ | |
 
-**Current:** step 5 is done ([#1712](https://github.com/EmpoweredHouse/eh-os/issues/1712)): the governance plane's refusal and the API, the console, and `ehosctl`'s show, check and `resources add-database` are on `main`. Step 6 has started ([#1737](https://github.com/EmpoweredHouse/eh-os/issues/1737)).
+**Current:** step 6 is under way ([#1737](https://github.com/EmpoweredHouse/eh-os/issues/1737)): the how-tos and the troubleshooting rows in `docs/INSTALLING.md`, the concept page's picture and table, `mix ehos.cluster outside-database`, #1682 and #1708 settled, and a 5-minute check of a database that did not pass, are on the branch `external-database/06-guides`; `ehosctl resources prepare-sql` and `env start-without-data` in ehos-tools ([EmpoweredHouse/ehos-tools#1006](https://github.com/EmpoweredHouse/ehos-tools/issues/1006)). The walk-through on the local cluster, and what it could not run, is on #1737.
 
-**Next:** step 6, with [#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682) and [#1708](https://github.com/EmpoweredHouse/eh-os/issues/1708). [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) and [#1720](https://github.com/EmpoweredHouse/eh-os/issues/1720) wait with the milestone's follow-ups.
+**Next:** the pull requests of step 6, then step 7. [#1738](https://github.com/EmpoweredHouse/eh-os/issues/1738) and [#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739), found by the walk-through, and [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683), [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) and [#1720](https://github.com/EmpoweredHouse/eh-os/issues/1720) wait with the milestone's follow-ups, before step 7 removes the flag.
 
 ## Context
 
