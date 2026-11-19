@@ -225,10 +225,10 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
 - **A database outside the installation: what EHOS does not see.** An upgrade run without Helm's
   hooks skips the check before it, and only the register refuses the list, after the operator
-  has the new location. Data dropped by hand while its environment lives is not seen until the
-  provisioning Job runs again, which a later deployment of the same inputs does not do
-  ([#1738](https://github.com/EmpoweredHouse/eh-os/issues/1738)); a person who manages resources
-  then starts the application again without data. Two databases of one server cannot both pass
+  has the new location. Data dropped by hand while its environment lives is seen only at the next
+  deployment, whose provisioning Job then refuses it; a person who manages resources then starts
+  the application again without data, and only a new version runs its migrations in the schema
+  made again. Two databases of one server cannot both pass
   the check ([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739),
   [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
 
