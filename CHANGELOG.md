@@ -20,13 +20,6 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- In a person's own activity, in the console and through EHOS's API, a refused row shows its
-  application only when the person may open that application, and its environment only when they
-  may open the application there. A refused service agreement, people agreement, mail agreement or
-  role binding by name records the same details whether the application is one or not. Before,
-  such a row told whether an application or an environment of the name the person asked for
-  existed. The application's administrators still see each refusal in the audit record. A refused
-  agreement recorded before this version still holds the application's id in its details.
 - An agent that does not hold the capability to set or remove a role entry or a people agreement
   on an environment template is refused `forbidden`, as anyone else is. Before, it was refused
   `not_a_person` for an application that exists and `forbidden` for a name that is none, which told
@@ -172,6 +165,13 @@ GitHub (`docs/releases.md`).
   second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
   one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
   mapped, and is still found and removed by the name it is kept as.
+- In a person's own activity, in the console and through EHOS's API, a refused row shows its
+  application only when the person may open that application, and its environment only when they
+  may open the application there. A refused service agreement, people agreement, mail agreement or
+  role binding by name records the same details whether the application is one or not. Before,
+  such a row told whether an application or an environment of the name the person asked for
+  existed. The application's administrators still see each refusal in the audit record. A refused
+  agreement recorded before this version still holds the application's id in its details.
 
 ## [0.29.0] - 2026-11-16
 
