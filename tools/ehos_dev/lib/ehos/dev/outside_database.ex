@@ -136,8 +136,8 @@ defmodule Ehos.Dev.OutsideDatabase do
          # Passwords are made last before the server, after every step that can stop: a later
          # run never finds new passwords beside a server made with the old ones.
          {:ok, state} <- state(runner),
-         {:ok, made?} <- secrets(dir),
-         :ok <- server(runner, progress, dir, cluster, address, state, made?),
+         {:ok, made} <- secrets(dir),
+         :ok <- server(runner, progress, dir, cluster, address, state, made),
          :ok <- ready(runner, address, attempts, dir),
          :ok <- names(runner, progress, cluster, address),
          :ok <- secret(runner, progress, cluster, dir),
@@ -150,8 +150,9 @@ defmodule Ehos.Dev.OutsideDatabase do
     end
   end
 
-  # Each made readable by its owner alone before anything is written to it. Says whether it made
-  # one: a server that runs keeps the passwords it was made with.
+  # Each made readable by its owner alone before anything is written to it. Answers the files it
+  # made: a server that runs keeps the passwords it was made with, and one that is not made again
+  # leaves none of them.
   # sobelow_skip ["Traversal.FileModule"]
   defp secrets(dir) do
     made =
@@ -161,9 +162,10 @@ defmodule Ehos.Dev.OutsideDatabase do
         File.touch!(path)
         File.chmod!(path, 0o600)
         File.write!(path, 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
+        path
       end
 
-    {:ok, made != []}
+    {:ok, made}
   end
 
   # The init holds the passwords in clear; the server ran it, and a start of the same container
@@ -261,7 +263,9 @@ defmodule Ehos.Dev.OutsideDatabase do
   # A server that takes connections over TLS alone. Its first start runs the init, which prepares
   # it with the statements of the administrator's guide.
   # sobelow_skip ["Traversal.FileModule"]
-  defp server(runner, progress, dir, cluster, address, state, made?) do
+  defp server(runner, progress, dir, cluster, address, state, made) do
+    made? = made != []
+
     case state do
       # A server made with passwords this directory no longer has is made again.
       :running when not made? ->
@@ -273,12 +277,12 @@ defmodule Ehos.Dev.OutsideDatabase do
         run(runner, "docker", ["start", @container])
 
       _absent_or_made_again ->
-        made(runner, progress, dir, cluster, address)
+        made(runner, progress, dir, cluster, address, made)
     end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp made(runner, progress, dir, cluster, address) do
+  defp made(runner, progress, dir, cluster, address, made) do
     progress.("Starting PostgreSQL 16 as #{@container}, at #{address}")
     File.write!(Path.join(dir, "pg_hba.conf"), hba())
     File.write!(Path.join([dir, "init", "init.sql"]), init(dir))
@@ -296,22 +300,24 @@ defmodule Ehos.Dev.OutsideDatabase do
         :ok
 
       {:error, _message} = error ->
-        cleared(runner, dir, error)
+        cleared(runner, dir, made, error)
     end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  # Every failure is said, the first one first: a container that stays can be started later
-  # with no init, and an init that stays holds the passwords.
-  defp cleared(runner, dir, {:error, message}) do
+  # Every failure is said once, the first one first: a container that stays can be started later
+  # with no init, an init that stays holds the passwords, and passwords this run made for a server
+  # it did not make would sit beside the old one at the next run.
+  defp cleared(runner, dir, made, {:error, message}) do
     failures =
       for {:error, failure} <- [
             removed(runner),
             dir |> Path.join("init/init.sql") |> File.rm() |> init_removed()
+            | Enum.map(made, &(&1 |> File.rm() |> init_removed()))
           ],
           do: failure
 
-    {:error, Enum.join([message | failures], "\n")}
+    {:error, [message | failures] |> Enum.uniq() |> Enum.join("\n")}
   end
 
   defp run_server(runner, dir, cluster, address) do

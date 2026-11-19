@@ -123,12 +123,27 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
                for({"docker", ["rm", "-f", "-v" | _]} <- calls.(), do: :removed)
     end
 
-    test "deletes the init when the old server cannot be removed, and says both", %{tmp_dir: dir} do
+    test "deletes the init when the old server cannot be removed, and says it once", %{
+      tmp_dir: dir
+    } do
       mock_programs_recording(rm: {"Error response from daemon: device busy\n", 1})
 
-      assert {:error, message} = start(dir)
-      assert message =~ "`docker rm` failed with exit status 1"
+      assert {:error,
+              "`docker rm` failed with exit status 1:\nError response from daemon: device busy\n"} =
+               start(dir)
+
       refute File.exists?(Path.join([dir, "init", "init.sql"]))
+    end
+
+    # A running server not made again keeps its passwords; new ones would sit beside it.
+    test "deletes the passwords it made when the server is not made again", %{tmp_dir: dir} do
+      mock_programs_recording(
+        running: "true",
+        rm: {"Error response from daemon: device busy\n", 1}
+      )
+
+      assert {:error, _message} = start(dir)
+      refute File.exists?(Path.join(dir, "manager.password"))
     end
 
     # Its passwords come after every step that can stop, so a retry does not find them new.
