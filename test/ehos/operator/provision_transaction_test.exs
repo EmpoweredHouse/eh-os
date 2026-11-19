@@ -163,13 +163,15 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       end)
 
       {:ok, first} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+      [[backend]] = Postgrex.query!(conn, "SELECT pg_backend_pid()", []).rows
       test = self()
 
       # Another Job's transaction, which has written the database's grants and not committed.
       holder =
         Task.async(fn ->
           Postgrex.transaction(first, fn first ->
-            Postgrex.query!(first, "SELECT pg_advisory_xact_lock($1)", [Provision.grants_lock()])
+            # Ehos.Operator.Provision's lock on the database's grants.
+            Postgrex.query!(first, "SELECT pg_advisory_xact_lock($1)", [0x45484447])
             Postgrex.query!(first, "GRANT CONNECT ON DATABASE #{database()} TO #{other}", [])
             send(test, :held)
             receive do: (:commit -> :ok)
@@ -181,7 +183,9 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       second =
         Task.async(fn -> Postgrex.transaction(conn, &Provision.transaction(&1, request)) end)
 
-      Process.sleep(300)
+      # The second waits on a lock, the advisory one or, without it, the row's: then the first
+      # commits.
+      waiting(admin, backend)
       send(holder.pid, :commit)
 
       assert {:ok, :ok} = Task.await(holder)
@@ -206,6 +210,22 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
                Postgrex.transaction(conn, &Provision.removal_transaction(&1, %{binding: binding}))
 
       assert owner in connect_granted(admin)
+    end
+  end
+
+  defp waiting(admin, backend, tries \\ 200) do
+    case Postgrex.query!(admin, "SELECT count(*) FROM pg_locks WHERE pid = $1 AND NOT granted", [
+           backend
+         ]).rows do
+      [[0]] when tries > 0 ->
+        Process.sleep(25)
+        waiting(admin, backend, tries - 1)
+
+      [[0]] ->
+        flunk("the second Job never waited on a lock")
+
+      _waiting ->
+        :ok
     end
   end
 

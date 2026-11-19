@@ -416,6 +416,7 @@ defmodule Ehos.Operator.Provision do
   end
 
   defp connect_granted(query, binding, names) do
+    :ok = grants_held(query)
     granted_connect(query, names -- connect_holders(query, names))
 
     case names -- connect_holders(query, names) do
@@ -442,14 +443,11 @@ defmodule Ehos.Operator.Provision do
 
   # A GRANT or REVOKE on the database writes its one row in pg_database, which two transactions
   # cannot both update: the second fails ("tuple concurrently updated") once the first commits.
-  # Each Job takes this lock first, held to its commit, so the Jobs of one database write it one
-  # after the other; a role that holds its grant already is granted nothing again.
+  # Each Job takes this lock before it reads the grants, held to its commit, so the Jobs of one
+  # database write it one after the other; a role that holds its grant already is granted nothing
+  # again. An advisory lock is the database's own, so Jobs of two databases do not wait for each
+  # other.
   @grants_lock 0x45484447
-
-  @doc false
-  # The advisory lock a Job takes before it writes the database's grants, for the tests.
-  @spec grants_lock() :: integer()
-  def grants_lock, do: @grants_lock
 
   defp grants_held(query) do
     _rows = query.("SELECT pg_advisory_xact_lock($1)", [@grants_lock])
@@ -458,9 +456,8 @@ defmodule Ehos.Operator.Provision do
 
   defp granted_connect(_query, []), do: :ok
 
+  # Under grants_held/1.
   defp granted_connect(query, names) do
-    :ok = grants_held(query)
-
     query.(
       "GRANT CONNECT ON DATABASE #{quoted(database(query))} TO " <>
         Enum.map_join(Enum.sort(names), ", ", &quoted/1),
@@ -761,7 +758,7 @@ defmodule Ehos.Operator.Provision do
   # CONNECT of its own: it gets one, kept, since the removal's answer before the reclaim commits,
   # and read back, so a managing role without the grant option is said, not met at sign-in.
   defp reclaimable(query, owner) do
-    with :ok <- may_grant_connect(query) do
+    with :ok <- may_grant_connect(query), :ok <- grants_held(query) do
       granted_connect(query, [owner] -- connect_holders(query, [owner]))
       if connect_holders(query, [owner]) == [owner], do: :ok, else: not_granted([owner])
     end
