@@ -141,7 +141,7 @@ defmodule Ehos.Operator.Workload do
 
   @typedoc """
   A utility service the workload may call, its service agreement holding (D-175): the service, and
-  the entry and port it is called on.
+  the entry it is called on with the entry's own port, which its address does not carry.
   """
   @type call :: %{service: String.t(), entry: String.t(), port: 1024..65_535}
 
@@ -1106,17 +1106,20 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   A utility service's address in its environment (D-175): its entry's `Service`, by the name the
-  cluster's DNS gives it in `namespace`, over HTTP.
+  cluster's DNS gives it in `namespace`, over HTTP, on `Ehos.Cluster.entry_port/0`. The entry's own
+  port is not in it, so a caller's pods do not change when the service moves the entry (#1693).
 
       iex> Ehos.Operator.Workload.service_address(
-      ...>   %{service: "invoice-pdf", entry: "http", port: 8080},
+      ...>   %{service: "invoice-pdf", entry: "http", port: 9090},
       ...>   "ehos-env-production"
       ...> )
       "http://invoice-pdf-http.ehos-env-production.svc:8080"
   """
   @spec service_address(call(), String.t()) :: String.t()
-  def service_address(%{service: service, entry: entry, port: port}, namespace),
-    do: "http://#{Ehos.Cluster.entry_name(service, entry)}.#{namespace}.svc:#{port}"
+  def service_address(%{service: service, entry: entry}, namespace),
+    do:
+      "http://#{Ehos.Cluster.entry_name(service, entry)}.#{namespace}.svc:" <>
+        "#{Ehos.Cluster.entry_port()}"
 
   # D-135: the workload's proxy, as `host:port` for a client EHOS's template configures, and in the
   # variables most HTTP clients read, in both cases; EHOS's own address, the cluster's names and
@@ -1357,7 +1360,12 @@ defmodule Ehos.Operator.Workload do
       else: []
   end
 
-  @doc "A `Service` per entry: the stable address inside the installation (D-55)."
+  @doc """
+  A `Service` per entry: the stable address inside the installation (D-55). It answers on
+  `Ehos.Cluster.entry_port/0`, which a caller's address and the public route name, whatever port
+  the entry's pods serve, and on the entry's own port too, which an address given before
+  `entry_port/0` names (#1693).
+  """
   @spec services(t()) :: [map()]
   def services(%__MODULE__{} = workload) do
     for serve <- workload.serves do
@@ -1368,17 +1376,26 @@ defmodule Ehos.Operator.Workload do
         "spec" => %{
           "type" => "ClusterIP",
           "selector" => selector(workload),
-          "ports" => [
-            %{
-              "name" => serve.name,
-              "port" => serve.port,
-              "targetPort" => serve.name,
-              "protocol" => "TCP"
-            }
-          ]
+          "ports" => service_ports(serve)
         }
       }
     end
+  end
+
+  # Each to the entry's container port by its name, so a pod that serves the entry on another
+  # port is reached by the same Service port. The second port's name starts with a digit, which
+  # no entry's name does, so the two never meet.
+  defp service_ports(serve) do
+    stable = %{
+      "name" => serve.name,
+      "port" => Ehos.Cluster.entry_port(),
+      "targetPort" => serve.name,
+      "protocol" => "TCP"
+    }
+
+    if serve.port == Ehos.Cluster.entry_port(),
+      do: [stable],
+      else: [stable, %{stable | "name" => "0-own", "port" => serve.port}]
   end
 
   @doc "The namespace every environment's addresses are in (D-117), as `Ehos.Cluster` names it."
@@ -1520,7 +1537,9 @@ defmodule Ehos.Operator.Workload do
         "spec" => %{
           "type" => "ExternalName",
           "externalName" => "#{host_label}.#{namespace(workload)}.svc.cluster.local",
-          "ports" => [%{"name" => serve.name, "port" => serve.port, "protocol" => "TCP"}]
+          "ports" => [
+            %{"name" => serve.name, "port" => Ehos.Cluster.entry_port(), "protocol" => "TCP"}
+          ]
         }
       }
 
