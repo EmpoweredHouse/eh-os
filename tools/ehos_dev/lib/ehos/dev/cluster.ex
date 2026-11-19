@@ -663,9 +663,6 @@ defmodule Ehos.Dev.Cluster do
   # JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
   # caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp outside_dir(opts),
-    do: Keyword.get_lazy(opts, :outside_database_dir, &OutsideDatabase.dir/0)
-
   defp write_values(path, runner, outside_dir) do
     chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
 
@@ -694,6 +691,9 @@ defmodule Ehos.Dev.Cluster do
 
     File.write!(path, Jason.encode!(values))
   end
+
+  defp outside_dir(opts),
+    do: Keyword.get_lazy(opts, :outside_database_dir, &OutsideDatabase.dir/0)
 
   # A LimitRange's items, as the chart gives them, with a container's default CPU request made
   # small; Helm replaces a list whole, so each item is repeated.
