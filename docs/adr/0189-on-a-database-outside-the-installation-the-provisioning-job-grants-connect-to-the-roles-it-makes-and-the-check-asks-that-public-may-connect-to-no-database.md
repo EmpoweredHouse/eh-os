@@ -63,9 +63,12 @@ The administrator's preparation (`ehosctl resources prepare-sql`, in
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)) takes `CONNECT` from `PUBLIC` on the
 entry's database too, and grants it to the managing role `WITH GRANT OPTION`, and to their own
 role. The provisioning Job grants `CONNECT` on the entry's database to the owner role, the runtime
-role and the two group roles, each time it runs, and reads the grant back: PostgreSQL only warns,
-and grants nothing, when the grantor holds the privilege without its grant option, so the Job
-refuses when a role it made does not hold `CONNECT` afterwards. The check gains a line: the
+role and the two group roles, each time it runs. PostgreSQL only warns, and grants nothing, when
+the grantor holds the privilege without its grant option, and a role that `PUBLIC`'s grant still
+reaches would not show it: so the Job first asks whether the managing role holds `CONNECT WITH
+GRANT OPTION` on the database, and refuses without it, and then reads each grant it made from the
+database's own list of grants (`aclexplode` of `pg_database.datacl`), not from the role's
+effective privilege. The check gains a line: the
 managing role holds `CONNECT WITH GRANT OPTION` on the database. A person's role, which the
 administrator makes a member of one group `WITH INHERIT TRUE` (D-170), connects through the group's
 grant. A removal grants `CONNECT` to the owner role before the reclaim Job signs in as it, so a
@@ -79,9 +82,14 @@ own aside; `publicDatabase` stays as it is.
 flag. So no installation moves into this; an installation of the development flag prepares the
 database with the new statements and is checked by the new line from its first check. One that
 was prepared before runs the grant to the managing role first: the provisioning Job runs again
-for every binding when EHOS's image changes, since the image is in its name, and grants `CONNECT`
-then; only after that does the administrator take `CONNECT` from `PUBLIC` on the database. Until
-then the check fails `publicConnect` on the entry's own database, and holds every deployment there.
+for every binding when EHOS's image changes, since the image is in its name. But the check then
+fails `publicConnect` on the entry's own database, and no provisioning Job runs while the check
+does not pass. So the order is: grant the managing role, upgrade, take `CONNECT` from `PUBLIC`.
+From that `REVOKE` until a check passes and each binding's Job runs, a few minutes, since an unfit
+database is checked every 5 minutes, a new connection of an application there fails. That is
+accepted behind the development flag. A way without it, a `publicConnect` on the entry's own
+database that does not hold the provisioning Job, is left to the step that builds this, if the
+runs on the clouds show that it is needed.
 
 **What else changes.** The check's lines and their sentences (`refusals.md`); the guide's
 preparation, its sentence that `PUBLIC` keeps `CONNECT` on the database, its advice to give EHOS a
@@ -96,9 +104,9 @@ the installation, which says that two resources on one server are kept apart by 
 - Good, because `PUBLIC` reaches no database of the server, so a role the provider or another team
   makes there reaches none of EHOS's without a grant.
 - Bad, because a binding provisioned before it connects through `PUBLIC` until its provisioning
-  Job runs again: an administrator who takes `CONNECT` from `PUBLIC` before that cuts its running
-  workloads off. The guide orders the steps: grant the managing role, upgrade, then revoke. No
-  released installation is affected, since no release offers the feature yet.
+  Job runs again, which waits for a check that passes only once `PUBLIC` lost `CONNECT`: its new
+  connections fail for a few minutes. The guide orders the steps: grant the managing role,
+  upgrade, then revoke. No installation outside the development flag is affected.
 - Bad, because the kept data's manual drop of D-187 gains a statement for each role, and the guide
   changes with it.
 - Bad, because the managing role gains `CONNECT WITH GRANT OPTION` on one database, which it uses
@@ -117,7 +125,8 @@ the installation, which says that two resources on one server are kept apart by 
   connect to their database with `PUBLIC` holding no `CONNECT` there; a role made a member of a
   group with `INHERIT TRUE` connects; the roles of one database cannot connect to the other; a
   removal drops the four roles after it takes the grants back; a managing role without the grant
-  option is refused by the Job, which reads the grant back, and fails the check's new line; the
+  option, with `PUBLIC` still holding `CONNECT`, is refused by the Job and fails the check's new
+  line; the
   reclaim Job of a binding provisioned before signs in once the removal granted `CONNECT`
   (`test/ehos/operator/provision_test.exs`, `provision_removal_test.exs`,
   `resource_check_test.exs`).
