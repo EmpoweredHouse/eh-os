@@ -27,6 +27,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
   }
 
   @copies %{owner: "uid-owner", app: "uid-app"}
+  @checked %{ca_digest: String.duplicate("c", 64), role: "ehos_managing"}
 
   defp settings(changes \\ %{}), do: Map.merge(Ehos.OperatorSettings.environment(), changes)
 
@@ -34,7 +35,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
     do: %{"name" => name, "valueFrom" => %{"secretKeyRef" => %{"name" => secret, "key" => key}}}
 
   test "runs EHOS's image in ehos-data as the managing role, with the binding's passwords" do
-    job = ProvisionJob.job(@binding, @entry, settings(), @copies)
+    job = ProvisionJob.job(@binding, @entry, settings(), @copies, @checked)
     %{"spec" => %{"template" => %{"metadata" => template, "spec" => pod}} = spec} = job
     [container] = pod["containers"]
 
@@ -74,7 +75,9 @@ defmodule Ehos.Operator.ProvisionJobTest do
                "ehos-role-ehos-ledger-production-owner",
                "password"
              ),
-             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ehos-ledger-production-app", "password")
+             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ehos-ledger-production-app", "password"),
+             %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => String.duplicate("c", 64)},
+             %{"name" => "EHOS_CHECKED_ROLE", "value" => "ehos_managing"}
            ]
 
     assert pod["volumes"] == [
@@ -85,7 +88,13 @@ defmodule Ehos.Operator.ProvisionJobTest do
 
   test "pulls with the credentials the keeper pulls with in ehos-data" do
     pod =
-      ProvisionJob.job(@binding, @entry, settings(%{data_pull_secrets: ["ehos-pull"]}), @copies)[
+      ProvisionJob.job(
+        @binding,
+        @entry,
+        settings(%{data_pull_secrets: ["ehos-pull"]}),
+        @copies,
+        @checked
+      )[
         "spec"
       ]["template"]["spec"]
 
@@ -93,57 +102,79 @@ defmodule Ehos.Operator.ProvisionJobTest do
   end
 
   test "is named anew when a password, the image or where the database is changes" do
-    name = ProvisionJob.name(@binding, @entry, settings(), @copies)
+    name = ProvisionJob.name(@binding, @entry, settings(), @copies, @checked)
 
     assert String.length(name) <= 63
-    assert ProvisionJob.name(@binding, @entry, settings(), @copies) == name
-    refute ProvisionJob.name(@binding, @entry, settings(), %{@copies | app: "uid-2"}) == name
+    assert ProvisionJob.name(@binding, @entry, settings(), @copies, @checked) == name
 
-    refute ProvisionJob.name(@binding, %{@entry | host: "b.example.com"}, settings(), @copies) ==
+    refute ProvisionJob.name(@binding, @entry, settings(), %{@copies | app: "uid-2"}, @checked) ==
              name
 
-    refute ProvisionJob.name(@binding, @entry, settings(%{image: "other"}), @copies) == name
+    refute ProvisionJob.name(
+             @binding,
+             %{@entry | host: "b.example.com"},
+             settings(),
+             @copies,
+             @checked
+           ) ==
+             name
+
+    refute ProvisionJob.name(@binding, @entry, settings(%{image: "other"}), @copies, @checked) ==
+             name
+
+    # #1720: a check that signed in with another CA or role runs it again.
+    refute ProvisionJob.name(@binding, @entry, settings(), @copies, %{@checked | role: "other"}) ==
+             name
 
     # #1737: each deployment of the binding runs one, so a schema dropped by hand is seen.
-    refute ProvisionJob.name(%{@binding | decision: "another"}, @entry, settings(), @copies) ==
+    refute ProvisionJob.name(
+             %{@binding | decision: "another"},
+             @entry,
+             settings(),
+             @copies,
+             @checked
+           ) ==
              name
 
     long = %{@binding | application: String.duplicate("a", 63)}
-    assert String.length(ProvisionJob.name(long, @entry, settings(), @copies)) <= 63
+    assert String.length(ProvisionJob.name(long, @entry, settings(), @copies, @checked)) <= 63
   end
 
-  test "says, after the passwords, that the binding's data is dropped with it and was ready before" do
+  test "says, after the passwords and what the check signed in with, that the binding's data is dropped with it and was ready before" do
     binding = %{@binding | reclaim: true, data_ready: true}
 
     env =
       hd(
-        ProvisionJob.job(binding, @entry, settings(), @copies)["spec"]["template"]["spec"][
+        ProvisionJob.job(binding, @entry, settings(), @copies, @checked)["spec"]["template"][
+          "spec"
+        ][
           "containers"
         ]
       )["env"]
 
     assert Enum.take(env, -3) == [
-             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ehos-ledger-production-app", "password"),
+             %{"name" => "EHOS_CHECKED_ROLE", "value" => "ehos_managing"},
              %{"name" => "EHOS_RECLAIM", "value" => "delete"},
              %{"name" => "EHOS_DATA_READY", "value" => "true"}
            ]
 
-    refute ProvisionJob.name(binding, @entry, settings(), @copies) ==
-             ProvisionJob.name(@binding, @entry, settings(), @copies)
+    refute ProvisionJob.name(binding, @entry, settings(), @copies, @checked) ==
+             ProvisionJob.name(@binding, @entry, settings(), @copies, @checked)
   end
 
-  # D-170: the same command and pod, asked to remove, with no role's password.
+  # D-170: the same command and pod, asked to remove, with no role's password, nor what a check
+  # signed in with.
   test "removes as the managing role, with the binding's names and no password of its roles" do
     job = ProvisionJob.removal_job(@binding, @entry, settings(), :before_reclaim, "uid-1")
     [container] = job["spec"]["template"]["spec"]["containers"]
-    provisioning = ProvisionJob.job(@binding, @entry, settings(), @copies)
+    provisioning = ProvisionJob.job(@binding, @entry, settings(), @copies, @checked)
     [provisions] = provisioning["spec"]["template"]["spec"]["containers"]
 
     assert container["command"] == provisions["command"]
     assert job["metadata"]["labels"] == provisioning["metadata"]["labels"]
 
     assert container["env"] ==
-             Enum.take(provisions["env"], length(provisions["env"]) - 2) ++
+             Enum.take(provisions["env"], length(provisions["env"]) - 4) ++
                [%{"name" => "EHOS_ACTION", "value" => "remove"}]
 
     # One prefix for the application's Jobs, so each waits for the other's; a name apart for each.

@@ -518,7 +518,7 @@ defmodule Ehos.Operator.Binding do
   credential runs it again, and so does an instance made again under its name, which has no
   grants; an unchanged one does not. For a database outside the installation, `instance_uid` is
   the name of the provisioning Job that made the roles, which changes with where the database is
-  and with the roles' passwords (`Ehos.Operator.ProvisionJob.name/4`).
+  and with the roles' passwords (`Ehos.Operator.ProvisionJob.name/5`).
   """
   @spec job_name(t(), settings(), String.t()) :: String.t()
   def job_name(binding, settings, instance_uid) when is_binary(instance_uid) do

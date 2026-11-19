@@ -39,6 +39,9 @@ defmodule Ehos.Operator.ResourceCheck do
   schema in another database or none included, but the managing role: how many, and up to twenty,
   each with what it may do with the group, whoever granted it.
 
+  The result also says what the check signed in with (`signed_in_with/1`): the CA's SHA-256 and
+  the managing role, which the provisioning Job holds itself to (#1720).
+
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
   pod's log; a check that fails is a result, and the Job succeeds. It raises only when it cannot
   finish, which the operator reports as a check that did not run.
@@ -86,11 +89,33 @@ defmodule Ehos.Operator.ResourceCheck do
     :ok
   end
 
+  @doc """
+  What a Job signs in with, from its variables: the SHA-256 of the CA it verifies the server
+  against (`PGSSLROOTCERT`) and the managing role (`PGUSER`). The check reports it, and the
+  provisioning Job refuses to sign in with another (`Ehos.Operator.Provision`, #1720): a CA or a
+  role that no check has seen is not used.
+  """
+  @spec signed_in_with(%{optional(String.t()) => String.t()}) :: %{String.t() => String.t()}
+  # sobelow_skip ["Traversal.FileModule"]
+  # The path is the Job's PGSSLROOTCERT, which EHOS's code sets and admission holds to one value.
+  def signed_in_with(env) do
+    ca = env |> JobEnvironment.fetch!("PGSSLROOTCERT") |> File.read!()
+
+    %{
+      "caDigest" => :sha256 |> :crypto.hash(ca) |> Base.encode16(case: :lower),
+      "role" => JobEnvironment.fetch!(env, "PGUSER")
+    }
+  end
+
   @doc "The line of the log that holds `result`, which the operator reads."
   @spec printed(result()) :: String.t()
   def printed(result), do: @marker <> Jason.encode!(result)
 
   defp check(env) do
+    # #1720: read before the connections, so a CA that changes meanwhile is not reported as the
+    # one the server was verified against.
+    with_what = signed_in_with(env)
+
     with {:ok, lines} <- signed_in(env),
          {:ok, conn} <- Postgrex.start_link(connection(env, :tls)) do
       {:ok, result} =
@@ -103,7 +128,7 @@ defmodule Ehos.Operator.ResourceCheck do
           )
         end)
 
-      result
+      Map.put(result, "checkedWith", with_what)
     else
       {:failed, lines} -> %{"checks" => lines}
     end

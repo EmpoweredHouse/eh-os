@@ -646,6 +646,28 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
 
+    # #1720: a pass that does not say what it signed in with, which an operator before it wrote,
+    # is no pass the provisioning Job can hold itself to.
+    test "waits for a pass that says what the check signed in with", %{cluster: cluster} do
+      checked(cluster)
+
+      update(cluster, "EhosResource", "ehos-system", "shared", fn resource ->
+        Map.update!(resource, "status", &Map.delete(&1, "checkedWith"))
+      end)
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    test "tells the provisioning Job what the check's pass signed in with", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, deployment())
+      env = hd(provisioning_job(cluster)["spec"]["template"]["spec"]["containers"])["env"]
+
+      assert %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => checked_with()["caDigest"]} in env
+      assert %{"name" => "EHOS_CHECKED_ROLE", "value" => checked_with()["role"]} in env
+    end
+
     test "waits for a check of the object's current generation", %{cluster: cluster} do
       checked(cluster, "True", "Every line of the check passed.", 1)
 
@@ -1323,6 +1345,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
   end
 
+  # What the check's pass signed in with (#1720), which the provisioning Job is told.
+  defp checked_with, do: %{"caDigest" => String.duplicate("c", 64), "role" => "ehos_managing"}
+
   # The EhosResource of the chart's database outside the installation, as the operator's check
   # left it (D-170).
   defp checked(
@@ -1350,6 +1375,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       "status" => %{
         # The generation the Job checked, which the operator writes from its annotation.
         "observedGeneration" => checked_generation || generation,
+        "checkedWith" => checked_with(),
         "conditions" => [
           %{
             "type" => "Fit",

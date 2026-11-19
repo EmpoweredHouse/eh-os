@@ -176,16 +176,24 @@ spec:
         variables.provisions[?variables.provisionName].orValue(['-']) + [
           'EHOS_APPLICATION=' + variables.provisionApplication,
           'EHOS_ENVIRONMENT=' + variables.provisionEnvironment]
-    # D-170: after them, a provisioning's two passwords, then whether the binding's data is dropped
-    # with its deployment and whether an earlier one had it ready, each only when set; or, for a
-    # removal, that it removes, and no password.
+    # D-170: after them, a provisioning's two passwords, then what the pass of the resource's check
+    # signed in with (#1720): a SHA-256 and a role's name, then whether the binding's data is
+    # dropped with its deployment and whether an earlier one had it ready, each only when set; or,
+    # for a removal, that it removes, and no password.
+    - name: provisionChecked
+      expression: >-
+        variables.dataJobEnv.size() > variables.provisionAt + 5 &&
+        variables.dataJobEnv[variables.provisionAt + 4].matches('^EHOS_CHECKED_CA_DIGEST=[0-9a-f]{64}$') &&
+        variables.dataJobEnv[variables.provisionAt + 5].matches('^EHOS_CHECKED_ROLE=.{1,63}$')
+          ? [variables.dataJobEnv[variables.provisionAt + 4], variables.dataJobEnv[variables.provisionAt + 5]]
+          : ['-']
     - name: provisionPasswords
       expression: >-
         variables.provisionBinding + [
           'EHOS_OWNER_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
             variables.provisionEnvironment + '-owner/password',
           'EHOS_RUNTIME_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
-            variables.provisionEnvironment + '-app/password']
+            variables.provisionEnvironment + '-app/password'] + variables.provisionChecked
     # Each list of variables a Job of its label may set, as Ehos.Operator.ResourceCheckJob and
     # Ehos.Operator.ProvisionJob set them.
     - name: dataJobVariables
@@ -200,7 +208,8 @@ spec:
     # makes, the whole of it: one pod, run once, within five minutes; EHOS's image and its one
     # command for that Job, with no probe or hook that would run another; the variables it sets,
     # from the chart's values for the resource its label names and, for a provisioning, the
-    # binding's names, its two roles' passwords and, each only when set, that its data is dropped
+    # binding's names, its two roles' passwords, what the check's pass signed in with and, each
+    # only when set, that its data is dropped
     # with its deployment and that an earlier one had it ready, or, for a removal, the binding's
     # names and that it removes; with no other variable or argument; that
     # resource's CA and a scratch directory, and no other volume; one container, no init

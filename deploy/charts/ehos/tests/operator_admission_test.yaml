@@ -500,6 +500,24 @@ tests:
           path: spec.variables[?(@.name == "provisionPasswords")].expression
           pattern: "^variables.provisionBinding \\+ \\["
 
+  # #1720: after the passwords, what the pass of the resource's check signed in with, which the
+  # Job refuses to sign in without: a SHA-256 and a role's name, each held to its pattern.
+  - it: holds a provisioning Job to what its resource's check signed in with
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
+          pattern: "-app/password'\\] \\+ variables.provisionChecked$"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionChecked")].expression
+          pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 4\\].matches\\('\\^EHOS_CHECKED_CA_DIGEST=\\[0-9a-f\\]\\{64\\}\\$'\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionChecked")].expression
+          pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 5\\].matches\\('\\^EHOS_CHECKED_ROLE=.\\{1,63\\}\\$'\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionChecked")].expression
+          pattern: ": \\['-'\\]$"
+
   # The keeper's pull credentials in ehos-data, whose copies the installer makes there.
   - it: lets a check Job pull with the keeper's credentials alone
     documentIndex: 0

@@ -526,6 +526,21 @@ defmodule Ehos.Operator.ResourceCheckTest do
     end
   end
 
+  # #1720: what the provisioning Job holds itself to, read the same way by both Jobs.
+  @tag :tmp_dir
+  test "says what it signs in with: the CA's SHA-256 and the managing role", %{tmp_dir: dir} do
+    env = variables(dir, 1)
+    File.write!(env["PGSSLROOTCERT"], "-----BEGIN CERTIFICATE-----\n")
+
+    assert ResourceCheck.signed_in_with(env) == %{
+             "caDigest" =>
+               :sha256
+               |> :crypto.hash("-----BEGIN CERTIFICATE-----\n")
+               |> Base.encode16(case: :lower),
+             "role" => Repo.config()[:username]
+           }
+  end
+
   # The test database's server, as the Job's variables name a database outside.
   defp variables(dir, port) do
     ca = Path.join(dir, "ca.crt")

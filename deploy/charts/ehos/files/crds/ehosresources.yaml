@@ -104,6 +104,20 @@ spec:
                   description: When the check that the status reports ran.
                   format: date-time
                   type: string
+                checkedWith:
+                  description: 'What the check signed in with: the SHA-256 of the CA it verified the server against, and the managing role. A provisioning Job refuses another (#1720).'
+                  properties:
+                    caDigest:
+                      pattern: ^[0-9a-f]{64}$
+                      type: string
+                    role:
+                      maxLength: 63
+                      minLength: 1
+                      type: string
+                  required:
+                    - caDigest
+                    - role
+                  type: object
                 checks:
                   description: Each line the check ran, in order, and what it found.
                   items:
