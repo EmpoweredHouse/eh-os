@@ -374,9 +374,9 @@ defmodule Ehos.Cluster.TlsTest do
             # curl resolves `*.localhost` to loopback itself, without asking DNS (RFC 6761), so
             # the name is resolved first by the pod's system resolver, as an application's runtime
             # resolves it, and curl is sent to that address under the name. curl's errors go to
-            # stdout too: the log interleaves stdout and stderr in the order the kubelet read them,
-            # and one stream keeps the order they were written in, the `resolved` line first
-            # (#1753).
+            # stdout too: the log interleaves stdout and stderr in the order the container runtime
+            # read them, and one stream keeps the order they were written in, the `resolved` line
+            # first (#1753).
             "command" => [
               "sh",
               "-c",
@@ -432,7 +432,8 @@ defmodule Ehos.Cluster.TlsTest do
         "jsonpath={.status.containerStatuses[0].state.terminated.exitCode}"
       ])
 
-    logs = kubectl!(["-n", namespace, "logs", pod])
+    # Without kubectl's own warnings, which would come before the pod's first line.
+    logs = kubectl_stdout!(["-n", namespace, "logs", pod])
 
     case String.split(logs, "\n", parts: 2) do
       [resolved, output] -> {String.to_integer(status), resolved, output}
