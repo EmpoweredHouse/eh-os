@@ -1103,7 +1103,7 @@ defmodule Ehos.Resources do
            %Binding{} = current <-
              Repo.one(from b in Binding, where: b.id == ^binding.id, lock: "FOR UPDATE") ||
                {:error, :not_found},
-           :ok <- outside(binding) do
+           :ok <- outside(Repo.preload(current, :resource)) do
         forgotten(current)
       end
     end)

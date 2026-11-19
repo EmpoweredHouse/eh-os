@@ -48,6 +48,7 @@ names exist, and the record keeps what they gave.
 | `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
 | `DELETE /api/v1/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
+| `DELETE /api/v1/environments/:name/bindings/:id/data-ready` | 200 `{"binding": ...}` with `data_ready_at` null: an application's binding to a database outside the installation, whose data was dropped on purpose, starts again without data (below); 404 for a binding that is not this environment's; 409 `not_outside` for any other binding |
 | `GET /api/v1/resources` | 200 `{"resources": [...]}`, each a resource as [A resource](#a-resource) says, by name |
 | `GET /api/v1/resources/:name` | 200 `{"resource": {..., "check", "bindings"}}`, as [A resource](#a-resource) says; 404 `not_found` |
 | `POST /api/v1/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
@@ -79,10 +80,13 @@ gone from the cluster; until then creating one of that name is `being_removed`. 
 environment down within a minute of its expiry, recorded as `environment.expire` and made by EHOS
 itself.
 
-A binding is `{"id", "kind", "resource", "provider", "application", "schema", "used"}`, with its
-resource's `provider` (below): `application` and
+A binding is `{"id", "kind", "resource", "provider", "application", "schema", "used",
+"data_ready_at"}`, with its resource's `provider` (below): `application` and
 `schema` are null for an environment's default, and `used` says a deployment has used it, after
-which it does not move (D-54).
+which it does not move (D-54). `data_ready_at` is when a deployment of it first had its data
+ready, or null. On a database outside the installation, each later deployment then makes no schema
+that is not there, and waits at `DataGone`. Starting again without data sets it to null, recorded
+as `resource.data_dropped`, so the next deployment makes the schema again, empty (D-170).
 
 Registering a resource is not a call: it stays a platform operation, `mix ehos.resources.register`
 or the release command.
