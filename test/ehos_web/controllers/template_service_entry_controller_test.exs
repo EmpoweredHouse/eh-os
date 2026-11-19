@@ -97,10 +97,10 @@ defmodule EhosWeb.TemplateServiceEntryControllerTest do
     assert %{"error" => "not_production"} =
              c.deployer
              |> post_as.(%{"service" => c.service, "source" => "nowhere"})
-             |> json_response(422)
+             |> json_response(409)
 
     assert %{"error" => "not_production"} =
-             c.deployer |> post_as.(%{"service" => c.service}) |> json_response(422)
+             c.deployer |> post_as.(%{"service" => c.service}) |> json_response(409)
 
     admin = c.admin.person
 

@@ -183,8 +183,7 @@ defmodule EhosWeb.TemplateServiceEntryController do
   defp status(:not_found), do: :not_found
   defp status(:not_a_person), do: :forbidden
 
-  defp status(reason) when reason in [:not_a_service, :not_production],
-    do: :unprocessable_entity
+  defp status(:not_a_service), do: :unprocessable_entity
 
   defp status(_reason), do: :conflict
 end
