@@ -29,9 +29,13 @@ defmodule Ehos.Dev.Cluster do
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 
+  `Ehos.Dev.OutsideDatabase` adds a PostgreSQL server that stands for a cloud's, listed as a
+  database outside the installation; `deploy/1` keeps its entry, and `down/1` deletes it.
+
   Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
   """
 
+  alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Release
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
@@ -222,6 +226,8 @@ defmodule Ehos.Dev.Cluster do
       listeners reachable on loopback.
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
+    * `:outside_database_dir` — where `Ehos.Dev.OutsideDatabase` keeps the stand-in's entry, which
+      `deploy/1` adds to its values and `down/1` deletes. Defaults to its `dir/0`.
     * `:values_file` — where `deploy/1` writes the chart values that size the instance `shared`
       and the CPU requests of the keeper and of environments' containers for the cluster tests.
       Defaults to `#{@values_file}`.
@@ -358,7 +364,7 @@ defmodule Ehos.Dev.Cluster do
     # The release is given the same values as the build, so the upgrade does not restart `shared`.
     with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
          :ok <- write_ca_certificate(cluster, target.runner, ca_file),
-         :ok <- write_values(values_file),
+         :ok <- write_values(values_file, outside_dir(opts)),
          # The release's chart; the modules stay the checkout's, which nothing here reads.
          :ok <-
            Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
@@ -435,7 +441,7 @@ defmodule Ehos.Dev.Cluster do
          # the credential (ehos-tools#174).
          {:ok, pull_credential?} <- Install.pull_credential(target),
          values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
-         :ok <- write_values(values_file),
+         :ok <- write_values(values_file, outside_dir(opts)),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
@@ -484,7 +490,7 @@ defmodule Ehos.Dev.Cluster do
 
       :present ->
         if confirm.(consequences(cluster)),
-          do: delete(cluster, runner, progress),
+          do: delete(cluster, runner, progress, outside_dir(opts)),
           else:
             {:error,
              "The cluster #{cluster.name} is kept. Run `mix ehos.cluster down --yes` to delete " <>
@@ -495,8 +501,10 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp delete(cluster, runner, progress) do
+  defp delete(cluster, runner, progress, outside_dir) do
     progress.("Deleting the cluster #{cluster.name}")
+    # Its stand-in for a database outside the installation is on the cluster's network.
+    :ok = OutsideDatabase.remove(runner, outside_dir)
 
     with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", config_file()]) do
       {:ok, "The cluster #{cluster.name} and its registry are deleted"}
@@ -655,7 +663,10 @@ defmodule Ehos.Dev.Cluster do
   # JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
   # caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp write_values(path) do
+  defp outside_dir(opts),
+    do: Keyword.get_lazy(opts, :outside_database_dir, &OutsideDatabase.dir/0)
+
+  defp write_values(path, outside_dir) do
     chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
 
     instances =
@@ -665,8 +676,12 @@ defmodule Ehos.Dev.Cluster do
 
     File.mkdir_p!(Path.dirname(path))
 
+    # D-170: the stand-in for a database outside the installation stays listed once
+    # `mix ehos.cluster outside-database` listed it, since Helm replaces the list whole.
+    outside = get_in(OutsideDatabase.values(outside_dir) || %{}, ["dataResources"]) || %{}
+
     values = %{
-      "dataResources" => %{"postgres" => instances},
+      "dataResources" => Map.put(outside, "postgres", instances),
       "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
       "environments" => %{
         "limits" => small_requests(get_in(chart, ["environments", "limits"])),

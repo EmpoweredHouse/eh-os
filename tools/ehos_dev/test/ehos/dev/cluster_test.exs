@@ -17,6 +17,7 @@ defmodule Ehos.Dev.ClusterTest do
   setup %{tmp_dir: dir} do
     Process.put({__MODULE__, :ca_file}, Path.join(dir, "k3d/ca.crt"))
     Process.put({__MODULE__, :values_file}, Path.join(dir, "k3d/values.json"))
+    Process.put({__MODULE__, :outside_dir}, Path.join(dir, "k3d/outside-database"))
     :ok
   end
 
@@ -688,6 +689,23 @@ defmodule Ehos.Dev.ClusterTest do
       assert "environments.imagePullSecret=ehos-pull-credential" in ehos
     end
 
+    # D-170: Helm replaces a list whole, so a deploy keeps the stand-in's entry once listed.
+    test "keeps the database outside the installation that outside-database listed", %{
+      tmp_dir: dir
+    } do
+      entry = Ehos.Dev.OutsideDatabase.entry("a CA", "172.18.255.240/28")
+      File.mkdir_p!(outside_dir())
+      File.write!(Path.join(outside_dir(), "values.json"), Jason.encode!(entry))
+      mock_programs_recording(exists: true)
+
+      assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
+
+      written = values_file() |> File.read!() |> Jason.decode!() |> Map.fetch!("dataResources")
+      assert written["externalUnderDevelopment"] == true
+      assert written["external"] == entry["dataResources"]["external"]
+      assert [_ | _] = written["postgres"]
+    end
+
     # D-91, #366: GET /api/v1 and `ehosctl versions` tell one local build from another.
     test "builds the image with the commit of a checkout that is that commit", %{tmp_dir: dir} do
       calls = mock_programs_recording(exists: true)
@@ -851,7 +869,11 @@ defmodule Ehos.Dev.ClusterTest do
         true
       end
 
-      assert Cluster.down(runner: CommandRunnerMock, confirm: confirm) ==
+      assert Cluster.down(
+               runner: CommandRunnerMock,
+               outside_database_dir: outside_dir(),
+               confirm: confirm
+             ) ==
                {:ok, "The cluster ehos and its registry are deleted"}
 
       assert_received {:asked, consequences}
@@ -863,7 +885,11 @@ defmodule Ehos.Dev.ClusterTest do
     test "keeps the cluster when the deletion is not confirmed" do
       mock_cluster_list(~s([{"name":"ehos"}]))
 
-      assert Cluster.down(runner: CommandRunnerMock, confirm: fn _consequences -> false end) ==
+      assert Cluster.down(
+               runner: CommandRunnerMock,
+               outside_database_dir: outside_dir(),
+               confirm: fn _consequences -> false end
+             ) ==
                {:error,
                 "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
                   "without being asked"}
@@ -872,7 +898,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "keeps the cluster when it is given no way to confirm" do
       mock_cluster_list(~s([{"name":"ehos"}]))
 
-      assert Cluster.down(runner: CommandRunnerMock) ==
+      assert Cluster.down(runner: CommandRunnerMock, outside_database_dir: outside_dir()) ==
                {:error,
                 "The cluster ehos is kept. Run `mix ehos.cluster down --yes` to delete it " <>
                   "without being asked"}
@@ -881,7 +907,11 @@ defmodule Ehos.Dev.ClusterTest do
     test "asks nothing and deletes nothing when k3d lists no such cluster" do
       mock_cluster_list(~s(WARN[0000] a warning k3d merged in\n[{"name":"other"}]\n))
 
-      assert Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end) ==
+      assert Cluster.down(
+               runner: CommandRunnerMock,
+               outside_database_dir: outside_dir(),
+               confirm: fn _ -> flunk("asked") end
+             ) ==
                {:ok, "There is no cluster ehos; nothing is deleted"}
     end
 
@@ -894,7 +924,11 @@ defmodule Ehos.Dev.ClusterTest do
       )
 
       assert {:error, message} =
-               Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end)
+               Cluster.down(
+                 runner: CommandRunnerMock,
+                 outside_database_dir: outside_dir(),
+                 confirm: fn _ -> flunk("asked") end
+               )
 
       assert message =~ "Cannot connect to the Docker daemon"
     end
@@ -902,7 +936,11 @@ defmodule Ehos.Dev.ClusterTest do
     test "says that k3d is missing, and deletes nothing" do
       mock_k3d_missing()
 
-      assert Cluster.down(runner: CommandRunnerMock, confirm: fn _ -> flunk("asked") end) ==
+      assert Cluster.down(
+               runner: CommandRunnerMock,
+               outside_database_dir: outside_dir(),
+               confirm: fn _ -> flunk("asked") end
+             ) ==
                {:error, "`k3d` is not installed. Run `mix ehos.doctor` to see what is missing"}
     end
   end
@@ -999,7 +1037,8 @@ defmodule Ehos.Dev.ClusterTest do
           runner: CommandRunnerMock,
           github_token: "a-token",
           ca_file: ca_file(),
-          values_file: values_file()
+          values_file: values_file(),
+          outside_database_dir: outside_dir()
         ],
         opts
       )
@@ -1014,7 +1053,8 @@ defmodule Ehos.Dev.ClusterTest do
           port_free?: fn _port -> true end,
           github_token: "a-token",
           ca_file: ca_file(),
-          values_file: values_file()
+          values_file: values_file(),
+          outside_database_dir: outside_dir()
         ],
         opts
       )
@@ -1231,6 +1271,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   # Where this test's deploys write the chart values for `shared`.
   defp values_file, do: Process.get({__MODULE__, :values_file})
+  defp outside_dir, do: Process.get({__MODULE__, :outside_dir})
 
   # What `up` and `deploy` say once the build runs, its certificate's CA written to `ca_file`.
   defp running(ca_file) do
@@ -1266,6 +1307,10 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   defp mock_cluster_delete do
+    expect(CommandRunnerMock, :run, fn "docker", ["rm", "-f", "ehos-outside-database"] ->
+      {"", 1}
+    end)
+
     expect(CommandRunnerMock, :run, fn "k3d", ["cluster", "delete", "--config", @config] ->
       {"", 0}
     end)
