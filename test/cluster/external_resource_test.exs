@@ -101,6 +101,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
                "superuser",
                "createDatabase",
                "createRole",
+               "grantConnect",
                "memberships",
                "publicDatabase",
                "publicConnect",
@@ -1171,10 +1172,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   end
 
   # A server that takes connections over TLS alone, prepared as D-170 tells an administrator: the
-  # managing role may create roles and has CREATE on its one database, PUBLIC has no TEMPORARY or
-  # CREATE there and no CONNECT elsewhere. Its own groups stand for ones a provisioning made: one
-  # whose schema is in its database, which the check gives the administrator's role, and one with
-  # no schema there, which the check gives nobody (D-187).
+  # managing role may create roles, has CREATE on its one database and may grant CONNECT there
+  # (D-189), PUBLIC has no TEMPORARY, CREATE or CONNECT there and no CONNECT elsewhere. Its own
+  # groups stand for ones a provisioning made: one whose schema is in its database, which the
+  # check gives the administrator's role, and one with no schema there, which the check gives
+  # nobody (D-187).
   defp server!(name, image, address, passwords, dir) do
     File.write!(Path.join(dir, "pg_hba.conf"), """
     local all all trust
@@ -1189,7 +1191,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     CREATE ROLE dba LOGIN PASSWORD '#{token()}';
     CREATE DATABASE ehos;
     GRANT CREATE ON DATABASE ehos TO manager;
-    REVOKE TEMPORARY, CREATE ON DATABASE ehos FROM PUBLIC;
+    GRANT CONNECT ON DATABASE ehos TO manager WITH GRANT OPTION;
+    GRANT CONNECT ON DATABASE ehos TO dba;
+    REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE ehos FROM PUBLIC;
     REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
     REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
     SET ROLE manager;

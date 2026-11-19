@@ -210,8 +210,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   grant the group roles, since a role that may grant a group can give it to itself. EHOS shows the
   members of each group to whoever manages resources.
 - **Two resources on different servers of one subnet** are kept apart by their passwords alone, and the operator can
-  open a listed address range in any environment. On one server, as decided, each database's roles
-  may connect to that database alone, and no role connects to one through `PUBLIC`
+  open a listed address range in any environment. On one server, each database's roles may connect
+  to that database alone, and no role connects to one through `PUBLIC`
   ([D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md)). A bound workload reaches whatever
   else answers in a listed range on that port.
 - **A compromised operator** can run a Job for a resource binding nobody decided, and replace a
@@ -231,11 +231,7 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   has the new location. Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
-  made again. Two databases of one server cannot both pass
-  the check yet, and `PUBLIC` may still connect to the entry's own database: the grants that let
-  EHOS take it away,
-  [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md),
-  are not built ([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739)).
+  made again.
 
 ## Where the detail is
 

@@ -267,13 +267,15 @@ DROP SCHEMA "ehos_app_env" CASCADE;
 ALTER DEFAULT PRIVILEGES FOR ROLE "ehos_app_env_owner" GRANT EXECUTE ON ROUTINES TO PUBLIC;
 SET ROLE "ehos_manager";
 REVOKE "ehos_app_env_owner" FROM "ehos_manager";
+REVOKE CONNECT ON DATABASE "apps" FROM "ehos_app_env_read", "ehos_app_env_write", "ehos_app_env_app", "ehos_app_env_owner";
 DROP ROLE "ehos_app_env_read", "ehos_app_env_write", "ehos_app_env_app", "ehos_app_env_owner";
 RESET ROLE;
 REVOKE "ehos_manager" FROM CURRENT_USER;
 COMMIT;
 ```
 
-`ehos_manager` is the managing role that `managingRoleSecret` names. If you drop the data of an
+`ehos_manager` is the managing role that `managingRoleSecret` names, and `apps` is the entry's
+`database`. If you drop the data of an
 environment that is not removed, EHOS refuses the next deployment there, since its data is gone.
 A person who manages resources then selects **Start again without data** on the page of the
 environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
