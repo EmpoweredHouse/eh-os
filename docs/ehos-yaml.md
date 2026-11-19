@@ -126,7 +126,8 @@ A person who can deploy a utility service in an environment gives a service agre
 environment tab of the service, or with `ehosctl services agree`. While it holds, EHOS gives the
 application the address of the service in the variable `EHOS_SERVICE_<NAME>_URL`: the name of the
 service in upper case, with `_` for `-`. EHOS refuses to deploy an application to a production
-environment where a service that it asks for has no deployment. In an ephemeral environment of the
+environment where a service that it asks for has no active deployment. While the service rolls out
+there, ask again once its deployment is active. In an ephemeral environment of the
 application, EHOS deploys it and gives it no address
 ([service agreements](agreements-api.md#service-agreements)).
 
