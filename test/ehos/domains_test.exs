@@ -369,7 +369,7 @@ defmodule Ehos.DomainsTest do
       {1, _} = Repo.update_all(Mapping, set: [name: kept])
 
       assert {:ok, %{name: ^kept}} = Domains.get(c.admin, kept)
-      assert {:ok, %{name: ^kept}} = Domains.remove(c.admin, " 1.XN--9dbne9b.client.example ")
+      assert {:ok, %{name: ^kept}} = Domains.remove(c.admin, " 1.XN--9dbne9b.client.example. ")
       refute Repo.exists?(Mapping)
     end
   end

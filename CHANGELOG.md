@@ -19,12 +19,11 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, one
-  long label in a domain that a person maps to an application could keep the server's CPU busy
-  for seconds. A domain to map is now checked by the rules of UTS #46: EHOS refuses a label of
-  digits, or one that starts with a digit, in a domain that also has a Hebrew or Arabic label, and
-  accepts a label with a symbol or an emoji, such as `a≠b` or `😀`, which it refused before.
-  A domain mapped before stays mapped, and is still found and removed by its name.
+- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, a
+  long label in a domain that a person maps to an application cost the server about a fifth of a
+  second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
+  one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
+  mapped, and is still found and removed by the name it is kept as.
 
 ## [0.30.0] - 2026-11-18
 

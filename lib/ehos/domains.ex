@@ -172,9 +172,14 @@ defmodule Ehos.Domains do
   # digits beside a Hebrew one; it is still found by the name it is kept as.
   defp found_name(name) do
     case Name.normal(name) do
-      {:ok, normal} -> {:ok, normal}
-      {:error, :invalid} when is_binary(name) -> {:ok, name |> String.trim() |> String.downcase()}
-      {:error, :invalid} -> {:error, :not_found}
+      {:ok, normal} ->
+        {:ok, normal}
+
+      {:error, :invalid} when is_binary(name) ->
+        {:ok, name |> String.trim() |> String.replace_suffix(".", "") |> String.downcase()}
+
+      {:error, :invalid} ->
+        {:error, :not_found}
     end
   end
 

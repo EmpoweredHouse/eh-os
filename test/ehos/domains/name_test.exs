@@ -26,12 +26,22 @@ defmodule Ehos.Domains.NameTest do
       assert Name.normal("abc.مرحبا.example") == {:ok, "abc.xn--mgbbop3h.example"}
     end
 
-    # #1735: idna 8 validates by UTS #46 in this mode, which allows symbols and emoji that the
-    # IDNA2008 tables do not, as a browser's address bar maps them.
-    test "keeps a label of a symbol or an emoji as its A-label" do
-      assert Name.normal("a≠b.client.example") == {:ok, "xn--ab-miv.client.example"}
-      assert Name.normal("😀.client.example") == {:ok, "xn--e28h.client.example"}
-      assert Name.normal("xn--e28h.client.example") == {:ok, "xn--e28h.client.example"}
+    # #1735: idna 8's UTS #46 maps symbols and emoji that IDNA2008 does not allow.
+    test "refuses a label of a symbol or an emoji, in either form" do
+      for name <- [
+            "a≠b.client.example",
+            "😀.client.example",
+            "xn--e28h.client.example",
+            "xn--ab-miv.client.example"
+          ] do
+        assert Name.normal(name) == {:error, :invalid}, name
+      end
+    end
+
+    test "keeps a Unicode label as its A-label, in either form" do
+      assert Name.normal("księgi.client.example") == {:ok, "xn--ksigi-l0a.client.example"}
+      assert Name.normal("XN--KSIGI-L0A.client.example") == {:ok, "xn--ksigi-l0a.client.example"}
+      assert Name.normal("straße.client.example") == {:ok, "xn--strae-oqa.client.example"}
     end
 
     test "refuses an A-label that is not one" do
