@@ -16,16 +16,18 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-188, accepted on 18 November 2026, in [#1710](https://github.com/EmpoweredHouse/eh-os/pull/1710) |
-| 1 · An environment template holds service entries | ◐ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744) |
+| 1 · An environment template holds service entries | ☑ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744); [#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748), [EmpoweredHouse/ehos-tools#1011](https://github.com/EmpoweredHouse/ehos-tools/pull/1011) |
 | 2 · A preview gets a copy of the service when the application is deployed | ☐ | |
 | 3 · A copy is skipped, withdrawn and taken down | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · `ehosctl` and the cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** step 1 is under way.
+**Current:** step 1 is done. D-190, which would let the application's side remove a service entry
+too and have the next deployment withdraw its copy, is proposed in
+[#1754](https://github.com/EmpoweredHouse/eh-os/pull/1754) and waits for the user.
 
-**Next:** step 1.
+**Next:** once D-190 is decided, its change to step 1's removal if it is accepted, then step 2.
 
 Steps 1 to 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
