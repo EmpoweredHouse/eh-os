@@ -684,6 +684,28 @@ defmodule Ehos.ResourcesTest do
       refute Map.has_key?(event.details, "data_ready_at")
     end
 
+    # A deployment decided before the reset would record the data ready again once active.
+    test "is refused, and recorded, while a deployment of the application there is in progress",
+         c do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      application = Ehos.DomainsFixtures.deployed!(administrator, c.production)
+      outside = resource_fixture(provider: "external")
+      {:ok, binding} = Resources.bind_application(c.operator, c.production, application, outside)
+      now = DateTime.utc_now(:second)
+      binding = Repo.update!(Ecto.Changeset.change(binding, used_at: now, data_ready_at: now))
+
+      {1, _} =
+        Repo.update_all(
+          from(d in "deployments", where: d.application_id == type(^application.id, :binary_id)),
+          set: [state: "activating"]
+        )
+
+      assert Resources.data_dropped(c.operator, binding) == {:error, :deploying}
+      assert Repo.get!(Binding, binding.id).data_ready_at == now
+      assert [%{reason: "deploying"}] = events("resource.data_dropped")
+    end
+
     test "is refused, and recorded, for a default or a binding to an instance", c do
       default = default_binding_fixture(c.production, resource_fixture(provider: "external"))
 

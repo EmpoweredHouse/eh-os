@@ -130,6 +130,7 @@ defmodule Ehos.Resources do
           | :schema_reserved
           | :not_its_environment
           | :not_outside
+          | :deploying
 
   @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
   @type unresolved ::
@@ -1080,7 +1081,8 @@ defmodule Ehos.Resources do
   makes the schema again, empty, where it would be refused because the data is gone (D-170). A
   binding whose data no deployment had ready is left as it is. Refused (`:not_outside`) for an
   environment's default, and for a binding to a resource that is not a database outside the
-  installation, where nothing reads it.
+  installation, where nothing reads it; and (`:deploying`) while a deployment of the application
+  there is pending or activating, which would record the data ready again once active.
 
   The governance plane says whether the data was ready in each deployment (D-170), so a
   compromised one gains nothing from this. A person who manages resources gains the decision
@@ -1103,7 +1105,8 @@ defmodule Ehos.Resources do
            %Binding{} = current <-
              Repo.one(from b in Binding, where: b.id == ^binding.id, lock: "FOR UPDATE") ||
                {:error, :not_found},
-           :ok <- outside(Repo.preload(current, :resource)) do
+           :ok <- outside(Repo.preload(current, :resource)),
+           :ok <- settled(current) do
         forgotten(current)
       end
     end)
@@ -1114,6 +1117,23 @@ defmodule Ehos.Resources do
        do: :ok
 
   defp outside(_binding), do: {:error, :not_outside}
+
+  # A deployment decided before the reset, still on its way to active, would record the data
+  # ready again when it gets there (Ehos.Deployments.Realisation), and the next deployment would
+  # then refuse the data gone: refused until it is active or failed. Read without the schema,
+  # which is Ehos.Deployments', as the binding's environment is locked.
+  defp settled(%Binding{application_id: application_id, environment_id: environment_id}) do
+    deploying =
+      Repo.exists?(
+        from d in "deployments",
+          where:
+            d.application_id == type(^application_id, :binary_id) and
+              d.environment_id == type(^environment_id, :binary_id) and
+              d.state in ["pending", "activating"]
+      )
+
+    if deploying, do: {:error, :deploying}, else: :ok
+  end
 
   defp forgotten(%Binding{data_ready_at: nil} = binding), do: {:ok, binding, []}
 
