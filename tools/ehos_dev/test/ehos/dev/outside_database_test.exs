@@ -154,6 +154,22 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       refute File.exists?(Path.join(dir, "manager.password"))
     end
 
+    # Whatever stopped the run, its server is made again, never started with no init.
+    test "makes the server again after a run that did not get it to take connections", %{
+      tmp_dir: dir
+    } do
+      mock_programs_recording(run: {"docker: Error response from daemon: conflict\n", 125})
+      kept_passwords(dir)
+      assert {:error, _message} = start(dir)
+
+      calls = mock_programs_recording(running: "false")
+
+      assert {:ok, _message} = start(dir)
+      refute {"docker", ["start", "ehos-outside-database"]} in calls.()
+      assert Enum.any?(calls.(), &match?({"docker", ["run" | _]}, &1))
+      refute File.exists?(Path.join(dir, "pending"))
+    end
+
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
       calls = mock_programs_recording(running: "false")
       kept_passwords(dir)

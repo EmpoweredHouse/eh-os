@@ -264,7 +264,9 @@ defmodule Ehos.Dev.OutsideDatabase do
   # it with the statements of the administrator's guide.
   # sobelow_skip ["Traversal.FileModule"]
   defp server(runner, progress, dir, cluster, address, state, made) do
-    made? = made != []
+    # A server that a run began to make again, and whose server never took connections, is made
+    # again whatever stopped that run: its container may hold other passwords, or no init.
+    made? = made != [] or File.exists?(pending(dir))
 
     case state do
       # A server made with passwords this directory no longer has is made again.
@@ -284,6 +286,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   # sobelow_skip ["Traversal.FileModule"]
   defp made(runner, progress, dir, cluster, address, made) do
     progress.("Starting PostgreSQL 16 as #{@container}, at #{address}")
+    File.write!(pending(dir), "")
     File.write!(Path.join(dir, "pg_hba.conf"), hba())
     File.write!(Path.join([dir, "init", "init.sql"]), init(dir))
 
@@ -397,11 +400,21 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # The init, with the passwords in clear, goes whether the server took connections or not.
   # sobelow_skip ["Traversal.FileModule"]
+  # Only a server that took connections is no longer pending.
+  # sobelow_skip ["Traversal.FileModule"]
   defp ready(runner, address, attempts, dir) do
     ready = ready(runner, address, attempts)
     removed = dir |> Path.join("init/init.sql") |> File.rm() |> init_removed()
-    if ready == :ok, do: removed, else: ready
+
+    case {ready, removed} do
+      {:ok, :ok} -> dir |> pending() |> File.rm() |> init_removed()
+      {:ok, error} -> error
+      {error, :ok} -> error
+      {{:error, first}, {:error, second}} -> {:error, first <> "\n" <> second}
+    end
   end
+
+  defp pending(dir), do: Path.join(dir, "pending")
 
   defp ready(runner, address, attempts) do
     await(attempts, "#{@container} did not take connections", fn ->
