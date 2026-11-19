@@ -328,6 +328,38 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
+  describe "binding by name" do
+    # #1689: an application of the name that exists, or none, reads the same in the binder's own
+    # record, where they may not open it.
+    test "a refusal reads the same in the binder's own record whether the application is one or not",
+         c do
+      other =
+        submit_manifest!(
+          c.administrator,
+          rename_manifest(manifest_fixture(), "ledger#{System.unique_integer([:positive])}")
+        )
+
+      binder = person_fixture()
+      bind_role(binder, "ehos.application_administrator", {:application, other.application_id})
+      scope = Scope.for_person(binder)
+      missing = "office#{System.unique_integer([:positive])}"
+
+      for name <- ["office", missing] do
+        assert RoleBindings.bind_named(scope, binder.id, @viewer, name, nil) ==
+                 {:error, :forbidden}
+      end
+
+      read =
+        for %{event: event, subject: subject} <- Ehos.Principals.list_own_events(scope) do
+          {event.application_id, event.environment_id, subject,
+           Map.delete(event.details, "application")}
+        end
+
+      given = %{"principal" => binder.id, "role" => @viewer}
+      assert read == [{nil, nil, binder.email, given}, {nil, nil, binder.email, given}]
+    end
+  end
+
   describe "included_by/3" do
     test "names the nearest role binding whose role includes the role there, or nil", c do
       environment = {:application, c.app, c.staging}

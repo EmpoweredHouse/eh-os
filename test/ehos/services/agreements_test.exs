@@ -293,23 +293,22 @@ defmodule Ehos.Services.AgreementsTest do
                  {:error, :forbidden}
       end
 
-      assert [newer, older] =
-               for(
-                 %{event: event} <- Principals.list_own_events(stranger),
-                 do:
-                   Map.take(event, [
-                     :application_id,
-                     :environment_id,
-                     :application,
-                     :environment,
-                     :details
-                   ])
-               )
+      read =
+        for %{event: event} <- Principals.list_own_events(stranger) do
+          {event.application_id, event.environment_id, event.application, event.environment,
+           event.details}
+        end
 
-      assert %{application_id: nil, environment_id: nil} = older
-      assert Map.delete(older, :details) == Map.delete(newer, :details)
-      assert older.details["application"] == c.caller.name
-      assert newer.details["application"] == missing
+      named = fn application ->
+        {nil, nil, nil, nil,
+         %{
+           "service" => c.service.name,
+           "application" => application,
+           "environment" => c.target.name
+         }}
+      end
+
+      assert read == [named.(missing), named.(c.caller.name)]
     end
 
     test "for an application that does not ask for the service", c do

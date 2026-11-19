@@ -12,11 +12,12 @@ GitHub (`docs/releases.md`).
 ### Security
 
 - In a person's own activity, in the console and through EHOS's API, a refused row shows its
-  application and environment only when the person may open that application. A refused service
-  agreement, people agreement or mail agreement now records the application and the environment by
-  name. Before, such a row told whether an application of the name the person asked for existed.
-  The application's administrators still see each refusal in the audit record. Rows recorded before
-  this version keep the ids they hold.
+  application only when the person may open that application, and its environment only when they
+  may open the application there. A refused service agreement, people agreement, mail agreement or
+  role binding by name records the same details whether the application is one or not. Before,
+  such a row told whether an application or an environment of the name the person asked for
+  existed. The application's administrators still see each refusal in the audit record. A refused
+  agreement recorded before this version still holds the application's id in its details.
 
 ## [0.30.0] - 2026-11-18
 

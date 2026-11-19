@@ -480,6 +480,14 @@ defmodule Ehos.Authority do
   end
 
   @doc """
+  The capabilities of an application's own page in the console, `EhosWeb.ApplicationLive`: whoever
+  holds one within the application, at an environment of it included, may open the application.
+  A person's own record shows a refused row's application only to them (#1689).
+  """
+  @spec application_page() :: [capability()]
+  def application_page, do: ["ehos.application.register", "ehos.application.deploy"]
+
+  @doc """
   Whether `principal` holds `capability` at `scope`: whether a role bound to them at that scope, or
   at a scope that contains it, grants it.
 

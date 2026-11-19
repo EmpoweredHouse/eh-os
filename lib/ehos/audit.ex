@@ -644,10 +644,11 @@ defmodule Ehos.Audit do
   Each actor is read on its own, newest first along the index `(actor_id, occurred_at, id)`, and
   the pages merged: one read across all of them could not use the index's order.
 
-  With `shown_to:`, a person, a refused row in an application that person may not open names
-  neither the application nor the environment (#1689). A refusal is recorded where it was asked,
-  which is an application only when one of the name asked for exists, so the row would tell whether
-  it does. The application's own readers of the record, through `list_events/3`, still see it.
+  With `shown_to:`, a person, a refused row names its application only where that person may open
+  the application, and its environment only where they may also open the application there
+  (#1689). A refusal is recorded where it was asked, which is an application or an environment only
+  when one of the name asked for exists, so the row would tell whether it does. The application's
+  own readers of the record, through `list_events/3`, still see it.
   """
   @spec list_events_by([Ecto.UUID.t()], labels(), keyword()) :: [listed()]
   def list_events_by(actor_ids, labels, opts \\ []) when is_function(labels, 1) do
@@ -664,27 +665,38 @@ defmodule Ehos.Audit do
     |> labelled(labels)
   end
 
-  # The capabilities of an application's own page, `EhosWeb.ApplicationLive`: whoever holds one
-  # within the application may open it.
-  @opens_application ["ehos.application.register", "ehos.application.deploy"]
-
   defp placed_for(events, :error), do: events
 
   defp placed_for(events, {:ok, person}) do
-    held = Enum.flat_map(@opens_application, &Authority.scopes(person, &1))
+    held = Enum.flat_map(Authority.application_page(), &Authority.scopes(person, &1))
+    for event <- events, do: placed(event, held)
+  end
 
-    for event <- events do
-      if event.outcome == :refused and is_binary(event.application_id) and
-           not Enum.any?(held, &opens?(&1, event.application_id)),
-         do: %{event | application_id: nil, environment_id: nil},
-         else: event
+  defp placed(%Event{outcome: :refused, application_id: application_id} = event, held)
+       when is_binary(application_id) do
+    cond do
+      not Enum.any?(held, &opens?(&1, application_id)) ->
+        %{event | application_id: nil, environment_id: nil}
+
+      is_binary(event.environment_id) and
+          not Enum.any?(
+            held,
+            &Authority.contains?(&1, {:application, application_id, event.environment_id})
+          ) ->
+        %{event | environment_id: nil}
+
+      true ->
+        event
     end
   end
 
-  defp opens?(:platform, _application_id), do: true
-  defp opens?({:application, application_id}, application_id), do: true
+  defp placed(event, _held), do: event
+
+  # A binding in one environment of the application opens the application's page too.
   defp opens?({:application, application_id, _environment_id}, application_id), do: true
-  defp opens?(_scope, _application_id), do: false
+
+  defp opens?(scope, application_id),
+    do: Authority.contains?(scope, {:application, application_id})
 
   defp own_page(actor_id, before, limit) do
     Repo.all(
