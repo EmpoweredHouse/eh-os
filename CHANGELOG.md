@@ -9,6 +9,15 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- In a person's own activity, in the console and through EHOS's API, a refused row shows its
+  application and environment only when the person may open that application. A refused service
+  agreement, people agreement or mail agreement now records the application and the environment by
+  name. Before, such a row told whether an application of the name the person asked for existed.
+  The application's administrators still see each refusal in the audit record. Rows recorded before
+  this version keep the ids they hold.
+
 ## [0.30.0] - 2026-11-18
 
 ### Added
@@ -112,10 +121,6 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- A refused service agreement, people agreement or mail agreement names the application and the
-  environment by the names the person gave, in the activity record too. Before, a person's own
-  record held an application's id when an application of that name existed, and the name
-  otherwise, so anyone signed in could find out whether a name was taken.
 - EHOS ends a person's database session at the next pass of its watch, every 10 seconds, once the
   person no longer may hold it: a role binding removed, a grant revoked, an entry of an
   environment template removed, or the person disabled. The session's role then loses its rights

@@ -15,6 +15,7 @@ defmodule Ehos.Services.AgreementsTest do
   alias Ehos.Deployments
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Environments.{Environment, Templates}
+  alias Ehos.Principals
   alias Ehos.Services.{Agreement, Agreements}
 
   @moduletag evidence: "D-175"
@@ -272,6 +273,43 @@ defmodule Ehos.Services.AgreementsTest do
                  "environment" => c.target.name
                }
              ]
+    end
+
+    # #1689: a refusal of the application's side is placed in the application when one of that
+    # name exists, so the person's own record names neither where they may not open it.
+    test "the application's side, read back the same by the person whether the application is one or not",
+         c do
+      stranger = Scope.for_person(person_fixture())
+      missing = "office-#{System.unique_integer([:positive])}"
+
+      for application <- [c.caller.id, missing] do
+        assert Agreements.agree_for_application(
+                 stranger,
+                 c.service.id,
+                 application,
+                 c.target.id,
+                 []
+               ) ==
+                 {:error, :forbidden}
+      end
+
+      assert [newer, older] =
+               for(
+                 %{event: event} <- Principals.list_own_events(stranger),
+                 do:
+                   Map.take(event, [
+                     :application_id,
+                     :environment_id,
+                     :application,
+                     :environment,
+                     :details
+                   ])
+               )
+
+      assert %{application_id: nil, environment_id: nil} = older
+      assert Map.delete(older, :details) == Map.delete(newer, :details)
+      assert older.details["application"] == c.caller.name
+      assert newer.details["application"] == missing
     end
 
     test "for an application that does not ask for the service", c do
