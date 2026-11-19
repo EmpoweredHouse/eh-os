@@ -34,6 +34,7 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   @deploy "ehos.application.deploy"
   @approve "ehos.release.approve"
   @read "environment_template.read_entries"
+  @remove "environment_template.remove_service_entry"
 
   @typedoc "Why a change or a read was refused; recorded up to D-169's bound."
   @type refusal ::
@@ -143,7 +144,8 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
 
   Refused, and recorded up to D-169's bound, as `:not_found` when the template holds no such entry,
   which is also the answer for a template that is none, and for each side for the name of the other
-  side's party that is none.
+  side's party that is none. A holder of `ehos.release.approve` at the whole platform is told an
+  application that is none as `:not_found`, unrecorded, as `agree/5` tells it.
   """
   @spec remove(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, TemplateServiceEntry.t()} | {:error, refusal()}
@@ -164,25 +166,24 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   # the application's side at the whole platform is told an application that is none, as `agree/5`
   # tells it (#1689).
   defp removing_side(scope, application) do
-    person = principal(scope)
-
-    case is_binary(application) and Applications.get_application_by_name(application) do
-      %Application{} = app ->
-        if Authority.allowed?(person, @approve, {:application, app.id}),
-          do: {:application, app},
-          else: :service
-
-      _none ->
-        if Authority.allowed?(person, @approve, :platform), do: :not_found, else: :service
-    end
+    found = is_binary(application) and Applications.get_application_by_name(application)
+    side_of(principal(scope), found)
   end
 
+  defp side_of(person, %Application{} = app) do
+    if Authority.allowed?(person, @approve, {:application, app.id}),
+      do: {:application, app},
+      else: :service
+  end
+
+  defp side_of(person, _none),
+    do: if(Authority.allowed?(person, @approve, :platform), do: :not_found, else: :service)
+
   defp remove_as_application(scope, app, {template, service}, given) do
-    action = "environment_template.remove_service_entry"
     entry = [capability: @approve, scope: {:application, app.id}, details: given]
 
-    with :ok <- may_decide(scope, @approve, {:application, app.id}, action, entry) do
-      decide(scope, action, entry, fn ->
+    with :ok <- may_decide(scope, @approve, {:application, app.id}, @remove, entry) do
+      decide(scope, @remove, entry, fn ->
         removed_by_application(scope, app, {template, service})
       end)
     end
@@ -197,12 +198,10 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   end
 
   defp remove_as_service(scope, {application, template, service}, given) do
-    action = "environment_template.remove_service_entry"
-
-    with {:ok, service} <- named(scope, service, :service, given, action),
+    with {:ok, service} <- named(scope, service, :service, given, @remove),
          entry = [capability: @deploy, scope: {:application, service.id}, details: given],
-         :ok <- may_decide(scope, @deploy, {:application, service.id}, action, entry) do
-      decide(scope, action, entry, fn ->
+         :ok <- may_decide(scope, @deploy, {:application, service.id}, @remove, entry) do
+      decide(scope, @remove, entry, fn ->
         removed_by_service(scope, {application, template}, service)
       end)
     end

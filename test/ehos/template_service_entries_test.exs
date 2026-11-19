@@ -368,16 +368,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
       assert {:ok, %TemplateServiceEntry{}} = remove(c, c.owner)
       assert Repo.aggregate(TemplateServiceEntry, :count) == 0
 
-      assert [
-               %{
-                 outcome: :allowed,
-                 actor_id: actor_id,
-                 capability: "ehos.release.approve",
-                 details: %{"side" => "application"}
-               }
-             ] = events_of(c, "environment_template.remove_service_entry")
-
-      assert actor_id == c.owner.person.id
+      assert removals() == [allowed_removal(c, c.owner, "application")]
     end
 
     test "names the application's side for a person who holds both", c do
@@ -385,8 +376,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
 
       assert {:ok, %TemplateServiceEntry{}} = remove(c, c.admin)
 
-      assert [%{capability: "ehos.release.approve", details: %{"side" => "application"}}] =
-               events_of(c, "environment_template.remove_service_entry")
+      assert removals() == [allowed_removal(c, c.admin, "application")]
     end
 
     test "is refused, as the service's side, to whoever approves in one environment or another application",
@@ -409,13 +399,16 @@ defmodule Ehos.TemplateServiceEntriesTest do
         assert remove(c, Scope.for_person(person)) == {:error, :forbidden}
       end
 
-      refused = events_of(c, "environment_template.remove_service_entry")
-      assert length(refused) == 2
-
-      assert Enum.all?(
-               refused,
-               &(&1.outcome == :refused and &1.capability == "ehos.application.deploy")
-             )
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability, :actor_id])) ==
+               for(
+                 person <- [one_environment, other_application],
+                 do: %{
+                   outcome: :refused,
+                   reason: "missing_capability",
+                   capability: "ehos.application.deploy",
+                   actor_id: person.id
+                 }
+               )
 
       assert Repo.aggregate(TemplateServiceEntry, :count) == 1
     end
@@ -426,6 +419,11 @@ defmodule Ehos.TemplateServiceEntriesTest do
       bind_role(agent, "ehos.process_owner", {:application, c.caller_app.id})
 
       assert remove(c, %Scope{person: agent, via: :api}) == {:error, :not_a_person}
+
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability])) == [
+               %{outcome: :refused, reason: "not_a_person", capability: "ehos.release.approve"}
+             ]
+
       assert Repo.aggregate(TemplateServiceEntry, :count) == 1
     end
 
@@ -438,6 +436,13 @@ defmodule Ehos.TemplateServiceEntriesTest do
       assert remove(c, c.owner, nil, nil, none) == {:error, :not_found}
       assert remove(c, c.owner, nil, nil, other_service.name) == {:error, :not_found}
       assert remove(c, c.owner, nil, none) == {:error, :not_found}
+
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability])) ==
+               List.duplicate(
+                 %{outcome: :refused, reason: "not_found", capability: "ehos.release.approve"},
+                 3
+               )
+
       assert Repo.aggregate(TemplateServiceEntry, :count) == 1
     end
 
@@ -447,7 +452,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
       bind_role(platform, "ehos.process_owner")
 
       assert remove(c, Scope.for_person(platform), none) == {:error, :not_found}
-      assert events_of(%{c | caller: none}, "environment_template.remove_service_entry") == []
+      assert removals() == []
     end
 
     test "answers someone who holds neither side the same whatever names it sends", c do
@@ -460,7 +465,18 @@ defmodule Ehos.TemplateServiceEntriesTest do
             service <- [c.service, none],
             do: remove(c, nobody, application, nil, service)
 
-      assert Enum.uniq(answers) == [{:error, :forbidden}]
+      assert answers == List.duplicate({:error, :forbidden}, 4)
+
+      # One refusal recorded for each call, as the service's side.
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability])) ==
+               List.duplicate(
+                 %{
+                   outcome: :refused,
+                   reason: "missing_capability",
+                   capability: "ehos.application.deploy"
+                 },
+                 4
+               )
     end
   end
 
@@ -552,7 +568,6 @@ defmodule Ehos.TemplateServiceEntriesTest do
              Ehos.Secrets.remove_template(c.admin, c.template)
   end
 
-  # Another application that calls the service, registered with no entry.
   defp remove(c, scope, application \\ nil, template \\ nil, service \\ nil),
     do:
       TemplateEntries.remove_service_entry(
@@ -561,6 +576,26 @@ defmodule Ehos.TemplateServiceEntriesTest do
         template || c.template.name,
         service || c.service
       )
+
+  defp removals, do: events("environment_template.remove_service_entry")
+
+  defp allowed_removal(c, scope, side),
+    do: %{
+      outcome: :allowed,
+      reason: nil,
+      actor_id: scope.person.id,
+      capability: "ehos.release.approve",
+      details: %{
+        "application" => c.caller,
+        "template" => c.template.name,
+        "template_id" => c.template.id,
+        "service" => c.service,
+        "source" => c.production.name,
+        "side" => side
+      }
+    }
+
+  # Another application that calls the service, registered with no entry.
 
   defp caller_app_fixture(c) do
     name = "ledger-#{System.unique_integer([:positive])}"
