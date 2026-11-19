@@ -177,7 +177,8 @@ defmodule Ehos.Operator.ResourceController do
 
     case {status["observedGeneration"], checked_at(status)} do
       {^generation, {:ok, at}} ->
-        unrecorded?(status) or DateTime.diff(DateTime.utc_now(), at) >= every(status)
+        since = DateTime.diff(DateTime.utc_now(), at)
+        since >= every(status) or (unrecorded?(status) and since >= @unfit_every_seconds)
 
       _never_for_this_generation ->
         true
@@ -185,7 +186,8 @@ defmodule Ehos.Operator.ResourceController do
   end
 
   # #1720: a pass of a check that did not say what it signed in with, which an operator before it
-  # wrote, provisions nothing; it is checked again at once.
+  # wrote, provisions nothing; it is checked again 5 minutes after, not each pass, so a status
+  # that never keeps it (a definition from before it) does not start a Job every 30 seconds.
   defp unrecorded?(status) do
     Enum.any?(status["conditions"] || [], &(&1["type"] == "Fit" and &1["status"] == "True")) and
       not is_map(status["checkedWith"])

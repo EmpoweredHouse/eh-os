@@ -272,18 +272,23 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
 
     # #1720: a pass an operator before it wrote does not say what it signed in with, and
-    # provisions nothing until a check does.
-    test "is checked again at once after a pass that does not say what it signed in with" do
-      mock_jobs([])
-      expect(KubeMock, :create, fn _conn, _job -> :ok end)
-
+    # provisions nothing until a check does; a status that never keeps it is not checked each pass.
+    test "is checked again 5 minutes after a pass that does not say what it signed in with" do
       status = %{
         "observedGeneration" => 1,
-        "checkedAt" => ago(600),
+        "checkedAt" => ago(ResourceController.unfit_every_seconds() - 30),
         "conditions" => [%{"type" => "Fit", "status" => "True"}]
       }
 
+      mock_jobs([])
+
       assert run(object(status)).status == nil
+
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+
+      assert run(object(%{status | "checkedAt" => ago(ResourceController.unfit_every_seconds())})).status ==
+               nil
     end
 
     # #1737: the administrator who fixed it waits minutes, not the hour.
