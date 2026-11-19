@@ -280,6 +280,30 @@ defmodule Ehos.DeploymentSecretsTest do
     end) || flunk("the rotation's objects were written, and it stayed pending")
   end
 
+  # A deployment that says its binding's data was ready, as a later one does, and its binding
+  # with `ready_at`: nil once a person started it again without data (D-170). Its own environment
+  # each time, so a rotation decided earlier in the test does not record the data ready again.
+  defp deployed_with_data_ready(c, ready_at) do
+    environment = environment_fixture()
+    default_binding_fixture(environment, resource_fixture(serves: :non_production))
+    :ok = set(c, {:environment, environment.name}, "smtp_password")
+    {:ok, deployed} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
+    assert_received {:deployment, _deployed}
+
+    deployed
+    |> Ecto.Changeset.change(spec: put_in(deployed.spec, ["data", "ready"], true))
+    |> Repo.update!()
+
+    Repo.one!(
+      from b in Ehos.Resources.Binding,
+        where:
+          b.application_id == ^deployed.application_id and b.environment_id == ^environment.id
+    )
+    |> Ecto.Changeset.change(data_ready_at: ready_at)
+    |> Repo.update!()
+    |> then(&{environment, &1})
+  end
+
   defp rotations(outcome) do
     Repo.all(from e in Event, where: e.action == "deployment.rotate" and e.outcome == ^outcome)
   end
@@ -656,6 +680,27 @@ defmodule Ehos.DeploymentSecretsTest do
       assert [rotated] = Deployments.rotate_lagging()
       assert rotated.environment_id == target.environment_id
       written_by_rotation(rotated)
+    end
+
+    # D-170 (#1743): "Start again without data" forgets that the data was ready; a rotation decided
+    # after it reads the binding again, and does not wait for data that is gone.
+    test "says the data was ready only while its binding still says so", c do
+      for {ready_at, ready?} <- [{~U[2026-11-01 08:00:00Z], true}, {nil, false}] do
+        {environment, binding} = deployed_with_data_ready(c, ready_at)
+
+        assert {:ok, %{rotated: [rotated]}} =
+                 Deployments.set_secret(
+                   c.admin,
+                   "ledger",
+                   {:environment, environment.name},
+                   "smtp_password",
+                   @value
+                 )
+
+        assert Map.has_key?(rotated.spec["data"], "ready") == ready?
+        assert rotated.spec["data"]["schema"] == binding.schema
+        written_by_rotation(rotated)
+      end
     end
 
     test "keeps a pinned secret as it is given, though its version is no longer kept", c do

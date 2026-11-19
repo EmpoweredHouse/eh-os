@@ -1324,6 +1324,21 @@ defmodule Ehos.Resources do
     :ok
   end
 
+  @doc """
+  Whether the binding of `application_id` in `environment_id` whose schema is `schema` still says
+  that a deployment had its data ready (D-170): "Start again without data" forgets it
+  (`data_dropped/2`).
+  """
+  @spec data_ready?(Ecto.UUID.t(), Ecto.UUID.t(), String.t()) :: boolean()
+  def data_ready?(application_id, environment_id, schema) do
+    Repo.exists?(
+      from b in Binding,
+        where:
+          b.application_id == ^application_id and b.environment_id == ^environment_id and
+            b.schema == ^schema and not is_nil(b.data_ready_at)
+    )
+  end
+
   defp claimed({:ok, binding}, _schema), do: {:ok, binding}
 
   # The unique index on the schema's name, and nothing else a changeset says of the schema.

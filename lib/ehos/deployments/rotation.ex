@@ -11,6 +11,7 @@ defmodule Ehos.Deployments.Rotation do
   alias Ehos.Environments.Environment
   alias Ehos.Landscape
   alias Ehos.Repo
+  alias Ehos.Resources
   alias Ehos.Secrets
   alias Ehos.Secrets.Secret
 
@@ -165,16 +166,29 @@ defmodule Ehos.Deployments.Rotation do
     application = %Application{id: latest.application_id}
     {pinned, unpinned} = Enum.split_with(latest.spec["secrets"] || [], & &1["pinned"])
     declared = for secret <- unpinned, do: %EhosYaml.Secret{name: secret["name"]}
+    bound = data_as_bound(latest)
 
     with {:ok, resolved} <- Secrets.resolve(application, environment, declared, opts),
-         spec = Cluster.put_secrets(latest.spec, Enum.map(pinned, &kept_secret/1) ++ resolved),
-         true <- spec != latest.spec,
+         spec = Cluster.put_secrets(bound, Enum.map(pinned, &kept_secret/1) ++ resolved),
+         true <- spec != bound,
          false <- tried?(latest, spec) do
       {:ok, spec}
     else
       _nothing -> :unchanged
     end
   end
+
+  # D-170 (#1743): whether the data was ready is read from the binding again, as a deployment's
+  # claim reads it, and not copied from `latest`: "Start again without data" may have forgotten it
+  # since, and a rotation that still said it would wait for data that is gone. Under the lock that
+  # forgetting it takes too.
+  defp data_as_bound(%Deployment{spec: %{"data" => %{"ready" => true} = data} = spec} = latest) do
+    if Resources.data_ready?(latest.application_id, latest.environment_id, data["schema"]),
+      do: spec,
+      else: Map.put(spec, "data", Map.delete(data, "ready"))
+  end
+
+  defp data_as_bound(%Deployment{spec: spec}), do: spec
 
   defp kept_secret(secret),
     do: %{
