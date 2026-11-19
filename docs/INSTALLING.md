@@ -862,13 +862,15 @@ What you need first:
 - The certificate of the CA that signed the certificate of the database, in PEM, such as
   `billing-ca.pem`. The provider publishes it: the server CA of a Cloud SQL instance, or the
   certificate bundle of the region on RDS.
-- A DNS name that you control, which points at the database, such as `billing-db.example.com`. A
-  restore makes a new server at a new address. You then change the name, not the entry.
+- A DNS name that you control, which points at the database, such as `billing-db.example.com`.
+  The certificate of the database must name it: EHOS and `psql` verify the name. A restore makes
+  a new server at a new address. You then change the name, not the entry, and the new server's
+  certificate must name it too.
 - A login role of your own on the database, which may create roles and databases. You run every
   statement below as this role, and the entry names it as its `administratorRole`. Below, it is
   `your_role`.
 - A machine that reaches the database and has `psql`, such as a bastion host in the same network.
-- `ehosctl` 0.30.0 or later, and an installation that runs EHOS 0.30.0 or later, with
+- `ehosctl` 0.45.0 or later, and an installation that runs EHOS 0.30.0 or later, with
   `dataResources.externalUnderDevelopment: true` in its values.
 
 ### 1 · Prepare the database
@@ -997,7 +999,10 @@ them because the data is gone. To start again:
 
 1. On the page of the environment, a person who manages resources selects **Start again without
    data** for the application. The command is `ehosctl env start-without-data production ledger`.
-2. Deploy a new version of the application. The deployment makes the schema again, empty, and
+2. End the connections of the people who had a group of the schema: a connection that is open
+   keeps its rights until it ends. Run `pg_terminate_backend` as a role with the right to end
+   connections.
+3. Deploy a new version of the application. The deployment makes the schema again, empty, and
    the new version runs its migrations there. Each person who had a group of the schema loses
    it: give it again where it is still right.
 

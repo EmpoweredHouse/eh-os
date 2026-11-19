@@ -199,7 +199,7 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "secret", "ehos-pull-credential" | _pull]},
                # D-170: whether the stand-in for a database outside runs, whose entry it keeps.
-               {"docker", ["inspect", "--format", "{{.State.Status}}", "ehos-outside-database"]},
+               {"docker", ["inspect", "--format", "{{.State.Running}}", "ehos-outside-database"]},
                {"helm", ["package", chart, "--destination", _dir]},
                # D-117: a console Certificate cert-manager made for the Ingress is handed over.
                {"kubectl",
@@ -699,7 +699,7 @@ defmodule Ehos.Dev.ClusterTest do
       entry = OutsideDatabase.entry("a CA", "172.18.255.240/28")
       File.mkdir_p!(outside_dir())
       File.write!(Path.join(outside_dir(), "values.json"), Jason.encode!(entry))
-      mock_programs_recording(exists: true)
+      mock_programs_recording(exists: true, outside_running: true)
 
       assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
 
@@ -1087,6 +1087,8 @@ defmodule Ehos.Dev.ClusterTest do
     build = Keyword.get(opts, :build, {"", 0})
     # D-117: a cluster created before EHOS installed its own Traefik runs k3s's.
     Process.put({__MODULE__, :bundled_traefik}, Keyword.get(opts, :bundled_traefik, false))
+    # D-170: whether the stand-in for a database outside the installation runs.
+    Process.put({__MODULE__, :outside_running}, Keyword.get(opts, :outside_running, false))
 
     # Commands answered the same whatever came before.
     fixed = %{
@@ -1243,6 +1245,12 @@ defmodule Ehos.Dev.ClusterTest do
     )
 
     {"Pulled: ghcr.io/traefik/helm/traefik\n", 0}
+  end
+
+  defp answer("docker", ["inspect", "--format", _format, "ehos-outside-database"], _, _, _) do
+    if Process.get({__MODULE__, :outside_running}),
+      do: {"true\n", 0},
+      else: {"Error: No such object: ehos-outside-database\n", 1}
   end
 
   defp answer(_program, _args, _exists?, _push, _installed?), do: {"", 0}

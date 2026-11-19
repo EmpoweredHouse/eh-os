@@ -90,6 +90,17 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       assert File.read!(Path.join(dir, "ca.crt")) == "the CA"
     end
 
+    # Docker that cannot say removes nothing, the server's data included.
+    test "removes and makes nothing when Docker cannot say whether the server is there", %{
+      tmp_dir: dir
+    } do
+      calls = mock_programs_recording(running: :unknown)
+      kept_passwords(dir)
+
+      assert {:error, "`docker inspect` failed" <> _} = start(dir)
+      refute Enum.any?(calls.(), &match?({"docker", [verb | _]} when verb in ["rm", "run"], &1))
+    end
+
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
       calls = mock_programs_recording(running: "false")
       kept_passwords(dir)
@@ -111,9 +122,18 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       mock_programs_recording()
       assert {:ok, _message} = start(dir)
 
-      for file <- ["superuser.password", "manager.password", "dba.password", "ca.key"] do
+      for file <- [
+            "superuser.password",
+            "manager.password",
+            "dba.password",
+            "ca.key",
+            "server.key"
+          ] do
         assert Bitwise.band(File.stat!(Path.join(dir, file)).mode, 0o077) == 0, file
       end
+
+      # The init and the copies in it are in a directory no other user may enter.
+      assert Bitwise.band(File.stat!(dir).mode, 0o077) == 0
     end
 
     test "deletes the init with its passwords when the server does not take connections", %{
@@ -173,11 +193,28 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       tmp_dir: dir
     } do
       File.write!(Path.join(dir, "values.json"), ~s({"dataResources":{}}))
-      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] -> {"running\n", 0} end)
-      assert OutsideDatabase.listed_values(CommandRunnerMock, dir) == %{"dataResources" => %{}}
+      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] -> {"true\n", 0} end)
 
-      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] -> {"No such object", 1} end)
-      assert OutsideDatabase.listed_values(CommandRunnerMock, dir) == nil
+      assert OutsideDatabase.listed_values(CommandRunnerMock, dir) ==
+               {:ok, %{"dataResources" => %{}}}
+
+      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] ->
+        {"error: no such object: ehos-outside-database\n", 1}
+      end)
+
+      assert OutsideDatabase.listed_values(CommandRunnerMock, dir) == {:ok, nil}
+    end
+
+    # A deploy that took Docker's silence for absence would drop the entry.
+    test "is an error when Docker cannot say", %{tmp_dir: dir} do
+      File.write!(Path.join(dir, "values.json"), ~s({"dataResources":{}}))
+
+      expect(CommandRunnerMock, :run, fn "docker", ["inspect" | _] ->
+        {"Cannot connect to the Docker daemon\n", 1}
+      end)
+
+      assert {:error, "`docker inspect` failed with exit status 1:\nCannot connect" <> _} =
+               OutsideDatabase.listed_values(CommandRunnerMock, dir)
     end
   end
 
@@ -230,6 +267,7 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   defp answer("docker", ["inspect" | _], opts) do
     case Keyword.get(opts, :running) do
       nil -> {"Error: No such object: ehos-outside-database\n", 1}
+      :unknown -> {"Cannot connect to the Docker daemon\n", 1}
       state -> {state <> "\n", 0}
     end
   end

@@ -66,16 +66,36 @@ defmodule Ehos.Dev.OutsideDatabase do
   end
 
   @doc """
-  `values/1`, while the container is there, or nil: `Ehos.Dev.Cluster.up/1` and `deploy/1` add
-  them to their own, so a deploy keeps the entry, and a cluster made again does not list a server
-  that is gone.
+  `values/1` while the container is there, or nil once Docker says it is not:
+  `Ehos.Dev.Cluster.up/1` and `deploy/1` add them to their own, so a deploy keeps the entry, and a
+  cluster made again does not list a server that is gone. Docker that cannot say is an error, so
+  that no deploy drops the entry for a state it does not know.
   """
-  @spec listed_values(module(), Path.t()) :: map() | nil
+  @spec listed_values(module(), Path.t()) :: {:ok, map() | nil} | {:error, String.t()}
   def listed_values(runner, dir \\ dir()) do
-    case runner.run("docker", ["inspect", "--format", "{{.State.Status}}", @container]) do
-      {_status, 0} -> values(dir)
-      _absent -> nil
+    case state(runner) do
+      {:ok, :absent} -> {:ok, nil}
+      {:ok, _there} -> {:ok, values(dir)}
+      {:error, _message} = error -> error
     end
+  end
+
+  # The container's state as Docker says it: running, stopped or absent; never absent for an
+  # answer that is not Docker's "No such object".
+  defp state(runner) do
+    case runner.run("docker", ["inspect", "--format", "{{.State.Running}}", @container]) do
+      {"true" <> _, 0} -> {:ok, :running}
+      {"false" <> _, 0} -> {:ok, :stopped}
+      {output, status} when is_integer(status) and status != 0 -> absent_or_failed(output, status)
+      {:error, :not_found} -> {:error, "`docker` is not installed. Run `mix ehos.doctor`"}
+      {output, 0} -> {:error, "`docker inspect` said what it should not: " <> output}
+    end
+  end
+
+  defp absent_or_failed(output, status) do
+    if output =~ ~r/no such (object|container)/i,
+      do: {:ok, :absent},
+      else: {:error, "`docker inspect` failed with exit status #{status}:\n" <> output}
   end
 
   @doc """
@@ -102,6 +122,8 @@ defmodule Ehos.Dev.OutsideDatabase do
 
     with :ok <- Cluster.require_cluster(opts),
          :ok <- File.mkdir_p(Path.join(dir, "init")),
+         # No other user of this machine reads the keys, the passwords or the init in it.
+         :ok <- File.chmod(dir, 0o700),
          {:ok, made?} <- secrets(dir),
          :ok <- certificates(runner, progress, dir),
          {:ok, range, address} <- address(runner, cluster),
@@ -175,8 +197,9 @@ defmodule Ehos.Dev.OutsideDatabase do
                   -CAcreateserial -days 3650 -extfile #{path.("san.ext")} -out #{path.("server.crt")})
              ) do
         File.chmod!(path.("ca.key"), 0o600)
-        # The container copies them, as root, before PostgreSQL reads its own copy.
-        Enum.each(["server.key", "server.crt"], &File.chmod!(path.(&1), 0o644))
+        # The container copies the key, as root, before PostgreSQL reads its own copy.
+        File.chmod!(path.("server.key"), 0o600)
+        File.chmod!(path.("server.crt"), 0o644)
       end
     end
   end
@@ -229,17 +252,21 @@ defmodule Ehos.Dev.OutsideDatabase do
   # it with the statements of the administrator's guide.
   # sobelow_skip ["Traversal.FileModule"]
   defp server(runner, progress, dir, cluster, address, made?) do
-    case runner.run("docker", ["inspect", "--format", "{{.State.Running}}", @container]) do
+    case state(runner) do
       # A server made with passwords this directory no longer has is made again.
-      {"true" <> _, 0} when not made? ->
+      {:ok, :running} when not made? ->
         :ok
 
       # Stopped, as when Docker restarted: started again with its data.
-      {"false" <> _, 0} when not made? ->
+      {:ok, :stopped} when not made? ->
         progress.("Starting #{@container} again")
         run(runner, "docker", ["start", @container])
 
-      _absent_or_made_again ->
+      # Docker that cannot say removes nothing.
+      {:error, _message} = error ->
+        error
+
+      {:ok, _absent_or_made_again} ->
         made(runner, progress, dir, cluster, address)
     end
   end

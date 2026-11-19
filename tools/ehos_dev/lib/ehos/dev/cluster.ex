@@ -664,6 +664,15 @@ defmodule Ehos.Dev.Cluster do
   # caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path, runner, outside_dir) do
+    # D-170: the stand-in for a database outside the installation stays listed once
+    # `mix ehos.cluster outside-database` listed it, since Helm replaces the list whole.
+    with {:ok, listed} <- OutsideDatabase.listed_values(runner, outside_dir) do
+      write_values(path, get_in(listed || %{}, ["dataResources"]) || %{})
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_values(path, outside) do
     chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
 
     instances =
@@ -672,11 +681,6 @@ defmodule Ehos.Dev.Cluster do
       |> Enum.map(&sized_for_tests/1)
 
     File.mkdir_p!(Path.dirname(path))
-
-    # D-170: the stand-in for a database outside the installation stays listed once
-    # `mix ehos.cluster outside-database` listed it, since Helm replaces the list whole.
-    outside =
-      get_in(OutsideDatabase.listed_values(runner, outside_dir) || %{}, ["dataResources"]) || %{}
 
     values = %{
       "dataResources" => Map.put(outside, "postgres", instances),
