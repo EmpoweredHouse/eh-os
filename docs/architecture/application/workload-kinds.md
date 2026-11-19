@@ -142,14 +142,15 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   an application, the utility services to copy into each of its previews from a production
   environment, where the version deployed there asks for them
   ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)).
-  The people of either the service or the application may remove such an entry, and the
-  application's next deployment there then withdraws the copy, so an entry whose copy cannot be
-  made never stops the previews for longer than the application's people allow
+  A person who may deploy the service, or one who may approve the releases of the application, may
+  remove such an entry, and the application's next deployment there then withdraws the copy. An
+  entry whose copy cannot be made stops the previews only until such a person removes it and the
+  application is deployed there again
   ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
   Not built ([#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713)): a template holds the
-  entries ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748)), but only the application
-  that owns an ephemeral environment is deployed there, so a preview runs without the services it
-  asks for.
+  entries ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748)) and only the service's side
+  removes one yet. Nothing is copied: only the application that owns an ephemeral environment is
+  deployed there, so a preview runs without the services it asks for.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
   of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
