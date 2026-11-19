@@ -46,7 +46,8 @@ defmodule Ehos.Operator.Provision do
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
   pod's log: `provisioned` or `removed`, or why not, as the reason a deployment or its removal
-  waits for. It raises only when its variables are not ones `Ehos.Operator.ProvisionJob` sets.
+  waits for. It raises only when its variables are not ones `Ehos.Operator.ProvisionJob` sets, or the CA they
+  name cannot be read.
 
       $ bin/ehos eval "Ehos.Operator.Provision.run()"
 

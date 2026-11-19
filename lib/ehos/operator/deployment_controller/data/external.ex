@@ -152,7 +152,13 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
          "The check of the database #{resource} does not pass: #{message} The administrator " <>
            "of the installation fixes what the check says."}
 
-      _unknown_or_unrecorded ->
+      # #1720: a pass an operator before it wrote, which does not say what it signed in with.
+      {%{"status" => "True", "observedGeneration" => ^generation}, _unrecorded} ->
+        {:error, "ResourceNotChecked",
+         "The check of the database #{resource} does not say what it signed in with. The " <>
+           "deployment waits for the next check, within 5 minutes."}
+
+      _unknown ->
         {:error, "ResourceNotChecked",
          "EHOS has not checked the database #{resource} yet. The deployment waits for the " <>
            "check, which runs when its entry changes."}

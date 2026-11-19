@@ -126,6 +126,11 @@ defmodule Ehos.Operator.ProvisionJobTest do
     refute ProvisionJob.name(@binding, @entry, settings(), @copies, %{@checked | role: "other"}) ==
              name
 
+    refute ProvisionJob.name(@binding, @entry, settings(), @copies, %{
+             @checked
+             | ca_digest: String.duplicate("d", 64)
+           }) == name
+
     # #1737: each deployment of the binding runs one, so a schema dropped by hand is seen.
     refute ProvisionJob.name(
              %{@binding | decision: "another"},

@@ -655,7 +655,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         Map.update!(resource, "status", &Map.delete(&1, "checkedWith"))
       end)
 
-      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, deployment()))
+      assert %{"reason" => "ResourceNotChecked", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "does not say what it signed in with"
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
     end
 
