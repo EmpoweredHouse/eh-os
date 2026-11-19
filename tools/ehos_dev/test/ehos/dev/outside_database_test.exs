@@ -195,6 +195,18 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       refute File.exists?(Path.join(dir, "pending"))
     end
 
+    # A write that stopped part way leaves an empty file, which holds no password.
+    test "makes a password again whose file is empty, and the server with it", %{tmp_dir: dir} do
+      kept_passwords(dir)
+      File.write!(Path.join(dir, "manager.password"), "")
+      calls = mock_programs_recording(running: "true")
+
+      assert {:ok, _message} = start(dir)
+      assert File.read!(Path.join(dir, "manager.password")) != ""
+      assert Enum.any?(calls.(), &match?({"docker", ["run" | _]}, &1))
+      refute File.exists?(Path.join(dir, "manager.password.partial"))
+    end
+
     test "starts a stopped server again, with its data", %{tmp_dir: dir} do
       calls = mock_programs_recording(running: "false")
       kept_passwords(dir)

@@ -158,20 +158,35 @@ defmodule Ehos.Dev.OutsideDatabase do
     names = ["superuser.password", "manager.password", "dba.password"]
 
     # Pending before the first new password: a run that stops after it makes the server again.
-    if Enum.any?(names, &(not File.exists?(Path.join(dir, &1)))),
+    if Enum.any?(names, &missing?(Path.join(dir, &1))),
       do: File.write!(pending(dir), "")
 
     made =
-      for name <- names,
-          path = Path.join(dir, name),
-          not File.exists?(path) do
-        File.touch!(path)
-        File.chmod!(path, 0o600)
-        File.write!(path, 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
+      for name <- names, path = Path.join(dir, name), missing?(path) do
+        written(path, 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false))
         path
       end
 
     {:ok, made}
+  end
+
+  # An empty file is one an earlier version's run stopped while it wrote: no password.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp missing?(path) do
+    case File.stat(path) do
+      {:ok, %File.Stat{size: size}} -> size == 0
+      {:error, _absent} -> true
+    end
+  end
+
+  # Whole or not at all: written private beside it, then renamed over it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp written(path, content) do
+    partial = path <> ".partial"
+    File.touch!(partial)
+    File.chmod!(partial, 0o600)
+    File.write!(partial, content)
+    File.rename!(partial, path)
   end
 
   # The init holds the passwords in clear; the server ran it, and a start of the same container
