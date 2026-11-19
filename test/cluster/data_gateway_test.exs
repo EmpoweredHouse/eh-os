@@ -4,9 +4,10 @@ defmodule Ehos.Cluster.DataGatewayTest do
   # key and the gateway CA EHOS hands out (D-181), and signs in with TLS end to end against the
   # data CA EHOS handed out, so the gateway carries what it cannot read. A tunnel closes within the
   # gateway's check of fifteen seconds when the session ends through EHOS's API (with 4001, or with
-  # 1000 once the keeper ends the backend, #1653), and a new one is refused then; the gateway's check
-  # closes it when its person loses the binding (FM-20). It keeps an open tunnel while the governance
-  # plane is stopped, and refuses a new one then.
+  # 1000 once the keeper ends the backend, #1653), and a new one is refused then; the same holds when
+  # its person loses the role binding, which ends the session as revoked (FM-20). Either close's
+  # reason is shown alone once #1653 is fixed. It keeps an open tunnel while the governance plane is
+  # stopped, and refuses a new one then.
   #
   # The people are ledger's readers in production, bound and given credentials in the governance
   # pod (test/support/cluster/data_gateway_people.exs). Not async: a test stops the governance plane.
@@ -167,10 +168,30 @@ defmodule Ehos.Cluster.DataGatewayTest do
       binding: c.reader["binding"]
     )
 
-    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, @check_ms
+    # Each pass of EHOS's session watch, every ten seconds, ends a session whose person no longer
+    # holds the role binding as revoked, often before the gateway's check finds it; the keeper then
+    # ends the backend, and the gateway closes with 1000, "instance closed", before its check
+    # closes with 4001 and the end reason, as when the session ends through the API (#1653). The
+    # check bounds the close at its fifteen seconds; the reason it sends is shown alone once #1653
+    # is fixed. Until then EHOS's API and the gateway's refusal of a new tunnel show the reason.
+    assert_receive {:tunnel, {:closed, _tunnel, close}}, @check_ms
+    assert {close.code, close.end_reason} in [{4001, :revoked}, {1000, nil}]
 
-    assert {200, %{"session" => %{"state" => "ended", "end_reason" => "revoked"}}} =
-             api(c.reader["token"], :get, "/api/v1/sessions/#{c.session["id"]}")
+    # A check that finds the session unheld closes with 4001 at once, and ends the session a
+    # moment after.
+    await("the session did not end as revoked", 10, fn ->
+      match?(
+        {200, %{"session" => %{"state" => "ended", "end_reason" => "revoked"}}},
+        api(c.reader["token"], :get, "/api/v1/sessions/#{c.session["id"]}")
+      )
+    end)
+
+    # Postgrex's pool reconnects once the tunnel closes, so the refusal this reads may be that
+    # reconnection's rather than this connection's: either is the gateway's answer to a new tunnel.
+    {:ok, _again} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+
+    assert {:refused, _tunnel, %{status: 409, reason: :ended, end_reason: :revoked}} =
+             receive_event()
   end
 
   @tag index: 4
