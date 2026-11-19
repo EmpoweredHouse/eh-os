@@ -27,6 +27,11 @@ GitHub (`docs/releases.md`).
   such a row told whether an application or an environment of the name the person asked for
   existed. The application's administrators still see each refusal in the audit record. A refused
   agreement recorded before this version still holds the application's id in its details.
+- An agent that does not hold the capability to set or remove a role entry or a people agreement
+  on an environment template is refused `forbidden`, as anyone else is. Before, it was refused
+  `not_a_person` for an application that exists and `forbidden` for a name that is none, which told
+  whether an application of that name existed. An agent that holds the capability is still refused
+  `not_a_person`.
 
 ## [0.30.0] - 2026-11-19
 
