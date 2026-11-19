@@ -143,7 +143,10 @@ bindings that name it, and EHOS binds it nowhere new.
   removal drops only roles so marked, and none while the binding's schema is there, with
   PostgreSQL's plain drop, which refuses a role that still owns anything. Once a deployment of the binding had its
   data ready, the governance plane says so in each later one, and the Job makes no schema that is
-  not there: a name that now points at another database gets no empty schema. Another Job checks the
+  not there: a name that now points at another database gets no empty schema. A person who
+  manages resources can say that the data was dropped on purpose, recorded, and the next
+  deployment makes the schema again, empty. Before the Job makes a schema again over group roles
+  that were kept, it takes each group back from every role but the one the chart names. Another Job checks the
   resource on a schedule. The governance plane refuses a deployment bound to a resource whose
   check does not pass, recorded, before it writes the deployment to the cluster, and the operator waits for the check of one that
   reaches it all the same. What the check found is the operator's word, so
