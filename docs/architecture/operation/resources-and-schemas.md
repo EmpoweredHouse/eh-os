@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md), [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -209,8 +209,10 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
 - **The managing role reaches every schema on that database.** So does a role the chart names to
   grant the group roles, since a role that may grant a group can give it to itself. EHOS shows the
   members of each group to whoever manages resources.
-- **Two resources on one server or subnet** are kept apart by their passwords alone, and the
-  operator can open a listed address range in any environment. A bound workload reaches whatever
+- **Two resources on one subnet** are kept apart by their passwords alone, and the operator can
+  open a listed address range in any environment. On one server, as decided, each database's roles
+  may connect to that database alone, and no role connects to one through `PUBLIC`
+  ([D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md)). A bound workload reaches whatever
   else answers in a listed range on that port.
 - **A compromised operator** can run a Job for a resource binding nobody decided, and replace a
   role's password there. What a Job drops is held by the Job's own code.
@@ -230,10 +232,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
   made again. Two databases of one server cannot both pass
-  the check ([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739),
-  [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)); a proposed
-  record, [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md),
-  plans a way.
+  the check yet: the grants that let them,
+  [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md),
+  are not built ([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739)).
 
 ## Where the detail is
 

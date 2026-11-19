@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-19
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-63, D-170, D-171, D-187, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
 # D-189 · On a database outside the installation, the provisioning Job grants `CONNECT` to the roles it makes, and the check asks that `PUBLIC` may connect to no database, the entry's own included
 
-Would amend, once accepted: [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
+Amends: [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
 which asks that `PUBLIC` holds no `CONNECT` on another database of the server.
 
 ## Context and problem statement
@@ -55,7 +55,7 @@ SQL and RDS before the development flag goes, so the rule is decided before it.
 
 ## Decision outcome
 
-Proposed: **"The Job grants `CONNECT` to what it makes; `PUBLIC` connects to none"**, because it is
+Chosen: **"The Job grants `CONNECT` to what it makes; `PUBLIC` connects to none"**, because it is
 the only option where any number of EHOS's databases share a server and each still reaches no
 other: the roles of `billing` cannot connect to `apps`, which the third option lets them.
 
@@ -162,7 +162,7 @@ the installation, which says that two resources on one server are kept apart by 
 
 ## More information
 
-Proposed under [#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739), found in step 6 of the
+Decided under [#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739), found in step 6 of the
 plan [a database outside the installation as a resource](../plans/a-database-outside-the-installation-as-a-resource.md).
 
 Revisit when step 7 shows that an administrator on a provider cannot take `CONNECT` from `PUBLIC`
