@@ -832,6 +832,240 @@ to EHOS and back; a page that needs a person sends them there itself. The templa
 still Phoenix's welcome page, open to anyone, and none of its pages needs a person yet
 (ehos-tools#198).
 
+## Use a database outside the installation
+
+An application can keep its data in a PostgreSQL database that your company runs outside the
+installation, for example on Cloud SQL or RDS. The provider of that database then takes its
+backups, restores it and fails it over. EHOS still makes each application's schema and roles
+there, and drops them with an ephemeral environment. This section is for the administrator of the
+installation, who is also an administrator of that database. The
+[glossary](architecture/glossary.md) defines the words of EHOS.
+
+> **For the development of EHOS only.** This version of EHOS offers a database outside the
+> installation for development. Its check is not settled on Cloud SQL and RDS yet. The chart
+> takes such a database only with the value `dataResources.externalUnderDevelopment: true`, which
+> a later release removes. Do not keep a client's data there yet.
+
+EHOS does not take a backup of such a database and does not restore it. EHOS opens no data session
+there either: a person reaches the data with the provider's own means, as
+[the next section](#give-a-person-a-way-to-an-applications-data-on-a-database-outside-the-installation)
+says.
+
+What you need first:
+
+- A PostgreSQL server at version 16 or later, for EHOS alone. The check of a second database of
+  EHOS on the same server fails. Applications on one server also share its connections, its
+  catalogue and its locks.
+- A route from the server of EHOS to a private address of the database. On GCP, use VPC peering
+  or Private Service Connect. On AWS, use the same VPC. Write down the subnets that the database answers
+  from, each `/20` or narrower. A managed database changes its address when it fails over.
+- The certificate of the CA that signed the certificate of the database, in PEM, such as
+  `billing-ca.pem`. The provider publishes it: the server CA of a Cloud SQL instance, or the
+  certificate bundle of the region on RDS.
+- A DNS name that you control, which points at the database, such as `billing-db.example.com`.
+  The certificate of the database must name it: EHOS and `psql` verify the name. A restore makes
+  a new server at a new address. You then change the name, not the entry, and the new server's
+  certificate must name it too.
+- A login role of your own on the database, which may create roles and databases. You run every
+  statement below as this role, and the entry names it as its `administratorRole`. Below, it is
+  `your_role`.
+- A machine that reaches the database and has `psql`, such as a bastion host in the same network.
+- `ehosctl` 0.45.0 or later, and an installation that runs EHOS 0.30.0 or later, with
+  `dataResources.externalUnderDevelopment: true` in its values.
+
+### 1 · Prepare the database
+
+1. Make a password for the managing role, in a file that only you can read:
+
+   ```bash
+   (umask 077 && openssl rand -base64 24 | tr -d '\n' > ehos-manager.password)
+   ```
+
+2. Print the statements that prepare the database, with your own names:
+
+   ```bash
+   ehosctl resources prepare-sql --database apps --username ehos_manager > prepare.sql
+   ```
+
+3. On the machine that reaches the database, run the statements as your own role. Connect to the
+   database `postgres`; the statements name the database `apps` themselves. `psql` stops at the
+   first statement that fails, such as a role or a database that is there already:
+
+   ```bash
+   psql -v ON_ERROR_STOP=1 "host=billing-db.example.com dbname=postgres user=your_role sslmode=verify-full sslrootcert=billing-ca.pem" -f prepare.sql
+   ```
+
+4. In `psql`, as your own role, set the password of the managing role. Paste the content of
+   `ehos-manager.password` two times:
+
+   ```text
+   \password "ehos_manager"
+   ```
+
+The statements make the managing role `ehos_manager`. It may create roles, and may create schemas
+in `apps` alone. They also take from `PUBLIC` the right to connect to each other database of the
+server. `PUBLIC` keeps the right to connect to `apps`, which the roles of EHOS need. `psql` shows a
+warning for a database that you do not own. Ask its owner to run the same `REVOKE`, or the check
+fails.
+
+Do not sign in as the managing role. EHOS signs in as this role only from its own Jobs.
+
+### 2 · List the database
+
+Run, through the tunnel to the server:
+
+```bash
+ehosctl resources add-database billing --installation trial \
+  --host billing-db.example.com --port 5432 --database apps --version 16 \
+  --ca-file billing-ca.pem --address-range 10.20.0.0/24 --address-range 10.20.1.0/24 \
+  --username ehos_manager --administrator-role your_role \
+  --password-file ehos-manager.password
+```
+
+- `--version` is the major version that the server runs.
+- Give `--address-range` one time for each subnet of the database.
+
+`ehosctl` shows what it adds and asks you before it changes anything. If the chart refuses the
+entry, `ehosctl` shows the reason and changes nothing. Then `ehosctl` writes the Secret
+`ehos-data/ehos-external-billing` with the password, installs EHOS again with the database in its
+list, and prints:
+
+```text
+✓ trial lists the database billing outside the installation. ehosctl made the Secret of its managing role.
+```
+
+Keep the password file until the check passes.
+
+### 3 · Read the check
+
+EHOS checks the database about one minute after the installation, then every hour. During the first hour that the
+check fails, it runs every 5 minutes. Run:
+
+```bash
+ehosctl resources check billing
+```
+
+The command reads the last check, and starts none. Before the first check, it says that EHOS has
+not checked the database yet, and exits 1.
+
+When the database is fit, each line starts with `✓` and the command exits 0. A line with `✗` says
+what is wrong and what to do. The [troubleshooting table](#troubleshooting) gives the cause of
+each. The console shows the same lines on the page of the resource, under **Resources**.
+
+When the check passes, delete the password file: `rm ehos-manager.password`.
+
+### 4 · Set its class
+
+A resource serves production environments or the other environments, never both. You cannot
+change the class later. Set it one time, to `production` or to `non_production`:
+
+```bash
+ehosctl resources classify billing production
+```
+
+### 5 · Bind it
+
+Bind the database in an environment, as the default for its applications:
+
+```bash
+ehosctl env bind production billing
+```
+
+Or bind it for one application only, here `ledger`:
+
+```bash
+ehosctl env bind production billing --application ledger
+```
+
+`ehosctl` says that EHOS opens no data session on that database. The next deployment of an
+application that needs a database gets its own schema there, such as `ehos_ledger_production` for
+`ledger`. The schema has two roles: one migrates the schema, and the application runs as the other. The
+deployment waits until the schema is ready. Then `ehosctl apps show ledger` shows it active. If
+it waits, its page in the console gives the reason, which the
+[troubleshooting table](#troubleshooting) explains.
+
+### Remove the data of a deployment
+
+An ephemeral environment drops the schema and the roles of its deployments when EHOS removes it. A
+production environment that EHOS removes keeps them, and a production environment made again with
+the same name gets them back. To drop them, run the statements in the chart's README, section
+"Databases outside the installation", as your own role. They name no password. For the
+transaction alone, they give your role the rights of the managing role, so you do not sign in as
+it.
+
+Do not drop the data of an environment that EHOS did not remove, except to start again without
+data. Until you start again, its deployments do not become ready, or EHOS refuses
+them because the data is gone. To start again:
+
+1. On the page of the environment, a person who manages resources selects **Start again without
+   data** for the application. The command is `ehosctl env start-without-data production ledger`.
+2. Deploy a new version of the application. The deployment makes the schema again, empty, and
+   the new version runs its migrations there. Each person who had a group of the schema loses
+   it: give it again where it is still right.
+
+## Give a person a way to an application's data on a database outside the installation
+
+On a database outside the installation, EHOS gives no person access to the data. No role binding
+of EHOS gives this access or takes it away, and EHOS does not record it. You give it with SQL on
+the database, as its administrator, and the log of your provider records it.
+
+EHOS makes two group roles for each schema there:
+
+- `<schema>_read`, which reads the tables of the schema;
+- `<schema>_write`, which also writes their rows.
+
+The schema of `ledger` in `production` is `ehos_ledger_production`. `ehosctl resources show billing`,
+and the page of the resource in the console, list each schema and its two groups. EHOS gives your
+role, the `administratorRole` of the entry, the right to grant each group. Your role does not get
+the data itself.
+
+Run each statement below in `psql`, connected to the database `apps` as your own role.
+
+1. Make a role for the person, if they have none. Use a role of their own, never a role that the
+   provider gives to every user. Give it a connection limit:
+
+   ```sql
+   CREATE ROLE "ann@example.com" WITH LOGIN CONNECTION LIMIT 3;
+   ```
+
+2. Set a first password for the role, and give it to the person by a secure channel. Do not put a
+   password in a statement. A statement can stay in the history of your shell and in the log of
+   the server.
+
+   ```text
+   \password "ann@example.com"
+   ```
+
+3. Make the role a member of one group of one schema:
+
+   ```sql
+   GRANT "ehos_ledger_production_read" TO "ann@example.com" WITH INHERIT TRUE, SET FALSE;
+   ```
+
+   With `SET FALSE`, the person cannot act as the group, so what they make is their own.
+4. Give the role default time limits. The person can change them in their own session:
+
+   ```sql
+   ALTER ROLE "ann@example.com" SET statement_timeout = '5min';
+   ALTER ROLE "ann@example.com" SET idle_in_transaction_session_timeout = '10min';
+   ```
+
+The person connects from a machine that reaches the database, with the host, the port, the
+database `apps`, `sslmode=verify-full` and the CA of the database. They change their password with
+`\password` in `psql`. They read the tables of `ehos_ledger_production`, and of no other schema of
+EHOS.
+
+To take the access back, run:
+
+```sql
+REVOKE "ehos_ledger_production_read" FROM "ann@example.com";
+```
+
+When a person leaves the company, drop their role: `DROP ROLE "ann@example.com";`. PostgreSQL
+refuses to drop a role that still owns an object. Move or drop what it owns first. A connection
+that is open stays open until it ends. To end it, run `pg_terminate_backend` as a role with the
+right to end connections.
+
 ## Looking after it
 
 - **A restart** (`sudo reboot` on the server, or Oracle restarting it) needs nothing: k3s, the
@@ -1215,6 +1449,24 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
+| `✗ reachable: The server does not answer` from `ehosctl resources check` | The server of EHOS has no route to the database, or the name, the port or the address ranges of the entry are wrong | Check that the name points at the database, that a route from the server of EHOS reaches it, and that its firewall admits the server. Each address of the database must be in a listed range |
+| `✗ certificate: The server's certificate does not verify against the entry's ca` | The entry has another CA, or the certificate of the database does not name the host of the entry | Give the CA that signed the certificate of the database, and a host that the certificate names |
+| `✗ certificate: The server does not offer TLS` | TLS is off on the database | Turn on TLS on the database |
+| `✗ signIn: The server refuses the managing role` | The password in the Secret `ehos-data/ehos-external-<database>` is not the password of the managing role, or the role may not sign in | Set the password again with `\password` as your own role, from the password file. Then replace the Secret: `kubectl -n ehos-data create secret generic ehos-external-billing --type=kubernetes.io/basic-auth --from-literal=username=ehos_manager --from-file=password=ehos-manager.password --dry-run=client -o yaml \| kubectl apply -f -`. EHOS checks again within 5 minutes during the first hour that the check fails, and within the hour after that |
+| `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, allow only SSL connections; on RDS, set `rds.force_ssl` to 1 |
+| `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |
+| `✗ version: The server runs PostgreSQL 17, and the chart lists 16` | The entry gives another version | Correct the version of the entry |
+| `✗ superuser`, `✗ createDatabase`, `✗ createRole` or `✗ memberships` | The managing role has more rights than EHOS needs, or fewer | Run the statements of `ehosctl resources prepare-sql` again for a new role, or change the role as the line says. Do not give EHOS the administrator role of the provider |
+| `✗ publicDatabase: PUBLIC holds …` | Every role may create objects in the database of EHOS | Run the `REVOKE` that the line names, as your own role |
+| `✗ publicConnect: PUBLIC may connect to …` | Every role may connect to another database of the server | Run `REVOKE CONNECT ON DATABASE … FROM PUBLIC` as the owner of each database that the line names. A second database of EHOS on the same server does not pass: give EHOS a server of its own |
+| `✗ administratorRole: …` | The entry names no role of your own as `administratorRole` | Name the role that you sign in with, not the managing role, a role of PostgreSQL or a role that the provider gives every user |
+| `✗ overlap: … covers …` | A listed range also holds the nodes, the pods or the services of the cluster | List only the subnets of the database |
+| `needs.database: billing, bound in production, is a database outside the installation that EHOS has not found fit` | EHOS refuses a deployment while the check of its database does not pass | Fix what `ehosctl resources check billing` says, then deploy again |
+| A deployment waits at `ResourceNotChecked` or `ResourceNotFit` | The check of its database has not run, or does not pass | `ehosctl resources check <database>`, then fix what it says. The deployment goes on by itself |
+| A deployment waits at `DatabaseUnreachable`, `CertificateNotVerified` or `ManagingRoleRefused` | The provisioning Job found what the check finds | The rows of `reachable`, `certificate` and `signIn` above |
+| A deployment waits at `RoleTaken`, `SchemaTaken`, `SchemaLeft` or `DataKept` | The database has a role or a schema with the names of the deployment that EHOS did not make for it | The administrator of the database moves or drops it, as the reason says. EHOS tries again within 5 minutes |
+| A deployment waits at `DataGone` | An earlier deployment had its data, which is not on the database now | If you dropped it on purpose, start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)). If not, put the entry or the data back |
+| The pods of an application on a database outside do not become ready after you dropped its data | EHOS sees data dropped while its environment lives only at the next deployment, which then waits at `DataGone` | Start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)) |
 
 ## What it does not do yet
 

@@ -100,7 +100,7 @@ as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql
 [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today, behind a development flag
 of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
-checks each one with a Job, every hour and when its entry changes, and keeps what the check found
+checks each one with a Job, every hour, more often for an hour after a check fails, and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
 two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
 as on an instance; a bound session is ended without a role. When an ephemeral environment is
@@ -143,7 +143,12 @@ bindings that name it, and EHOS binds it nowhere new.
   removal drops only roles so marked, and none while the binding's schema is there, with
   PostgreSQL's plain drop, which refuses a role that still owns anything. Once a deployment of the binding had its
   data ready, the governance plane says so in each later one, and the Job makes no schema that is
-  not there: a name that now points at another database gets no empty schema. Another Job checks the
+  not there: a name that now points at another database gets no empty schema. A person who
+  manages resources can say that the data was dropped on purpose, recorded, and the next
+  deployment makes the schema again, empty. Before the Job makes a schema again over group roles
+  that were kept, it takes each group back from every role the managing role gave it to, with each grant made
+  from that, and
+  gives it to the role the chart names again. Another Job checks the
   resource on a schedule. The governance plane refuses a deployment bound to a resource whose
   check does not pass, recorded, before it writes the deployment to the cluster, and the operator waits for the check of one that
   reaches it all the same. What the check found is the operator's word, so
@@ -161,6 +166,28 @@ bindings that name it, and EHOS binds it nowhere new.
 
 An application does not change: `ehos.yaml` names a kind of need, never a provider
 ([what must stay replaceable](../cross-cutting/replaceable-seams.md)).
+
+![What signs in to a database outside the installation: a bound workload and EHOS's Jobs sign in; the governance plane, the operator and the data gateway hold no role there; a person connects through the provider](../img/outside-database.svg)
+
+1. The operator writes each Job in the data's namespace, and connects to no database itself
+   ([`Ehos.Operator.DeploymentController.Data.External`](../../../lib/ehos/operator/deployment_controller/data/external.ex)).
+2. A bound workload signs in as its schema's runtime role, and its migration as the owner role,
+   verified against the authorities the chart names for that database.
+3. The check Job and the provisioning Job sign in as the managing role; the reclaim Job signs in
+   as the owner role to drop the schema. Only these pods mount the managing role's password.
+4. A person connects with a role of their own, which the installation administrator makes a
+   member of one group role, through the provider's own means. The governance plane and the data
+   gateway hold no role there, so no data session reaches it.
+
+Who does what, for a database EHOS runs and for one outside the installation:
+
+| Task | An instance EHOS runs | A database outside the installation |
+| --- | --- | --- |
+| Takes backups and restores them | Nobody yet ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)) | Its provider, as the installation administrator sets it |
+| Sets the server: version, size, failover, upgrades | The chart, through CloudNativePG | Its provider and the installation administrator |
+| Makes the managing role and the database | Not needed | The installation administrator, with `ehosctl resources prepare-sql` |
+| Makes each schema, its roles and its group roles | The operator, through CloudNativePG's objects | EHOS's provisioning Job, as the managing role |
+| Decides and records a person's way to the data | EHOS, as a data session | The installation administrator, by SQL; EHOS records none of it |
 
 ## EHOS's own database
 
@@ -197,12 +224,13 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **A database outside the installation is behind a development flag**, until its check is
   settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
-- **A database outside the installation: what the governance plane does not see.** It does not
-  read the check's result, so the operator, not the deployment's decision, waits for it; an
-  upgrade run without Helm's hooks skips the check before it, and only the register refuses the
-  list, after the operator has the new location; and kept data dropped by hand leaves its binding,
-  which then refuses every deployment there
-  ([#1682](https://github.com/EmpoweredHouse/eh-os/issues/1682),
+- **A database outside the installation: what EHOS does not see.** An upgrade run without Helm's
+  hooks skips the check before it, and only the register refuses the list, after the operator
+  has the new location. Data dropped by hand while its environment lives is seen only at the next
+  deployment, whose provisioning Job then refuses it; a person who manages resources then starts
+  the application again without data, and only a new version runs its migrations in the schema
+  made again. Two databases of one server cannot both pass
+  the check ([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739),
   [its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)).
 
 ## Where the detail is

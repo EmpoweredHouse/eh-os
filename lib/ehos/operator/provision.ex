@@ -15,7 +15,10 @@ defmodule Ehos.Operator.Provision do
        binding's owner role;
     2. the owner and the runtime roles, which log in with their connection limits and their
        passwords, each sent as the SCRAM-SHA-256 verifier this module computes, never in clear;
-    3. the schema's two group roles, which do not log in (D-171);
+    3. the schema's two group roles, which do not log in (D-171); when the schema is not there
+       and the groups are, kept from data that is gone, every `ADMIN OPTION` the managing role
+       gave on them is taken back, with each grant made with it, before step 5 gives them to the
+       administrator again (#1708);
     4. the schema, owned by the owner role: the managing role, which holds `ADMIN OPTION` on the
        owner role and may not act as it, is granted `SET` on it for the statement and has it
        taken back after;
@@ -161,22 +164,14 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
+  # The check's line says what to do (Ehos.Operator.ResourceCheck).
   defp unreached(%{"name" => "reachable", "message" => message}),
-    do:
-      refused(
-        "DatabaseUnreachable",
-        message <> " Check the host, the port and the address ranges of its entry."
-      )
+    do: refused("DatabaseUnreachable", message)
 
   defp unreached(%{"name" => "certificate", "message" => message}),
-    do: refused("CertificateNotVerified", message <> " Correct the ca or the host of its entry.")
+    do: refused("CertificateNotVerified", message)
 
-  defp unreached(%{"message" => message}),
-    do:
-      refused(
-        "ManagingRoleRefused",
-        message <> ". Correct the password in its managingRoleSecret, or the role's rights."
-      )
+  defp unreached(%{"message" => message}), do: refused("ManagingRoleRefused", message)
 
   # The removal's result says `removed`, and a statement or a connection that failed is a failed
   # removal.
@@ -333,8 +328,10 @@ defmodule Ehos.Operator.Provision do
     with {:ok, found} <- claimed(query, binding, roles),
          :ok <- schema_free(query, binding, roles, found),
          :ok <- data_there(query, binding) do
+      made? = not schema?(query, binding.schema)
       Enum.each([:owner, :app], &login_role(query, request, roles, found, &1))
       Enum.each(Binding.groups(), &group(query, binding, roles, found, &1))
+      if made?, do: taken_back(query, roles, found)
       schema(query, binding, roles.owner)
       administered(query, roles, request.administrator)
 
@@ -479,7 +476,10 @@ defmodule Ehos.Operator.Provision do
           "The schema #{binding.schema} is not on the database, though an earlier deployment " <>
             "had its data ready there: the entry's host, port or database may now name " <>
             "another database, or the schema was dropped. EHOS makes no empty schema in its " <>
-            "place. The administrator of the installation puts the entry or the data back."
+            "place. If the schema was dropped on purpose, a person who manages resources starts " <>
+            "the application again without data on the page of the environment, then deploys " <>
+            "a new version. If not, the administrator of the installation puts the entry or the " <>
+            "data back."
         )
   end
 
@@ -524,6 +524,17 @@ defmodule Ehos.Operator.Provision do
     end
 
     :ok
+  end
+
+  # #1708, D-187: a schema made again over groups kept from data that is gone gives none of the
+  # old grants of those groups to the new data. Every role loses the ADMIN OPTION the managing
+  # role gave it, the administrator's now included, and with CASCADE every grant of the group it
+  # made: a former administrator, and the people any administrator gave the group to for the old
+  # data, reach nothing the new schema holds. `administered/3` then grants the groups to the
+  # administrator again. The hourly check takes back only the groups of a schema that is there.
+  defp taken_back(query, roles, found) do
+    kept = for group <- Binding.groups(), Map.has_key?(found, roles[group]), do: roles[group]
+    ResourceCheck.taken_back(query, kept, nil)
   end
 
   # D-170: the administrator grants a group as themselves, never signing in as the managing role.

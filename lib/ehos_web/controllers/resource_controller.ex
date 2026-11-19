@@ -130,7 +130,8 @@ defmodule EhosWeb.ResourceController do
       environment: binding.environment.name,
       application: binding.application && binding.application.name,
       schema: binding.schema,
-      used: not is_nil(binding.used_at)
+      used: not is_nil(binding.used_at),
+      data_ready_at: binding.data_ready_at
     }
   end
 

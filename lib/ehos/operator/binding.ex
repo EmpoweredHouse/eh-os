@@ -38,7 +38,10 @@ defmodule Ehos.Operator.Binding do
   # PriorityClass follows.
   # D-170: whether an earlier deployment of the binding had its data ready, as the governance plane
   # recorded it; on a database outside the installation, the provisioning Job then makes no schema.
-  defstruct @enforce_keys ++ [reclaim: false, data_ready: false, environment_type: nil]
+  # #1737: the governance plane's decision the spec carries, so each deployment there runs its own
+  # provisioning Job.
+  defstruct @enforce_keys ++
+              [reclaim: false, data_ready: false, environment_type: nil, decision: nil]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
@@ -48,7 +51,8 @@ defmodule Ehos.Operator.Binding do
           schema: String.t(),
           reclaim: boolean(),
           data_ready: boolean(),
-          environment_type: :production | :ephemeral | nil
+          environment_type: :production | :ephemeral | nil,
+          decision: String.t() | nil
         }
 
   @typedoc """
@@ -109,7 +113,8 @@ defmodule Ehos.Operator.Binding do
          resource: resource,
          schema: schema,
          reclaim: data["reclaim"] == "delete",
-         data_ready: data["ready"] == true
+         data_ready: data["ready"] == true,
+         decision: decision(spec["deployment"])
        }}
     else
       _invalid ->
@@ -120,6 +125,9 @@ defmodule Ehos.Operator.Binding do
   end
 
   def from_deployment(_deployment), do: :none
+
+  defp decision(decision) when is_binary(decision), do: decision
+  defp decision(_none), do: nil
 
   defp matches?(value, pattern), do: is_binary(value) and value =~ pattern
 

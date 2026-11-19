@@ -127,6 +127,8 @@ defmodule Ehos.Audit do
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",
     "resource.unbind" => "Remove a data resource's binding",
+    "resource.data_dropped" =>
+      "Record that a binding's data was dropped on purpose, so the next deployment starts empty",
     "credential.issue" => "Issue a credential",
     "role_binding.grant" =>
       "Grant, through an application, a role that a rule of the granting person's role names",

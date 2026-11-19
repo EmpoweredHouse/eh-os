@@ -11,11 +11,12 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster down     # delete the cluster and its registry, once you confirm
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
       $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
+      $ mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside it
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
   is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
-  `Ehos.Dev.Ledger` for `ledger`.
+  `Ehos.Dev.Ledger` for `ledger`, and `Ehos.Dev.OutsideDatabase` for `outside-database`.
 
   `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its
@@ -34,13 +35,15 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ledger
+  alias Ehos.Dev.OutsideDatabase
 
   @commands %{
     "up" => {Cluster, :up},
     "deploy" => {Cluster, :deploy},
     "down" => {Cluster, :down},
     "status" => {Cluster, :status},
-    "ledger" => {Ledger, :deploy}
+    "ledger" => {Ledger, :deploy},
+    "outside-database" => {OutsideDatabase, :start}
   }
 
   @impl Mix.Task
@@ -77,7 +80,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   defp usage do
     Mix.raise(
       "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-        "down [--yes] | ledger"
+        "down [--yes] | ledger | outside-database"
     )
   end
 

@@ -161,8 +161,10 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
                  "The schema #{schema} is not on the database, though an earlier deployment " <>
                    "had its data ready there: the entry's host, port or database may now name " <>
                    "another database, or the schema was dropped. EHOS makes no empty schema in " <>
-                   "its place. The administrator of the installation puts the entry or the data " <>
-                   "back."
+                   "its place. If the schema was dropped on purpose, a person who manages " <>
+                   "resources starts the application again without data on the page of the " <>
+                   "environment, then deploys a new version. If not, the administrator of the " <>
+                   "installation puts the entry or the data back."
              }
 
       refute schema?(schema)

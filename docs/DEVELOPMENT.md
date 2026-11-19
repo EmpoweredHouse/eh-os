@@ -94,6 +94,7 @@ mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the r
 mix ehos.cluster status    # EHOS's pods
 mix test --only cluster --timeout 600000    # the cluster tests, against the running cluster
 mix ehos.cluster ledger    # build and deploy the closing test's application on its own
+mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside the installation
 mix ehos.cluster down      # delete the cluster and everything in it, once you answer y (--yes: without asking)
 ```
 
@@ -228,6 +229,33 @@ core, as `test/cluster/keeper_test.exs` does.
 `mix ehos.cluster ledger` builds and deploys `ledger`, a minimal application on `ehos-contract` in
 `test/apps/ledger`. `ehos-contract` is a private repository: the task fetches its packages on this
 machine with your Git credentials for GitHub (`gh auth setup-git` sets them up).
+
+### A database outside the installation
+
+`mix ehos.cluster outside-database` lets you try a database outside the installation on this
+machine, without an account on a cloud. Run it once the cluster runs EHOS. It:
+
+1. starts PostgreSQL 16 in the Docker container `ehos-outside-database`, on the network of the
+   cluster, at an address in the last /28 of that network, which holds no node;
+2. makes a CA of its own, a certificate for `db.outside.test`, and a rule that gives pods that
+   name;
+3. prepares the server with the statements of `ehosctl resources prepare-sql`: the managing role
+   `ehos_manager`, the database `apps`, and the role `dba`, which is the `administratorRole`;
+4. writes the Secret `ehos-data/outside-manager`, upgrades the release with the entry `outside`
+   and `dataResources.externalUnderDevelopment`, waits until the check passes, and sets the class
+   of `outside` to non-production.
+
+You can then bind an environment to `outside` and deploy to it. `mix ehos.cluster deploy` keeps the
+entry, and `mix ehos.cluster down` deletes the container with the cluster. The passwords and the CA
+are in `_build/k3d/outside-database/`, on this machine alone. To run psql on the server as its
+superuser: `docker exec -it ehos-outside-database psql -U postgres -d apps`.
+
+The server holds one database of EHOS. A second entry on the same server does not pass its check,
+because each database lets `PUBLIC` connect
+([#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739)).
+
+`test/cluster/external_resource_test.exs` starts servers of its own, which stand for four cases of
+the check, and does not use this one.
 
 Stage 5's first deployment (`test/cluster/first_deployment_test.exs`) deploys the first client
 application, [`ehos-ledger`](https://github.com/EmpoweredHouse/ehos-ledger), from the image its own

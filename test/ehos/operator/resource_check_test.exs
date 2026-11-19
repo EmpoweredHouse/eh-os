@@ -385,7 +385,8 @@ defmodule Ehos.Operator.ResourceCheckTest do
                %{
                  "name" => "version",
                  "passed" => false,
-                 "message" => "The server runs PostgreSQL 15; EHOS needs 16 or later."
+                 "message" =>
+                   "The server runs PostgreSQL 15; EHOS needs 16 or later. Upgrade the server."
                }
              ],
              "serverVersion" => "15.7"
@@ -474,7 +475,9 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert [%{"name" => "reachable", "passed" => false, "message" => message}] =
              ResourceCheck.failed_connection(%RuntimeError{message: "closed"})
 
-    assert message == "The server does not answer: closed."
+    assert message ==
+             "The server does not answer: closed. Check the host, the port and the address " <>
+               "ranges of its entry."
   end
 
   describe "a run of the Job" do
@@ -489,7 +492,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
                %{
                  "name" => "certificate",
                  "passed" => false,
-                 "message" => "The server does not offer TLS."
+                 "message" => "The server does not offer TLS. Turn on TLS on the server."
                }
              ]
     end

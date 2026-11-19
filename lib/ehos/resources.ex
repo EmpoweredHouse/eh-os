@@ -129,6 +129,8 @@ defmodule Ehos.Resources do
           | :schema_too_long_elsewhere
           | :schema_reserved
           | :not_its_environment
+          | :not_outside
+          | :deploying
 
   @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
   @type unresolved ::
@@ -1071,6 +1073,85 @@ defmodule Ehos.Resources do
         {:ok, Repo.delete!(current), []}
       end
     end)
+  end
+
+  @doc """
+  Records, as a decision of `scope`, that `binding`'s data was dropped on purpose (#1682): EHOS
+  forgets that an earlier deployment had it ready (`data_ready/3`), so the next deployment there
+  makes the schema again, empty, where it would be refused because the data is gone (D-170). A
+  binding whose data no deployment had ready is left as it is. Refused (`:not_outside`) for an
+  environment's default, and for a binding to a resource that is not a database outside the
+  installation, where nothing reads it; and (`:deploying`) while a deployment of the application
+  there is pending or activating, which would record the data ready again once active.
+
+  The governance plane says whether the data was ready in each deployment (D-170), so a
+  compromised one gains nothing from this. A person who manages resources gains the decision
+  that the data was dropped on purpose: one taken when the entry points at another database makes
+  an empty schema there, which the guide and the `DataGone` sentence warn of. It is recorded.
+  """
+  @spec data_dropped(Scope.t() | nil, Binding.t()) :: {:ok, Binding.t()} | {:error, refusal()}
+  def data_dropped(scope, %Binding{} = binding) do
+    binding = Repo.preload(binding, [:environment, :resource, :application])
+
+    entry = [
+      capability: @manage,
+      scope: binding_scope(binding),
+      details: binding_details(binding.environment, binding.resource, binding.schema)
+    ]
+
+    Audit.decide(scope, "resource.data_dropped", entry, fn ->
+      with :ok <- permitted(scope),
+           :ok <- deployments_held(binding.environment),
+           {:ok, _environment} <- locked(binding.environment),
+           %Binding{} = current <-
+             Repo.one(from b in Binding, where: b.id == ^binding.id, lock: "FOR UPDATE") ||
+               {:error, :not_found},
+           :ok <- outside(Repo.preload(current, :resource)),
+           :ok <- settled(current) do
+        forgotten(current)
+      end
+    end)
+  end
+
+  defp outside(%Binding{application_id: id, resource: %Resource{provider: "external"}})
+       when not is_nil(id),
+       do: :ok
+
+  defp outside(_binding), do: {:error, :not_outside}
+
+  # The environment's deployment lock, which every decision of a deployment there takes first,
+  # rotations included (Ehos.Deployments.Locks, whose key this is): a decision made meanwhile is
+  # seen by `settled/1`, or waits for the reset and sees it. Taken first here too, so the two do
+  # not deadlock. Ehos.Deployments depends on this context, so the key is repeated.
+  @deploy_lock 0x45484450
+
+  defp deployments_held(%Environment{id: id}) do
+    _locked = Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@deploy_lock, id])
+    :ok
+  end
+
+  # A deployment decided before the reset, still on its way to active, would record the data
+  # ready again when it gets there (Ehos.Deployments.Realisation), and the next deployment would
+  # then refuse the data gone: refused until it is active or failed. Read without the schema,
+  # which is Ehos.Deployments'.
+  defp settled(%Binding{application_id: application_id, environment_id: environment_id}) do
+    deploying =
+      Repo.exists?(
+        from d in "deployments",
+          where:
+            d.application_id == type(^application_id, :binary_id) and
+              d.environment_id == type(^environment_id, :binary_id) and
+              d.state in ["pending", "activating"]
+      )
+
+    if deploying, do: {:error, :deploying}, else: :ok
+  end
+
+  defp forgotten(%Binding{data_ready_at: nil} = binding), do: {:ok, binding, []}
+
+  defp forgotten(%Binding{data_ready_at: ready_at} = binding) do
+    forgotten = binding |> Binding.changeset(%{data_ready_at: nil}) |> Repo.update!()
+    {:ok, forgotten, details: %{"data_ready_at" => DateTime.to_iso8601(ready_at)}}
   end
 
   @doc """
