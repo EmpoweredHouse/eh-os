@@ -348,14 +348,15 @@ defmodule Ehos.TemplateServiceEntriesTest do
                c.service
              ) == {:error, :not_found}
 
-      assert [
-               %{
-                 outcome: :allowed,
-                 capability: "ehos.application.deploy",
-                 details: %{"side" => "service"}
-               },
-               %{outcome: :refused, reason: "not_found"}
-             ] = events_of(c, "environment_template.remove_service_entry")
+      assert [allowed, refused] = removals()
+      assert allowed == allowed_removal(c, c.deployer, "service")
+
+      assert Map.take(refused, [:outcome, :reason, :capability, :actor_id]) == %{
+               outcome: :refused,
+               reason: "not_found",
+               capability: "ehos.application.deploy",
+               actor_id: c.deployer.person.id
+             }
     end
   end
 
@@ -584,7 +585,7 @@ defmodule Ehos.TemplateServiceEntriesTest do
       outcome: :allowed,
       reason: nil,
       actor_id: scope.person.id,
-      capability: "ehos.release.approve",
+      capability: side_capability(side),
       details: %{
         "application" => c.caller,
         "template" => c.template.name,
@@ -595,8 +596,10 @@ defmodule Ehos.TemplateServiceEntriesTest do
       }
     }
 
-  # Another application that calls the service, registered with no entry.
+  defp side_capability("application"), do: "ehos.release.approve"
+  defp side_capability("service"), do: "ehos.application.deploy"
 
+  # Another application that calls the service, registered with no entry.
   defp caller_app_fixture(c) do
     name = "ledger-#{System.unique_integer([:positive])}"
 
