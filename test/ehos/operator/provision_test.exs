@@ -465,8 +465,7 @@ defmodule Ehos.Operator.ProvisionTest do
       assert line |> String.replace_prefix(Provision.marker(), "") |> Jason.decode!() == %{
                "provisioned" => false,
                "reason" => "CertificateNotVerified",
-               "message" =>
-                 "The server does not offer TLS. Correct the ca or the host of its entry."
+               "message" => "The server does not offer TLS. Turn on TLS on the server."
              }
     end
   end

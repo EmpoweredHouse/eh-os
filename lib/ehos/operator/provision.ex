@@ -164,22 +164,14 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
+  # The check's line says what to do (Ehos.Operator.ResourceCheck).
   defp unreached(%{"name" => "reachable", "message" => message}),
-    do:
-      refused(
-        "DatabaseUnreachable",
-        message <> " Check the host, the port and the address ranges of its entry."
-      )
+    do: refused("DatabaseUnreachable", message)
 
   defp unreached(%{"name" => "certificate", "message" => message}),
-    do: refused("CertificateNotVerified", message <> " Correct the ca or the host of its entry.")
+    do: refused("CertificateNotVerified", message)
 
-  defp unreached(%{"message" => message}),
-    do:
-      refused(
-        "ManagingRoleRefused",
-        message <> ". Correct the password in its managingRoleSecret, or the role's rights."
-      )
+  defp unreached(%{"message" => message}), do: refused("ManagingRoleRefused", message)
 
   # The removal's result says `removed`, and a statement or a connection that failed is a failed
   # removal.

@@ -224,7 +224,7 @@ defmodule Ehos.Operator.ResourceCheck do
   """
   @spec failed_connection(Exception.t()) :: [line()]
   def failed_connection(%DBConnection.ConnectionError{message: "tcp " <> _rest} = error),
-    do: [failed("reachable", "The server does not answer: #{Exception.message(error)}.")]
+    do: [unreachable(error)]
 
   def failed_connection(%DBConnection.ConnectionError{message: "ssl " <> _rest} = error) do
     [
@@ -232,7 +232,7 @@ defmodule Ehos.Operator.ResourceCheck do
       failed(
         "certificate",
         "The server's certificate does not verify against the entry's ca, for its host's " <>
-          "name: #{Exception.message(error)}."
+          "name: #{Exception.message(error)}. Correct the ca or the host of its entry."
       )
     ]
   end
@@ -240,7 +240,7 @@ defmodule Ehos.Operator.ResourceCheck do
   def failed_connection(%Postgrex.Error{postgres: nil, message: "ssl not available"}) do
     [
       passed("reachable", "The server answers."),
-      failed("certificate", "The server does not offer TLS.")
+      failed("certificate", "The server does not offer TLS. Turn on TLS on the server.")
     ]
   end
 
@@ -248,12 +248,25 @@ defmodule Ehos.Operator.ResourceCheck do
     [
       passed("reachable", "The server answers."),
       passed("certificate", "Its certificate verifies by name against the entry's ca."),
-      failed("signIn", "The server refuses the managing role: #{message}")
+      failed(
+        "signIn",
+        "The server refuses the managing role: #{message}. Correct the password in its " <>
+          "managingRoleSecret, or the role's rights."
+      )
     ]
   end
 
   def failed_connection(error),
-    do: [failed("reachable", "The server does not answer: #{Exception.message(error)}.")]
+    do: [unreachable(error)]
+
+  # #1737: each failed line says what to do, as the administrator's troubleshooting table does.
+  defp unreachable(error),
+    do:
+      failed(
+        "reachable",
+        "The server does not answer: #{Exception.message(error)}. Check the host, the port " <>
+          "and the address ranges of its entry."
+      )
 
   @doc """
   The checks after a connection, run with `query` as the managing role, in one transaction:
@@ -286,7 +299,10 @@ defmodule Ehos.Operator.ResourceCheck do
 
     cond do
       major < @minimum_version ->
-        failed("version", "The server runs PostgreSQL #{major}; EHOS needs 16 or later.")
+        failed(
+          "version",
+          "The server runs PostgreSQL #{major}; EHOS needs 16 or later. Upgrade the server."
+        )
 
       major != listed ->
         failed(

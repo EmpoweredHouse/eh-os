@@ -129,6 +129,33 @@ passes.
 | --- | --- | --- |
 | `not_listed` | Conflict | The chart no longer lists that resource, so you cannot bind it. The installation administrator lists it again under dataResources in the chart's values and upgrades EHOS. Then bind it again. |
 
+### What the check of a database outside the installation finds
+
+These are not answers of EHOS's API. The operator checks each database outside the installation
+with a Job, and writes one line for each check in its `EhosResource`. The console, `ehosctl resources
+show` and `ehosctl resources check` show them. When a line fails, the database is not fit, and its
+sentence says what to do. The administrator's troubleshooting table in `INSTALLING.md` gives the
+cause of each.
+
+| Line | Sentence when it fails |
+| --- | --- |
+| `reachable` | The server does not answer: `<what the connection found>`. Check the host, the port and the address ranges of its entry. |
+| `certificate` | The server's certificate does not verify against the entry's ca, for its host's name: `<what the TLS check found>`. Correct the ca or the host of its entry. Without TLS: The server does not offer TLS. Turn on TLS on the server. |
+| `signIn` | The server refuses the managing role: `<what the server said>`. Correct the password in its managingRoleSecret, or the role's rights. |
+| `tlsRequired` | The server asks for a password without TLS. Make its pg_hba refuse a connection without TLS. |
+| `version` | The server runs PostgreSQL `<major>`; EHOS needs 16 or later. Upgrade the server. With another major version than the entry: The server runs PostgreSQL `<major>`, and the chart lists `<version>`. Correct the entry's version. |
+| `superuser` | The managing role is a superuser. Give EHOS a role of its own that is not one. |
+| `createDatabase` | The managing role may create databases. Run ALTER ROLE with NOCREATEDB for it. |
+| `createRole` | The managing role may not create roles. Run ALTER ROLE with CREATEROLE for it. |
+| `memberships` | The managing role is a member of `<roles>`. Revoke each from it. |
+| `publicDatabase` | PUBLIC holds `<CREATE and TEMPORARY>` on the database. Run REVOKE `<privileges>` ON DATABASE ... FROM PUBLIC. |
+| `publicConnect` | PUBLIC may connect to `<databases>`. Run REVOKE CONNECT ON DATABASE ... FROM PUBLIC for each. |
+| `administratorRole` | The administrator's role does not exist. Make it, or correct the entry. Or: is the managing role, is one of PostgreSQL's own roles, or is a role the provider gives every user it makes. Name your own role instead. |
+| `overlap` | `<range>` covers `<the nodes, pods or services of the cluster>`. List the database's own subnets alone. |
+
+The operator checks a database every hour, 5 minutes after a check that did not pass, and when its
+entry changes.
+
 ### Why a deployment's data waits, on a database outside the installation
 
 These codes are not answers of EHOS's API. The operator gives one as the reason of a deployment's
