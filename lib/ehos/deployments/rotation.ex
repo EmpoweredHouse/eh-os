@@ -179,13 +179,21 @@ defmodule Ehos.Deployments.Rotation do
   end
 
   # D-170 (#1743): whether the data was ready is read from the binding again, as a deployment's
-  # claim reads it, and not copied from `latest`: "Start again without data" may have forgotten it
-  # since, and a rotation that still said it would wait for data that is gone. Under the lock that
-  # forgetting it takes too.
-  defp data_as_bound(%Deployment{spec: %{"data" => %{"ready" => true} = data} = spec} = latest) do
-    if Resources.data_ready?(latest.application_id, latest.environment_id, data["schema"]),
-      do: spec,
-      else: Map.put(spec, "data", Map.delete(data, "ready"))
+  # claim reads it, and not copied from `latest`. "Start again without data" may have forgotten it
+  # since, and a rotation that still said it would wait for data that is gone; and `latest`, the
+  # first deployment, may not have said it, which its activation has recorded since, and a rotation
+  # that did not say it would make an empty schema where the data is gone. Data dropped with its
+  # deployment is never said ready (Cluster.put_data/4). Under the lock that forgetting it takes.
+  defp data_as_bound(%Deployment{spec: %{"data" => %{"reclaim" => _drops}}} = latest),
+    do: latest.spec
+
+  defp data_as_bound(%Deployment{spec: %{"data" => %{"schema" => schema} = data} = spec} = latest) do
+    data =
+      if Resources.data_ready?(latest.application_id, latest.environment_id, schema),
+        do: Map.put(data, "ready", true),
+        else: Map.delete(data, "ready")
+
+    Map.put(spec, "data", data)
   end
 
   defp data_as_bound(%Deployment{spec: spec}), do: spec

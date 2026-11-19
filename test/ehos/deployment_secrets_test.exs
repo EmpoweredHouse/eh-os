@@ -280,19 +280,19 @@ defmodule Ehos.DeploymentSecretsTest do
     end) || flunk("the rotation's objects were written, and it stayed pending")
   end
 
-  # A deployment that says its binding's data was ready, as a later one does, and its binding
-  # with `ready_at`: nil once a person started it again without data (D-170). Its own environment
-  # each time, so a rotation decided earlier in the test does not record the data ready again.
-  defp deployed_with_data_ready(c, ready_at) do
+  # A deployment that says its binding's data was ready, as a later one does, or not, as a first
+  # one does, and its binding with `ready_at`: nil once a person started it again without data
+  # (D-170). Its own environment each time, so a rotation decided earlier in the test does not
+  # record the data ready again.
+  defp deployed_with_data_ready(c, said, ready_at) do
     environment = environment_fixture()
     default_binding_fixture(environment, resource_fixture(serves: :non_production))
     :ok = set(c, {:environment, environment.name}, "smtp_password")
     {:ok, deployed} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
     assert_received {:deployment, _deployed}
 
-    deployed
-    |> Ecto.Changeset.change(spec: put_in(deployed.spec, ["data", "ready"], true))
-    |> Repo.update!()
+    data = if said, do: Map.put(deployed.spec["data"], "ready", true), else: deployed.spec["data"]
+    deployed |> Ecto.Changeset.change(spec: %{deployed.spec | "data" => data}) |> Repo.update!()
 
     Repo.one!(
       from b in Ehos.Resources.Binding,
@@ -502,6 +502,33 @@ defmodule Ehos.DeploymentSecretsTest do
       written_by_rotation(rotated)
     end
 
+    # D-170 (#1743): data dropped with its deployment may be gone while its binding stays, so a
+    # rotation never says it was ready, though the binding recorded it.
+    test "of an ephemeral environment never says its data was ready", c do
+      {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
+      environment = ephemeral(c, template, "ledger-pr-3")
+      :ok = set(c, {:template, "sandbox"}, "smtp_password")
+      {:ok, first} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
+      assert first.spec["data"]["reclaim"] == "delete"
+
+      Repo.update_all(
+        from(b in Ehos.Resources.Binding, where: b.environment_id == ^environment.id),
+        set: [data_ready_at: ~U[2026-11-01 08:00:00Z]]
+      )
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Deployments.set_secret(
+                 c.admin,
+                 "ledger",
+                 {:template, "sandbox"},
+                 "smtp_password",
+                 @value
+               )
+
+      refute Map.has_key?(rotated.spec["data"], "ready")
+      written_by_rotation(rotated)
+    end
+
     test "moves a deployment given a template's default to the environment's own value, once set",
          c do
       {:ok, template} = Templates.create(c.admin, %{"name" => "sandbox"})
@@ -682,11 +709,12 @@ defmodule Ehos.DeploymentSecretsTest do
       written_by_rotation(rotated)
     end
 
-    # D-170 (#1743): "Start again without data" forgets that the data was ready; a rotation decided
-    # after it reads the binding again, and does not wait for data that is gone.
-    test "says the data was ready only while its binding still says so", c do
-      for {ready_at, ready?} <- [{~U[2026-11-01 08:00:00Z], true}, {nil, false}] do
-        {environment, binding} = deployed_with_data_ready(c, ready_at)
+    # D-170 (#1743): whether the data was ready is the binding's, as a deployment's claim reads it:
+    # "Start again without data" forgets it, and a first deployment's activation records it.
+    test "says the data was ready exactly when its binding says so", c do
+      for said <- [true, false],
+          {ready_at, ready?} <- [{~U[2026-11-01 08:00:00Z], true}, {nil, false}] do
+        {environment, binding} = deployed_with_data_ready(c, said, ready_at)
 
         assert {:ok, %{rotated: [rotated]}} =
                  Deployments.set_secret(
@@ -697,7 +725,7 @@ defmodule Ehos.DeploymentSecretsTest do
                    @value
                  )
 
-        assert Map.has_key?(rotated.spec["data"], "ready") == ready?
+        assert Map.has_key?(rotated.spec["data"], "ready") == ready?, inspect({said, ready_at})
         assert rotated.spec["data"]["schema"] == binding.schema
         written_by_rotation(rotated)
       end
