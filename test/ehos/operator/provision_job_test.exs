@@ -104,6 +104,10 @@ defmodule Ehos.Operator.ProvisionJobTest do
 
     refute ProvisionJob.name(@binding, @entry, settings(%{image: "other"}), @copies) == name
 
+    # #1737: each deployment of the binding runs one, so a schema dropped by hand is seen.
+    refute ProvisionJob.name(%{@binding | decision: "another"}, @entry, settings(), @copies) ==
+             name
+
     long = %{@binding | application: String.duplicate("a", 63)}
     assert String.length(ProvisionJob.name(long, @entry, settings(), @copies)) <= 63
   end

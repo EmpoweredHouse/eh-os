@@ -731,6 +731,38 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert status(result)["grantsJob"] == grants
     end
 
+    # #1737: data dropped by hand, or a binding started again without data, is seen only by a
+    # provisioning that runs; a later deployment of the same binding runs its own.
+    test "runs a provisioning Job again for each deployment, though its binding is the same", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      first = put_in(deployment(), ["spec", "deployment"], "decision-1")
+      run(:add, first)
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+      flush_writes()
+
+      next =
+        deployment()
+        |> put_in(["spec", "deployment"], "decision-2")
+        |> put_in(["status"], %{"grantsJob" => grants})
+
+      run(:reconcile, next)
+
+      assert_received {:wrote, :create,
+                       {"Job", "ehos-data", "ehos-provision-ledger-" <> _ = name}}
+
+      refute name == provisioning["metadata"]["name"]
+    end
+
     test "waits, with the Job's reason, when the provisioning is refused", %{cluster: cluster} do
       checked(cluster)
       run(:add, deployment())

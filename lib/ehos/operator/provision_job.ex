@@ -43,9 +43,11 @@ defmodule Ehos.Operator.ProvisionJob do
   @doc """
   The Job's name: the application's, and a digest of everything it provisions with, where the
   database is, the image, the limits, the `administratorRole`, whether the binding's data is
-  dropped with it or was ready before, and `copies`, the uids of the two passwords' copies in the
-  environment, which change when a password does: so a change of any of them runs it again, and an
-  unchanged binding does not.
+  dropped with it or was ready before, `copies`, the uids of the two passwords' copies in the
+  environment, which change when a password does, and the governance plane's decision the
+  deployment carries: so a change of any of them, and each deployment, runs it again, and the same
+  deployment does not. #1737: a deployment of an unchanged binding runs it too, so data dropped
+  by hand is seen (`DataGone`), and a binding started again without data gets its schema.
   """
   @spec name(Binding.t(), Environment.external_resource(), Environment.t(), %{
           Binding.role() => String.t()
@@ -71,7 +73,8 @@ defmodule Ehos.Operator.ProvisionJob do
             copies.owner,
             copies.app,
             binding.reclaim,
-            binding.data_ready
+            binding.data_ready,
+            binding.decision || ""
           ],
           "\n"
         )
