@@ -53,7 +53,7 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
       administrator: nil
     }
 
-    %{admin: admin, conn: conn, request: request, schema: schema}
+    %{admin: admin, conn: conn, request: request, schema: schema, managing: managing}
   end
 
   describe "the Job's transaction" do
@@ -141,6 +141,51 @@ defmodule Ehos.Operator.ProvisionTransactionTest do
                Postgrex.transaction(conn, &Provision.removal_transaction(&1, %{binding: binding}))
 
       assert made(admin, schema) == []
+    end
+  end
+
+  # Review of D-189's build: a GRANT on the database writes its row in pg_database, and a second
+  # transaction that writes it meanwhile fails once the first commits. A Job waits for another's.
+  describe "two Jobs on one database" do
+    test "the second waits for the first's grants, then grants its own", %{
+      admin: admin,
+      conn: conn,
+      request: request
+    } do
+      config = Repo.config() |> Keyword.take([:hostname, :port, :database, :username, :password])
+      other = "provision_other_#{System.unique_integer([:positive])}"
+      Postgrex.query!(admin, "CREATE ROLE #{other} NOLOGIN", [])
+
+      on_exit(fn ->
+        {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+        Postgrex.query!(admin, "REVOKE CONNECT ON DATABASE #{database()} FROM #{other}", [])
+        Postgrex.query!(admin, "DROP ROLE IF EXISTS #{other}", [])
+      end)
+
+      {:ok, first} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+      test = self()
+
+      # Another Job's transaction, which has written the database's grants and not committed.
+      holder =
+        Task.async(fn ->
+          Postgrex.transaction(first, fn first ->
+            Postgrex.query!(first, "SELECT pg_advisory_xact_lock($1)", [Provision.grants_lock()])
+            Postgrex.query!(first, "GRANT CONNECT ON DATABASE #{database()} TO #{other}", [])
+            send(test, :held)
+            receive do: (:commit -> :ok)
+          end)
+        end)
+
+      assert_receive :held, 5_000
+
+      second =
+        Task.async(fn -> Postgrex.transaction(conn, &Provision.transaction(&1, request)) end)
+
+      Process.sleep(300)
+      send(holder.pid, :commit)
+
+      assert {:ok, :ok} = Task.await(holder)
+      assert {:ok, %{"provisioned" => true}} = Task.await(second, 15_000)
     end
   end
 

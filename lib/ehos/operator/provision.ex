@@ -238,7 +238,7 @@ defmodule Ehos.Operator.Provision do
   """
   @spec transaction(DBConnection.t(), request()) :: result() | no_return()
   def transaction(conn, request),
-    do: in_transaction(conn, &provisioned(&1, request), "provisioning")
+    do: in_transaction(conn, &provisioned(&1, request), &done?/1, "provisioning")
 
   @doc """
   Removes `removal`'s roles and groups on `conn`, inside the transaction `Postgrex.transaction/2`
@@ -246,20 +246,21 @@ defmodule Ehos.Operator.Provision do
   """
   @spec removal_transaction(DBConnection.t(), removal()) :: result() | no_return()
   def removal_transaction(conn, removal),
-    do: in_transaction(conn, &removed(&1, removal), "removal")
+    do: in_transaction(conn, &removed(&1, removal), &removal_commits?/1, "removal")
 
-  defp in_transaction(conn, work, kind) do
+  # `commits?` says which results commit; every other rolls the whole back.
+  defp in_transaction(conn, work, commits?, kind) do
     query = fn sql, params -> Postgrex.query!(conn, sql, params).rows end
-
-    case work.(query) do
-      %{"provisioned" => true} = result -> result
-      # A removal before the reclaim keeps the owner role's CONNECT it granted (D-189).
-      %{"reason" => "SchemaNotDropped"} = result -> result
-      refusal -> Postgrex.rollback(conn, refusal)
-    end
+    result = work.(query)
+    if commits?.(result), do: result, else: Postgrex.rollback(conn, result)
   rescue
     error in Postgrex.Error -> Postgrex.rollback(conn, statement_refused(error, kind))
   end
+
+  defp done?(result), do: result["provisioned"] == true
+
+  # A removal before the reclaim Job keeps the owner role's CONNECT it granted (D-189).
+  defp removal_commits?(result), do: done?(result) or result["reason"] == "SchemaNotDropped"
 
   @doc """
   The result a statement the server refused gives, in a Job of `kind`, provisioning or removal:
@@ -415,27 +416,9 @@ defmodule Ehos.Operator.Provision do
   end
 
   defp connect_granted(query, binding, names) do
-    [[database]] = query.("SELECT current_database()::text", [])
+    granted_connect(query, names -- connect_holders(query, names))
 
-    query.(
-      "GRANT CONNECT ON DATABASE #{quoted(database)} TO " <>
-        Enum.map_join(Enum.sort(names), ", ", &quoted/1),
-      []
-    )
-
-    granted =
-      query.(
-        """
-        SELECT r.rolname FROM pg_catalog.pg_database d, aclexplode(d.datacl) a
-        JOIN pg_catalog.pg_roles r ON r.oid = a.grantee
-        WHERE d.datname = current_database() AND a.privilege_type = 'CONNECT'
-          AND a.grantor = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
-          AND r.rolname = ANY($1)
-        """,
-        [names]
-      )
-
-    case names -- List.flatten(granted) do
+    case names -- connect_holders(query, names) do
       [] ->
         %{
           "provisioned" => true,
@@ -444,14 +427,67 @@ defmodule Ehos.Operator.Provision do
         }
 
       missing ->
-        refused(
-          "ManagingRoleRefused",
-          "The server did not grant CONNECT on the database to " <>
-            "#{Enum.join(Enum.sort(missing), ", ")}. " <>
-            "As the owner of the database, run GRANT CONNECT ON DATABASE ... TO the managing " <>
-            "role WITH GRANT OPTION."
-        )
+        not_granted(missing)
     end
+  end
+
+  defp not_granted(missing),
+    do:
+      refused(
+        "ManagingRoleRefused",
+        "The server did not grant CONNECT on the database to " <>
+          "#{Enum.join(Enum.sort(missing), ", ")}. As the owner of the database, run GRANT " <>
+          "CONNECT ON DATABASE ... TO the managing role WITH GRANT OPTION."
+      )
+
+  # A GRANT or REVOKE on the database writes its one row in pg_database, which two transactions
+  # cannot both update: the second fails ("tuple concurrently updated") once the first commits.
+  # Each Job takes this lock first, held to its commit, so the Jobs of one database write it one
+  # after the other; a role that holds its grant already is granted nothing again.
+  @grants_lock 0x45484447
+
+  @doc false
+  # The advisory lock a Job takes before it writes the database's grants, for the tests.
+  @spec grants_lock() :: integer()
+  def grants_lock, do: @grants_lock
+
+  defp grants_held(query) do
+    _rows = query.("SELECT pg_advisory_xact_lock($1)", [@grants_lock])
+    :ok
+  end
+
+  defp granted_connect(_query, []), do: :ok
+
+  defp granted_connect(query, names) do
+    :ok = grants_held(query)
+
+    query.(
+      "GRANT CONNECT ON DATABASE #{quoted(database(query))} TO " <>
+        Enum.map_join(Enum.sort(names), ", ", &quoted/1),
+      []
+    )
+
+    :ok
+  end
+
+  # Those of `names` the managing role granted CONNECT, read from the database's own list.
+  defp connect_holders(query, names) do
+    query.(
+      """
+      SELECT r.rolname FROM pg_catalog.pg_database d, aclexplode(d.datacl) a
+      JOIN pg_catalog.pg_roles r ON r.oid = a.grantee
+      WHERE d.datname = current_database() AND a.privilege_type = 'CONNECT'
+        AND a.grantor = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+        AND r.rolname = ANY($1)
+      """,
+      [names]
+    )
+    |> List.flatten()
+  end
+
+  defp database(query) do
+    [[database]] = query.("SELECT current_database()::text", [])
+    database
   end
 
   defp roles(binding),
@@ -697,13 +733,13 @@ defmodule Ehos.Operator.Provision do
         )
 
       owned_by?(query, binding.schema, roles.owner) ->
-        reclaimable(query, roles.owner)
-
-        refused(
-          "SchemaNotDropped",
-          "The schema #{binding.schema} is still there: its roles are dropped only once the " <>
-            "reclaim Job has dropped it."
-        )
+        with :ok <- reclaimable(query, roles.owner),
+             do:
+               refused(
+                 "SchemaNotDropped",
+                 "The schema #{binding.schema} is still there: its roles are dropped only once " <>
+                   "the reclaim Job has dropped it."
+               )
 
       true ->
         dropped(query, binding, roles, found)
@@ -722,16 +758,20 @@ defmodule Ehos.Operator.Provision do
       ) == [[owner]]
 
   # D-189: the reclaim Job signs in as the owner role, which a provisioning before D-189 granted no
-  # CONNECT of its own: it gets one, kept, since the removal's answer before the reclaim commits.
+  # CONNECT of its own: it gets one, kept, since the removal's answer before the reclaim commits,
+  # and read back, so a managing role without the grant option is said, not met at sign-in.
   defp reclaimable(query, owner) do
-    [[database]] = query.("SELECT current_database()::text", [])
-    query.("GRANT CONNECT ON DATABASE #{quoted(database)} TO #{quoted(owner)}", [])
+    with :ok <- may_grant_connect(query) do
+      granted_connect(query, [owner] -- connect_holders(query, [owner]))
+      if connect_holders(query, [owner]) == [owner], do: :ok, else: not_granted([owner])
+    end
   end
 
   # The groups first, then the runtime role, then the owner; each loses the CONNECT the managing
   # role granted it (D-189) first, which DROP ROLE would refuse.
   defp dropped(query, binding, roles, found) do
-    [[database]] = query.("SELECT current_database()::text", [])
+    database = database(query)
+    :ok = grants_held(query)
 
     for role <- [:read, :write, :app, :owner], Map.has_key?(found, roles[role]) do
       query.("REVOKE CONNECT ON DATABASE #{quoted(database)} FROM #{quoted(roles[role])}", [])

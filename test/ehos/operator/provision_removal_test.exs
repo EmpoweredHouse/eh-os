@@ -286,6 +286,23 @@ defmodule Ehos.Operator.ProvisionRemovalTest do
       assert owner in connect_granted()
     end
 
+    # Review of D-189's build: without the grant option the GRANT only warns, and the reclaim Job
+    # would fail to sign in with no line saying why.
+    test "refuses before the reclaim Job when the managing role may not grant CONNECT",
+         %{managing: managing, binding: binding, request: request} do
+      provisioned(managing, request)
+      owner = Binding.role_name(binding, :owner)
+
+      Repo.query!(
+        "REVOKE GRANT OPTION FOR CONNECT ON DATABASE #{database()} FROM #{managing} CASCADE"
+      )
+
+      refute owner in connect_granted()
+
+      assert %{"provisioned" => false, "reason" => "ManagingRoleRefused"} =
+               removed(managing, binding)
+    end
+
     # Before the reclaim Job, so a schema of roles not made to be dropped is never dropped.
     test "drops none of the roles, and says so while the schema is there, when one was not made to be dropped",
          %{managing: managing, binding: binding, request: request} do
