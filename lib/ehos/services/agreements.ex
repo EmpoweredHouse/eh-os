@@ -142,9 +142,7 @@ defmodule Ehos.Services.Agreements do
   defp read_requests(application, environment) do
     asked = asked(environment_id: environment.id)
     deployed = deployed(environment_id: environment.id)
-    rows = Repo.all(agreements_query(application, environment))
-    given = rows |> Enum.map(&elem(&1, 0)) |> Repo.preload(:from_template)
-    agreements = Enum.zip_with(rows, given, fn {_g, s, a}, g -> {g, s, a} end)
+    agreements = with_templates(Repo.all(agreements_query(application, environment)))
 
     labels =
       agreements
@@ -193,11 +191,20 @@ defmodule Ehos.Services.Agreements do
           agreement && agreement.application_agreed_by_id &&
             label(labels, agreement.application_agreed_by_id),
         holds: agreement != nil and asks and side != :waiting,
-        from_template: agreement && Templates.origin(agreement.from_template)
+        from_template: origin(agreement)
       }
     end)
     |> Enum.sort_by(&if(application.kind == :service, do: &1.application, else: &1.service))
   end
+
+  # D-188: each agreement with the environment template that gave it, read in one query.
+  defp with_templates(rows) do
+    given = rows |> Enum.map(&elem(&1, 0)) |> Repo.preload(:from_template)
+    Enum.zip_with(rows, given, fn {_g, s, a}, g -> {g, s, a} end)
+  end
+
+  defp origin(nil), do: nil
+  defp origin(%Agreement{from_template: template}), do: Templates.origin(template)
 
   # A utility service is asked for by the applications whose deployment in force there names it;
   # an application asks for the services its own names, registered as one or not.

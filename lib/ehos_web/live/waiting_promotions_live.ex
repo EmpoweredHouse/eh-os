@@ -21,8 +21,8 @@ defmodule EhosWeb.WaitingPromotionsLive do
   use EhosWeb.Authorize, capability: "ehos.release.approve", scope: :anywhere
 
   alias Ehos.Promotions
-  alias Ehos.TemplateEntries
   alias Ehos.Services.Agreements, as: ServiceAgreements
+  alias Ehos.TemplateEntries
   alias EhosWeb.ApplicationLive.ServiceAgreements, as: ServiceAgreementsView
   alias EhosWeb.ApplicationLive.ServiceEntries, as: ServiceEntriesView
   alias EhosWeb.TemplateServiceEntryController
