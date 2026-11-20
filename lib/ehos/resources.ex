@@ -421,9 +421,10 @@ defmodule Ehos.Resources do
   The list is refused as a whole, and nothing of it registered, when it gives a resource that a
   resource binding names another `host`, `port` or `database`, a provider's change included, or
   leaves out a database outside the installation that a binding names (`moves/1`, D-170, D-187):
-  the binding's workloads would reach a database where their schema is not, or none. The refusal
-  is recorded as `resource.register`, with the resources it names, and a changed `version` alone
-  still registers.
+  the binding's workloads would reach a database where their schema is not, or none. A host and
+  the same host with one trailing dot are one place (#1774), so that dot alone is no move. The
+  refusal is recorded as `resource.register`, with the resources it names, and a changed `version`
+  alone still registers.
   """
   @spec register([entry()]) ::
           {:ok, [{String.t(), :registered | :changed | :unchanged | :unlisted}]}
@@ -484,7 +485,8 @@ defmodule Ehos.Resources do
   The names of the resources that a resource binding names and that `entries`, the chart's list,
   would move (D-170, D-187): a `host`, a `port` or a `database` changed, a provider's change
   included, which covers a name moved between the instances and the databases outside the
-  installation; and a database outside the installation that the list no longer names. Those the
+  installation; and a database outside the installation that the list no longer names. A host
+  and the same host with one trailing dot are one place (#1774). Those the
   list names come first, in its order, then those it leaves out, by name. An instance the list no
   longer names stays, as its `Cluster` does.
 
@@ -516,7 +518,7 @@ defmodule Ehos.Resources do
   # #1774: a host and the same host with its trailing dot name one server, so giving the dot that
   # a certificate asks for does not move a bound database.
   defp same_place(%{host: host} = location) when is_binary(host),
-    do: %{location | host: String.trim_trailing(host, ".")}
+    do: %{location | host: String.replace_suffix(host, ".", "")}
 
   defp same_place(location), do: location
 

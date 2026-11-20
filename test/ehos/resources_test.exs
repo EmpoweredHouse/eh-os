@@ -274,7 +274,13 @@ defmodule Ehos.ResourcesTest do
       assert Resources.register([%{entry | host: entry.host <> "."}]) ==
                {:ok, [{entry.name, :changed}]}
 
-      assert %Resource{host: "billing-db.example.com."} = Resources.get_resource_by_name(entry.name)
+      assert %Resource{host: "billing-db.example.com."} =
+               Resources.get_resource_by_name(entry.name)
+
+      assert Resources.register([entry]) == {:ok, [{entry.name, :changed}]}
+
+      assert %Resource{host: "billing-db.example.com"} =
+               Resources.get_resource_by_name(entry.name)
     end
 
     # D-170: a workload bound there would reach a database where its schema is not. The release

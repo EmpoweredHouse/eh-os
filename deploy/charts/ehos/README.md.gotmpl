@@ -231,8 +231,10 @@ certificate can carry a name that you control, give that name, not the endpoint 
 restore makes a new server with a new endpoint, and you then point your name at it.
 
 Do not take an entry away, or change its `host`, its `port` or its `database`, while a resource
-binding names it. A trailing dot that you add to the `host` is not a change. Before an upgrade changes anything, a Job of the chart checks the new list
-against the resource bindings, and the upgrade is refused. Helm says only that the hook failed:
+binding names it. Before an upgrade changes anything, a Job of the chart checks the new list
+against the resource bindings, and the upgrade is refused. A trailing dot that you add to the
+`host` or remove from it does not count as a move. EHOS then checks the database again, and the
+workloads bound there start again with the new name. Helm says only that the hook failed:
 `kubectl -n ehos-system logs job/<release>-upgrade-check`, `job/ehos-upgrade-check` for a release
 named `ehos`, gives the names it would move. A Job that refused, or failed, stays until the next
 upgrade. Put each
