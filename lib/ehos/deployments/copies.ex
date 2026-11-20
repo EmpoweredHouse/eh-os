@@ -56,7 +56,7 @@ defmodule Ehos.Deployments.Copies do
       })
       when is_binary(template_id) and is_binary(application_id) do
     entries = TemplateEntries.service_entries_for_copies(template_id, application_id)
-    for entry <- entries, do: Applications.lock_application(entry.service_id)
+    _locked = for entry <- entries, do: Applications.lock_application(entry.service_id)
     entries
   end
 

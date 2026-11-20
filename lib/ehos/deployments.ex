@@ -380,7 +380,9 @@ defmodule Ehos.Deployments do
   # D-188: the copies decided with it, before it, so its object names their addresses. One a later
   # decision moved is left to it, and the poller writes any this misses (D-65).
   defp copies_realised(deployment) do
-    for copy <- Copies.pending(deployment.environment_id), do: Realisation.realised(copy)
+    _realised =
+      for copy <- Copies.pending(deployment.environment_id), do: Realisation.realised(copy)
+
     :ok
   end
 
@@ -718,8 +720,8 @@ defmodule Ehos.Deployments do
   # D-188, rule 3: each copy not there yet is put in force as its source's build, decided as the
   # entry's setter, with the template as its origin; then every copy's service agreement.
   defp copied(environment, caller, copies) do
-    for %Copies{there?: false} = copy <- copies, do: copy_made(environment, copy)
-    for copy <- copies, do: :ok = Copies.agreed(copy, caller, environment)
+    _made = for %Copies{there?: false} = copy <- copies, do: copy_made(environment, copy)
+    _agreed = for copy <- copies, do: :ok = Copies.agreed(copy, caller, environment)
     :ok
   end
 
