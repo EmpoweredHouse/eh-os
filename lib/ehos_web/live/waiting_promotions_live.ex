@@ -238,9 +238,10 @@ defmodule EhosWeb.WaitingPromotionsLive do
 
   # D-188, D-190: an entry's application's side, and its removal, for a row the page showed, named
   # by that row; the decision checks each name again, and the hosts shown against those in force.
-  def handle_event(action, %{"entry" => id} = params, socket)
+  def handle_event(action, params, socket)
       when action in ["agree_entry", "withdraw_entry", "remove_entry"] do
     scope = socket.assigns.current_scope
+    id = params["entry"]
 
     socket =
       case Enum.find(socket.assigns.entry_sides, &(&1.listed.entry.id == id)) do

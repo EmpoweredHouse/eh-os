@@ -239,7 +239,9 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       {:ok, view, _html} = approvals(c, c.owner)
 
       render_click(view, "remove_entry", %{"entry" => Ecto.UUID.generate()})
+      assert has_element?(view, "#flash-error", "no longer listed here")
 
+      render_click(view, "remove_entry", %{})
       assert has_element?(view, "#flash-error", "no longer listed here")
       assert Repo.aggregate(TemplateServiceEntry, :count) == 1
     end
