@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-100, D-101, D-115, D-117, D-170, D-187, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
-# D-191 · A database outside the installation that is gone for good stays in the chart's list, marked gone, and a teardown there drops nothing and records what it left
+# D-191 · A database outside the installation that is gone for good stays in the chart's list, marked gone, a teardown there drops nothing, and the governance plane records what it left
 
 Amends: [D-101](0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md),
 whose schema's name is kept until its data is gone, for a database outside the installation that
@@ -34,7 +34,7 @@ its settings name only the databases outside the installation (`Ehos.Operator.En
 a deployment whose resource they do not name takes the instance's path. That path reads
 CloudNativePG's objects in `ehos-data`, which the operator may read only while the chart lists an
 instance, and the operator's right to delete the password Secrets there goes with the last entry
-of `dataResources.external` (`data-external.yaml`). On an instance EHOS runs, none of this
+of `dataResources.external` when no instance is listed (`data-external.yaml`, `data.yaml`). On an instance EHOS runs, none of this
 happens: the instance cannot be gone while the chart lists it.
 
 Nothing harms an installation today: the list needs the development flag until the plan's step 7.
@@ -47,15 +47,17 @@ The real runs on Cloud SQL and RDS will make and remove such databases.
 2. A bound workload never reaches a database where its schema is not (D-170, D-187), and the
    upgrade's guards stay as they are.
 3. Neither the governance plane nor the operator gains a credential or a right it does not have.
-4. What a teardown leaves behind is written where the administrator reads it later, not only in a
-   log or an event that goes.
+4. What a teardown leaves behind is written where the administrator reads it later, by a part that
+   knows the binding, not only in a log or an event that goes, and not in an object an upgrade
+   replaces.
 5. The way out is one the administrator finds from the message the teardown waits with.
 
 ## Considered options
 
-1. **The entry stays listed, marked gone.** An entry gains `gone: true`. The operator then checks
-   nothing there, and a teardown on it drops nothing, deletes the passwords and records what it
-   left in the entry's `EhosResource`. The entry leaves the list once no binding names it.
+1. **The entry stays listed, marked gone.** An entry gains `gone: true`, which the upgrade refuses
+   while a live environment is bound to it. The operator then checks nothing there, and a teardown
+   on it drops nothing and deletes the passwords; the governance plane records what was left when
+   it deletes the binding. The entry leaves the list once no binding names it.
 2. **The administrator takes the entry out of the list.** The check before the upgrade counts no
    binding of a removed environment, and the operator lets go of a removed deployment whose
    resource no list names.
@@ -71,12 +73,17 @@ The real runs on Cloud SQL and RDS will make and remove such databases.
 
 Proposed: **the entry stays listed, marked gone**, because the chart's list is where the
 administrator already says which databases exist, it keeps every guard of D-187 and every right
-the operator has there, and it gives the operator a lasting place to record what it left.
+the operator has there, and the governance plane, which holds the bindings, records what was left
+in the audit record that lasts.
 
 **The chart.** An entry of `dataResources.external` takes `gone`, false unless given. A gone entry
 is listed, registered and checked before an upgrade as any other: its `host`, `port` and
 `database` cannot change while a binding names it. The chart renders it as today; the operator's
-settings carry the field.
+settings carry the field. The check before the upgrade and the release task also refuse `gone:
+true` on an entry that a binding of an environment that is not removed names: a production
+environment bound there is removed or unbound first, and its data is kept, as D-100 keeps it. So
+marking a live database gone by mistake is refused before anything changes. `ehosctl`, which
+reads the entries back at each install and upgrade, keeps the field, in the same piece of work.
 
 **The check.** The operator runs no check Job for a gone entry. It writes `Fit` false with the
 reason `Gone`, so the governance plane refuses a deployment bound to it, as for any database that
@@ -84,16 +91,17 @@ is not fit (D-170).
 
 **The teardown.** A deployment being removed, whose binding names a gone entry and whose data its
 removal would drop, drops nothing there. The operator deletes the two password Secrets in
-`ehos-data`, which it may still do, and lets its object go. Before it lets go, it adds the schema,
-its four roles and the time to `left` in the entry's `EhosResource` status, where the status keeps
-them while the entry is listed. It says so in a warning of the operator's log and an event too.
-Then `settle_teardowns/2` deletes the binding, and the schema's name is free in EHOS.
+`ehos-data`, which it may still do, lets its object go, and says so in a warning of its log and an
+event. Then `settle_teardowns/2` deletes the binding, and the schema's name is free in EHOS. When
+it deletes a binding whose resource's `EhosResource` reports `Gone`, the governance plane records
+an audit event that names the resource, the schema and its four roles, from its own binding: the
+operator's status only says the entry is gone, and names nothing.
 
 **The way out.** The troubleshooting row of `DatabaseUnreachable` in `docs/INSTALLING.md` says:
 when the database is gone for good, set `gone: true` on its entry and upgrade; once the console
 shows no binding on it, take the entry out of the list. If the database answers again, before
-`gone` is set back to false: take `LOGIN` from the roles in `left`, then drop them and their
-schemas with D-187's statements.
+`gone` is set back to false: take `LOGIN` from the roles that the audit events name, then drop
+them and their schemas with D-187's statements.
 
 ### Consequences
 
@@ -103,31 +111,40 @@ schemas with D-187's statements.
   nothing about the database can move meanwhile.
 - Good, because the operator keeps its rights in `ehos-data` and gains none, and nothing new
   reaches the governance plane or `ehosctl`.
-- Good, because what was left is listed by name in the status, which the console and the API
-  can show where they show the groups' members, to whoever holds `ehos.resource.manage`.
-- Bad, because a database that was not gone keeps the schemas and roles in `left`, with their data,
+- Good, because what was left is named in the audit record, from the governance plane's own
+  binding, and survives every upgrade.
+- Bad, because a database that was not gone keeps the schemas and roles that the audit events name, with their data,
   and nobody drops them. The schema's name is free in EHOS: if the database is listed again, under
   any name, a new environment of the same application and name takes them over with their data,
   since the roles' comments name neither the resource nor the installation. The guide says to drop
-  them before `gone` goes back to false.
+  them before `gone` goes back to false; `ehosctl` keeping the field means no routine upgrade sets
+  it back.
 - Bad, because those roles keep `LOGIN` and the passwords the operator gave them, which the
   operator, every controller that reads every Secret in `ehos-data` (D-117), and whoever read
   the deleted Secrets may still know. EHOS no longer checks the database. The guide says to take
   `LOGIN` from them as soon as the database answers.
-- Bad, because `left` lasts only while the entry is listed: once it leaves the list, its
-  `EhosResource` goes (D-187). The guide says to keep the list before taking the entry out.
-- Bad, because every teardown of a binding on a gone entry lets go at once, those of deployments
-  removed from a live environment included. The administrator marks the whole database.
+- Bad, because the administrator reads the audit record to know what to drop, and a governance
+  plane someone has taken over writes that record (D-115). It could name a live binding's schema;
+  the guide says to drop only what the console shows bound to no environment.
+- Bad, because a production environment bound to the database is removed or unbound before the
+  entry can be marked gone. Its data there is kept, as on any removal of production.
+- Bad, because while the entry is gone, no check runs on the database, so D-187's take-back of a
+  former `administratorRole`'s grants stops too. With no live environment bound, nothing of EHOS's
+  runs there.
 - Neutral: a governance plane or an operator someone has taken over gains nothing it lacks today:
   the operator owns its finalizers, and a governance plane already can delete a binding (D-115).
 
 ### Confirmation
 
 - The chart's tests: an entry with `gone` renders, and the operator's settings carry it.
+- `Ehos.Resources.moves/1`, or its neighbour: `gone: true` on an entry a live environment's binding
+  names is refused; on one that only removed environments' bindings name, it is taken.
+- `ehosctl`'s read-back keeps `gone`.
 - The operator's check: a gone entry starts no check Job and reports `Gone`.
 - The operator's removal: a deployment whose resource is gone lets go, deletes its password
-  Secrets, drops nothing, adds the schema and roles to `left`; one whose resource is not gone waits
-  as before.
+  Secrets and drops nothing; one whose resource is not gone waits as before.
+- The governance plane: deleting a binding on a gone resource records the schema and its four
+  roles, and an upgrade does not lose it.
 - A cluster test: an ephemeral environment bound to a database outside that is stopped for good is
   taken down once its entry is marked gone, its name is free, and the entry then leaves the list.
 
@@ -135,7 +152,8 @@ schemas with D-187's statements.
 
 ### The entry stays listed, marked gone
 
-- Good, because it keeps the operator's settings, rights and the upgrade's guards as they are.
+- Good, because it keeps the operator's settings, rights and the upgrade's guards as they are, and
+  the record of what was left is the governance plane's, which knows the bindings.
 - Bad, because it cannot let one environment go and keep the database for another.
 - Bad, because it takes two upgrades: one to mark it, one to take it out.
 
