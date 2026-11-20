@@ -290,6 +290,20 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
           "over #{service}. Ask a person who manages role bindings for a role that grants it."
       )
 
+  defp said(
+         {:error, :not_found},
+         socket,
+         "remove_service_entry",
+         {template, application, service}
+       ),
+       do:
+         put_flash(
+           socket,
+           :error,
+           "The service entry #{service} for #{application} on the environment template " <>
+             "#{template} is no longer there. The page lists the entries again."
+         )
+
   defp said({:error, reason}, socket, _event, {template, application, _service}),
     do:
       put_flash(

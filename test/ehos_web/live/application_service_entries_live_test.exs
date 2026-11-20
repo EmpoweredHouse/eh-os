@@ -17,6 +17,9 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   alias Ehos.Environments.TemplateServiceEntry
   alias Ehos.Repo
   alias Ehos.TemplateEntries
+  alias EhosWeb.TemplateServiceEntryController
+
+  import Ecto.Query, only: [where: 2]
 
   @moduletag evidence: "D-188"
 
@@ -67,7 +70,19 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   defp render_text(element),
     do: element |> render() |> LazyHTML.from_fragment() |> LazyHTML.text() |> String.trim()
 
-  defp row(c), do: "#service-entry-#{c.template.name}-#{c.caller}"
+  defp entry_id, do: Repo.one!(TemplateServiceEntry).id
+
+  defp approvals(c, person), do: live(log_in_person(c.conn, person), ~p"/promotions")
+
+  # Another utility service, registered and deployed nowhere.
+  defp service_app_fixture(c) do
+    name = "other-#{System.unique_integer([:positive])}"
+
+    {:ok, _version, _created} =
+      Ehos.Applications.submit_manifest(c.admin, service_manifest(name, []))
+
+    Ehos.Applications.get_application_by_name(name)
+  end
 
   describe "the utility service's page" do
     test "lets whoever may deploy it add and remove an entry", c do
@@ -85,15 +100,16 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       |> render_submit()
 
       assert has_element?(view, "#flash-info", "You added the service entry #{c.service}")
-      assert has_element?(view, row(c), "api.office.example.org:443")
-      assert has_element?(view, row(c), "waits")
+      row = "#service-entry-#{entry_id()}"
+      assert has_element?(view, row, "api.office.example.org:443")
+      assert has_element?(view, row, "waits")
 
-      button = "#remove-service-entry-#{c.template.name}-#{c.caller}"
+      button = "#remove-service-entry-#{entry_id()}"
       assert has_element?(view, "#{button}[data-confirm*='withdraws the copy there']")
       view |> element(button) |> render_click()
 
       assert has_element?(view, "#flash-info", "You removed the service entry #{c.service}")
-      refute has_element?(view, row(c))
+      refute has_element?(view, row)
       assert Repo.aggregate(TemplateServiceEntry, :count) == 0
     end
 
@@ -110,7 +126,12 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       )
       |> render_submit()
 
-      assert has_element?(view, "#flash-error")
+      assert has_element?(
+               view,
+               "#flash-error",
+               TemplateServiceEntryController.message(:not_found, "nobody", c.template.name)
+             )
+
       assert has_element?(view, "#service-entry-form input[value='nobody']")
       assert Repo.aggregate(TemplateServiceEntry, :count) == 0
     end
@@ -126,6 +147,25 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       refute has_element?(view, "#tab-template-defaults")
       refute has_element?(view, "#service-entries")
     end
+
+    test "lists to a deployer of another service none of the entries of this one", c do
+      :ok = entry_set(c)
+      other = person_fixture()
+      another = service_app_fixture(c)
+      bind_role(other, "ehos.application_administrator", {:application, another.id})
+
+      {:ok, view, _html} = templates_tab(c, other, another.name)
+      assert has_element?(view, "#service-entries-list", "No service entries name")
+      refute has_element?(view, "#service-entry-#{entry_id()}")
+    end
+
+    test "says there is no production environment to copy from, and shows no form", c do
+      Repo.update_all(Ehos.Environments.Environment, set: [type: :ephemeral])
+      {:ok, view, _html} = templates_tab(c, c.deployer, c.service)
+
+      assert has_element?(view, "#no-entry-sources")
+      refute has_element?(view, "#service-entry-form")
+    end
   end
 
   describe "the calling application's page" do
@@ -133,11 +173,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       :ok = entry_set(c)
       {:ok, view, _html} = templates_tab(c, c.admin.person, c.caller)
 
-      assert has_element?(
-               view,
-               "#service-entry-#{c.template.name}-#{c.service}",
-               c.production.name
-             )
+      assert has_element?(view, "#service-entry-#{entry_id()}", c.production.name)
 
       refute has_element?(view, "#service-entry-form")
       refute has_element?(view, "#service-entries button")
@@ -147,14 +183,15 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   describe "Approvals" do
     test "lets the application's side agree to an entry's hosts, withdraw, and remove it", c do
       :ok = entry_set(c)
-      {:ok, view, _html} = live(log_in_person(c.conn, c.owner), ~p"/promotions")
-      id = "#{c.template.name}-#{c.caller}-#{c.service}"
+      {:ok, view, _html} = approvals(c, c.owner)
+      id = entry_id()
 
       assert has_element?(view, "#entry-side-#{id}", "api.office.example.org:443")
       view |> element("#agree-entry-#{id}") |> render_click()
 
       assert has_element?(view, "#flash-info", "You agreed for #{c.caller}")
       assert has_element?(view, "#entry-side-#{id}", "agreed")
+      refute has_element?(view, "#agree-entry-#{id}")
 
       view |> element("#withdraw-entry-#{id}") |> render_click()
       assert has_element?(view, "#flash-info", "You withdrew the agreement of #{c.caller}")
@@ -168,19 +205,75 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       assert Repo.aggregate(TemplateServiceEntry, :count) == 0
     end
 
+    test "lets the application's side remove an entry whose service names no host", c do
+      _no_hosts = service_in_production(c)
+      :ok = entry_set(c)
+      {:ok, view, _html} = approvals(c, c.owner)
+      id = entry_id()
+
+      assert has_element?(view, "#entry-side-#{id}", "not needed")
+      refute has_element?(view, "#agree-entry-#{id}")
+      view |> element("#remove-entry-#{id}") |> render_click()
+
+      assert has_element?(view, "#flash-info", "You removed the service entry #{c.service}")
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 0
+    end
+
     test "says why hosts are refused when they changed since the page showed them", c do
       :ok = entry_set(c)
-      {:ok, view, _html} = live(log_in_person(c.conn, c.owner), ~p"/promotions")
+      {:ok, view, _html} = approvals(c, c.owner)
 
-      render_click(view, "agree_entry", %{
-        "template" => c.template.name,
-        "application" => c.caller,
-        "service" => c.service,
-        "hosts" => "old.example.org:443"
-      })
+      render_click(view, "agree_entry", %{"entry" => entry_id(), "hosts" => "old.example.org:443"})
 
-      assert has_element?(view, "#flash-error")
+      assert has_element?(
+               view,
+               "#flash-error",
+               TemplateServiceEntryController.message(:hosts_changed, c.caller, c.template.name)
+             )
+
       assert %TemplateServiceEntry{application_agreed_at: nil} = Repo.one!(TemplateServiceEntry)
+    end
+
+    test "acts only on a row it showed", c do
+      :ok = entry_set(c)
+      {:ok, view, _html} = approvals(c, c.owner)
+
+      render_click(view, "remove_entry", %{"entry" => Ecto.UUID.generate()})
+
+      assert has_element?(view, "#flash-error", "no longer listed here")
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 1
+    end
+
+    test "says the right is gone when it went after the page was shown", c do
+      :ok = entry_set(c)
+      {:ok, view, _html} = approvals(c, c.owner)
+      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.owner.id))
+      bind_role(c.owner, "ehos.process_owner", {:application, c.service_app.id})
+
+      view |> element("#remove-entry-#{entry_id()}") |> render_click()
+
+      assert has_element?(view, "#flash-error", "It needs ehos.release.approve over #{c.caller}")
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 1
+    end
+
+    test "lists nothing to an approver of another application, or in one environment only", c do
+      :ok = entry_set(c)
+
+      another = person_fixture()
+      bind_role(another, "ehos.process_owner", {:application, c.service_app.id})
+
+      one_environment = person_fixture()
+
+      bind_role(
+        one_environment,
+        "ehos.process_owner",
+        {:application, c.caller_app.id, c.production.id}
+      )
+
+      for person <- [another, one_environment] do
+        {:ok, view, _html} = approvals(c, person)
+        refute has_element?(view, "#entry-sides")
+      end
     end
   end
 
@@ -230,6 +323,22 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
         live(log_in_person(c.conn, c.admin.person), ~p"/templates/#{c.template.name}")
 
       assert view |> element("#template-service-entries-#{c.caller}") |> render_text() == "1"
+    end
+
+    test "the template's page counts for a deployer only the entries of their services", c do
+      :ok = entry_set(c)
+      another = service_app_fixture(c)
+      other = person_fixture()
+      bind_role(other, "ehos.application_administrator", {:application, another.id})
+
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.deployer), ~p"/templates/#{c.template.name}")
+
+      assert view |> element("#template-service-entries-#{c.caller}") |> render_text() == "1"
+
+      {:ok, view, _html} = live(log_in_person(c.conn, other), ~p"/templates/#{c.template.name}")
+      refute has_element?(view, "#template-service-entries-#{c.caller}")
+      assert has_element?(view, "#template-entries-others")
     end
   end
 end
