@@ -567,7 +567,9 @@ defmodule Ehos.ServiceCopiesTest do
       assert [%Deployment{object: object} = newer] = copies(c)
       assert {object, newer.id != c.copy.id} == {c.copy.object, true}
 
-      # A listing made before the newer copy was written still names the one withdrawn.
+      # The newer copy is decided and its object not written yet: the object, and a listing made
+      # before, still name the one withdrawn.
+      stub(ClusterMock, :deployment_spec, fn _name -> {:ok, %{"deployment" => c.copy.id}} end)
       expect(ClusterMock, :delete_deployment, 0, fn _name -> :ok end)
       objects = %{object => %{"spec" => %{"deployment" => c.copy.id}}}
       assert Deployments.settle_teardowns(objects) == %{objects: [], bindings: 0}
