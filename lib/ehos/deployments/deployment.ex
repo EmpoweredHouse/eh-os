@@ -23,6 +23,10 @@ defmodule Ehos.Deployments.Deployment do
 
   `build` is the build it was made from, nil for one made from files: a promotion of it and its
   rotations keep it, as they keep its `source`.
+
+  `from_template` is the environment template whose service entry made it, for a utility
+  service's copy in a pull request preview (D-188); nil for any other. Its `deployed_by` is the
+  entry's setter.
   """
 
   use Ecto.Schema
@@ -30,7 +34,7 @@ defmodule Ehos.Deployments.Deployment do
   alias Ehos.Applications.{Application, ManifestVersion}
   alias Ehos.Authority.Principal
   alias Ehos.Builds.Build
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Template}
 
   @type t :: %__MODULE__{}
 
@@ -66,6 +70,8 @@ defmodule Ehos.Deployments.Deployment do
     # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
     # A rotation keeps both of the deployment it replaces (#559).
     belongs_to :deployed_through, Principal
+    # D-188: the environment template whose service entry made this copy of a utility service.
+    belongs_to :from_template, Template
     # D-105: a production deployment decided from an approved promotion names it.
     has_one :promotion, Ehos.Deployments.Promotion, foreign_key: :deployment_id
 

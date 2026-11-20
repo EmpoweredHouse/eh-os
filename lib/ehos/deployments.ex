@@ -54,6 +54,7 @@ defmodule Ehos.Deployments do
     ApplicationOverview,
     Checks,
     Cluster,
+    Copies,
     Deployment,
     Fit,
     LandscapeDrawing,
@@ -372,7 +373,15 @@ defmodule Ehos.Deployments do
         TemplateEntries.give_people_agreement(scope, deployment)
       end)
 
+    :ok = copies_realised(deployment)
     Realisation.realised(deployment)
+  end
+
+  # D-188: the copies decided with it, before it, so its object names their addresses. One a later
+  # decision moved is left to it, and the poller writes any this misses (D-65).
+  defp copies_realised(deployment) do
+    for copy <- Copies.pending(deployment.environment_id), do: Realisation.realised(copy)
+    :ok
   end
 
   # The deployment is decided, so a give the database failed (a timeout while it waits for D-47's
@@ -606,6 +615,8 @@ defmodule Ehos.Deployments do
     with :ok <- taken(Keyword.get(opts, :build)),
          :ok <- Authority.lock_bindings(:shared),
          {:ok, environment} <- Locks.held(environment, Cluster.name(name, environment.name)),
+         # D-188: the services a preview copies, their rows before the application's.
+         entries = Copies.locked(environment),
          known = Applications.lock_application({:name, name}),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
@@ -624,9 +635,12 @@ defmodule Ehos.Deployments do
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
-         # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once.
-         :ok <- Fit.roomy(environment, known, runtime),
+         copies = Copies.wanted(entries, runtime, environment),
+         # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once;
+         # D-188: with the copies it brings.
+         :ok <- Fit.roomy(environment, [{known, runtime} | Copies.workloads(copies)]),
          {:ok, secrets} <- Checks.resolved_secrets(known, environment, runtime),
+         {:ok, copies} <- copies_checked(environment, copies),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment),
@@ -654,6 +668,8 @@ defmodule Ehos.Deployments do
           opts
         )
 
+      :ok = copied(environment, application, copies)
+
       {:ok, deployment,
        scope: {:application, application.id, environment.id},
        details:
@@ -661,9 +677,82 @@ defmodule Ehos.Deployments do
            "deployment_id" => deployment.id,
            "activation" => activation,
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
-         })}
+         })
+         |> Map.merge(copies_named(copies))}
     end
   end
+
+  # D-188, rule 3: what would refuse a deployment of the copy there refuses the application's, with
+  # the service named; a build already in force there is not checked again.
+  defp copies_checked(environment, copies) do
+    Enum.reduce_while(copies, {:ok, []}, fn copy, {:ok, checked} ->
+      case copy_checked(environment, copy) do
+        {:ok, copy} ->
+          {:cont, {:ok, [copy | checked]}}
+
+        {:error, reason, details: details} ->
+          {:halt, {:error, reason, details: named(details, copy)}}
+      end
+    end)
+    |> then(fn
+      {:ok, checked} -> {:ok, Enum.reverse(checked)}
+      refused -> refused
+    end)
+  end
+
+  defp copy_checked(_environment, %Copies{there?: true} = copy), do: {:ok, copy}
+
+  defp copy_checked(environment, copy) do
+    service = copy.service
+    runtime = copy.parsed.manifest.runtime
+
+    with :ok <- first_refusal(Checks.naming(environment, service.name, runtime)),
+         :ok <- first_refusal(Checks.kept(environment, service, runtime)),
+         {:ok, secrets} <- Checks.resolved_secrets(service, environment, runtime) do
+      {:ok, %{copy | secrets: secrets}}
+    end
+  end
+
+  defp named(details, copy), do: Map.put(details, "service", copy.service.name)
+
+  # D-188, rule 3: each copy not there yet is put in force as its source's build, decided as the
+  # entry's setter, with the template as its origin; then every copy's service agreement.
+  defp copied(environment, caller, copies) do
+    for %Copies{there?: false} = copy <- copies, do: copy_made(environment, copy)
+    for copy <- copies, do: :ok = Copies.agreed(copy, caller, environment)
+    :ok
+  end
+
+  defp copy_made(environment, copy) do
+    setter = Scope.for_person(copy.setter)
+    service = copy.service
+    runtime = copy.parsed.manifest.runtime
+    version = copy.from.manifest_version
+    _locked = Locks.locked(Cluster.name(service.name, environment.name))
+    {:ok, _activation} = Applications.put_version_in_force(setter, version, environment)
+
+    objects = %{
+      application: service.name,
+      environment: environment.name,
+      image: copy.from.image,
+      runtime: runtime,
+      data: nil,
+      seed: seeded(environment),
+      secrets: copy.secrets
+    }
+
+    recorded(
+      setter,
+      {service, environment, version},
+      Checks.entry_names(service.name, runtime),
+      objects,
+      carried_from: copy.from,
+      from_template_id: environment.template_id
+    )
+  end
+
+  defp copies_named([]), do: %{}
+  defp copies_named(copies), do: %{"copies" => Enum.map(copies, & &1.service.name)}
 
   defp taken(nil), do: :ok
   defp taken(%Build{id: id}), do: Builds.take(id)
@@ -1117,7 +1206,9 @@ defmodule Ehos.Deployments do
         # D-146: and its build, which a promotion carries to production.
         build_id: built_from(from, build),
         deployed_by_id: Scope.acting_person(scope).id,
-        deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
+        deployed_through_id: scope.deployment_identity && scope.deployment_identity.id,
+        # D-188: a utility service's copy in a preview keeps the template that named it.
+        from_template_id: Keyword.get(opts, :from_template_id)
       })
 
     :ok = documents(deployment, from, build, graph)

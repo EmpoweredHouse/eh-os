@@ -126,6 +126,12 @@ defmodule Ehos.TemplateEntries do
     to: ServiceEntries,
     as: :set
 
+  @doc "The service entries a deployment copies (D-188, `Ehos.TemplateEntries.ServiceEntries.for_copies/2`)."
+  @spec service_entries_for_copies(Ecto.UUID.t(), Ecto.UUID.t()) :: [TemplateServiceEntry.t()]
+  defdelegate service_entries_for_copies(template_id, application_id),
+    to: ServiceEntries,
+    as: :for_copies
+
   @doc "Removes a service entry, for either side (D-188, D-190, `Ehos.TemplateEntries.ServiceEntries.remove/4`)."
   @spec remove_service_entry(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, TemplateServiceEntry.t()} | {:error, ServiceEntries.refusal()}

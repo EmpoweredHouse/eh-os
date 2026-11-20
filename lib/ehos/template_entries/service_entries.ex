@@ -160,6 +160,22 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
     end
   end
 
+  @doc """
+  The service entries of the template `template_id` for the application `application_id`, each
+  with its service and its source, in the order of the services' ids, for the deployment that
+  copies them (D-188, rule 3). It reads without a scope and decides nothing: the deployment
+  checks each entry's setter itself.
+  """
+  @spec for_copies(Ecto.UUID.t(), Ecto.UUID.t()) :: [TemplateServiceEntry.t()]
+  def for_copies(template_id, application_id),
+    do:
+      Repo.all(
+        from e in TemplateServiceEntry,
+          where: e.template_id == ^template_id and e.application_id == ^application_id,
+          order_by: e.service_id,
+          preload: [:service, :source]
+      )
+
   # D-190: the application's side is asked first, with nothing recorded, so that a caller who acts
   # for the application reads no other name before its capability over it is found. Anyone else is
   # the service's side, decided as before D-190, whatever the application's name is; a holder of
