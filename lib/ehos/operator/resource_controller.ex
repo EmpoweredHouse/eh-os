@@ -353,13 +353,12 @@ defmodule Ehos.Operator.ResourceController do
     })
   end
 
-  # #1649: a pod that has ended holds no address.
-  @holding_addresses "status.phase!=Succeeded,status.phase!=Failed"
-
   # D-170: the chart does not know the cluster's own ranges, so the operator compares them here.
   defp overlap(conn, entry) do
     with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node", nil),
-         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod", @holding_addresses),
+         # Every pod, one that has ended included: its address comes from the same pool, which
+         # nodes do not show where a cloud's network gives pods their addresses (#1649).
+         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod", nil),
          {:ok, cidrs} <-
            Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR", nil) do
       overlap =

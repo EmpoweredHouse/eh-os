@@ -468,7 +468,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
       refute Map.has_key?(read.status, "notReadAt")
     end
 
-    test "lists the cluster's pods that have not ended, its nodes and its service ranges" do
+    test "lists the cluster's every pod, one that has ended included, its nodes and its service ranges" do
       test = self()
 
       stub(KubeMock, :list_every, fn _conn, api, kind, fields ->
@@ -482,7 +482,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
       run(object())
 
       assert_received {:listed, "v1", "Node", nil}
-      assert_received {:listed, "v1", "Pod", "status.phase!=Succeeded,status.phase!=Failed"}
+      assert_received {:listed, "v1", "Pod", nil}
       assert_received {:listed, "networking.k8s.io/v1", "ServiceCIDR", nil}
     end
 
