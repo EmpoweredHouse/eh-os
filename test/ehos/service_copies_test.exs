@@ -263,6 +263,24 @@ defmodule Ehos.ServiceCopiesTest do
       assert [%{service: _}] = holding(c)
     end
 
+    test "never when a promotion drops a host the application's side agreed to", c do
+      both = @hosts ++ [%{"host" => "files.office.example.org", "port" => 443}]
+      _both = service_in_production(c, both)
+      :ok = entry_set(c)
+      {:ok, _listed} = agree(c, ["api.office.example.org:443", "files.office.example.org:443"])
+
+      _fewer = service_in_production(c, @hosts)
+      assert {:ok, _deployed} = deploy(c)
+
+      assert [%Deployment{manifest_version_id: copied}] = copies(c)
+      assert copied == in_production(c).manifest_version_id
+
+      assert %Agreement{withdrawn_at: nil, application_hosts: ["api.office.example.org:443"]} =
+               agreement(c)
+
+      assert [%{service: _}] = holding(c)
+    end
+
     test "until the application's side agrees again to the hosts a promotion added", c do
       _hosts = service_in_production(c, @hosts)
       :ok = entry_set(c)

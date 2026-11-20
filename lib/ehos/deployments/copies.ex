@@ -80,7 +80,7 @@ defmodule Ehos.Deployments.Copies do
   Of `entries`, the copies `environment` gets: those whose service-side setter still holds
   `ehos.application.deploy` over the service, whose source has a deployment of the service
   active, whose version needs no database, and, where that version names hosts outside, whose
-  application's side agreed to exactly those hosts and its setter still holds
+  application's side agreed to each of those hosts and its setter still holds
   `ehos.release.approve` over the application. Any other entry is passed over: step 3 of the plan
   records why.
   """
@@ -138,14 +138,15 @@ defmodule Ehos.Deployments.Copies do
   defp hosts(%ManifestVersion{} = version),
     do: version |> ManifestVersion.authority() |> Applications.egress() |> Enum.sort()
 
-  # Where the copied version names hosts, the application's side agreed to the same hosts, as
-  # `Ehos.Services.Agreements` holds an agreement only then, and its setter still may.
+  # Where the copied version names hosts, the application's side agreed to each of them, as
+  # `Ehos.TemplateEntries` counts the entry agreed: a host the source dropped keeps it agreed, and
+  # the agreement given names only the hosts the copy names. Its setter must still hold the right.
   defp application_side?(_entry, []), do: true
 
   defp application_side?(%TemplateServiceEntry{application_agreed_at: nil}, _hosts), do: false
 
   defp application_side?(entry, hosts) do
-    MapSet.new(hosts) == MapSet.new(entry.application_hosts) and
+    hosts -- entry.application_hosts == [] and
       holding(entry.application_agreed_by_id, @approve, entry.application_id) != nil
   end
 
