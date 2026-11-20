@@ -17,18 +17,17 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-188, accepted on 18 November 2026, in [#1710](https://github.com/EmpoweredHouse/eh-os/pull/1710) |
 | 1 · An environment template holds service entries | ☑ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744); [#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748), [EmpoweredHouse/ehos-tools#1011](https://github.com/EmpoweredHouse/ehos-tools/pull/1011) |
-| 1a · The application's side removes a service entry too | ◐ | [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762) |
+| 1a · The application's side removes a service entry too | ☑ | [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762); [#1765](https://github.com/EmpoweredHouse/eh-os/pull/1765), [EmpoweredHouse/ehos-tools#1021](https://github.com/EmpoweredHouse/ehos-tools/pull/1021) |
 | 2 · A preview gets a copy of the service when the application is deployed | ☐ | |
 | 3 · A copy is skipped, withdrawn and taken down | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · `ehosctl` and the cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** step 1 is done. [D-190](../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md), accepted on 19 November 2026 in
-[#1754](https://github.com/EmpoweredHouse/eh-os/pull/1754), amends D-188: the application's side
-may remove a service entry too, and the next deployment withdraws a copy whose entry is gone.
+**Current:** steps 1 and 1a are done: an environment template holds service entries, and either
+side removes one ([D-190](../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
 
-**Next:** step 1a, under way.
+**Next:** step 2.
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
