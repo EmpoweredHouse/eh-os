@@ -62,6 +62,7 @@ defmodule EhosWeb.ApplicationLive do
   import EhosWeb.ApplicationLive.Roles
   import EhosWeb.ApplicationLive.Secrets
   import EhosWeb.ApplicationLive.TemplateEntries
+  import EhosWeb.ApplicationLive.ServiceEntries
 
   alias Ehos.Applications
   alias Ehos.Authority
@@ -323,6 +324,15 @@ defmodule EhosWeb.ApplicationLive do
         form={@entry_form}
       />
 
+      <.service_entries
+        :if={@tab == :defaults and is_nil(@setting) and @service_entries}
+        application={@application}
+        entries={@service_entries}
+        templates={@service_entry_templates}
+        sources={@service_entry_sources}
+        form={@service_entry_form}
+      />
+
       <.builds
         :if={@tab == :builds}
         application={@application}
@@ -427,6 +437,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:gathered, nil)
      |> assign_defaults()
      |> assign_entries_settable()
+     |> assign_service_entries_readable()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
@@ -538,8 +549,14 @@ defmodule EhosWeb.ApplicationLive do
   defp defaults_tab(socket, params) do
     socket =
       case socket.assigns.gathered do
-        :defaults -> assign(socket, :gathered, nil)
-        _other -> gathering(socket, &(&1 |> assign_defaults() |> assign_entries()))
+        :defaults ->
+          assign(socket, :gathered, nil)
+
+        _other ->
+          gathering(
+            socket,
+            &(&1 |> assign_defaults() |> assign_entries() |> assign_service_entries())
+          )
       end
 
     # Read again, they may no longer be the person's to manage.
@@ -562,10 +579,14 @@ defmodule EhosWeb.ApplicationLive do
 
   defp tab_still_theirs(socket), do: socket
 
-  # Whether the reader may manage the application's secret defaults or set what an environment
-  # template gives it.
-  defp templates_tab?(%{defaults: defaults, entries_settable?: entries_settable?}),
-    do: is_list(defaults) or entries_settable?
+  # Whether the reader may manage the application's secret defaults, set what an environment
+  # template gives it, or read the service entries that name it or copy services for it (D-188).
+  defp templates_tab?(%{
+         defaults: defaults,
+         entries_settable?: entries_settable?,
+         service_entries?: service_entries?
+       }),
+       do: is_list(defaults) or entries_settable? or service_entries?
 
   # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
   # goes to the page's own address.
@@ -1189,7 +1210,17 @@ defmodule EhosWeb.ApplicationLive do
            ],
       do:
         {:noreply,
-         socket |> entry_event(event, params) |> assign_defaults() |> tab_still_theirs()}
+         socket
+         |> entry_event(event, params)
+         |> assign_defaults()
+         |> assign_service_entries()
+         |> tab_still_theirs()}
+
+  # D-188, D-190: a utility service's entries on environment templates, set and removed by whoever
+  # may deploy it.
+  def handle_event(event, params, socket)
+      when event in ["set_service_entry", "remove_service_entry"],
+      do: {:noreply, socket |> service_entry_event(event, params) |> tab_still_theirs()}
 
   def handle_event("delete_default", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns

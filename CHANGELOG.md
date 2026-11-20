@@ -24,6 +24,12 @@ GitHub (`docs/releases.md`).
   refuses the deployment and names the service. The next deployment there withdraws a copy whose
   entry is removed or skipped, or whose service the version no longer asks for, before it counts
   the quota, and its record names each entry skipped and why.
+- The console shows the service entries of environment templates. A utility service's page lists
+  the entries that name it, and a person who can deploy the service adds and removes them there.
+  The Approvals page lets a person who can approve an application's releases agree to an entry's
+  hosts, withdraw that agreement, and remove the entry. An application's page lists its entries,
+  and its preview marks a utility service that a template copied there. EHOS's API lists that
+  template as `from_template` on the service agreement.
 
 ### Security
 

@@ -206,7 +206,9 @@ defmodule EhosWeb.ServiceAgreementController do
       variable: Ehos.Cluster.service_variable(request.service),
       hosts: request.hosts,
       application_side: request.application_side,
-      application_by: request.application_by
+      application_by: request.application_by,
+      # D-188: the environment template that gave it with a copy of the service, or nil.
+      from_template: request.from_template
     }
   end
 end

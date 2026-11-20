@@ -22,7 +22,7 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   import Ecto.Query, warn: false
   import Ehos.TemplateEntries.Decision
 
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Authority
@@ -83,6 +83,93 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
          {:ok, template} <- read_template(scope, app, template, given) do
       readable(scope, app, entries(app, template), given)
     end
+  end
+
+  @typedoc "A service entry as `listed/0` says it, with its environment template and application."
+  @type placed :: %{template: Template.t(), application: String.t(), listed: listed()}
+
+  @doc """
+  Whether `scope` reads service entries on the page of `application`, without reading them: for a
+  utility service, a person who may deploy it, who sets and removes the entries that name it; for
+  any other application, a reader of every entry it holds (`list/3`).
+  """
+  @spec readable?(Scope.t() | nil, Application.t()) :: boolean()
+  def readable?(scope, %Application{kind: :service, id: id}), do: deploys?(principal(scope), id)
+  def readable?(scope, %Application{} = app), do: application_reader?(principal(scope), app)
+
+  @doc """
+  For the console, what each environment template holds for `application`, keyed by the template's
+  id, for a reader of every entry (`list/3`); nil for anyone else. It records nothing: the page
+  asks it each time it shows the tab.
+  """
+  @spec on_application(Scope.t() | nil, Application.t()) ::
+          %{Ecto.UUID.t() => [listed()]} | nil
+  def on_application(scope, %Application{} = app) do
+    if application_reader?(principal(scope), app) do
+      Repo.all(
+        from e in TemplateServiceEntry,
+          join: s in assoc(e, :service),
+          where: e.application_id == ^app.id,
+          order_by: s.name,
+          preload: [service: s, source: []]
+      )
+      |> Enum.group_by(& &1.template_id)
+      |> Map.new(fn {template_id, entries} -> {template_id, listed(entries)} end)
+    end
+  end
+
+  @doc """
+  For the console, the service entries that name the utility service `service`, for a person who
+  may deploy it, which may set and remove them, in the order of the template's and the
+  application's names; nil for anyone else. It records nothing.
+  """
+  @spec of_service(Scope.t() | nil, Application.t()) :: [placed()] | nil
+  def of_service(scope, %Application{kind: :service} = service) do
+    if deploys?(principal(scope), service.id),
+      do: placed(from(e in TemplateServiceEntry, where: e.service_id == ^service.id))
+  end
+
+  def of_service(_scope, %Application{}), do: nil
+
+  @doc """
+  For the console, the service entries whose service names hosts outside the installation, for
+  the applications whose releases the person `scope` may approve at their scope or the whole
+  platform, which agree to those hosts, withdraw that agreement and remove the entries (D-188,
+  D-190), in the order of the template's and the application's names. None for anyone else, an
+  agent included. It records nothing.
+  """
+  @spec for_approver(Scope.t() | nil) :: [placed()]
+  def for_approver(%Scope{person: %Person{} = person}) do
+    from(e in TemplateServiceEntry)
+    |> placed()
+    |> Enum.filter(&(&1.listed.hosts != []))
+    |> then(fn placed ->
+      approved =
+        placed
+        |> Enum.map(& &1.listed.entry.application_id)
+        |> Enum.uniq()
+        |> Enum.filter(&Authority.allowed?(person, @approve, {:application, &1}))
+        |> MapSet.new()
+
+      Enum.filter(placed, &MapSet.member?(approved, &1.listed.entry.application_id))
+    end)
+  end
+
+  def for_approver(_scope), do: []
+
+  defp placed(query) do
+    entries =
+      Repo.all(
+        from e in query,
+          join: t in assoc(e, :template),
+          join: a in assoc(e, :application),
+          join: s in assoc(e, :service),
+          order_by: [t.name, a.name, s.name],
+          preload: [template: t, application: a, service: s, source: []]
+      )
+
+    for {entry, listed} <- Enum.zip(entries, listed(entries)),
+        do: %{template: entry.template, application: entry.application.name, listed: listed}
   end
 
   @doc """

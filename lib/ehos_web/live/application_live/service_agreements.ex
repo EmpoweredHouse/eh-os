@@ -210,6 +210,13 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
     <span :if={@request.agreement} class="mt-1 block text-fg-tertiary">
       {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
     </span>
+    <span
+      :if={@request.from_template}
+      id={"service-from-template-#{@request.service}"}
+      class="mt-1 block text-fg-tertiary"
+    >
+      a copy from the environment template <span class="font-mono">{@request.from_template}</span>
+    </span>
     """
   end
 

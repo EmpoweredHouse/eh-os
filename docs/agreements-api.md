@@ -125,6 +125,7 @@ Each item of `requests` has these keys:
 | `application_side`, `application_by` | `not_needed` when the service names no host there. `agreed` when the side of the application agreed to these hosts, with who agreed. Otherwise `waiting`. |
 | `holds` | Whether the service agreement is given, the application still asks, and the side of the application agreed where it must. |
 | `variable` | The variable in which the application gets the address of the service. |
+| `from_template` | In a pull request preview, the name of the environment template whose service entry gave the agreement with a copy of the service. It is marked `(removed)` when that template is removed. Null for an agreement that a person gave. |
 
 To list, a person needs `ehos.application.deploy` or `ehos.application.register` for `:name`
 there. If `:name` is not a utility service, `ehos.release.approve` for it there is enough too.
