@@ -37,7 +37,9 @@ list of sessions (step 5), which follow Stage 14's steps 6 and 7. The order is t
 
 **Follow-ups before step 7** (19 November 2026, the user's choice): [#1743](https://github.com/EmpoweredHouse/eh-os/issues/1743) is fixed by [#1749](https://github.com/EmpoweredHouse/eh-os/pull/1749), and [#1716](https://github.com/EmpoweredHouse/eh-os/issues/1716) and [#1720](https://github.com/EmpoweredHouse/eh-os/issues/1720) by [#1750](https://github.com/EmpoweredHouse/eh-os/pull/1750), both merged; [#1747](https://github.com/EmpoweredHouse/eh-os/issues/1747) was filed from #1750's review. [#1739](https://github.com/EmpoweredHouse/eh-os/issues/1739): the user accepted D-189 on 19 November 2026 ([#1751](https://github.com/EmpoweredHouse/eh-os/pull/1751), [#1755](https://github.com/EmpoweredHouse/eh-os/pull/1755)), built and merged in [#1763](https://github.com/EmpoweredHouse/eh-os/pull/1763) and [EmpoweredHouse/ehos-tools#1019](https://github.com/EmpoweredHouse/ehos-tools/pull/1019). [#1683](https://github.com/EmpoweredHouse/eh-os/issues/1683): its fixes do not hold against the operator; the user accepted the risk on 20 November 2026, and [#1768](https://github.com/EmpoweredHouse/eh-os/pull/1768) says why in the threat model. Every follow-up the milestone held before step 7 is closed.
 
-**Next:** step 7, on Cloud SQL and RDS, which needs an account on each cloud (#273), and removes the flag.
+**The milestone's other follow-ups** (20 November 2026, the user's choice, while step 7 waits): [#1667](https://github.com/EmpoweredHouse/eh-os/issues/1667), [#1747](https://github.com/EmpoweredHouse/eh-os/issues/1747) and [#1553](https://github.com/EmpoweredHouse/eh-os/issues/1553) are fixed by [#1776](https://github.com/EmpoweredHouse/eh-os/pull/1776), [#1649](https://github.com/EmpoweredHouse/eh-os/issues/1649) by [#1777](https://github.com/EmpoweredHouse/eh-os/pull/1777), and the last item of [#1637](https://github.com/EmpoweredHouse/eh-os/issues/1637) by [#1779](https://github.com/EmpoweredHouse/eh-os/pull/1779) and [EmpoweredHouse/ehos-tools#1045](https://github.com/EmpoweredHouse/ehos-tools/pull/1045); each waits for the user's merge. [#1704](https://github.com/EmpoweredHouse/eh-os/issues/1704): the user accepted D-192 on 20 November 2026 ([#1778](https://github.com/EmpoweredHouse/eh-os/pull/1778)); building it is the issue's next piece of work. [#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772) was filed: the check before an upgrade does not run for a chart rendered without the cluster. [#1702](https://github.com/EmpoweredHouse/eh-os/issues/1702) stays open, with what the watch guarantees on the issue.
+
+**Next:** step 7, on Cloud SQL and RDS, which needs an account on each cloud (#273), and removes the flag. Beside it: the user's merge of #1776, #1777, #1779 and EmpoweredHouse/ehos-tools#1045, and of #1778, which accepts D-192; then building D-192 (#1704).
 
 ## Context
 
@@ -127,7 +129,8 @@ role's connection limit. Every statement is safe to run again. The grants Job th
 **Recommended: no superuser, and never the cloud's own administrator.** The administrator makes one
 role for EHOS with `CREATEROLE` and `CREATE` on one database, and gives EHOS that database alone.
 The guide gives the SQL. EHOS's check (step 2) refuses a managing role that is a superuser, a
-member of `rds_superuser` or `cloudsqlsuperuser`, or that may create databases.
+member of `rds_superuser` or `cloudsqlsuperuser`, or that may create databases, replicate or
+bypass row security.
 
 - EHOS touches only roles and schemas whose names start with `ehos_` (D-63), so a database the
   company also uses for something else keeps its own roles. The guide still says to give EHOS an
@@ -162,8 +165,9 @@ to that database alone. A workload on `shared` does not start to trust a cloud's
 **Recommended: an object for each database, `EhosResource`, which the chart writes and the operator
 realises.** The operator runs a check Job when the object changes and on a timer, and writes what
 it found into the object's status: reachable, the certificate verifies, PostgreSQL 16 or later
-(D-170 gives the reason), the managing role as decision 3 says, `PUBLIC` holds no `CREATE` or `TEMPORARY` on the
-database. The governance plane reads the status, as it reads the cluster's nodes (D-90), and the
+(D-170 gives the reason), the managing role as decision 3 says and a member of no role but those
+it made, `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database and no `CONNECT` on any database
+(D-189). The governance plane reads the status, as it reads the cluster's nodes (D-90), and the
 console and `ehosctl` show it.
 
 - A deployment bound to a database whose check fails is refused before anything is written, with
@@ -299,7 +303,8 @@ wrong CA, a superuser as managing role or PostgreSQL 15 reports why not. That is
 
 Depends on: step 2. Ends with: a cluster test in which the test application `ledger`, bound to the
 database outside, migrates as its owner role and serves as its runtime role, cannot change its
-schema as the runtime role, and cannot reach another range. The development flag of step 1 stays until step 4.
+schema as the runtime role, and cannot reach another range. The development flag of step 1 stays until step 7
+(the user, 18 November 2026).
 
 ### 4 · A removal drops what a deployment got
 
@@ -467,9 +472,13 @@ stumbled on, and how long it took, is on the step's issue, and is fixed before t
   Each module gains the database as an option, with the provider's backups on.
 - What the runs must settle, since nobody has checked it (D-170, "More information"): whether
   Cloud SQL's certificate verifies by name; which CA bundle each needs and how it rotates;
-  whether the check's list can pass there; whether a cloud identity's role can be made a member
+  whether the check's list can pass there, and whether an administrator who is no superuser can
+  take `CONNECT` from `PUBLIC` on the databases the provider owns; whether a private address can be
+  held to the addresses of the machines that run EHOS; whether the provider's password rules take
+  a role made with a ready verifier; whether a cloud identity's role can be made a member
   of a group `WITH INHERIT TRUE, SET FALSE`; whether the administrator's role there can be given the right to
-  grant a group; which roles a provider gives a user it makes itself.
+  grant a group; which roles a provider gives a user it makes itself; and whether the role that made
+  the managing role holds `ADMIN OPTION` on it, which the drop of kept data rests on (D-187).
 - The how-tos gain what differs on each cloud, as a section for each, with the cloud's own
   command beside each step, and the second how-to gains the cloud's way in for a person
   (`gcloud`, the AWS CLI).

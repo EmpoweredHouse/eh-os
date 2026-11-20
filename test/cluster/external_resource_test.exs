@@ -101,6 +101,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
                "superuser",
                "createDatabase",
                "createRole",
+               "replication",
+               "bypassRls",
                "grantConnect",
                "memberships",
                "publicDatabase",
@@ -203,7 +205,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
           "registry.example.com/other@sha256:" <> String.duplicate("b", 64)
         ),
         put_in(job, container ++ ["command"], ["/app/bin/ehos", "eval", "System.halt(0)"]),
-        update_in(job, container ++ ["env"], &secret(&1, "stand-in-superuser")),
+        update_in(job, container ++ ["env"], &secret(&1, "stand-in-superuser-role")),
         update_in(job, container ++ ["env"], &host(&1, "elsewhere.example.com")),
         update_in(
           job,
@@ -1106,7 +1108,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         fit
         | "name" => "stand-in-superuser",
           "host" => Enum.at(@aliases, 1),
-          "managingRoleSecret" => "stand-in-superuser"
+          "managingRoleSecret" => "stand-in-superuser-role"
       },
       %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain}
     ]
@@ -1303,7 +1305,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   defp secrets!(passwords) do
     for {name, user, password} <- [
           {"stand-in-manager", "manager", passwords.manager},
-          {"stand-in-superuser", "postgres", passwords.superuser}
+          {"stand-in-superuser-role", "postgres", passwords.superuser}
         ] do
       kubectl(["-n", @data, "delete", "secret", name, "--ignore-not-found"])
 
@@ -1339,7 +1341,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       "delete",
       "secret",
       "stand-in-manager",
-      "stand-in-superuser",
+      "stand-in-superuser-role",
       "--ignore-not-found"
     ])
 

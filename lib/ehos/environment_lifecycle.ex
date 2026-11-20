@@ -32,6 +32,7 @@ defmodule Ehos.EnvironmentLifecycle do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.Services,
       Ehos.SignIn
     ],
     exports: [Expirer]
@@ -750,6 +751,8 @@ defmodule Ehos.EnvironmentLifecycle do
             sign_in_agreements: Ehos.SignIn.Agreement,
             people_agreements: Ehos.People.Agreement,
             mail_agreements: Ehos.Mail.Agreement,
+            # D-188: those its template gave its copies of utility services among them.
+            service_agreements: Ehos.Services.Agreement,
             secrets: Secret
           ],
           {count, _} = Repo.delete_all(from r in schema, where: r.environment_id == ^id),

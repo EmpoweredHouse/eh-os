@@ -415,6 +415,24 @@ defmodule Ehos.Applications do
   end
 
   @doc """
+  Deletes the versions in force of `application_ids` in `environment`, for a decision that has
+  withdrawn their deployments there: a preview's copies of utility services its template no longer
+  gives (D-188, rule 3). It checks no capability and records nothing itself.
+  """
+  @spec drop_in_force([Ecto.UUID.t()], Environment.t()) :: :ok
+  def drop_in_force([], _environment), do: :ok
+
+  def drop_in_force(application_ids, %Environment{id: environment_id}) do
+    {_count, _} =
+      Repo.delete_all(
+        from f in VersionInForce,
+          where: f.application_id in ^application_ids and f.environment_id == ^environment_id
+      )
+
+    :ok
+  end
+
+  @doc """
   Whether putting in force a version whose authority digest is `authority_digest`, where
   `current` is, changes anyone's authority (D-52): `"unchanged"` when `current` has that authority
   digest, `"changed"` otherwise, and when nothing is in force. `current`'s digest is computed from

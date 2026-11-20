@@ -89,6 +89,8 @@ defmodule Ehos.Operator.ResourceCheckTest do
              "superuser" => true,
              "createDatabase" => true,
              "createRole" => true,
+             "replication" => true,
+             "bypassRls" => true,
              "grantConnect" => true,
              "memberships" => true,
              "publicDatabase" => true,
@@ -273,6 +275,28 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert %{"createRole" => false} = lines(checked("check_plain_#{suffix}", version, nil))
   end
 
+  # #1553: D-170's managing role has CREATEROLE and nothing else. REPLICATION streams the whole
+  # server where the provider's pg_hba admits it, and BYPASSRLS reads past every row policy.
+  test "a managing role that may replicate or bypass row security fails", %{version: version} do
+    prepared()
+    suffix = System.unique_integer([:positive])
+    Repo.query!("CREATE ROLE check_replication_#{suffix} NOLOGIN CREATEROLE REPLICATION")
+    Repo.query!("CREATE ROLE check_bypass_#{suffix} NOLOGIN CREATEROLE BYPASSRLS")
+
+    replication = checked("check_replication_#{suffix}", version, nil)
+    assert %{"replication" => false, "bypassRls" => true} = lines(replication)
+    refute ResourceCheck.fit?(replication)
+
+    assert Enum.find(replication["checks"], &(&1["name"] == "replication"))["message"] ==
+             "The managing role may replicate. Run ALTER ROLE with NOREPLICATION for it."
+
+    bypass = checked("check_bypass_#{suffix}", version, nil)
+    assert %{"replication" => true, "bypassRls" => false} = lines(bypass)
+
+    assert Enum.find(bypass["checks"], &(&1["name"] == "bypassRls"))["message"] ==
+             "The managing role may bypass row security. Run ALTER ROLE with NOBYPASSRLS for it."
+  end
+
   test "a member of a predefined role or a provider's role, itself or through another, fails",
        %{managing: managing, version: version} do
     prepared()
@@ -312,14 +336,69 @@ defmodule Ehos.Operator.ResourceCheckTest do
   defp memberships(result),
     do: Enum.find(result["checks"], &(&1["name"] == "memberships"))["message"]
 
-  test "a member of an ehos_ role that is a superuser or may create databases fails",
+  # A role the managing role made, which another role then gave more rights.
+  test "a member of an ehos_ role it made that may create databases or replicate fails",
        %{managing: managing, version: version} do
     prepared()
     suffix = System.unique_integer([:positive])
-    Repo.query!("CREATE ROLE ehos_check_powerful_#{suffix} NOLOGIN CREATEDB")
-    Repo.query!("GRANT ehos_check_powerful_#{suffix} TO #{managing}")
+    Repo.query!("SET LOCAL ROLE #{managing}")
+    Repo.query!("SET LOCAL createrole_self_grant = ''")
+    Repo.query!("CREATE ROLE ehos_check_powerful_#{suffix} NOLOGIN")
+    Repo.query!("RESET ROLE")
+    assert %{"memberships" => true} = lines(checked(managing, version, nil))
 
-    assert %{"memberships" => false} = lines(checked(managing, version, nil))
+    for attribute <- ~w(CREATEDB REPLICATION BYPASSRLS) do
+      Repo.query!("ALTER ROLE ehos_check_powerful_#{suffix} #{attribute}")
+      result = checked(managing, version, nil)
+      assert %{"memberships" => false} = lines(result), attribute
+      assert memberships(result) =~ "The managing role made ehos_check_powerful_#{suffix}"
+      Repo.query!("ALTER ROLE ehos_check_powerful_#{suffix} NO#{attribute}")
+    end
+  end
+
+  # #1667: a role is the managing role's own only by the grant CREATE ROLE recorded, whose grantor
+  # is the bootstrap superuser, as the provisioning Job's claim asks (Ehos.Operator.Provision).
+  test "a member of an ehos_ role that another role made, or of its own granted again, fails",
+       %{managing: managing, schema: schema, version: version} = context do
+    prepared()
+    groups(context)
+    other = "check_other_#{System.unique_integer([:positive])}"
+    Repo.query!("CREATE ROLE #{other} NOLOGIN CREATEROLE")
+    Repo.query!("SET LOCAL ROLE #{other}")
+    Repo.query!("SET LOCAL createrole_self_grant = ''")
+    Repo.query!("CREATE ROLE #{schema}_x_owner NOLOGIN")
+
+    Repo.query!(
+      "GRANT #{schema}_x_owner TO #{managing} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"
+    )
+
+    Repo.query!("RESET ROLE")
+
+    result = checked(managing, version, nil)
+
+    assert %{"memberships" => false} = lines(result)
+
+    assert memberships(result) ==
+             "The managing role is a member of #{schema}_x_owner. Revoke each from it."
+
+    Repo.query!("REVOKE #{schema}_x_owner FROM #{managing} GRANTED BY #{other}")
+    assert %{"memberships" => true} = lines(checked(managing, version, nil))
+
+    Repo.query!("SET LOCAL ROLE #{managing}")
+    Repo.query!("GRANT #{schema}_read TO #{managing} WITH INHERIT TRUE")
+    Repo.query!("RESET ROLE")
+
+    assert memberships(checked(managing, version, nil)) ==
+             "The managing role made #{schema}_read, and holds each by another grant than " <>
+               "CREATE ROLE's, or with INHERIT or SET, or a role has more rights than EHOS " <>
+               "gives. Revoke each other grant, and the INHERIT and SET options, as their " <>
+               "grantor, or as the managing role for a grant it made itself; keep the ADMIN " <>
+               "OPTION. Undo with ALTER ROLE what was given to the role. \\drg in psql lists " <>
+               "each grant with its grantor."
+
+    # The fix the line gives keeps what the provisioning Job needs.
+    Repo.query!("REVOKE #{schema}_read FROM #{managing} GRANTED BY #{managing}")
+    assert %{"memberships" => true} = lines(checked(managing, version, nil))
   end
 
   test "a member granted a group twice is counted once, with every option either grant gives",
@@ -509,25 +588,75 @@ defmodule Ehos.Operator.ResourceCheckTest do
              [{"reachable", true}, {"certificate", true}, {"signIn", false}]
   end
 
-  test "connects verified against the entry's CA by the host's name, or without TLS to see it refused" do
+  @tag :tmp_dir
+  test "connects verified against the entry's CA by the host's name, or without TLS to see it refused",
+       %{tmp_dir: dir} do
     env = %{
       "PGHOST" => "billing-db.example.com",
       "PGPORT" => "6432",
       "PGDATABASE" => "ehos",
       "PGUSER" => "manager",
       "PGPASSWORD" => "secret",
-      "PGSSLROOTCERT" => "/etc/ehos/resource-ca/ca.crt"
+      "PGSSLROOTCERT" => Path.join(dir, "ca.crt")
     }
 
-    tls = ResourceCheck.connection(env, :tls)
+    File.write!(env["PGSSLROOTCERT"], pem(certificate()))
+    tls = ResourceCheck.connection(env, ResourceCheck.ca(env))
 
     assert {tls[:hostname], tls[:port], tls[:database], tls[:ssl]} ==
-             {"billing-db.example.com", 6432, "ehos",
-              [cacertfile: "/etc/ehos/resource-ca/ca.crt"]}
+             {"billing-db.example.com", 6432, "ehos", [cacerts: [certificate()]]}
 
     assert ResourceCheck.connection(env, :plain)[:ssl] == false
     assert ResourceCheck.connection(env, :plain)[:connect_timeout] == 10_000
   end
+
+  # #1747: a CA the kubelet swaps between the comparison and the handshake is not the one verified
+  # against: the connection is given what was read and compared.
+  @tag :tmp_dir
+  test "verifies against the CA it read once, though the file changes after", %{tmp_dir: dir} do
+    env = %{
+      "PGHOST" => "billing-db.example.com",
+      "PGPORT" => "5432",
+      "PGDATABASE" => "ehos",
+      "PGUSER" => "manager",
+      "PGPASSWORD" => "secret",
+      "PGSSLROOTCERT" => Path.join(dir, "ca.crt")
+    }
+
+    File.write!(env["PGSSLROOTCERT"], pem(certificate()))
+    ca = ResourceCheck.ca(env)
+    File.write!(env["PGSSLROOTCERT"], pem(certificate("another")))
+
+    assert ResourceCheck.connection(env, ca)[:ssl] == [cacerts: [certificate()]]
+
+    assert ResourceCheck.signed_in_with(env, ca)["caDigest"] ==
+             :sha256 |> :crypto.hash(pem(certificate())) |> Base.encode16(case: :lower)
+  end
+
+  @tag :tmp_dir
+  test "reads no certificate from a CA that is not PEM", %{tmp_dir: dir} do
+    path = Path.join(dir, "ca.crt")
+    File.write!(path, "-----BEGIN CERTIFICATE-----\nnot PEM\n")
+
+    ca = ResourceCheck.ca(%{"PGSSLROOTCERT" => path})
+    assert ca.certificates == []
+
+    # The test database's server answers: a CA with no certificate fails before any connection.
+    env = Map.put(variables(dir, Repo.config()[:port]), "PGSSLROOTCERT", path)
+
+    assert {:failed, [%{"name" => "certificate", "passed" => false}]} =
+             ResourceCheck.reached(ResourceCheck.connection(env, ca))
+  end
+
+  # Two CAs' certificates, made once for the module.
+  @certificates Map.new(
+                  ["resource-ca", "another"],
+                  &{&1, :public_key.pkix_test_root_cert(&1, key: {:namedCurve, :secp256r1}).cert}
+                )
+
+  defp certificate(name \\ "resource-ca"), do: Map.fetch!(@certificates, name)
+
+  defp pem(der), do: :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
 
   test "a connection that fails for another reason says the server does not answer" do
     assert [%{"name" => "reachable", "passed" => false, "message" => message}] =
@@ -569,7 +698,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
     env = variables(dir, 1)
     File.write!(env["PGSSLROOTCERT"], "-----BEGIN CERTIFICATE-----\n")
 
-    assert ResourceCheck.signed_in_with(env) == %{
+    assert ResourceCheck.signed_in_with(env, ResourceCheck.ca(env)) == %{
              "caDigest" =>
                :sha256
                |> :crypto.hash("-----BEGIN CERTIFICATE-----\n")
@@ -581,7 +710,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
   # The test database's server, as the Job's variables name a database outside.
   defp variables(dir, port) do
     ca = Path.join(dir, "ca.crt")
-    File.write!(ca, "")
+    File.write!(ca, pem(certificate()))
     config = Repo.config()
 
     %{

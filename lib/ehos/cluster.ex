@@ -370,6 +370,7 @@ defmodule Ehos.Cluster do
           | :timeout
           | :not_a_list
           | :not_a_log
+          | :too_many_pages
           | term()
 
   @doc """
@@ -393,6 +394,10 @@ defmodule Ehos.Cluster do
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
   def describe(:not_a_list), do: "the Kubernetes API answered a list with no items"
   def describe(:not_a_log), do: "the Kubernetes API answered a pod's log with an object"
+
+  def describe(:too_many_pages),
+    do: "the Kubernetes API answered a list in more pages than EHOS reads"
+
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   # A middleware's error carries the request, whose headers hold the operator's token and whose
   # body may hold a password: only the error itself is said.

@@ -67,6 +67,8 @@ defmodule EhosWeb.ResourceComponents do
   def line("superuser"), do: "The managing role is no superuser"
   def line("createDatabase"), do: "The managing role cannot create databases"
   def line("createRole"), do: "The managing role can create roles"
+  def line("replication"), do: "The managing role cannot replicate"
+  def line("bypassRls"), do: "The managing role cannot bypass row security"
   def line("grantConnect"), do: "The managing role can grant CONNECT"
   def line("memberships"), do: "The managing role holds no other role"
   def line("publicDatabase"), do: "PUBLIC cannot create in the database"
