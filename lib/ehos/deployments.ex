@@ -357,9 +357,12 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-188: the copies a preview's deployment withdrew, whose objects are deleted once it commits.
+  # D-188: the copies a preview's deployment withdrew, whose objects are deleted once it commits:
+  # carried out of the decision under the key its record names them by, which only these two use.
+  @copies_withdrawn "copies_withdrawn"
+
   defp with_copies_withdrawn({:ok, deployment, opts}) do
-    withdrawn = get_in(opts, [:details, "copies_withdrawn"]) || []
+    withdrawn = get_in(opts, [:details, @copies_withdrawn]) || []
     {:ok, {deployment, withdrawn}, opts}
   end
 
@@ -814,7 +817,7 @@ defmodule Ehos.Deployments do
 
   # D-188, rule 3: the entries skipped and why, and the copies withdrawn, where there are any.
   defp withdrawn_named(skipped, withdrawn) do
-    %{"copies_skipped" => skipped, "copies_withdrawn" => withdrawn}
+    %{"copies_skipped" => skipped, @copies_withdrawn => withdrawn}
     |> Map.reject(fn {_key, value} -> value == [] end)
   end
 
@@ -1052,7 +1055,8 @@ defmodule Ehos.Deployments do
   names a deployment of a removed environment, as one the writer wrote after the teardown, or one
   whose deletion was refused; and deletes the resource bindings of removed environments whose
   schema no object names any more, which kept those names reserved while the operator dropped
-  them. Returns what it deleted.
+  them. Deletes too the object of a preview's copy of a utility service that is no longer in force
+  while the preview lives (D-188), unless a newer copy holds its name. Returns what it deleted.
 
   An object is matched by the deployment its spec names, never by its name alone: an environment's
   name comes back once it is removed, and the same application deployed in a new environment of

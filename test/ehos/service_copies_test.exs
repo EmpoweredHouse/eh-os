@@ -34,6 +34,8 @@ defmodule Ehos.ServiceCopiesTest do
 
   setup do
     stub_openbao()
+    # A withdrawn copy's object is read before it is deleted; none is in these tests' cluster.
+    stub(ClusterMock, :deployment_spec, fn _name -> {:error, :not_found} end)
     c = service_copies()
     service = service_in_production(c)
     caller = caller(c)
@@ -245,6 +247,7 @@ defmodule Ehos.ServiceCopiesTest do
 
       assert {:ok, %Deployment{}} = deploy(c, nil, [])
       assert {copies(c), agreement(c)} == {[], nil}
+      assert skipped() == nil
     end
 
     test "when its setter no longer may deploy the service", c do
@@ -325,6 +328,7 @@ defmodule Ehos.ServiceCopiesTest do
 
       assert {:ok, %Deployment{}} = deploy(c)
       assert {copies(c), agreement(c)} == {[], nil}
+      assert skipped() == [%{"service" => c.service, "reason" => "application_side_lost"}]
     end
 
     test "when the source has no deployment of the service active", c do
@@ -333,6 +337,7 @@ defmodule Ehos.ServiceCopiesTest do
 
       assert {:ok, %Deployment{}} = deploy(c)
       assert {copies(c), agreement(c)} == {[], nil}
+      assert skipped() == [%{"service" => c.service, "reason" => "no_source"}]
     end
 
     test "when the source's version no longer reads as a manifest", c do
@@ -345,6 +350,7 @@ defmodule Ehos.ServiceCopiesTest do
 
       assert {:ok, %Deployment{}} = deploy(c)
       assert {copies(c), agreement(c)} == {[], nil}
+      assert skipped() == [%{"service" => c.service, "reason" => "unreadable"}]
     end
 
     test "when the environment was made without its template's entries", c do
@@ -498,8 +504,9 @@ defmodule Ehos.ServiceCopiesTest do
         |> put_in(["needs", "compute"], %{"memory" => "512Mi"})
         |> Jason.encode!()
 
-      expect(ClusterMock, :deployment_objects, fn ->
-        {:ok, %{c.copy.object => %{"spec" => %{"deployment" => c.copy.id}}}}
+      expect(ClusterMock, :deployment_spec, fn name ->
+        assert name == c.copy.object
+        {:ok, %{"deployment" => c.copy.id}}
       end)
 
       expect(ClusterMock, :delete_deployment, fn name ->
@@ -522,7 +529,7 @@ defmodule Ehos.ServiceCopiesTest do
 
     test "is withdrawn when the version deployed stops asking for its service, with nothing skipped",
          c do
-      stub(ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+      stub(ClusterMock, :deployment_spec, fn _name -> {:error, :not_found} end)
 
       assert {:ok, %Deployment{}} = deploy(c, nil, [])
 
@@ -537,9 +544,11 @@ defmodule Ehos.ServiceCopiesTest do
     end
 
     test "has its object deleted by the poller's pass when the deployment could not", c do
-      stub(ClusterMock, :deployment_objects, fn -> {:error, :unreachable} end)
+      stub(ClusterMock, :deployment_spec, fn _name -> {:error, :unreachable} end)
       assert {:ok, %Deployment{}} = deploy(c, nil, [])
       assert Repo.reload!(c.copy).state == :withdrawn
+
+      expect(ClusterMock, :deployment_spec, fn _name -> {:ok, %{"deployment" => c.copy.id}} end)
 
       expect(ClusterMock, :delete_deployment, fn name ->
         assert name == c.copy.object
@@ -549,6 +558,19 @@ defmodule Ehos.ServiceCopiesTest do
       objects = %{c.copy.object => %{"spec" => %{"deployment" => c.copy.id}}}
       assert %{objects: [deleted]} = Deployments.settle_teardowns(objects)
       assert deleted == c.copy.object
+    end
+
+    test "keeps the object a newer copy of its service holds", c do
+      stub(ClusterMock, :deployment_spec, fn _name -> {:error, :not_found} end)
+      assert {:ok, %Deployment{}} = deploy(c, nil, [])
+      assert {:ok, %Deployment{}} = deploy(c)
+      assert [%Deployment{object: object} = newer] = copies(c)
+      assert {object, newer.id != c.copy.id} == {c.copy.object, true}
+
+      # A listing made before the newer copy was written still names the one withdrawn.
+      expect(ClusterMock, :delete_deployment, 0, fn _name -> :ok end)
+      objects = %{object => %{"spec" => %{"deployment" => c.copy.id}}}
+      assert Deployments.settle_teardowns(objects) == %{objects: [], bindings: 0}
     end
 
     test "goes with its agreement when the preview is removed", c do
@@ -612,6 +634,12 @@ defmodule Ehos.ServiceCopiesTest do
 
   defp agree(c, hosts \\ ["api.office.example.org:443"]),
     do: TemplateEntries.agree_service_entry(c.owner, c.caller, c.template.name, c.service, hosts)
+
+  # The entries the last deployment allowed skipped, as its record names them.
+  defp skipped do
+    [%{details: details}] = Enum.take(deploy_events(:allowed), -1)
+    Map.get(details, "copies_skipped")
+  end
 
   defp withdrawn_copies(c),
     do:
