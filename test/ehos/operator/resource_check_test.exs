@@ -336,14 +336,24 @@ defmodule Ehos.Operator.ResourceCheckTest do
   defp memberships(result),
     do: Enum.find(result["checks"], &(&1["name"] == "memberships"))["message"]
 
-  test "a member of an ehos_ role that is a superuser or may create databases fails",
+  # A role the managing role made, which another role then gave more rights.
+  test "a member of an ehos_ role it made that may create databases or replicate fails",
        %{managing: managing, version: version} do
     prepared()
     suffix = System.unique_integer([:positive])
-    Repo.query!("CREATE ROLE ehos_check_powerful_#{suffix} NOLOGIN CREATEDB")
-    Repo.query!("GRANT ehos_check_powerful_#{suffix} TO #{managing}")
+    Repo.query!("SET LOCAL ROLE #{managing}")
+    Repo.query!("SET LOCAL createrole_self_grant = ''")
+    Repo.query!("CREATE ROLE ehos_check_powerful_#{suffix} NOLOGIN")
+    Repo.query!("RESET ROLE")
+    assert %{"memberships" => true} = lines(checked(managing, version, nil))
 
-    assert %{"memberships" => false} = lines(checked(managing, version, nil))
+    for attribute <- ~w(CREATEDB REPLICATION BYPASSRLS) do
+      Repo.query!("ALTER ROLE ehos_check_powerful_#{suffix} #{attribute}")
+      result = checked(managing, version, nil)
+      assert %{"memberships" => false} = lines(result), attribute
+      assert memberships(result) =~ "The managing role made ehos_check_powerful_#{suffix}"
+      Repo.query!("ALTER ROLE ehos_check_powerful_#{suffix} NO#{attribute}")
+    end
   end
 
   # #1667: a role is the managing role's own only by the grant CREATE ROLE recorded, whose grantor
@@ -379,7 +389,15 @@ defmodule Ehos.Operator.ResourceCheckTest do
     Repo.query!("RESET ROLE")
 
     assert memberships(checked(managing, version, nil)) ==
-             "The managing role is a member of #{schema}_read. Revoke each from it."
+             "The managing role made #{schema}_read, and holds each by another grant than " <>
+               "CREATE ROLE's, or with INHERIT or SET, or a role has more rights than EHOS " <>
+               "gives. Revoke each other grant, naming its grantor with GRANTED BY, and the " <>
+               "INHERIT and SET options; keep the ADMIN OPTION. Undo with ALTER ROLE what was " <>
+               "given to the role. \\drg in psql lists each grant with its grantor."
+
+    # The fix the line gives keeps what the provisioning Job needs.
+    Repo.query!("REVOKE #{schema}_read FROM #{managing} GRANTED BY #{managing}")
+    assert %{"memberships" => true} = lines(checked(managing, version, nil))
   end
 
   test "a member granted a group twice is counted once, with every option either grant gives",

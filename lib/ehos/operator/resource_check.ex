@@ -464,14 +464,13 @@ defmodule Ehos.Operator.ResourceCheck do
           UNION
           SELECT a.roleid FROM pg_catalog.pg_auth_members a JOIN held ON a.member = held.oid
         )
-        SELECT r.rolname FROM held JOIN pg_catalog.pg_roles r ON r.oid = held.oid
+        SELECT r.rolname, made.roleid IS NOT NULL
+        FROM held JOIN pg_catalog.pg_roles r ON r.oid = held.oid
+        LEFT JOIN pg_catalog.pg_auth_members made ON made.roleid = r.oid
+          AND made.member = (SELECT oid FROM me) AND made.grantor = 10 AND made.admin_option
+          AND r.rolname LIKE 'ehos\\_%'
         WHERE r.rolname NOT LIKE 'ehos\\_%' OR r.rolsuper OR r.rolcreatedb OR r.rolbypassrls
-          OR r.rolreplication
-          OR NOT EXISTS (
-            SELECT FROM pg_catalog.pg_auth_members a
-            WHERE a.roleid = r.oid AND a.member = (SELECT oid FROM me) AND a.grantor = 10
-              AND a.admin_option
-          )
+          OR r.rolreplication OR made.roleid IS NULL
           OR EXISTS (
             SELECT FROM pg_catalog.pg_auth_members a
             WHERE a.roleid = r.oid AND a.member = (SELECT oid FROM me)
@@ -482,14 +481,36 @@ defmodule Ehos.Operator.ResourceCheck do
         []
       )
 
-    case List.flatten(rows) do
-      [] ->
+    {own, others} = Enum.split_with(rows, fn [_role, made] -> made end)
+
+    case {Enum.map(own, &hd/1), Enum.map(others, &hd/1)} do
+      {[], []} ->
         passed("memberships", "The managing role is a member of no role but EHOS's own.")
 
-      roles ->
+      {[], roles} ->
         failed("memberships", "The managing role is a member of #{held(roles)}.")
+
+      {made, []} ->
+        failed("memberships", made_grants(made))
+
+      {made, roles} ->
+        failed(
+          "memberships",
+          "The managing role is a member of #{held(roles)}. " <> made_grants(made)
+        )
     end
   end
+
+  # #1667: a role the managing role made, held by more than CREATE ROLE's grant, or given more
+  # than a role of EHOS's needs. Revoking that grant whole would take the managing role's ADMIN
+  # OPTION too, which EHOS needs to provision there.
+  defp made_grants(made),
+    do:
+      "The managing role made #{Enum.join(made, ", ")}, and holds each by another grant than " <>
+        "CREATE ROLE's, or with INHERIT or SET, or a role has more rights than EHOS gives. " <>
+        "Revoke each other grant, naming its grantor with GRANTED BY, and the INHERIT and SET " <>
+        "options; keep the ADMIN OPTION. Undo with ALTER ROLE what was given to the role. " <>
+        "\\drg in psql lists each grant with its grantor."
 
   # #1716: the line goes to every reader of the resource, and a role of the company's own can be
   # a person's, whose name on Cloud SQL is their address. It names only PostgreSQL's, a
