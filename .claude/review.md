@@ -124,6 +124,11 @@ Look for these on purpose; each one has already happened here.
   provisioning never made that role, so the teardown never ended. For each destructive step there,
   ask which earlier check proves the data is the binding's and dropped with it, and whether the
   role a Job signs in as is there.
+- A text that says what a database role can run counts what PostgreSQL runs for it. #1075's first
+  record said a data session runs nothing as the schema's owner: a `SECURITY DEFINER` trigger
+  function, a foreign key's action and a rule run as the owner on its write, and `EXECUTE` on a
+  trigger function is checked at `CREATE TRIGGER`, not when it fires. Try each claim with a member
+  of the group in a throwaway PostgreSQL of the version the chart pins.
 - The operator reads only in namespaces it made or the chart gave it a Role in. Elsewhere, an
   environment that does not exist included, the API server answers 403, not 404, and the unit
   tests' fake cluster answers 404 everywhere. #1664's first guard read another environment's

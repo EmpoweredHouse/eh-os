@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-14.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md), [D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)
 
 <!-- /generated -->
 
@@ -31,7 +31,15 @@ without making a role or reading the data's namespace
 - The person's client makes the session's password, and no part of EHOS is sent it: EHOS holds
   only what verifies it.
 - A session reads the schema. It writes rows only where a role binding for that one environment
-  grants it. It never changes the schema's structure or calls the routines the migrations made.
+  grants it. It cannot change the schema's structure or call a routine of the schema.
+- PostgreSQL checks a routine as the session's role when it calls one for the session. So a
+  session is refused a statement whose default, check, generated column, index, view or
+  row-level security policy calls a routine of the schema, or whose trigger's invoker function
+  calls another ([D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)).
+- PostgreSQL does not check a trigger's function when the trigger fires. So a session's write
+  runs the application's trigger functions and rules, and a `SECURITY DEFINER` one, a foreign
+  key's action or a rule runs as the schema's owner
+  ([D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)).
 - A session lasts an hour unless the person asks otherwise, eight at most. When it ends, by expiry,
   by its client, by someone ending it or by the person losing the right, its role loses its
   sign-in and its group, its connections are ended and it is dropped. A keeper, a part of EHOS
@@ -202,8 +210,10 @@ other shape; no role but a session's is a member of a group
 (`test/cluster/operator_data_access_test.exs`). A role made a member reads the schema, and
 through the write group writes its rows. It cannot make a table or a temporary table, read another
 application's schema, or call a routine the migrations made (`test/cluster/binding_test.exs`).
-The write group cannot call a routine either, so a write session cannot insert where a default
-calls one ([#1075](https://github.com/EmpoweredHouse/eh-os/issues/1075)).
+Neither group can call a routine, so PostgreSQL refuses a write session an insert that leaves a
+column to a default that calls one, and either session a view that calls one
+(`test/ehos/operator/grants_test.exs`). The session can give the column a value instead, or read
+the tables under the view.
 
 What is built of an earlier design, which [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) takes back
 ([the plan](../../plans/stage-14-reaching-an-applications-data-through-ehos.md)):
