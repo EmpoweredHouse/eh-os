@@ -134,7 +134,7 @@ defmodule Ehos.TemplateEntries do
 
   @doc "For the console, an application's service entries per template (`ServiceEntries.on_application/2`)."
   @spec service_entries_on_application(Scope.t() | nil, Application.t()) ::
-          %{Ecto.UUID.t() => [ServiceEntries.listed()]} | nil
+          [ServiceEntries.placed()] | nil
   defdelegate service_entries_on_application(scope, application),
     to: ServiceEntries,
     as: :on_application

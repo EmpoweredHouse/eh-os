@@ -134,16 +134,16 @@ defmodule EhosWeb.WaitingPromotionsLive do
       <.section
         :if={@entry_sides != []}
         id="entry-sides"
-        title="Hosts that copies in previews reach for your applications"
+        title="Utility services copied into the pull request previews of your applications"
       >
         <:description>
-          An environment template copies each of these utility services into the ephemeral environments of an application made from it. The service sends data to hosts outside the installation. Builds that no person reviewed run in those environments, and what they send the copy can reach these hosts. EHOS makes the copy only after you, or another person who can approve the releases of the application, agree to the hosts. You can also remove the entry. Then the next deployment of the application there withdraws the copy.
+          An environment template copies each of these utility services into the ephemeral environments of an application made from it. You can remove an entry. Then the next deployment of the application there withdraws the copy. Some services send data to hosts outside the installation. Builds that no person reviewed run in those environments, and the data that they send to the copy can reach these hosts. EHOS makes such a copy only after you, or another person who can approve the releases of the application, agree to the hosts.
         </:description>
 
         <.table
           id="entry-sides-list"
           rows={@entry_sides}
-          row_id={&"entry-side-#{&1.template.name}-#{&1.application}-#{&1.listed.service}"}
+          row_id={&"entry-side-#{&1.listed.entry.id}"}
           align="middle"
         >
           <:col :let={placed} label="Application">
@@ -164,33 +164,27 @@ defmodule EhosWeb.WaitingPromotionsLive do
           <:col :let={placed} label="">
             <div class="flex flex-wrap gap-2">
               <.button
-                :if={placed.listed.application_side == :waiting}
-                id={"agree-entry-#{entry_id(placed)}"}
+                :if={placed.listed.hosts != [] and placed.listed.application_side == :waiting}
+                id={"agree-entry-#{placed.listed.entry.id}"}
                 phx-click="agree_entry"
-                phx-value-template={placed.template.name}
-                phx-value-application={placed.application}
-                phx-value-service={placed.listed.service}
+                phx-value-entry={placed.listed.entry.id}
                 phx-value-hosts={Enum.join(placed.listed.hosts, ",")}
               >
                 Agree to hosts
               </.button>
               <.button
                 :if={not is_nil(placed.listed.entry.application_agreed_at)}
-                id={"withdraw-entry-#{entry_id(placed)}"}
+                id={"withdraw-entry-#{placed.listed.entry.id}"}
                 phx-click="withdraw_entry"
-                phx-value-template={placed.template.name}
-                phx-value-application={placed.application}
-                phx-value-service={placed.listed.service}
+                phx-value-entry={placed.listed.entry.id}
               >
                 Withdraw agreement to hosts
               </.button>
               <.button
-                id={"remove-entry-#{entry_id(placed)}"}
+                id={"remove-entry-#{placed.listed.entry.id}"}
                 variant="danger"
                 phx-click="remove_entry"
-                phx-value-template={placed.template.name}
-                phx-value-application={placed.application}
-                phx-value-service={placed.listed.service}
+                phx-value-entry={placed.listed.entry.id}
                 data-confirm={"Remove the service entry #{placed.listed.service} for #{placed.application} from the environment template #{placed.template.name}? The next deployment of #{placed.application} in an ephemeral environment made from it withdraws the copy there. Only a person who can deploy #{placed.listed.service} can add the entry again."}
               >
                 Remove service entry
@@ -242,74 +236,79 @@ defmodule EhosWeb.WaitingPromotionsLive do
     {:noreply, assign(socket, :service_sides, ServiceAgreements.for_approver(scope))}
   end
 
-  # D-188, D-190: an entry's application's side, and its removal, named as EHOS's API names them;
-  # the decision checks each name, and the hosts the page showed against those in force.
-  def handle_event(action, params, socket)
+  # D-188, D-190: an entry's application's side, and its removal, for a row the page showed, named
+  # by that row; the decision checks each name again, and the hosts shown against those in force.
+  def handle_event(action, %{"entry" => id} = params, socket)
       when action in ["agree_entry", "withdraw_entry", "remove_entry"] do
     scope = socket.assigns.current_scope
-    named = for key <- ["template", "application", "service"], do: text(params, key)
-    [template, application, service] = named
 
     socket =
-      case decide_entry(action, scope, named, shown_hosts(params)) do
-        {:ok, _done} ->
-          put_flash(socket, :info, entry_said(action, template, application, service))
-
-        {:error, :forbidden} ->
+      case Enum.find(socket.assigns.entry_sides, &(&1.listed.entry.id == id)) do
+        nil ->
           put_flash(
             socket,
             :error,
-            "You cannot change the service entries of #{application}. It needs " <>
-              "ehos.release.approve over #{application}."
+            "This service entry is no longer listed here. The page lists the entries again."
           )
 
-        {:error, reason} ->
-          put_flash(
-            socket,
-            :error,
-            TemplateServiceEntryController.message(reason, application, template)
-          )
+        placed ->
+          entry_decided(socket, action, placed, shown_hosts(params))
       end
 
     {:noreply, assign(socket, :entry_sides, TemplateEntries.service_entries_for_approver(scope))}
   end
 
-  defp decide_entry("agree_entry", scope, [template, application, service], shown),
+  defp entry_decided(socket, action, placed, shown) do
+    names = {placed.template.name, placed.application, placed.listed.service}
+
+    case decide_entry(action, socket.assigns.current_scope, names, shown) do
+      {:ok, _done} ->
+        put_flash(socket, :info, entry_said(action, names))
+
+      {:error, reason} ->
+        put_flash(socket, :error, entry_refused(reason, names))
+    end
+  end
+
+  defp decide_entry("agree_entry", scope, {template, application, service}, shown),
     do: TemplateEntries.agree_service_entry(scope, application, template, service, shown)
 
-  defp decide_entry("withdraw_entry", scope, [template, application, service], _shown),
+  defp decide_entry("withdraw_entry", scope, {template, application, service}, _shown),
     do: TemplateEntries.withdraw_service_entry(scope, application, template, service)
 
-  defp decide_entry("remove_entry", scope, [template, application, service], _shown),
+  defp decide_entry("remove_entry", scope, {template, application, service}, _shown),
     do: TemplateEntries.remove_service_entry(scope, application, template, service)
 
-  defp entry_said("agree_entry", template, application, service),
+  defp entry_refused(:forbidden, {_template, application, _service}),
+    do:
+      "You cannot change the service entries of #{application}. It needs ehos.release.approve " <>
+        "over #{application}. Ask a person who manages role bindings for a role that grants it."
+
+  defp entry_refused(:not_found, {template, application, service}),
+    do:
+      "The service entry #{service} for #{application} on the environment template #{template} " <>
+        "is no longer there. The page lists the entries again."
+
+  defp entry_refused(reason, {template, application, _service}),
+    do: TemplateServiceEntryController.message(reason, application, template)
+
+  defp entry_said("agree_entry", {template, application, service}),
     do:
       "You agreed for #{application} to the hosts of #{service} on the environment template " <>
         "#{template}. The next deployment of #{application} in an ephemeral environment made " <>
         "from it can copy #{service} there."
 
-  defp entry_said("withdraw_entry", template, application, service),
+  defp entry_said("withdraw_entry", {template, application, service}),
     do:
       "You withdrew the agreement of #{application} to the hosts of #{service} on the " <>
         "environment template #{template}. The next deployment of #{application} in an " <>
         "ephemeral environment made from it withdraws the copy there."
 
-  defp entry_said("remove_entry", template, application, service),
+  defp entry_said("remove_entry", {template, application, service}),
     do:
       "You removed the service entry #{service} for #{application} from the environment " <>
         "template #{template}. The next deployment of #{application} in an ephemeral " <>
         "environment made from it withdraws the copy there."
-
-  defp entry_id(placed),
-    do: "#{placed.template.name}-#{placed.application}-#{placed.listed.service}"
-
-  defp text(params, key) do
-    case params do
-      %{^key => value} when is_binary(value) -> value
-      _other -> ""
-    end
-  end
 
   defp decide("agree_side", scope, [service_id, application_id, environment_id], shown),
     do:

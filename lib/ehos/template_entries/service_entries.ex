@@ -98,24 +98,14 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   def readable?(scope, %Application{} = app), do: application_reader?(principal(scope), app)
 
   @doc """
-  For the console, what each environment template holds for `application`, keyed by the template's
-  id, for a reader of every entry (`list/3`); nil for anyone else. It records nothing: the page
-  asks it each time it shows the tab.
+  For the console, the service entries every environment template holds for `application`, in the
+  order of the template's and the service's names, for a reader of every entry (`list/3`); nil for
+  anyone else. It records nothing: the page asks it each time it shows the tab.
   """
-  @spec on_application(Scope.t() | nil, Application.t()) ::
-          %{Ecto.UUID.t() => [listed()]} | nil
+  @spec on_application(Scope.t() | nil, Application.t()) :: [placed()] | nil
   def on_application(scope, %Application{} = app) do
-    if application_reader?(principal(scope), app) do
-      Repo.all(
-        from e in TemplateServiceEntry,
-          join: s in assoc(e, :service),
-          where: e.application_id == ^app.id,
-          order_by: s.name,
-          preload: [service: s, source: []]
-      )
-      |> Enum.group_by(& &1.template_id)
-      |> Map.new(fn {template_id, entries} -> {template_id, listed(entries)} end)
-    end
+    if application_reader?(principal(scope), app),
+      do: placed(from(e in TemplateServiceEntry, where: e.application_id == ^app.id))
   end
 
   @doc """
@@ -132,30 +122,27 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   def of_service(_scope, %Application{}), do: nil
 
   @doc """
-  For the console, the service entries whose service names hosts outside the installation, for
-  the applications whose releases the person `scope` may approve at their scope or the whole
-  platform, which agree to those hosts, withdraw that agreement and remove the entries (D-188,
-  D-190), in the order of the template's and the application's names. None for anyone else, an
-  agent included. It records nothing.
+  For the console, the service entries of the applications whose releases the person `scope` may
+  approve at their scope or the whole platform, who may remove each, and, where its service names
+  hosts outside the installation, agree to them and withdraw that agreement (D-188, D-190), in the
+  order of the template's and the application's names. None for anyone else, an agent included.
+  It records nothing, and reads only those applications' entries.
   """
   @spec for_approver(Scope.t() | nil) :: [placed()]
   def for_approver(%Scope{person: %Person{} = person}) do
-    from(e in TemplateServiceEntry)
-    |> placed()
-    |> Enum.filter(&(&1.listed.hosts != []))
-    |> then(fn placed ->
-      approved =
-        placed
-        |> Enum.map(& &1.listed.entry.application_id)
-        |> Enum.uniq()
-        |> Enum.filter(&Authority.allowed?(person, @approve, {:application, &1}))
-        |> MapSet.new()
+    held = Authority.scopes(person, @approve)
 
-      Enum.filter(placed, &MapSet.member?(approved, &1.listed.entry.application_id))
-    end)
+    if :platform in held,
+      do: placed(from(e in TemplateServiceEntry)),
+      else: approved(for {:application, id} <- held, do: id)
   end
 
   def for_approver(_scope), do: []
+
+  defp approved([]), do: []
+
+  defp approved(ids),
+    do: placed(from(e in TemplateServiceEntry, where: e.application_id in ^ids))
 
   defp placed(query) do
     entries =
