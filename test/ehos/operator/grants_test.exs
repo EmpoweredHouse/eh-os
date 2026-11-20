@@ -61,6 +61,25 @@ defmodule Ehos.Operator.GrantsTest do
 
   defp privilege?(sql), do: match?(%{rows: [[true]]}, Repo.query!(sql))
 
+  # Runs `sql`, one statement or several, as `role` in a savepoint, rolled back with the role, so
+  # a refusal leaves the test's transaction usable; answers the first refusal, or the last result.
+  defp as_member(role, sql) do
+    {:error, result} =
+      Repo.transaction(fn ->
+        Repo.query!("SET LOCAL ROLE #{role}")
+        Repo.rollback(sql |> List.wrap() |> Enum.reduce_while(nil, &query_until_refused/2))
+      end)
+
+    result
+  end
+
+  defp query_until_refused(sql, _last) do
+    case Repo.query(sql) do
+      {:ok, _result} = ok -> {:cont, ok}
+      {:error, _error} = error -> {:halt, error}
+    end
+  end
+
   test "the runtime role may use the schema, and read and write every table, before and after",
        %{schema: schema, owner: owner, runtime: runtime} = context do
     granted(context)
@@ -155,7 +174,7 @@ defmodule Ehos.Operator.GrantsTest do
     end
   end
 
-  # D-171: a session gives nothing on, and calls nothing the migrations made, which #1075 decides.
+  # D-171: a session gives nothing on, and calls no routine of the schema itself (D-191).
   test "gives the groups nothing they may grant on, and no routine",
        %{schema: schema, read: read, write: write} = context do
     granted(context)
@@ -189,6 +208,78 @@ defmodule Ehos.Operator.GrantsTest do
                  "WHERE acl.grantee IN ('#{read}'::regrole, '#{write}'::regrole) " <>
                  "AND acl.is_grantable"
              )
+  end
+
+  # D-191: PostgreSQL checks EXECUTE as the session's role when it calls a routine for it, so a
+  # default or a view that calls one of the schema's routines refuses a session.
+  test "a member of a group is refused a statement for which PostgreSQL calls a schema routine",
+       %{schema: schema, read: read, write: write} = context do
+    granted(context)
+
+    for sql <- [
+          "CREATE FUNCTION #{schema}.key() RETURNS uuid LANGUAGE sql AS 'SELECT uuidv7()'",
+          "CREATE TABLE #{schema}.keyed (id uuid PRIMARY KEY DEFAULT #{schema}.key(), v int)",
+          "CREATE TABLE #{schema}.built_in (id uuid PRIMARY KEY DEFAULT uuidv7(), v int)",
+          "CREATE VIEW #{schema}.keys AS SELECT #{schema}.key() AS id"
+        ],
+        do: Repo.query!(sql)
+
+    Repo.query!("RESET ROLE")
+
+    assert {:error,
+            %Postgrex.Error{
+              postgres: %{
+                code: :insufficient_privilege,
+                message: "permission denied for function key"
+              }
+            }} = as_member("#{write}_member", "INSERT INTO #{schema}.keyed (v) VALUES (1)")
+
+    for member <- ["#{read}_member", "#{write}_member"] do
+      assert {:error,
+              %Postgrex.Error{
+                postgres: %{
+                  code: :insufficient_privilege,
+                  message: "permission denied for function key"
+                }
+              }} = as_member(member, "SELECT * FROM #{schema}.keys")
+    end
+
+    # What a person or the application can do instead: give the key, or use PostgreSQL's own default.
+    assert {:ok, %{num_rows: 1}} =
+             as_member(
+               "#{write}_member",
+               "INSERT INTO #{schema}.keyed (id, v) VALUES (gen_random_uuid(), 1)"
+             )
+
+    assert {:ok, %{num_rows: 1}} =
+             as_member("#{write}_member", "INSERT INTO #{schema}.built_in (v) VALUES (1)")
+  end
+
+  # D-191: PostgreSQL checks a trigger's function at CREATE TRIGGER, not when it fires, so a
+  # session's write runs a SECURITY DEFINER trigger function as the owner, whatever the grants say.
+  test "a write by a member of the write group runs a SECURITY DEFINER trigger as the owner",
+       %{schema: schema, owner: owner, write: write} = context do
+    granted(context)
+
+    for sql <- [
+          "CREATE TABLE #{schema}.seen (by name)",
+          "CREATE FUNCTION #{schema}.note() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER " <>
+            "AS $$ BEGIN INSERT INTO #{schema}.seen VALUES (current_user); RETURN NEW; END $$",
+          "CREATE TABLE #{schema}.noted (v int)",
+          "CREATE TRIGGER note AFTER INSERT ON #{schema}.noted " <>
+            "FOR EACH ROW EXECUTE FUNCTION #{schema}.note()"
+        ],
+        do: Repo.query!(sql)
+
+    Repo.query!("RESET ROLE")
+
+    refute privilege?("SELECT has_function_privilege('#{write}', '#{schema}.note()', 'EXECUTE')")
+
+    assert {:ok, %{rows: [[^owner]]}} =
+             as_member("#{write}_member", [
+               "INSERT INTO #{schema}.noted VALUES (1)",
+               "SELECT by FROM #{schema}.seen"
+             ])
   end
 
   test "runs again with the same result", %{schema: schema, runtime: runtime} = context do
