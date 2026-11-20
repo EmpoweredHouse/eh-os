@@ -459,9 +459,10 @@ defmodule Ehos.Operator.ResourceControllerTest do
       # The first 5 minutes: at each pass, and the time it first failed is kept.
       mock_jobs([job(state: "Complete")])
       mock_log(ResourceCheck.printed(@result))
-      early = run(object(%{"notReadSince" => ago(120), "notReadAt" => ago(30)}))
+      since = ago(120)
+      early = run(object(%{"notReadSince" => since, "notReadAt" => ago(30)}))
       assert_received :listed
-      assert early.status["notReadSince"] == ago(120)
+      assert early.status["notReadSince"] == since
 
       # Then 5 minutes after the last read.
       mock_jobs([job(state: "Complete")])
@@ -484,22 +485,42 @@ defmodule Ehos.Operator.ResourceControllerTest do
       refute Map.has_key?(read.status, "notReadSince")
     end
 
-    test "lists the cluster's every pod, one that has ended included, its nodes and its service ranges" do
-      test = self()
+    # #1649: where a cloud's network gives pods their addresses, a pod that has ended may be the
+    # only one that shows a range is the pods'.
+    test "fails a range that only a pod that has ended holds an address in" do
+      ended = %{
+        "metadata" => %{"namespace" => "ehos-data"},
+        "status" => %{"phase" => "Succeeded", "podIPs" => [%{"ip" => "10.20.0.7"}]}
+      }
 
-      stub(KubeMock, :list_every, fn _conn, api, kind ->
-        send(test, {:listed, api, kind})
-        {:ok, cluster(kind)}
+      stub(KubeMock, :list_every, fn
+        _conn, "v1", "Pod" -> {:ok, [ended]}
+        _conn, _api, kind -> {:ok, cluster(kind)}
       end)
 
       mock_jobs([job(state: "Complete")])
       mock_log(ResourceCheck.printed(@result))
       mock_deleted(self())
-      run(object())
 
-      assert_received {:listed, "v1", "Node"}
-      assert_received {:listed, "v1", "Pod"}
-      assert_received {:listed, "networking.k8s.io/v1", "ServiceCIDR"}
+      assert %{"status" => "False", "message" => "overlap: 10.20.0.0/24 covers a pod in " <> _} =
+               condition(run(object()))
+    end
+
+    test "starts a new check with no failed read of an earlier one" do
+      mock_jobs([])
+      expect(KubeMock, :create, fn _conn, _job -> :ok end)
+
+      status =
+        run(
+          object(%{
+            "checkedAt" => ago(7_200),
+            "notReadSince" => ago(7_200),
+            "notReadAt" => ago(3_600)
+          })
+        ).status
+
+      refute Map.has_key?(status, "notReadSince")
+      refute Map.has_key?(status, "notReadAt")
     end
 
     test "keeps the Job, and writes no verdict, when the pod's log cannot be read now" do

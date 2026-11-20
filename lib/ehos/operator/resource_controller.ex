@@ -262,7 +262,7 @@ defmodule Ehos.Operator.ResourceController do
 
     case Kube.current().create(axn.conn, job) do
       result when result in [:ok, {:error, :already_exists}] ->
-        running(axn, name)
+        axn |> read_afresh() |> running(name)
 
       {:error, reason} ->
         fit(
@@ -273,6 +273,12 @@ defmodule Ehos.Operator.ResourceController do
         )
     end
   end
+
+  # A new Job's result is read at each pass for 5 minutes, whatever an earlier one's did.
+  defp read_afresh(%Axn{resource: %{"status" => %{"notReadSince" => _since}}} = axn),
+    do: Axn.update_status(axn, &Map.drop(&1, ["notReadAt", "notReadSince"]))
+
+  defp read_afresh(axn), do: axn
 
   # The first check of an object says so; a later one keeps what the last found until it ends.
   defp running(%{resource: %{"status" => %{"checkedAt" => _at}}} = axn, _name), do: axn
