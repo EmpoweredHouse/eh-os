@@ -68,7 +68,7 @@ defmodule Ehos.ClusterBrowser do
          ) do
       {:ok, response} -> {keep(jar, host, response), response}
       # Never the whole path: a sign-in link's is a credential.
-      {:error, exception} -> flunk("#{host} #{first_segment(url)}: #{inspect(reason(exception))}")
+      {:error, exception} -> flunk("#{host} #{first_segment(url)}: #{failure(exception)}")
     end
   end
 
@@ -93,7 +93,7 @@ defmodule Ehos.ClusterBrowser do
         {keep(jar, host, response), response}
 
       {:error, exception} ->
-        flunk("#{host} #{first_segment(path)}: #{inspect(reason(exception))}")
+        flunk("#{host} #{first_segment(path)}: #{failure(exception)}")
     end
   end
 
@@ -170,6 +170,14 @@ defmodule Ehos.ClusterBrowser do
   def first_segment(url),
     do: "/" <> ((URI.parse(url).path || "/") |> Path.split() |> Enum.at(1, ""))
 
-  defp reason(%{reason: reason}), do: reason
-  defp reason(exception), do: exception.__struct__
+  @doc """
+  What a failure may show of a request's error: a transport error's reason (`timeout`, `socket
+  closed`, `connection refused`, a TLS alert), which Mint words from the socket's reason, and only
+  the module of any other error, whose message can hold a request's header or a response's bytes.
+  An invalid TLS option is worded with its value, so a caller gives `transport_opts` no key or
+  password: the callers here give a CA's file alone.
+  """
+  @spec failure(Exception.t()) :: String.t()
+  def failure(%Req.TransportError{} = exception), do: Exception.message(exception)
+  def failure(exception), do: inspect(exception.__struct__)
 end

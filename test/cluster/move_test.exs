@@ -24,7 +24,7 @@ defmodule Ehos.Cluster.MoveTest do
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase
-  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, keep: 3, post_form: 5]
+  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, failure: 1, keep: 3, post_form: 5]
 
   alias Ehos.ClusterAcme
   alias Ehos.ClusterRelease
@@ -307,7 +307,7 @@ defmodule Ehos.Cluster.MoveTest do
            headers: [{"authorization", "Bearer " <> credential}, {"accept", "application/json"}]
          ) do
       {:ok, %Req.Response{status: status}} -> status
-      {:error, exception} -> flunk("GET /api/v1 at #{host}: #{inspect(exception.__struct__)}")
+      {:error, exception} -> flunk("GET /api/v1 at #{host}: #{failure(exception)}")
     end
   end
 

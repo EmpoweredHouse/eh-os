@@ -32,7 +32,9 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase
-  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, location: 2, navigate: 3, post_form: 5]
+
+  import Ehos.ClusterBrowser,
+    only: [at: 3, csrf!: 2, failure: 1, location: 2, navigate: 3, post_form: 5]
 
   alias Ehos.ClusterAcme
   alias Ehos.ClusterRelease
@@ -362,7 +364,7 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
         {Ehos.ClusterBrowser.keep(jar, host, response), {response.status, response.body}}
 
       {:error, exception} ->
-        flunk("ledger's command at #{host}: #{inspect(exception.__struct__)}")
+        flunk("ledger's command at #{host}: #{failure(exception)}")
     end
   end
 

@@ -14,7 +14,8 @@ defmodule Ehos.ClusterLedgerSignIn do
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
-  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, keep: 3, location: 2, navigate: 2]
+  import Ehos.ClusterBrowser,
+    only: [at: 3, csrf!: 2, failure: 1, keep: 3, location: 2, navigate: 2]
 
   import Ehos.ClusterCase,
     only: [
@@ -181,7 +182,7 @@ defmodule Ehos.ClusterLedgerSignIn do
            ] ++ opts
          ) do
       {:ok, response} -> {keep(jar, @ledger, response), {response.status, response.body}}
-      {:error, exception} -> flunk("#{path}: #{inspect(reason(exception))}")
+      {:error, exception} -> flunk("#{path}: #{failure(exception)}")
     end
   end
 
@@ -214,8 +215,5 @@ defmodule Ehos.ClusterLedgerSignIn do
 
   # What a failure may show of a response: its status, never its body or headers.
   defp status({:ok, %Req.Response{status: status}}), do: status
-  defp status({:error, exception}), do: {:error, exception.__struct__}
-
-  defp reason(%{reason: reason}), do: reason
-  defp reason(exception), do: exception.__struct__
+  defp status({:error, exception}), do: {:error, failure(exception)}
 end
