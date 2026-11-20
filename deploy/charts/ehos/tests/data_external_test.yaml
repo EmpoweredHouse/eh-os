@@ -129,6 +129,28 @@ tests:
       - failedTemplate:
           errorPattern: "billing: host must be a lowercase DNS name"
 
+  # #1774: Cloud SQL's certificate names the instance with a trailing dot, and TLS matches only that.
+  - it: takes a host with one trailing dot, as a certificate may write it
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          host: a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: refuses a host with two trailing dots
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          host: billing-db.example.com..
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: host must be a lowercase DNS name"
+
   - it: refuses a port past 65535
     set:
       dataResources.postgres: []

@@ -83,6 +83,30 @@ defmodule Ehos.ResourcesTest do
                 ]}
     end
 
+    # #1774: Cloud SQL's certificate names the instance with a trailing dot, and TLS matches only
+    # that, so the name is kept as given.
+    test "keeps a host's trailing dot, and refuses two" do
+      entry = fn host ->
+        Jason.encode!([
+          %{
+            "name" => "billing",
+            "kind" => "postgres",
+            "provider" => "external",
+            "version" => 18,
+            "host" => host,
+            "port" => 5432,
+            "database" => "apps"
+          }
+        ])
+      end
+
+      assert {:ok, [%{host: "a1bb33a926af.us-east1.sql.goog."}]} =
+               Resources.settings(entry.("a1bb33a926af.us-east1.sql.goog."))
+
+      assert {:error, message} = Resources.settings(entry.("billing-db.example.com.."))
+      assert message =~ "not a lowercase DNS name"
+    end
+
     test "is refused, naming the entry, when where a database is is wrong or not its own" do
       external = %{
         "name" => "billing",

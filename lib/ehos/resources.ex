@@ -90,8 +90,10 @@ defmodule Ehos.Resources do
   # What the chart gives a resource, which a registration keeps up to date.
   @registered [:kind, :provider, :version, :session_connections | @location]
 
-  # A lowercase DNS name with a dot, whose last label starts with a letter, so not an address.
-  @host ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+  # A lowercase DNS name with a dot, whose last label starts with a letter, so not an address. One
+  # trailing dot is kept as the chart gives it: Cloud SQL's certificate names the instance with it,
+  # and TLS matches the name only in that form (#1774).
+  @host ~r/\A([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\.?\z/
 
   @typedoc """
   A resource as the chart lists it. `host`, `port` and `database` are an `external` one's, and nil
