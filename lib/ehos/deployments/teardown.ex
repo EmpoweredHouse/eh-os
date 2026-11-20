@@ -26,11 +26,15 @@ defmodule Ehos.Deployments.Teardown do
   def settle_teardowns(objects, listed_at) when is_map(objects) do
     live = by_deployment(objects)
 
+    # D-188: and a preview's copy of a utility service withdrawn while the preview lives.
     torn_down =
       Repo.all(
         from d in Deployment,
           join: e in assoc(d, :environment),
-          where: d.id in ^Map.values(live) and not is_nil(e.removed_at),
+          where:
+            d.id in ^Map.values(live) and
+              (not is_nil(e.removed_at) or
+                 (d.state == :withdrawn and not is_nil(d.from_template_id))),
           select: d.id
       )
       |> MapSet.new()
@@ -117,6 +121,39 @@ defmodule Ehos.Deployments.Teardown do
             Ehos.Cluster.describe(reason)
         )
     end
+  end
+
+  # D-188: once a preview's deployment that withdrew copies of utility services has committed, the
+  # object each wrote, found by the deployment its spec names, as a teardown's are. One the cluster
+  # refuses, or a listing that fails, is left to the poller's next pass (`settle_teardowns/2`).
+  @spec delete_withdrawn_objects([Ecto.UUID.t()]) :: :ok
+  def delete_withdrawn_objects([]), do: :ok
+
+  def delete_withdrawn_objects(ids) do
+    withdrawn =
+      MapSet.new(
+        Repo.all(
+          from d in Deployment,
+            where: d.id in ^ids and d.state == :withdrawn and not is_nil(d.from_template_id),
+            select: d.id
+        )
+      )
+
+    _deleted =
+      case Cluster.current().deployment_objects() do
+        {:ok, listed} ->
+          for {object, deployment} <- by_deployment(listed),
+              MapSet.member?(withdrawn, deployment),
+              do: deployment_object_deleted(object)
+
+        {:error, reason} ->
+          Logger.warning(
+            "The deployment objects were not listed, and are on the next pass: " <>
+              Ehos.Cluster.describe(reason)
+          )
+      end
+
+    :ok
   end
 
   @spec any_object_in(String.t()) :: {:ok, boolean()} | {:error, Ehos.Cluster.error()}

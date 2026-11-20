@@ -348,15 +348,27 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
+          scope
+          |> decided(environment, image, parsed, Keyword.put(opts, :graph, graph))
+          |> with_copies_withdrawn()
         end)
 
       given_and_realised_once_decided(scope, decided)
     end
   end
 
-  defp given_and_realised_once_decided(scope, {:ok, deployment}),
-    do: given_and_realised(scope, deployment)
+  # D-188: the copies a preview's deployment withdrew, whose objects are deleted once it commits.
+  defp with_copies_withdrawn({:ok, deployment, opts}) do
+    withdrawn = get_in(opts, [:details, "copies_withdrawn"]) || []
+    {:ok, {deployment, withdrawn}, opts}
+  end
+
+  defp with_copies_withdrawn(refused), do: refused
+
+  defp given_and_realised_once_decided(scope, {:ok, {deployment, withdrawn}}) do
+    :ok = Teardown.delete_withdrawn_objects(withdrawn)
+    given_and_realised(scope, deployment)
+  end
 
   defp given_and_realised_once_decided(_scope, refused), do: refused
 
@@ -637,7 +649,9 @@ defmodule Ehos.Deployments do
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
-         copies = Copies.wanted(entries, environment),
+         {copies, skipped} = Copies.wanted(entries, environment),
+         # D-188, D-190: a copy the template no longer gives, before the quota is counted.
+         withdrawn = Copies.withdrawn(environment, copies),
          # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once;
          # D-188: with the copies it brings.
          :ok <- Fit.roomy(environment, [{known, runtime} | Copies.workloads(copies)]),
@@ -671,6 +685,7 @@ defmodule Ehos.Deployments do
         )
 
       made = copied(environment, application, copies)
+      copies_record = Map.merge(copies_named(made), withdrawn_named(skipped, withdrawn))
 
       {:ok, deployment,
        scope: {:application, application.id, environment.id},
@@ -680,7 +695,7 @@ defmodule Ehos.Deployments do
            "activation" => activation,
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
          })
-         |> Map.merge(copies_named(made))}
+         |> Map.merge(copies_record)}
     end
   end
 
@@ -796,6 +811,12 @@ defmodule Ehos.Deployments do
 
   defp copies_named({made, withdrawn}),
     do: %{"copies" => made, "agreements_withdrawn" => withdrawn}
+
+  # D-188, rule 3: the entries skipped and why, and the copies withdrawn, where there are any.
+  defp withdrawn_named(skipped, withdrawn) do
+    %{"copies_skipped" => skipped, "copies_withdrawn" => withdrawn}
+    |> Map.reject(fn {_key, value} -> value == [] end)
+  end
 
   defp taken(nil), do: :ok
   defp taken(%Build{id: id}), do: Builds.take(id)
