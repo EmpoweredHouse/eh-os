@@ -22,37 +22,61 @@ defmodule Ehos.Deployments.Fit do
   # the deployments in force, which carry what each asked for: a sentence for each reason, then one
   # that says how to make room, and whose quota it is.
   @spec room(Environment.t(), Application.t() | nil, EhosYaml.t()) :: {[String.t()], String.t()}
-  def room(environment, application, %EhosYaml{compute: compute}) do
-    held = Quotas.of(environment)
+  def room(environment, application, runtime), do: room(environment, [{application, runtime}])
 
-    room_in(
-      held,
-      environment,
-      application && application.id,
-      compute_map(compute),
-      in_force_pods(in_force_compute(environment), held.limits)
-    )
+  # D-188, rule 3: an application's deployment and the copies of utility services it brings into a
+  # pull request preview are counted together, each in place of what it replaces, with room for one
+  # rollout, the largest: their objects are written at once, so a second rollout's pods may wait on
+  # the quota until the first is done. The first is the application's; each copy after it is named
+  # in its sentences.
+  defp room(environment, workloads) do
+    held = Quotas.of(environment)
+    pods = in_force_pods(in_force_compute(environment), held.limits)
+
+    owns =
+      Enum.map(workloads, fn {application, %EhosYaml{compute: compute}} ->
+        {application, compute_map(compute)}
+      end)
+
+    room_in(held, environment, owns, pods)
   end
 
-  # Of `pods`, the deployments in force there as `in_force_pods/2` counts them, a deployment of
-  # application `own` asking for `compute` against `held`, the environment's quota and limits. When
-  # it does not fit, the last sentence says how to make room (#1524).
-  defp room_in(held, environment, own, compute, pods) do
+  # Of `pods`, the deployments in force there as `in_force_pods/2` counts them, the deployments
+  # `owns`, each an application and the compute it asks for, against `held`, the environment's
+  # quota and limits. When they do not fit, the last sentence says how to make room (#1524).
+  defp room_in(held, environment, owns, pods) do
     %{quota: quota, limits: limits, whose: whose} = held
-    given = compute |> Room.compute_resources() |> Room.given(limits)
+    ids = for {application, _compute} <- owns, application, do: application.id
 
-    steady = [Room.footprint(given) | for({id, pod} <- pods.largest, id != own, do: pod)]
-    extra = [pods.grants_job | Map.get(pods.each, own, [])]
+    givens =
+      for {application, compute} <- owns,
+          do: {application, compute |> Room.compute_resources() |> Room.given(limits)}
 
-    container = Room.refusals(given, limits)
+    steady =
+      for({_application, given} <- givens, do: Room.footprint(given)) ++
+        for({id, pod} <- pods.largest, id not in ids, do: pod)
+
+    extra = [pods.grants_job | Enum.flat_map(ids, &Map.get(pods.each, &1, []))]
+
+    container =
+      for {application, given} <- givens, do: {application, Room.refusals(given, limits)}
+
     short = Room.shortfalls(quota, steady, extra)
+    [_own | copies] = owns
+    with_copies = with_copies(for {application, _compute} <- copies, do: application.name)
 
     reasons =
-      for(reason <- container, do: "needs.compute in #{environment.name}: #{reason}") ++
+      for(
+        {application, refused} <- container,
+        reason <- refused,
+        do: "needs.compute#{of_copy(application, owns)} in #{environment.name}: #{reason}"
+      ) ++
         for %{key: key, needed: needed, quota: bound} <- short do
-          "#{key}: the applications in #{environment.name} with this one, and room for one " <>
-            "rollout, need #{needed}; #{whose}, holds #{bound}"
+          "#{key}: the applications in #{environment.name} with this one#{with_copies}, and " <>
+            "room for one rollout, need #{needed}; #{whose}, holds #{bound}"
         end
+
+    container = Enum.flat_map(container, &elem(&1, 1))
 
     found = %{
       container: container,
@@ -63,6 +87,13 @@ defmodule Ehos.Deployments.Fit do
 
     {reasons ++ make_room(reasons, held, environment, found), whose}
   end
+
+  defp with_copies([]), do: ""
+  defp with_copies(names), do: " and its copies of #{Enum.join(names, ", ")}"
+
+  # A copy's container is named by its service; the application's own is not.
+  defp of_copy(application, [{application, _compute} | _copies]), do: ""
+  defp of_copy(application, _owns), do: " of #{application.name}"
 
   # How to make room, as one sentence that ends the reasons, since every reader of the refusal
   # reads the same one and it names whom to ask by capability:
@@ -177,7 +208,10 @@ defmodule Ehos.Deployments.Fit do
 
     unfit =
       for {id, compute} <- Enum.uniq_by(rows, &elem(&1, 0)),
-          not match?({[], _whose}, room_in(held, environment, id, compute, pods)),
+          not match?(
+            {[], _whose},
+            room_in(held, environment, [{%Application{id: id}, compute}], pods)
+          ),
           do: id
 
     if unfit == [],
@@ -189,10 +223,25 @@ defmodule Ehos.Deployments.Fit do
   # The same, under the environment's lock, as the decision refuses it: its reasons recorded.
   @spec roomy(Environment.t(), Application.t() | nil, EhosYaml.t()) ::
           :ok | {:error, :no_room, [{:details, map()}]}
-  def roomy(environment, application, runtime) do
-    case room(environment, application, runtime) do
-      {[], _whose} -> :ok
-      {reasons, _whose} -> {:error, :no_room, details: %{"room" => reasons}}
+  def roomy(environment, application, runtime), do: roomy(environment, [{application, runtime}])
+
+  @doc """
+  Whether `workloads` fit `environment` together, as `roomy/3` asks of one: an application's
+  deployment first, then each copy of a utility service it brings into a pull request preview
+  (D-188, rule 3), whose services the refusal names.
+  """
+  @spec roomy(Environment.t(), [{Application.t() | nil, EhosYaml.t()}]) ::
+          :ok | {:error, :no_room, keyword()}
+  def roomy(environment, [_own | copies] = workloads) do
+    case room(environment, workloads) do
+      {[], _whose} ->
+        :ok
+
+      {reasons, _whose} ->
+        {:error, :no_room, details: Map.merge(%{"room" => reasons}, copied(copies))}
     end
   end
+
+  defp copied([]), do: %{}
+  defp copied(copies), do: %{"services" => for({service, _runtime} <- copies, do: service.name)}
 end

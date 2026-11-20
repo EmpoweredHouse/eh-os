@@ -18,7 +18,7 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 0 · The decision | ☑ | D-188, accepted on 18 November 2026, in [#1710](https://github.com/EmpoweredHouse/eh-os/pull/1710) |
 | 1 · An environment template holds service entries | ☑ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744); [#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748), [EmpoweredHouse/ehos-tools#1011](https://github.com/EmpoweredHouse/ehos-tools/pull/1011) |
 | 1a · The application's side removes a service entry too | ☑ | [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762); [#1765](https://github.com/EmpoweredHouse/eh-os/pull/1765), [EmpoweredHouse/ehos-tools#1021](https://github.com/EmpoweredHouse/ehos-tools/pull/1021) |
-| 2 · A preview gets a copy of the service when the application is deployed | ☐ | |
+| 2 · A preview gets a copy of the service when the application is deployed | ◐ | [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766) |
 | 3 · A copy is skipped, withdrawn and taken down | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · `ehosctl` and the cluster end to end | ☐ | |
@@ -27,7 +27,7 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 **Current:** steps 1 and 1a are done: an environment template holds service entries, and either
 side removes one ([D-190](../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
 
-**Next:** step 2.
+**Next:** step 2, under way.
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
@@ -91,10 +91,11 @@ secret of the service with no value in the preview or as the template's default 
 never a production value (FM-23). D-98's check that only the environment's application is deployed
 there admits the copy, and still refuses a person who deploys a utility service there by hand. A
 promotion of the service in the source reaches a preview at the application's next deployment.
-Before it counts the quota, the deployment withdraws each copy from the template, and its service
-agreement, whose service the template no longer names for the application (D-190). Depends on step
-1a. Ends with D-188's Confirmation tests on the copy, its address, its secrets, its refusals, the
-promotion, and the deployment by hand, and D-190's on the withdrawal of a copy whose entry is gone.
+An entry that cannot be copied for a reason step 3 records (its setter lost the authority, the
+source has no version in force, a host not agreed to) is passed over until step 3. The copy and
+its service agreement keep the template as their origin. Depends on step 1a. Ends with D-188's
+Confirmation tests on the copy, its address, its secrets, its refusals, the promotion, and the
+deployment by hand.
 
 ### 3 · A copy is skipped, withdrawn and taken down
 
@@ -103,9 +104,14 @@ a copy from the template already there is withdrawn, with its service agreement,
 no longer asks is put in force. An entry is skipped, and the skip recorded, when a setter no longer
 holds the authority that set it, when the source has no version of the service in force, or when
 that version names a host the entry did not agree to; the application is then deployed with no
-address. D-100's teardown withdraws the copy and its service agreement with the preview. The copy
+address. Before it counts the quota, the deployment withdraws each copy from the template, and its
+service agreement, whose service the template no longer names for the application (D-190). Each
+withdrawal of one deployment in a live environment is new: its state, its version in force, its
+agreement and its object. D-100's teardown withdraws the copy and its service agreement with the
+preview. The copy
 and its service agreement are listed, withdrawn and logged as any other there. Depends on step 2.
-Ends with D-188's Confirmation tests on the pass, the withdrawal, the skips and the teardown.
+Ends with D-188's Confirmation tests on the pass, the withdrawal, the skips and the teardown, and
+D-190's on the withdrawal of a copy whose entry is gone.
 
 ### 4 · The console
 

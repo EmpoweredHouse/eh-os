@@ -15,13 +15,16 @@ defmodule Ehos.Services.Agreement do
   promotion that added hosts, and `application_hosts`, each `host:port` agreed to. Withdrawing the
   application's side clears them, and so does giving the service agreement again after a
   withdrawal.
+
+  `from_template` is the environment template whose service entry gave it, in a pull request
+  preview (D-188); nil for one a person gave.
   """
 
   use Ecto.Schema
 
   alias Ehos.Applications.Application
   alias Ehos.Authority.Principal
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Template}
 
   @type t :: %__MODULE__{}
 
@@ -34,6 +37,7 @@ defmodule Ehos.Services.Agreement do
     belongs_to :agreed_by, Principal
     field :withdrawn_at, :utc_datetime_usec
     belongs_to :application_agreed_by, Principal
+    belongs_to :from_template, Template
     field :application_agreed_at, :utc_datetime_usec
     field :application_hosts, {:array, :string}, default: []
 

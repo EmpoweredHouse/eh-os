@@ -2,9 +2,9 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   @moduledoc """
   The service entries of an environment template (D-188, rules 1 and 2): for one application, a
   utility service it may call, and a production environment, the source, whose version in force of
-  the service its ephemeral environments made from the template are to get a copy of. Nothing is
-  copied yet: a later step of D-188 copies the service at the application's deployment, and checks
-  each setter's authority again then.
+  the service its ephemeral environments made from the template are to get a copy of. The
+  application's deployment there makes the copy (`Ehos.Deployments`), and checks each setter's
+  authority again then.
 
   - **The service's side** sets and removes an entry: a person who holds `ehos.application.deploy`
     over the service, at its scope or the whole platform. `ehos.environment.manage` is not enough.
@@ -158,6 +158,25 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
       :not_found -> {:error, :not_found}
       :service -> remove_as_service(scope, {application, template, service}, given)
     end
+  end
+
+  @doc """
+  The service entries of the template `template_id` for the application `application_id`, each
+  with its service and its source, in the order of the services' ids, for the deployment that
+  copies them (D-188, rule 3). The template's row is held shared until the deployment's
+  transaction ends, so no entry is set, agreed to, withdrawn or removed while it decides. It reads
+  without a scope and decides nothing: the deployment checks each entry's setters itself.
+  """
+  @spec for_copies(Ecto.UUID.t(), Ecto.UUID.t()) :: [TemplateServiceEntry.t()]
+  def for_copies(template_id, application_id) do
+    _held = Repo.one(from t in Template, where: t.id == ^template_id, lock: "FOR SHARE")
+
+    Repo.all(
+      from e in TemplateServiceEntry,
+        where: e.template_id == ^template_id and e.application_id == ^application_id,
+        order_by: e.service_id,
+        preload: [:service, :source]
+    )
   end
 
   # D-190: the application's side is asked first, with nothing recorded, so that a caller who acts

@@ -2,8 +2,8 @@ defmodule Ehos.Environments.TemplateServiceEntry do
   @moduledoc """
   A service entry on an environment template (D-188): one application, one utility service it may
   call, and one production environment, the source, whose version in force of the service an
-  ephemeral environment of the application made from the template is to get a copy of. A later
-  step of D-188 makes the copy; until then the entry is kept and copies nothing.
+  ephemeral environment of the application made from the template is to get a copy of. The
+  application's deployment there makes the copy (`Ehos.Deployments`).
 
   Set by a person who holds `ehos.application.deploy` over the service, kept as `set_by`. Where the
   service's version in force in the source names hosts outside the installation, the application's

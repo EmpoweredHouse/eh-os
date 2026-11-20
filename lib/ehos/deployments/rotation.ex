@@ -293,7 +293,9 @@ defmodule Ehos.Deployments.Rotation do
         # deployer it replaces, whom four eyes compares an approver with, and the identity a
         # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
         deployed_by_id: latest.deployed_by_id,
-        deployed_through_id: latest.deployed_through_id
+        deployed_through_id: latest.deployed_through_id,
+        # D-188: a utility service's copy in a preview stays the template's.
+        from_template_id: latest.from_template_id
       })
 
     :ok = Landscape.carry(latest, deployment)

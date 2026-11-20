@@ -62,8 +62,8 @@ defmodule Ehos.ServiceCopiesFixtures do
   The service of `c` in force and active in `c.production`, naming `egress` (each
   `%{"host" => …, "port" => …}`), and its application.
   """
-  def service_in_production(c, egress \\ []) do
-    _active = promoted(c, c.service, service_manifest(c.service, egress))
+  def service_in_production(c, egress \\ [], needs \\ %{}) do
+    _active = promoted(c, c.service, service_manifest(c.service, egress, needs))
     Applications.get_application_by_name(c.service)
   end
 
@@ -75,8 +75,11 @@ defmodule Ehos.ServiceCopiesFixtures do
     Applications.get_application_by_name(c.caller)
   end
 
-  @doc "A utility service's manifest, naming the hosts outside `egress`."
-  def service_manifest(name, egress) do
+  @doc """
+  A utility service's manifest, naming the hosts outside `egress`, and the other needs `needs`
+  (as `%{"secrets" => […]}`).
+  """
+  def service_manifest(name, egress, needs \\ %{}) do
     Jason.encode!(%{
       "schema" => "ehos.manifest/v9",
       "ehos_yaml" => "ehos.yaml/v8",
@@ -84,7 +87,7 @@ defmodule Ehos.ServiceCopiesFixtures do
       "application" => name,
       "serves" => [%{"name" => "http", "port" => 8080}],
       "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"},
-      "needs" => if(egress == [], do: %{}, else: %{"egress" => egress})
+      "needs" => Map.merge(if(egress == [], do: %{}, else: %{"egress" => egress}), needs)
     })
   end
 
@@ -119,6 +122,9 @@ defmodule Ehos.ServiceCopiesFixtures do
         limit: 1
     ) || created_ephemeral(c, name)
   end
+
+  @doc "A new ephemeral environment of the application `name`, made from the template of `c`."
+  def preview(c, name), do: created_ephemeral(c, name)
 
   defp created_ephemeral(c, name) do
     {:ok, ephemeral} =

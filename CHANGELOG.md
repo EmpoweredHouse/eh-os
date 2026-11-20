@@ -16,8 +16,12 @@ GitHub (`docs/releases.md`).
   deploy the service sets an entry. A person who may deploy the service, or one who may approve
   the application's releases, removes it. Where the service sends data to hosts outside the
   installation, a person who may approve the application's releases agrees to those hosts.
-  EHOS's API lists, sets and removes the entries. A template that holds one is not removed. No
-  preview gets a copy yet.
+  EHOS's API lists, sets and removes the entries. A template that holds one is not removed.
+- A deployment of an application to an ephemeral environment made from an environment template
+  puts each utility service the template names for it, and the version asks for, in force there
+  too: the build in force in the entry's production environment. The application may call it
+  there. If the copy does not fit the quota, or a secret of the service has no value there, EHOS
+  refuses the deployment and names the service. A copy stays until the environment is removed.
 
 ### Security
 

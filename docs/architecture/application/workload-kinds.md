@@ -147,10 +147,14 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   entry whose copy cannot be made stops the previews only until such a person removes it and the
   application is deployed there again
   ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
-  Not built ([#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713)): a template holds the
-  entries, and either side removes one ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748),
-  [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762)). Nothing is copied: only the application that owns an ephemeral environment is
-  deployed there, so a preview runs without the services it asks for.
+  Built in part ([#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713)): a template holds
+  the entries, either side removes one, and the application's deployment makes each copy and its
+  service agreement, or is refused when a copy cannot be made
+  ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748),
+  [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762),
+  [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766)). Not built: no copy is withdrawn
+  while the preview lives, whether its entry is removed or the application stops asking for it, and
+  an entry passed over is not recorded.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
   of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).

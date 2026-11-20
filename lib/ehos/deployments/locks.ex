@@ -19,7 +19,9 @@ defmodule Ehos.Deployments.Locks do
   # name another pair's may be: what makes a name or a binding free cannot change between the check
   # and the write. The environment's lock is always taken first. They share the environment's row,
   # as a binding does, so a removal waits for them or is seen by them (D-58). The application's row
-  # is taken after it. Anything that takes the two the other way round does not deadlock with them
+  # is taken after it. A preview's copy of a utility service (D-188) takes its object's lock after
+  # the rows, which is safe only while every other taker of it holds the environment's lock first or
+  # takes no row. Anything that takes the two the other way round does not deadlock with them
   # only because both share the environment's row, which shares do not wait for: neither may take it
   # FOR UPDATE.
   @spec held(Environment.t(), String.t()) ::
