@@ -15,14 +15,15 @@ defmodule Ehos.Operator.ResourceCheck do
       The probe signs in with a password of its own, never the managing role's: a server, or
       whoever answers in its place, that asks for one without TLS learns nothing;
     * `version`: PostgreSQL 16 or later, and the major version the chart lists;
-    * `superuser`, `createDatabase`, `createRole`: the managing role is no superuser, may not
-      create databases, and may create roles;
+    * `superuser`, `createDatabase`, `createRole`, `replication`, `bypassRls`: the managing role
+      is no superuser, may not create databases, may create roles, and may neither replicate nor
+      bypass row security;
     * `grantConnect`: the managing role holds `CONNECT WITH GRANT OPTION` on the database, which
       the provisioning Job grants to each role it makes (D-189);
     * `memberships`: the managing role is a member, itself or through another role, of no role
-      but an `ehos_` one that may log in to nothing more: not of a provider's administrator role,
-      nor of a predefined role, nor of a superuser, nor of a role that may create databases or
-      pass row security;
+      but an `ehos_` one that it made, by the grant `CREATE ROLE` recorded alone, and that may log
+      in to nothing more: not of a provider's administrator role, nor of a predefined role, nor
+      of a superuser, nor of a role that may create databases or pass row security;
     * `publicDatabase`: `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database;
     * `publicConnect`: `PUBLIC` holds no `CONNECT` on a database that takes connections, this one
       included, a provider's own aside: the roles EHOS makes connect through their own grant
@@ -42,7 +43,7 @@ defmodule Ehos.Operator.ResourceCheck do
   schema in another database or none included, but the managing role: how many, and up to twenty,
   each with what it may do with the group, whoever granted it.
 
-  The result also says what the check signed in with (`signed_in_with/1`): the CA's SHA-256 and
+  The result also says what the check signed in with (`signed_in_with/2`): the CA's SHA-256 and
   the managing role, which the provisioning Job holds itself to (#1720).
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
@@ -92,35 +93,60 @@ defmodule Ehos.Operator.ResourceCheck do
     :ok
   end
 
+  @typedoc """
+  The CA a Job verifies the server against, read once from `PGSSLROOTCERT` (#1747): the SHA-256
+  of the file, which the check reports, and the certificates it holds, which every connection is
+  given, so a file that changes meanwhile is not read again.
+  """
+  @type ca :: %{digest: String.t(), certificates: [binary()]}
+
   @doc """
-  What a Job signs in with, from its variables: the SHA-256 of the CA it verifies the server
-  against (`PGSSLROOTCERT`) and the managing role (`PGUSER`). The check reports it, and the
+  Reads the CA at `PGSSLROOTCERT` once. A file that holds no certificate, or that is not PEM,
+  gives none, and `reached/1` then fails the `certificate` line before it connects.
+  """
+  @spec ca(%{optional(String.t()) => String.t()}) :: ca()
+  # sobelow_skip ["Traversal.FileModule"]
+  # The path is the Job's PGSSLROOTCERT, which EHOS's code sets and admission holds to one value.
+  def ca(env) do
+    pem = env |> JobEnvironment.fetch!("PGSSLROOTCERT") |> File.read!()
+
+    %{
+      digest: :sha256 |> :crypto.hash(pem) |> Base.encode16(case: :lower),
+      certificates: certificates(pem)
+    }
+  end
+
+  # :public_key raises a FunctionClauseError or a MatchError, among others, on a PEM it cannot
+  # split; the chart takes any text as an entry's ca.
+  defp certificates(pem) do
+    for {:Certificate, der, :not_encrypted} <- :public_key.pem_decode(pem), do: der
+  rescue
+    _not_pem -> []
+  end
+
+  @doc """
+  What a Job signs in with, from its variables and the CA it read (`ca/1`): the SHA-256 of the CA
+  it verifies the server against and the managing role (`PGUSER`). The check reports it, and the
   provisioning Job refuses to sign in with another (`Ehos.Operator.Provision`, #1720): a CA or a
   role that no check has seen is not used.
   """
-  @spec signed_in_with(%{optional(String.t()) => String.t()}) :: %{String.t() => String.t()}
-  # sobelow_skip ["Traversal.FileModule"]
-  # The path is the Job's PGSSLROOTCERT, which EHOS's code sets and admission holds to one value.
-  def signed_in_with(env) do
-    ca = env |> JobEnvironment.fetch!("PGSSLROOTCERT") |> File.read!()
-
-    %{
-      "caDigest" => :sha256 |> :crypto.hash(ca) |> Base.encode16(case: :lower),
-      "role" => JobEnvironment.fetch!(env, "PGUSER")
-    }
-  end
+  @spec signed_in_with(%{optional(String.t()) => String.t()}, ca()) :: %{
+          String.t() => String.t()
+        }
+  def signed_in_with(env, ca),
+    do: %{"caDigest" => ca.digest, "role" => JobEnvironment.fetch!(env, "PGUSER")}
 
   @doc "The line of the log that holds `result`, which the operator reads."
   @spec printed(result()) :: String.t()
   def printed(result), do: @marker <> Jason.encode!(result)
 
   defp check(env) do
-    # #1720: read before the connections, so a CA that changes meanwhile is not reported as the
-    # one the server was verified against.
-    with_what = signed_in_with(env)
+    # #1720, #1747: read once, before the connections, which are given what was read: the CA
+    # reported is the one the server was verified against.
+    ca = ca(env)
 
-    with {:ok, lines} <- signed_in(env),
-         {:ok, conn} <- Postgrex.start_link(connection(env, :tls)) do
+    with {:ok, lines} <- signed_in(env, ca),
+         {:ok, conn} <- Postgrex.start_link(connection(env, ca)) do
       {:ok, result} =
         Postgrex.transaction(conn, fn conn ->
           checked(
@@ -131,7 +157,7 @@ defmodule Ehos.Operator.ResourceCheck do
           )
         end)
 
-      Map.put(result, "checkedWith", with_what)
+      Map.put(result, "checkedWith", signed_in_with(env, ca))
     else
       {:failed, lines} -> %{"checks" => lines}
     end
@@ -139,8 +165,8 @@ defmodule Ehos.Operator.ResourceCheck do
 
   # The first four lines: each opens a connection of its own, which says why it failed where a
   # pool would not.
-  defp signed_in(env) do
-    with :ok <- reached(connection(env, :tls)) do
+  defp signed_in(env, ca) do
+    with :ok <- reached(connection(env, ca)) do
       lines = [
         passed("reachable", "The server answers at #{env["PGHOST"]}:#{env["PGPORT"]}."),
         passed("certificate", "Its certificate verifies by name against the entry's ca."),
@@ -162,6 +188,24 @@ defmodule Ehos.Operator.ResourceCheck do
   """
   @spec reached(keyword()) :: :ok | {:failed, [line()]}
   def reached(options) do
+    if no_certificate?(options[:ssl]), do: no_certificate(), else: answered(options)
+  end
+
+  defp no_certificate?(ssl) when is_list(ssl), do: Keyword.get(ssl, :cacerts) == []
+  defp no_certificate?(_ssl), do: false
+
+  # A CA with no certificate is refused before any connection, whatever TLS would do with none.
+  defp no_certificate,
+    do:
+      {:failed,
+       [
+         failed(
+           "certificate",
+           "The entry's ca holds no certificate in PEM. Correct the ca of its entry."
+         )
+       ]}
+
+  defp answered(options) do
     case connected(options) do
       {:ok, state} ->
         disconnected(state)
@@ -345,10 +389,10 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   defp role(query) do
-    [[superuser, create_database, create_role]] =
+    [[superuser, create_database, create_role, replication, bypass_rls]] =
       query.(
-        "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_catalog.pg_roles " <>
-          "WHERE rolname = current_user",
+        "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls " <>
+          "FROM pg_catalog.pg_roles WHERE rolname = current_user",
         []
       )
 
@@ -365,6 +409,19 @@ defmodule Ehos.Operator.ResourceCheck do
         "createRole",
         "The managing role may create roles.",
         "The managing role may not create roles. Run ALTER ROLE with CREATEROLE for it."
+      ),
+      # #1553: D-170's managing role has CREATEROLE and nothing else.
+      line(
+        not replication,
+        "replication",
+        "The managing role may not replicate.",
+        "The managing role may replicate. Run ALTER ROLE with NOREPLICATION for it."
+      ),
+      line(
+        not bypass_rls,
+        "bypassRls",
+        "The managing role may not bypass row security.",
+        "The managing role may bypass row security. Run ALTER ROLE with NOBYPASSRLS for it."
       ),
       grant_connect(query),
       memberships(query)
@@ -394,33 +451,70 @@ defmodule Ehos.Operator.ResourceCheck do
     do: "The managing role is a superuser. Give EHOS a role of its own that is not one."
 
   # D-170: a member, itself or through another role, of no role but those it made, which EHOS
-  # names ehos_. `\_` matches the underscore alone.
+  # names ehos_. `\_` matches the underscore alone. #1667: a role it made is one whose grant
+  # CREATE ROLE recorded, as the provisioning Job's claim asks (Ehos.Operator.Provision): ADMIN
+  # alone, from the bootstrap superuser, oid 10, which only a superuser can record as a grant's
+  # grantor. A role another role made and granted it, its name ehos_ too, and any other grant of
+  # a role it made, which would let it act as that role, fail the line.
   defp memberships(query) do
     rows =
       query.(
         """
-        WITH RECURSIVE held(oid) AS (
-          SELECT roleid FROM pg_catalog.pg_auth_members
-          WHERE member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user)
+        WITH RECURSIVE me AS (
+          SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user
+        ), held(oid) AS (
+          SELECT roleid FROM pg_catalog.pg_auth_members WHERE member = (SELECT oid FROM me)
           UNION
           SELECT a.roleid FROM pg_catalog.pg_auth_members a JOIN held ON a.member = held.oid
         )
-        SELECT r.rolname FROM held JOIN pg_catalog.pg_roles r ON r.oid = held.oid
+        SELECT r.rolname, made.roleid IS NOT NULL
+        FROM held JOIN pg_catalog.pg_roles r ON r.oid = held.oid
+        LEFT JOIN pg_catalog.pg_auth_members made ON made.roleid = r.oid
+          AND made.member = (SELECT oid FROM me) AND made.grantor = 10 AND made.admin_option
+          AND r.rolname LIKE 'ehos\\_%'
         WHERE r.rolname NOT LIKE 'ehos\\_%' OR r.rolsuper OR r.rolcreatedb OR r.rolbypassrls
-          OR r.rolreplication
+          OR r.rolreplication OR made.roleid IS NULL
+          OR EXISTS (
+            SELECT FROM pg_catalog.pg_auth_members a
+            WHERE a.roleid = r.oid AND a.member = (SELECT oid FROM me)
+              AND (a.grantor <> 10 OR NOT a.admin_option OR a.inherit_option OR a.set_option)
+          )
         ORDER BY r.rolname
         """,
         []
       )
 
-    case List.flatten(rows) do
-      [] ->
+    {own, others} = Enum.split_with(rows, fn [_role, made] -> made end)
+
+    case {Enum.map(own, &hd/1), Enum.map(others, &hd/1)} do
+      {[], []} ->
         passed("memberships", "The managing role is a member of no role but EHOS's own.")
 
-      roles ->
+      {[], roles} ->
         failed("memberships", "The managing role is a member of #{held(roles)}.")
+
+      {made, []} ->
+        failed("memberships", made_grants(made))
+
+      {made, roles} ->
+        failed(
+          "memberships",
+          "The managing role is a member of #{held(roles)}. " <> made_grants(made)
+        )
     end
   end
+
+  # #1667: a role the managing role made, held by more than CREATE ROLE's grant, or given more
+  # than a role of EHOS's needs. Revoking that grant whole would take the managing role's ADMIN
+  # OPTION too, which EHOS needs to provision there.
+  defp made_grants(made),
+    do:
+      "The managing role made #{Enum.join(made, ", ")}, and holds each by another grant than " <>
+        "CREATE ROLE's, or with INHERIT or SET, or a role has more rights than EHOS gives. " <>
+        "Revoke each other grant, and the INHERIT and SET options, as their grantor, or as the " <>
+        "managing role for a grant it made itself; keep the ADMIN OPTION. Undo with ALTER ROLE " <>
+        "what was given to the role. " <>
+        "\\drg in psql lists each grant with its grantor."
 
   # #1716: the line goes to every reader of the resource, and a role of the company's own can be
   # a person's, whose name on Cloud SQL is their address. It names only PostgreSQL's, a
@@ -682,10 +776,11 @@ defmodule Ehos.Operator.ResourceCheck do
   end
 
   @doc """
-  Postgrex's options from libpq's variables: `:tls` verifies the server's certificate against
-  `PGSSLROOTCERT` and checks its name, `:plain` connects without TLS. A bounded wait either way.
+  Postgrex's options from libpq's variables: with a `ca/1`, it verifies the server's certificate
+  against the certificates read from `PGSSLROOTCERT`, never the file again, and checks its name;
+  `:plain` connects without TLS. A bounded wait either way.
   """
-  @spec connection(%{String.t() => String.t()}, :tls | :plain) :: keyword()
+  @spec connection(%{String.t() => String.t()}, ca() | :plain) :: keyword()
   def connection(env, tls) do
     [
       hostname: JobEnvironment.fetch!(env, "PGHOST"),
@@ -703,8 +798,9 @@ defmodule Ehos.Operator.ResourceCheck do
     ]
   end
 
-  # Postgrex adds verify_peer and the host name check for a CA file (Ehos.Repo.TLS).
-  defp ssl(env, :tls), do: [cacertfile: JobEnvironment.fetch!(env, "PGSSLROOTCERT")]
+  # Postgrex adds verify_peer and the host name check to the CA's certificates, as it does to a CA
+  # file (Ehos.Repo.TLS).
+  defp ssl(_env, %{certificates: certificates}), do: [cacerts: certificates]
   defp ssl(_env, :plain), do: false
 
   defp listed_version(env),
