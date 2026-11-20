@@ -2,9 +2,9 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   @moduledoc """
   The service entries of an environment template (D-188, rules 1 and 2): for one application, a
   utility service it may call, and a production environment, the source, whose version in force of
-  the service its ephemeral environments made from the template are to get a copy of. Nothing is
-  copied yet: a later step of D-188 copies the service at the application's deployment, and checks
-  each setter's authority again then.
+  the service its ephemeral environments made from the template are to get a copy of. The
+  application's deployment there makes the copy (`Ehos.Deployments`), and checks each setter's
+  authority again then.
 
   - **The service's side** sets and removes an entry: a person who holds `ehos.application.deploy`
     over the service, at its scope or the whole platform. `ehos.environment.manage` is not enough.

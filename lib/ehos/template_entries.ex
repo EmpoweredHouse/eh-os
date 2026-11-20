@@ -17,7 +17,7 @@ defmodule Ehos.TemplateEntries do
   - **A service entry** (D-188) names a utility service an application's ephemeral environments
     are to get a copy of, from a production environment, set by whoever may deploy the service,
     with the application's side agreeing to its hosts outside (`Ehos.TemplateEntries.ServiceEntries`).
-    A later step of D-188 makes the copy; until then nothing is copied.
+    The application's deployment there makes the copy (`Ehos.Deployments`).
 
   An ephemeral environment made with `template_entries` true gets the role entries for its
   application as role bindings when its first version is in force there (`give_role_bindings/2`).
