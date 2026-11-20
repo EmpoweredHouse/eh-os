@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md), [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md), [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md), [D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -108,7 +108,10 @@ taken down, the second Job checks that the binding's roles are ones it marked to
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
 and the operator deletes their passwords; production keeps its data, as on an
 instance, and the database's administrator drops it later as the managing role, without its
-password. An upgrade that takes away or moves a database a resource binding names is refused by a
+password. A database that is gone for good is to stay listed, marked gone by the installation
+administrator, which the upgrade refuses while a live environment is bound to it: no check runs
+there, a teardown there drops nothing, and the governance plane records in the audit record which
+schema and roles it left ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)). That is decided and not built. An upgrade that takes away or moves a database a resource binding names is refused by a
 Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
 and the upgrade goes on. Such an upgrade, and a binding made while the upgrade runs, after the Job
@@ -218,6 +221,10 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
 - **A compromised operator** can run a Job for a resource binding nobody decided, and replace a
   role's password there. What a Job drops is held by the Job's own code.
 - **The applications lose the connections kept for them** on an instance EHOS runs.
+- **A database marked gone that is not gone** keeps the schemas and roles its teardowns left,
+  with their data, their sign-in and their passwords, until the installation administrator drops
+  them by the names the audit record holds; a new environment of the same name takes them over
+  if the database is listed again first ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)).
 
 ## Where what runs falls short
 
@@ -227,6 +234,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **A database outside the installation is behind a development flag**, until its check is
   settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
+- **A teardown on a database outside the installation that is gone for good waits for ever**, and
+  the environment's name stays taken, until the mark that D-192 decides is built
+  ([#1704](https://github.com/EmpoweredHouse/eh-os/issues/1704)).
 - **A database outside the installation: what EHOS does not see.** An upgrade run without Helm's
   hooks skips the check before it, and only the register refuses the list, after the operator
   has the new location. Data dropped by hand while its environment lives is seen only at the next

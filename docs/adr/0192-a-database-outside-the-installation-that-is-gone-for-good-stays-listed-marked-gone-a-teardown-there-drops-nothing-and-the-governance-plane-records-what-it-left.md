@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-20
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-100, D-101, D-115, D-117, D-170, D-187, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
@@ -71,7 +71,7 @@ The real runs on Cloud SQL and RDS will make and remove such databases.
 
 ## Decision outcome
 
-Proposed: **the entry stays listed, marked gone**, because the chart's list is where the
+Chosen: **the entry stays listed, marked gone**, because the chart's list is where the
 administrator already says which databases exist, it keeps every guard of D-187 and every right
 the operator has there, and the governance plane, which holds the bindings, records what was left
 in the audit record that lasts.
