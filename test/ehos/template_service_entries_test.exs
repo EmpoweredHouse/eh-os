@@ -348,19 +348,136 @@ defmodule Ehos.TemplateServiceEntriesTest do
                c.service
              ) == {:error, :not_found}
 
-      assert [%{outcome: :allowed}, %{outcome: :refused, reason: "not_found"}] =
-               events_of(c, "environment_template.remove_service_entry")
-    end
+      assert [allowed, refused] = removals()
+      assert allowed == allowed_removal(c, c.deployer, "service")
 
-    test "is refused to the application's side", c do
+      assert Map.take(refused, [:outcome, :reason, :capability, :actor_id]) == %{
+               outcome: :refused,
+               reason: "not_found",
+               capability: "ehos.application.deploy",
+               actor_id: c.deployer.person.id
+             }
+    end
+  end
+
+  # D-190: the application's side removes an entry too, so that an entry whose copy cannot be made
+  # never holds its previews up.
+  describe "removing a service entry as the application's side" do
+    test "removes it, recorded once under its own capability and naming its side", c do
       {:ok, _listed} = set(c, c.deployer)
 
-      assert TemplateEntries.remove_service_entry(
-               c.owner,
-               c.caller,
-               c.template.name,
-               c.service
-             ) == {:error, :forbidden}
+      assert {:ok, %TemplateServiceEntry{}} = remove(c, c.owner)
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 0
+
+      assert removals() == [allowed_removal(c, c.owner, "application")]
+    end
+
+    test "names the application's side for a person who holds both", c do
+      {:ok, _listed} = set(c, c.deployer)
+
+      assert {:ok, %TemplateServiceEntry{}} = remove(c, c.admin)
+
+      assert removals() == [allowed_removal(c, c.admin, "application")]
+    end
+
+    test "is refused, as the service's side, to whoever approves in one environment or another application",
+         c do
+      {:ok, _listed} = set(c, c.deployer)
+
+      one_environment = person_fixture()
+
+      bind_role(
+        one_environment,
+        "ehos.process_owner",
+        {:application, c.caller_app.id, c.production.id}
+      )
+
+      other_application = person_fixture()
+      other = caller_app_fixture(c)
+      bind_role(other_application, "ehos.process_owner", {:application, other.id})
+
+      for person <- [one_environment, other_application] do
+        assert remove(c, Scope.for_person(person)) == {:error, :forbidden}
+      end
+
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability, :actor_id])) ==
+               for(
+                 person <- [one_environment, other_application],
+                 do: %{
+                   outcome: :refused,
+                   reason: "missing_capability",
+                   capability: "ehos.application.deploy",
+                   actor_id: person.id
+                 }
+               )
+
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 1
+    end
+
+    test "is refused to an agent that approves the application's releases", c do
+      {:ok, _listed} = set(c, c.deployer)
+      {:ok, agent} = Ehos.Agents.create_agent(c.owner, "entries")
+      bind_role(agent, "ehos.process_owner", {:application, c.caller_app.id})
+
+      assert remove(c, %Scope{person: agent, via: :api}) == {:error, :not_a_person}
+
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability])) == [
+               %{outcome: :refused, reason: "not_a_person", capability: "ehos.release.approve"}
+             ]
+
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 1
+    end
+
+    # #1689: each side reads the name of the other side's party, and the template, as no entry.
+    test "answers the application's side the same for a service or a template that is none", c do
+      {:ok, _listed} = set(c, c.deployer)
+      none = "nope-#{System.unique_integer([:positive])}"
+      other_service = service_app_fixture(c)
+
+      assert remove(c, c.owner, nil, nil, none) == {:error, :not_found}
+      assert remove(c, c.owner, nil, nil, other_service.name) == {:error, :not_found}
+      assert remove(c, c.owner, nil, none) == {:error, :not_found}
+
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability])) ==
+               List.duplicate(
+                 %{outcome: :refused, reason: "not_found", capability: "ehos.release.approve"},
+                 3
+               )
+
+      assert Repo.aggregate(TemplateServiceEntry, :count) == 1
+    end
+
+    test "tells an application that is none to someone who approves at the whole platform", c do
+      none = "nope-#{System.unique_integer([:positive])}"
+      platform = person_fixture()
+      bind_role(platform, "ehos.process_owner")
+
+      assert remove(c, Scope.for_person(platform), none) == {:error, :not_found}
+      assert removals() == []
+    end
+
+    test "answers someone who holds neither side the same whatever names it sends", c do
+      {:ok, _listed} = set(c, c.deployer)
+      nobody = Scope.for_person(person_fixture())
+      none = "nope-#{System.unique_integer([:positive])}"
+
+      answers =
+        for application <- [c.caller, none],
+            service <- [c.service, none],
+            do: remove(c, nobody, application, nil, service)
+
+      assert answers == List.duplicate({:error, :forbidden}, 4)
+
+      # One refusal recorded for each call, as the service's side.
+      assert Enum.map(removals(), &Map.take(&1, [:outcome, :reason, :capability])) ==
+               List.duplicate(
+                 %{
+                   outcome: :refused,
+                   reason: "missing_capability",
+                   capability: "ehos.application.deploy"
+                 },
+                 4
+               )
     end
   end
 
@@ -451,6 +568,36 @@ defmodule Ehos.TemplateServiceEntriesTest do
     assert {:ok, %Template{removed_at: %DateTime{}}} =
              Ehos.Secrets.remove_template(c.admin, c.template)
   end
+
+  defp remove(c, scope, application \\ nil, template \\ nil, service \\ nil),
+    do:
+      TemplateEntries.remove_service_entry(
+        scope,
+        application || c.caller,
+        template || c.template.name,
+        service || c.service
+      )
+
+  defp removals, do: events("environment_template.remove_service_entry")
+
+  defp allowed_removal(c, scope, side),
+    do: %{
+      outcome: :allowed,
+      reason: nil,
+      actor_id: scope.person.id,
+      capability: side_capability(side),
+      details: %{
+        "application" => c.caller,
+        "template" => c.template.name,
+        "template_id" => c.template.id,
+        "service" => c.service,
+        "source" => c.production.name,
+        "side" => side
+      }
+    }
+
+  defp side_capability("application"), do: "ehos.release.approve"
+  defp side_capability("service"), do: "ehos.application.deploy"
 
   # Another application that calls the service, registered with no entry.
   defp caller_app_fixture(c) do

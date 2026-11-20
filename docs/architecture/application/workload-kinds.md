@@ -148,8 +148,8 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   application is deployed there again
   ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
   Not built ([#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713)): a template holds the
-  entries ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748)) and only the service's side
-  removes one yet. Nothing is copied: only the application that owns an ephemeral environment is
+  entries, and either side removes one ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748),
+  [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762)). Nothing is copied: only the application that owns an ephemeral environment is
   deployed there, so a preview runs without the services it asks for.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload

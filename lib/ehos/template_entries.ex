@@ -126,7 +126,7 @@ defmodule Ehos.TemplateEntries do
     to: ServiceEntries,
     as: :set
 
-  @doc "Removes a service entry (D-188, `Ehos.TemplateEntries.ServiceEntries.remove/4`)."
+  @doc "Removes a service entry, for either side (D-188, D-190, `Ehos.TemplateEntries.ServiceEntries.remove/4`)."
   @spec remove_service_entry(Scope.t() | nil, String.t(), String.t(), String.t()) ::
           {:ok, TemplateServiceEntry.t()} | {:error, ServiceEntries.refusal()}
   defdelegate remove_service_entry(scope, application, template, service),
