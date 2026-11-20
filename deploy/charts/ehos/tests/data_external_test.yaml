@@ -107,6 +107,21 @@ tests:
       - failedTemplate:
           errorPattern: "billing-reports: .* is also billing's database; list a database once"
 
+  # #1774: a name and the same name with its trailing dot reach one server.
+  - it: refuses two entries for one database whose hosts differ by a trailing dot
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - *billing
+        - <<: *billing
+          name: billing-reports
+          host: billing-db.example.com.
+          administratorRole: reports_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing-reports: .* is also billing's database; list a database once"
+
   - it: refuses a version before 16
     set:
       dataResources.postgres: []
@@ -125,6 +140,28 @@ tests:
       dataResources.external:
         - <<: *billing
           host: 10.20.0.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: host must be a lowercase DNS name"
+
+  # #1774: Cloud SQL's certificate names the instance with a trailing dot, and TLS matches only that.
+  - it: takes a host with one trailing dot, as a certificate may write it
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          host: a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: refuses a host with two trailing dots
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          host: billing-db.example.com..
     asserts:
       - failedTemplate:
           errorPattern: "billing: host must be a lowercase DNS name"

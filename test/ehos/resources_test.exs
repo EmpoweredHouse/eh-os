@@ -83,6 +83,42 @@ defmodule Ehos.ResourcesTest do
                 ]}
     end
 
+    # #1774: Cloud SQL's certificate names the instance with a trailing dot, and TLS matches only
+    # that, so the name is kept as given.
+    test "keeps a host's trailing dot, and refuses two" do
+      entry = fn host ->
+        Jason.encode!([
+          %{
+            "name" => "billing",
+            "kind" => "postgres",
+            "provider" => "external",
+            "version" => 18,
+            "host" => host,
+            "port" => 5432,
+            "database" => "apps"
+          }
+        ])
+      end
+
+      assert Resources.settings(entry.("a1bb33a926af.us-east1.sql.goog.")) ==
+               {:ok,
+                [
+                  %{
+                    name: "billing",
+                    kind: "postgres",
+                    provider: "external",
+                    version: 18,
+                    host: "a1bb33a926af.us-east1.sql.goog.",
+                    port: 5432,
+                    database: "apps",
+                    session_connections: 10
+                  }
+                ]}
+
+      assert {:error, message} = Resources.settings(entry.("billing-db.example.com.."))
+      assert message =~ "not a lowercase DNS name"
+    end
+
     test "is refused, naming the entry, when where a database is is wrong or not its own" do
       external = %{
         "name" => "billing",
@@ -227,6 +263,24 @@ defmodule Ehos.ResourcesTest do
       assert changed.details["host"] == "billing-db2.example.com"
       assert changed.details["previous"]["host"] == "billing-db.example.com"
       assert changed.details["previous"]["port"] == 5432
+    end
+
+    # #1774: the trailing dot that Cloud SQL's certificate asks for names the same server.
+    test "takes a bound database's host with its trailing dot as no move, and keeps the dot" do
+      entry = external_entry()
+      Resources.register([entry])
+      bound(entry.name)
+
+      assert Resources.register([%{entry | host: entry.host <> "."}]) ==
+               {:ok, [{entry.name, :changed}]}
+
+      assert %Resource{host: "billing-db.example.com."} =
+               Resources.get_resource_by_name(entry.name)
+
+      assert Resources.register([entry]) == {:ok, [{entry.name, :changed}]}
+
+      assert %Resource{host: "billing-db.example.com"} =
+               Resources.get_resource_by_name(entry.name)
     end
 
     # D-170: a workload bound there would reach a database where its schema is not. The release

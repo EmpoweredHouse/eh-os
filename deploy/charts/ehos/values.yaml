@@ -379,11 +379,11 @@ dataResources:
   # `ehos-data`, not starting with `ehos-role-`, `ehos-sessions-` or an instance's name and a
   # dash, and, unless it starts with `ehos-external-`, not ending with `-superuser`, `-app`,
   # `-replication`, `-ca`, `-server`, `-pull-secret` or `-pooler`, which name the Secrets of EHOS
-  # and of the instances; and optionally the
-  # `administratorRole`, your own role there, not starting with `ehos_` or `pg_`. List a host
-  # name that you control: a restore makes a new server, and you then point the name at it. Do
-  # not take an entry away, or change its `host`, `port` or `database`, while a resource binding
-  # names it: the upgrade is then refused before it changes anything.
+  # and of the instances; and optionally the `administratorRole`, your own role there, not
+  # starting with `ehos_` or `pg_`. Give the `host` as the certificate writes it, with its
+  # trailing dot if it has one, as Cloud SQL's has. Do not take an entry away, or change its
+  # `host`, `port` or `database`, while a resource binding names it: the upgrade is then refused
+  # before it changes anything.
   external: []
   # -- Takes a non-empty `external` list. This version of EHOS offers a database outside the
   # installation for development only, until its check is settled on Cloud SQL and RDS. Set it

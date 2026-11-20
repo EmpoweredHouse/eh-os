@@ -229,12 +229,16 @@ The chart refuses an entry when one of these is true:
   `ehosctl` names its Secrets `ehos-external-<name>`.
 - The `administratorRole` starts with `ehos_` or `pg_`, or is `public`.
 
-Give a host name that you control, not the endpoint of the provider. A restore makes a new server
-with a new endpoint, and you then point your name at it.
+Give the host name as the certificate of the server writes it. If the certificate writes the name
+with a trailing dot, give the dot too: Cloud SQL writes the name of an instance in this form. If the
+certificate can carry a name that you control, give that name, not the endpoint of the provider. A
+restore makes a new server with a new endpoint, and you then point your name at it.
 
 Do not take an entry away, or change its `host`, its `port` or its `database`, while a resource
 binding names it. Before an upgrade changes anything, a Job of the chart checks the new list
-against the resource bindings, and the upgrade is refused. Helm says only that the hook failed:
+against the resource bindings, and the upgrade is refused. A trailing dot that you add to the
+`host` or remove from it does not count as a move. EHOS then checks the database again, and the
+workloads bound there start again with the new name. Helm says only that the hook failed:
 `kubectl -n ehos-system logs job/<release>-upgrade-check`, `job/ehos-upgrade-check` for a release
 named `ehos`, gives the names it would move. A Job that refused, or failed, stays until the next
 upgrade. Put each
