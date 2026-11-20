@@ -44,7 +44,7 @@ defmodule Ehos.Services.Agreements do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
-  alias Ehos.Environments.Environment
+  alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.Services.Agreement
@@ -67,7 +67,9 @@ defmodule Ehos.Services.Agreements do
   agreement, if one is given, with who gave it; the hosts outside the installation that the
   service's version in force there names, each `host:port` (`hosts`); the application's side:
   `:not_needed` where the service names no host, else `:waiting` or `:agreed`, with who agreed
-  (`application_by`); and whether it holds now, so the network admits the application (`holds`).
+  (`application_by`); whether it holds now, so the network admits the application (`holds`); and
+  the environment template that gave it with a copy of the service in a pull request preview, its
+  name marked when it is removed (`from_template`, D-188), or nil.
   """
   @type request :: %{
           service: String.t(),
@@ -82,7 +84,8 @@ defmodule Ehos.Services.Agreements do
           hosts: [String.t()],
           application_side: application_side(),
           application_by: String.t() | nil,
-          holds: boolean()
+          holds: boolean(),
+          from_template: String.t() | nil
         }
 
   @typedoc "Whether a service agreement needs the application's side, and whether it is given."
@@ -140,6 +143,7 @@ defmodule Ehos.Services.Agreements do
     asked = asked(environment_id: environment.id)
     deployed = deployed(environment_id: environment.id)
     agreements = Repo.all(agreements_query(application, environment))
+    origins = origins(agreements)
 
     labels =
       agreements
@@ -187,10 +191,22 @@ defmodule Ehos.Services.Agreements do
         application_by:
           agreement && agreement.application_agreed_by_id &&
             label(labels, agreement.application_agreed_by_id),
-        holds: agreement != nil and asks and side != :waiting
+        holds: agreement != nil and asks and side != :waiting,
+        from_template: origin(agreement, origins)
       }
     end)
     |> Enum.sort_by(&if(application.kind == :service, do: &1.application, else: &1.service))
+  end
+
+  defp origin(nil, _origins), do: nil
+  defp origin(%Agreement{from_template_id: id}, origins), do: Map.get(origins, id)
+
+  # D-188: the environment templates that gave agreements, by id, as each names it, in one query.
+  defp origins(agreements) do
+    case for({g, _s, _a} <- agreements, g.from_template_id, uniq: true, do: g.from_template_id) do
+      [] -> %{}
+      ids -> Map.new(Templates.by_ids(ids), &{&1.id, Templates.origin(&1)})
+    end
   end
 
   # A utility service is asked for by the applications whose deployment in force there names it;

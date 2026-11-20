@@ -3,7 +3,8 @@ defmodule EhosWeb.TemplatesLive do
   Lists, creates and changes the templates ephemeral environments are made from (D-98): each one's
   default resource for a kind of need, its seed profile, its quota and limits over the
   installation's, which one is the installation's default, which applications keep secret
-  defaults on it, and which hold role entries or a standing people agreement there (D-161).
+  defaults on it, and which hold role entries or a standing people agreement there (D-161), or
+  service entries (D-188).
 
   `/templates` lists them; `/templates/new` creates one, with its resources; `/templates/:name` is
   one template, read and changed in place, section by section. `/templates/:name/edit`, its old
@@ -337,16 +338,17 @@ defmodule EhosWeb.TemplatesLive do
           </p>
         </.section>
 
-        <.section id="template-entries" title="Role entries and people agreements">
+        <.section id="template-entries" title="Role entries, people agreements and service entries">
           <:description>
-            Applications can have role entries and a standing people agreement here. An ephemeral
-            environment made from this environment template can get role bindings from the role
-            entries and the people agreement, unless the person who made it cleared that choice.
-            The page of the application says when it gets them, and EHOS checks each one again
-            then. A person who manages the role bindings of an application sets its role entries
-            there, and a people manager its standing people agreement. You cannot remove this
-            environment template while an application has a role entry or a standing people
-            agreement here.
+            Applications can have role entries, a standing people agreement and service entries
+            here. An ephemeral environment made from this environment template can get role
+            bindings from the role entries and the people agreement, and copies of utility services
+            from the service entries, unless the person who made it cleared that choice. The page
+            of the application says when it gets them, and EHOS checks each one again then. A
+            person who manages the role bindings of an application sets its role entries there, a
+            people manager its standing people agreement, and a person who can deploy a utility
+            service its service entries on the page of the service. You cannot remove this
+            environment template while an application has any of them here.
           </:description>
           <.table
             :if={@entries.listed != []}
@@ -372,6 +374,11 @@ defmodule EhosWeb.TemplatesLive do
                 {agreement_said(held.agreement?)}
               </span>
             </:col>
+            <:col :let={held} label="Service entries">
+              <span id={"template-service-entries-#{held.application.name}"}>
+                {held.service_entries}
+              </span>
+            </:col>
           </.table>
           <p :if={@entries.others > 0} id="template-entries-others" class="text-sm">
             {entries_others_said(@entries)}
@@ -381,7 +388,7 @@ defmodule EhosWeb.TemplatesLive do
             id="template-entries-none"
             class="text-sm text-fg-tertiary"
           >
-            No application has a role entry or a standing people agreement on this environment template.
+            No application has a role entry, a standing people agreement or a service entry on this environment template.
           </p>
         </.section>
       </div>
@@ -837,8 +844,8 @@ defmodule EhosWeb.TemplatesLive do
     also = if listed == [], do: "", else: "also "
     have = if others == 1, do: "has", else: "have"
 
-    "#{applications(others)} #{also}#{have} role entries or a standing people agreement here " <>
-      "that you cannot see."
+    "#{applications(others)} #{also}#{have} role entries, a standing people agreement or " <>
+      "service entries here that you cannot see."
   end
 
   # The resources a template may name, read with the templates so a class set meanwhile is seen.
@@ -922,9 +929,9 @@ defmodule EhosWeb.TemplatesLive do
 
   def refusal(:in_use),
     do:
-      "This environment template still holds values of secrets, role entries or people " <>
-        "agreements of applications, so EHOS did not remove it. A person who manages each of " <>
-        "them for the application removes them first."
+      "This environment template still holds values of secrets, role entries, people " <>
+        "agreements or service entries of applications, so EHOS did not remove it. A person " <>
+        "who manages each of them removes them first."
 
   # D-98: a quota or limits above the ceiling, or a seed profile that is not a word, said as the
   # field's own reason.

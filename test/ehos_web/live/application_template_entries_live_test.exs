@@ -175,16 +175,33 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     refute has_element?(view, "#template-entries")
   end
 
-  test "a person who only deploys the application has no environment templates' tab", c do
+  test "a person who only deploys the application reads its service entries, and sets no entry",
+       c do
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator")
 
     {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/#{c.application}")
+    assert has_element?(view, "#tab-template-defaults")
+
+    render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
+    assert has_element?(view, "#service-entries")
+    refute has_element?(view, "#template-entries")
+    refute has_element?(view, "#service-entry-form")
+  end
+
+  test "a person who only registers the application has no environment templates' tab", c do
+    registrar = person_fixture()
+    bind_role(registrar, "ehos.registrar", {:application, c.application_id})
+
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, registrar), ~p"/applications/#{c.application}")
+
     refute has_element?(view, "#tab-template-defaults")
 
     render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
     assert_patch(view, ~p"/applications/#{c.application}")
     refute has_element?(view, "#template-entries")
+    refute has_element?(view, "#service-entries")
   end
 
   test "the environment template's page shows each reader what they may set, and counts the rest",
@@ -240,7 +257,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#template-entries-others",
-             "1 application has role entries or a standing people agreement here that you cannot see."
+             "1 application has role entries, a standing people agreement or service entries here that you cannot see."
            )
   end
 
@@ -258,7 +275,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#template-entries-others",
-             "1 application has role entries or a standing people agreement here that you cannot see."
+             "1 application has role entries, a standing people agreement or service entries here that you cannot see."
            )
   end
 

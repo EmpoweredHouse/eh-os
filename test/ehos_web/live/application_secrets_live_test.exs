@@ -415,9 +415,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
-    # The form's address is left, not kept with no form on it.
-    assert_patch(view, ~p"/applications/office")
+    # The form's address is left, not kept with no form on it. A platform operator may deploy the
+    # application, so the tab stays with its service entries (D-188), and no secret default.
+    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
     refute has_element?(view, "#default-form")
+    refute has_element?(view, "#template-defaults")
     refute render(view) =~ @value
   end
 
@@ -440,7 +442,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   # #769: whether someone may manage the secrets is read again as the tab opens; one whose right
   # went since the page opened goes to the page's own address.
-  test "the template defaults' tab is left by someone whose right to them went meanwhile", c do
+  test "the template defaults go from the tab of someone whose right to them went meanwhile", c do
     manager = person_fixture()
 
     binding =
@@ -454,8 +456,10 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     Repo.delete!(binding)
     view |> element("#tab-template-defaults") |> render_click()
 
-    assert_patch(view, ~p"/applications/office")
+    # A platform operator for the application may deploy it, so the tab stays with its service
+    # entries (D-188), and no secret default.
     refute has_element?(view, "#template-defaults")
+    assert has_element?(view, "#service-entries")
   end
 
   test "someone who may not manage the application's secrets sees no template defaults", c do

@@ -66,6 +66,8 @@ defmodule Ehos.TemplateEntries do
 
   @bind "ehos.role_binding.manage"
   @people "ehos.people.manage"
+  @deploy "ehos.application.deploy"
+  @approve "ehos.release.approve"
   @max_role_entries 200
 
   @typedoc "Why a change or a read was refused; recorded up to D-169's bound."
@@ -125,6 +127,26 @@ defmodule Ehos.TemplateEntries do
   defdelegate set_service_entry(scope, application, template, service, source),
     to: ServiceEntries,
     as: :set
+
+  @doc "Whether the console shows service entries on an application's page (`ServiceEntries.readable?/2`)."
+  @spec service_entries_readable?(Scope.t() | nil, Application.t()) :: boolean()
+  defdelegate service_entries_readable?(scope, application), to: ServiceEntries, as: :readable?
+
+  @doc "For the console, an application's service entries per template (`ServiceEntries.on_application/2`)."
+  @spec service_entries_on_application(Scope.t() | nil, Application.t()) ::
+          [ServiceEntries.placed()] | nil
+  defdelegate service_entries_on_application(scope, application),
+    to: ServiceEntries,
+    as: :on_application
+
+  @doc "For the console, the service entries that name a utility service (`ServiceEntries.of_service/2`)."
+  @spec service_entries_of_service(Scope.t() | nil, Application.t()) ::
+          [ServiceEntries.placed()] | nil
+  defdelegate service_entries_of_service(scope, service), to: ServiceEntries, as: :of_service
+
+  @doc "For the console, the service entries an approver agrees to (`ServiceEntries.for_approver/1`)."
+  @spec service_entries_for_approver(Scope.t() | nil) :: [ServiceEntries.placed()]
+  defdelegate service_entries_for_approver(scope), to: ServiceEntries, as: :for_approver
 
   @doc "The service entries a deployment copies (D-188, `Ehos.TemplateEntries.ServiceEntries.for_copies/2`)."
   @spec service_entries_for_copies(Ecto.UUID.t(), Ecto.UUID.t()) :: [TemplateServiceEntry.t()]
@@ -191,7 +213,8 @@ defmodule Ehos.TemplateEntries do
             %{
               application: Application.t(),
               role_entries: non_neg_integer() | nil,
-              agreement?: boolean() | nil
+              agreement?: boolean() | nil,
+              service_entries: non_neg_integer() | nil
             }
           ],
           others: non_neg_integer()
@@ -251,11 +274,14 @@ defmodule Ehos.TemplateEntries do
   end
 
   @doc """
-  The applications for which `template` holds role entries or a standing people agreement, in the
-  order of their name: each one for which `scope` may see something it holds, with what of it they
-  may set, and how many others, which are not named (D-82). A count of role entries is shown only to
-  whoever may set them for the application, and the agreement only to a people manager, as the
-  application's page shows them; an application is listed only for what the reader may see.
+  The applications for which `template` holds role entries, a standing people agreement or service
+  entries, in the order of their name: each one for which `scope` may see something it holds, with
+  what of it they may set or read, and how many others, which are not named (D-82). A count of role
+  entries is shown only to whoever may set them for the application, and the agreement only to a
+  people manager, as the application's page shows them. A count of service entries is shown to a
+  reader of every entry the application holds, counting each, and to a person who may deploy a
+  utility service, counting those that name the services they may deploy (D-188). An application
+  is listed only for what the reader may see.
   """
   @spec on_template(Scope.t() | nil, Template.t()) :: on_template()
   def on_template(scope, %Template{id: id}) do
@@ -276,11 +302,20 @@ defmodule Ehos.TemplateEntries do
           select: a
       )
 
+    services =
+      Repo.all(
+        from e in TemplateServiceEntry,
+          join: a in assoc(e, :application),
+          where: e.template_id == ^id,
+          select: {a, e.service_id}
+      )
+
     counts = Map.new(entries, fn {app, count} -> {app.id, count} end)
     agreed_ids = MapSet.new(agreed, & &1.id)
+    service_ids = Enum.group_by(services, &elem(&1, 0).id, &elem(&1, 1))
 
     holding =
-      (Enum.map(entries, &elem(&1, 0)) ++ agreed)
+      (Enum.map(entries, &elem(&1, 0)) ++ agreed ++ Enum.map(services, &elem(&1, 0)))
       |> Enum.uniq_by(& &1.id)
       |> Enum.sort_by(& &1.name)
 
@@ -291,32 +326,49 @@ defmodule Ehos.TemplateEntries do
     {listed, others} =
       holding
       |> Enum.map(fn app ->
-        %{entries?: entries?, people?: people?} = shown.(app)
+        %{entries?: entries?, people?: people?, services: services?} = shown.(app)
 
         %{
           application: app,
           role_entries: if(entries?, do: Map.get(counts, app.id, 0)),
-          agreement?: if(people?, do: MapSet.member?(agreed_ids, app.id))
+          agreement?: if(people?, do: MapSet.member?(agreed_ids, app.id)),
+          service_entries:
+            case Enum.count(Map.get(service_ids, app.id, []), services?) do
+              0 -> nil
+              count -> count
+            end
         }
       end)
-      |> Enum.split_with(&(&1.role_entries not in [nil, 0] or &1.agreement? == true))
+      |> Enum.split_with(
+        &(&1.role_entries not in [nil, 0] or &1.agreement? == true or
+            &1.service_entries != nil)
+      )
 
     %{listed: listed, others: length(others)}
   end
 
   # What the reader may set for each application: their grants read once, and not at all when the
   # template holds nothing, as most do not.
-  defp shown_to(_scope, []), do: fn _app -> %{entries?: false, people?: false} end
+  defp shown_to(_scope, []),
+    do: fn _app -> %{entries?: false, people?: false, services: fn _service_id -> false end} end
 
   defp shown_to(scope, _holding) do
     person = principal(scope)
     people? = Authority.allowed?(person, @people, :platform)
     held = Authority.scopes(person, @bind)
+    deploys = Authority.scopes(person, @deploy)
+    approves = Authority.scopes(person, @approve)
+    over? = fn held, id -> Enum.any?(held, &Authority.contains?(&1, {:application, id})) end
 
     fn app ->
+      reader? = over?.(deploys, app.id) or over?.(approves, app.id)
+
       %{
-        entries?: Enum.any?(held, &Authority.contains?(&1, {:application, app.id})),
-        people?: people?
+        entries?: over?.(held, app.id),
+        people?: people?,
+        # D-188: every entry for a reader of the application's, else those of the services the
+        # reader deploys.
+        services: fn service_id -> reader? or over?.(deploys, service_id) end
       }
     end
   end

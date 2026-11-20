@@ -22,7 +22,7 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   import Ecto.Query, warn: false
   import Ehos.TemplateEntries.Decision
 
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Authority
@@ -83,6 +83,80 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
          {:ok, template} <- read_template(scope, app, template, given) do
       readable(scope, app, entries(app, template), given)
     end
+  end
+
+  @typedoc "A service entry as `listed/0` says it, with its environment template and application."
+  @type placed :: %{template: Template.t(), application: String.t(), listed: listed()}
+
+  @doc """
+  Whether `scope` reads service entries on the page of `application`, without reading them: for a
+  utility service, a person who may deploy it, who sets and removes the entries that name it; for
+  any other application, a reader of every entry it holds (`list/3`).
+  """
+  @spec readable?(Scope.t() | nil, Application.t()) :: boolean()
+  def readable?(scope, %Application{kind: :service, id: id}), do: deploys?(principal(scope), id)
+  def readable?(scope, %Application{} = app), do: application_reader?(principal(scope), app)
+
+  @doc """
+  For the console, the service entries every environment template holds for `application`, in the
+  order of the template's and the service's names, for a reader of every entry (`list/3`); nil for
+  anyone else. It records nothing: the page asks it each time it shows the tab.
+  """
+  @spec on_application(Scope.t() | nil, Application.t()) :: [placed()] | nil
+  def on_application(scope, %Application{} = app) do
+    if application_reader?(principal(scope), app),
+      do: placed(from(e in TemplateServiceEntry, where: e.application_id == ^app.id))
+  end
+
+  @doc """
+  For the console, the service entries that name the utility service `service`, for a person who
+  may deploy it, which may set and remove them, in the order of the template's and the
+  application's names; nil for anyone else. It records nothing.
+  """
+  @spec of_service(Scope.t() | nil, Application.t()) :: [placed()] | nil
+  def of_service(scope, %Application{kind: :service} = service) do
+    if deploys?(principal(scope), service.id),
+      do: placed(from(e in TemplateServiceEntry, where: e.service_id == ^service.id))
+  end
+
+  def of_service(_scope, %Application{}), do: nil
+
+  @doc """
+  For the console, the service entries of the applications whose releases the person `scope` may
+  approve at their scope or the whole platform, who may remove each, and, where its service names
+  hosts outside the installation, agree to them and withdraw that agreement (D-188, D-190), in the
+  order of the template's and the application's names. None for anyone else, an agent included.
+  It records nothing, and reads only those applications' entries.
+  """
+  @spec for_approver(Scope.t() | nil) :: [placed()]
+  def for_approver(%Scope{person: %Person{} = person}) do
+    held = Authority.scopes(person, @approve)
+
+    if :platform in held,
+      do: placed(from(e in TemplateServiceEntry)),
+      else: approved(for {:application, id} <- held, do: id)
+  end
+
+  def for_approver(_scope), do: []
+
+  defp approved([]), do: []
+
+  defp approved(ids),
+    do: placed(from(e in TemplateServiceEntry, where: e.application_id in ^ids))
+
+  defp placed(query) do
+    entries =
+      Repo.all(
+        from e in query,
+          join: t in assoc(e, :template),
+          join: a in assoc(e, :application),
+          join: s in assoc(e, :service),
+          order_by: [t.name, a.name, s.name],
+          preload: [template: t, application: a, service: s, source: []]
+      )
+
+    for {entry, listed} <- Enum.zip(entries, listed(entries)),
+        do: %{template: entry.template, application: entry.application.name, listed: listed}
   end
 
   @doc """

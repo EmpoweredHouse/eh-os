@@ -228,6 +228,16 @@ defmodule Ehos.Environments.Templates do
     MapSet.new(entries ++ agreed ++ services)
   end
 
+  @doc "The names of the environment templates not removed, in their order, and nothing else."
+  @spec names() :: [String.t()]
+  def names, do: Repo.all(from t in current(), order_by: t.name, select: t.name)
+
+  @doc """
+  The environment templates of `ids`, removed ones included, for what names one as its origin.
+  """
+  @spec by_ids([Ecto.UUID.t()]) :: [Template.t()]
+  def by_ids(ids), do: Repo.all(from t in Template, where: t.id in ^ids)
+
   @doc """
   How a role binding or a people agreement names the environment template it came from (D-161):
   its name, marked when it is removed, since a later template may take the name; nil for none.
