@@ -105,8 +105,7 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
             id={"remove-service-entry-#{placed.listed.entry.id}"}
             variant="danger"
             phx-click="remove_service_entry"
-            phx-value-template={placed.template.name}
-            phx-value-application={placed.application}
+            phx-value-entry={placed.listed.entry.id}
             data-confirm={"Remove the service entry #{@application.name} for #{placed.application} from the environment template #{placed.template.name}? The next deployment of #{placed.application} in an ephemeral environment made from it withdraws the copy there."}
           >
             Remove service entry
@@ -232,9 +231,38 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
   """
   @spec service_entry_event(Phoenix.LiveView.Socket.t(), String.t(), map()) ::
           Phoenix.LiveView.Socket.t()
-  def service_entry_event(socket, event, params) do
+  def service_entry_event(socket, "remove_service_entry", params) do
+    # Only a row the page showed, named as the page showed it.
+    case Enum.find(socket.assigns.service_entries || [], &(&1.listed.entry.id == params["entry"])) do
+      nil ->
+        socket
+        |> put_flash(
+          :error,
+          "This service entry is no longer listed here. The page lists the entries again."
+        )
+        |> assign_service_entries()
+
+      placed ->
+        decided_event(
+          socket,
+          "remove_service_entry",
+          {placed.template.name, placed.application},
+          params
+        )
+    end
+  end
+
+  def service_entry_event(socket, event, params),
+    do:
+      decided_event(
+        socket,
+        event,
+        {text(params, "template"), text(params, "application")},
+        params
+      )
+
+  defp decided_event(socket, event, {template, application}, params) do
     %{current_scope: scope, application: %{name: service}} = socket.assigns
-    {template, application} = {text(params, "template"), text(params, "application")}
     decided = decided(event, scope, {template, application, service}, params)
 
     decided

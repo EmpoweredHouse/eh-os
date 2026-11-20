@@ -72,6 +72,18 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
 
   defp entry_id, do: Repo.one!(TemplateServiceEntry).id
 
+  defp agree(c),
+    do:
+      TemplateEntries.agree_service_entry(
+        Scope.for_person(c.owner),
+        c.caller,
+        c.template.name,
+        c.service,
+        [
+          "api.office.example.org:443"
+        ]
+      )
+
   defp approvals(c, person), do: live(log_in_person(c.conn, person), ~p"/promotions")
 
   # Another utility service, registered and deployed nowhere.
@@ -146,6 +158,36 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
 
       refute has_element?(view, "#tab-template-defaults")
       refute has_element?(view, "#service-entries")
+    end
+
+    test "says when the entry or the right went after the page was shown", c do
+      :ok = entry_set(c)
+      {:ok, view, _html} = templates_tab(c, c.deployer, c.service)
+      button = "#remove-service-entry-#{entry_id()}"
+
+      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.deployer.id))
+      view |> element(button) |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "You cannot change the service entries of #{c.service}. It needs " <>
+                 "ehos.application.deploy over #{c.service}."
+             )
+
+      {:ok, view, _html} = templates_tab(c, c.admin.person, c.service)
+      Repo.delete_all(TemplateServiceEntry)
+      view |> element(button) |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "The service entry #{c.service} for #{c.caller} on the environment template " <>
+                 "#{c.template.name} is no longer there."
+             )
+
+      render_click(view, "remove_service_entry", %{"entry" => Ecto.UUID.generate()})
+      assert has_element?(view, "#flash-error", "no longer listed here")
     end
 
     test "lists to a deployer of another service none of the entries of this one", c do
@@ -223,7 +265,14 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       :ok = entry_set(c)
       {:ok, view, _html} = approvals(c, c.owner)
 
-      render_click(view, "agree_entry", %{"entry" => entry_id(), "hosts" => "old.example.org:443"})
+      # A promotion in production names another host after the page showed the entry.
+      _more =
+        service_in_production(
+          c,
+          @hosts ++ [%{"host" => "files.office.example.org", "port" => 443}]
+        )
+
+      view |> element("#agree-entry-#{entry_id()}") |> render_click()
 
       assert has_element?(
                view,
@@ -232,6 +281,40 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
              )
 
       assert %TemplateServiceEntry{application_agreed_at: nil} = Repo.one!(TemplateServiceEntry)
+    end
+
+    test "says an entry or an agreement is gone when it went after the page was shown", c do
+      :ok = entry_set(c)
+      {:ok, _listed} = agree(c)
+      {:ok, view, _html} = approvals(c, c.owner)
+      id = entry_id()
+
+      {:ok, _withdrawn} =
+        TemplateEntries.withdraw_service_entry(
+          Scope.for_person(c.owner),
+          c.caller,
+          c.template.name,
+          c.service
+        )
+
+      view |> element("#withdraw-entry-#{id}") |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "The agreement of #{c.caller} to the hosts of #{c.service} on the environment " <>
+                 "template #{c.template.name} is no longer given."
+             )
+
+      Repo.delete_all(TemplateServiceEntry)
+      view |> element("#remove-entry-#{id}") |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "The service entry #{c.service} for #{c.caller} on the environment template " <>
+                 "#{c.template.name} is no longer there."
+             )
     end
 
     test "acts only on a row it showed", c do

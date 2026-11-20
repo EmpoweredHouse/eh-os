@@ -168,7 +168,6 @@ defmodule EhosWeb.WaitingPromotionsLive do
                 id={"agree-entry-#{placed.listed.entry.id}"}
                 phx-click="agree_entry"
                 phx-value-entry={placed.listed.entry.id}
-                phx-value-hosts={Enum.join(placed.listed.hosts, ",")}
               >
                 Agree to hosts
               </.button>
@@ -253,7 +252,8 @@ defmodule EhosWeb.WaitingPromotionsLive do
           )
 
         placed ->
-          entry_decided(socket, action, placed, shown_hosts(params))
+          # The hosts the page showed, which the decision holds to those in force.
+          entry_decided(socket, action, placed, placed.listed.hosts)
       end
 
     {:noreply, assign(socket, :entry_sides, TemplateEntries.service_entries_for_approver(scope))}
@@ -265,6 +265,9 @@ defmodule EhosWeb.WaitingPromotionsLive do
     case decide_entry(action, socket.assigns.current_scope, names, shown) do
       {:ok, _done} ->
         put_flash(socket, :info, entry_said(action, names))
+
+      {:error, :not_found} when action == "withdraw_entry" ->
+        put_flash(socket, :error, agreement_gone(names))
 
       {:error, reason} ->
         put_flash(socket, :error, entry_refused(reason, names))
@@ -279,6 +282,11 @@ defmodule EhosWeb.WaitingPromotionsLive do
 
   defp decide_entry("remove_entry", scope, {template, application, service}, _shown),
     do: TemplateEntries.remove_service_entry(scope, application, template, service)
+
+  defp agreement_gone({template, application, service}),
+    do:
+      "The agreement of #{application} to the hosts of #{service} on the environment template " <>
+        "#{template} is no longer given. The page lists the entries again."
 
   defp entry_refused(:forbidden, {_template, application, _service}),
     do:
