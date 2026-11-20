@@ -189,9 +189,9 @@ defmodule Ehos.Deployments.Copies do
   @doc """
   The service agreements of `caller` in `environment`: one for each copy, given from the template
   as it is now, and those the template gave before for a service that is not copied now withdrawn
-  (`Ehos.Services.Agreements`).
+  (`Ehos.Services.Agreements`): the ids of the services whose agreements it withdrew.
   """
-  @spec agreed([t()], Application.t(), Environment.t()) :: :ok
+  @spec agreed([t()], Application.t(), Environment.t()) :: [Ecto.UUID.t()]
   def agreed(copies, caller, environment) do
     for copy <- copies do
       :ok =

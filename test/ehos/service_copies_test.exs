@@ -14,9 +14,15 @@ defmodule Ehos.ServiceCopiesTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Applications.ManifestVersion
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.DeploymentIdentities
+  alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
-  alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.{Deployment, Refusal}
+  alias Ehos.EnvironmentLifecycle
+  alias Ehos.Environments.Environment
   alias Ehos.Services.{Agreement, Agreements}
   alias Ehos.TemplateEntries
 
@@ -129,16 +135,19 @@ defmodule Ehos.ServiceCopiesTest do
 
       # The record of the application's deployment names the copy, what it was made from and by
       # whose entry; the copy is written to the cluster with it.
-      assert [%{details: %{"copies" => copied}}] = Enum.take(deploy_events(:allowed), -1)
+      assert [%{details: details}] = Enum.take(deploy_events(:allowed), -1)
 
-      assert copied == [
-               %{
-                 "service" => c.service,
-                 "deployment_id" => copy.id,
-                 "from_deployment_id" => production.id,
-                 "set_by" => c.deployer.person.id
-               }
-             ]
+      assert Map.take(details, ["copies", "agreements_withdrawn"]) == %{
+               "copies" => [
+                 %{
+                   "service" => c.service,
+                   "deployment_id" => copy.id,
+                   "from_deployment_id" => production.id,
+                   "set_by" => c.deployer.person.id
+                 }
+               ],
+               "agreements_withdrawn" => []
+             }
 
       assert Repo.reload!(copy).state != :pending
     end
@@ -169,11 +178,17 @@ defmodule Ehos.ServiceCopiesTest do
 
     test "withdraws the agreement once the entry is passed over, and gives it again after", c do
       assert {:ok, _deployed} = deploy(c)
-      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.deployer.person.id))
+      Repo.delete_all(where(RoleBinding, principal_id: ^c.deployer.person.id))
 
       assert {:ok, _deployed} = deploy(c)
       assert %Agreement{withdrawn_at: %DateTime{}} = agreement(c)
       assert holding(c) == []
+
+      # The record of that deployment names the agreement it withdrew.
+      assert [%{details: %{"agreements_withdrawn" => withdrawn}}] =
+               Enum.take(deploy_events(:allowed), -1)
+
+      assert withdrawn == [c.service_app.id]
 
       bind_role(
         c.deployer.person,
@@ -226,7 +241,7 @@ defmodule Ehos.ServiceCopiesTest do
 
     test "when its setter no longer may deploy the service", c do
       :ok = entry_set(c)
-      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.deployer.person.id))
+      Repo.delete_all(where(RoleBinding, principal_id: ^c.deployer.person.id))
 
       assert {:ok, %Deployment{}} = deploy(c)
       assert {copies(c), agreement(c)} == {[], nil}
@@ -278,7 +293,7 @@ defmodule Ehos.ServiceCopiesTest do
       _hosts = service_in_production(c, @hosts)
       :ok = entry_set(c)
       {:ok, _listed} = agree(c)
-      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.owner.person.id))
+      Repo.delete_all(where(RoleBinding, principal_id: ^c.owner.person.id))
 
       assert {:ok, %Deployment{}} = deploy(c)
       assert {copies(c), agreement(c)} == {[], nil}
@@ -292,11 +307,23 @@ defmodule Ehos.ServiceCopiesTest do
       assert {copies(c), agreement(c)} == {[], nil}
     end
 
+    test "when the source's version no longer reads as a manifest", c do
+      :ok = entry_set(c)
+
+      {1, _} =
+        Repo.update_all(where(ManifestVersion, id: ^in_production(c).manifest_version_id),
+          set: [canonical: "not a manifest"]
+        )
+
+      assert {:ok, %Deployment{}} = deploy(c)
+      assert {copies(c), agreement(c)} == {[], nil}
+    end
+
     test "when the environment was made without its template's entries", c do
       :ok = entry_set(c)
 
       {:ok, bare} =
-        Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        EnvironmentLifecycle.create_ephemeral(c.admin, %{
           "name" => "bare-#{System.unique_integer([:positive])}",
           "application" => c.caller,
           "template" => c.template.name,
@@ -311,6 +338,43 @@ defmodule Ehos.ServiceCopiesTest do
   end
 
   describe "a copy that cannot be made refuses the application's deployment" do
+    test "when one of its names is one of the application's, naming both", c do
+      # The service `<caller>-pdf` serves `http`, as `<caller>-pdf-http`; the caller serves an entry
+      # `pdf-http`, which has the same name. Neither is in force for the other's check to see.
+      clash = %{c | service: c.caller <> "-pdf"}
+      clashing = service_in_production(clash)
+
+      bind_role(c.deployer.person, "ehos.application_administrator", {:application, clashing.id})
+
+      {:ok, _listed} =
+        TemplateEntries.set_service_entry(
+          c.deployer,
+          c.caller,
+          c.template.name,
+          clash.service,
+          c.production.name
+        )
+
+      document =
+        c.caller
+        |> caller_manifest([clash.service])
+        |> Jason.decode!()
+        |> Map.update!("serves", &(&1 ++ [%{"name" => "pdf-http", "port" => 4002}]))
+        |> Jason.encode!()
+
+      assert Deployments.deploy(c.admin, c.preview, @image, document) == {:error, :name_taken}
+
+      assert [%{details: details}] = deploy_events(:refused)
+
+      assert Map.take(details, ["names", "held_by", "service"]) == %{
+               "names" => [c.caller <> "-pdf-http"],
+               "held_by" => c.caller,
+               "service" => clash.service
+             }
+
+      assert in_force(clashing, c.preview) == []
+    end
+
     test "when the preview has no room for both, naming the service", c do
       :ok = entry_set(c)
 
@@ -340,7 +404,7 @@ defmodule Ehos.ServiceCopiesTest do
       # The service's own preview and production have their values, the template no default.
       own =
         Repo.one!(
-          from e in Ehos.Environments.Environment,
+          from e in Environment,
             where: e.application_id == ^c.service_app.id and is_nil(e.removed_at)
         )
 
@@ -385,7 +449,7 @@ defmodule Ehos.ServiceCopiesTest do
     test "keeps its origin when a secret of the service rotates it", c do
       own =
         Repo.one!(
-          from e in Ehos.Environments.Environment,
+          from e in Environment,
             where: e.application_id == ^c.service_app.id and is_nil(e.removed_at)
         )
 
@@ -421,7 +485,7 @@ defmodule Ehos.ServiceCopiesTest do
   end
 
   test "a refusal for a copy's secret names the service" do
-    assert Ehos.Deployments.Refusal.sentence(
+    assert Refusal.sentence(
              "secret_unresolved",
              %{"secrets" => ["api_key"], "service" => "invoice-pdf"},
              %{"application" => "office", "environment" => "try-1"}
@@ -443,7 +507,7 @@ defmodule Ehos.ServiceCopiesTest do
   # A pipeline of the caller, acting for the administrator.
   defp pipeline(c) do
     {:ok, trust} =
-      Ehos.DeploymentIdentities.trust(c.admin, c.caller, %{
+      DeploymentIdentities.trust(c.admin, c.caller, %{
         "repository" => "acme/office",
         "repository_owner_id" => 101,
         "repository_id" => System.unique_integer([:positive]),
@@ -451,7 +515,7 @@ defmodule Ehos.ServiceCopiesTest do
       })
 
     identity = %{
-      Repo.get!(Ehos.DeploymentIdentities.DeploymentIdentity, trust.id)
+      Repo.get!(DeploymentIdentity, trust.id)
       | on_behalf_of: c.admin.person
     }
 

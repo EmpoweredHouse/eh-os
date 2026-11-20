@@ -713,6 +713,8 @@ defmodule Ehos.Deployments do
     service = copy.service
     runtime = copy.parsed.manifest.runtime
     names = Checks.entry_names(service.name, runtime)
+    # Out of `Locks`' order, after rows: safe, since every other holder of a copy's object lock
+    # takes the environment's lock first, which this decision holds, or no row at all.
     _locked = Locks.locked(Cluster.name(service.name, environment.name))
 
     with :ok <- not_held(names, held),
@@ -755,11 +757,11 @@ defmodule Ehos.Deployments do
         }
       end
 
-    :ok = Copies.agreed(copies, caller, environment)
-    made
+    withdrawn = Copies.agreed(copies, caller, environment)
+    {made, withdrawn}
   end
 
-  defp copied(%Environment{}, _caller, []), do: []
+  defp copied(%Environment{}, _caller, []), do: {[], []}
 
   defp copy_made(environment, copy) do
     setter = Scope.for_person(copy.setter)
@@ -788,8 +790,12 @@ defmodule Ehos.Deployments do
     )
   end
 
-  defp copies_named([]), do: %{}
-  defp copies_named(made), do: %{"copies" => made}
+  # What the record of the application's deployment says of the copies, where there are any: those
+  # made or kept, and the services whose agreements from the template it withdrew.
+  defp copies_named({[], []}), do: %{}
+
+  defp copies_named({made, withdrawn}),
+    do: %{"copies" => made, "agreements_withdrawn" => withdrawn}
 
   defp taken(nil), do: :ok
   defp taken(%Build{id: id}), do: Builds.take(id)

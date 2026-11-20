@@ -608,18 +608,20 @@ defmodule Ehos.Services.Agreements do
   @doc """
   Withdraws, inside an application's deployment to a pull request preview, the service agreements
   its template gave `caller` there whose services are not in `kept`: an entry removed or passed
-  over no longer lets it call the copy (D-188, D-190). The copy itself stays until its withdrawal
-  is built.
+  over no longer lets it call the copy (D-188, D-190); the ids of their services. The copy itself
+  stays until its withdrawal is built.
   """
-  @spec withdrawn_from_template(Application.t(), Environment.t(), [Ecto.UUID.t()]) :: :ok
+  @spec withdrawn_from_template(Application.t(), Environment.t(), [Ecto.UUID.t()]) ::
+          [Ecto.UUID.t()]
   def withdrawn_from_template(caller, environment, kept) do
-    {_count, _} =
+    {_count, withdrawn} =
       Repo.update_all(
         from(g in Agreement,
           where:
             g.application_id == ^caller.id and g.environment_id == ^environment.id and
               not is_nil(g.from_template_id) and is_nil(g.withdrawn_at) and
-              g.service_id not in ^kept
+              g.service_id not in ^kept,
+          select: g.service_id
         ),
         set: [
           withdrawn_at: DateTime.utc_now(),
@@ -629,7 +631,7 @@ defmodule Ehos.Services.Agreements do
         ]
       )
 
-    :ok
+    withdrawn
   end
 
   # The service agreement given, and the hosts the service's version in force there names.
