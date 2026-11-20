@@ -46,7 +46,7 @@ defmodule Ehos.Cluster.TlsTest do
     without_ca = curl_pod(namespace, "without-ca", [@jwks])
 
     traefik =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         "ehos-ingress",
         "get",
@@ -225,7 +225,7 @@ defmodule Ehos.Cluster.TlsTest do
       # EHOS's, which it will not, but the HSTS middleware addresses made before 0.17.0 name until
       # the operator renames it (until D-117's step 5).
       route =
-        kubectl!([
+        kubectl_stdout!([
           "-n",
           "ehos-ingress",
           "get",
@@ -238,7 +238,7 @@ defmodule Ehos.Cluster.TlsTest do
 
       assert route["spec"]["tls"] == %{"passthrough" => true}
 
-      assert kubectl!([
+      assert kubectl_stdout!([
                "-n",
                namespace(),
                "get",
@@ -249,7 +249,7 @@ defmodule Ehos.Cluster.TlsTest do
              |> String.split("\n", trim: true) ==
                ["middleware.traefik.io/ehos-application-hsts"]
 
-      ingresses = kubectl!(["get", "ingress", "-A", "-o", "json"]) |> Jason.decode!()
+      ingresses = kubectl_stdout!(["get", "ingress", "-A", "-o", "json"]) |> Jason.decode!()
 
       refute Enum.any?(ingresses["items"], fn ingress ->
                Enum.any?(
