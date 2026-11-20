@@ -102,7 +102,7 @@ defmodule Ehos.Operator.ResourceCheck do
 
   @doc """
   Reads the CA at `PGSSLROOTCERT` once. A file that holds no certificate, or that is not PEM,
-  gives none, and every connection with it then fails the `certificate` line.
+  gives none, and `reached/1` then fails the `certificate` line before it connects.
   """
   @spec ca(%{optional(String.t()) => String.t()}) :: ca()
   # sobelow_skip ["Traversal.FileModule"]
@@ -188,6 +188,21 @@ defmodule Ehos.Operator.ResourceCheck do
   """
   @spec reached(keyword()) :: :ok | {:failed, [line()]}
   def reached(options) do
+    if Keyword.get(options, :ssl) == [cacerts: []], do: no_certificate(), else: answered(options)
+  end
+
+  # A CA with no certificate is refused before any connection, whatever TLS would do with none.
+  defp no_certificate,
+    do:
+      {:failed,
+       [
+         failed(
+           "certificate",
+           "The entry's ca holds no certificate in PEM. Correct the ca of its entry."
+         )
+       ]}
+
+  defp answered(options) do
     case connected(options) do
       {:ok, state} ->
         disconnected(state)

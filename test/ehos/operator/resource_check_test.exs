@@ -619,7 +619,14 @@ defmodule Ehos.Operator.ResourceCheckTest do
     path = Path.join(dir, "ca.crt")
     File.write!(path, "-----BEGIN CERTIFICATE-----\nnot PEM\n")
 
-    assert ResourceCheck.ca(%{"PGSSLROOTCERT" => path}).certificates == []
+    ca = ResourceCheck.ca(%{"PGSSLROOTCERT" => path})
+    assert ca.certificates == []
+
+    # The test database's server answers: a CA with no certificate fails before any connection.
+    env = Map.put(variables(dir, Repo.config()[:port]), "PGSSLROOTCERT", path)
+
+    assert {:failed, [%{"name" => "certificate", "passed" => false}]} =
+             ResourceCheck.reached(ResourceCheck.connection(env, ca))
   end
 
   # Two CAs' certificates, made once for the module.
@@ -684,7 +691,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
   # The test database's server, as the Job's variables name a database outside.
   defp variables(dir, port) do
     ca = Path.join(dir, "ca.crt")
-    File.write!(ca, "")
+    File.write!(ca, pem(certificate()))
     config = Repo.config()
 
     %{

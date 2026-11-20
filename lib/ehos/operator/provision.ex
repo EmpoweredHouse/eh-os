@@ -47,8 +47,7 @@ defmodule Ehos.Operator.Provision do
 
   Before it connects, it compares the CA and the managing role it signs in with against what the
   pass of the resource's check signed in with, which the operator gives it, and refuses another
-  (`as_checked/3`). It reads the CA once, and verifies the server against what it compared
-  (#1747).
+  (`as_checked/3`). It reads the CA once, and verifies the server against what it compared.
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
   pod's log: `provisioned` or `removed`, or why not, as the reason a deployment or its removal
