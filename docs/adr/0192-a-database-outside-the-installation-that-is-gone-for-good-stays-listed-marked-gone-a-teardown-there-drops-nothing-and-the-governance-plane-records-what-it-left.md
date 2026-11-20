@@ -102,13 +102,14 @@ EHOS. When it deletes a binding whose resource's `EhosResource` reports `Gone`, 
 plane records an audit event that names the resource, the schema and its four roles, from its own
 binding: the operator's status only says the entry is gone, and names nothing. An upgrade that
 writes the object again between the two empties its status until the operator's next pass; a
-binding deleted in that moment gets no audit event, and the operator's event and log are then what
-show it.
+binding deleted in that moment gets no audit event. What was left is still in the audit record:
+the environment's removal (`environment.remove`) names its schemas, and the four roles are named
+after the schema (`<schema>_owner`, `_app`, `_read`, `_write`), so the guide reads both.
 
 **The way out.** The troubleshooting row of `DatabaseUnreachable` in `docs/INSTALLING.md` says:
 when the database is gone for good, set `gone: true` on its entry and upgrade; once the console
 shows no binding on it, take the entry out of the list. If the database answers again, before
-`gone` is set back to false: take `LOGIN` from the roles that the audit events name, then drop
+`gone` is set back to false: take `LOGIN` from the roles that the audit events name, those of each removed environment's schemas included, then drop
 them and their schemas with D-187's statements.
 
 ### Consequences
@@ -120,7 +121,7 @@ them and their schemas with D-187's statements.
 - Good, because the operator keeps its rights in `ehos-data` and gains none, and nothing new
   reaches the governance plane or `ehosctl`.
 - Good, because what was left is named in the audit record, from the governance plane's own
-  binding, and survives every upgrade.
+  binding; where an upgrade made it miss one, the environment's removal names the schema.
 - Bad, because a database that was not gone keeps the schemas and roles that the audit events name, with their data,
   and nobody drops them. The schema's name is free in EHOS: if the database is listed again, under
   any name, a new environment of the same application and name takes them over with their data,
