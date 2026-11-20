@@ -229,6 +229,12 @@ defmodule Ehos.Environments.Templates do
   end
 
   @doc """
+  The environment templates of `ids`, removed ones included, for what names one as its origin.
+  """
+  @spec by_ids([Ecto.UUID.t()]) :: [Template.t()]
+  def by_ids(ids), do: Repo.all(from t in Template, where: t.id in ^ids)
+
+  @doc """
   How a role binding or a people agreement names the environment template it came from (D-161):
   its name, marked when it is removed, since a later template may take the name; nil for none.
   """
