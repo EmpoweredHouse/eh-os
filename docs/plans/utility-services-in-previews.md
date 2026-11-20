@@ -18,16 +18,18 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 0 · The decision | ☑ | D-188, accepted on 18 November 2026, in [#1710](https://github.com/EmpoweredHouse/eh-os/pull/1710) |
 | 1 · An environment template holds service entries | ☑ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744); [#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748), [EmpoweredHouse/ehos-tools#1011](https://github.com/EmpoweredHouse/ehos-tools/pull/1011) |
 | 1a · The application's side removes a service entry too | ☑ | [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762); [#1765](https://github.com/EmpoweredHouse/eh-os/pull/1765), [EmpoweredHouse/ehos-tools#1021](https://github.com/EmpoweredHouse/ehos-tools/pull/1021) |
-| 2 · A preview gets a copy of the service when the application is deployed | ◐ | [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766) |
+| 2 · A preview gets a copy of the service when the application is deployed | ☑ | [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766); [#1767](https://github.com/EmpoweredHouse/eh-os/pull/1767) |
 | 3 · A copy is skipped, withdrawn and taken down | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · `ehosctl` and the cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** steps 1 and 1a are done: an environment template holds service entries, and either
-side removes one ([D-190](../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
+**Current:** steps 1, 1a and 2 are done: a deployment of an application to a preview made from a
+template copies the utility services the template names for it, with their service agreements, or
+is refused naming the service. A copy is withdrawn only with its preview, and an entry passed over
+withdraws only its agreement.
 
-**Next:** step 2, under way.
+**Next:** step 3.
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
