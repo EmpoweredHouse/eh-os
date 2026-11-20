@@ -19,17 +19,19 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 1 · An environment template holds service entries | ☑ | [#1744](https://github.com/EmpoweredHouse/eh-os/issues/1744); [#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748), [EmpoweredHouse/ehos-tools#1011](https://github.com/EmpoweredHouse/ehos-tools/pull/1011) |
 | 1a · The application's side removes a service entry too | ☑ | [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762); [#1765](https://github.com/EmpoweredHouse/eh-os/pull/1765), [EmpoweredHouse/ehos-tools#1021](https://github.com/EmpoweredHouse/ehos-tools/pull/1021) |
 | 2 · A preview gets a copy of the service when the application is deployed | ☑ | [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766); [#1767](https://github.com/EmpoweredHouse/eh-os/pull/1767) |
-| 3 · A copy is skipped, withdrawn and taken down | ◐ | [#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771) |
+| 3 · A copy is skipped, withdrawn and taken down | ☑ | [#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771); [#1782](https://github.com/EmpoweredHouse/eh-os/pull/1782) |
 | 4 · The console | ☐ | |
 | 5 · `ehosctl` and the cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** steps 1, 1a and 2 are done: a deployment of an application to a preview made from a
+**Current:** steps 1 to 3 are done: a deployment of an application to a preview made from a
 template copies the utility services the template names for it, with their service agreements, or
-is refused naming the service. A copy is withdrawn only with its preview, and an entry passed over
-withdraws only its agreement.
+is refused naming the service; the next deployment withdraws a copy the template no longer gives,
+before it counts the quota, and records each entry skipped and why. A copy made again while its
+old object is still being deleted can stay without one
+([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)).
 
-**Next:** step 3, under way.
+**Next:** step 4; it may run beside step 5.
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
