@@ -421,8 +421,9 @@ defmodule Ehos.Cluster.TlsTest do
       "--timeout=2m"
     ])
 
+    # Without kubectl's own warnings, which String.to_integer/1 below would not parse.
     status =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         namespace,
         "get",
