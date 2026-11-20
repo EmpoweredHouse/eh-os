@@ -108,10 +108,11 @@ taken down, the second Job checks that the binding's roles are ones it marked to
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
 and the operator deletes their passwords; production keeps its data, as on an
 instance, and the database's administrator drops it later as the managing role, without its
-password. A database that is gone for good is to stay listed, marked gone by the installation
-administrator, which the upgrade refuses while a live environment is bound to it: no check runs
-there, a teardown there drops nothing, and the governance plane records in the audit record which
-schema and roles it left ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)). That is decided and not built. An upgrade that takes away or moves a database a resource binding names is refused by a
+password. As decided and not built yet, the installation administrator marks a database that is
+gone for good as gone, and it stays listed ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)). The upgrade refuses the mark
+while an environment that is not removed is bound there. On a gone database, no check runs and a
+teardown drops nothing. The governance plane records in the audit record which schema and roles
+each teardown left. An upgrade that takes away or moves a database a resource binding names is refused by a
 Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
 and the upgrade goes on. Such an upgrade, and a binding made while the upgrade runs, after the Job
@@ -222,9 +223,12 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   role's password there. What a Job drops is held by the Job's own code.
 - **The applications lose the connections kept for them** on an instance EHOS runs.
 - **A database marked gone that is not gone** keeps the schemas and roles its teardowns left,
-  with their data, their sign-in and their passwords, until the installation administrator drops
-  them by the names the audit record holds; a new environment of the same name takes them over
-  if the database is listed again first ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)).
+  with their data, their sign-in and their passwords, which the operator and whoever read the
+  deleted Secrets may know. The installation administrator drops them by the names the audit
+  record holds, which a governance plane someone has taken over writes, so only what no
+  environment is bound to. A new environment of the same application and name takes them over if
+  the database is listed again first. While a database is marked gone, no check takes back a
+  former grantor's group roles there ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)).
 
 ## Where what runs falls short
 
@@ -234,7 +238,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **A database outside the installation is behind a development flag**, until its check is
   settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
-- **A teardown on a database outside the installation that is gone for good waits for ever**, and
+- **The teardown of an ephemeral environment on a database outside the installation that is gone
+  for good waits for ever**, and
   the environment's name stays taken, until the mark that D-192 decides is built
   ([#1704](https://github.com/EmpoweredHouse/eh-os/issues/1704)).
 - **A database outside the installation: what EHOS does not see.** An upgrade run without Helm's
