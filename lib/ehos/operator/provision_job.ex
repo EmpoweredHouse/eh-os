@@ -141,7 +141,7 @@ defmodule Ehos.Operator.ProvisionJob do
   defp prefix(binding), do: "ehos-provision-#{String.slice(binding.application, 0, 36)}-"
 
   @typedoc """
-  What the pass of the resource's check signed in with (`Ehos.Operator.ResourceCheck.signed_in_with/1`):
+  What the pass of the resource's check signed in with (`Ehos.Operator.ResourceCheck.signed_in_with/2`):
   the SHA-256 of the CA, and the managing role. The Job refuses to sign in with another (#1720).
   """
   @type checked :: %{ca_digest: String.t(), role: String.t()}

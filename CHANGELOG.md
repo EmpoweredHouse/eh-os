@@ -33,6 +33,9 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- EHOS takes Phoenix LiveView 1.1.34, which corrects EEF-CVE-2026-126334. With an earlier
+  version, a browser could open a console page again and skip the checks of its group of pages.
+  Each console page also checks the person who is signed in, so no page opened that way.
 - An agent that does not hold the capability to set or remove a role entry or a people agreement
   on an environment template is refused `forbidden`, as anyone else is. Before, it was refused
   `not_a_person` for an application that exists and `forbidden` for a name that is none, which told

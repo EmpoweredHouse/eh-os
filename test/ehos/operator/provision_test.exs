@@ -13,6 +13,13 @@ defmodule Ehos.Operator.ProvisionTest do
 
   doctest Provision
 
+  # A CA's certificate in PEM: a CA with none fails before any connection.
+  @ca_pem :public_key.pem_encode([
+            {:Certificate,
+             :public_key.pkix_test_root_cert("resource-ca", key: {:namedCurve, :secp256r1}).cert,
+             :not_encrypted}
+          ])
+
   setup do
     suffix = System.unique_integer([:positive])
     managing = "provision_managing_#{suffix}"
@@ -427,7 +434,7 @@ defmodule Ehos.Operator.ProvisionTest do
                checked: %{ca_digest: digest, role: role}
              } = Provision.request(variables(owner, app))
 
-      assert digest == digest("")
+      assert digest == digest(@ca_pem)
       assert role == Repo.config()[:username]
     end
 
@@ -510,7 +517,7 @@ defmodule Ehos.Operator.ProvisionTest do
     test "prints that nothing answers at a closed port", %{tmp_dir: dir} do
       config = Repo.config()
       ca = Path.join(dir, "ca.crt")
-      File.write!(ca, "")
+      File.write!(ca, @ca_pem)
 
       variables =
         Map.merge(variables(password(), password()), %{
@@ -533,7 +540,7 @@ defmodule Ehos.Operator.ProvisionTest do
     test "prints that a server without TLS cannot be provisioned", %{tmp_dir: dir} do
       config = Repo.config()
       ca = Path.join(dir, "ca.crt")
-      File.write!(ca, "")
+      File.write!(ca, @ca_pem)
 
       variables =
         Map.merge(variables(password(), password()), %{
@@ -595,7 +602,7 @@ defmodule Ehos.Operator.ProvisionTest do
     test "refuses a managing role the check did not sign in as, before it connects",
          %{tmp_dir: dir} do
       ca = Path.join(dir, "ca.crt")
-      File.write!(ca, "")
+      File.write!(ca, @ca_pem)
 
       variables =
         Map.merge(variables(password(), password()), %{
@@ -632,7 +639,7 @@ defmodule Ehos.Operator.ProvisionTest do
     test "prints that nothing answers at a closed port, as a removal", %{tmp_dir: dir} do
       config = Repo.config()
       ca = Path.join(dir, "ca.crt")
-      File.write!(ca, "")
+      File.write!(ca, @ca_pem)
 
       variables =
         variables(password(), password())
@@ -727,8 +734,8 @@ defmodule Ehos.Operator.ProvisionTest do
       "EHOS_RUNTIME_PASSWORD" => app,
       "EHOS_OWNER_CONNECTION_LIMIT" => "5",
       "EHOS_RUNTIME_CONNECTION_LIMIT" => "20",
-      # What a check signed in with: an empty CA, as the runs below mount, and the test's role.
-      "EHOS_CHECKED_CA_DIGEST" => digest(""),
+      # What a check signed in with: the CA the runs below mount, and the test's role.
+      "EHOS_CHECKED_CA_DIGEST" => digest(@ca_pem),
       "EHOS_CHECKED_ROLE" => Repo.config()[:username]
     }
   end

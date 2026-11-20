@@ -873,10 +873,11 @@ the database's check is settled on Cloud SQL and RDS, no released chart offers i
 {{- /* The name that the server's certificate carries, and that the administrator controls: a
 restore makes a new instance, and the name then points at it (D-170). An address is refused, since
 a managed database changes it when it fails over. The last label starts with a letter, so an IPv4
-address is never a name here. */ -}}
+address is never a name here. One trailing dot is kept as given: Cloud SQL's certificate names the
+instance with it, and libpq and Erlang's TLS match the name only in that form (#1774). */ -}}
 {{- $host := required (printf "dataResources.external %s: host, the DNS name of the database's server, is required" $name) .host -}}
-{{- if not (and (kindIs "string" $host) (le (len $host) 253) (regexMatch `^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$` $host)) -}}
-{{- fail (printf "dataResources.external %s: host must be a lowercase DNS name with a dot and no trailing dot, such as db.example.com, not an address" $name) -}}
+{{- if not (and (kindIs "string" $host) (le (len $host) 253) (regexMatch `^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\.?$` $host)) -}}
+{{- fail (printf "dataResources.external %s: host must be a lowercase DNS name with a dot, such as db.example.com, not an address" $name) -}}
 {{- end -}}
 {{- $port := 5432 -}}
 {{- if and (hasKey . "port") (not (kindIs "invalid" .port)) -}}
@@ -919,7 +920,19 @@ under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
 {{- fail (printf "dataResources.external %s: managingRoleSecret must not start with ehos-role- or ehos-sessions-, which name the operator's Secrets in ehos-data" $name) -}}
 {{- end -}}
 {{- /* CloudNativePG names an instance's own Secrets after it, its superuser's among them: a Job
-that signs in with one would send that password to a server outside. */ -}}
+that signs in with one would send that password to a server outside. An instance taken out of
+dataResources.postgres keeps its Cluster and its Secrets, so its endings are refused whatever the
+name before them (#1637). */ -}}
+{{- /* ehosctl names its Secrets ehos-external-<name>, and no instance's name starts with ehos-:
+the chart refuses one since 0.24.0. An instance named so before that, and taken out of the list,
+would keep Secrets this lets through; none is known. */ -}}
+{{- if not (hasPrefix "ehos-external-" $secret) -}}
+{{- range list "superuser" "app" "replication" "ca" "server" "pull-secret" "pooler" -}}
+{{- if hasSuffix (printf "-%s" .) $secret -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not end with -superuser, -app, -replication, -ca, -server, -pull-secret or -pooler, which CloudNativePG gives the Secrets of an instance, one taken out of the list included" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- range $listed, $list := $names -}}
 {{- if and (eq $list "dataResources.postgres") (hasPrefix (printf "%s-" $listed) $secret) -}}
 {{- fail (printf "dataResources.external %s: managingRoleSecret must not start with %s-, which names the Secrets of the instance %s" $name $listed $listed) -}}
@@ -939,8 +952,9 @@ roles start with ehos_, PostgreSQL's own with pg_, and public names every role. 
 {{- end -}}
 {{- /* D-187: one entry for one database. Roles are the server's, and two entries' checks would
 each grant the same groups to their own administratorRole and take them back from the other's.
-The chart cannot tell that two names or ports reach one server; the README asks for one name. */ -}}
-{{- $location := printf "%s:%v/%s" $host $port $database -}}
+The chart cannot tell that two names or ports reach one server; the README asks for one name. A
+name and the same name with its trailing dot are one name (#1774). */ -}}
+{{- $location := printf "%s:%v/%s" (trimSuffix "." $host) $port $database -}}
 {{- if hasKey $locations $location -}}
 {{- fail (printf "dataResources.external %s: %s is also %s's database; list a database once" $name $location (get $locations $location)) -}}
 {{- end -}}
