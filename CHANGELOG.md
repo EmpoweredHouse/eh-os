@@ -21,7 +21,9 @@ GitHub (`docs/releases.md`).
   puts each utility service the template names for it, and the version asks for, in force there
   too: the build in force in the entry's production environment. The application may call it
   there. If the copy does not fit the quota, or a secret of the service has no value there, EHOS
-  refuses the deployment and names the service. A copy stays until the environment is removed.
+  refuses the deployment and names the service. The next deployment there withdraws a copy whose
+  entry is removed or skipped, or whose service the version no longer asks for, before it counts
+  the quota, and its record names each entry skipped and why.
 
 ### Security
 
