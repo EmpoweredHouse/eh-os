@@ -877,7 +877,7 @@ address is never a name here. One trailing dot is kept as given: Cloud SQL's cer
 instance with it, and libpq and Erlang's TLS match the name only in that form (#1774). */ -}}
 {{- $host := required (printf "dataResources.external %s: host, the DNS name of the database's server, is required" $name) .host -}}
 {{- if not (and (kindIs "string" $host) (le (len $host) 253) (regexMatch `^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\.?$` $host)) -}}
-{{- fail (printf "dataResources.external %s: host must be a lowercase DNS name with a dot, such as db.example.com, as the certificate of the server writes it, not an address" $name) -}}
+{{- fail (printf "dataResources.external %s: host must be a lowercase DNS name with a dot, such as db.example.com, not an address" $name) -}}
 {{- end -}}
 {{- $port := 5432 -}}
 {{- if and (hasKey . "port") (not (kindIs "invalid" .port)) -}}
