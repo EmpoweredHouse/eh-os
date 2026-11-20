@@ -209,7 +209,11 @@ spec:
                   format: date-time
                   type: string
                 notReadAt:
-                  description: "When the operator last could not read a finished check's result or the cluster's own ranges. It reads them again 5 minutes after."
+                  description: "When the operator last could not read a finished check's result or the cluster's own ranges. Once it has not read them for 5 minutes, it reads them again 5 minutes after this."
+                  format: date-time
+                  type: string
+                notReadSince:
+                  description: "Since when the operator has not read a finished check's result or the cluster's own ranges."
                   format: date-time
                   type: string
                 observedGeneration:

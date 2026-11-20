@@ -149,7 +149,15 @@ defmodule Ehos.Cluster.V1Alpha1.EhosResource do
         format: :"date-time",
         description:
           "When the operator last could not read a finished check's result or the cluster's " <>
-            "own ranges. It reads them again 5 minutes after."
+            "own ranges. Once it has not read them for 5 minutes, it reads them again 5 " <>
+            "minutes after this."
+      },
+      notReadSince: %{
+        type: :string,
+        format: :"date-time",
+        description:
+          "Since when the operator has not read a finished check's result or the cluster's own " <>
+            "ranges."
       },
       serverVersion: %{type: :string, description: "The version the server reported."},
       checkedWith: %{

@@ -11,7 +11,8 @@ defmodule Ehos.Operator.ResourceController do
   not fit, one at a time for an object. A pass that finds the check
   still running waits for the next; one that finds it finished reads its result from the pod's
   log, writes it, and deletes the Job; one whose result, or the cluster's own ranges, it cannot
-  read now, it reads again 5 minutes after, as `notReadAt` in the status records. The object is
+  read now, it reads again at each pass for 5 minutes, and then 5 minutes after the last read, as
+  `notReadSince` and `notReadAt` in the status record. The object is
   seen when it is added or changed, and again
   at the periodic list, every 30 seconds, on the replica that holds the lease.
 
@@ -42,8 +43,9 @@ defmodule Ehos.Operator.ResourceController do
   # hour after it stopped passing, so a password the server refuses is not tried every 5 minutes
   # for days, which a provider may lock the role or alert for.
   @unfit_every_seconds 300
-  # #1649: a finished check whose result or the cluster's ranges could not be read is read again
-  # this long after, not at every pass: each read lists the cluster's every node and pod.
+  # #1649: a finished check whose result or the cluster's ranges could not be read is read at each
+  # pass for this long, so a moment's error holds no deployment longer than before, and then this
+  # long after the last read, not at every pass: each read lists the cluster's every node and pod.
   @unread_every_seconds 300
   # What a check's result puts in the status, each replaced by the next result's.
   @reported ["checks", "groups", "groupsOmitted", "serverVersion", "checkedWith"]
@@ -170,14 +172,24 @@ defmodule Ehos.Operator.ResourceController do
     end
   end
 
-  defp read_lately?(%{"notReadAt" => at}) when is_binary(at) do
+  defp read_lately?(%{"notReadAt" => at, "notReadSince" => since}),
+    do:
+      seconds_since(since) >= @unread_every_seconds and seconds_since(at) < @unread_every_seconds
+
+  defp read_lately?(_status), do: false
+
+  # A time this replica cannot read, or one ahead of its clock, is not recent: it holds no read.
+  defp seconds_since(at) when is_binary(at) do
     case DateTime.from_iso8601(at) do
-      {:ok, at, _offset} -> DateTime.diff(DateTime.utc_now(), at) < @unread_every_seconds
-      {:error, _reason} -> false
+      {:ok, at, _offset} -> old_unless_ahead(DateTime.diff(DateTime.utc_now(), at))
+      {:error, _reason} -> :infinity
     end
   end
 
-  defp read_lately?(_status), do: false
+  defp seconds_since(_at), do: :infinity
+
+  defp old_unless_ahead(seconds) when seconds < 0, do: :infinity
+  defp old_unless_ahead(seconds), do: seconds
 
   defp due(axn, entry, settings) do
     if due?(axn.resource), do: started(axn, entry, settings), else: axn
@@ -287,7 +299,7 @@ defmodule Ehos.Operator.ResourceController do
         |> Axn.update_status(
           &(&1
             |> Map.put("checkedAt", at)
-            |> Map.delete("notReadAt")
+            |> Map.drop(["notReadAt", "notReadSince"])
             |> observed(generation))
         )
         |> fit("False", "CheckFailed", message)
@@ -295,9 +307,12 @@ defmodule Ehos.Operator.ResourceController do
       {:unread, message} ->
         axn
         |> fit("Unknown", "NotRead", message)
-        |> Axn.update_status(&Map.put(&1, "notReadAt", iso8601(DateTime.utc_now())))
+        |> Axn.update_status(&not_read(&1, iso8601(DateTime.utc_now())))
     end
   end
+
+  defp not_read(status, now),
+    do: status |> Map.put("notReadAt", now) |> Map.put_new("notReadSince", now)
 
   defp written(axn, result, at, generation) do
     %{"checks" => lines} = result
@@ -306,7 +321,7 @@ defmodule Ehos.Operator.ResourceController do
     axn
     |> Axn.update_status(fn status ->
       status
-      |> Map.drop(["notReadAt" | @reported])
+      |> Map.drop(["notReadAt", "notReadSince" | @reported])
       |> Map.merge(Map.take(result, @reported))
       |> Map.put("checkedAt", at)
       |> observed(generation)
@@ -355,12 +370,12 @@ defmodule Ehos.Operator.ResourceController do
 
   # D-170: the chart does not know the cluster's own ranges, so the operator compares them here.
   defp overlap(conn, entry) do
-    with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node", nil),
+    with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node"),
          # Every pod, one that has ended included: its address comes from the same pool, which
          # nodes do not show where a cloud's network gives pods their addresses (#1649).
-         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod", nil),
+         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod"),
          {:ok, cidrs} <-
-           Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR", nil) do
+           Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR") do
       overlap =
         entry.address_ranges
         |> ClusterRanges.overlaps(ClusterRanges.owned(nodes, pods, cidrs))

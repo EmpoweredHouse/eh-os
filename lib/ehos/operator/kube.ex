@@ -35,10 +35,9 @@ defmodule Ehos.Operator.Kube do
   @doc """
   Lists every object of a kind, in every namespace, for what the operator must see whole: the
   cluster's nodes, pods and service ranges, whose addresses a range outside must not cover (D-170).
-  It reads the list in pages, and only the objects `fields`, a field selector, matches, when one is
-  given (#1649).
+  It reads the list in pages, so no one answer of the API server holds every object (#1649).
   """
-  @callback list_every(K8s.Conn.t(), String.t(), String.t(), fields :: String.t() | nil) ::
+  @callback list_every(K8s.Conn.t(), String.t(), String.t()) ::
               {:ok, [map()]} | {:error, error()}
 
   @doc """
@@ -109,8 +108,10 @@ defmodule Ehos.Operator.KubeImpl do
   alias Ehos.Operator.{DeleteOptionsBody, Kube}
 
   @field_manager "ehos-operator"
-  # #1649: the objects a page of `list_every/4` holds at most.
+  # #1649: the objects a page of `list_every/3` holds at most, and the pages it reads at most: a
+  # continue token that never ends would otherwise read for ever.
   @page "500"
+  @pages 1_000
 
   @impl true
   def create(conn, manifest), do: manifest |> K8s.Client.create() |> run(conn)
@@ -136,39 +137,38 @@ defmodule Ehos.Operator.KubeImpl do
     operation |> read(conn) |> Ehos.Cluster.items()
   end
 
+  # k8s's own pager (K8s.Client.stream/3) runs its requests itself, without the bound of each call
+  # here (Ehos.Cluster.Client.read/3), and past the behaviour the tests replace.
   @impl true
-  def list_every(conn, api_version, kind, fields),
-    do: pages(conn, api_version, kind, fields, nil, [])
+  def list_every(conn, api_version, kind), do: pages(conn, {api_version, kind}, nil, 1, [])
 
-  # #1649: a page at a time, so no one answer holds a large cluster's every pod. A token the API
-  # server no longer holds fails the list, which the caller reads again later.
-  defp pages(conn, api_version, kind, fields, continue, read_so_far) do
+  defp pages(_conn, _kind, _continue, page, _read_so_far) when page > @pages,
+    do: {:error, :too_many_pages}
+
+  defp pages(conn, {api_version, kind} = of, continue, page, read_so_far) do
     operation =
       api_version
       |> K8s.Client.list(kind, namespace: :all)
       |> K8s.Operation.put_query_param(:limit, @page)
-      |> query_param(:fieldSelector, fields)
-      |> query_param(:continue, continue)
+      |> continued(continue)
 
     with {:ok, list} <- read(operation, conn),
          {:ok, items} <- Ehos.Cluster.items({:ok, list}),
-         do: next_page(conn, {api_version, kind, fields}, list, [items | read_so_far])
+         do: next_page(conn, of, list, page, [items | read_so_far])
   end
 
-  defp next_page(conn, {api_version, kind, fields}, list, read_so_far) do
+  defp next_page(conn, of, list, page, read_so_far) do
     case get_in(list, ["metadata", "continue"]) do
       next when is_binary(next) and next != "" ->
-        pages(conn, api_version, kind, fields, next, read_so_far)
+        pages(conn, of, next, page + 1, read_so_far)
 
       _last ->
         {:ok, read_so_far |> Enum.reverse() |> Enum.concat()}
     end
   end
 
-  defp query_param(operation, _name, nil), do: operation
-
-  defp query_param(operation, name, value),
-    do: K8s.Operation.put_query_param(operation, name, value)
+  defp continued(operation, nil), do: operation
+  defp continued(operation, next), do: K8s.Operation.put_query_param(operation, :continue, next)
 
   @impl true
   def log(conn, namespace, name, limit_bytes) do

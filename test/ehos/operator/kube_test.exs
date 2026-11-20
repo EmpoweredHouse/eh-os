@@ -133,7 +133,7 @@ defmodule Ehos.Operator.KubeTest do
   end
 
   # D-170: the cluster's own addresses, which a range outside must not cover. #1649: a page at a
-  # time, and only what the field selector matches.
+  # time.
   test "lists every object of a kind, in every namespace, a page at a time", context do
     test = self()
 
@@ -157,37 +157,35 @@ defmodule Ehos.Operator.KubeTest do
         end
       end)
 
-    assert list_every(conn, "v1", "Pod", "status.phase!=Failed") ==
+    assert list_every(conn, "v1", "Pod") ==
              {:ok, [%{"metadata" => %{"name" => "p1"}}, %{"metadata" => %{"name" => "p2"}}]}
 
-    assert_received {"GET", "/api/v1/pods",
-                     %{"limit" => "500", "fieldSelector" => "status.phase!=Failed"}}
-
-    assert_received {"GET", "/api/v1/pods",
-                     %{
-                       "limit" => "500",
-                       "fieldSelector" => "status.phase!=Failed",
-                       "continue" => "page-2"
-                     }}
+    assert_received {"GET", "/api/v1/pods", %{"limit" => "500"}}
+    assert_received {"GET", "/api/v1/pods", %{"limit" => "500", "continue" => "page-2"}}
   end
 
-  test "lists every object of a kind with no field selector, and fails with a page that fails",
-       context do
-    test = self()
-
+  test "fails a list whose page fails, with no partial list", context do
     conn =
       connect(context, fn conn ->
-        query = URI.decode_query(conn.query_string)
-        send(test, {:query, query})
-
-        if query["continue"],
+        if URI.decode_query(conn.query_string)["continue"],
           do: respond(conn, 410, %{"kind" => "Status", "reason" => "Expired"}),
           else: respond(conn, 200, %{"metadata" => %{"continue" => "next"}, "items" => []})
       end)
 
-    assert {:error, _reason} = list_every(conn, "v1", "Node", nil)
-    assert_received {:query, %{"limit" => "500"} = first}
-    refute Map.has_key?(first, "fieldSelector")
+    assert {:error, reason} = list_every(conn, "v1", "Node")
+    refute match?({:ok, _list}, reason)
+  end
+
+  test "stops a list whose continue token never ends", context do
+    conn =
+      connect(context, fn conn ->
+        respond(conn, 200, %{"metadata" => %{"continue" => "again"}, "items" => []})
+      end)
+
+    assert list_every(conn, "v1", "Pod") == {:error, :too_many_pages}
+
+    assert Ehos.Cluster.describe(:too_many_pages) ==
+             "the Kubernetes API answered a list in more pages than EHOS reads"
   end
 
   # D-170: a check Job's result is the last line of its pod's log, read up to a bound.
