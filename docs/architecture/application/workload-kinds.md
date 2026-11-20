@@ -152,9 +152,10 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
   service agreement, or is refused when a copy cannot be made
   ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748),
   [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762),
-  [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766)). Not built: no copy is withdrawn
-  while the preview lives, whether its entry is removed or the application stops asking for it, and
-  an entry passed over is not recorded.
+  [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766)). The application's next deployment
+  there withdraws a copy the template no longer gives, before it counts the quota, and records an
+  entry it skipped and why ([#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771)). Not
+  built: no person withdraws a copy by hand, and the application's pages do not list it.
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
   of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).
