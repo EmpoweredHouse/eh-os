@@ -562,6 +562,76 @@ defmodule Ehos.Services.Agreements do
 
   defp same_hosts?(these, those), do: MapSet.new(these) == MapSet.new(those)
 
+  @doc """
+  Gives, inside an application's deployment to a pull request preview, the service agreement that
+  `caller` may call `service` there, from the environment template's service entry (D-188, rule
+  3): `agreed_by` the entry's setter, and the application's side the entry holds, agreed to
+  `hosts`, the hosts the copied version names, or none where it names none. The template is its
+  origin. A person never gives one in a preview, where `agree/4` refuses an environment of
+  another application, so the row there is the template's, and is given again as it is now.
+  Called by `Ehos.Deployments` alone, which has decided it.
+  """
+  @spec given_from_template(map(), Application.t(), Environment.t()) :: :ok
+  def given_from_template(given, caller, environment) do
+    %{service_id: _, agreed_by_id: _, from_template_id: _} = given
+    now = DateTime.utc_now()
+
+    set =
+      given
+      |> Map.take([
+        :agreed_by_id,
+        :from_template_id,
+        :application_agreed_by_id,
+        :application_agreed_at,
+        :application_hosts
+      ])
+      |> Map.merge(%{withdrawn_at: nil, inserted_at: now})
+
+    {_count, _} =
+      Repo.insert_all(
+        Agreement,
+        [
+          Map.merge(set, %{
+            id: Ecto.UUID.generate(),
+            service_id: given.service_id,
+            application_id: caller.id,
+            environment_id: environment.id
+          })
+        ],
+        on_conflict: [set: Map.to_list(set)],
+        conflict_target: [:service_id, :application_id, :environment_id]
+      )
+
+    :ok
+  end
+
+  @doc """
+  Withdraws, inside an application's deployment to a pull request preview, the service agreements
+  its template gave `caller` there whose services are not in `kept`: an entry removed or passed
+  over no longer lets it call the copy (D-188, D-190). The copy itself stays until its withdrawal
+  is built.
+  """
+  @spec withdrawn_from_template(Application.t(), Environment.t(), [Ecto.UUID.t()]) :: :ok
+  def withdrawn_from_template(caller, environment, kept) do
+    {_count, _} =
+      Repo.update_all(
+        from(g in Agreement,
+          where:
+            g.application_id == ^caller.id and g.environment_id == ^environment.id and
+              not is_nil(g.from_template_id) and is_nil(g.withdrawn_at) and
+              g.service_id not in ^kept
+        ),
+        set: [
+          withdrawn_at: DateTime.utc_now(),
+          application_agreed_by_id: nil,
+          application_agreed_at: nil,
+          application_hosts: []
+        ]
+      )
+
+    :ok
+  end
+
   # The service agreement given, and the hosts the service's version in force there names.
   defp with_hosts(service, caller, environment) do
     with %Agreement{} = agreement <-

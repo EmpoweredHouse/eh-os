@@ -127,9 +127,20 @@ defmodule Ehos.ServiceCopiesTest do
 
       assert version_id == production.manifest_version_id
 
-      # The record of the application's deployment names the copy.
-      assert [%{details: %{"copies" => [service]}}] = Enum.take(deploy_events(:allowed), -1)
-      assert service == c.service
+      # The record of the application's deployment names the copy, what it was made from and by
+      # whose entry; the copy is written to the cluster with it.
+      assert [%{details: %{"copies" => copied}}] = Enum.take(deploy_events(:allowed), -1)
+
+      assert copied == [
+               %{
+                 "service" => c.service,
+                 "deployment_id" => copy.id,
+                 "from_deployment_id" => production.id,
+                 "set_by" => c.deployer.person.id
+               }
+             ]
+
+      assert Repo.reload!(copy).state != :pending
     end
 
     test "gives the service agreement, with the template as its origin, and the copy's address",
@@ -144,11 +155,35 @@ defmodule Ehos.ServiceCopiesTest do
 
       assert {agreed_by, from_template} == {c.deployer.person.id, c.template.id}
 
-      assert [%{address: %{entry: "http", port: 8080}}] =
-               Enum.filter(
-                 Agreements.holding(),
-                 &(&1.environment_id == c.preview.id and &1.application_id == c.caller_app.id)
-               )
+      assert holding(c) == [
+               %{
+                 service_id: c.service_app.id,
+                 service: c.service,
+                 application_id: c.caller_app.id,
+                 application: c.caller,
+                 environment_id: c.preview.id,
+                 address: %{entry: "http", port: 8080}
+               }
+             ]
+    end
+
+    test "withdraws the agreement once the entry is passed over, and gives it again after", c do
+      assert {:ok, _deployed} = deploy(c)
+      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.deployer.person.id))
+
+      assert {:ok, _deployed} = deploy(c)
+      assert %Agreement{withdrawn_at: %DateTime{}} = agreement(c)
+      assert holding(c) == []
+
+      bind_role(
+        c.deployer.person,
+        "ehos.application_administrator",
+        {:application, c.service_app.id}
+      )
+
+      assert {:ok, _deployed} = deploy(c)
+      assert %Agreement{withdrawn_at: nil} = agreement(c)
+      assert [%{service: _}] = holding(c)
     end
 
     test "copies a pipeline's deployment too, with the setter as who agreed", c do
@@ -204,15 +239,57 @@ defmodule Ehos.ServiceCopiesTest do
       assert {:ok, %Deployment{}} = deploy(c)
       assert {copies(c), agreement(c)} == {[], nil}
 
-      {:ok, _listed} =
-        TemplateEntries.agree_service_entry(c.owner, c.caller, c.template.name, c.service, [
-          "api.office.example.org:443"
-        ])
+      {:ok, _listed} = agree(c)
 
       assert {:ok, %Deployment{}} = deploy(c)
       assert [%Deployment{}] = copies(c)
 
       assert %Agreement{application_hosts: ["api.office.example.org:443"]} = agreement(c)
+      assert [%{service: _}] = holding(c)
+    end
+
+    test "until the application's side agrees again to the hosts a promotion added", c do
+      _hosts = service_in_production(c, @hosts)
+      :ok = entry_set(c)
+      {:ok, _listed} = agree(c)
+      assert {:ok, _deployed} = deploy(c)
+
+      more = @hosts ++ [%{"host" => "files.office.example.org", "port" => 443}]
+      _more = service_in_production(c, more)
+      assert {:ok, _deployed} = deploy(c)
+      assert [%Deployment{manifest_version_id: old}] = copies(c)
+      assert old != in_production(c).manifest_version_id
+      assert %Agreement{withdrawn_at: %DateTime{}} = agreement(c)
+
+      {:ok, _listed} =
+        agree(c, ["api.office.example.org:443", "files.office.example.org:443"])
+
+      assert {:ok, _deployed} = deploy(c)
+
+      assert %Agreement{
+               withdrawn_at: nil,
+               application_hosts: ["api.office.example.org:443", "files.office.example.org:443"]
+             } = agreement(c)
+
+      assert [%{service: _}] = holding(c)
+    end
+
+    test "when whoever agreed to its hosts for the application no longer may", c do
+      _hosts = service_in_production(c, @hosts)
+      :ok = entry_set(c)
+      {:ok, _listed} = agree(c)
+      Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^c.owner.person.id))
+
+      assert {:ok, %Deployment{}} = deploy(c)
+      assert {copies(c), agreement(c)} == {[], nil}
+    end
+
+    test "when the source has no deployment of the service active", c do
+      :ok = entry_set(c)
+      {1, _} = Repo.update_all(where(Deployment, id: ^in_production(c).id), set: [state: :failed])
+
+      assert {:ok, %Deployment{}} = deploy(c)
+      assert {copies(c), agreement(c)} == {[], nil}
     end
 
     test "when the environment was made without its template's entries", c do
@@ -303,6 +380,65 @@ defmodule Ehos.ServiceCopiesTest do
       assert [%Deployment{}] = copies(c)
     end
   end
+
+  describe "a copy afterwards" do
+    test "keeps its origin when a secret of the service rotates it", c do
+      own =
+        Repo.one!(
+          from e in Ehos.Environments.Environment,
+            where: e.application_id == ^c.service_app.id and is_nil(e.removed_at)
+        )
+
+      for environment <- [own, c.production] do
+        {:ok, _secret} =
+          Deployments.set_secret(
+            c.admin,
+            c.service,
+            {:environment, environment.name},
+            "api_key",
+            "a"
+          )
+      end
+
+      _secret = service_in_production(c, [], %{"secrets" => [%{"name" => "api_key"}]})
+      :ok = entry_set(c)
+
+      {:ok, _secret} =
+        Deployments.set_secret(c.admin, c.service, {:template, c.template.name}, "api_key", "a")
+
+      assert {:ok, _deployed} = deploy(c)
+      assert [copy] = copies(c)
+
+      {:ok, _secret} =
+        Deployments.set_secret(c.admin, c.service, {:template, c.template.name}, "api_key", "b")
+
+      assert [rotated | _copy] = copies(c)
+      assert rotated.id != copy.id
+
+      assert {rotated.from_template_id, rotated.deployed_by_id} ==
+               {c.template.id, c.deployer.person.id}
+    end
+  end
+
+  test "a refusal for a copy's secret names the service" do
+    assert Ehos.Deployments.Refusal.sentence(
+             "secret_unresolved",
+             %{"secrets" => ["api_key"], "service" => "invoice-pdf"},
+             %{"application" => "office", "environment" => "try-1"}
+           ) ==
+             "the utility service invoice-pdf, which try-1 gets a copy of, has no value there for " <>
+               "api_key"
+  end
+
+  defp agree(c, hosts \\ ["api.office.example.org:443"]),
+    do: TemplateEntries.agree_service_entry(c.owner, c.caller, c.template.name, c.service, hosts)
+
+  defp holding(c),
+    do:
+      Enum.filter(
+        Agreements.holding(),
+        &(&1.environment_id == c.preview.id and &1.application_id == c.caller_app.id)
+      )
 
   # A pipeline of the caller, acting for the administrator.
   defp pipeline(c) do

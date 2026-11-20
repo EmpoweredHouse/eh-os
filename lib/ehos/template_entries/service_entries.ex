@@ -163,18 +163,21 @@ defmodule Ehos.TemplateEntries.ServiceEntries do
   @doc """
   The service entries of the template `template_id` for the application `application_id`, each
   with its service and its source, in the order of the services' ids, for the deployment that
-  copies them (D-188, rule 3). It reads without a scope and decides nothing: the deployment
-  checks each entry's setter itself.
+  copies them (D-188, rule 3). The template's row is held shared until the deployment's
+  transaction ends, so no entry is set, agreed to, withdrawn or removed while it decides. It reads
+  without a scope and decides nothing: the deployment checks each entry's setters itself.
   """
   @spec for_copies(Ecto.UUID.t(), Ecto.UUID.t()) :: [TemplateServiceEntry.t()]
-  def for_copies(template_id, application_id),
-    do:
-      Repo.all(
-        from e in TemplateServiceEntry,
-          where: e.template_id == ^template_id and e.application_id == ^application_id,
-          order_by: e.service_id,
-          preload: [:service, :source]
-      )
+  def for_copies(template_id, application_id) do
+    _held = Repo.one(from t in Template, where: t.id == ^template_id, lock: "FOR SHARE")
+
+    Repo.all(
+      from e in TemplateServiceEntry,
+        where: e.template_id == ^template_id and e.application_id == ^application_id,
+        order_by: e.service_id,
+        preload: [:service, :source]
+    )
+  end
 
   # D-190: the application's side is asked first, with nothing recorded, so that a caller who acts
   # for the application reads no other name before its capability over it is found. Anyone else is

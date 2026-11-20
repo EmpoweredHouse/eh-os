@@ -25,8 +25,10 @@ defmodule Ehos.Deployments.Fit do
   def room(environment, application, runtime), do: room(environment, [{application, runtime}])
 
   # D-188, rule 3: an application's deployment and the copies of utility services it brings into a
-  # pull request preview are counted together, each in place of what it replaces. The first is the
-  # application's; each copy after it is named in its sentences.
+  # pull request preview are counted together, each in place of what it replaces, with room for one
+  # rollout, the largest: their objects are written at once, so a second rollout's pods may wait on
+  # the quota until the first is done. The first is the application's; each copy after it is named
+  # in its sentences.
   defp room(environment, workloads) do
     held = Quotas.of(environment)
     pods = in_force_pods(in_force_compute(environment), held.limits)
