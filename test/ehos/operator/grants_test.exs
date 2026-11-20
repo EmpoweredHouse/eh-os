@@ -174,7 +174,7 @@ defmodule Ehos.Operator.GrantsTest do
     end
   end
 
-  # D-171: a session gives nothing on, and calls nothing the migrations made, which #1075 decides.
+  # D-171: a session gives nothing on, and calls no routine of the schema itself (D-191).
   test "gives the groups nothing they may grant on, and no routine",
        %{schema: schema, read: read, write: write} = context do
     granted(context)
@@ -272,6 +272,8 @@ defmodule Ehos.Operator.GrantsTest do
         do: Repo.query!(sql)
 
     Repo.query!("RESET ROLE")
+
+    refute privilege?("SELECT has_function_privilege('#{write}', '#{schema}.note()', 'EXECUTE')")
 
     assert {:ok, %{rows: [[^owner]]}} =
              as_member("#{write}_member", [

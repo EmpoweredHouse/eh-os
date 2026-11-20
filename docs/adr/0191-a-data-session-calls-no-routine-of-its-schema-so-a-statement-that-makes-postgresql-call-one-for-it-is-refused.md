@@ -40,18 +40,19 @@ The same `INSERT` with the column given works. A virtual generated column cannot
 user-defined function in PostgreSQL 18. The table in #1075, which was written before D-171, missed
 views and row-level security, so a read session is affected too.
 
-Triggers are the exception to the grants. PostgreSQL checks `EXECUTE` on a trigger function at
-`CREATE TRIGGER`, not when the trigger fires, so a session's write fires the application's
-triggers whatever the grants say:
+Triggers and rules are the exception to the grants. PostgreSQL checks `EXECUTE` on a trigger
+function at `CREATE TRIGGER`, not when the trigger fires, so a session's write fires the
+application's triggers whatever the grants say:
 
 - a `SECURITY INVOKER` trigger function runs as the session, and is refused only where it calls
   another routine of the schema;
 - a `SECURITY DEFINER` trigger function runs as the owner, and calls what the owner may;
 - a foreign key's `ON DELETE` or `ON UPDATE` action runs as the owner of the table it changes, and
-  so do the triggers that action fires.
+  so do the triggers that action fires;
+- a rule (`CREATE RULE`) on a table runs its actions with the privileges of the table's owner.
 
-So a session runs the application's trigger functions, some as the owner. A write session is as
-safe as those functions are: the grants do not limit them.
+So a session runs the application's trigger functions and rules, some as the owner. A write
+session is as safe as those are: the grants do not limit them.
 
 ## Decision drivers
 
@@ -83,9 +84,10 @@ no new mechanism, and the second option needs one that the limit does not yet ju
 ### Consequences
 
 - Good, because a session calls no routine of the schema itself, as the owner or as itself.
-- Bad, because a session's write still fires the application's triggers, some as the owner, as the
-  context says. The grants cannot stop it. The application's team keeps a `SECURITY DEFINER`
-  trigger function to what its table needs, as for the runtime role's writes.
+- Bad, because a session's write still fires the application's triggers and rules, some as the
+  owner, as the context says. The grants cannot stop it. The application's team keeps a
+  `SECURITY DEFINER` trigger function and a rule to what its table needs, as for the runtime
+  role's writes.
 - Good, because nothing changes in the grants, the Job or the operator.
 - Bad, because a write session cannot insert into a table whose key comes from the application's
   own function, unless the person gives the key, and a session cannot read a view that calls one.

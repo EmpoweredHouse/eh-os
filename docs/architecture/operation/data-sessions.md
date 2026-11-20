@@ -35,10 +35,10 @@ without making a role or reading the data's namespace
 - PostgreSQL checks a routine as the session's role when it calls one for the session. So a
   session is refused a statement whose default, check, generated column, index, view or
   row-level security policy calls a routine of the schema, or whose trigger's invoker function
-  calls another.
+  calls another ([D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)).
 - PostgreSQL does not check a trigger's function when the trigger fires. So a session's write
-  runs the application's trigger functions, and a `SECURITY DEFINER` one, or a foreign key's
-  action, runs as the schema's owner
+  runs the application's trigger functions and rules, and a `SECURITY DEFINER` one, a foreign
+  key's action or a rule runs as the schema's owner
   ([D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)).
 - A session lasts an hour unless the person asks otherwise, eight at most. When it ends, by expiry,
   by its client, by someone ending it or by the person losing the right, its role loses its
