@@ -148,7 +148,7 @@ defmodule Ehos.Operator.Grants do
   end
 
   # D-171: what a session's role holds through its group, by default and on what exists. Nothing
-  # WITH GRANT OPTION, so a session gives nothing on; no EXECUTE, which #1075 decides.
+  # WITH GRANT OPTION, so a session gives nothing on; no EXECUTE (D-191).
   defp groups(schema, owner, read, write) do
     default = "ALTER DEFAULT PRIVILEGES FOR ROLE #{owner} IN SCHEMA #{schema} GRANT"
 

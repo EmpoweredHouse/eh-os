@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-100, D-101, D-115, D-117, D-170, D-187, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
-# D-191 · A database outside the installation that is gone for good stays in the chart's list, marked gone, a teardown there drops nothing, and the governance plane records what it left
+# D-192 · A database outside the installation that is gone for good stays in the chart's list, marked gone, a teardown there drops nothing, and the governance plane records what it left
 
 Amends: [D-101](0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md),
 whose schema's name is kept until its data is gone, for a database outside the installation that
