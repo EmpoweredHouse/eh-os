@@ -61,16 +61,23 @@ defmodule Ehos.Operator.GrantsTest do
 
   defp privilege?(sql), do: match?(%{rows: [[true]]}, Repo.query!(sql))
 
-  # Runs `sql` as `role` in a savepoint, rolled back with the role, so a refusal leaves the test's
-  # transaction usable.
+  # Runs `sql`, one statement or several, as `role` in a savepoint, rolled back with the role, so
+  # a refusal leaves the test's transaction usable; answers the first refusal, or the last result.
   defp as_member(role, sql) do
     {:error, result} =
       Repo.transaction(fn ->
         Repo.query!("SET LOCAL ROLE #{role}")
-        Repo.rollback(Repo.query(sql))
+        Repo.rollback(sql |> List.wrap() |> Enum.reduce_while(nil, &query_until_refused/2))
       end)
 
     result
+  end
+
+  defp query_until_refused(sql, _last) do
+    case Repo.query(sql) do
+      {:ok, _result} = ok -> {:cont, ok}
+      {:error, _error} = error -> {:halt, error}
+    end
   end
 
   test "the runtime role may use the schema, and read and write every table, before and after",
@@ -246,6 +253,31 @@ defmodule Ehos.Operator.GrantsTest do
 
     assert {:ok, %{num_rows: 1}} =
              as_member("#{write}_member", "INSERT INTO #{schema}.built_in (v) VALUES (1)")
+  end
+
+  # D-191: PostgreSQL checks a trigger's function at CREATE TRIGGER, not when it fires, so a
+  # session's write runs a SECURITY DEFINER trigger function as the owner, whatever the grants say.
+  test "a write by a member of the write group runs a SECURITY DEFINER trigger as the owner",
+       %{schema: schema, owner: owner, write: write} = context do
+    granted(context)
+
+    for sql <- [
+          "CREATE TABLE #{schema}.seen (by name)",
+          "CREATE FUNCTION #{schema}.note() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER " <>
+            "AS $$ BEGIN INSERT INTO #{schema}.seen VALUES (current_user); RETURN NEW; END $$",
+          "CREATE TABLE #{schema}.noted (v int)",
+          "CREATE TRIGGER note AFTER INSERT ON #{schema}.noted " <>
+            "FOR EACH ROW EXECUTE FUNCTION #{schema}.note()"
+        ],
+        do: Repo.query!(sql)
+
+    Repo.query!("RESET ROLE")
+
+    assert {:ok, %{rows: [[^owner]]}} =
+             as_member("#{write}_member", [
+               "INSERT INTO #{schema}.noted VALUES (1)",
+               "SELECT by FROM #{schema}.seen"
+             ])
   end
 
   test "runs again with the same result", %{schema: schema, runtime: runtime} = context do

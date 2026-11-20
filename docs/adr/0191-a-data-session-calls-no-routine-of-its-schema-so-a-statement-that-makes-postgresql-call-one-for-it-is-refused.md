@@ -32,19 +32,31 @@ with `permission denied for function`:
 | --- | --- | --- |
 | `INSERT` that leaves a column to a default that calls a schema routine, such as `id uuid DEFAULT ehos_x.uuid_v7()` | refused | — |
 | `INSERT` or `UPDATE` where a check constraint, a domain's check, a stored generated column or an index expression calls one | refused | — |
-| `INSERT` that fires a trigger whose function calls another schema routine | refused | — |
+| `INSERT`, `UPDATE` or `DELETE` that fires a trigger whose `SECURITY INVOKER` function calls another schema routine | refused | — |
 | `SELECT` from a view that calls one | refused | refused |
 | `SELECT` from a table whose row-level security policy calls one | refused | refused |
 
-The same `INSERT` with the column given works, and so does a trigger whose function calls no other
-schema routine: PostgreSQL checks the trigger function itself at `CREATE TRIGGER`. A virtual
-generated column cannot call a user-defined function in PostgreSQL 18. The table in #1075, which
-was written before D-171, missed views and row-level security, so a read session is affected too.
+The same `INSERT` with the column given works. A virtual generated column cannot call a
+user-defined function in PostgreSQL 18. The table in #1075, which was written before D-171, missed
+views and row-level security, so a read session is affected too.
+
+Triggers are the exception to the grants. PostgreSQL checks `EXECUTE` on a trigger function at
+`CREATE TRIGGER`, not when the trigger fires, so a session's write fires the application's
+triggers whatever the grants say:
+
+- a `SECURITY INVOKER` trigger function runs as the session, and is refused only where it calls
+  another routine of the schema;
+- a `SECURITY DEFINER` trigger function runs as the owner, and calls what the owner may;
+- a foreign key's `ON DELETE` or `ON UPDATE` action runs as the owner of the table it changes, and
+  so do the triggers that action fires.
+
+So a session runs the application's trigger functions, some as the owner. A write session is as
+safe as those functions are: the grants do not limit them.
 
 ## Decision drivers
 
-- A session runs nothing as the schema's owner, and nothing it could not run with its own
-  privileges.
+- A session calls no routine of the schema itself, and no grant lets it call one that runs as the
+  owner.
 - What a session holds is the same at every moment, with no gap between a migration and the next
   grants.
 - The applications EHOS knows today do not meet the limit: `eh_os_contract`'s triggers call only
@@ -70,7 +82,10 @@ no new mechanism, and the second option needs one that the limit does not yet ju
 
 ### Consequences
 
-- Good, because a session still runs nothing the migrations wrote, as the owner or as itself.
+- Good, because a session calls no routine of the schema itself, as the owner or as itself.
+- Bad, because a session's write still fires the application's triggers, some as the owner, as the
+  context says. The grants cannot stop it. The application's team keeps a `SECURITY DEFINER`
+  trigger function to what its table needs, as for the runtime role's writes.
 - Good, because nothing changes in the grants, the Job or the operator.
 - Bad, because a write session cannot insert into a table whose key comes from the application's
   own function, unless the person gives the key, and a session cannot read a view that calls one.
@@ -84,7 +99,8 @@ no new mechanism, and the second option needs one that the limit does not yet ju
 
 - `test/ehos/operator/grants_test.exs` holds that neither group may execute a routine made before or
   after the grants, and that a member of the write group is refused an `INSERT` through a default
-  that calls one, and a member of the read group a `SELECT` from a view that calls one.
+  that calls one, and a member of the read group a `SELECT` from a view that calls one. It also
+  holds that a write fires a `SECURITY DEFINER` trigger function, which runs as the owner.
 - `test/cluster/binding_test.exs` holds that a session's role at each level is refused a direct
   call (P-3).
 

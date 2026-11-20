@@ -31,11 +31,14 @@ without making a role or reading the data's namespace
 - The person's client makes the session's password, and no part of EHOS is sent it: EHOS holds
   only what verifies it.
 - A session reads the schema. It writes rows only where a role binding for that one environment
-  grants it. It never changes the schema's structure or calls the routines the migrations made.
+  grants it. It cannot change the schema's structure or call a routine of the schema.
 - PostgreSQL checks a routine as the session's role when it calls one for the session. So a
   session is refused a statement whose default, check, generated column, index, view or
-  row-level security policy calls a routine of the schema, or whose trigger's function calls
-  another
+  row-level security policy calls a routine of the schema, or whose trigger's invoker function
+  calls another.
+- PostgreSQL does not check a trigger's function when the trigger fires. So a session's write
+  runs the application's trigger functions, and a `SECURITY DEFINER` one, or a foreign key's
+  action, runs as the schema's owner
   ([D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)).
 - A session lasts an hour unless the person asks otherwise, eight at most. When it ends, by expiry,
   by its client, by someone ending it or by the person losing the right, its role loses its
