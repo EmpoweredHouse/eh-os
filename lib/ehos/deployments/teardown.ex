@@ -54,7 +54,14 @@ defmodule Ehos.Deployments.Teardown do
         MapSet.member?(torn_down, id),
         Cluster.current().delete_deployment(name) == :ok,
         do: name
-      ) ++ for(copy <- withdrawn, copy_object_deleted(copy) == :deleted, do: copy.object)
+      ) ++
+        for(
+          copy <- withdrawn,
+          # A removed preview's copy is a teardown's, deleted above.
+          not MapSet.member?(torn_down, copy.id),
+          copy_object_deleted(copy) == :deleted,
+          do: copy.object
+        )
 
     named =
       for {_name, object} <- objects,
