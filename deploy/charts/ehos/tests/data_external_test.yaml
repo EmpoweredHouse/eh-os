@@ -295,6 +295,37 @@ tests:
       - failedTemplate:
           errorPattern: "administratorRole must be a role's name of at most 63 characters"
 
+  # #1637: an instance taken out of dataResources.postgres keeps its Cluster and its Secrets in
+  # ehos-data, so the name of an instance listed now is not enough.
+  - it: refuses a managing role's Secret named as CloudNativePG names an instance's own
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: removed-superuser
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser, -app, -replication, -ca or -server, which CloudNativePG gives the Secrets of an instance, one taken out of the list included"
+
+  - it: refuses each of CloudNativePG's endings for a managing role's Secret
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-replication
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: takes a managing role's Secret whose name only holds one of CloudNativePG's endings
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: billing-app-manager
+    asserts:
+      - notFailedTemplate: {}
+
   - it: refuses a managing role's Secret that names an instance's own Secrets
     set:
       dataResources.postgres:
@@ -305,7 +336,7 @@ tests:
       dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
-          managingRoleSecret: shared-superuser
+          managingRoleSecret: shared-manager
     asserts:
       - failedTemplate:
           errorPattern: "managingRoleSecret must not start with shared-, which names the Secrets of the instance shared"

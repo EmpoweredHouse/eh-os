@@ -919,7 +919,14 @@ under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
 {{- fail (printf "dataResources.external %s: managingRoleSecret must not start with ehos-role- or ehos-sessions-, which name the operator's Secrets in ehos-data" $name) -}}
 {{- end -}}
 {{- /* CloudNativePG names an instance's own Secrets after it, its superuser's among them: a Job
-that signs in with one would send that password to a server outside. */ -}}
+that signs in with one would send that password to a server outside. An instance taken out of
+dataResources.postgres keeps its Cluster and its Secrets, so its endings are refused whatever the
+name before them (#1637). */ -}}
+{{- range list "superuser" "app" "replication" "ca" "server" -}}
+{{- if hasSuffix (printf "-%s" .) $secret -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not end with -superuser, -app, -replication, -ca or -server, which CloudNativePG gives the Secrets of an instance, one taken out of the list included" $name) -}}
+{{- end -}}
+{{- end -}}
 {{- range $listed, $list := $names -}}
 {{- if and (eq $list "dataResources.postgres") (hasPrefix (printf "%s-" $listed) $secret) -}}
 {{- fail (printf "dataResources.external %s: managingRoleSecret must not start with %s-, which names the Secrets of the instance %s" $name $listed $listed) -}}

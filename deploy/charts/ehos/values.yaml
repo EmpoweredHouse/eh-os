@@ -377,7 +377,8 @@ dataResources:
   # address bits after the prefix at zero, and not loopback or link-local; the
   # `managingRoleSecret`, the name of a `kubernetes.io/basic-auth` Secret that you make in
   # `ehos-data`, not starting with `ehos-role-`, `ehos-sessions-` or an instance's name and a
-  # dash, which name the Secrets of EHOS and of the instances; and optionally the
+  # dash, and not ending with `-superuser`, `-app`, `-replication`, `-ca` or `-server`, which name
+  # the Secrets of EHOS and of the instances; and optionally the
   # `administratorRole`, your own role there, not starting with `ehos_` or `pg_`. List a host
   # name that you control: a restore makes a new server, and you then point the name at it. Do
   # not take an entry away, or change its `host`, `port` or `database`, while a resource binding
