@@ -107,6 +107,21 @@ tests:
       - failedTemplate:
           errorPattern: "billing-reports: .* is also billing's database; list a database once"
 
+  # #1774: a name and the same name with its trailing dot reach one server.
+  - it: refuses two entries for one database whose hosts differ by a trailing dot
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - *billing
+        - <<: *billing
+          name: billing-reports
+          host: billing-db.example.com.
+          administratorRole: reports_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing-reports: .* is also billing's database; list a database once"
+
   - it: refuses a version before 16
     set:
       dataResources.postgres: []

@@ -502,7 +502,7 @@ defmodule Ehos.Resources do
     changed =
       for %{name: name} = entry <- entries,
           {_provider, location} <- [Map.get(bound, name)],
-          Map.take(entry, @location) != location,
+          same_place(Map.take(entry, @location)) != same_place(location),
           do: name
 
     gone =
@@ -512,6 +512,13 @@ defmodule Ehos.Resources do
 
     changed ++ Enum.sort(gone)
   end
+
+  # #1774: a host and the same host with its trailing dot name one server, so giving the dot that
+  # a certificate asks for does not move a bound database.
+  defp same_place(%{host: host} = location) when is_binary(host),
+    do: %{location | host: String.trim_trailing(host, ".")}
+
+  defp same_place(location), do: location
 
   defp bound_resources do
     if located?() do
