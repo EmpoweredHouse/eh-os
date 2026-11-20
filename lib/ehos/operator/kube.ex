@@ -35,8 +35,10 @@ defmodule Ehos.Operator.Kube do
   @doc """
   Lists every object of a kind, in every namespace, for what the operator must see whole: the
   cluster's nodes, pods and service ranges, whose addresses a range outside must not cover (D-170).
+  It reads the list in pages, and only the objects `fields`, a field selector, matches, when one is
+  given (#1649).
   """
-  @callback list_every(K8s.Conn.t(), String.t(), String.t()) ::
+  @callback list_every(K8s.Conn.t(), String.t(), String.t(), fields :: String.t() | nil) ::
               {:ok, [map()]} | {:error, error()}
 
   @doc """
@@ -107,6 +109,8 @@ defmodule Ehos.Operator.KubeImpl do
   alias Ehos.Operator.{DeleteOptionsBody, Kube}
 
   @field_manager "ehos-operator"
+  # #1649: the objects a page of `list_every/4` holds at most.
+  @page "500"
 
   @impl true
   def create(conn, manifest), do: manifest |> K8s.Client.create() |> run(conn)
@@ -133,9 +137,38 @@ defmodule Ehos.Operator.KubeImpl do
   end
 
   @impl true
-  def list_every(conn, api_version, kind) do
-    api_version |> K8s.Client.list(kind, namespace: :all) |> read(conn) |> Ehos.Cluster.items()
+  def list_every(conn, api_version, kind, fields),
+    do: pages(conn, api_version, kind, fields, nil, [])
+
+  # #1649: a page at a time, so no one answer holds a large cluster's every pod. A token the API
+  # server no longer holds fails the list, which the caller reads again later.
+  defp pages(conn, api_version, kind, fields, continue, read_so_far) do
+    operation =
+      api_version
+      |> K8s.Client.list(kind, namespace: :all)
+      |> K8s.Operation.put_query_param(:limit, @page)
+      |> query_param(:fieldSelector, fields)
+      |> query_param(:continue, continue)
+
+    with {:ok, list} <- read(operation, conn),
+         {:ok, items} <- Ehos.Cluster.items({:ok, list}),
+         do: next_page(conn, {api_version, kind, fields}, list, [items | read_so_far])
   end
+
+  defp next_page(conn, {api_version, kind, fields}, list, read_so_far) do
+    case get_in(list, ["metadata", "continue"]) do
+      next when is_binary(next) and next != "" ->
+        pages(conn, api_version, kind, fields, next, read_so_far)
+
+      _last ->
+        {:ok, read_so_far |> Enum.reverse() |> Enum.concat()}
+    end
+  end
+
+  defp query_param(operation, _name, nil), do: operation
+
+  defp query_param(operation, name, value),
+    do: K8s.Operation.put_query_param(operation, name, value)
 
   @impl true
   def log(conn, namespace, name, limit_bytes) do

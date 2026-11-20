@@ -33,7 +33,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
     }
 
     stub(Ehos.Operator.SettingsMock, :environment, fn -> settings end)
-    stub(KubeMock, :list_every, fn _conn, _api, kind -> {:ok, cluster(kind)} end)
+    stub(KubeMock, :list_every, fn _conn, _api, kind, _fields -> {:ok, cluster(kind)} end)
     %{settings: settings}
   end
 
@@ -425,7 +425,7 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
 
     test "keeps the Job, and writes no verdict, when the cluster's own ranges cannot be read" do
-      stub(KubeMock, :list_every, fn _conn, _api, _kind -> {:error, :timeout} end)
+      stub(KubeMock, :list_every, fn _conn, _api, _kind, _fields -> {:error, :timeout} end)
       mock_jobs([job(state: "Complete")])
       mock_log(ResourceCheck.printed(@result))
       mock_deleted(self())
@@ -435,6 +435,55 @@ defmodule Ehos.Operator.ResourceControllerTest do
       assert %{"status" => "Unknown", "reason" => "NotRead"} = condition(axn)
       refute Map.has_key?(axn.status, "checkedAt")
       refute_received {:deleted, _name}
+    end
+
+    # #1649: each read lists the cluster's every node and pod, so one that failed is not tried
+    # again at every pass of 30 seconds.
+    test "reads a result it could not read again 5 minutes after, not at the next pass" do
+      stub(KubeMock, :list_every, fn _conn, _api, _kind, _fields -> {:error, :timeout} end)
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(@result))
+      mock_deleted(self())
+
+      %{"notReadAt" => at} = run(object()).status
+      assert {:ok, _at, 0} = DateTime.from_iso8601(at)
+
+      test = self()
+
+      stub(KubeMock, :list_every, fn _conn, _api, _kind, _fields ->
+        send(test, :listed_again)
+        {:error, :timeout}
+      end)
+
+      mock_jobs([job(state: "Complete")])
+      run(object(%{"notReadAt" => ago(240)}))
+      refute_received :listed_again
+
+      stub(KubeMock, :list_every, fn _conn, _api, kind, _fields -> {:ok, cluster(kind)} end)
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(@result))
+
+      read = run(object(%{"notReadAt" => ago(300)}))
+      assert %{"status" => "True"} = condition(read)
+      refute Map.has_key?(read.status, "notReadAt")
+    end
+
+    test "lists the cluster's pods that have not ended, its nodes and its service ranges" do
+      test = self()
+
+      stub(KubeMock, :list_every, fn _conn, api, kind, fields ->
+        send(test, {:listed, api, kind, fields})
+        {:ok, cluster(kind)}
+      end)
+
+      mock_jobs([job(state: "Complete")])
+      mock_log(ResourceCheck.printed(@result))
+      mock_deleted(self())
+      run(object())
+
+      assert_received {:listed, "v1", "Node", nil}
+      assert_received {:listed, "v1", "Pod", "status.phase!=Succeeded,status.phase!=Failed"}
+      assert_received {:listed, "networking.k8s.io/v1", "ServiceCIDR", nil}
     end
 
     test "keeps the Job, and writes no verdict, when the pod's log cannot be read now" do

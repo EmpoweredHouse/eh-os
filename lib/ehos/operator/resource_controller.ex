@@ -10,7 +10,9 @@ defmodule Ehos.Operator.ResourceController do
   yet, and once an hour after the last, or 5 minutes after the last during the first hour it is
   not fit, one at a time for an object. A pass that finds the check
   still running waits for the next; one that finds it finished reads its result from the pod's
-  log, writes it, and deletes the Job. The object is seen when it is added or changed, and again
+  log, writes it, and deletes the Job; one whose result, or the cluster's own ranges, it cannot
+  read now, it reads again 5 minutes after, as `notReadAt` in the status records. The object is
+  seen when it is added or changed, and again
   at the periodic list, every 30 seconds, on the replica that holds the lease.
 
   It reports one condition, `Fit`: `True` when every line of the check passed, and no listed
@@ -40,6 +42,9 @@ defmodule Ehos.Operator.ResourceController do
   # hour after it stopped passing, so a password the server refuses is not tried every 5 minutes
   # for days, which a provider may lock the role or alert for.
   @unfit_every_seconds 300
+  # #1649: a finished check whose result or the cluster's ranges could not be read is read again
+  # this long after, not at every pass: each read lists the cluster's every node and pod.
+  @unread_every_seconds 300
   # What a check's result puts in the status, each replaced by the next result's.
   @reported ["checks", "groups", "groupsOmitted", "serverVersion", "checkedWith"]
   # Far more than a result: 200 groups of 20 members, each a line of JSON.
@@ -155,11 +160,24 @@ defmodule Ehos.Operator.ResourceController do
 
   defp passed(axn, entry, settings, {_finished, []}, []), do: due(axn, entry, settings)
 
-  # A result the API did not let it read is read again at the next pass, from the Job it keeps.
+  # A result the API did not let it read is read again 5 minutes after, from the Job it keeps.
   defp passed(axn, entry, _settings, {_finished, []}, own) do
-    newest = Enum.max_by(own, &get_in(&1, ["metadata", "creationTimestamp"]))
-    reported(axn, newest, entry, own)
+    if read_lately?(axn.resource["status"] || %{}) do
+      axn
+    else
+      newest = Enum.max_by(own, &get_in(&1, ["metadata", "creationTimestamp"]))
+      reported(axn, newest, entry, own)
+    end
   end
+
+  defp read_lately?(%{"notReadAt" => at}) when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, at, _offset} -> DateTime.diff(DateTime.utc_now(), at) < @unread_every_seconds
+      {:error, _reason} -> false
+    end
+  end
+
+  defp read_lately?(_status), do: false
 
   defp due(axn, entry, settings) do
     if due?(axn.resource), do: started(axn, entry, settings), else: axn
@@ -266,11 +284,18 @@ defmodule Ehos.Operator.ResourceController do
         Enum.each(jobs, &deleted(axn.conn, &1))
 
         axn
-        |> Axn.update_status(&(&1 |> Map.put("checkedAt", at) |> observed(generation)))
+        |> Axn.update_status(
+          &(&1
+            |> Map.put("checkedAt", at)
+            |> Map.delete("notReadAt")
+            |> observed(generation))
+        )
         |> fit("False", "CheckFailed", message)
 
       {:unread, message} ->
-        fit(axn, "Unknown", "NotRead", message)
+        axn
+        |> fit("Unknown", "NotRead", message)
+        |> Axn.update_status(&Map.put(&1, "notReadAt", iso8601(DateTime.utc_now())))
     end
   end
 
@@ -281,7 +306,7 @@ defmodule Ehos.Operator.ResourceController do
     axn
     |> Axn.update_status(fn status ->
       status
-      |> Map.drop(@reported)
+      |> Map.drop(["notReadAt" | @reported])
       |> Map.merge(Map.take(result, @reported))
       |> Map.put("checkedAt", at)
       |> observed(generation)
@@ -328,11 +353,15 @@ defmodule Ehos.Operator.ResourceController do
     })
   end
 
+  # #1649: a pod that has ended holds no address.
+  @holding_addresses "status.phase!=Succeeded,status.phase!=Failed"
+
   # D-170: the chart does not know the cluster's own ranges, so the operator compares them here.
   defp overlap(conn, entry) do
-    with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node"),
-         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod"),
-         {:ok, cidrs} <- Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR") do
+    with {:ok, nodes} <- Kube.current().list_every(conn, "v1", "Node", nil),
+         {:ok, pods} <- Kube.current().list_every(conn, "v1", "Pod", @holding_addresses),
+         {:ok, cidrs} <-
+           Kube.current().list_every(conn, "networking.k8s.io/v1", "ServiceCIDR", nil) do
       overlap =
         entry.address_ranges
         |> ClusterRanges.overlaps(ClusterRanges.owned(nodes, pods, cidrs))

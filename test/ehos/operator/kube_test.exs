@@ -132,18 +132,62 @@ defmodule Ehos.Operator.KubeTest do
              ["a=b", "app.kubernetes.io/managed-by=ehos-operator"]
   end
 
-  # D-170: the cluster's own addresses, which a range outside must not cover.
-  test "lists every object of a kind, in every namespace", context do
+  # D-170: the cluster's own addresses, which a range outside must not cover. #1649: a page at a
+  # time, and only what the field selector matches.
+  test "lists every object of a kind, in every namespace, a page at a time", context do
     test = self()
 
     conn =
       connect(context, fn conn ->
-        send(test, {conn.method, conn.request_path, conn.query_string})
-        respond(conn, 200, %{"items" => [%{"metadata" => %{"name" => "p"}}]})
+        query = URI.decode_query(conn.query_string)
+        send(test, {conn.method, conn.request_path, query})
+
+        case query["continue"] do
+          nil ->
+            respond(conn, 200, %{
+              "metadata" => %{"continue" => "page-2"},
+              "items" => [%{"metadata" => %{"name" => "p1"}}]
+            })
+
+          "page-2" ->
+            respond(conn, 200, %{
+              "metadata" => %{"continue" => ""},
+              "items" => [%{"metadata" => %{"name" => "p2"}}]
+            })
+        end
       end)
 
-    assert list_every(conn, "v1", "Pod") == {:ok, [%{"metadata" => %{"name" => "p"}}]}
-    assert_received {"GET", "/api/v1/pods", ""}
+    assert list_every(conn, "v1", "Pod", "status.phase!=Failed") ==
+             {:ok, [%{"metadata" => %{"name" => "p1"}}, %{"metadata" => %{"name" => "p2"}}]}
+
+    assert_received {"GET", "/api/v1/pods",
+                     %{"limit" => "500", "fieldSelector" => "status.phase!=Failed"}}
+
+    assert_received {"GET", "/api/v1/pods",
+                     %{
+                       "limit" => "500",
+                       "fieldSelector" => "status.phase!=Failed",
+                       "continue" => "page-2"
+                     }}
+  end
+
+  test "lists every object of a kind with no field selector, and fails with a page that fails",
+       context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        query = URI.decode_query(conn.query_string)
+        send(test, {:query, query})
+
+        if query["continue"],
+          do: respond(conn, 410, %{"kind" => "Status", "reason" => "Expired"}),
+          else: respond(conn, 200, %{"metadata" => %{"continue" => "next"}, "items" => []})
+      end)
+
+    assert {:error, _reason} = list_every(conn, "v1", "Node", nil)
+    assert_received {:query, %{"limit" => "500"} = first}
+    refute Map.has_key?(first, "fieldSelector")
   end
 
   # D-170: a check Job's result is the last line of its pod's log, read up to a bound.
