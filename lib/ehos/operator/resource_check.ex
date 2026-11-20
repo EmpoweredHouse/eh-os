@@ -188,8 +188,11 @@ defmodule Ehos.Operator.ResourceCheck do
   """
   @spec reached(keyword()) :: :ok | {:failed, [line()]}
   def reached(options) do
-    if Keyword.get(options, :ssl) == [cacerts: []], do: no_certificate(), else: answered(options)
+    if no_certificate?(options[:ssl]), do: no_certificate(), else: answered(options)
   end
+
+  defp no_certificate?(ssl) when is_list(ssl), do: Keyword.get(ssl, :cacerts) == []
+  defp no_certificate?(_ssl), do: false
 
   # A CA with no certificate is refused before any connection, whatever TLS would do with none.
   defp no_certificate,
@@ -508,8 +511,9 @@ defmodule Ehos.Operator.ResourceCheck do
     do:
       "The managing role made #{Enum.join(made, ", ")}, and holds each by another grant than " <>
         "CREATE ROLE's, or with INHERIT or SET, or a role has more rights than EHOS gives. " <>
-        "Revoke each other grant, naming its grantor with GRANTED BY, and the INHERIT and SET " <>
-        "options; keep the ADMIN OPTION. Undo with ALTER ROLE what was given to the role. " <>
+        "Revoke each other grant, and the INHERIT and SET options, as their grantor, or as the " <>
+        "managing role for a grant it made itself; keep the ADMIN OPTION. Undo with ALTER ROLE " <>
+        "what was given to the role. " <>
         "\\drg in psql lists each grant with its grantor."
 
   # #1716: the line goes to every reader of the resource, and a role of the company's own can be

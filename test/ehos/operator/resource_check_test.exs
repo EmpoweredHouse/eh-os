@@ -391,9 +391,10 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert memberships(checked(managing, version, nil)) ==
              "The managing role made #{schema}_read, and holds each by another grant than " <>
                "CREATE ROLE's, or with INHERIT or SET, or a role has more rights than EHOS " <>
-               "gives. Revoke each other grant, naming its grantor with GRANTED BY, and the " <>
-               "INHERIT and SET options; keep the ADMIN OPTION. Undo with ALTER ROLE what was " <>
-               "given to the role. \\drg in psql lists each grant with its grantor."
+               "gives. Revoke each other grant, and the INHERIT and SET options, as their " <>
+               "grantor, or as the managing role for a grant it made itself; keep the ADMIN " <>
+               "OPTION. Undo with ALTER ROLE what was given to the role. \\drg in psql lists " <>
+               "each grant with its grantor."
 
     # The fix the line gives keeps what the provisioning Job needs.
     Repo.query!("REVOKE #{schema}_read FROM #{managing} GRANTED BY #{managing}")
