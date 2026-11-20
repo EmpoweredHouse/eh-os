@@ -47,7 +47,8 @@ defmodule Ehos.Operator.Provision do
 
   Before it connects, it compares the CA and the managing role it signs in with against what the
   pass of the resource's check signed in with, which the operator gives it, and refuses another
-  (`as_checked/2`).
+  (`as_checked/3`). It reads the CA once, and verifies the server against what it compared
+  (#1747).
 
   It prints the result as one line of JSON after `marker/0`, which the operator reads from the
   pod's log: `provisioned` or `removed`, or why not, as the reason a deployment or its removal
@@ -123,10 +124,12 @@ defmodule Ehos.Operator.Provision do
   defp result(env) do
     case Map.get(env, "EHOS_ACTION") do
       nil ->
-        provisioned_as_checked(env, request(env))
+        provisioned_as_checked(env, ResourceCheck.ca(env), request(env))
 
       "remove" ->
-        env |> connected(removal(env), &removal_transaction/2, "removal") |> as_removal()
+        env
+        |> connected(ResourceCheck.ca(env), removal(env), &removal_transaction/2, "removal")
+        |> as_removal()
 
       _other ->
         raise ArgumentError, "EHOS_ACTION is not one EHOS sets"
@@ -135,14 +138,18 @@ defmodule Ehos.Operator.Provision do
 
   @doc """
   Whether the Job signs in with what the pass of the resource's check signed in with, `checked`
-  (#1720): the CA it verifies the server against and the managing role in the administrator's
-  Secret, both read before it connects. A CA or a role no check has seen yet is refused, and the
-  deployment waits for the check of the entry as it is now.
+  (#1720): the CA it read (`Ehos.Operator.ResourceCheck.ca/1`), which it then verifies the server
+  against, and the managing role in the administrator's Secret, both before it connects. A CA or
+  a role no check has seen yet is refused, and the deployment waits for the check of the entry as
+  it is now.
   """
-  @spec as_checked(%{optional(String.t()) => String.t()}, ProvisionJob.checked()) ::
-          :ok | result()
-  def as_checked(env, checked) do
-    case ResourceCheck.signed_in_with(env) do
+  @spec as_checked(
+          %{optional(String.t()) => String.t()},
+          ResourceCheck.ca(),
+          ProvisionJob.checked()
+        ) :: :ok | result()
+  def as_checked(env, ca, checked) do
+    case ResourceCheck.signed_in_with(env, ca) do
       %{"caDigest" => ca} when ca != checked.ca_digest ->
         refused(
           "ResourceNotChecked",
@@ -162,20 +169,21 @@ defmodule Ehos.Operator.Provision do
     end
   end
 
-  defp provisioned_as_checked(env, request) do
-    with :ok <- as_checked(env, request.checked),
-         do: connected(env, request, &transaction/2, "provisioning")
+  defp provisioned_as_checked(env, ca, request) do
+    with :ok <- as_checked(env, ca, request.checked),
+         do: connected(env, ca, request, &transaction/2, "provisioning")
   end
 
   @doc "The line of the log that holds `result`, which the operator reads."
   @spec printed(result()) :: String.t()
   def printed(result), do: @marker <> Jason.encode!(result)
 
-  # `kind` names the Job in what it prints: provisioning or removal.
-  defp connected(env, request, transaction, kind) do
+  # `kind` names the Job in what it prints: provisioning or removal. #1747: the connection is given
+  # the certificates `ca` holds, so the file is not read again.
+  defp connected(env, ca, request, transaction, kind) do
     options =
       env
-      |> ResourceCheck.connection(:tls)
+      |> ResourceCheck.connection(ca)
       |> Keyword.put(:parameters, application_name: "ehos-provision", statement_timeout: "20000")
 
     with :ok <- reached(options),

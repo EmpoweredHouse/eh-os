@@ -127,7 +127,8 @@ role's connection limit. Every statement is safe to run again. The grants Job th
 **Recommended: no superuser, and never the cloud's own administrator.** The administrator makes one
 role for EHOS with `CREATEROLE` and `CREATE` on one database, and gives EHOS that database alone.
 The guide gives the SQL. EHOS's check (step 2) refuses a managing role that is a superuser, a
-member of `rds_superuser` or `cloudsqlsuperuser`, or that may create databases.
+member of `rds_superuser` or `cloudsqlsuperuser`, or that may create databases, replicate or
+bypass row security.
 
 - EHOS touches only roles and schemas whose names start with `ehos_` (D-63), so a database the
   company also uses for something else keeps its own roles. The guide still says to give EHOS an
@@ -162,8 +163,9 @@ to that database alone. A workload on `shared` does not start to trust a cloud's
 **Recommended: an object for each database, `EhosResource`, which the chart writes and the operator
 realises.** The operator runs a check Job when the object changes and on a timer, and writes what
 it found into the object's status: reachable, the certificate verifies, PostgreSQL 16 or later
-(D-170 gives the reason), the managing role as decision 3 says, `PUBLIC` holds no `CREATE` or `TEMPORARY` on the
-database. The governance plane reads the status, as it reads the cluster's nodes (D-90), and the
+(D-170 gives the reason), the managing role as decision 3 says and a member of no role but those
+it made, `PUBLIC` holds no `CREATE` or `TEMPORARY` on the database and no `CONNECT` on any database
+(D-189). The governance plane reads the status, as it reads the cluster's nodes (D-90), and the
 console and `ehosctl` show it.
 
 - A deployment bound to a database whose check fails is refused before anything is written, with
@@ -299,7 +301,8 @@ wrong CA, a superuser as managing role or PostgreSQL 15 reports why not. That is
 
 Depends on: step 2. Ends with: a cluster test in which the test application `ledger`, bound to the
 database outside, migrates as its owner role and serves as its runtime role, cannot change its
-schema as the runtime role, and cannot reach another range. The development flag of step 1 stays until step 4.
+schema as the runtime role, and cannot reach another range. The development flag of step 1 stays until step 7
+(the user, 18 November 2026).
 
 ### 4 · A removal drops what a deployment got
 
@@ -467,9 +470,13 @@ stumbled on, and how long it took, is on the step's issue, and is fixed before t
   Each module gains the database as an option, with the provider's backups on.
 - What the runs must settle, since nobody has checked it (D-170, "More information"): whether
   Cloud SQL's certificate verifies by name; which CA bundle each needs and how it rotates;
-  whether the check's list can pass there; whether a cloud identity's role can be made a member
+  whether the check's list can pass there, and whether an administrator who is no superuser can
+  take `CONNECT` from `PUBLIC` on the databases the provider owns; whether a private address can be
+  held to the addresses of the machines that run EHOS; whether the provider's password rules take
+  a role made with a ready verifier; whether a cloud identity's role can be made a member
   of a group `WITH INHERIT TRUE, SET FALSE`; whether the administrator's role there can be given the right to
-  grant a group; which roles a provider gives a user it makes itself.
+  grant a group; which roles a provider gives a user it makes itself; and whether the role that made
+  the managing role holds `ADMIN OPTION` on it, which the drop of kept data rests on (D-187).
 - The how-tos gain what differs on each cloud, as a section for each, with the cloud's own
   command beside each step, and the second how-to gains the cloud's way in for a person
   (`gcloud`, the AWS CLI).

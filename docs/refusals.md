@@ -147,6 +147,8 @@ cause of each.
 | `superuser` | The managing role is a superuser. Give EHOS a role of its own that is not one. |
 | `createDatabase` | The managing role may create databases. Run ALTER ROLE with NOCREATEDB for it. |
 | `createRole` | The managing role may not create roles. Run ALTER ROLE with CREATEROLE for it. |
+| `replication` | The managing role may replicate. Run ALTER ROLE with NOREPLICATION for it. |
+| `bypassRls` | The managing role may bypass row security. Run ALTER ROLE with NOBYPASSRLS for it. |
 | `grantConnect` | The managing role may not grant CONNECT on the database. As the owner of the database, run GRANT CONNECT ON DATABASE ... TO it WITH GRANT OPTION. |
 | `memberships` | The managing role is a member of `<roles of PostgreSQL, of the provider or of EHOS>` and `<count>` roles of your own. Revoke each from it. \du in psql lists them. The line names no role of your own unless its name starts with `ehos_`: every person who may read the resource reads it. |
 | `publicDatabase` | PUBLIC holds `<CREATE and TEMPORARY>` on the database. Run REVOKE `<privileges>` ON DATABASE ... FROM PUBLIC. |

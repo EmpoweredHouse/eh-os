@@ -101,6 +101,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
                "superuser",
                "createDatabase",
                "createRole",
+               "replication",
+               "bypassRls",
                "grantConnect",
                "memberships",
                "publicDatabase",
