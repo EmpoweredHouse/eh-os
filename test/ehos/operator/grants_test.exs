@@ -237,7 +237,7 @@ defmodule Ehos.Operator.GrantsTest do
               }} = as_member(member, "SELECT * FROM #{schema}.keys")
     end
 
-    # What the pages tell a person to do instead: give the key, or use PostgreSQL's own default.
+    # What a person or the application can do instead: give the key, or use PostgreSQL's own default.
     assert {:ok, %{num_rows: 1}} =
              as_member(
                "#{write}_member",

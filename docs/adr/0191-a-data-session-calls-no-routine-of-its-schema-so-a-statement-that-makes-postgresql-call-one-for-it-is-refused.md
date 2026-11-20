@@ -8,7 +8,9 @@ consulted: [D-54, D-116, D-171, "#1075", PostgreSQL 18's CREATE VIEW, ALTER DEFA
 # D-191 · A data session calls no routine of its schema, so a statement that makes PostgreSQL call one for it is refused
 
 *Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md),
-"Capabilities" and "Consequences": what "no capability calls the application's functions" refuses.*
+"Capabilities" and "Consequences": what "no capability calls the application's functions" refuses;
+and [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md),
+"Two group roles per schema": the write group gets no `EXECUTE`.*
 
 ## Context and problem statement
 

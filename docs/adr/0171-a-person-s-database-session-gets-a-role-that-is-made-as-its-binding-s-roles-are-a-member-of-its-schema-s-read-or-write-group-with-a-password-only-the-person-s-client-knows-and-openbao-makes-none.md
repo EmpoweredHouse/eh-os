@@ -7,6 +7,8 @@ consulted: [D-54, D-55, D-99, D-104, D-115, D-116, D-149, D-150, D-167, D-170, "
 
 # D-171 · A person's database session gets a role that is made as its binding's roles are, a member of its schema's read or write group, with a password only the person's client knows, and OpenBao makes none
 
+*Amended by [D-191](0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md) (accepted, 20 November 2026):* the write group gets no `EXECUTE` on a routine of the schema; what a write session may execute (#1075) is decided as no grant.
+
 *Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* the two group roles are made on a resource outside the installation too, and no session's role is: the rule for a session on a database outside is not used.
 
 *Amended by [D-177](0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md) (accepted, 14 November 2026):* a session opened alone signs in within 2 seconds, and each of 50 opened together within 30 seconds, in place of 2 seconds for 50 at once.

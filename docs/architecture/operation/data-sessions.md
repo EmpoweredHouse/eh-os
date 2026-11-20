@@ -33,8 +33,9 @@ without making a role or reading the data's namespace
 - A session reads the schema. It writes rows only where a role binding for that one environment
   grants it. It never changes the schema's structure or calls the routines the migrations made.
 - PostgreSQL checks a routine as the session's role when it calls one for the session. So a
-  session is refused a statement whose default, check, generated column, index, trigger, view or
-  row-level security policy calls a routine of the schema
+  session is refused a statement whose default, check, generated column, index, view or
+  row-level security policy calls a routine of the schema, or whose trigger's function calls
+  another
   ([D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md)).
 - A session lasts an hour unless the person asks otherwise, eight at most. When it ends, by expiry,
   by its client, by someone ending it or by the person losing the right, its role loses its
