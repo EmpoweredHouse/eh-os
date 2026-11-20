@@ -82,7 +82,10 @@ is listed, registered and checked before an upgrade as any other: its `host`, `p
 settings carry the field. The check before the upgrade and the release task also refuse `gone:
 true` on an entry that a binding of an environment that is not removed names: a production
 environment bound there is removed or unbound first, and its data is kept, as D-100 keeps it. So
-marking a live database gone by mistake is refused before anything changes. `ehosctl`, which
+marking a live database gone by mistake is refused before anything changes. As for a move
+(D-187), a binding made while the upgrade runs, after the check read the bindings, is refused only
+by the release task, after Helm changed the release; the governance plane then refuses its
+deployments, since the entry is not fit. `ehosctl`, which
 reads the entries back at each install and upgrade, keeps the field, in the same piece of work.
 
 **The check.** The operator runs no check Job for a gone entry. It writes `Fit` false with the
@@ -90,12 +93,17 @@ reason `Gone`, so the governance plane refuses a deployment bound to it, as for 
 is not fit (D-170).
 
 **The teardown.** A deployment being removed, whose binding names a gone entry and whose data its
-removal would drop, drops nothing there. The operator deletes the two password Secrets in
-`ehos-data`, which it may still do, lets its object go, and says so in a warning of its log and an
-event. Then `settle_teardowns/2` deletes the binding, and the schema's name is free in EHOS. When
-it deletes a binding whose resource's `EhosResource` reports `Gone`, the governance plane records
-an audit event that names the resource, the schema and its four roles, from its own binding: the
-operator's status only says the entry is gone, and names nothing.
+removal would drop, drops nothing there. The operator's settings say the entry is gone; it lets
+the object go only once the entry's `EhosResource` also reports `Gone`, so the governance plane,
+which reads that status and not the settings, can see it. The operator deletes the two password
+Secrets in `ehos-data`, which it may still do, lets its object go, and says so in a warning of its
+log and an event. Then `settle_teardowns/2` deletes the binding, and the schema's name is free in
+EHOS. When it deletes a binding whose resource's `EhosResource` reports `Gone`, the governance
+plane records an audit event that names the resource, the schema and its four roles, from its own
+binding: the operator's status only says the entry is gone, and names nothing. An upgrade that
+writes the object again between the two empties its status until the operator's next pass; a
+binding deleted in that moment gets no audit event, and the operator's event and log are then what
+show it.
 
 **The way out.** The troubleshooting row of `DatabaseUnreachable` in `docs/INSTALLING.md` says:
 when the database is gone for good, set `gone: true` on its entry and upgrade; once the console
