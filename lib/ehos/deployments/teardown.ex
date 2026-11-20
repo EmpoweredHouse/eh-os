@@ -39,13 +39,14 @@ defmodule Ehos.Deployments.Teardown do
 
     # D-188: and a preview's copy of a utility service no longer in force while the preview lives,
     # withdrawn, or superseded by one whose late write it outlived, whose object a newer copy may be
-    # writing: each is deleted as `delete_withdrawn_objects/1` does, which keeps a name held.
+    # writing: each is deleted as `delete_withdrawn_objects/1` does, which keeps a name held. A
+    # failed copy keeps its object, where the operator says why, as any failed deployment does.
     withdrawn =
       Repo.all(
         from d in Deployment,
           where:
             d.id in ^Map.values(live) and not is_nil(d.from_template_id) and
-              d.state not in @in_force
+              d.state in [:withdrawn, :superseded]
       )
 
     left =
