@@ -922,7 +922,9 @@ under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
 that signs in with one would send that password to a server outside. An instance taken out of
 dataResources.postgres keeps its Cluster and its Secrets, so its endings are refused whatever the
 name before them (#1637). */ -}}
-{{- /* ehosctl names its Secrets ehos-external-<name>, and no instance's name starts with ehos-. */ -}}
+{{- /* ehosctl names its Secrets ehos-external-<name>, and no instance's name starts with ehos-:
+the chart refuses one since 0.24.0. An instance named so before that, and taken out of the list,
+would keep Secrets this lets through; none is known. */ -}}
 {{- if not (hasPrefix "ehos-external-" $secret) -}}
 {{- range list "superuser" "app" "replication" "ca" "server" "pull-secret" "pooler" -}}
 {{- if hasSuffix (printf "-%s" .) $secret -}}
