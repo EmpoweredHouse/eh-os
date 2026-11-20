@@ -223,9 +223,10 @@ The chart refuses an entry when one of these is true:
   address bits after its prefix.
 - The `managingRoleSecret` starts with `ehos-role-` or `ehos-sessions-`, or with the name of an
   instance in `dataResources.postgres` and a dash.
-- The `managingRoleSecret` ends with `-superuser`, `-app`, `-replication`, `-ca` or `-server`.
-  CloudNativePG gives these names to the Secrets of an instance, and keeps them when the instance
-  leaves the list.
+- The `managingRoleSecret` ends with `-superuser`, `-app`, `-replication`, `-ca`, `-server`,
+  `-pull-secret` or `-pooler`, and does not start with `ehos-external-`. CloudNativePG gives these
+  names to the Secrets of an instance, and keeps them when the instance leaves the list.
+  `ehosctl` names its Secrets `ehos-external-<name>`.
 - The `administratorRole` starts with `ehos_` or `pg_`, or is `public`.
 
 Give a host name that you control, not the endpoint of the provider. A restore makes a new server

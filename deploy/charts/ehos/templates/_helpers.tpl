@@ -922,9 +922,12 @@ under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
 that signs in with one would send that password to a server outside. An instance taken out of
 dataResources.postgres keeps its Cluster and its Secrets, so its endings are refused whatever the
 name before them (#1637). */ -}}
-{{- range list "superuser" "app" "replication" "ca" "server" -}}
+{{- /* ehosctl names its Secrets ehos-external-<name>, and no instance's name starts with ehos-. */ -}}
+{{- if not (hasPrefix "ehos-external-" $secret) -}}
+{{- range list "superuser" "app" "replication" "ca" "server" "pull-secret" "pooler" -}}
 {{- if hasSuffix (printf "-%s" .) $secret -}}
-{{- fail (printf "dataResources.external %s: managingRoleSecret must not end with -superuser, -app, -replication, -ca or -server, which CloudNativePG gives the Secrets of an instance, one taken out of the list included" $name) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not end with -superuser, -app, -replication, -ca, -server, -pull-secret or -pooler, which CloudNativePG gives the Secrets of an instance, one taken out of the list included" $name) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- range $listed, $list := $names -}}

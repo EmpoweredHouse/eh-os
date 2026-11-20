@@ -305,9 +305,19 @@ tests:
           managingRoleSecret: removed-superuser
     asserts:
       - failedTemplate:
-          errorPattern: "managingRoleSecret must not end with -superuser, -app, -replication, -ca or -server, which CloudNativePG gives the Secrets of an instance, one taken out of the list included"
+          errorPattern: "managingRoleSecret must not end with -superuser, -app, -replication, -ca, -server, -pull-secret or -pooler, which CloudNativePG gives the Secrets of an instance, one taken out of the list included"
 
-  - it: refuses each of CloudNativePG's endings for a managing role's Secret
+  - it: refuses a managing role's Secret that ends with -app
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-app
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -replication
     set:
       dataResources.externalUnderDevelopment: true
       dataResources.external:
@@ -316,6 +326,57 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -ca
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-ca
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -server
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-server
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -pull-secret
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-pull-secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -pooler
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-pooler
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  # ehosctl names the Secret after the entry, and no instance's name starts with ehos-.
+  - it: takes the Secret ehosctl names for an entry whose name has one of CloudNativePG's endings
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - <<: *billing
+          name: orders-app
+          managingRoleSecret: ehos-external-orders-app
+    asserts:
+      - notFailedTemplate: {}
 
   - it: takes a managing role's Secret whose name only holds one of CloudNativePG's endings
     set:
