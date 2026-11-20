@@ -103,7 +103,8 @@ plane records an audit event that names the resource, the schema and its four ro
 binding: the operator's status only says the entry is gone, and names nothing. An upgrade that
 writes the object again between the two empties its status until the operator's next pass; a
 binding deleted in that moment gets no audit event. What was left is still in the audit record:
-the environment's removal (`environment.remove`) names its schemas, and the four roles are named
+the environment's removal or its expiry (`environment.remove`, `environment.expire`) names its
+schemas, and the four roles are named
 after the schema (`<schema>_owner`, `_app`, `_read`, `_write`), so the guide reads both.
 
 **The way out.** The troubleshooting row of `DatabaseUnreachable` in `docs/INSTALLING.md` says:
@@ -121,7 +122,7 @@ them and their schemas with D-187's statements.
 - Good, because the operator keeps its rights in `ehos-data` and gains none, and nothing new
   reaches the governance plane or `ehosctl`.
 - Good, because what was left is named in the audit record, from the governance plane's own
-  binding; where an upgrade made it miss one, the environment's removal names the schema.
+  binding; where an upgrade made it miss one, the environment's removal or expiry names the schema.
 - Bad, because a database that was not gone keeps the schemas and roles that the audit events name, with their data,
   and nobody drops them. The schema's name is free in EHOS: if the database is listed again, under
   any name, a new environment of the same application and name takes them over with their data,
