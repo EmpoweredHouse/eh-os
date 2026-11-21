@@ -130,7 +130,8 @@ defmodule Ehos.MixProject do
   defp deps do
     [
       {:bcrypt_elixir, "~> 3.0"},
-      {:phoenix, "~> 1.8.0"},
+      # EEF-CVE-2026-129344, EEF-CVE-2026-128361: fixed in 1.8.17.
+      {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
