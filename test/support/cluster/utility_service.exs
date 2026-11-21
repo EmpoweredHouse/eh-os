@@ -33,9 +33,9 @@
 #   `manifest` (the caller's): D-188's path to a copy (#1790). Sets the service entry on
 #   `template`, made on the first run, for `caller` and `service` from `production`, and gives its
 #   application's side for the hosts the service names there, as the service's page and Approvals
-#   do. Makes `preview`, an ephemeral environment of `caller` from `template`, unless an earlier run
-#   left it, and deploys `image` with `manifest` there, as the console does, unless that build is
-#   active there already. Prints the caller's deployment there and each copy in force there.
+#   do. Makes `preview`, an ephemeral environment of `caller` from `template`, removing one an
+#   earlier run left first, and deploys `image` with `manifest` there, as the console does. Prints
+#   the caller's deployment there and each copy in force there.
 # - `"remove"`, with `ephemeral`: removes that environment. Prints whether it was, or why it was
 #   refused, so a test's exit does not fail on it.
 
@@ -182,58 +182,30 @@ entry_given = fn admin ->
   template
 end
 
+# A new preview each run: one an earlier run left is removed first, so the copy in it is the one
+# this run's deployment makes.
 preview_environment = fn admin, template ->
-  case Environments.get_environment_by_name(given.preview) do
-    %Environments.Environment{type: :ephemeral} = existing ->
-      existing
-
-    nil ->
-      attributes = %{
-        "name" => given.preview,
-        "application" => given.caller,
-        "template" => template.name
-      }
-
-      # One the run before removed is refused until the operator has deleted its namespace:
-      # waited for, up to two minutes, as environment.exs waits for a candidate's.
-      Enum.reduce_while(1..60, nil, fn _try, _ ->
-        case Ehos.EnvironmentLifecycle.create_ephemeral(admin, attributes) do
-          {:ok, created} ->
-            {:halt, created}
-
-          {:error, :being_removed} ->
-            Process.sleep(2_000)
-            {:cont, nil}
-
-          {:error, reason} ->
-            raise "#{given.preview} was refused: #{inspect(reason)}"
-        end
-      end) || raise "#{given.preview} was still being removed after two minutes"
+  with %Environments.Environment{} = left <- Environments.get_environment_by_name(given.preview),
+       {:error, reason} <- Ehos.EnvironmentLifecycle.remove(admin, left, given.preview) do
+    raise "#{given.preview}, left by an earlier run, was not removed: #{inspect(reason)}"
   end
+
+  created_ephemeral.(admin, %{
+    "name" => given.preview,
+    "application" => given.caller,
+    "template" => template.name
+  })
 end
 
 previewed = fn admin ->
   template = entry_given.(admin)
   preview = preview_environment.(admin, template)
-  {:ok, version, _created_or_known} = Applications.submit_manifest(admin, given.manifest)
-  [_repository, digest] = String.split(given.image, "@", parts: 2)
-
-  running =
-    Repo.one(
-      from d in Deployment,
-        where:
-          d.environment_id == ^preview.id and d.application_id == ^version.application_id and
-            d.state == :active and d.image_digest == ^digest and
-            d.manifest_digest == ^version.digest,
-        limit: 1
-    )
 
   calling =
-    running ||
-      case Deployments.deploy(admin, preview, given.image, given.manifest) do
-        {:ok, deployment} -> active.(deployment)
-        {:error, reason} -> raise "the caller's preview was refused: #{inspect(reason)}"
-      end
+    case Deployments.deploy(admin, preview, given.image, given.manifest) do
+      {:ok, deployment} -> active.(deployment)
+      {:error, reason} -> raise "the caller's preview was refused: #{inspect(reason)}"
+    end
 
   in_force = Deployment.in_force()
 

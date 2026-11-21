@@ -19,7 +19,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   #
   # Production is `services`, an environment of its own, so that the other tests keep theirs. The
   # service's ephemeral environment counts against the installation's six (D-98) while the module
-  # runs, and is removed when it ends; the caller's is removed once the caller is promoted.
+  # runs, and is removed when it ends; the caller's is removed once the caller is promoted, and its
+  # preview, `converter-caller-preview`, is removed when its test ends.
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Dev.Cluster
@@ -263,6 +264,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
 
   # D-188's Confirmation (#1790): the preview's own copy is what the caller reaches, at the
   # preview's address; the copy is reached from no pod of another namespace and reaches none.
+  @tag evidence: "D-188"
   test "a preview made from a template gets a copy that its application reaches, and no pod of another namespace reaches or is reached by",
        %{digest: digest, image: image, namespace: production, tmp_dir: dir} do
     on_exit(fn -> governance_eval!(@script, @marker, action: "remove", ephemeral: @preview) end)
@@ -298,24 +300,49 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert converted =~ String.upcase(marker)
 
     copy = service_ip!(preview)
-    [in_production] = pods(production)
-    [caller_in_production | _] = pods(production, @caller)
-    [caller_in_preview | _] = pods(preview, @caller)
-    [copy_pod] = pods(preview)
+    in_production = service_ip!(production)
+    caller_in_production = pod_ip(one_pod!(production, @caller, :any))
 
-    # Production's caller and converter, and a pod of no application in production and in the
-    # service's own candidate's namespace, open no connection to the copy.
-    assert reaches(production, caller_in_production, copy) == "blocked"
-    assert reaches(production, in_production, copy) == "blocked"
-    refute probe(production, copy, 8080, dir) =~ "reached"
-    refute probe("ehos-env-#{@ephemeral}", copy, 8080, dir) =~ "reached"
+    # The positive control for every probe to a pod's address below: the caller in the preview
+    # opens a connection to its copy's pod, as the copy's rule admits it.
+    assert answer(preview, @caller, copy) == "reached"
+
+    # Production's caller and converter open no connection to the copy, nor does a pod of no
+    # application in production or in the service's own candidate's namespace.
+    assert answer(production, @caller, copy) == "blocked"
+    assert answer(production, "converter", copy) == "blocked"
+    assert probe(production, copy, 8080, dir) =~ "blocked"
+    assert probe("ehos-env-#{@ephemeral}", copy, 8080, dir) =~ "blocked"
+
+    # Those namespaces' own rules already refuse their pods' connections, so the copy's rule is
+    # tried from a namespace with none, by a pod that carries the caller's labels: it admits the
+    # caller's pods of its own namespace alone. The Kubernetes API answers that pod, so a refusal
+    # is the copy's rule.
+    outside =
+      probe(
+        "default",
+        copy,
+        8080,
+        dir,
+        %{
+          "ehos.empowered.house/application" => @caller,
+          "app.kubernetes.io/component" => "workload"
+        },
+        script: """
+        if timeout 3 bash -c '< /dev/tcp/kubernetes.default.svc.cluster.local/443'; then echo control-reached; fi
+        if timeout 3 bash -c '< /dev/tcp/#{copy}/8080'; then echo reached; else echo blocked; fi
+        """
+      )
+
+    assert outside =~ "control-reached"
+    assert outside =~ "blocked"
 
     # The copy opens no connection to production's caller or converter.
-    assert reaches(preview, copy_pod, pod_ip(caller_in_production)) == "blocked"
-    assert reaches(preview, copy_pod, pod_ip(in_production)) == "blocked"
+    assert answer(preview, "converter", caller_in_production) == "blocked"
+    assert answer(preview, "converter", in_production) == "blocked"
 
     # The caller in the preview reaches its copy, and not production's converter.
-    assert reaches(preview, caller_in_preview, pod_ip(in_production)) == "blocked"
+    assert answer(preview, @caller, in_production) == "blocked"
   end
 
   # Whether a running pod of the caller opens a connection to the converter's pod: `reached`,
@@ -325,6 +352,17 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       [pod | _] -> reaches(ns, pod, target)
       [] -> nil
     end
+  end
+
+  # Whether a running pod of `application` opens a connection to `target` on 8080, `reached` or
+  # `blocked`, asked again of the pod running then while none answers, as while one is replaced.
+  defp answer(ns, application, target) do
+    await("no pod of #{application} in #{ns} answered whether it reaches #{target}", 120, fn ->
+      case pods(ns, application) do
+        [pod | _] -> reaches(ns, pod, target)
+        [] -> nil
+      end
+    end)
   end
 
   # Whether `pod`, running, opens a connection to `target` on 8080: `reached`, `blocked`, or nil
@@ -473,9 +511,23 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     |> Map.fetch!("items")
   end
 
-  defp service_ip!(ns) do
-    [pod] = pods(ns)
-    pod_ip(pod)
+  defp service_ip!(ns), do: pod_ip(one_pod!(ns, "converter", :one))
+
+  # The running pod of `application`: the only one with `:one`, the first with `:any`. A failure
+  # names the pods kubectl found, never their JSON, whose specs reach CI's log.
+  defp one_pod!(ns, application, which) do
+    case {pods(ns, application), which} do
+      {[pod], _which} ->
+        pod
+
+      {[pod | _], :any} ->
+        pod
+
+      {found, _which} ->
+        flunk(
+          "#{ns} runs #{inspect(Enum.map(found, & &1["metadata"]["name"]))} of #{application}"
+        )
+    end
   end
 
   defp pod_ip(pod), do: pod["status"]["podIP"]
