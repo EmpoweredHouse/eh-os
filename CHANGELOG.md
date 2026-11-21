@@ -33,6 +33,9 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- EHOS takes Phoenix 1.8.17, which corrects EEF-CVE-2026-128361 and EEF-CVE-2026-129344, and
+  Phoenix PubSub 2.4.1, which it needs. EHOS uses no Phoenix Presence, and sends no binary message
+  on a channel, so neither advisory reached it.
 - EHOS takes Phoenix LiveView 1.1.34, which corrects EEF-CVE-2026-126334. With an earlier
   version, a browser could open a console page again and skip the checks of its group of pages.
   Each console page also checks the person who is signed in, so no page opened that way.
