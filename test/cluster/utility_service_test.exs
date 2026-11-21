@@ -12,6 +12,11 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # proxy of its own and no other host outside, and the caller reaches it only once both sides of
   # its service agreement agree.
   #
+  # (#1790) D-188: `converter-caller`'s pull request preview, made from the template
+  # `converter-previews`, whose service entry names the converter from `services`, gets a copy of
+  # the converter's build there. The caller in the preview reaches the copy at the address it is
+  # given; no pod of another namespace, production's included, reaches the copy or is reached by it.
+  #
   # Production is `services`, an environment of its own, so that the other tests keep theirs. The
   # service's ephemeral environment counts against the installation's six (D-98) while the module
   # runs, and is removed when it ends; the caller's is removed once the caller is promoted.
@@ -30,6 +35,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   @ephemeral "converter-candidate"
   @caller "converter-caller"
   @caller_ephemeral "converter-caller-candidate"
+  @preview "converter-caller-preview"
+  @template "converter-previews"
   @variable "EHOS_SERVICE_CONVERTER_URL"
   @production "services"
   @label "ehos.empowered.house/kind"
@@ -47,7 +54,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     _withdrawn = agreement("withdraw")
 
     on_exit(fn ->
-      for ephemeral <- [@ephemeral, @caller_ephemeral] do
+      for ephemeral <- [@ephemeral, @caller_ephemeral, @preview] do
         with %{"refused" => reason} <-
                governance_eval!(@script, @marker, action: "remove", ephemeral: ephemeral) do
           IO.warn("#{ephemeral} was not removed, and the next run uses it again: #{reason}")
@@ -81,7 +88,12 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     # A run before this one may have left its service agreement given.
     _withdrawn = agreement("withdraw")
 
-    %{promoted: promoted, digest: digest, namespace: "ehos-env-#{@production}"}
+    %{
+      promoted: promoted,
+      digest: digest,
+      image: image,
+      namespace: "ehos-env-#{@production}"
+    }
   end
 
   # An application's manifest for the converter's image, which asks to call the converter.
@@ -249,22 +261,85 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert output =~ "refused direct"
   end
 
+  # D-188's Confirmation (#1790): the preview's own copy is what the caller reaches, at the
+  # preview's address; the copy is reached from no pod of another namespace and reaches none.
+  test "a preview made from a template gets a copy that its application reaches, and no pod of another namespace reaches or is reached by",
+       %{digest: digest, image: image, namespace: production, tmp_dir: dir} do
+    on_exit(fn -> governance_eval!(@script, @marker, action: "remove", ephemeral: @preview) end)
+
+    previewed =
+      governance_eval!(@script, @marker,
+        action: "preview",
+        template: @template,
+        service: "converter",
+        caller: @caller,
+        production: @production,
+        preview: @preview,
+        image: image,
+        manifest: caller_manifest()
+      )
+
+    assert previewed["caller"]["state"] == "active"
+    # The build that runs in production, by its digest.
+    assert [%{"image_digest" => ^digest}] = previewed["copies"]
+
+    preview = "ehos-env-#{@preview}"
+    marker = "convert-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+
+    converted =
+      await("#{@caller} did not reach its copy of the converter in #{@preview}", 300, fn ->
+        case convert_from_caller(preview, marker) do
+          {:ok, output} -> output
+          :error -> nil
+        end
+      end)
+
+    assert converted =~ "http://converter-http.#{preview}.svc:8080"
+    assert converted =~ String.upcase(marker)
+
+    copy = service_ip!(preview)
+    [in_production] = pods(production)
+    [caller_in_production | _] = pods(production, @caller)
+    [caller_in_preview | _] = pods(preview, @caller)
+    [copy_pod] = pods(preview)
+
+    # Production's caller and converter, and a pod of no application in production and in the
+    # service's own candidate's namespace, open no connection to the copy.
+    assert reaches(production, caller_in_production, copy) == "blocked"
+    assert reaches(production, in_production, copy) == "blocked"
+    refute probe(production, copy, 8080, dir) =~ "reached"
+    refute probe("ehos-env-#{@ephemeral}", copy, 8080, dir) =~ "reached"
+
+    # The copy opens no connection to production's caller or converter.
+    assert reaches(preview, copy_pod, pod_ip(caller_in_production)) == "blocked"
+    assert reaches(preview, copy_pod, pod_ip(in_production)) == "blocked"
+
+    # The caller in the preview reaches its copy, and not production's converter.
+    assert reaches(preview, caller_in_preview, pod_ip(in_production)) == "blocked"
+  end
+
   # Whether a running pod of the caller opens a connection to the converter's pod: `reached`,
   # `blocked`, or nil while none runs or it is being replaced.
   defp caller_reaches(ns, target) do
-    with [pod | _] <- pods(ns, @caller),
-         {output, 0} <-
-           exec_python(ns, pod, """
-           import socket
-           try:
-               socket.create_connection(("#{target}", 8080), timeout=3).close()
-               print("reached")
-           except OSError:
-               print("blocked")
-           """) do
-      output |> String.split("\n", trim: true) |> List.last()
-    else
-      _none -> nil
+    case pods(ns, @caller) do
+      [pod | _] -> reaches(ns, pod, target)
+      [] -> nil
+    end
+  end
+
+  # Whether `pod`, running, opens a connection to `target` on 8080: `reached`, `blocked`, or nil
+  # when it could not be asked, as while it is being replaced.
+  defp reaches(ns, pod, target) do
+    case exec_python(ns, pod, """
+         import socket
+         try:
+             socket.create_connection(("#{target}", 8080), timeout=3).close()
+             print("reached")
+         except OSError:
+             print("blocked")
+         """) do
+      {output, 0} -> output |> String.split("\n", trim: true) |> List.last()
+      _failed -> nil
     end
   end
 
@@ -400,8 +475,10 @@ defmodule Ehos.Cluster.UtilityServiceTest do
 
   defp service_ip!(ns) do
     [pod] = pods(ns)
-    pod["status"]["podIP"]
+    pod_ip(pod)
   end
+
+  defp pod_ip(pod), do: pod["status"]["podIP"]
 
   # Another pod of the environment that listens on 8080: the converter's own image, as a plain pod
   # with no workload's labels, deleted when the test ends.
