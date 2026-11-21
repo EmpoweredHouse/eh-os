@@ -866,13 +866,78 @@ What you need first:
 - A DNS name that you control, which points at the database, such as `billing-db.example.com`.
   The certificate of the database must name it: EHOS and `psql` verify the name. A restore makes
   a new server at a new address. You then change the name, not the entry, and the new server's
-  certificate must name it too.
+  certificate must name it too. On Cloud SQL, the name and its record come from
+  [the section below](#set-up-a-cloud-sql-instance).
 - A login role of your own on the database, which may create roles and databases. You run every
-  statement below as this role, and the entry names it as its `administratorRole`. Below, it is
-  `your_role`.
+  statement below as this role, and the entry names it as its `administratorRole`. Its name
+  must not start with `ehos_` or `pg_`, and must not be `public`: the chart refuses such a name.
+  Below, it is `your_role`.
 - A machine that reaches the database and has `psql`, such as a bastion host in the same network.
-- `ehosctl` 0.45.0 or later, and an installation that runs EHOS 0.30.0 or later, with
-  `dataResources.externalUnderDevelopment: true` in its values.
+- `ehosctl` 0.45.0 or later, and an installation that runs a release of EHOS later than 0.30.0,
+  with `dataResources.externalUnderDevelopment: true` in its values.
+- A server that `ehosctl server up` made for the installation. `ehosctl resources add-database`
+  connects through its tunnel, and does not run against a local cluster.
+
+### Set up a Cloud SQL instance
+
+Do these steps on a Cloud SQL instance before step 1. Run each `gcloud` command as a person who
+may change the instance. Below, the instance is `billing`.
+
+1. Make the instance refuse connections without TLS, and give it a certificate that names the
+   instance. Clients that verify the old certificate of the instance fail after this change:
+
+   ```bash
+   gcloud sql instances patch billing --ssl-mode=ENCRYPTED_ONLY --server-ca-mode=GOOGLE_MANAGED_CAS_CA
+   ```
+
+2. Read the DNS name that the certificate names:
+
+   ```bash
+   gcloud sql instances describe billing --format="value(dnsName)"
+   ```
+
+   The name ends with a dot, such as `a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.`. Give the
+   name with its dot as the host of the entry. Without the dot, EHOS and `psql` do not verify the
+   certificate.
+3. Make a DNS record for the name that points at the address of the instance. Google publishes
+   no record for it. Make the record where the server of EHOS and your machine look it up, such
+   as a private zone in Cloud DNS.
+4. Write the CA bundle of the instance to a file:
+
+   ```bash
+   gcloud sql ssl server-ca-certs list --instance=billing --format="value(cert)" > billing-ca.pem
+   ```
+
+   The file holds the root CA and the sub CA of the region. Google signs the certificate of the
+   instance with them for 1 year, and renews it under the same CAs.
+5. Make your own role, with its password in a file that only you can read. `gcloud` does not ask
+   for a password; it takes the password from `--password`:
+
+   ```bash
+   gcloud sql users create your_role --instance=billing --password="$(cat your-role.password)"
+   ```
+
+   Cloud SQL makes the role a member of `cloudsqlsuperuser`. That role may create roles and
+   databases. It also holds `pg_monitor`, `pg_signal_backend` and `pg_checkpoint`.
+
+Do not make the database `apps` with `gcloud sql databases create` or in the console of Google
+Cloud. The statements of step 1 make it, and stop if it is there already.
+
+With the default CA of Cloud SQL, `GOOGLE_MANAGED_INTERNAL_CA`, the certificate names no DNS
+name, and the check fails at `certificate`. A certificate that names a DNS name of your own needs
+the CA mode `CUSTOMER_MANAGED_CAS_CA`, with a CA pool of your own in Certificate Authority
+Service.
+
+If the machine that runs `psql` has no DNS record for the name, give the address of the instance
+as `hostaddr` beside the name. `psql` connects to `hostaddr` and verifies the certificate against
+`host`:
+
+```bash
+psql "host=a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog. hostaddr=10.20.0.3 dbname=postgres user=your_role sslmode=verify-full sslrootcert=billing-ca.pem"
+```
+
+The statements of step 1 take from `PUBLIC` the right to connect to `postgres` and `template1`,
+which `cloudsqlsuperuser` owns. The check leaves aside `cloudsqladmin`, the database of Google.
 
 ### 1 · Prepare the database
 
@@ -889,7 +954,7 @@ What you need first:
    ```
 
 3. On the machine that reaches the database, run the statements as your own role. Connect to the
-   database `postgres`; the statements name the database `apps` themselves. `psql` stops at the
+   database `postgres`; the statements make the database `apps` themselves. `psql` stops at the
    first statement that fails, such as a role or a database that is there already:
 
    ```bash
@@ -988,9 +1053,10 @@ it waits, its page in the console gives the reason, which the
 
 ### Remove the data of a deployment
 
-An ephemeral environment drops the schema and the roles of its deployments when EHOS removes it. A
-production environment that EHOS removes keeps them, and a production environment made again with
-the same name gets them back. To drop them, run the statements in the chart's README, section
+An ephemeral environment of an application drops the schema and the roles of its deployments when
+EHOS removes it. A production environment that EHOS removes keeps them, and a production
+environment made again with the same name gets them back. An ephemeral environment of no
+application keeps them too. To drop them, run the statements in the chart's README, section
 "Databases outside the installation", as your own role. They name no password. For the
 transaction alone, they give your role the rights of the managing role, so you do not sign in as
 it.
@@ -1452,11 +1518,11 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
 | `✗ reachable: The server does not answer` from `ehosctl resources check` | The server of EHOS has no route to the database, or the name, the port or the address ranges of the entry are wrong | Check that the name points at the database, that a route from the server of EHOS reaches it, and that its firewall admits the server. Each address of the database must be in a listed range |
-| `✗ certificate: The server's certificate does not verify against the entry's ca` | The entry has another CA, or the certificate of the database does not name the host of the entry | Give the CA that signed the certificate of the database, and a host that the certificate names |
+| `✗ certificate: The server's certificate does not verify against the entry's ca` | The entry has another CA, or the certificate of the database does not name the host of the entry | Give the CA that signed the certificate of the database, and a host that the certificate names. On Cloud SQL, give the name with its trailing dot ([Set up a Cloud SQL instance](#set-up-a-cloud-sql-instance)) |
 | `✗ certificate: The server does not offer TLS` | TLS is off on the database | Turn on TLS on the database |
 | `✗ certificate: The entry's ca holds no certificate in PEM` | The `ca` of the entry is empty, or is not a certificate in PEM | Give the CA that signed the certificate of the database, in PEM |
 | `✗ signIn: The server refuses the managing role` | The password in the Secret `ehos-data/ehos-external-<database>` is not the password of the managing role, or the role may not sign in | Set the password again with `\password` as your own role, from the password file. Then replace the Secret: `kubectl -n ehos-data create secret generic ehos-external-billing --type=kubernetes.io/basic-auth --from-literal=username=ehos_manager --from-file=password=ehos-manager.password --dry-run=client -o yaml \| kubectl apply -f -`. EHOS checks again within 5 minutes during the first hour that the check fails, and within the hour after that |
-| `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, allow only SSL connections; on RDS, set `rds.force_ssl` to 1 |
+| `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, `gcloud sql instances patch INSTANCE --ssl-mode=ENCRYPTED_ONLY`; on RDS, set `rds.force_ssl` to 1 |
 | `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |
 | `✗ version: The server runs PostgreSQL 17, and the chart lists 16` | The entry gives another version | Correct the version of the entry |
 | `✗ grantConnect: The managing role may not grant CONNECT on the database` | The managing role cannot give the roles of EHOS the right to connect | As the owner of the database, run `GRANT CONNECT ON DATABASE "apps" TO "ehos_manager" WITH GRANT OPTION;` |
