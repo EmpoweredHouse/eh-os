@@ -36,10 +36,10 @@ GitHub (`docs/releases.md`).
 - EHOS takes Phoenix LiveView 1.1.34, which corrects EEF-CVE-2026-126334. With an earlier
   version, a browser could open a console page again and skip the checks of its group of pages.
   Each console page also checks the person who is signed in, so no page opened that way.
-- EHOS takes Phoenix 1.8.17 and Phoenix PubSub 2.4.1, which correct EEF-CVE-2026-129344 and
-  EEF-CVE-2026-128361. With an earlier version, a client could stop the messages of a channel or
-  of Phoenix Presence. EHOS sends no binary message on a channel and does not use Phoenix Presence,
-  so these faults did not apply to it.
+- EHOS takes Phoenix 1.8.17, which corrects EEF-CVE-2026-129344 and EEF-CVE-2026-128361, and
+  Phoenix PubSub 2.4.1, which Phoenix 1.8.17 needs. With an earlier version, a client could stop
+  the messages of a channel or of Phoenix Presence. EHOS sends no binary message on a channel and
+  does not use Phoenix Presence, so these faults did not apply to it.
 - An agent that does not hold the capability to set or remove a role entry or a people agreement
   on an environment template is refused `forbidden`, as anyone else is. Before, it was refused
   `not_a_person` for an application that exists and `forbidden` for a name that is none, which told
