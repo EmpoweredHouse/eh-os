@@ -303,6 +303,10 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     in_production = service_ip!(production)
     caller_in_production = pod_ip(one_pod!(production, @caller, :any))
 
+    # The positive control for the copy's refusals below: a pod of production's own reaches its
+    # caller there. Production's converter admits only the callers agreed to, so it has none.
+    assert probe(production, caller_in_production, 8080, dir) =~ "reached"
+
     # The positive control for every probe to a pod's address below: the caller in the preview
     # opens a connection to its copy's pod, as the copy's rule admits it.
     assert answer(preview, @caller, copy) == "reached"

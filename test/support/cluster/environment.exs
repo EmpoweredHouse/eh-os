@@ -15,9 +15,8 @@
 # once its candidate is promoted, and for compute_test.exs's, one at a time, which it removes when
 # its run ends, as utility_service_test.exs removes `converter-candidate` (and
 # `converter-caller-candidate` as soon as its caller is promoted, and `converter-caller-preview`
-# when its test ends); no two of these modules
-# run at once. deployment_status_test.exs and landscape_test.exs make their own each run and
-# remove it when done (D-133).
+# when its test ends); no two of these modules run at once. deployment_status_test.exs and
+# landscape_test.exs make their own each run and remove it when done (D-133).
 #
 # - `kept.(environment)` is `environment`, one of no application kept from run to run, extended
 #   to the installation's default life from now: the release command gives it an expiry (D-133),
