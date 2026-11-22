@@ -301,11 +301,21 @@ defmodule Ehos.Cluster.UtilityServiceTest do
 
     copy = service_ip!(preview)
     in_production = service_ip!(production)
-    caller_in_production = pod_ip(one_pod!(production, @caller, :any))
-
     # The positive control for the copy's refusals below: a pod of production's own reaches its
-    # caller there. Production's converter admits only the callers agreed to, so it has none.
-    assert probe(production, caller_in_production, 8080, dir) =~ "reached"
+    # caller there, at the address the copy is then refused. The module's other tests give and
+    # withdraw the caller's address, and each restarts its pods, so the address is read again
+    # until a probe reaches it. Production's converter admits only the callers agreed to, so it
+    # has no such control.
+    caller_in_production =
+      await("no plain pod of #{production} reached #{@caller} there", 180, fn ->
+        with [_ | _] = running <- pods(production, @caller),
+             address = running |> hd() |> pod_ip(),
+             true <- probe(production, address, 8080, dir) =~ "reached" do
+          address
+        else
+          _not_yet -> nil
+        end
+      end)
 
     # The positive control for every probe to a pod's address below: the caller in the preview
     # opens a connection to its copy's pod, as the copy's rule admits it.
@@ -515,19 +525,16 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     |> Map.fetch!("items")
   end
 
-  defp service_ip!(ns), do: pod_ip(one_pod!(ns, "converter", :one))
+  defp service_ip!(ns), do: pod_ip(one_pod!(ns, "converter"))
 
-  # The running pod of `application`: the only one with `:one`, the first with `:any`. A failure
-  # names the pods kubectl found, never their JSON, whose specs reach CI's log.
-  defp one_pod!(ns, application, which) do
-    case {pods(ns, application), which} do
-      {[pod], _which} ->
+  # The one running pod of `application`. A failure names the pods kubectl found, never their
+  # JSON, whose specs reach CI's log.
+  defp one_pod!(ns, application) do
+    case pods(ns, application) do
+      [pod] ->
         pod
 
-      {[pod | _], :any} ->
-        pod
-
-      {found, _which} ->
+      found ->
         flunk(
           "#{ns} runs #{inspect(Enum.map(found, & &1["metadata"]["name"]))} of #{application}"
         )
