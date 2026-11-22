@@ -14,7 +14,7 @@ defmodule Ehos.DataAccessTest do
   alias Ehos.Audit.Event
   alias Ehos.DataAccess
   alias Ehos.DataAccess.{ClusterMock, Session, Watch}
-  alias Ehos.Repo
+  alias Ehos.{RateLimits, Repo}
   alias Ehos.Resources.Binding
   alias Ehos.RoleBindings
 
@@ -366,6 +366,45 @@ defmodule Ehos.DataAccessTest do
       assert open(c, person, c.staging) == {:error, :already_open}
       assert [%Event{outcome: :allowed}] = events("data.session.open")
     end
+
+    @tag evidence: "FM-21"
+    test "does not record a missing capability past the person's bound, and still records their refusal in its decision",
+         c do
+      person = reader(c)
+      missing = "data.session.open_refused:principal:#{person.id}"
+      RateLimits.stub_hits(%{missing => {:deny, 0}})
+
+      assert open(c, person, c.staging, %{"level" => "write"}) == {:error, :forbidden}
+
+      assert {:error, {:invalid, "verifier", _rule}} =
+               open(c, person, c.staging, %{"verifier" => "a password"})
+
+      assert_received {:hit, ^missing, 60_000, 60, 1}
+      assert [%Event{outcome: :refused, reason: "invalid"}] = events("data.session.open")
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a refusal in its decision past the person's bound, and still records their missing capability",
+         c do
+      person = reader(c)
+      mock_create_session(c.watch, :applied, self())
+      assert {:ok, %Session{}} = open(c, person, c.staging)
+      in_decision = "data.session.open_refused_in_decision:principal:#{person.id}"
+      RateLimits.stub_hits(%{in_decision => {:deny, 0}})
+
+      assert {:error, {:invalid, "verifier", _rule}} =
+               open(c, person, c.staging, %{"verifier" => "a password"})
+
+      assert open(c, person, c.staging) == {:error, :already_open}
+      assert open(c, person, c.staging, %{"level" => "write"}) == {:error, :forbidden}
+
+      assert_received {:hit, ^in_decision, 60_000, 60, 1}
+
+      assert [
+               %Event{outcome: :allowed},
+               %Event{outcome: :refused, reason: "missing_capability"}
+             ] = events("data.session.open")
+    end
   end
 
   describe "ending a session" do
@@ -401,6 +440,24 @@ defmodule Ehos.DataAccessTest do
       assert DataAccess.end_session(Scope.api(stranger), session.id) == {:error, :forbidden}
       assert {:ok, %Session{}} = DataAccess.end_session(Scope.api(manager), session.id)
       assert DataAccess.end_session(Scope.api(manager), "not-an-id") == {:error, :not_found}
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a refusal of either kind past the person's bound", c do
+      person = reader(c)
+      session = insert_session(c, person)
+      stranger = reader(c)
+      missing = "data.session.end_refused:principal:#{stranger.id}"
+      in_decision = "data.session.end_refused_in_decision:principal:#{person.id}"
+      RateLimits.stub_hits(%{missing => {:deny, 0}, in_decision => {:deny, 0}})
+
+      assert DataAccess.end_session(Scope.api(stranger), session.id) == {:error, :forbidden}
+      assert {:ok, %Session{}} = DataAccess.end_session(Scope.api(person), session.id)
+      assert DataAccess.end_session(Scope.api(person), session.id) == {:error, :already_ended}
+
+      assert_received {:hit, ^missing, 60_000, 60, 1}
+      assert_received {:hit, ^in_decision, 60_000, 60, 1}
+      assert [%Event{outcome: :allowed}] = events("data.session.end")
     end
   end
 
@@ -611,6 +668,34 @@ defmodule Ehos.DataAccessTest do
 
       assert {:ok, [%Session{id: ^id}]} =
                DataAccess.list(Scope.api(manager), c.application.name, c.staging.name)
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a refused read or list past the person's bound, and records another's", c do
+      session = insert_session(c, reader(c))
+      looping = reader(c)
+      member = person_fixture()
+      bind_role(member, "ehos.member", :platform)
+      missing = "data.session.read_refused:principal:#{looping.id}"
+      listing = "data.session.read_refused:principal:#{member.id}"
+      RateLimits.stub_hits(%{missing => {:deny, 0}, listing => {:deny, 0}})
+
+      assert DataAccess.get(Scope.api(looping), session.id) == {:error, :forbidden}
+
+      assert DataAccess.list(Scope.api(member), c.application.name, c.staging.name) ==
+               {:error, :forbidden}
+
+      assert_received {:hit, ^missing, 60_000, 60, 1}
+      assert_received {:hit, ^listing, 60_000, 60, 1}
+      assert events("data.session.read") == []
+
+      other = reader(c)
+      assert DataAccess.get(Scope.api(other), session.id) == {:error, :forbidden}
+
+      assert [%Event{outcome: :refused, reason: "missing_capability", actor_id: actor}] =
+               events("data.session.read")
+
+      assert actor == other.id
     end
 
     test "reads the chart's ceiling, eight hours unless it sets less, and refuses another" do
