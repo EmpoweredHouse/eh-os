@@ -1140,6 +1140,77 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  Deletes the resource bindings of the environments removed at or before `removed_before` whose
+  schema none of `named` holds, and answers how many (D-101): a teardown keeps a schema's name
+  until no deployment object names it.
+
+  For each one with a schema on a database outside the installation whose `EhosResource` reports
+  it gone for good (`Check`'s `gone`), it records `resource.left` as the governance plane, in the
+  same transaction: the resource, the schema and its four roles, which the teardown left there
+  (D-192). The operator's status names none of them. A binding deleted while an upgrade has
+  written the object again, before the operator's next pass, is recorded by none.
+  """
+  @spec release_bindings(DateTime.t(), [String.t()]) :: non_neg_integer()
+  def release_bindings(removed_before, named) do
+    released =
+      from b in Binding,
+        join: e in assoc(b, :environment),
+        where: e.removed_at <= ^removed_before,
+        where: is_nil(b.schema) or b.schema not in ^named
+
+    gone = gone_resources(released)
+
+    {:ok, count} =
+      Repo.transact(fn ->
+        {count, deleted} = Repo.delete_all(select(released, [b], b))
+
+        for %Binding{schema: schema, resource_id: id} = binding <- deleted,
+            schema != nil and MapSet.member?(gone, id),
+            do: left!(binding)
+
+        {:ok, count}
+      end)
+
+    count
+  end
+
+  # The ids of the databases outside the installation, among those `released` bindings with a
+  # schema name, that their objects report gone; the cluster is read only when there is one.
+  defp gone_resources(released) do
+    resources =
+      Repo.all(
+        from [b, _e] in released,
+          join: r in assoc(b, :resource),
+          where: r.provider == "external" and not is_nil(b.schema),
+          distinct: true,
+          select: r
+      )
+
+    checks = checks(resources)
+
+    MapSet.new(
+      for %Resource{id: id, name: name} <- resources,
+          match?(%Check{gone: true}, checks[name]),
+          do: id
+    )
+  end
+
+  defp left!(binding) do
+    binding = Repo.preload(binding, [:environment, :resource])
+
+    Audit.allowed!(Scope.governance(), "resource.left",
+      scope: binding_scope(binding),
+      details:
+        binding.environment
+        |> binding_details(binding.resource, binding.schema)
+        |> Map.put(
+          "roles",
+          for(role <- ~w(owner app read write), do: "#{binding.schema}_#{role}")
+        )
+    )
+  end
+
+  @doc """
   Records, as a decision of `scope`, that `binding`'s data was dropped on purpose (#1682): EHOS
   forgets that an earlier deployment had it ready (`data_ready/3`), so the next deployment there
   makes the schema again, empty, where it would be refused because the data is gone (D-170). A

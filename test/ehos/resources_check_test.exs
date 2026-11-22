@@ -55,6 +55,15 @@ defmodule Ehos.ResourcesCheckTest do
       assert %Check{state: :not_checked} = Check.from_object(c.resource, {:ok, untimed})
     end
 
+    # D-192: the governance plane refuses a deployment there, as for any database not fit.
+    test "is not fit, and gone, for a database the operator reports gone for good", c do
+      assert %Check{state: :not_fit, gone: true, lines: []} =
+               Check.from_object(c.resource, {:ok, ehos_resource_object(c.resource, :gone)})
+
+      assert %Check{state: :not_fit, gone: false} =
+               Check.from_object(c.resource, {:ok, ehos_resource_object(c.resource, :not_fit)})
+    end
+
     test "is not fit for a database the chart no longer lists, whatever the check found", c do
       unlisted = %{c.resource | listed: false}
 

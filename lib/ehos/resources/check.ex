@@ -14,6 +14,9 @@ defmodule Ehos.Resources.Check do
       more than three hours old;
     * `:unread` — the object cannot be read now.
 
+  `gone` is true where the operator reports the database gone for good, as the chart marks it
+  (D-192): it is then `:not_fit`, with the operator's message.
+
   Only `:fit` lets a deployment bound to the resource through (FM-28). `groups` holds each
   schema's group roles with their direct members, which only a person who may manage resources is
   shown (D-170): `without_members/1` takes them out for everyone else.
@@ -39,7 +42,8 @@ defmodule Ehos.Resources.Check do
           server_version: String.t() | nil,
           lines: [line()],
           groups: [group()],
-          groups_omitted: non_neg_integer()
+          groups_omitted: non_neg_integer(),
+          gone: boolean()
         }
 
   @enforce_keys [:state, :message]
@@ -50,7 +54,8 @@ defmodule Ehos.Resources.Check do
     :server_version,
     lines: [],
     groups: [],
-    groups_omitted: 0
+    groups_omitted: 0,
+    gone: false
   ]
 
   @doc """
@@ -135,7 +140,8 @@ defmodule Ehos.Resources.Check do
           status["observedGeneration"] == generation ->
         %__MODULE__{
           state: :not_fit,
-          message: text(condition["message"]) || "The check of #{resource.name} does not pass."
+          message: text(condition["message"]) || "The check of #{resource.name} does not pass.",
+          gone: condition["reason"] == "Gone"
         }
 
       # The status's own generation is the one the Job checked; the condition's, when it was written.

@@ -49,7 +49,7 @@ defmodule Ehos.ResourcesFixtures do
   @doc """
   The `EhosResource` object the operator would leave for `resource`, a database outside the
   installation, after a check of `state`: `:fit`, `:not_fit`, `:stale` (a pass of an earlier
-  generation) or `:not_checked`. `groups` is the status's list as the check writes it.
+  generation), `:not_checked`, or `:gone`, where the chart marks it gone for good. `groups` is the status's list as the check writes it.
   """
   def ehos_resource_object(resource, state, groups \\ []) do
     %{
@@ -69,6 +69,21 @@ defmodule Ehos.ResourcesFixtures do
     do: DateTime.utc_now() |> DateTime.add(-60) |> DateTime.truncate(:second)
 
   defp ehos_resource_status(:not_checked, _groups), do: %{}
+
+  # D-192: the operator checks nothing on a database the chart marks gone.
+  defp ehos_resource_status(:gone, _groups),
+    do: %{
+      "observedGeneration" => 2,
+      "conditions" => [
+        %{
+          "type" => "Fit",
+          "status" => "False",
+          "reason" => "Gone",
+          "observedGeneration" => 2,
+          "message" => "The installation's values mark it gone for good."
+        }
+      ]
+    }
 
   defp ehos_resource_status(state, groups) do
     {fit, generation, line} =
