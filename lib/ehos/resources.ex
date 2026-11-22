@@ -1164,9 +1164,10 @@ defmodule Ehos.Resources do
       Repo.transact(fn ->
         {count, deleted} = Repo.delete_all(select(released, [b], b))
 
-        for %Binding{schema: schema, resource_id: id} = binding <- deleted,
-            schema != nil and MapSet.member?(gone, id),
-            do: left!(binding)
+        _recorded =
+          for %Binding{schema: schema, resource_id: id} = binding <- deleted,
+              schema != nil and MapSet.member?(gone, id),
+              do: left!(binding)
 
         {:ok, count}
       end)
