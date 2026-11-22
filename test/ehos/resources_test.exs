@@ -46,7 +46,8 @@ defmodule Ehos.ResourcesTest do
                     host: nil,
                     port: nil,
                     database: nil,
-                    session_connections: 150
+                    session_connections: 150,
+                    gone: false
                   },
                   %{
                     name: "trial",
@@ -56,7 +57,8 @@ defmodule Ehos.ResourcesTest do
                     host: nil,
                     port: nil,
                     database: nil,
-                    session_connections: 10
+                    session_connections: 10,
+                    gone: false
                   }
                 ]}
     end
@@ -78,9 +80,19 @@ defmodule Ehos.ResourcesTest do
                     host: "billing-db.example.com",
                     port: 5432,
                     database: "apps",
-                    session_connections: 0
+                    session_connections: 0,
+                    gone: false
                   }
                 ]}
+    end
+
+    # D-192: the administrator marks a database outside the installation gone for good.
+    test "is read with a database outside the installation marked gone" do
+      json =
+        ~s([{"name":"billing","kind":"postgres","provider":"external","version":17,) <>
+          ~s("host":"billing-db.example.com","port":5432,"database":"apps","gone":true}])
+
+      assert {:ok, [%{name: "billing", gone: true}]} = Resources.settings(json)
     end
 
     # #1774: Cloud SQL's certificate names the instance with a trailing dot, and TLS matches only
@@ -111,7 +123,8 @@ defmodule Ehos.ResourcesTest do
                     host: "a1bb33a926af.us-east1.sql.goog.",
                     port: 5432,
                     database: "apps",
-                    session_connections: 10
+                    session_connections: 10,
+                    gone: false
                   }
                 ]}
 
@@ -145,7 +158,9 @@ defmodule Ehos.ResourcesTest do
             {Map.put(external, "host", "Billing.example.com"), "not a lowercase DNS name"},
             {Map.put(external, "database", "Apps"), "not a lowercase PostgreSQL name"},
             {Map.put(instance, "host", "db.example.com"), "names a host, a port or a database"},
-            {Map.put(instance, "port", 5432), "names a host, a port or a database"}
+            {Map.put(instance, "port", 5432), "names a host, a port or a database"},
+            {Map.put(external, "gone", "yes"), "gone that is not true or false"},
+            {Map.put(instance, "gone", true), "says gone, which only a database outside has"}
           ] do
         assert {:error, message} = Resources.settings(Jason.encode!([entry]))
         assert message =~ "entry 0"

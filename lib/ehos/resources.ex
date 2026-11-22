@@ -97,9 +97,11 @@ defmodule Ehos.Resources do
 
   @typedoc """
   A resource as the chart lists it. `host`, `port` and `database` are an `external` one's, and nil
-  for an instance in `ehos-data`.
+  for an instance in `ehos-data`. `gone` is true where the administrator marked a database outside
+  the installation gone for good (D-192), and false, or not given, otherwise.
   """
   @type entry :: %{
+          optional(:gone) => boolean(),
           name: String.t(),
           kind: String.t(),
           provider: String.t(),
@@ -112,9 +114,10 @@ defmodule Ehos.Resources do
 
   @typedoc """
   Why the chart's list was not registered: it moved these resources, which resource bindings
-  name, to another `host`, `port` or `database` (D-170).
+  name, to another `host`, `port` or `database` (D-170); or it marked these gone, which a binding
+  of an environment that is not removed names (D-192).
   """
-  @type register_refusal :: {:moved, [String.t()]}
+  @type register_refusal :: {:moved, [String.t()]} | {:gone_bound, [String.t()]}
 
   @typedoc "Why a decision about a resource or a binding was refused."
   @type refusal ::
@@ -312,7 +315,8 @@ defmodule Ehos.Resources do
   `name`, a `kind`, a `provider` and the major `version` it runs, and how many connections
   people's database sessions may take on it, `sessionConnections`, 10 when it is not given (D-149).
   An `external` one also has its `host`, a DNS name, its `port` and its `database`, as the chart
-  checked them, and an instance in `ehos-data` has none of them (D-170).
+  checked them, and an instance in `ehos-data` has none of them (D-170). An `external` one may
+  say `gone`, true or false, false when it is not given (D-192); an instance may not.
   The error says which entry is wrong and why.
   """
   @spec settings(String.t()) :: {:ok, [entry()]} | {:error, String.t()}
@@ -363,6 +367,7 @@ defmodule Ehos.Resources do
       true ->
         with {:ok, entry} <-
                located(%{name: name, kind: kind, provider: provider, version: version}, item),
+             {:ok, entry} <- with_gone(entry, item),
              do: with_sessions(entry, item)
     end
   end
@@ -400,6 +405,18 @@ defmodule Ehos.Resources do
       else: {:ok, Map.merge(entry, %{host: nil, port: nil, database: nil})}
   end
 
+  # D-192: only a database outside the installation can be gone for good.
+  defp with_gone(%{provider: "external"} = entry, %{"gone" => gone}) when is_boolean(gone),
+    do: {:ok, Map.put(entry, :gone, gone)}
+
+  defp with_gone(%{provider: "external"}, %{"gone" => _gone}),
+    do: {:error, "has a gone that is not true or false"}
+
+  defp with_gone(_entry, %{"gone" => _gone}),
+    do: {:error, "says gone, which only a database outside has"}
+
+  defp with_gone(entry, _item), do: {:ok, Map.put(entry, :gone, false)}
+
   # D-149: how many connections people's data sessions may take on the instance.
   defp with_sessions(entry, %{"sessionConnections" => n})
        when is_integer(n) and n in 0..999_999,
@@ -423,6 +440,8 @@ defmodule Ehos.Resources do
   leaves out a database outside the installation that a binding names (`moves/1`, D-170, D-187):
   the binding's workloads would reach a database where their schema is not, or none. A host and
   the same host with one trailing dot are one place (#1774), so that dot alone is no move. The
+  list is refused too when it marks gone a database that a binding of an environment that is not
+  removed names (`gone_bound/1`, D-192). The
   refusal is recorded as `resource.register`, with the resources it names, and a changed `version`
   alone still registers.
   """
@@ -436,17 +455,19 @@ defmodule Ehos.Resources do
     Repo.transact(fn ->
       _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
 
-      case moved(entries) do
-        [] -> {:ok, Enum.map(entries, &register_one/1) ++ unlisted(entries)}
-        names -> {:error, {:moved, names}}
+      with {:moved, []} <- {:moved, moved(entries)},
+           {:gone_bound, []} <- {:gone_bound, gone_bound(entries)} do
+        {:ok, Enum.map(entries, &register_one/1) ++ unlisted(entries)}
+      else
+        {reason, names} -> {:error, {reason, names}}
       end
     end)
     |> register_refused()
   end
 
-  defp register_refused({:error, {:moved, names}} = refusal) do
+  defp register_refused({:error, {reason, names}} = refusal) do
     _ =
-      Audit.refused(Scope.release(), "resource.register", :moved,
+      Audit.refused(Scope.release(), "resource.register", reason,
         details: listed_details("resources", names)
       )
 
@@ -513,6 +534,38 @@ defmodule Ehos.Resources do
           do: name
 
     changed ++ Enum.sort(gone)
+  end
+
+  @doc """
+  The names of the databases outside the installation that `entries`, the chart's list, marks
+  `gone` and that a resource binding of an environment that is not removed names, in the list's
+  order (D-192). Such an environment is removed or unbound first, and its data is kept.
+
+  The check before an upgrade (`Ehos.Release.refuse_moves/1`) runs it against the database of the
+  version before, as `moves/1`. It reads nothing when no entry is gone.
+  """
+  @spec gone_bound([entry()]) :: [String.t()]
+  def gone_bound(entries) do
+    case for(%{gone: true, name: name} <- entries, do: name) do
+      [] ->
+        []
+
+      gone ->
+        live =
+          from(b in Binding,
+            join: r in Resource,
+            on: r.id == b.resource_id,
+            join: e in Environment,
+            on: e.id == b.environment_id,
+            where: r.name in ^gone and is_nil(e.removed_at),
+            distinct: true,
+            select: r.name
+          )
+          |> Repo.all(timeout: @moves_timeout)
+          |> MapSet.new()
+
+        Enum.filter(gone, &MapSet.member?(live, &1))
+    end
   end
 
   # #1774: a host and the same host with its trailing dot name one server, so giving the dot that
