@@ -384,6 +384,30 @@ defmodule Ehos.DataAccessTest do
     end
 
     @tag evidence: "FM-21"
+    test "counts a name that is not, for whoever may open somewhere, as a refusal in its decision, and an agent as a missing capability",
+         c do
+      person = reader(c)
+      agent = Repo.insert!(%Ehos.Authority.Principal{kind: :agent})
+      in_decision = "data.session.open_refused_in_decision:principal:#{person.id}"
+      missing = "data.session.open_refused:principal:#{agent.id}"
+      RateLimits.stub_hits(%{in_decision => {:deny, 0}, missing => {:deny, 0}})
+
+      assert open(c, person, %{name: "nowhere"}) == {:error, :not_found}
+
+      assert DataAccess.open(
+               %Scope{person: agent, via: :api},
+               c.application.name,
+               c.staging.name,
+               request(),
+               watch: c.watch
+             ) == {:error, :not_a_person}
+
+      assert_received {:hit, ^in_decision, 60_000, 60, 1}
+      assert_received {:hit, ^missing, 60_000, 60, 1}
+      assert events("data.session.open") == []
+    end
+
+    @tag evidence: "FM-21"
     test "does not record a refusal in its decision past the person's bound, and still records their missing capability",
          c do
       person = reader(c)
@@ -671,7 +695,8 @@ defmodule Ehos.DataAccessTest do
     end
 
     @tag evidence: "FM-21"
-    test "does not record a refused read or list past the person's bound, and records another's", c do
+    test "does not record a refused read or list past the person's bound, and records another's",
+         c do
       session = insert_session(c, reader(c))
       looping = reader(c)
       member = person_fixture()

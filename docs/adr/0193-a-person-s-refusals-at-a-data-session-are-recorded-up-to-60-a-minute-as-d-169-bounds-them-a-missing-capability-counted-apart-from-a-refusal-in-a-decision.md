@@ -63,7 +63,7 @@ code already does it.
 
   | Refusal | Counted against |
   | --- | --- |
-  | A capability the person does not hold: `ehos.data.read` or `ehos.data.write` to open, at that application × environment in production ([D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)); `ehos.role_binding.manage` to list, read or end a session that is not their own; one lost under [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)'s lock while the decision waited. Also a principal that is not a person where a session is opened (D-116), and an application or environment that is not, named by someone who may open and manage sessions nowhere | `<action>_refused:<principal>` |
+  | A capability the person does not hold: `ehos.data.read` or `ehos.data.write` to open, at that application × environment in production ([D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)); `ehos.role_binding.manage` to read or end a session that is not their own, or to list the sessions there for someone who may open a session nowhere; one lost under [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)'s lock while the decision waited. Also a principal that is not a person where a session is opened (D-116), and an application or environment that is not, named by someone who may open and manage sessions nowhere | `<action>_refused:<principal>` |
   | Any other refusal the decision makes: an application or environment that is not, named by someone who may open or manage sessions somewhere; a level, time to live, verifier or public key that is not valid; a session already open there; ten sessions in the hour; an instance without room; an application with no database there, or one outside the installation; a session already ended | `<action>_refused_in_decision:<principal>` |
 
 - **Past the bound** the call is refused all the same, with the same answer, leaves no row, and is
@@ -74,7 +74,11 @@ code already does it.
 - **What it does not cover.** A tunnel the data gateway refuses
   ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)), and a person's refusals at role
   bindings, environment templates and resources
-  ([#1521](https://github.com/EmpoweredHouse/eh-os/issues/1521)), stay as they are.
+  ([#1521](https://github.com/EmpoweredHouse/eh-os/issues/1521)), stay as they are. A session id
+  that names no session is answered not found and leaves no row at all, bounded or not
+  ([#1807](https://github.com/EmpoweredHouse/eh-os/issues/1807)). A session the cluster or the
+  operator ends after the decision is recorded as `data.session.end` by EHOS, not as the person's
+  refusal.
 
 This record amends D-169's "What it covers" and "What it does not cover".
 
@@ -86,8 +90,9 @@ This record amends D-169's "What it covers" and "What it does not cover".
   such as a person who asks to write in production without a binding there.
 - Bad, because the key names the action and the person, not the application or the environment, as
   D-169 says of its own: 60 refusals of a missing capability at one application hide the next at
-  any other, for a minute. Mitigation: the first 60 of each minute are rows, and the rest are
-  counted in EHOS's own logs, by key.
+  any other, for a minute. Mitigation: the first 60 of each minute are rows. The rest are
+  counted in EHOS's own logs, one line for each of the 100 most refused keys on each node and the
+  rest summed, so the logs keep neither the application nor the environment.
 - Bad, because a session already open, or ten in the hour, is a refusal in a decision, so a client
   that retries in a loop is recorded 60 times a minute at most. Mitigation: each session that
   counts against the limit was recorded when it opened.
@@ -100,7 +105,9 @@ and each is tagged `FM-21`, in `test/ehos/data_access_test.exs`:
 
 - "does not record a missing capability past the person's bound, and still records their refusal
   in its decision", and "does not record a refusal in its decision past the person's bound, and
-  still records their missing capability", for `data.session.open`;
+  still records their missing capability", and "counts a name that is not, for whoever may open
+  somewhere, as a refusal in its decision, and an agent as a missing capability", for
+  `data.session.open`;
 - "does not record a refused read or list past the person's bound, and records another's", for
   `data.session.read`;
 - "does not record a refusal of either kind past the person's bound", for `data.session.end`.
