@@ -22,22 +22,21 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 3 · A copy is skipped, withdrawn and taken down | ☑ | [#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771); [#1782](https://github.com/EmpoweredHouse/eh-os/pull/1782) |
 | 4 · The console | ☑ | [#1784](https://github.com/EmpoweredHouse/eh-os/issues/1784); [#1785](https://github.com/EmpoweredHouse/eh-os/pull/1785), [#1788](https://github.com/EmpoweredHouse/eh-os/pull/1788) |
 | 5 · The cluster end to end | ☑ | [#1790](https://github.com/EmpoweredHouse/eh-os/issues/1790); [#1797](https://github.com/EmpoweredHouse/eh-os/pull/1797), [#1800](https://github.com/EmpoweredHouse/eh-os/pull/1800) |
-| 6 · The architecture, the pages and the changelog | ◐ | [#1804](https://github.com/EmpoweredHouse/eh-os/issues/1804) |
+| 6 · The architecture, the pages and the changelog | ☑ | [#1804](https://github.com/EmpoweredHouse/eh-os/issues/1804); [#1806](https://github.com/EmpoweredHouse/eh-os/pull/1806) |
 
-**Current:** steps 1 to 5 are done: a deployment of an application to a preview made from a
-template copies the utility services the template names for it, with their service agreements, or
-is refused naming the service; the next deployment withdraws a copy the template no longer gives,
-before it counts the quota, and records each entry skipped and why. The console sets and removes
-an entry on the service's page, agrees to its hosts and removes it on Approvals, and marks a copy on
-the caller's preview. A cluster test shows the caller in a preview reaches its copy, and no pod of
-another namespace reaches the copy or is reached by it. A copy made again while its old object is
-still being deleted can stay without one
-([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)); a copy's own
-deployments are listed nowhere yet ([#1786](https://github.com/EmpoweredHouse/eh-os/issues/1786)).
+**Current:** the plan is done, on 22 November 2026. An ephemeral environment of an application made
+from an environment template, such as a pull request preview, gets a copy of each utility service
+the template's service entries name, from a production environment, with its service agreement;
+the console, EHOS's API and `ehosctl` 0.46.0 manage the entries; a cluster test shows the copy
+reached by the application alone; the architecture describes it as built. Released in EHOS 0.31.0,
+with what came after for the next release, and `ehosctl` 0.46.0. Left for later, on the
+Hardening milestone: [#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781),
+[#1786](https://github.com/EmpoweredHouse/eh-os/issues/1786),
+[#1726](https://github.com/EmpoweredHouse/eh-os/issues/1726),
+[#1732](https://github.com/EmpoweredHouse/eh-os/issues/1732),
+[#1746](https://github.com/EmpoweredHouse/eh-os/issues/1746).
 
-**Next:** step 6, under way. `ehosctl`'s service entry commands run against the cluster with
-`ehosctl` 0.46.0 ([#1789](https://github.com/EmpoweredHouse/eh-os/issues/1789),
-[#1803](https://github.com/EmpoweredHouse/eh-os/pull/1803)).
+**Next:** none; the plan is closed.
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
