@@ -148,7 +148,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert promoted["candidate"]["image_digest"] == digest
     assert promoted["production"]["image_digest"] == digest
 
-    [pod] = pods(ns)
+    pod = one_pod!(ns, "converter")
     labels = pod["metadata"]["labels"]
 
     assert labels[@label] == "service"
@@ -224,7 +224,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # proxy, and no other host outside, through the proxy or directly.
   test "it reaches a host it names, and no other host outside the installation",
        %{namespace: ns} do
-    [pod] = pods(ns)
+    pod = one_pod!(ns, "converter")
 
     {output, 0} =
       exec_python(ns, pod, """
@@ -301,11 +301,17 @@ defmodule Ehos.Cluster.UtilityServiceTest do
 
     copy = service_ip!(preview)
     in_production = service_ip!(production)
-    caller_in_production = pod_ip(one_pod!(production, @caller, :any))
-
     # The positive control for the copy's refusals below: a pod of production's own reaches its
-    # caller there. Production's converter admits only the callers agreed to, so it has none.
-    assert probe(production, caller_in_production, 8080, dir) =~ "reached"
+    # caller there, at the address the copy is then refused. The module's other tests give and
+    # withdraw the caller's address, and each rolls its pods, so the control waits for that roll
+    # to end and takes the one pod left, read again on each of up to 5 tries.
+    kubectl!(["-n", production, "rollout", "status", "deployment/#{@caller}", "--timeout=5m"])
+
+    caller_in_production =
+      await("no plain pod of #{production} reached #{@caller} there in 5 tries", 5, fn ->
+        pod = settled!(production, @caller)
+        if reached_within?(production, pod_ip(pod), dir), do: pod
+      end)
 
     # The positive control for every probe to a pod's address below: the caller in the preview
     # opens a connection to its copy's pod, as the copy's rule admits it.
@@ -342,11 +348,49 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert outside =~ "blocked"
 
     # The copy opens no connection to production's caller or converter.
-    assert answer(preview, "converter", caller_in_production) == "blocked"
+    assert answer(preview, "converter", pod_ip(caller_in_production)) == "blocked"
     assert answer(preview, "converter", in_production) == "blocked"
 
     # The caller in the preview reaches its copy, and not production's converter.
     assert answer(preview, @caller, in_production) == "blocked"
+
+    # The same pod of production's caller, not restarted, still answered at that address after
+    # the copy was refused it, so the refusal was the copy's rule, not an address no pod served.
+    assert reached_within?(production, pod_ip(caller_in_production), dir)
+    now = settled!(production, @caller)
+    assert now["metadata"]["uid"] == caller_in_production["metadata"]["uid"]
+    assert restarts(now) == restarts(caller_in_production)
+  end
+
+  # The one pod of `application` in `ns` once no other runs beside it and it is not being
+  # deleted, waited for up to two minutes.
+  defp settled!(ns, application) do
+    await("#{application} in #{ns} did not settle to one pod", 120, fn ->
+      with [pod] <- pods(ns, application),
+           nil <- pod["metadata"]["deletionTimestamp"] do
+        pod
+      else
+        _rolling -> nil
+      end
+    end)
+  end
+
+  defp restarts(pod), do: Enum.map(pod["status"]["containerStatuses"], & &1["restartCount"])
+
+  # Whether a plain pod new in `ns` opens a connection to `target` on 8080 in 6 tries, about 25 s
+  # at most, within probe/6's wait for it to finish: a positive control. A new pod's address
+  # reaches another pod's rule only at the network controller's next sync, so it tries again
+  # rather than once; a refusal is never asked this way.
+  defp reached_within?(ns, target, dir) do
+    probe(ns, target, 8080, dir, %{},
+      script: """
+      for try in $(seq 1 6); do
+        if timeout 2 bash -c '< /dev/tcp/#{target}/8080'; then echo reached; exit 0; fi
+        sleep 2
+      done
+      echo blocked
+      """
+    ) =~ "reached"
   end
 
   # Whether a running pod of the caller opens a connection to the converter's pod: `reached`,
@@ -433,7 +477,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     # The positive control: a pod of the environment that is not a utility service's reaches it.
     assert probe(ns, target, 8080, dir) =~ "reached"
 
-    [pod] = pods(ns)
+    pod = one_pod!(ns, "converter")
 
     {output, _status} =
       kubectl([
@@ -469,7 +513,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     namespace: ns,
     tmp_dir: dir
   } do
-    [pod] = pods(ns)
+    pod = one_pod!(ns, "converter")
 
     labelled =
       plain_pod(
@@ -499,7 +543,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
   end
 
-  defp pods(ns, application \\ "converter") do
+  defp pods(ns, application) do
     kubectl!([
       "-n",
       ns,
@@ -515,19 +559,16 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     |> Map.fetch!("items")
   end
 
-  defp service_ip!(ns), do: pod_ip(one_pod!(ns, "converter", :one))
+  defp service_ip!(ns), do: pod_ip(one_pod!(ns, "converter"))
 
-  # The running pod of `application`: the only one with `:one`, the first with `:any`. A failure
-  # names the pods kubectl found, never their JSON, whose specs reach CI's log.
-  defp one_pod!(ns, application, which) do
-    case {pods(ns, application), which} do
-      {[pod], _which} ->
+  # The one running pod of `application`. A failure names the pods kubectl found, never their
+  # JSON, whose specs reach CI's log.
+  defp one_pod!(ns, application) do
+    case pods(ns, application) do
+      [pod] ->
         pod
 
-      {[pod | _], :any} ->
-        pod
-
-      {found, _which} ->
+      found ->
         flunk(
           "#{ns} runs #{inspect(Enum.map(found, & &1["metadata"]["name"]))} of #{application}"
         )
@@ -539,7 +580,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # Another pod of the environment that listens on 8080: the converter's own image, as a plain pod
   # with no workload's labels, deleted when the test ends.
   defp listener!(ns, dir) do
-    [pod] = pods(ns)
+    pod = one_pod!(ns, "converter")
     name = "listener-#{System.unique_integer([:positive])}"
     manifest = plain_pod(pod, name, %{})
 
