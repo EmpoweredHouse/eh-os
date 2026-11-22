@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-11-22
+
 ### Added
 
 - An environment template holds service entries: for an application, a utility service and the
