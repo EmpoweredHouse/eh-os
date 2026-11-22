@@ -22,7 +22,7 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 3 · A copy is skipped, withdrawn and taken down | ☑ | [#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771); [#1782](https://github.com/EmpoweredHouse/eh-os/pull/1782) |
 | 4 · The console | ☑ | [#1784](https://github.com/EmpoweredHouse/eh-os/issues/1784); [#1785](https://github.com/EmpoweredHouse/eh-os/pull/1785), [#1788](https://github.com/EmpoweredHouse/eh-os/pull/1788) |
 | 5 · The cluster end to end | ☑ | [#1790](https://github.com/EmpoweredHouse/eh-os/issues/1790); [#1797](https://github.com/EmpoweredHouse/eh-os/pull/1797), [#1800](https://github.com/EmpoweredHouse/eh-os/pull/1800) |
-| 6 · The architecture, the pages and the changelog | ☐ | |
+| 6 · The architecture, the pages and the changelog | ◐ | [#1804](https://github.com/EmpoweredHouse/eh-os/issues/1804) |
 
 **Current:** steps 1 to 5 are done: a deployment of an application to a preview made from a
 template copies the utility services the template names for it, with their service agreements, or
@@ -35,9 +35,9 @@ still being deleted can stay without one
 ([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)); a copy's own
 deployments are listed nowhere yet ([#1786](https://github.com/EmpoweredHouse/eh-os/issues/1786)).
 
-**Next:** step 6, the architecture, the pages and the changelog. `ehosctl`'s service entry
-commands against the cluster wait for an ehosctl release
-([#1789](https://github.com/EmpoweredHouse/eh-os/issues/1789)).
+**Next:** step 6, under way. `ehosctl`'s service entry commands run against the cluster with
+`ehosctl` 0.46.0 ([#1789](https://github.com/EmpoweredHouse/eh-os/issues/1789),
+[#1803](https://github.com/EmpoweredHouse/eh-os/pull/1803)).
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.

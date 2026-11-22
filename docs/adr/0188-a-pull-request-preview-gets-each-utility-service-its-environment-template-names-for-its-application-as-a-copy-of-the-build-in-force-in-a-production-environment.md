@@ -213,41 +213,46 @@ with the preview, D-100); and an ephemeral environment of a utility service that
 
 ### Confirmation
 
-None of these tests exists; each must be written once the record is accepted, and
-[TESTING.md](../TESTING.md) gives them their identifiers.
+Each item names the tests that hold it. The console's part is held by
+[`test/ehos_web/live/application_service_entries_live_test.exs`](../../test/ehos_web/live/application_service_entries_live_test.exs), and EHOS's API by
+[`test/ehos_web/controllers/template_service_entry_controller_test.exs`](../../test/ehos_web/controllers/template_service_entry_controller_test.exs).
 
 - A service entry is set only by a person who holds `ehos.application.deploy` over the service at
   its scope or the whole platform; a person who holds only `ehos.environment.manage` is refused,
-  and each refusal is recorded.
+  and each refusal is recorded ([`test/ehos/template_service_entries_test.exs`](../../test/ehos/template_service_entries_test.exs)).
 - A service entry whose source's version in force names a host is not complete until a person who
   holds `ehos.release.approve` over the application agrees, with the hosts kept; a source that is
-  not a production environment, and a service that is not a utility service, are refused.
+  not a production environment, and a service that is not a utility service, are refused
+  ([`test/ehos/template_service_entries_test.exs`](../../test/ehos/template_service_entries_test.exs)).
 - When a version of the application is put in force in an ephemeral environment made from the
   template, by a person and by a pipeline, the service's build in force in the source is put in
   force there, a service agreement with the template as origin holds, and the application's object
-  carries the service's address.
+  carries the service's address ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - No copy is made in a preview whose version does not ask for the service in `needs.services`,
   even where the template holds an entry for the service and the application; the preview's quota,
   refusals and logs then hold nothing of the service. A copy already there is withdrawn, with its
-  service agreement, when a version that no longer asks is put in force.
+  service agreement, when a version that no longer asks is put in force ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - The copy's secrets resolve to the preview's value or the template's default for the service, and
   never to a value of a production environment, the source's included (FM-23 for the service); a
-  secret with neither is refused, as below.
+  secret with neither is refused, as below ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - The copy is skipped, and the skip recorded, when a setter has lost the authority, when the source
   has no version in force, and when that version names a host the entry did not agree to; the
-  application is still deployed, with no address.
+  application is still deployed, with no address ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - The application's deployment is refused `no_room` when the two workloads do not fit the
   preview's quota, and refused for a secret of the service with no value there, each naming the
-  service.
+  service ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs), [`test/ehos/deployment_room_test.exs`](../../test/ehos/deployment_room_test.exs)).
 - A promotion of the service in the source reaches a preview at the application's next deployment
-  there, and not before.
+  there, and not before ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - A person's deployment of a utility service by hand into an application's ephemeral environment is
-  still refused `not_its_environment`.
-- The teardown of a preview withdraws the copy and its service agreement (D-100).
+  still refused `not_its_environment` ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
+- The teardown of a preview withdraws the copy and its service agreement (D-100;
+  [`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - A cluster test: in a preview, the application reaches the copy of the service, and no pod of
-  another namespace, production's included, reaches it or is reached by it.
+  another namespace, production's included, reaches it or is reached by it
+  ([`test/cluster/utility_service_test.exs`](../../test/cluster/utility_service_test.exs)).
 - In ehos-tools: `ehosctl` sets, lists and removes a template's service entries, and gives the
-  application's side with the hosts shown.
+  application's side with the hosts shown. ehos-tools tests the commands, and a cluster test runs
+  the released `ehosctl` against EHOS ([`test/cluster/utility_service_test.exs`](../../test/cluster/utility_service_test.exs)).
 
 ## Pros and cons of the options
 
