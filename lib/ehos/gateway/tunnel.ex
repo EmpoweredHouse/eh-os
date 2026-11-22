@@ -9,7 +9,7 @@ defmodule Ehos.Gateway.Tunnel do
   (1003), the session ends or reaches its end (4001 with the end reason), or nothing came from the
   client for ninety seconds, a pong included (1000). When the instance ends the connection, it
   first asks the replica's check whether the session has ended, since ending a session ends its
-  connections too: 4001 with the end reason if it has, 1000 if not or if no answer comes within
+  connections too, and so when the connection fails: 4001 with the end reason if it has, 1000 if not or if no answer comes within
   five seconds; what the client sends meanwhile is dropped. It pings the client
   every thirty seconds. Each open and close is logged with the session, the source address and
   the bytes each way, and each close is reported at the replica's next check.
@@ -77,17 +77,16 @@ defmodule Ehos.Gateway.Tunnel do
     {:push, {:binary, data}, %{state | bytes_out: state.bytes_out + byte_size(data)}}
   end
 
-  def handle_info({:tcp_closed, socket}, %{socket: socket} = state) do
-    :ok = Checker.ask(Map.get(state, :checker, Checker), state.session)
-    Process.send_after(self(), :unanswered, @ask_timeout)
-    {:ok, %{state | asking: true}}
-  end
+  def handle_info({:tcp_closed, socket}, %{socket: socket} = state),
+    do: asked("instance closed", state)
+
+  # A reset ends the connection as a close does: a backend ended with the client's bytes unread
+  # resets it.
+  def handle_info({:tcp_error, socket, _reason}, %{socket: socket} = state),
+    do: asked("instance failed", state)
 
   def handle_info(answer, %{asking: true} = state) when answer in [:not_ended, :unanswered],
-    do: {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance closed"}}
-
-  def handle_info({:tcp_error, socket, _reason}, %{socket: socket} = state),
-    do: {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance failed"}}
+    do: {:stop, :normal, Protocol.close_code(:normal), state}
 
   def handle_info({:session_ended, reason}, state),
     do:
@@ -117,6 +116,12 @@ defmodule Ehos.Gateway.Tunnel do
     )
 
     :ok
+  end
+
+  defp asked(reason, state) do
+    :ok = Checker.ask(Map.get(state, :checker, Checker), state.session)
+    Process.send_after(self(), :unanswered, @ask_timeout)
+    {:ok, %{state | asking: true, reason: reason}}
   end
 
   defp unsent(:timeout), do: "instance not reading"

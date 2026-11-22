@@ -46,9 +46,6 @@ defmodule Ehos.Gateway.TunnelTest do
 
     assert {:stop, :normal, {4001, "revoked"}, _state} =
              Tunnel.handle_info({:session_ended, "revoked"}, Map.put(state, :reason, ""))
-
-    assert {:stop, :normal, 1000, %{reason: "instance failed"}} =
-             Tunnel.handle_info({:tcp_error, :socket, :econnreset}, Map.put(state, :reason, ""))
   end
 
   test "asks the check whether the session ended when the instance closes, and closes with its answer",
@@ -66,6 +63,18 @@ defmodule Ehos.Gateway.TunnelTest do
 
     assert {:stop, :normal, 1000, %{reason: "instance closed"}} =
              Tunnel.handle_info(:unanswered, asking)
+  end
+
+  test "asks the check too when the instance's connection fails", c do
+    session = c.state.session
+
+    assert {:ok, %{asking: true} = asking} =
+             Tunnel.handle_info({:tcp_error, c.state.socket, :econnreset}, c.state)
+
+    assert_receive {:"$gen_cast", {:ask, _tunnel, ^session}}
+
+    assert {:stop, :normal, 1000, %{reason: "instance failed"}} =
+             Tunnel.handle_info(:not_ended, asking)
   end
 
   test "drops what the client sends while it waits for the check's answer", c do

@@ -160,7 +160,8 @@ defmodule Ehos.Gateway.TunnelsTest do
   end
 
   test "tunnels asking whether their sessions ended share one check brought forward", c do
-    checker = start_checker(c.registry)
+    # The brought-forward check runs when the test says, once all three have asked.
+    checker = start_checker(c.registry, ask_delay: :timer.hours(1))
     test = self()
 
     tunnels =
@@ -173,6 +174,9 @@ defmodule Ehos.Gateway.TunnelsTest do
     end)
 
     for tunnel <- tunnels, do: send(tunnel, :ask)
+    for tunnel <- ["t-1", "t-2", "t-3"], do: assert_receive({:asked, ^tunnel})
+    assert map_size(:sys.get_state(checker).asking) == 3
+    send(checker, :early_check)
 
     assert_receive {:answer, "t-1", {:session_ended, "ended"}}
     assert_receive {:answer, "t-2", {:session_ended, "ended"}}
@@ -276,6 +280,8 @@ defmodule Ehos.Gateway.TunnelsTest do
         receive do
           :ask -> :ok = Checker.ask(checker, session)
         end
+
+        send(test, {:asked, tunnel})
 
         receive do
           answer -> send(test, {:answer, tunnel, answer})
