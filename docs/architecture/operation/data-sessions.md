@@ -13,7 +13,9 @@ time-limited way into one application's database in one environment
 ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)).
 EHOS decides it from the person's role bindings, and records its opening and its end. A person's
 refusal to open, read or end a session is a row up to 60 a minute of each kind for each action
-([D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
+and person on each node, and a session id that names no session is answered not found with no row
+([#1807](https://github.com/EmpoweredHouse/eh-os/issues/1807);
+[D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
 [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)).
 
 A data session is for the instances EHOS runs. On a
