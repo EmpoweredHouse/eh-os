@@ -8,7 +8,7 @@ consulted: []
 # D-169 · A person's refusals at secrets and at an environment template's role entries and people agreement are recorded up to 60 a minute, a missing capability counted apart from a refusal in a decision
 
 *Amended by [D-193](0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)
-(proposed, 22 November 2026):* a person's refusals at a data session are bounded too, with the
+(accepted, 22 November 2026):* a person's refusals at a data session are bounded too, with the
 same two keys.
 
 ## Context and problem statement
