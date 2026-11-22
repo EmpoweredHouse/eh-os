@@ -36,6 +36,18 @@
 #   do. Makes `preview`, an ephemeral environment of `caller` from `template`, removing one an
 #   earlier run left first, and deploys `image` with `manifest` there, as the console does. Prints
 #   the caller's deployment there and each copy in force there.
+# - `"developer"`, with `caller`, `template` and `run` (a number unique to the test run): a person
+#   invited as the console invites when it sends no mail, joined through the sign-in link it hands
+#   over, and given a password of their own, as the settings page sets it, since only a password
+#   signs a terminal in (D-89); bound `ehos.platform_operator` on the service `converter` alone,
+#   which deploys it, the service's side, and `ehos.process_owner` on `caller`, which approves its
+#   releases, the application's side (#1789). Makes
+#   `template` on the first run, and removes a service entry an earlier run left on it for `caller`.
+#   Prints the person's id, address and password: the password is a credential, and the test never
+#   prints it.
+# - `"entries"`, with `caller` and `template`: the service entries `template` holds for `caller`,
+#   as EHOS reads them, each with its service, source, the id of the person who set it, the hosts
+#   its application's side agreed to and the id of the person who agreed.
 # - `"remove"`, with `ephemeral`: removes that environment. Prints whether it was, or why it was
 #   refused, so a test's exit does not fail on it.
 
@@ -220,6 +232,65 @@ previewed = fn admin ->
   %{caller: deployment.(calling), copies: Enum.map(copies, deployment)}
 end
 
+# Invited as the console invites when it sends no mail, which hands the inviter a sign-in link
+# (D-163); joined by following it; then given a password of their own, as the settings page sets it.
+joined = fn admin, email ->
+  token =
+    case Ehos.People.invite_person(admin, email, & &1) do
+      {:ok, _person, {:link, token}} -> token
+      other -> raise "#{email} was not invited by a link: #{inspect(elem(other, 0))}"
+    end
+
+  {:ok, {person, _ended}} = Accounts.login_person_by_magic_link(token)
+  # Well past the 12 characters a password needs, and nothing a form encoding mangles.
+  password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+  attrs = %{"password" => password, "password_confirmation" => password}
+
+  case Accounts.update_person_password(Scope.for_person(person), attrs) do
+    {:ok, {joined, _ended}} -> {joined, password}
+    {:error, _refused} -> raise "#{email}'s password was not set"
+  end
+end
+
+developer = fn admin ->
+  calling = Applications.get_application_by_name(given.caller) || raise "no #{given.caller}"
+  service = Applications.get_application_by_name("converter") || raise "no converter"
+
+  template =
+    Templates.get_template_by_name(given.template) ||
+      case Templates.create(admin, %{"name" => given.template}) do
+        {:ok, template} -> template
+        {:error, reason} -> raise "the template #{given.template} was refused: #{inspect(reason)}"
+      end
+
+  {:ok, left} = TemplateEntries.service_entries(admin, calling.name, template.name)
+
+  for %{service: service} <- left do
+    {:ok, _removed} =
+      TemplateEntries.remove_service_entry(admin, calling.name, template.name, service)
+  end
+
+  {person, password} = joined.(admin, "developer-#{given.run}@utility-service.test")
+  bound.(admin, person, "ehos.platform_operator", {:application, service.id})
+  bound.(admin, person, "ehos.process_owner", {:application, calling.id})
+
+  %{id: person.id, email: person.email, password: password}
+end
+
+entries = fn admin ->
+  {:ok, listed} = TemplateEntries.service_entries(admin, given.caller, given.template)
+
+  for entry <- listed do
+    %{
+      service: entry.service,
+      source: entry.source,
+      set_by_id: entry.entry.set_by_id,
+      application_agreed_by_id: entry.entry.application_agreed_by_id,
+      application_hosts: entry.entry.application_hosts
+    }
+  end
+end
+
 removed = fn
   _admin, nil ->
     %{removed: false}
@@ -244,6 +315,8 @@ end
         "agree_application" -> agreement.(admin, agreed_to_hosts)
         "withdraw_application" -> agreement.(admin, &Agreements.withdraw_for_application/4)
         "preview" -> previewed.(admin)
+        "developer" -> developer.(admin)
+        "entries" -> entries.(admin)
         "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
 
