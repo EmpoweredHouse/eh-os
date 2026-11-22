@@ -303,18 +303,14 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     in_production = service_ip!(production)
     # The positive control for the copy's refusals below: a pod of production's own reaches its
     # caller there, at the address the copy is then refused. The module's other tests give and
-    # withdraw the caller's address, and each rolls its pods, so a caller being replaced is not
-    # taken. Up to 12 tries, each with a new probe.
+    # withdraw the caller's address, and each rolls its pods, so the control waits for that roll
+    # to end and takes the one pod left, read again on each of up to 5 tries.
+    kubectl!(["-n", production, "rollout", "status", "deployment/#{@caller}", "--timeout=5m"])
+
     caller_in_production =
-      await("no plain pod of #{production} reached a settled #{@caller} there", 12, fn ->
-        with [pod] <- pods(production, @caller),
-             nil <- pod["metadata"]["deletionTimestamp"],
-             address = pod_ip(pod),
-             true <- reached_within?(production, address, dir) do
-          address
-        else
-          _not_yet -> nil
-        end
+      await("no plain pod of #{production} reached #{@caller} there in 5 tries", 5, fn ->
+        pod = settled!(production, @caller)
+        if reached_within?(production, pod_ip(pod), dir), do: pod
       end)
 
     # The positive control for every probe to a pod's address below: the caller in the preview
@@ -352,25 +348,44 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert outside =~ "blocked"
 
     # The copy opens no connection to production's caller or converter.
-    assert answer(preview, "converter", caller_in_production) == "blocked"
+    assert answer(preview, "converter", pod_ip(caller_in_production)) == "blocked"
     assert answer(preview, "converter", in_production) == "blocked"
 
     # The caller in the preview reaches its copy, and not production's converter.
     assert answer(preview, @caller, in_production) == "blocked"
 
-    # Production's caller still answered at that address after the copy was refused it, so the
-    # refusal was the copy's rule, not an address no pod served any more.
-    assert reached_within?(production, caller_in_production, dir)
+    # The same pod of production's caller, not restarted, still answered at that address after
+    # the copy was refused it, so the refusal was the copy's rule, not an address no pod served.
+    assert reached_within?(production, pod_ip(caller_in_production), dir)
+    now = settled!(production, @caller)
+    assert now["metadata"]["uid"] == caller_in_production["metadata"]["uid"]
+    assert restarts(now) == restarts(caller_in_production)
   end
 
-  # Whether a plain pod new in `ns` opens a connection to `target` on 8080 within 20 s: a positive
-  # control. A new pod's address reaches another pod's rule only at the network controller's next
-  # sync, so it tries again rather than once; a refusal is never asked this way.
+  # The one pod of `application` in `ns` once no other runs beside it and it is not being
+  # deleted, waited for up to two minutes.
+  defp settled!(ns, application) do
+    await("#{application} in #{ns} did not settle to one pod", 120, fn ->
+      with [pod] <- pods(ns, application),
+           nil <- pod["metadata"]["deletionTimestamp"] do
+        pod
+      else
+        _rolling -> nil
+      end
+    end)
+  end
+
+  defp restarts(pod), do: Enum.map(pod["status"]["containerStatuses"], & &1["restartCount"])
+
+  # Whether a plain pod new in `ns` opens a connection to `target` on 8080 in 6 tries, about 25 s
+  # at most, within probe/6's wait for it to finish: a positive control. A new pod's address
+  # reaches another pod's rule only at the network controller's next sync, so it tries again
+  # rather than once; a refusal is never asked this way.
   defp reached_within?(ns, target, dir) do
     probe(ns, target, 8080, dir, %{},
       script: """
-      for try in $(seq 1 10); do
-        if timeout 3 bash -c '< /dev/tcp/#{target}/8080'; then echo reached; exit 0; fi
+      for try in $(seq 1 6); do
+        if timeout 2 bash -c '< /dev/tcp/#{target}/8080'; then echo reached; exit 0; fi
         sleep 2
       done
       echo blocked
