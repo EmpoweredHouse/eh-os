@@ -12,6 +12,10 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # proxy of its own and no other host outside, and the caller reaches it only once both sides of
   # its service agreement agree.
   #
+  # (#1789) D-188's last Confirmation item: a developer signed in to the released `ehosctl` sets,
+  # lists, agrees to, withdraws and removes the converter's service entry on a template of its own
+  # for `converter-caller`, and EHOS holds what each command said.
+  #
   # (#1790) D-188: `converter-caller`'s pull request preview, made from the template
   # `converter-previews`, whose service entry names the converter from `services`, gets a copy of
   # the converter's build there. The caller in the preview reaches the copy at the address it is
@@ -22,6 +26,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # runs, and is removed when it ends; the caller's is removed once the caller is promoted, and its
   # preview, `converter-caller-preview`, is removed when its test ends.
   use Ehos.ClusterCase, async: false
+
+  import Ehos.Ehosctl, only: [binary!: 0, json!: 2, login!: 3, run: 2, shown: 1, terminal!: 3]
 
   alias Ehos.Dev.Cluster
 
@@ -38,6 +44,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   @caller_ephemeral "converter-caller-candidate"
   @preview "converter-caller-preview"
   @template "converter-previews"
+  # The template the released `ehosctl` sets its service entry on, apart from the preview test's.
+  @ehosctl_template "converter-ehosctl"
   @variable "EHOS_SERVICE_CONVERTER_URL"
   @production "services"
   @label "ehos.empowered.house/kind"
@@ -262,6 +270,45 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert output =~ "refused direct"
   end
 
+  # D-188's Confirmation (#1789): what EHOS holds after each command is read in EHOS, not from
+  # `ehosctl`'s words.
+  @tag evidence: "D-188"
+  test "a developer sets, lists, agrees to, withdraws and removes a service entry with the released ehosctl" do
+    terminal = developer_terminal!()
+    entry = ["env", "template", "service-entry"]
+    place = [@ehosctl_template, "converter", "--app", @caller]
+
+    set = json!(terminal, entry ++ ["set" | place] ++ ["--source", @production])
+    assert %{"service" => "converter", "source" => @production} = set["service_entry"]
+    # The converter names a host outside: the entry copies nothing until the application agrees.
+    assert set["service_entry"]["application_side"] == "waiting"
+
+    listed = json!(terminal, entry ++ ["list", @ehosctl_template, "--app", @caller])
+    assert [%{"service" => "converter", "hosts" => [_ | _] = hosts}] = listed["service_entries"]
+
+    assert [%{"set_by_id" => set_by, "application_agreed_by_id" => nil}] = held()
+    assert set_by == terminal.person
+
+    # Hosts other than those the service names are refused, and nothing is agreed.
+    {status, refused} = run(terminal, entry ++ ["agree" | place] ++ ["--host", "other.example:443"])
+    assert status == 1, "agree to another host exited #{status}:\n#{shown(refused)}"
+    assert refused =~ "hosts_changed"
+
+    agreed = json!(terminal, entry ++ ["agree" | place] ++ Enum.flat_map(hosts, &["--host", &1]))
+    assert agreed["service_entry"]["application_side"] == "agreed"
+    assert [%{"application_agreed_by_id" => agreed_by, "application_hosts" => kept}] = held()
+    assert agreed_by == terminal.person
+    assert Enum.sort(kept) == Enum.sort(hosts)
+
+    withdrawn = json!(terminal, entry ++ ["withdraw" | place])
+    assert withdrawn["service_entry"]["application_side"] == "waiting"
+    assert [%{"application_agreed_by_id" => nil}] = held()
+
+    removed = json!(terminal, entry ++ ["remove" | place])
+    assert removed == %{"application" => @caller, "template" => @ehosctl_template, "service" => "converter"}
+    assert held() == []
+  end
+
   # D-188's Confirmation (#1790): the preview's own copy is what the caller reaches, at the
   # preview's address; the copy is reached from no pod of another namespace and reaches none.
   @tag evidence: "D-188"
@@ -392,6 +439,47 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       """
     ) =~ "reached"
   end
+
+  # A developer signed in to the released `ehosctl` in a terminal of their own, whose directory is
+  # removed when the test ends: bound to deploy the converter and to approve the caller's releases.
+  # `person` is their id.
+  defp developer_terminal! do
+    case :inet.getaddr(String.to_charlist(Cluster.host()), :inet) do
+      {:ok, {127, 0, 0, 1}} -> :ok
+      other -> flunk("#{Cluster.host()} resolves to #{inspect(other)}, not 127.0.0.1")
+    end
+
+    # Matched without printing it: what does not match would show the password in CI's log.
+    developer =
+      case governance_eval!(@script, @marker,
+             action: "developer",
+             caller: @caller,
+             template: @ehosctl_template,
+             run: System.system_time(:millisecond)
+           ) do
+        %{"id" => _, "email" => _, "password" => _} = made -> made
+        other -> flunk("#{@script} printed #{inspect(Map.keys(other))}")
+      end
+
+    # In the repository, the user's alone, as ehosctl asks of where it keeps a sign-in.
+    root = Path.expand("_build/cluster-tests/service-entries-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(root)
+    File.chmod!(root, 0o700)
+    on_exit(fn -> File.rm_rf!(root) end)
+
+    terminal = terminal!(root, "developer", binary!())
+    _signed_in = login!(terminal, "https://#{Cluster.host()}", developer)
+    Map.put(terminal, :person, developer["id"])
+  end
+
+  # The converter's service entries on the template `ehosctl` uses, as EHOS holds them.
+  defp held,
+    do:
+      governance_eval!(@script, @marker,
+        action: "entries",
+        caller: @caller,
+        template: @ehosctl_template
+      )
 
   # Whether a running pod of the caller opens a connection to the converter's pod: `reached`,
   # `blocked`, or nil while none runs or it is being replaced.
