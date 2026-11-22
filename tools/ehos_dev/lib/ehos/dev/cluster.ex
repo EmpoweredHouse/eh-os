@@ -211,7 +211,7 @@ defmodule Ehos.Dev.Cluster do
 
   Options: `:runner` and `:config`, as for `up/1`.
   """
-  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   def ca_certificate(opts \\ []) do
     {cluster, runner, _progress} = setup(opts)
     read_ca_certificate(cluster, runner)
