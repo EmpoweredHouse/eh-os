@@ -8,7 +8,8 @@ defmodule Ehos.Gateway.Checker do
 
   A tunnel whose instance closed its connection asks whether its session has ended (`ask/2`):
   the check is brought forward, once for every question that comes within a fifth of a second,
-  as an instance's restart closes many tunnels at once. A tunnel whose session the answer names
+  as an instance's restart closes many tunnels at once, and never to less than a second after
+  the last check began, as each check locks every session with a tunnel here. A tunnel whose session the answer names
   closes as any other with the end reason; every other one asking is told `:not_ended`, also when
   the governance plane does not answer.
 
@@ -29,13 +30,17 @@ defmodule Ehos.Gateway.Checker do
   # bound. At most 2500 entries of about 100 bytes, within the 512 KB the governance plane takes.
   @most 2_000
   @closes_reserved 500
-  # How long a question waits for others before the check it brings forward runs.
+  # How long a question waits for others before the check it brings forward runs, and the least
+  # time from one check's start to the next one brought forward: each check locks every session
+  # with a tunnel here, and any client can make its instance close its connection.
   @ask_delay 200
+  @spacing 1_000
 
   @doc """
   Starts the check. Options: `settings:`, the gateway's; `interval:` in milliseconds, fifteen
   seconds unless given; `ask_delay:`, how long in milliseconds a question waits for others before
-  its check runs, 200 unless given; `tunnels:`, the registry of the tunnels open here; `name:`,
+  its check runs, 200 unless given; `spacing:`, the least time in milliseconds from one check's
+  start to the next one brought forward, 1000 unless given; `tunnels:`, the registry of the tunnels open here; `name:`,
   this module's unless given.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -63,6 +68,8 @@ defmodule Ehos.Gateway.Checker do
       settings: Keyword.fetch!(opts, :settings),
       interval: Keyword.get(opts, :interval, @interval),
       ask_delay: Keyword.get(opts, :ask_delay, @ask_delay),
+      spacing: Keyword.get(opts, :spacing, @spacing),
+      last_check: nil,
       tunnels: Keyword.get(opts, :tunnels, Tunnels),
       closed: %{},
       asking: %{},
@@ -85,7 +92,7 @@ defmodule Ehos.Gateway.Checker do
   # The questions that come before the check runs share it; one that comes while a check waits
   # for its answer brings the next one forward.
   def handle_cast({:ask, tunnel, session}, state) do
-    early = state.early || Process.send_after(self(), :early_check, state.ask_delay)
+    early = state.early || Process.send_after(self(), :early_check, ask_delay(state))
     {:noreply, %{state | asking: Map.put(state.asking, tunnel, session), early: early}}
   end
 
@@ -101,7 +108,14 @@ defmodule Ehos.Gateway.Checker do
 
   def handle_info(:early_check, state), do: {:noreply, checked(%{state | early: nil})}
 
+  defp ask_delay(%{last_check: nil} = state), do: state.ask_delay
+
+  defp ask_delay(state),
+    do: max(state.ask_delay, state.last_check + state.spacing - now())
+
   defp checked(state) do
+    state = %{state | last_check: now()}
+
     # When the report was taken, by this pod's clock, before its tunnels are read: the governance
     # plane orders this replica's reports by it.
     as_of = DateTime.utc_now()
@@ -147,4 +161,6 @@ defmodule Ehos.Gateway.Checker do
 
     %{state | asking: %{}}
   end
+
+  defp now, do: System.monotonic_time(:millisecond)
 end

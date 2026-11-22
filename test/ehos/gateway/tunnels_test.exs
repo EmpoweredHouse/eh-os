@@ -223,6 +223,28 @@ defmodule Ehos.Gateway.TunnelsTest do
     assert :sys.get_state(checker).early == nil
   end
 
+  test "a check brought forward runs no sooner than a second after the last check began", c do
+    checker = start_checker(c.registry, spacing: 300)
+    test = self()
+
+    Hammox.expect(GovernanceMock, :check, 2, fn _settings, _open, [], %DateTime{} ->
+      send(test, {:checked, System.monotonic_time(:millisecond)})
+      {:ok, %{close: [], acknowledged: []}}
+    end)
+
+    first = asking_tunnel(c.registry, checker, "t-1", "s-1", test)
+    send(first, :ask)
+    assert_receive {:checked, at}
+    assert_receive {:answer, "t-1", :not_ended}
+
+    second = asking_tunnel(c.registry, checker, "t-2", "s-2", test)
+    send(second, :ask)
+    assert_receive {:checked, again}, 1_000
+    assert_receive {:answer, "t-2", :not_ended}
+
+    assert again - at >= 300
+  end
+
   defp start_checker(registry, opts \\ []) do
     checker = :"checker_#{System.unique_integer([:positive])}"
 

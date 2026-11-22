@@ -139,7 +139,7 @@ answer. The listener takes the gateway by its projected token, as the API server
 runs on a database pool of its own (`EhosWeb.Internal`). Every 15 seconds the gateway reports its
 tunnels there; a tunnel of a session that ended, expired or whose person lost the right closes, and
 that last session ends as `revoked`. When an instance ends a tunnel's connection, the gateway
-reports within a second instead of after up to 15 seconds, so the client is told the end reason of a
+reports within about a second instead of after up to 15 seconds, so the client is told the end reason of a
 session that ended (`Ehos.Gateway.Checker`). Each pass of the watch below, every 10 seconds, also ends as
 `revoked` every open session whose person lost the right, with or without a tunnel
 (`Ehos.DataAccess.revoke_unheld/1`). A session has at most three tunnels through every gateway pod
