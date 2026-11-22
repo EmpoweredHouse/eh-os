@@ -168,12 +168,11 @@ defmodule Ehos.MixProject do
        sparse: "packages/ehos_design",
        ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
       # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
-      # Hex: from ehos-tools, which is private, pinned to the commit of EmpoweredHouse/ehos-tools#1077
-      # until its release is tagged.
-      {:ehos_tunnel, "~> 0.2.0-dev",
+      # Hex: from ehos-tools, which is private, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
+      {:ehos_tunnel, "~> 0.2.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_tunnel",
-       ref: "107dea80eaf253ab95f03f5a6122047933baa5b2"},
+       ref: "072237418ce7d72287153af6cdecef70bf9dfe42"},
       # D-159: eh-os's developer tools, the `mix ehos.*` tasks that only a developer or CI runs, with
       # the installation code (D-92) and the diagrams' generator (D-153) they use. A path dependency
       # in :dev and :test only, so its tasks run from this root and the release never has them.
