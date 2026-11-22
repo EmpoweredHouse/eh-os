@@ -6,6 +6,7 @@ defmodule Ehos.Dev.ClusterTest do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.OutsideDatabase
+  alias EhosPlatform.Failure
 
   doctest Cluster
 
@@ -355,9 +356,13 @@ defmodule Ehos.Dev.ClusterTest do
     test "stops at the first step that fails, with its output" do
       calls = mock_programs_recording(exists: false, fail: {"helm", "upgrade"})
 
-      assert {:error, message} = up()
-      assert message =~ "`helm` failed with exit status 1"
-      assert message =~ "boom"
+      assert up() ==
+               {:error,
+                %Failure{
+                  said: "`helm` failed with exit status 1.",
+                  tool_output: [{"helm", "boom\n"}]
+                }}
+
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
   end
@@ -571,8 +576,13 @@ defmodule Ehos.Dev.ClusterTest do
     } do
       calls = mock_programs_recording(exists: true, fail: {"kubectl", "--context"})
 
-      assert {:error, message} = deploy(ca_file: Path.join(dir, "ca.crt"))
-      assert message =~ "`kubectl` failed"
+      assert deploy(ca_file: Path.join(dir, "ca.crt")) ==
+               {:error,
+                %Failure{
+                  said: "`kubectl` failed with exit status 1.",
+                  tool_output: [{"kubectl", "boom\n"}]
+                }}
+
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
   end
@@ -733,7 +743,9 @@ defmodule Ehos.Dev.ClusterTest do
                  running(Path.join(dir, "ca.crt"))
 
         assert build_args(calls.()) == []
-        assert_received {:progress, "The checkout has changes, so the image names no commit"}
+
+        assert_received {:progress,
+                         {:step, "The checkout has changes, so the image names no commit"}}
       end
     end
 
@@ -750,7 +762,7 @@ defmodule Ehos.Dev.ClusterTest do
                  running(Path.join(dir, "ca.crt"))
 
         assert build_args(calls.()) == []
-        assert_received {:progress, "git did not say which commit the checkout is" <> _}
+        assert_received {:progress, {:step, "git did not say which commit the checkout is" <> _}}
       end
     end
 
@@ -1174,8 +1186,8 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
-  # D-171: the credential `up --from-release` wrote, which ehos_platform reads to copy it into
-  # ehos-data; then whether ehos-system holds the one a developer made, as kubectl answers.
+  # D-171: the credential `up --from-release` wrote, which ehos_platform reads as JSON to copy it
+  # into ehos-data; then whether ehos-system holds the one a developer made, as kubectl answers.
   defp pull_credential(_pull?, [
          _,
          _,
@@ -1185,8 +1197,10 @@ defmodule Ehos.Dev.ClusterTest do
          "-n",
          "ehos-system",
          "--ignore-not-found" | _
-       ]),
-       do: {Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}})), 0}
+       ]) do
+    config = Base.encode64(~s({"auths":{"ghcr.io":{"auth":"b2N0b2NhdDp0b2tlbg=="}}}))
+    {JSON.encode!(%{"data" => %{".dockerconfigjson" => config}}), 0}
+  end
 
   defp pull_credential(pull?, _args), do: pull_credential(pull?)
 

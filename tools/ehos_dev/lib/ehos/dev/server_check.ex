@@ -40,6 +40,7 @@ defmodule Ehos.Dev.ServerCheck do
   alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunner
   alias EhosPlatform.CommandRunnerImpl
+  alias EhosPlatform.Failure
   alias EhosPlatform.Install
   alias EhosPlatform.Server
   alias EhosPlatform.TmpDir
@@ -220,13 +221,18 @@ defmodule Ehos.Dev.ServerCheck do
 
   defp timed_step({id, title, fun}, ctx) do
     started = ctx.clock.()
-    ctx.progress.(title)
+    ctx.progress.({:step, title})
 
     {outcome, detail, next} =
       case attempt(fun, ctx) do
-        {:ok, detail, ctx} -> {:passed, detail, ctx}
-        {:error, message} when is_binary(message) -> {:failed, message, :stopped}
-        _other -> {:failed, "The step returned neither a result nor an error", :stopped}
+        {:ok, detail, ctx} ->
+          {:passed, detail, ctx}
+
+        {:error, message} when is_binary(message) or is_struct(message, Failure) ->
+          {:failed, to_string(message), :stopped}
+
+        _other ->
+          {:failed, "The step returned neither a result nor an error", :stopped}
       end
 
     {%{id: id, title: title, outcome: outcome, ms: ctx.clock.() - started, detail: detail}, next}
@@ -288,7 +294,7 @@ defmodule Ehos.Dev.ServerCheck do
       dir: Server.dir(server_opts),
       server_opts: server_opts,
       runner: Keyword.get(opts, :runner, CommandRunnerImpl),
-      progress: Keyword.get(opts, :progress, fn _line -> :ok end),
+      progress: Keyword.get(opts, :progress, fn _event -> :ok end),
       sleep: Keyword.get(opts, :sleep, &Process.sleep/1),
       clock: Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end),
       http: Keyword.get(opts, :http, &request/1),
@@ -945,7 +951,7 @@ defmodule Ehos.Dev.ServerCheck do
        "The console answered #{seconds(console_ms)} s after the restart and ledger " <>
          "#{seconds(ledger_ms)} s after it; a fresh credential recorded an entry", ctx}
     else
-      {:error, message} when is_binary(message) ->
+      {:error, message} when is_binary(message) or is_struct(message, Failure) ->
         {:error, message}
 
       result ->

@@ -75,10 +75,13 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.18.2`, whose `Install.chart/2` gives `ehos-data`,
-  # where the keeper runs, the pull credential of a release's image (D-171) and takes the values file
-  # that sizes the local cluster's instance `shared` (#1158), whose `EhosPlatform.Move` the move test runs
-  # (D-158, #1301), which installs with public certificates and whose
+  # by the commit of its tag, `ehos_platform-v0.19.0`, whose failed program is an
+  # `EhosPlatform.Failure` with what it printed apart, whose `:progress` gets the events of
+  # `EhosPlatform.Report`, which `Ehos.Dev.Progress` prints (#1760), whose `Install.chart/2` gives
+  # `ehos-data`, where the keeper runs, the pull credential of a release's image (D-171) and takes
+  # the values file that sizes the local cluster's instance `shared` (#1158), whose
+  # `EhosPlatform.Move` the move test runs (D-158, #1301), which installs with public certificates
+  # and whose
   # `EhosPlatform.PublicCertificates` the Pebble test runs (D-158, #1236), whose CoreDNS rule
   # leaves names with an underscore to the server's resolver and whose cert-manager checks DNS-01
   # through the cluster's resolver alone, with its HTTP-01 solver pinned by digest (#1195), whose Traefik reads only
@@ -101,10 +104,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.18.2",
+        {:ehos_platform, "~> 0.19.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "1bbc8564beff2d33379dec43533653e39b125fef"}
+         ref: "5c7ccc2caf2a0aabe59045bc0ea3e6490cddbba2"}
     end
   end
 

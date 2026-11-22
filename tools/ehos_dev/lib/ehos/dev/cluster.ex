@@ -85,8 +85,11 @@ defmodule Ehos.Dev.Cluster do
           k3s: String.t() | nil
         }
 
-  @typedoc "The outcome of a command, with a sentence a developer can act on."
-  @type result :: {:ok | :error, String.t()}
+  @typedoc """
+  The outcome of a command, with a sentence a developer can act on; a failed program's error is an
+  `EhosPlatform.Failure`, with what the program printed apart.
+  """
+  @type result :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
 
   @doc """
   Reads a k3d configuration: the cluster's name, the host port of the load balancer's HTTPS
@@ -208,7 +211,7 @@ defmodule Ehos.Dev.Cluster do
 
   Options: `:runner` and `:config`, as for `up/1`.
   """
-  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   def ca_certificate(opts \\ []) do
     {cluster, runner, _progress} = setup(opts)
     read_ca_certificate(cluster, runner)
@@ -224,7 +227,9 @@ defmodule Ehos.Dev.Cluster do
     * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
       `port_free?/2` with its defaults, which for a privileged port such as 443 can only see
       listeners reachable on loopback.
-    * `:progress` — a function called with a line describing each step before it runs.
+    * `:progress` — a function called with each `t:EhosPlatform.Report.event/0`: a step before
+      it runs, a wait, a warning, or what another program printed. `Ehos.Dev.Progress.print/1`
+      prints them.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
     * `:outside_database_dir` — where `Ehos.Dev.OutsideDatabase` keeps the stand-in's entry, which
       `deploy/1` adds to its values and `down/1` deletes. Defaults to its `dir/0`.
@@ -357,7 +362,7 @@ defmodule Ehos.Dev.Cluster do
 
   defp install_release({release, {username, token}}, cluster, target, opts) do
     ca_file = Keyword.get_lazy(opts, :ca_file, &ca_file/0)
-    target.progress.("Installing EHOS #{release.version}, which the build will upgrade")
+    target.progress.({:step, "Installing EHOS #{release.version}, which the build will upgrade"})
 
     values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end)
 
@@ -391,7 +396,7 @@ defmodule Ehos.Dev.Cluster do
   # first person, with the one-time link it prints kept out of the output, which a failure would
   # show in CI's log.
   defp invite_administrator(target) do
-    target.progress.("Inviting #{@administrator} into it")
+    target.progress.({:step, "Inviting #{@administrator} into it"})
 
     script = """
     {:ok, discarded} = StringIO.open("")
@@ -467,7 +472,7 @@ defmodule Ehos.Dev.Cluster do
   (D-117) and no older k3s than `deploy/k3d/ehos.yaml` pins (D-148), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
-  @spec require_cluster(keyword()) :: :ok | {:error, String.t()}
+  @spec require_cluster(keyword()) :: :ok | {:error, EhosPlatform.Failure.message()}
   def require_cluster(opts) do
     {cluster, runner, _progress} = setup(opts)
     require_cluster(cluster, runner)
@@ -502,7 +507,7 @@ defmodule Ehos.Dev.Cluster do
   end
 
   defp delete(cluster, runner, progress, outside_dir) do
-    progress.("Deleting the cluster #{cluster.name}")
+    progress.({:step, "Deleting the cluster #{cluster.name}"})
     # Its stand-in for a database outside the installation is on the cluster's network.
     with :ok <- OutsideDatabase.remove(runner),
          :ok <- run(runner, "k3d", ["cluster", "delete", "--config", config_file()]),
@@ -633,18 +638,18 @@ defmodule Ehos.Dev.Cluster do
       |> parse_config()
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    progress = Keyword.get(opts, :progress, fn _event -> :ok end)
     {cluster, runner, progress}
   end
 
   defp create(cluster, runner, progress, port_free?) do
     if exists?(cluster, runner) do
-      progress.("The cluster #{cluster.name} exists; keeping it")
+      progress.({:step, "The cluster #{cluster.name} exists; keeping it"})
       require_https(cluster, runner)
     else
       case Enum.reject([cluster.https_port, cluster.registry_port], port_free?) do
         [] ->
-          progress.("Creating the cluster #{cluster.name} (#{@config_file})")
+          progress.({:step, "Creating the cluster #{cluster.name} (#{@config_file})"})
           run(runner, "k3d", ["cluster", "create", "--config", config_file()])
 
         [taken | _] ->
@@ -803,11 +808,14 @@ defmodule Ehos.Dev.Cluster do
       ["EHOS_COMMIT=#{head}"]
     else
       {:status, {_changes, 0}} ->
-        progress.("The checkout has changes, so the image names no commit")
+        progress.({:step, "The checkout has changes, so the image names no commit"})
         []
 
       _git_failed ->
-        progress.("git did not say which commit the checkout is, so the image names no commit")
+        progress.(
+          {:step, "git did not say which commit the checkout is, so the image names no commit"}
+        )
+
         []
     end
   end
@@ -858,19 +866,19 @@ defmodule Ehos.Dev.Cluster do
           {:ok, String.t()} | {:error, String.t()}
   def build_and_push(%__MODULE__{} = cluster, name, context, opts) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    progress = Keyword.get(opts, :progress, fn _event -> :ok end)
 
     # Pushed through the registry's port on this machine; the cluster pulls it by the registry's
     # own name (deploy/k3d/ehos.yaml).
     tag = "localhost:#{cluster.registry_port}/#{name}:dev"
-    progress.("Building the image #{tag}")
+    progress.({:step, "Building the image #{tag}"})
 
     secrets = opts |> Keyword.get(:secrets, []) |> Enum.flat_map(&["--secret", &1])
     build_args = opts |> Keyword.get(:build_args, []) |> Enum.flat_map(&["--build-arg", &1])
 
     with :ok <-
            run(runner, "docker", ["build", "--tag", tag | secrets ++ build_args] ++ [context]) do
-      progress.("Pushing it to the cluster's registry")
+      progress.({:step, "Pushing it to the cluster's registry"})
       pushed_digest(runner, tag)
     end
   end
@@ -1041,7 +1049,7 @@ defmodule Ehos.Dev.Cluster do
   Runs `kubectl` against the cluster's own context with `args`, through `runner`. `:ok`, or the
   error with kubectl's output.
   """
-  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, String.t()}
+  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, EhosPlatform.Failure.message()}
   def kubectl(%__MODULE__{} = cluster, runner, args),
     do: Install.kubectl(target(cluster, runner, &Install.quiet/1), args)
 

@@ -36,6 +36,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
+  alias Ehos.Dev.Progress
 
   @commands %{
     "up" => {Cluster, :up},
@@ -51,13 +52,17 @@ defmodule Mix.Tasks.Ehos.Cluster do
     {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
 
     {{module, command}, options} = command(args, options)
-    progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
+    progress = &Progress.print/1
 
-    case apply(module, command, [[progress: progress] ++ options]) do
-      {:ok, message} -> Mix.shell().info(message)
-      {:error, message} -> Mix.raise(message)
-    end
+    outcome(apply(module, command, [[progress: progress] ++ options]))
   end
+
+  # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
+  # Public for its test.
+  @doc false
+  @spec outcome({:ok, String.t()} | {:error, EhosPlatform.Failure.message()}) :: :ok
+  def outcome({:ok, message}), do: Mix.shell().info(message)
+  def outcome({:error, message}), do: Mix.raise(to_string(message))
 
   # --from-release is up's alone, --yes down's alone. Public for its test.
   @doc false

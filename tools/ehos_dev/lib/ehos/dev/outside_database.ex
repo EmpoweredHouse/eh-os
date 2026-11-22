@@ -112,7 +112,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   how many times to ask whether the server takes connections and the check passed, 2 seconds
   apart (180 by default); `:dir`, in place of `dir/0`.
   """
-  @spec start(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec start(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   # The files are this module's own under _build, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def start(opts \\ []) do
@@ -122,7 +122,7 @@ defmodule Ehos.Dev.OutsideDatabase do
       |> Cluster.parse_config()
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    progress = Keyword.get(opts, :progress, fn _event -> :ok end)
     # Past the 5 minutes after which the operator checks an unfit database again.
     attempts = Keyword.get(opts, :attempts, 180)
     dir = Keyword.get_lazy(opts, :dir, &dir/0)
@@ -203,7 +203,7 @@ defmodule Ehos.Dev.OutsideDatabase do
     if File.exists?(path.("server.crt")) do
       :ok
     else
-      progress.("Making the stand-in's CA and its server certificate")
+      progress.({:step, "Making the stand-in's CA and its server certificate"})
       File.write!(path.("san.ext"), "subjectAltName=DNS:#{@host}\n")
 
       with :ok <-
@@ -296,7 +296,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
       # Stopped, as when Docker restarted: started again with its data.
       :stopped when not made? ->
-        progress.("Starting #{@container} again")
+        progress.({:step, "Starting #{@container} again"})
         run(runner, "docker", ["start", @container])
 
       _absent_or_made_again ->
@@ -306,7 +306,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp made(runner, progress, dir, cluster, address, made) do
-    progress.("Starting PostgreSQL 16 as #{@container}, at #{address}")
+    progress.({:step, "Starting PostgreSQL 16 as #{@container}, at #{address}"})
     File.write!(pending(dir), "")
     File.write!(Path.join(dir, "pg_hba.conf"), hba())
     File.write!(Path.join([dir, "init", "init.sql"]), init(dir))
@@ -455,7 +455,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # CoreDNS answers the stand-in's name inside the cluster, as k3s imports *.server files.
   defp names(runner, progress, cluster, address) do
-    progress.("Giving pods the name #{@host}")
+    progress.({:step, "Giving pods the name #{@host}"})
     block = "#{@domain}:53 {\n  hosts {\n    #{address} #{@host}\n  }\n}\n"
     patch = Jason.encode!(%{"data" => %{@coredns_key => block}})
 
@@ -503,7 +503,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # The managing role's Secret, as the administrator's guide makes it, its password from a file.
   defp secret(runner, progress, cluster, dir) do
-    progress.("Writing the managing role's Secret ehos-data/#{@secret}")
+    progress.({:step, "Writing the managing role's Secret ehos-data/#{@secret}"})
 
     with :ok <-
            Cluster.kubectl(cluster, runner, [
@@ -554,7 +554,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp listed(runner, progress, cluster, dir, range) do
-    progress.("Listing #{@name} in the release, with the development flag")
+    progress.({:step, "Listing #{@name} in the release, with the development flag"})
     values = Path.join(dir, "values.json")
     File.write!(values, Jason.encode!(entry(File.read!(Path.join(dir, "ca.crt")), range)))
 
@@ -576,7 +576,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   end
 
   defp fit(runner, progress, cluster, attempts) do
-    progress.("Waiting for the operator's check of #{@name}")
+    progress.({:step, "Waiting for the operator's check of #{@name}"})
 
     await(
       attempts,
@@ -602,7 +602,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # With the release command, as no person: `already_set` when an earlier run set it.
   defp classified(runner, progress, cluster) do
-    progress.("Setting the class of #{@name} to non-production")
+    progress.({:step, "Setting the class of #{@name} to non-production"})
 
     # The release does not start distribution, so the script starts the repository itself, as
     # Ehos.Release's commands do.
