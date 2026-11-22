@@ -36,6 +36,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ledger
   alias Ehos.Dev.OutsideDatabase
+  alias Ehos.Dev.Progress
 
   @commands %{
     "up" => {Cluster, :up},
@@ -51,11 +52,11 @@ defmodule Mix.Tasks.Ehos.Cluster do
     {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
 
     {{module, command}, options} = command(args, options)
-    progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
+    progress = &Progress.print/1
 
     case apply(module, command, [[progress: progress] ++ options]) do
       {:ok, message} -> Mix.shell().info(message)
-      {:error, message} -> Mix.raise(message)
+      {:error, message} -> Mix.raise(to_string(message))
     end
   end
 

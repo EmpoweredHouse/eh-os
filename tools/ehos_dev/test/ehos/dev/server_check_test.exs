@@ -795,6 +795,19 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert upgrade.detail =~ "the cluster says EHOS 0.5.0 runs, not 0.6.0"
     end
 
+    test "fails with what helm printed when the release cannot be read after the upgrade", %{
+      opts: opts
+    } do
+      Process.put(:helm_history, {"Error: Kubernetes cluster unreachable\n", 1})
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
+      upgrade = Enum.find(steps, &(&1.id == "upgrade"))
+
+      assert {upgrade.outcome, upgrade.detail} ==
+               {:failed,
+                "`helm` failed with exit status 1.\nIs the tunnel open? `ehosctl server tunnel` " <>
+                  "opens it.\nError: Kubernetes cluster unreachable\n"}
+    end
+
     test "fails when the downgrade is not refused", %{opts: opts} do
       Process.put(:downgrade_allowed, true)
       assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
@@ -1009,8 +1022,12 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   # What the Helm release records, as `EhosPlatform.Install.installed/1` reads it.
-  defp helm(["history" | _]),
-    do: {~s([{"revision":1,"status":"superseded"},{"revision":2,"status":"deployed"}]), 0}
+  defp helm(["history" | _]) do
+    Process.get(
+      :helm_history,
+      {~s([{"revision":1,"status":"superseded"},{"revision":2,"status":"deployed"}]), 0}
+    )
+  end
 
   defp helm(["get", "values" | _]) do
     version = Process.get(:runs, "0.5.0")

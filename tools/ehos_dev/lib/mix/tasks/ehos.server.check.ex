@@ -55,6 +55,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   alias Ehos.Dev.Ehosctl
   alias Ehos.Dev.EnvironmentImpl
+  alias Ehos.Dev.Progress
   alias Ehos.Dev.Release
   alias Ehos.Dev.ServerCheck
 
@@ -90,7 +91,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   def run(args, run_opts) do
     environment = Keyword.get(run_opts, :environment, EnvironmentImpl)
     {options, commands} = OptionParser.parse!(args, strict: @switches)
-    progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
+    progress = &Progress.print/1
     name = Keyword.get(options, :name, ServerCheck.default_name())
 
     opts =
@@ -114,7 +115,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
     case result do
       :ok -> :ok
-      {:error, message} -> Mix.raise(message)
+      {:error, message} -> Mix.raise(to_string(message))
     end
   end
 

@@ -7,6 +7,7 @@ defmodule Ehos.Dev.LedgerTest do
 
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Ledger
+  alias EhosPlatform.Failure
 
   doctest Ledger
 
@@ -80,7 +81,10 @@ defmodule Ehos.Dev.LedgerTest do
 
       assert deploy() ==
                {:error,
-                "`kubectl` failed with exit status 1:\nerror: timed out waiting for the condition\n"}
+                %Failure{
+                  said: "`kubectl` failed with exit status 1.",
+                  tool_output: [{"kubectl", "error: timed out waiting for the condition\n"}]
+                }}
     end
   end
 

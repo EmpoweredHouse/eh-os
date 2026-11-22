@@ -42,7 +42,7 @@ defmodule Ehos.Dev.Ledger do
       |> Cluster.parse_config()
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    progress = Keyword.get(opts, :progress, fn _event -> :ok end)
 
     with :ok <- Cluster.require_cluster(opts),
          {:ok, ca} <- Cluster.ca_certificate(opts),
@@ -187,7 +187,7 @@ defmodule Ehos.Dev.Ledger do
   # they are already fetched at the locked commits, nothing is fetched (CI's `Cluster` job fetches
   # them in a step of its own, with a token that may read that repository only).
   defp fetch_dependencies(runner, progress) do
-    progress.("Fetching ledger's dependencies (#{@source})")
+    progress.({:step, "Fetching ledger's dependencies (#{@source})"})
 
     case runner.run_in(Ehos.Dev.path(@source), "mix", ["deps.get", "--only", "prod"]) do
       {_output, 0} ->
@@ -208,7 +208,7 @@ defmodule Ehos.Dev.Ledger do
   # Written into a fresh temporary directory under fixed names, never a path from input.
   # sobelow_skip ["Traversal.FileModule"]
   defp apply_manifests(cluster, runner, progress, manifest, ca) do
-    progress.("Deploying ledger to #{@namespace}")
+    progress.({:step, "Deploying ledger to #{@namespace}"})
 
     config_map = %{
       "apiVersion" => "v1",
@@ -225,7 +225,7 @@ defmodule Ehos.Dev.Ledger do
   end
 
   defp wait(cluster, runner, progress) do
-    progress.("Waiting for ledger's database and for ledger")
+    progress.({:step, "Waiting for ledger's database and for ledger"})
 
     with :ok <-
            Cluster.kubectl(cluster, runner, [

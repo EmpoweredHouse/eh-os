@@ -179,8 +179,8 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
 
       # The run stops right before the server is made.
       stop = fn
-        "Starting PostgreSQL" <> _ -> raise "the machine stopped"
-        _line -> :ok
+        {:step, "Starting PostgreSQL" <> _} -> raise "the machine stopped"
+        _event -> :ok
       end
 
       assert_raise RuntimeError, fn ->
