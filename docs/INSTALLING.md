@@ -917,10 +917,13 @@ may change the instance. Below, the instance is `billing`.
    The file holds the root CA and the sub CA of the region. A rotated certificate of the
    instance has the same CAs, so the file stays correct.
 5. Make your own role. `gcloud sql users create` does not ask for a password, and other users of
-   your machine can read a `--password` on its command line. Put the password in a flags file
-   that only you can read, give the file to `gcloud`, and then delete the file:
+   your machine can read a `--password` on its command line. Make the password in a file that
+   only you can read. `openssl rand -base64` writes no apostrophe, so the password is valid in
+   the flags file. Put it in a new flags file, give the file to `gcloud`, and then delete the file:
 
    ```bash
+   (umask 077 && openssl rand -base64 24 | tr -d '\n' > your-role.password)
+   rm -f your-role.flags.yaml
    (umask 077 && printf -- "--password: '%s'\n" "$(cat your-role.password)" > your-role.flags.yaml)
    gcloud sql users create your_role --instance=billing --flags-file=your-role.flags.yaml
    rm your-role.flags.yaml
