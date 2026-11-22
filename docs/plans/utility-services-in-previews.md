@@ -21,19 +21,23 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 2 · A preview gets a copy of the service when the application is deployed | ☑ | [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766); [#1767](https://github.com/EmpoweredHouse/eh-os/pull/1767) |
 | 3 · A copy is skipped, withdrawn and taken down | ☑ | [#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771); [#1782](https://github.com/EmpoweredHouse/eh-os/pull/1782) |
 | 4 · The console | ☑ | [#1784](https://github.com/EmpoweredHouse/eh-os/issues/1784); [#1785](https://github.com/EmpoweredHouse/eh-os/pull/1785), [#1788](https://github.com/EmpoweredHouse/eh-os/pull/1788) |
-| 5 · The cluster end to end | ◐ | [#1790](https://github.com/EmpoweredHouse/eh-os/issues/1790) |
+| 5 · The cluster end to end | ☑ | [#1790](https://github.com/EmpoweredHouse/eh-os/issues/1790); [#1797](https://github.com/EmpoweredHouse/eh-os/pull/1797), [#1800](https://github.com/EmpoweredHouse/eh-os/pull/1800) |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** steps 1 to 4 are done: a deployment of an application to a preview made from a
+**Current:** steps 1 to 5 are done: a deployment of an application to a preview made from a
 template copies the utility services the template names for it, with their service agreements, or
 is refused naming the service; the next deployment withdraws a copy the template no longer gives,
 before it counts the quota, and records each entry skipped and why. The console sets and removes
 an entry on the service's page, agrees to its hosts and removes it on Approvals, and marks a copy on
-the caller's preview. A copy made again while its old object is still being deleted can stay
-without one ([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)); a copy's own
+the caller's preview. A cluster test shows the caller in a preview reaches its copy, and no pod of
+another namespace reaches the copy or is reached by it. A copy made again while its old object is
+still being deleted can stay without one
+([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)); a copy's own
 deployments are listed nowhere yet ([#1786](https://github.com/EmpoweredHouse/eh-os/issues/1786)).
 
-**Next:** step 5, under way.
+**Next:** step 6, the architecture, the pages and the changelog. `ehosctl`'s service entry
+commands against the cluster wait for an ehosctl release
+([#1789](https://github.com/EmpoweredHouse/eh-os/issues/1789)).
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
