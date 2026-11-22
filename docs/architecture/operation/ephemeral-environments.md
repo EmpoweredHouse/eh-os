@@ -98,19 +98,31 @@ platform sets its people agreement there
 ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361), [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402)).
 
 An environment template also holds, for each application, service entries: a utility service and
-the production environment to copy it from ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)). An ephemeral environment of
-that application made from the template gets a copy of the service. EHOS makes it when a version
-that asks for the service is put in force there. The copy runs the build active in that production environment, with
-the environment's own secrets or the template's defaults, never production's. The application
-gets a service agreement for the copy, which names the template, and the copy's address. The
-deployment is refused, naming the service, when the copy cannot be made. A name both use, no room
-in the quota and a secret with no value there each refuse it. An entry is skipped, and the skip recorded, when
-whoever set it no longer may deploy the service, when the source runs no build of it, or when the
-service names a host the application's side did not agree to. The next deployment there withdraws
-a copy the template no longer gives. A person who may deploy the service sets an entry, on the
-service's page; a person who may approve the application's releases agrees to its hosts, on
-Approvals; either removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)). How the copy is reached and kept apart:
-[kinds of workload](../application/workload-kinds.md).
+the production environment to copy it from ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)). An ephemeral environment of that application
+made from that environment template gets a copy of the service. EHOS makes it when a version that
+asks for the service is put in force there. An environment made without the environment
+template's entries gets no copy. The copy runs the build active in that production
+environment. It runs with the environment's own secrets or the environment template's defaults,
+never production's. The application gets a service agreement for the copy, which names the
+environment template, and the copy's address.
+
+The deployment is refused, naming the service, when the copy cannot be made. A name both use, no
+room in the quota and a secret with no value there each refuse it. Each later deployment there is
+refused the same way until the entry is removed or the cause is gone. EHOS skips an entry, and
+records why, in these cases:
+
+- whoever set it no longer may deploy the service;
+- whoever agreed to its hosts no longer may approve the application's releases;
+- the service names a host that the application's side did not agree to;
+- the source runs no build of the service, or that build's manifest no longer reads;
+- the service needs a database, which a copy never gets.
+
+A person who may deploy the service sets an entry, on the service's page. A person who may approve
+the application's releases agrees to its hosts, on Approvals. Either of them removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
+Each of these, and a lost right, reaches the environment only at the application's next deployment
+there. Until then, or until the environment expires, the copy runs and the application calls it.
+That deployment withdraws a copy the environment template no longer gives. How the copy is reached
+and kept apart: [kinds of workload](../application/workload-kinds.md).
 
 An environment template whose applications have
 secret defaults, role entries, service entries or a people agreement cannot be removed. A removed
@@ -133,8 +145,11 @@ When the environment is taken down, its data is dropped with it
 - Its secrets are its own and its environment template's defaults, never production's.
 - A utility service copied into it from production runs with those secrets too
   ([`test/ehos/service_copies_test.exs`](../../../test/ehos/service_copies_test.exs)).
-- No pod of another environment reaches such a copy, and the copy reaches none of theirs
-  ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)).
+- No pod of another environment reaches such a copy, and the copy reaches none of production's
+  pods directly
+  ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). Each
+  environment's namespace denies by default what its rules do not admit
+  ([`test/cluster/environment_network_test.exs`](../../../test/cluster/environment_network_test.exs)).
 
 Three paths stay open, as the records accept: it reaches every address the installation serves
 publicly, production's included, through the ingress controller, as anyone on the network does

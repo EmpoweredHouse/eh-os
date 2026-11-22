@@ -240,7 +240,7 @@ Each item names the tests that hold it. The console's part is held by
   application is still deployed, with no address ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - The application's deployment is refused `no_room` when the two workloads do not fit the
   preview's quota, and refused for a secret of the service with no value there, each naming the
-  service ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs), [`test/ehos/deployment_room_test.exs`](../../test/ehos/deployment_room_test.exs)).
+  service ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - A promotion of the service in the source reaches a preview at the application's next deployment
   there, and not before ([`test/ehos/service_copies_test.exs`](../../test/ehos/service_copies_test.exs)).
 - A person's deployment of a utility service by hand into an application's ephemeral environment is

@@ -101,9 +101,10 @@ names a host, a service agreement there holds only after both sides agree: a per
 the service, and a person who may approve the releases of the application there. The two sides
 can be one person.
 
-In a pull request preview, no person gives a service agreement. A service entry of the preview's
-environment template gives it, with a copy of the service, when the application is deployed there.
-`from_template` below names that template.
+In an ephemeral environment of the application, such as a pull request preview, no person gives a
+service agreement. A service entry of its environment template gives it, with a copy of the
+service, when the application is deployed there. `from_template` below names that environment
+template.
 
 While an application has a service agreement for a utility service in an environment that is not
 withdrawn, EHOS refuses a deployment of the service there that serves nothing. The refusal names the applications. Withdraw
