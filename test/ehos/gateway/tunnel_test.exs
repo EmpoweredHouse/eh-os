@@ -69,9 +69,13 @@ defmodule Ehos.Gateway.TunnelTest do
     session = c.state.session
 
     assert {:ok, %{asking: true} = asking} =
-             Tunnel.handle_info({:tcp_error, c.state.socket, :econnreset}, c.state)
+             Tunnel.handle_info({:tcp_error, c.state.socket, :etimedout}, c.state)
 
     assert_receive {:"$gen_cast", {:ask, _tunnel, ^session}}
+
+    # The close that follows the error is not asked again, and leaves the reason as it is.
+    assert Tunnel.handle_info({:tcp_closed, c.state.socket}, asking) == {:ok, asking}
+    refute_received {:"$gen_cast", {:ask, _tunnel, _session}}
 
     assert {:stop, :normal, 1000, %{reason: "instance failed"}} =
              Tunnel.handle_info(:not_ended, asking)

@@ -77,12 +77,12 @@ defmodule Ehos.Gateway.Tunnel do
     {:push, {:binary, data}, %{state | bytes_out: state.bytes_out + byte_size(data)}}
   end
 
-  def handle_info({:tcp_closed, socket}, %{socket: socket} = state),
+  # A reset comes as a close, since the connection does not ask for `show_econnreset`. An error
+  # such as a timeout comes first, and its close after it, while the tunnel is already asking.
+  def handle_info({:tcp_closed, socket}, %{socket: socket, asking: false} = state),
     do: asked("instance closed", state)
 
-  # A reset ends the connection as a close does: a backend ended with the client's bytes unread
-  # resets it.
-  def handle_info({:tcp_error, socket, _reason}, %{socket: socket} = state),
+  def handle_info({:tcp_error, socket, _reason}, %{socket: socket, asking: false} = state),
     do: asked("instance failed", state)
 
   def handle_info(answer, %{asking: true} = state) when answer in [:not_ended, :unanswered],

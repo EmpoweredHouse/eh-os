@@ -227,7 +227,7 @@ defmodule Ehos.Gateway.TunnelsTest do
     assert :sys.get_state(checker).early == nil
   end
 
-  test "a check brought forward runs no sooner than a second after the last check began", c do
+  test "a check brought forward runs no sooner than the spacing after the last check ended", c do
     checker = start_checker(c.registry, spacing: 300)
     test = self()
 
@@ -238,15 +238,44 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     first = asking_tunnel(c.registry, checker, "t-1", "s-1", test)
     send(first, :ask)
-    assert_receive {:checked, at}
+    assert_receive {:checked, _at}
     assert_receive {:answer, "t-1", :not_ended}
+    ended = :sys.get_state(checker).last_check
 
     second = asking_tunnel(c.registry, checker, "t-2", "s-2", test)
     send(second, :ask)
     assert_receive {:checked, again}, 1_000
     assert_receive {:answer, "t-2", :not_ended}
 
-    assert again - at >= 300
+    assert again >= ended + 300
+  end
+
+  test "a check brought forward waits out the spacing after an interval's check that ran first",
+       c do
+    checker = start_checker(c.registry, ask_delay: 50, spacing: 300)
+    test = self()
+
+    Hammox.expect(GovernanceMock, :check, 2, fn _settings, _open, [], %DateTime{} ->
+      send(test, {:checked, System.monotonic_time(:millisecond)})
+      {:ok, %{close: [], acknowledged: []}}
+    end)
+
+    # The first question sets the timer; the interval's check answers it before the timer fires,
+    # and the second question waits on the same timer.
+    first = asking_tunnel(c.registry, checker, "t-1", "s-1", test)
+    send(first, :ask)
+    assert_receive {:asked, "t-1"}
+    check(checker)
+    assert_receive {:checked, _at}
+    assert_receive {:answer, "t-1", :not_ended}
+    ended = :sys.get_state(checker).last_check
+
+    second = asking_tunnel(c.registry, checker, "t-2", "s-2", test)
+    send(second, :ask)
+    assert_receive {:checked, again}, 1_000
+    assert_receive {:answer, "t-2", :not_ended}
+
+    assert again >= ended + 300
   end
 
   defp start_checker(registry, opts \\ []) do
