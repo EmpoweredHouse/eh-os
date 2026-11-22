@@ -341,13 +341,18 @@ defmodule Ehos.Operator.DeploymentController do
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
       with :ok <- Removal.sessions_ended(conn, resource),
-           :ok <- Removal.reclaimed(conn, resource) do
-        removed_workload(conn, resource)
+           {:ok, left} <- reclaimed(conn, resource),
+           :ok <- removed_workload(conn, resource) do
+        {:ok, left}
       end
 
     case result do
-      :ok ->
+      {:ok, nil} ->
         release(axn)
+
+      # D-192: the data was left on a database marked gone, which the event says.
+      {:ok, left} ->
+        axn |> release() |> Axn.failure_event(reason: "DataLeft", message: left)
 
       # #652: the hold is written to the object as well as logged, so `kubectl describe` says what
       # the removal waits for. Written here: this pass's pipeline is
@@ -357,6 +362,14 @@ defmodule Ehos.Operator.DeploymentController do
         Logger.warning("Deployment #{resource["metadata"]["name"]}: #{message}")
         held = condition(axn, "Removed", "False", reason, message)
         written_hold(conn, resource, held)
+    end
+  end
+
+  defp reclaimed(conn, resource) do
+    case Removal.reclaimed(conn, resource) do
+      :ok -> {:ok, nil}
+      {:left, message} -> {:ok, message}
+      {:error, _reason, _message} = error -> error
     end
   end
 

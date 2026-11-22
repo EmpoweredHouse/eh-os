@@ -16,7 +16,8 @@ defmodule Ehos.Operator.ProvisionJobTest do
     database: "user",
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
-    administrator_role: "dba@example.com"
+    administrator_role: "dba@example.com",
+    gone: false
   }
 
   @binding %Binding{

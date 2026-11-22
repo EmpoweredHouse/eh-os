@@ -1003,7 +1003,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       database: entry["database"],
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
-      administrator_role: entry["administratorRole"]
+      administrator_role: entry["administratorRole"],
+      gone: false
     }
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -1033,7 +1034,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       database: entry["database"],
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
-      administrator_role: entry["administratorRole"]
+      administrator_role: entry["administratorRole"],
+      gone: false
     }
 
     binding = %Binding{
