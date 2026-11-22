@@ -13,6 +13,8 @@
 # - `"bind"`: makes `environment` as "deploy" does and binds its default PostgreSQL to `resource`,
 #   with no deployment: a resource binding names the resource (D-187). Prints `bound`.
 # - `"remove"`: removes `environment` as the release command does (D-133), when it is there.
+# - `"left"`: given `resource` alone, prints how many resource bindings name it and the details of
+#   each `resource.left` audit event about it, what a teardown left there (D-192).
 #
 # The environment counts against the installation's six ephemeral ones (D-98) until the test
 # removes it.
@@ -110,6 +112,26 @@ end
 
       "remove" ->
         removed.(Environments.get_environment_by_name(given.environment))
+
+      "left" ->
+        import Ecto.Query
+        resource = Resources.get_resource_by_name(given.resource)
+
+        Jason.encode!(%{
+          bindings:
+            Repo.aggregate(
+              from(b in Resources.Binding, where: b.resource_id == ^resource.id),
+              :count
+            ),
+          left:
+            Repo.all(
+              from e in Ehos.Audit.Event,
+                where:
+                  e.action == "resource.left" and
+                    fragment("?->>'resource'", e.details) == ^given.resource,
+                select: e.details
+            )
+        })
     end
   end)
 
