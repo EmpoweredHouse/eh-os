@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- A tunnel of a database session that ends now closes with the end reason, also when the instance
+  ends the connection first. Before, `ehosctl` was often told "instance closed", and not that the
+  session ended or that the person lost the right to it.
+
 ## [0.31.0] - 2026-11-22
 
 ### Added

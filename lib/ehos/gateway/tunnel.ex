@@ -5,9 +5,12 @@ defmodule Ehos.Gateway.Tunnel do
   both ways, in order, with nothing added; the gateway reads none of them, since TLS runs inside
   between the client and PostgreSQL.
 
-  It closes, with D-179's codes, when the instance or the client ends the connection (1000), a
-  text frame comes (1003), the session ends or reaches its end (4001 with the end reason), or
-  nothing came from the client for ninety seconds, a pong included (1000). It pings the client
+  It closes, with D-179's codes, when the client ends the connection (1000), a text frame comes
+  (1003), the session ends or reaches its end (4001 with the end reason), or nothing came from the
+  client for ninety seconds, a pong included (1000). When the instance ends the connection, it
+  first asks the replica's check whether the session has ended, since ending a session ends its
+  connections too, and so when the connection fails: 4001 with the end reason if it has, 1000 if not or if no answer comes within
+  five seconds; what the client sends meanwhile is dropped. It pings the client
   every thirty seconds. Each open and close is logged with the session, the source address and
   the bytes each way, and each close is reported at the replica's next check.
   """
@@ -18,6 +21,10 @@ defmodule Ehos.Gateway.Tunnel do
 
   alias Ehos.Gateway.{Checker, Tunnels}
   alias EhosTunnel.Protocol
+
+  # How long a tunnel whose instance closed waits for the check's answer: the governance plane
+  # answers in milliseconds, and the client's connection is dead meanwhile.
+  @ask_timeout 5_000
 
   @typedoc "What the router hands the tunnel at the upgrade."
   @type state :: %{
@@ -38,10 +45,14 @@ defmodule Ehos.Gateway.Tunnel do
 
     Logger.info("Tunnel #{state.tunnel} of session #{state.session} opened from #{state.source}")
 
-    {:ok, Map.merge(state, %{bytes_in: 0, bytes_out: 0, seen: now(), reason: "closed"})}
+    {:ok,
+     Map.merge(state, %{bytes_in: 0, bytes_out: 0, seen: now(), reason: "closed", asking: false})}
   end
 
   @impl true
+  def handle_in({_data, opcode: :binary}, %{asking: true} = state),
+    do: {:ok, %{state | seen: now()}}
+
   def handle_in({data, opcode: :binary}, state) do
     case :gen_tcp.send(state.socket, data) do
       :ok ->
@@ -66,11 +77,16 @@ defmodule Ehos.Gateway.Tunnel do
     {:push, {:binary, data}, %{state | bytes_out: state.bytes_out + byte_size(data)}}
   end
 
-  def handle_info({closed, socket}, %{socket: socket} = state) when closed in [:tcp_closed],
-    do: {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance closed"}}
+  # A reset comes as a close, since the connection does not ask for `show_econnreset`. An error
+  # such as a timeout comes first, and its close after it, while the tunnel is already asking.
+  def handle_info({:tcp_closed, socket}, %{socket: socket, asking: false} = state),
+    do: asked("instance closed", state)
 
-  def handle_info({:tcp_error, socket, _reason}, %{socket: socket} = state),
-    do: {:stop, :normal, Protocol.close_code(:normal), %{state | reason: "instance failed"}}
+  def handle_info({:tcp_error, socket, _reason}, %{socket: socket, asking: false} = state),
+    do: asked("instance failed", state)
+
+  def handle_info(answer, %{asking: true} = state) when answer in [:not_ended, :unanswered],
+    do: {:stop, :normal, Protocol.close_code(:normal), state}
 
   def handle_info({:session_ended, reason}, state),
     do:
@@ -100,6 +116,12 @@ defmodule Ehos.Gateway.Tunnel do
     )
 
     :ok
+  end
+
+  defp asked(reason, state) do
+    :ok = Checker.ask(Map.get(state, :checker, Checker), state.session)
+    Process.send_after(self(), :unanswered, @ask_timeout)
+    {:ok, %{state | asking: true, reason: reason}}
   end
 
   defp unsent(:timeout), do: "instance not reading"
