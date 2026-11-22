@@ -31,7 +31,7 @@ defmodule Ehos.Dev.Ledger do
 
   Options: `:runner`, `:config` and `:progress`, as for `Ehos.Dev.Cluster.up/1`.
   """
-  @spec deploy(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec deploy(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   # The files read are this repository's own, at fixed paths; this runs only in `mix ehos.*` tasks
   # and the cluster tests.
   # sobelow_skip ["Traversal.FileModule"]

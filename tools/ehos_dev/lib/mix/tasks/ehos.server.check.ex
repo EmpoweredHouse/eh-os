@@ -113,11 +113,15 @@ defmodule Mix.Tasks.Ehos.Server.Check do
            :ok <- oci_credentials(commands, opts, environment),
            do: command(commands, options, opts, environment)
 
-    case result do
-      :ok -> :ok
-      {:error, message} -> Mix.raise(to_string(message))
-    end
+    outcome(result)
   end
+
+  # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
+  # Public for its test.
+  @doc false
+  @spec outcome(:ok | {:error, EhosPlatform.Failure.message()}) :: :ok
+  def outcome(:ok), do: :ok
+  def outcome({:error, message}), do: Mix.raise(to_string(message))
 
   # What can be refused without the network or a binary is refused first.
   defp check_command(["down"], _opts), do: :ok

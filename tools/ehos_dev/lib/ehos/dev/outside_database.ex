@@ -112,7 +112,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   how many times to ask whether the server takes connections and the check passed, 2 seconds
   apart (180 by default); `:dir`, in place of `dir/0`.
   """
-  @spec start(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec start(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   # The files are this module's own under _build, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def start(opts \\ []) do

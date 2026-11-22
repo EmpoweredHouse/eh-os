@@ -472,7 +472,7 @@ defmodule Ehos.Dev.Cluster do
   (D-117) and no older k3s than `deploy/k3d/ehos.yaml` pins (D-148), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
-  @spec require_cluster(keyword()) :: :ok | {:error, String.t()}
+  @spec require_cluster(keyword()) :: :ok | {:error, EhosPlatform.Failure.message()}
   def require_cluster(opts) do
     {cluster, runner, _progress} = setup(opts)
     require_cluster(cluster, runner)
@@ -1049,7 +1049,7 @@ defmodule Ehos.Dev.Cluster do
   Runs `kubectl` against the cluster's own context with `args`, through `runner`. `:ok`, or the
   error with kubectl's output.
   """
-  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, String.t()}
+  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, EhosPlatform.Failure.message()}
   def kubectl(%__MODULE__{} = cluster, runner, args),
     do: Install.kubectl(target(cluster, runner, &Install.quiet/1), args)
 

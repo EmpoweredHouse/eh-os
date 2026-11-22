@@ -54,11 +54,15 @@ defmodule Mix.Tasks.Ehos.Cluster do
     {{module, command}, options} = command(args, options)
     progress = &Progress.print/1
 
-    case apply(module, command, [[progress: progress] ++ options]) do
-      {:ok, message} -> Mix.shell().info(message)
-      {:error, message} -> Mix.raise(to_string(message))
-    end
+    outcome(apply(module, command, [[progress: progress] ++ options]))
   end
+
+  # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
+  # Public for its test.
+  @doc false
+  @spec outcome({:ok, String.t()} | {:error, EhosPlatform.Failure.message()}) :: :ok
+  def outcome({:ok, message}), do: Mix.shell().info(message)
+  def outcome({:error, message}), do: Mix.raise(to_string(message))
 
   # --from-release is up's alone, --yes down's alone. Public for its test.
   @doc false

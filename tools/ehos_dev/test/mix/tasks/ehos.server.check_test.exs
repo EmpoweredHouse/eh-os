@@ -66,6 +66,16 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
     refute_received {:mix_shell, _level, _message}
   end
 
+  test "raises with what a failed program printed, after the sentence that says it failed" do
+    failure = %EhosPlatform.Failure{
+      said: "`helm` failed with exit status 1.",
+      tool_output: [{"helm", "Error: boom\n"}]
+    }
+
+    error = assert_raise Mix.Error, fn -> Check.outcome({:error, failure}) end
+    assert error.message == "`helm` failed with exit status 1.\nError: boom\n"
+  end
+
   test "says how to use it" do
     # A run names its cloud: `ehosctl server up` chooses none (ehos-tools#343).
     for args <- [
