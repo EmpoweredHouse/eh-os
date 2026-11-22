@@ -103,7 +103,7 @@ can be one person.
 
 In an ephemeral environment of the application, such as a pull request preview, no person gives a
 service agreement. A service entry of its environment template gives it, with a copy of the
-service, when the application is deployed there. `from_template` below names that environment
+service, when the application is deployed there, unless EHOS skips the entry. `from_template` below names that environment
 template.
 
 While an application has a service agreement for a utility service in an environment that is not

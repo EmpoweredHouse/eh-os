@@ -19,7 +19,8 @@ is what a [promotion](promotion.md) takes to production.
   `ehos.application.deploy` on the application, or its pipeline acting for such a person
   ([a deployment's own identity](deployment-identity.md)). The platform operator role, bound at the
   whole platform, holds that capability, so it may make one for any application.
-- **Only its application** is deployed there.
+- **Only its application** is deployed there, with a copy of each utility service its environment
+  template gives it, as below.
 - **It expires.** It lives the installation's default time unless a shorter or longer one is asked
   for, never more than a maximum at once. It may be extended as often as wanted, each time to an
   expiry within that maximum from then. EHOS's own pass takes down each one that expired, under no
@@ -108,8 +109,9 @@ environment template, and the copy's address.
 
 The deployment is refused, naming the service, when the copy cannot be made. A name both use, no
 room in the quota and a secret with no value there are among what refuses it. Each later
-deployment there is refused the same way until the entry is removed or skipped, or the cause is
-gone. EHOS skips an entry, and
+deployment there that still asks for the service is refused the same way until the entry is
+removed or skipped, or the cause is gone. A deployment whose version no longer asks for the
+service is not refused by it. EHOS skips an entry, and
 records why, in these cases:
 
 - whoever set it no longer may deploy the service;
@@ -152,6 +154,8 @@ When the environment is taken down, its data is dropped with it
   ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). Each
   environment's namespace denies by default what its rules do not admit
   ([`test/cluster/environment_network_test.exs`](../../../test/cluster/environment_network_test.exs)).
+  The network rules are the only guard, with the limits the threat model lists
+  ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 
 Three paths stay open, as the records accept: it reaches every address the installation serves
 publicly, production's included, through the ingress controller, as anyone on the network does

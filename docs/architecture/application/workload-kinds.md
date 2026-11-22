@@ -131,6 +131,8 @@ cluster, the application there reaches its copy at the address it is given. No p
 namespace, production's included, reaches the copy. The copy reaches none of production's pods
 directly. Through the ingress controller it reaches production's public addresses, as every pod
 does ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)).
+The network rules are the only guard, with the limits the threat model lists
+([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 On the service's page, the console sets and removes an entry. On Approvals, it agrees to an entry's
 hosts and removes the entry. It marks a copy's service agreement on the application's ephemeral
 environment. EHOS's API and `ehosctl` do the same ([ephemeral environments](../operation/ephemeral-environments.md#its-environment-template)).
