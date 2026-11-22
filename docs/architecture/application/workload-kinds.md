@@ -2,7 +2,7 @@
 
 <!-- generated: concept workload-kinds -->
 
-**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1621) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/1800) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-19](../../ADR.md#d-19), [D-22](../../ADR.md#d-22), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md), [D-185](../../adr/0185-a-stall-belongs-to-the-decision-so-the-governance-plane-writes-the-service-agreements-and-mapped-domains-that-hold-into-a-stalled-object-and-the-operator-takes-callers-from-the-spec-when-it-puts-one-back.md), [D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md), [D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)
 
@@ -53,6 +53,16 @@ A **utility service** is an application of another kind
   so one that is broken can send out what its callers give it that way, and to the hosts it names
   ([G-1](../../ADR.md#g-1)). The threat model lists the other limits of this guard
   ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
+- **It is copied into an application's ephemeral environments.** An environment template's service
+  entry names, for one application, a utility service and a production environment. An ephemeral
+  environment of that application made from that environment template, such as a pull request
+  preview, gets a copy of the build active there. The environment gets the copy when its version
+  asks for the service, unless the person who made it opted out of the environment template's
+  entries. The copy
+  runs with that environment's secrets or the environment template's defaults. Only that
+  application's pods there reach it ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)). A person who may deploy the service sets the entry. A
+  person who may approve the application's releases agrees to its hosts. Either of them removes
+  it, and the application's next deployment there withdraws the copy ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
 
 What runs today: `ehos.yaml` says the kind, and an application's names the utility services it
 calls. EHOS reads both and refuses a utility service's file that asks for what one may not have
@@ -95,8 +105,9 @@ a deployment of either side, also while the service's rollout is stalled
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
 refuses to deploy an application to a production environment where a utility service it asks for
 has no active deployment, so a first rollout of the service that fails takes no address from a
-caller, and in an ephemeral environment of its own gives it no address
-([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)). It
+caller ([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)).
+In an ephemeral environment of the application, EHOS deploys it with no address, unless an
+environment template copies the service there, as below. It
 refuses a deployment of the service that serves nothing while a service agreement names it, and
 takes down an ephemeral environment's callers with the service, so no other path takes the service
 from under them. A build
@@ -104,6 +115,27 @@ may carry the service's OpenAPI file, which EHOS keeps as it came and gives as a
 ([the bundle](../../bundle.md)). A workload with no contract can still be deployed by writing an
 application's manifest for it by hand, with a capability and a role, and EHOS cannot tell it from
 an application.
+
+In such an ephemeral environment, the application's deployment makes each copy that the
+environment template's service entries give. It does so under the environment's lock, with a
+service agreement that names the environment template and with the copy's address. A copy that
+cannot be made refuses the deployment, naming the service. A name both use, no room in the quota
+for both and a secret of the service with no value there are among what refuses it. Each later
+deployment there is refused the same way until the entry is removed or skipped, or the cause is
+gone. The deployment
+records each entry it skipped and why. Before it counts the quota, it withdraws a copy the
+environment template no longer gives
+([`Ehos.Deployments.Copies`](../../../lib/ehos/deployments/copies.ex),
+[`test/ehos/service_copies_test.exs`](../../../test/ehos/service_copies_test.exs)). On a
+cluster, the application there reaches its copy at the address it is given. No pod of another
+namespace, production's included, reaches the copy. The copy reaches none of production's pods
+directly. Through the ingress controller it reaches production's public addresses, as every pod
+does ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)).
+The network rules are the only guard, with the limits the threat model lists
+([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
+On the service's page, the console sets and removes an entry. On Approvals, it agrees to an entry's
+hosts and removes the entry. It marks a copy's service agreement on the application's ephemeral
+environment. EHOS's API and `ehosctl` do the same ([ephemeral environments](../operation/ephemeral-environments.md#its-environment-template)).
 
 `ehosctl` writes a utility service's `ehos.yaml` and its pipeline
 ([starting a utility service](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/init.md#start-a-utility-service)).
@@ -138,26 +170,15 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **A connection open at a withdrawal.** The network rules refuse a new connection, and one that
   is already open stays open
   ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
-- **A utility service in a pull request preview.** The target: an environment template names, for
-  an application, the utility services to copy into each of its previews from a production
-  environment, where the version deployed there asks for them
-  ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)).
-  A person who may deploy the service, or one who may approve the releases of the application, may
-  remove such an entry, and the application's next deployment there then withdraws the copy. An
-  entry whose copy cannot be made stops the previews only until such a person removes it and the
-  application is deployed there again
-  ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
-  Built in part ([#1713](https://github.com/EmpoweredHouse/eh-os/issues/1713)): a template holds
-  the entries, either side removes one, and the application's deployment makes each copy and its
-  service agreement, or is refused when a copy cannot be made
-  ([#1748](https://github.com/EmpoweredHouse/eh-os/pull/1748),
-  [#1762](https://github.com/EmpoweredHouse/eh-os/issues/1762),
-  [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766)). The application's next deployment
-  there withdraws a copy the template no longer gives, before it counts the quota, and records an
-  entry it skipped and why ([#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771)). The
-  console sets and agrees to the entries and marks a copy's service agreement in the preview
-  ([#1784](https://github.com/EmpoweredHouse/eh-os/issues/1784)). Not built: no person withdraws a
-  copy by hand, and the copy's own deployments are listed nowhere.
+- **A copy made again while its old object is still deleted.** When a copy is withdrawn and made
+  again within seconds, the new copy can be written onto the object the cluster still deletes.
+  Nothing then runs, and the application's calls to the service there fail until the environment
+  is taken down
+  ([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)).
+- **A copy's own deployments are listed nowhere.** The application's ephemeral environment marks
+  the copy's service agreement, but the service's page and its history in the API do not list the
+  copy. No person withdraws a copy by hand, and the review of a deployment does not count it
+  ([#1786](https://github.com/EmpoweredHouse/eh-os/issues/1786)).
 - **A frontend over several applications.** Pages that call other applications live in one
   application's workload and name the others, each of which agrees first. A frontend as a workload
   of its own is not designed ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)).

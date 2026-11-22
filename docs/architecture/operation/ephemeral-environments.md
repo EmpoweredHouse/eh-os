@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-8.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)
+**Records:** [D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md), [D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), [D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md), [D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)
 
 <!-- /generated -->
 
@@ -19,7 +19,8 @@ is what a [promotion](promotion.md) takes to production.
   `ehos.application.deploy` on the application, or its pipeline acting for such a person
   ([a deployment's own identity](deployment-identity.md)). The platform operator role, bound at the
   whole platform, holds that capability, so it may make one for any application.
-- **Only its application** is deployed there.
+- **Only its application** is deployed there, with a copy of each utility service its environment
+  template gives it, as below.
 - **It expires.** It lives the installation's default time unless a shorter or longer one is asked
   for, never more than a maximum at once. It may be extended as often as wanted, each time to an
   expiry within that maximum from then. EHOS's own pass takes down each one that expired, under no
@@ -97,9 +98,39 @@ sets its role entries for each environment template. A person who manages people
 platform sets its people agreement there
 ([#1332](https://github.com/EmpoweredHouse/eh-os/issues/1332), [#1361](https://github.com/EmpoweredHouse/eh-os/issues/1361), [#1402](https://github.com/EmpoweredHouse/eh-os/issues/1402)).
 
+An environment template also holds, for each application, service entries: a utility service and
+the production environment to copy it from ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)). An ephemeral environment of that application
+made from that environment template gets a copy of the service. EHOS makes it when a version that
+asks for the service is put in force there. An environment made without the environment
+template's entries gets no copy. The copy runs the build active in that production
+environment. It runs with the environment's own secrets or the environment template's defaults,
+never production's. The application gets a service agreement for the copy, which names the
+environment template, and the copy's address.
+
+The deployment is refused, naming the service, when the copy cannot be made. A name both use, no
+room in the quota and a secret with no value there are among what refuses it. Each later
+deployment there that still asks for the service is refused the same way until the entry is
+removed or skipped, or the cause is gone. A deployment whose version no longer asks for the
+service is not refused by it. EHOS skips an entry, and
+records why, in these cases:
+
+- whoever set it no longer may deploy the service;
+- whoever agreed to its hosts no longer may approve the application's releases;
+- the service names a host that the application's side did not agree to;
+- the source runs no build of the service, or that build's manifest no longer reads;
+- the service needs a database, which a copy never gets.
+
+A person who may deploy the service sets an entry, on the service's page. A person who may approve
+the application's releases agrees to its hosts, or withdraws that agreement, on Approvals. Either of them removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
+Each of these, and a lost right, reaches the environment only at the application's next deployment
+there. Until then, or until the environment is taken down, the copy runs and the application
+calls it.
+That deployment withdraws a copy the environment template no longer gives. How the copy is reached
+and kept apart: [kinds of workload](../application/workload-kinds.md).
+
 An environment template whose applications have
-secret defaults, role entries or a people agreement cannot be removed, and a removed one keeps its
-row.
+secret defaults, role entries, service entries or a people agreement cannot be removed. A removed
+one keeps its row.
 
 ## Its data
 
@@ -116,6 +147,15 @@ When the environment is taken down, its data is dropped with it
 - Its credentials name it, never production, so production refuses them.
 - Its data lives on a resource that serves non-production, never on production's.
 - Its secrets are its own and its environment template's defaults, never production's.
+- A utility service copied into it from production runs with those secrets too
+  ([`test/ehos/service_copies_test.exs`](../../../test/ehos/service_copies_test.exs)).
+- No pod of another environment reaches such a copy, and the copy reaches none of production's
+  pods directly
+  ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). Each
+  environment's namespace denies by default what its rules do not admit
+  ([`test/cluster/environment_network_test.exs`](../../../test/cluster/environment_network_test.exs)).
+  The network rules are the only guard, with the limits the threat model lists
+  ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
 
 Three paths stay open, as the records accept: it reaches every address the installation serves
 publicly, production's included, through the ingress controller, as anyone on the network does
@@ -124,7 +164,9 @@ the environment template's defaults among them ([secrets](secrets.md)). A third:
 reviewed receives the sign-in of each person its environment template binds, and what they type
 there can leave the installation through a host the build names. Such a build that a person
 deploys also reads the people through the environment template's people agreement, and can send
-them out the same way ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
+them out the same way ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)). Such a build
+also sends what it gives a copy of a utility service to the hosts the service names. A person who
+may approve the application's releases agreed to those hosts ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)).
 
 ## Where what runs falls short
 

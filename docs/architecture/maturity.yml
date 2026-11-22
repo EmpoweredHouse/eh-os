@@ -105,7 +105,7 @@ concepts:
     title: Kinds of workload
     badge: built
     records: [D-19, D-22, D-64, D-175, D-185, D-188, D-190]
-    pulls: [1588, 1592, 1603, 1615, 1621]
+    pulls: [1588, 1592, 1603, 1615, 1621, 1748, 1765, 1767, 1782, 1788, 1797, 1800]
     releases: [0.29.0]
   ownership-and-schema:
     area: application
@@ -246,9 +246,9 @@ concepts:
     area: operation
     title: Ephemeral environments and environment templates
     badge: built
-    records: [D-98, D-100, D-103, D-108, D-114, D-133, D-156, D-161]
+    records: [D-98, D-100, D-103, D-108, D-114, D-133, D-156, D-161, D-188, D-190]
     stages: [8]
-    pulls: [472, 477, 484, 488, 497, 500, 1174, 1179, 1221, 1310, 1340, 1360, 1377, 1445, 1472, 1475]
+    pulls: [472, 477, 484, 488, 497, 500, 1174, 1179, 1221, 1310, 1340, 1360, 1377, 1445, 1472, 1475, 1748, 1767, 1782, 1788]
     releases: [0.25.0, 0.26.0, 0.27.0]
   resources-and-schemas:
     area: operation
