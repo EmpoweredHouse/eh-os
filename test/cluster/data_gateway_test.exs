@@ -240,6 +240,12 @@ defmodule Ehos.Cluster.DataGatewayTest do
     after
       kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])
+      # A finished rollout does not say that Traefik reaches the new pods yet: until it does, it
+      # closes a new connection, "socket closed" (#1801). The session's end below, and the next
+      # test's setup, need EHOS's API to answer.
+      await("EHOS's API to answer after the governance plane came back", 120, fn ->
+        answers?(c.reader["token"])
+      end)
     end
   end
 
@@ -349,6 +355,19 @@ defmodule Ehos.Cluster.DataGatewayTest do
       {:ok, %Req.Response{status: status, body: body}} -> {status, body}
       {:error, exception} -> flunk("#{method} #{path} failed: #{Exception.message(exception)}")
     end
+  end
+
+  # Whether EHOS's API answers the person, for a wait: a connection Traefik closes because no
+  # backend answers yet is a "no", not a failure.
+  defp answers?(token) do
+    match?(
+      {:ok, %Req.Response{status: 200}},
+      request("/api/v1/me/roles",
+        headers: [{"authorization", "Bearer #{token}"}],
+        receive_timeout: 5_000,
+        retry: false
+      )
+    )
   end
 
   defp scram_verifier(password) do
