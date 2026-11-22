@@ -13,39 +13,52 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- An environment template holds service entries: for an application, a utility service and the
-  production environment its ephemeral environments will copy the service from. A person who may
-  deploy the service sets an entry. A person who may deploy the service, or one who may approve
-  the application's releases, removes it. Where the service sends data to hosts outside the
-  installation, a person who may approve the application's releases agrees to those hosts.
-  EHOS's API lists, sets and removes the entries. A template that holds one is not removed.
-- A deployment of an application to an ephemeral environment made from an environment template
-  puts each utility service the template names for it, and the version asks for, in force there
-  too: the build in force in the entry's production environment. The application may call it
-  there. If the copy does not fit the quota, or a secret of the service has no value there, EHOS
-  refuses the deployment and names the service. The next deployment there withdraws a copy whose
-  entry is removed or skipped, or whose service the version no longer asks for, before it counts
-  the quota, and its record names each entry skipped and why.
-- The console shows the service entries of environment templates. A utility service's page lists
-  the entries that name it, and a person who can deploy the service adds and removes them there.
-  The Approvals page lets a person who can approve an application's releases agree to an entry's
-  hosts, withdraw that agreement, and remove the entry. An application's page lists its entries,
-  and its preview marks a utility service that a template copied there. EHOS's API lists that
-  template as `from_template` on the service agreement.
+- An environment template holds service entries. An entry names an application, a utility
+  service, and the production environment that the application's previews copy the service from.
+  - A person who may deploy the service sets an entry.
+  - A person who may deploy the service, or one who may approve the application's releases,
+    removes it.
+  - A service can send data to hosts outside the installation. A person who may approve the
+    application's releases then agrees to those hosts, or withdraws that agreement. The agreement
+    covers every build deployed to the application's previews, builds that no person reviewed
+    included.
+  - EHOS's API lists, sets and removes the entries, and agrees to and withdraws their hosts. The
+    first release of `ehosctl` after 0.44.0 does the same with `ehosctl env template service-entry`.
+  - EHOS refuses to remove a template that holds an entry.
+- A deployment to an ephemeral environment can now copy utility services into it. It copies each
+  service that the template names for the application and that the version asks for. The
+  environment's template entries must be on.
+  - The copy is the build that is active in the entry's production environment. A build that is
+    still rolling out there is not copied. The application may call the copy.
+  - EHOS refuses the deployment and names the service in three cases: the copy does not fit the
+    quota, a secret of the service has no value there, or the copy's name is taken.
+  - EHOS skips an entry in four cases: the service needs a database, the source has no active
+    build, the hosts are not agreed, or the person who set or agreed it lost that right. The
+    deployment's record names each entry skipped and why.
+  - A removed entry, a withdrawn agreement or a lost right reaches a preview at the application's
+    next deployment there. Until then, the copy stays. Before it counts the quota, that deployment
+    withdraws a copy whose entry is gone or skipped, or that the version no longer asks for.
+- The console shows the service entries of environment templates.
+  - A utility service's page lists the entries that name it. A person who may deploy the service
+    adds and removes them there.
+  - On the Approvals page, a person who may approve an application's releases agrees to an
+    entry's hosts, withdraws that agreement, and removes the entry.
+  - An application's page lists its entries, and its preview marks a utility service that a
+    template copied there. EHOS's API gives that template as `from_template` on the service
+    agreement.
 
 ### Security
 
 - EHOS takes Phoenix 1.8.17, which corrects EEF-CVE-2026-128361 and EEF-CVE-2026-129344, and
-  Phoenix PubSub 2.4.1, which it needs. EHOS uses no Phoenix Presence, and has no channel that
-  sends one broadcast to many browsers, so neither advisory reached it.
+  Phoenix PubSub 2.4.1, which it needs. EHOS uses no Phoenix Presence and declares no channel. Its
+  only broadcasts are `disconnect` messages with an empty payload, so neither advisory reached it.
 - EHOS takes Phoenix LiveView 1.1.34, which corrects EEF-CVE-2026-126334. With an earlier
   version, a browser could open a console page again and skip the checks of its group of pages.
   Each console page also checks the person who is signed in, so no page opened that way.
-- An agent that does not hold the capability to set or remove a role entry or a people agreement
-  on an environment template is refused `forbidden`, as anyone else is. Before, it was refused
-  `not_a_person` for an application that exists and `forbidden` for a name that is none, which told
-  whether an application of that name existed. An agent that holds the capability is still refused
-  `not_a_person`.
+- EHOS now refuses `forbidden` to an agent that may not set or remove a role entry or a people
+  agreement on an environment template. Before, EHOS refused it `not_a_person`
+  only for an application that exists, which told whether an application of that name existed.
+  An agent that holds the capability is still refused `not_a_person`.
 
 ## [0.30.0] - 2026-11-19
 
