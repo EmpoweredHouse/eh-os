@@ -207,8 +207,11 @@ defmodule Ehos.Cluster.DataGatewayTest do
     assert Enum.count(events, &match?({:refused, _, %{status: 429}}, &1)) == 3
   end
 
-  # It puts EHOS back, ready, before the next test, whichever runs next.
+  # It puts EHOS back, ready, before the next test, whichever runs next. Its waits for the pods to
+  # go, the gateway's check, the rollout and EHOS's API add up to more than the module's 10
+  # minutes at their bounds, so it has 15.
   @tag index: 5
+  @tag timeout: :timer.minutes(15)
   test "keeps an open tunnel while the governance plane is stopped, and refuses a new one", c do
     {port, _listener} = tunnel(c, c.key)
     conn = sign_in(c, port)
@@ -358,8 +361,8 @@ defmodule Ehos.Cluster.DataGatewayTest do
   end
 
   # Whether EHOS's API answers the person, for a wait: a connection Traefik closes because no
-  # backend answers yet is a "no", not a failure. Its bound is short, so that 60 tries and the
-  # rollout before them stay inside the module's 10 minutes.
+  # backend answers yet is a "no", not a failure. Its bound is short, so that 60 tries
+  # take at most about 3 minutes.
   defp answers?(token) do
     match?(
       {:ok, %Req.Response{status: 200}},
