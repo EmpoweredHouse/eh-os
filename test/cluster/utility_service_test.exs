@@ -287,7 +287,15 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     listed = json!(terminal, entry ++ ["list", @ehosctl_template, "--app", @caller])
     assert [%{"service" => "converter", "hosts" => [_ | _] = hosts}] = listed["service_entries"]
 
-    assert [%{"set_by_id" => set_by, "application_agreed_by_id" => nil}] = held()
+    assert [
+             %{
+               "service" => "converter",
+               "source" => @production,
+               "set_by_id" => set_by,
+               "application_agreed_by_id" => nil
+             }
+           ] = held()
+
     assert set_by == terminal.person
 
     # Hosts other than those the service names are refused, and nothing is agreed.
