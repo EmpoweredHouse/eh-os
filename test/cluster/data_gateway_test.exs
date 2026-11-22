@@ -243,7 +243,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
       # A finished rollout does not say that Traefik reaches the new pods yet: until it does, it
       # closes a new connection, "socket closed" (#1801). The session's end below, and the next
       # test's setup, need EHOS's API to answer.
-      await("EHOS's API to answer after the governance plane came back", 120, fn ->
+      await("EHOS's API to answer after the governance plane came back", 60, fn ->
         answers?(c.reader["token"])
       end)
     end
@@ -358,13 +358,14 @@ defmodule Ehos.Cluster.DataGatewayTest do
   end
 
   # Whether EHOS's API answers the person, for a wait: a connection Traefik closes because no
-  # backend answers yet is a "no", not a failure.
+  # backend answers yet is a "no", not a failure. Its bound is short, so that 60 tries and the
+  # rollout before them stay inside the module's 10 minutes.
   defp answers?(token) do
     match?(
       {:ok, %Req.Response{status: 200}},
       request("/api/v1/me/roles",
         headers: [{"authorization", "Bearer #{token}"}],
-        receive_timeout: 5_000,
+        receive_timeout: 2_000,
         retry: false
       )
     )
