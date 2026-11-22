@@ -611,16 +611,19 @@ defmodule Ehos.ClusterCase do
     if created != :created,
       do: flunk("the probe could not be created in #{ns} within 20 s: #{created}")
 
-    await("the probe in #{ns} did not finish", 60, fn ->
-      kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
-      |> last_line()
-      |> Kernel.in(["Succeeded", "Failed"])
-    end)
+    try do
+      await("the probe in #{ns} did not finish", 60, fn ->
+        kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
+        |> last_line()
+        |> Kernel.in(["Succeeded", "Failed"])
+      end)
 
-    output = kubectl!(["-n", ns, "logs", pod])
-    # A probe in a namespace that outlives the test, ehos-system among them, is not left behind.
-    _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
-    output
+      kubectl!(["-n", ns, "logs", pod])
+    after
+      # A probe in a namespace that outlives the test, ehos-system and `default` among them, is not
+      # left behind, also when it did not finish.
+      _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
+    end
   end
 
   @doc """

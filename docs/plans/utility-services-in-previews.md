@@ -21,7 +21,7 @@ accepted on 18 November 2026 under [#1681](https://github.com/EmpoweredHouse/eh-
 | 2 · A preview gets a copy of the service when the application is deployed | ☑ | [#1766](https://github.com/EmpoweredHouse/eh-os/issues/1766); [#1767](https://github.com/EmpoweredHouse/eh-os/pull/1767) |
 | 3 · A copy is skipped, withdrawn and taken down | ☑ | [#1771](https://github.com/EmpoweredHouse/eh-os/issues/1771); [#1782](https://github.com/EmpoweredHouse/eh-os/pull/1782) |
 | 4 · The console | ☑ | [#1784](https://github.com/EmpoweredHouse/eh-os/issues/1784); [#1785](https://github.com/EmpoweredHouse/eh-os/pull/1785), [#1788](https://github.com/EmpoweredHouse/eh-os/pull/1788) |
-| 5 · `ehosctl` and the cluster end to end | ☐ | |
+| 5 · The cluster end to end | ◐ | [#1790](https://github.com/EmpoweredHouse/eh-os/issues/1790) |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
 **Current:** steps 1 to 4 are done: a deployment of an application to a preview made from a
@@ -33,7 +33,7 @@ the caller's preview. A copy made again while its old object is still being dele
 without one ([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)); a copy's own
 deployments are listed nowhere yet ([#1786](https://github.com/EmpoweredHouse/eh-os/issues/1786)).
 
-**Next:** step 5, `ehosctl` and the cluster end to end.
+**Next:** step 5, under way.
 
 Steps 1, 1a, 2, 3 and 5 each depend on the one before. Step 4 needs step 1 for its controls and step 2
 for the origin, and may run beside steps 3 and 5.
@@ -128,12 +128,14 @@ hold them. A deployment and a service agreement from a template show it as their
 console and in the API's listings that `ehosctl` shows. Depends on step 1, and on step 2 for the
 origin. Ends with LiveView tests for each control.
 
-### 5 · `ehosctl` and the cluster end to end
+### 5 · The cluster end to end
 
-A cluster test: in a preview made from a template with a service entry, the application reaches the
-copy of the service, and no pod of another namespace, production's included, reaches it or is
-reached by it. In ehos-tools, `ehosctl`'s commands from step 1 checked against the cluster.
-Depends on steps 1 to 3. Ends with D-188's last two Confirmation tests passing in CI's Cluster job.
+A cluster test, in `test/cluster/utility_service_test.exs`: in a preview made from a template with
+a service entry for the converter from `services`, the caller reaches the copy of the service at
+the address it is given, and no pod of another namespace, production's included, reaches the copy
+or is reached by it. Depends on steps 1 to 3. Ends with that D-188 Confirmation test passing in
+CI's Cluster job. `ehosctl`'s commands against the cluster wait for an ehosctl release that holds
+them ([#1789](https://github.com/EmpoweredHouse/eh-os/issues/1789)).
 
 ### 6 · The architecture, the pages and the changelog
 

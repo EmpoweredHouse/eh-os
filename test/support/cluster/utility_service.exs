@@ -29,6 +29,13 @@
 # - `"agree_application"` and `"withdraw_application"`, with the same: gives or withdraws the
 #   application's side of that service agreement, as the caller's tab does (D-175, #1619): the
 #   service names a host outside, so the service agreement holds only once that side agrees.
+# - `"preview"`, with `template`, `service`, `caller`, `production`, `preview`, `image` and
+#   `manifest` (the caller's): D-188's path to a copy (#1790). Sets the service entry on
+#   `template`, made on the first run, for `caller` and `service` from `production`, and gives its
+#   application's side for the hosts the service names there, as the service's page and Approvals
+#   do. Makes `preview`, an ephemeral environment of `caller` from `template`, removing one an
+#   earlier run left first, and deploys `image` with `manifest` there, as the console does. Prints
+#   the caller's deployment there and each copy in force there.
 # - `"remove"`, with `ephemeral`: removes that environment. Prints whether it was, or why it was
 #   refused, so a test's exit does not fail on it.
 
@@ -38,11 +45,17 @@ alias Ehos.Applications
 alias Ehos.Applications.EhosYaml
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
+alias Ehos.Deployments
+alias Ehos.Deployments.Deployment
 alias Ehos.Environments
+alias Ehos.Environments.Templates
 alias Ehos.Promotions
 alias Ehos.Repo
 alias Ehos.RoleBindings
 alias Ehos.Services.Agreements
+alias Ehos.TemplateEntries
+
+import Ecto.Query, only: [from: 2]
 
 given = Map.new(binding())
 
@@ -138,6 +151,75 @@ agreed_to_hosts = fn admin, service_id, caller_id, environment_id ->
   Agreements.agree_for_application(admin, service_id, caller_id, environment_id, hosts)
 end
 
+# The template, made on the first run, with the service entry and its application's side.
+entry_given = fn admin ->
+  template =
+    Templates.get_template_by_name(given.template) ||
+      case Templates.create(admin, %{"name" => given.template}) do
+        {:ok, template} -> template
+        {:error, reason} -> raise "the template #{given.template} was refused: #{inspect(reason)}"
+      end
+
+  {:ok, listed} =
+    TemplateEntries.set_service_entry(
+      admin,
+      given.caller,
+      template.name,
+      given.service,
+      given.production
+    )
+
+  # The converter names a host outside: the copy is skipped until the application's side agrees.
+  {:ok, _agreed} =
+    TemplateEntries.agree_service_entry(
+      admin,
+      given.caller,
+      template.name,
+      given.service,
+      listed.hosts
+    )
+
+  template
+end
+
+# A new preview each run: one an earlier run left is removed first, so the copy in it is the one
+# this run's deployment makes.
+preview_environment = fn admin, template ->
+  with %Environments.Environment{} = left <- Environments.get_environment_by_name(given.preview),
+       {:error, reason} <- Ehos.EnvironmentLifecycle.remove(admin, left, given.preview) do
+    raise "#{given.preview}, left by an earlier run, was not removed: #{inspect(reason)}"
+  end
+
+  created_ephemeral.(admin, %{
+    "name" => given.preview,
+    "application" => given.caller,
+    "template" => template.name
+  })
+end
+
+previewed = fn admin ->
+  template = entry_given.(admin)
+  preview = preview_environment.(admin, template)
+
+  calling =
+    case Deployments.deploy(admin, preview, given.image, given.manifest) do
+      {:ok, deployment} -> active.(deployment)
+      {:error, reason} -> raise "the caller's preview was refused: #{inspect(reason)}"
+    end
+
+  in_force = Deployment.in_force()
+
+  copies =
+    Repo.all(
+      from d in Deployment,
+        where:
+          d.environment_id == ^preview.id and d.state in ^in_force and
+            not is_nil(d.from_template_id)
+    )
+
+  %{caller: deployment.(calling), copies: Enum.map(copies, deployment)}
+end
+
 removed = fn
   _admin, nil ->
     %{removed: false}
@@ -161,6 +243,7 @@ end
         "withdraw" -> agreement.(admin, &Agreements.withdraw/4)
         "agree_application" -> agreement.(admin, agreed_to_hosts)
         "withdraw_application" -> agreement.(admin, &Agreements.withdraw_for_application/4)
+        "preview" -> previewed.(admin)
         "remove" -> removed.(admin, Environments.get_environment_by_name(given.ephemeral))
       end
 
