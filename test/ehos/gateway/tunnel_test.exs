@@ -20,8 +20,9 @@ defmodule Ehos.Gateway.TunnelTest do
       bytes_out: 0,
       seen: System.monotonic_time(:millisecond),
       reason: "closed",
-      # No check runs here: a close reported to a name nobody holds goes nowhere.
-      checker: :no_checker
+      asking: false,
+      # No check runs here: what the tunnel tells the check comes to the test.
+      checker: self()
     }
 
     %{state: state, instance: instance}
@@ -46,11 +47,39 @@ defmodule Ehos.Gateway.TunnelTest do
     assert {:stop, :normal, {4001, "revoked"}, _state} =
              Tunnel.handle_info({:session_ended, "revoked"}, Map.put(state, :reason, ""))
 
-    assert {:stop, :normal, 1000, %{reason: "instance closed"}} =
-             Tunnel.handle_info({:tcp_closed, :socket}, Map.put(state, :reason, ""))
-
     assert {:stop, :normal, 1000, %{reason: "instance failed"}} =
              Tunnel.handle_info({:tcp_error, :socket, :econnreset}, Map.put(state, :reason, ""))
+  end
+
+  test "asks the check whether the session ended when the instance closes, and closes with its answer",
+       c do
+    session = c.state.session
+    assert {:ok, asking} = Tunnel.handle_info({:tcp_closed, c.state.socket}, c.state)
+    assert asking.asking
+    assert_receive {:"$gen_cast", {:ask, _tunnel, ^session}}
+
+    assert {:stop, :normal, {4001, "ended"}, %{reason: "session ended"}} =
+             Tunnel.handle_info({:session_ended, "ended"}, asking)
+
+    assert {:stop, :normal, 1000, %{reason: "instance closed"}} =
+             Tunnel.handle_info(:not_ended, asking)
+
+    assert {:stop, :normal, 1000, %{reason: "instance closed"}} =
+             Tunnel.handle_info(:unanswered, asking)
+  end
+
+  test "drops what the client sends while it waits for the check's answer", c do
+    asking = %{c.state | asking: true}
+
+    assert {:ok, %{bytes_in: 0, asking: true}} =
+             Tunnel.handle_in({"hello", opcode: :binary}, asking)
+
+    assert {:error, :timeout} = :gen_tcp.recv(c.instance, 0, 100)
+  end
+
+  test "ignores an answer it did not ask for", c do
+    assert Tunnel.handle_info(:not_ended, c.state) == {:ok, c.state}
+    assert Tunnel.handle_info(:unanswered, c.state) == {:ok, c.state}
   end
 
   test "pings a client that spoke lately, and closes one silent past ninety seconds", c do

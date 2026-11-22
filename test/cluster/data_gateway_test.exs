@@ -3,11 +3,10 @@ defmodule Ehos.Cluster.DataGatewayTest do
   # through the data gateway at data.<host>, with `ehosctl`'s own client (D-180), the session's
   # key and the gateway CA EHOS hands out (D-181), and signs in with TLS end to end against the
   # data CA EHOS handed out, so the gateway carries what it cannot read. A tunnel closes within the
-  # gateway's check of fifteen seconds when the session ends through EHOS's API (with 4001, or with
-  # 1000 once the keeper ends the backend, #1653), and a new one is refused then; the same holds when
-  # its person loses the role binding, which ends the session as revoked (FM-20). Either close's
-  # reason is shown alone once #1653 is fixed. It keeps an open tunnel while the governance plane is
-  # stopped, and refuses a new one then.
+  # gateway's check of fifteen seconds when the session ends through EHOS's API, with 4001 and the
+  # end reason, and a new one is refused then; the same holds when its person loses the role
+  # binding, which ends the session as revoked (FM-20). It keeps an open tunnel while the governance
+  # plane is stopped, and refuses a new one then.
   #
   # The people are ledger's readers in production, bound and given credentials in the governance
   # pod (test/support/cluster/data_gateway_people.exs). Not async: a test stops the governance plane.
@@ -145,12 +144,12 @@ defmodule Ehos.Cluster.DataGatewayTest do
     {200, _ended} = api(c.reader["token"], :delete, "/api/v1/sessions/#{c.session["id"]}")
 
     # The end has the operator remove the session's role, which CloudNativePG drops, and the
-    # keeper's next sweep ends the backend: the gateway then closes with 1000, "instance closed",
-    # often before its check closes with 4001 and the end reason (#1653). The check bounds the
-    # close at its fifteen seconds; the reason it sends is shown alone once #1653 is fixed. The
-    # gateway then refuses a new tunnel for the session's end.
+    # keeper's next sweep ends the backend, often before the gateway's check finds the end: the
+    # gateway then asks its check whether the session ended before it closes, so the client is
+    # told the end reason either way (#1653). The gateway then refuses a new tunnel for the
+    # session's end.
     assert_receive {:tunnel, {:closed, _tunnel, close}}, @check_ms
-    assert {close.code, close.end_reason} in [{4001, :ended}, {1000, nil}]
+    assert {close.code, close.end_reason} == {4001, :ended}
     {:ok, _again} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
 
     assert {:refused, _tunnel, %{status: 409, reason: :ended, end_reason: :ended}} =
@@ -170,12 +169,11 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
     # Each pass of EHOS's session watch, every ten seconds, ends a session whose person no longer
     # holds the role binding as revoked, often before the gateway's check finds it; the keeper then
-    # ends the backend, and the gateway closes with 1000, "instance closed", before its check
-    # closes with 4001 and the end reason, as when the session ends through the API (#1653). The
-    # check bounds the close at its fifteen seconds; the reason it sends is shown alone once #1653
-    # is fixed. Until then EHOS's API and the gateway's refusal of a new tunnel show the reason.
+    # ends the backend, and the gateway asks its check whether the session ended before it closes,
+    # as when the session ends through the API (#1653): the close carries the end reason either
+    # way, as do EHOS's API and the gateway's refusal of a new tunnel.
     assert_receive {:tunnel, {:closed, _tunnel, close}}, @check_ms
-    assert {close.code, close.end_reason} in [{4001, :revoked}, {1000, nil}]
+    assert {close.code, close.end_reason} == {4001, :revoked}
 
     # A check that finds the session unheld closes with 4001 at once, and ends the session a
     # moment after.

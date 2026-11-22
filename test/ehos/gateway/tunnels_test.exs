@@ -159,6 +159,111 @@ defmodule Ehos.Gateway.TunnelsTest do
     end
   end
 
+  test "tunnels asking whether their sessions ended share one check brought forward", c do
+    checker = start_checker(c.registry)
+    test = self()
+
+    tunnels =
+      for {tunnel, session} <- [{"t-1", "s-ended"}, {"t-2", "s-ended"}, {"t-3", "s-live"}],
+          do: asking_tunnel(c.registry, checker, tunnel, session, test)
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, open, [], %DateTime{} ->
+      send(test, {:open, Enum.sort_by(open, & &1.tunnel)})
+      {:ok, %{close: [{"s-ended", "ended"}], acknowledged: []}}
+    end)
+
+    for tunnel <- tunnels, do: send(tunnel, :ask)
+
+    assert_receive {:answer, "t-1", {:session_ended, "ended"}}
+    assert_receive {:answer, "t-2", {:session_ended, "ended"}}
+    assert_receive {:answer, "t-3", :not_ended}
+
+    assert_received {:open,
+                     [
+                       %{tunnel: "t-1", session: "s-ended"},
+                       %{tunnel: "t-2", session: "s-ended"},
+                       %{tunnel: "t-3", session: "s-live"}
+                     ]}
+
+    # One check answered all three; the interval's next check finds none asking.
+    assert :sys.get_state(checker).asking == %{}
+    Hammox.verify!()
+  end
+
+  test "a tunnel asking is told its session has not ended when the governance plane does not answer",
+       c do
+    checker = start_checker(c.registry)
+    tunnel = asking_tunnel(c.registry, checker, "t-1", "s-1", self())
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, [_open], [], %DateTime{} ->
+      {:error, :unavailable}
+    end)
+
+    send(tunnel, :ask)
+
+    assert_receive {:answer, "t-1", :not_ended}
+  end
+
+  test "the interval's check answers a tunnel asking before the brought-forward one runs", c do
+    checker = start_checker(c.registry, ask_delay: :timer.hours(1))
+    tunnel = asking_tunnel(c.registry, checker, "t-1", "s-1", self())
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, [_open], [], %DateTime{} ->
+      {:ok, %{close: [{"s-1", "revoked"}], acknowledged: []}}
+    end)
+
+    send(tunnel, :ask)
+    _state = :sys.get_state(checker)
+    check(checker)
+
+    assert_receive {:answer, "t-1", {:session_ended, "revoked"}}
+
+    # The brought-forward check, when it comes, has nothing to ask.
+    send(checker, :early_check)
+    assert :sys.get_state(checker).early == nil
+  end
+
+  defp start_checker(registry, opts \\ []) do
+    checker = :"checker_#{System.unique_integer([:positive])}"
+
+    settings = %Settings{
+      governance: "",
+      governance_ca: "",
+      token_file: "",
+      certificate: "",
+      replica: "g",
+      port: 8443,
+      health_port: 4001,
+      max_tunnels: 500,
+      connections_per_client: 20
+    }
+
+    defaults = [settings: settings, interval: :timer.hours(1), ask_delay: 20, tunnels: registry]
+    start_supervised!({Checker, [name: checker] ++ Keyword.merge(defaults, opts)})
+
+    checker
+  end
+
+  # A registered tunnel that asks the check when told to, and passes the answer on to the test.
+  defp asking_tunnel(registry, checker, tunnel, session, test) do
+    pid =
+      spawn_link(fn ->
+        :ok = Tunnels.register(registry, tunnel, session)
+        send(test, {:registered, tunnel})
+
+        receive do
+          :ask -> :ok = Checker.ask(checker, session)
+        end
+
+        receive do
+          answer -> send(test, {:answer, tunnel, answer})
+        end
+      end)
+
+    assert_receive {:registered, ^tunnel}
+    pid
+  end
+
   # A check now, as its timer would run it, waited for.
   defp check(checker) do
     send(checker, :check)
