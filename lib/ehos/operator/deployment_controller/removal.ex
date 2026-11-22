@@ -114,18 +114,19 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   defp outside_reclaimed(conn, binding, resource) do
     with :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
-         {:ok, settings} <- Target.settings() do
-      if gone?(settings, binding),
-        do: External.left(conn, binding, settings),
-        else:
-          External.dropped(conn, binding, settings, uid(resource), fn ->
-            schema_dropped(conn, binding, settings)
-          end)
-    end
+         {:ok, settings} <- Target.settings(),
+         do: outside_dropped(conn, binding, resource, settings)
   end
 
-  defp gone?(settings, binding),
-    do: match?(%{gone: true}, Map.get(settings.external_resources, binding.resource))
+  defp outside_dropped(conn, binding, resource, settings) do
+    if match?(%{gone: true}, Map.get(settings.external_resources, binding.resource)) do
+      External.left(conn, binding, settings)
+    else
+      External.dropped(conn, binding, settings, uid(resource), fn ->
+        schema_dropped(conn, binding, settings)
+      end)
+    end
+  end
 
   # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none
   # to spare, and only grants on a schema about to go: it is stopped first, its pod with it. Every
