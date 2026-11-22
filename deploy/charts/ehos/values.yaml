@@ -383,7 +383,10 @@ dataResources:
   # starting with `ehos_` or `pg_`. Give the `host` as the certificate writes it, with its
   # trailing dot if it has one, as Cloud SQL's has. Do not take an entry away, or change its
   # `host`, `port` or `database`, while a resource binding names it: the upgrade is then refused
-  # before it changes anything.
+  # before it changes anything. Set `gone: true` on an entry when its database is gone for good.
+  # EHOS then checks nothing there, and the teardown of an ephemeral environment bound to it drops
+  # nothing. The upgrade refuses `gone: true` while an environment that is not removed is bound
+  # to it. Take the entry away once no resource binding names it.
   external: []
   # -- Takes a non-empty `external` list. This version of EHOS offers a database outside the
   # installation for development only, until its check is settled on Cloud SQL and RDS. Set it

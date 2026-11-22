@@ -67,6 +67,30 @@ tests:
             managingRoleSecret: billing-managing-role
             administratorRole: alice@example.com
 
+  # D-192: a database marked gone is written as any other; only the operator's settings say it.
+  - it: writes the object of a database marked gone as any other
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          database: apps
+          ca: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfake
+            -----END CERTIFICATE-----
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          gone: true
+    asserts:
+      - hasDocuments:
+          count: 7
+      - notExists:
+          path: spec.gone
+        documentSelector:
+          path: kind
+          value: EhosResource
+
   - it: leaves the administrator's role out of the object when the entry names none
     set:
       dataResources.external:
