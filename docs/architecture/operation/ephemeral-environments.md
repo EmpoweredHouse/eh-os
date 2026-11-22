@@ -107,8 +107,9 @@ never production's. The application gets a service agreement for the copy, which
 environment template, and the copy's address.
 
 The deployment is refused, naming the service, when the copy cannot be made. A name both use, no
-room in the quota and a secret with no value there each refuse it. Each later deployment there is
-refused the same way until the entry is removed or the cause is gone. EHOS skips an entry, and
+room in the quota and a secret with no value there are among what refuses it. Each later
+deployment there is refused the same way until the entry is removed or skipped, or the cause is
+gone. EHOS skips an entry, and
 records why, in these cases:
 
 - whoever set it no longer may deploy the service;
@@ -118,9 +119,10 @@ records why, in these cases:
 - the service needs a database, which a copy never gets.
 
 A person who may deploy the service sets an entry, on the service's page. A person who may approve
-the application's releases agrees to its hosts, on Approvals. Either of them removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
+the application's releases agrees to its hosts, or withdraws that agreement, on Approvals. Either of them removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
 Each of these, and a lost right, reaches the environment only at the application's next deployment
-there. Until then, or until the environment expires, the copy runs and the application calls it.
+there. Until then, or until the environment is taken down, the copy runs and the application
+calls it.
 That deployment withdraws a copy the environment template no longer gives. How the copy is reached
 and kept apart: [kinds of workload](../application/workload-kinds.md).
 

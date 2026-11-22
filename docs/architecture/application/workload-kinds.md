@@ -56,8 +56,9 @@ A **utility service** is an application of another kind
 - **It is copied into an application's ephemeral environments.** An environment template's service
   entry names, for one application, a utility service and a production environment. An ephemeral
   environment of that application made from that environment template, such as a pull request
-  preview, gets a copy of the build active there. It gets it when its version asks for the
-  service, unless the person who made it opted out of the environment template's entries. The copy
+  preview, gets a copy of the build active there. The environment gets the copy when its version
+  asks for the service, unless the person who made it opted out of the environment template's
+  entries. The copy
   runs with that environment's secrets or the environment template's defaults. Only that
   application's pods there reach it ([D-188](../../adr/0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md)). A person who may deploy the service sets the entry. A
   person who may approve the application's releases agrees to its hosts. Either of them removes
@@ -104,9 +105,9 @@ a deployment of either side, also while the service's rollout is stalled
 [`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)). EHOS
 refuses to deploy an application to a production environment where a utility service it asks for
 has no active deployment, so a first rollout of the service that fails takes no address from a
-caller, and in an ephemeral environment of its own gives it no address
-([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)). An
-environment template can copy the service there, as below. It
+caller ([`Ehos.Deployments.Checks.services_deployed/2`](../../../lib/ehos/deployments/checks.ex)).
+In an ephemeral environment of the application, EHOS deploys it with no address, unless an
+environment template copies the service there, as below. It
 refuses a deployment of the service that serves nothing while a service agreement names it, and
 takes down an ephemeral environment's callers with the service, so no other path takes the service
 from under them. A build
@@ -119,15 +120,16 @@ In such an ephemeral environment, the application's deployment makes each copy t
 environment template's service entries give. It does so under the environment's lock, with a
 service agreement that names the environment template and with the copy's address. A copy that
 cannot be made refuses the deployment, naming the service. A name both use, no room in the quota
-for both and a secret of the service with no value there each refuse it. Each later deployment
-there is refused the same way until the entry is removed or the cause is gone. The deployment
+for both and a secret of the service with no value there are among what refuses it. Each later
+deployment there is refused the same way until the entry is removed or skipped, or the cause is
+gone. The deployment
 records each entry it skipped and why. Before it counts the quota, it withdraws a copy the
 environment template no longer gives
 ([`Ehos.Deployments.Copies`](../../../lib/ehos/deployments/copies.ex),
 [`test/ehos/service_copies_test.exs`](../../../test/ehos/service_copies_test.exs)). On a
 cluster, the application there reaches its copy at the address it is given. No pod of another
 namespace, production's included, reaches the copy. The copy reaches none of production's pods
-directly; through the ingress controller it reaches production's public addresses, as every pod
+directly. Through the ingress controller it reaches production's public addresses, as every pod
 does ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)).
 On the service's page, the console sets and removes an entry. On Approvals, it agrees to an entry's
 hosts and removes the entry. It marks a copy's service agreement on the application's ephemeral
@@ -169,7 +171,7 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **A copy made again while its old object is still deleted.** When a copy is withdrawn and made
   again within seconds, the new copy can be written onto the object the cluster still deletes.
   Nothing then runs, and the application's calls to the service there fail until the environment
-  expires
+  is taken down
   ([#1781](https://github.com/EmpoweredHouse/eh-os/issues/1781)).
 - **A copy's own deployments are listed nowhere.** The application's ephemeral environment marks
   the copy's service agreement, but the service's page and its history in the API do not list the
