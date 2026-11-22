@@ -30,11 +30,12 @@ GitHub (`docs/releases.md`).
   environment's template entries must be on.
   - The copy is the build that is active in the entry's production environment. A build that is
     still rolling out there is not copied. The application may call the copy.
-  - EHOS refuses the deployment and names the service in three cases: the copy does not fit the
-    quota, a secret of the service has no value there, or the copy's name is taken.
-  - EHOS skips an entry in four cases: the service needs a database, the source has no active
-    build, the hosts are not agreed, or the person who set or agreed it lost that right. The
-    deployment's record names each entry skipped and why.
+  - EHOS refuses the deployment when a copy cannot be made there, and names the service. For
+    example, a secret of the service has no value there, or the copy's name is taken or too long.
+    A deployment that does not fit the quota names the services it copies.
+  - EHOS skips an entry when the copy cannot be given. For example, the service needs a database,
+    the source has no active build, the hosts are not agreed, or the person who set or agreed it
+    lost that right. The deployment's record names each entry skipped and why.
   - A removed entry, a withdrawn agreement or a lost right reaches a preview at the application's
     next deployment there. Until then, the copy stays. Before it counts the quota, that deployment
     withdraws a copy whose entry is gone or skipped, or that the version no longer asks for.
@@ -51,7 +52,8 @@ GitHub (`docs/releases.md`).
 
 - EHOS takes Phoenix 1.8.17, which corrects EEF-CVE-2026-128361 and EEF-CVE-2026-129344, and
   Phoenix PubSub 2.4.1, which it needs. EHOS uses no Phoenix Presence and declares no channel. Its
-  only broadcasts are `disconnect` messages with an empty payload, so neither advisory reached it.
+  only broadcasts to browsers are `disconnect` messages with an empty payload, so neither advisory
+  reached it.
 - EHOS takes Phoenix LiveView 1.1.34, which corrects EEF-CVE-2026-126334. With an earlier
   version, a browser could open a console page again and skip the checks of its group of pages.
   Each console page also checks the person who is signed in, so no page opened that way.
