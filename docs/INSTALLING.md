@@ -883,12 +883,18 @@ What you need first:
 Do these steps on a Cloud SQL instance before step 1. Run each `gcloud` command as a person who
 may change the instance. Below, the instance is `billing`.
 
-1. Make the instance refuse connections without TLS, and give it a certificate that names the
-   instance. Clients that verify the old certificate of the instance fail after this change:
+1. Make the instance refuse connections without TLS, give it a certificate that names the
+   instance, and let Cloud SQL rotate that certificate. Clients that verify the old certificate
+   of the instance fail after this change:
 
    ```bash
-   gcloud sql instances patch billing --ssl-mode=ENCRYPTED_ONLY --server-ca-mode=GOOGLE_MANAGED_CAS_CA
+   gcloud sql instances patch billing --ssl-mode=ENCRYPTED_ONLY --server-ca-mode=GOOGLE_MANAGED_CAS_CA --server-certificate-rotation-mode=AUTOMATIC_ROTATION_DURING_MAINTENANCE
    ```
+
+   The certificate of the instance is valid for 1 year. With this mode, Cloud SQL rotates it
+   during a maintenance update, up to 180 days before it expires. If you skip the maintenance
+   updates, rotate it yourself with `gcloud sql ssl server-certs` before it expires. Without a
+   valid certificate, EHOS and the applications cannot connect.
 
 2. Read the DNS name that the certificate names:
 
@@ -908,13 +914,16 @@ may change the instance. Below, the instance is `billing`.
    gcloud sql ssl server-ca-certs list --instance=billing --format="value(cert)" > billing-ca.pem
    ```
 
-   The file holds the root CA and the sub CA of the region. Google signs the certificate of the
-   instance with them for 1 year, and renews it under the same CAs.
-5. Make your own role, with its password in a file that only you can read. `gcloud` does not ask
-   for a password; it takes the password from `--password`:
+   The file holds the root CA and the sub CA of the region. A rotated certificate of the
+   instance has the same CAs, so the file stays correct.
+5. Make your own role. `gcloud sql users create` does not ask for a password, and other users of
+   your machine can read a `--password` on its command line. Put the password in a flags file
+   that only you can read, give the file to `gcloud`, and then delete the file:
 
    ```bash
-   gcloud sql users create your_role --instance=billing --password="$(cat your-role.password)"
+   (umask 077 && printf -- "--password: '%s'\n" "$(cat your-role.password)" > your-role.flags.yaml)
+   gcloud sql users create your_role --instance=billing --flags-file=your-role.flags.yaml
+   rm your-role.flags.yaml
    ```
 
    Cloud SQL makes the role a member of `cloudsqlsuperuser`. That role may create roles and
