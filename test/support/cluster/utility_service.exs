@@ -39,8 +39,9 @@
 # - `"developer"`, with `caller`, `template` and `run` (a number unique to the test run): a person
 #   invited as the console invites when it sends no mail, joined through the sign-in link it hands
 #   over, and given a password of their own, as the settings page sets it, since only a password
-#   signs a terminal in (D-89); bound `ehos.platform_operator` at the whole platform, which deploys
-#   the service, and `ehos.process_owner` on `caller`, which approves its releases (#1789). Makes
+#   signs a terminal in (D-89); bound `ehos.platform_operator` on the service `converter` alone,
+#   which deploys it, the service's side, and `ehos.process_owner` on `caller`, which approves its
+#   releases, the application's side (#1789). Makes
 #   `template` on the first run, and removes a service entry an earlier run left on it for `caller`.
 #   Prints the person's id, address and password: the password is a credential, and the test never
 #   prints it.
@@ -253,6 +254,7 @@ end
 
 developer = fn admin ->
   calling = Applications.get_application_by_name(given.caller) || raise "no #{given.caller}"
+  service = Applications.get_application_by_name("converter") || raise "no converter"
 
   template =
     Templates.get_template_by_name(given.template) ||
@@ -269,7 +271,7 @@ developer = fn admin ->
   end
 
   {person, password} = joined.(admin, "developer-#{given.run}@utility-service.test")
-  bound.(admin, person, "ehos.platform_operator", :platform)
+  bound.(admin, person, "ehos.platform_operator", {:application, service.id})
   bound.(admin, person, "ehos.process_owner", {:application, calling.id})
 
   %{id: person.id, email: person.email, password: password}

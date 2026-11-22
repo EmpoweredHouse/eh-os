@@ -27,7 +27,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   # preview, `converter-caller-preview`, is removed when its test ends.
   use Ehos.ClusterCase, async: false
 
-  import Ehos.Ehosctl, only: [binary!: 0, json!: 2, login!: 3, run: 2, shown: 1, terminal!: 3]
+  import Ehos.Ehosctl,
+    only: [binary!: 0, json: 1, json!: 2, login!: 3, run: 2, shown: 1, terminal!: 3]
 
   alias Ehos.Dev.Cluster
 
@@ -290,9 +291,12 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert set_by == terminal.person
 
     # Hosts other than those the service names are refused, and nothing is agreed.
-    {status, refused} = run(terminal, entry ++ ["agree" | place] ++ ["--host", "other.example:443"])
+    {status, refused} =
+      run(terminal, entry ++ ["agree" | place] ++ ["--host", "other.example:443", "--json"])
+
     assert status == 1, "agree to another host exited #{status}:\n#{shown(refused)}"
-    assert refused =~ "hosts_changed"
+    assert %{"error" => %{"code" => "hosts_changed"}} = json(refused)
+    assert [%{"application_agreed_by_id" => nil}] = held()
 
     agreed = json!(terminal, entry ++ ["agree" | place] ++ Enum.flat_map(hosts, &["--host", &1]))
     assert agreed["service_entry"]["application_side"] == "agreed"
@@ -305,7 +309,13 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert [%{"application_agreed_by_id" => nil}] = held()
 
     removed = json!(terminal, entry ++ ["remove" | place])
-    assert removed == %{"application" => @caller, "template" => @ehosctl_template, "service" => "converter"}
+
+    assert removed == %{
+             "application" => @caller,
+             "template" => @ehosctl_template,
+             "service" => "converter"
+           }
+
     assert held() == []
   end
 
@@ -441,7 +451,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
   end
 
   # A developer signed in to the released `ehosctl` in a terminal of their own, whose directory is
-  # removed when the test ends: bound to deploy the converter and to approve the caller's releases.
+  # removed when the test ends: bound to deploy the converter alone, the service's side, and to
+  # approve the caller's releases, the application's side.
   # `person` is their id.
   defp developer_terminal! do
     case :inet.getaddr(String.to_charlist(Cluster.host()), :inet) do
@@ -462,7 +473,9 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       end
 
     # In the repository, the user's alone, as ehosctl asks of where it keeps a sign-in.
-    root = Path.expand("_build/cluster-tests/service-entries-#{System.unique_integer([:positive])}")
+    root =
+      Path.expand("_build/cluster-tests/service-entries-#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(root)
     File.chmod!(root, 0o700)
     on_exit(fn -> File.rm_rf!(root) end)
