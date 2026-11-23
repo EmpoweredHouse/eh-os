@@ -164,8 +164,9 @@ listener, and the gateway reach nothing but DNS, that listener and the data rela
 The data relay runs in the data's namespace beside the keeper, with no access to the cluster's
 API and no Secret (`deploy/charts/ehos/templates/relay.yaml`, `Ehos.Relay`). The gateway names
 the session's instance to it in one line; the relay connects only to an instance the chart lists,
-and from then copies the bytes each way. Only the gateway's pods reach the relay, and the relay
-reaches nothing but DNS and the instances' PostgreSQL (`deploy/charts/ehos/tests/relay_test.yaml`,
+and from then copies the bytes each way. A new relay pod is ready only once the instances that
+answer admit its address (`Ehos.Relay.Admission`). Only the gateway's pods reach the relay, and
+the relay reaches nothing but DNS and the instances' PostgreSQL (`deploy/charts/ehos/tests/relay_test.yaml`,
 `test/cluster/data_gateway_network_test.exs`). Each instance admits a session's role, by its
 name's pattern, from the relay's pods and refuses it from anywhere else, before it asks for a
 password: from a pod of an application bound to the instance, it is refused

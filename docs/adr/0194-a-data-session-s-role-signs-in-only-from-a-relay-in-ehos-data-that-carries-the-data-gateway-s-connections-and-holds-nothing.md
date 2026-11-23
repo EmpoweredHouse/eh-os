@@ -85,8 +85,12 @@ pattern fails closed where a group fails open.
   waits for the zero byte as it waited for the instance's connection. What it reports to a client
   does not change.
 - **The network.** The relay's pods admit the gateway's pods alone, on 5433, and reach the
-  instances' pods on 5432, and DNS. The instances admit the relay's pods on 5432; they no longer
-  admit the gateway's.
+  instances' pods on 5432, and DNS, and not the API server. No other pod of `ehos-data` reaches
+  them. The instances admit the relay's pods on 5432; they no longer admit the gateway's.
+- **Ready once admitted.** A new relay pod is ready only once each instance that answers asks it
+  for a password as a session's role (`ehos_s_` and 20 zeros) instead of refusing it by `pg_hba`:
+  its startup probe asks, and closes before it answers. So it takes no connection before
+  CloudNativePG has written its address.
 - **`pg_hba`.** Before the catch-all:
   `hostssl apps "/^ehos_s_[a-z0-9]{20}$" ${podselector:relay} scram-sha-256` and
   `host all "/^ehos_s_[a-z0-9]{20}$" all reject`. With no relay pod running, CloudNativePG leaves
@@ -116,8 +120,7 @@ pattern fails closed where a group fails open.
   It leaves out a pod once it is stopping (`pkg/reconciler/podselector/reconciler.go` skips a pod
   with a deletion timestamp), but until the instance reloads, a pod of another namespace given the
   same address passes `pg_hba`; it still needs the session's password, which only the person's
-  client knows (D-171). A new relay pod takes no session until CloudNativePG has written its
-  address.
+  client knows (D-171).
 - Bad, because a test's client that signs in as a session's role from `ehos-data` must stand in for
   the relay: it carries the relay's labels and is never ready, so the relay's Service does not send
   it the gateway's connections.
@@ -129,14 +132,17 @@ pattern fails closed where a group fails open.
 
 ### Confirmation
 
-- The cluster test of the data gateway: a session's role signs in through the gateway, and the same
-  role with the same password from a pod in an environment namespace bound to the instance is
-  refused by `pg_hba`.
+- The cluster test of the data gateway: a session's role signs in through the gateway; from a pod
+  in an environment namespace bound to the instance, the same role is refused by `pg_hba`
+  (`invalid_authorization_specification`) while another role reaches the password check.
+- The cluster test of the gateway's network: the gateway reaches the relay and no instance, and the
+  relay reaches the instances and not the API server.
 - Chart tests: the instance's `pg_hba` lines and their order, the relay's `podSelectorRef`, the
   relay's Deployment holds no token and no Secret, and the network rules above.
 - Unit tests: the relay admits only a listed host on 5432, answers the zero byte, copies bytes each
   way, and closes on a header that is late, long or unlisted; the gateway sends the line and
-  waits for the byte.
+  waits for the byte; the startup probe counts an instance refusing by `pg_hba` and no other
+  answer.
 
 ## Pros and cons of the options
 
