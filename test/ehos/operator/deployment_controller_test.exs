@@ -1296,6 +1296,32 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                  "passwords in ehos-data are deleted."
     end
 
+    # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
+    # ehos-data. A binding whose check never passed wrote no password: the Secrets of that name
+    # are a kept binding's, and stay.
+    test "on a database marked gone, keeps the passwords in ehos-data that the binding did not write",
+         %{cluster: cluster} do
+      environment_object(cluster, "ephemeral")
+      checked(cluster, "False", "reachable: The database does not answer.")
+      run(:add, deployment() |> reclaiming())
+      flush_writes()
+      kept = %{@binding | application: "ledger-production", environment: "kept"}
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role))
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      result = run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+
+      for role <- [:owner, :app] do
+        assert fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+      end
+
+      assert [%{reason: "DataLeft", message: message}] = result.events
+      assert message =~ "and the deployment wrote no password in ehos-data."
+    end
+
     test "waits on a database marked gone until its EhosResource reports it", %{
       cluster: cluster
     } do
@@ -1431,6 +1457,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       }
     })
   end
+
+  # A role's password in ehos-data, as the operator wrote it for `binding`.
+  defp kept_password(binding, role),
+    do: Binding.password(binding, role, @stopped, "ehos-data", external_settings())
 
   # The operator's check of a database marked gone (D-192).
   defp reported_gone(cluster) do
