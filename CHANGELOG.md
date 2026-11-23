@@ -28,13 +28,14 @@ GitHub (`docs/releases.md`).
 
 - The log-in page of the console refuses a password after 10 attempts for one email address in
   15 minutes, and after 50 attempts from one network address when EHOS ends the console's TLS
-  itself. Each pod of the governance plane counts apart. The refusal tells the person when to
-  try again. EHOS does not check the password that it refuses, also when it is correct. Anyone
-  can use up the attempts for an email address. The person can then sign in with a sign-in link,
-  or with a password when the 15 minutes end. `ehosctl login` signs in on the same page, so the
-  same limit applies to it. The audit record shows one refusal for each period of 15 minutes, not
-  one for each attempt. Wrong passwords are recorded within the bound that applies to the other
-  refusals of the log-in page: past 60 a minute, EHOS counts them in its logs only.
+  itself. Correct passwords count as attempts too. Each pod of the governance plane counts apart.
+  The refusal tells the person when to try again. EHOS does not check the password that it
+  refuses, also when it is correct. Anyone can use up the attempts for an email address. If EHOS
+  sends mail, the person can then sign in with a sign-in link. If not, the person waits until the
+  15 minutes end. `ehosctl login` signs in on the same page, so the same limit applies to it. The
+  audit record shows one refusal for each period of 15 minutes, not one for each attempt. Wrong
+  passwords are recorded within the bound that applies to the other refusals of the log-in page:
+  past 60 a minute, EHOS counts them in its logs only.
 - A data session's role now signs in to its instance only from the pods of the data relay. The
   data relay is a new part of EHOS beside the instances. It carries the connections of the data
   gateway. An instance refuses the role from a pod of an application that uses the same instance.
