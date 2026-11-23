@@ -382,7 +382,7 @@ defmodule Ehos.GatewayTest do
     if done, do: {conn, status, headers}, else: upgrade_answer(conn, ref, status, headers)
   end
 
-  # The next responses on this connection; a message that is not its own is left aside.
+  # The next responses on this connection; a message that is not its own is dropped.
   defp next(conn) do
     receive do
       message ->

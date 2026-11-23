@@ -186,6 +186,24 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert [%Event{reason: "not_applied"}] = events("data.session.tunnel")
     end
 
+    test "records a refusal on the pool it is given, the gateway's", c do
+      test = self()
+      pool = Process.whereis(Repo)
+
+      Hammox.stub(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, _increment ->
+        send(test, {:counted_on, Repo.get_dynamic_repo()})
+        {:allow, 1}
+      end)
+
+      other = DataAccessFixtures.session_key()
+
+      assert DataAccess.resolve_tunnel(request(c, key: other.fingerprint), repo: pool) ==
+               {:error, :refused}
+
+      assert_received {:counted_on, ^pool}
+      assert [%Event{reason: "not_the_key"}] = events("data.session.tunnel")
+    end
+
     @tag evidence: "FM-21"
     test "does not record another key past the replica's bound, whichever session it names", c do
       other = DataAccessFixtures.session_key()
@@ -199,8 +217,15 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert_received {:hit, ^replica, 60_000, 60, 1}
       assert events("data.session.tunnel") == []
 
-      assert DataAccess.resolve_tunnel(request(c, session: Ecto.UUID.generate())) ==
+      another = insert_session(c, person_fixture())
+
+      assert DataAccess.resolve_tunnel(request(c, session: another.id, key: other.fingerprint)) ==
                {:error, :refused}
+
+      another_key = "data.session.tunnel_refused:session:#{another.id}"
+      assert_received {:hit, ^another_key, 60_000, 60, 1}
+      assert_received {:hit, ^replica, 60_000, 60, 1}
+      assert events("data.session.tunnel") == []
 
       ended = insert_session(c, c.person, ended_at: DateTime.utc_now(), end_reason: :ended)
 

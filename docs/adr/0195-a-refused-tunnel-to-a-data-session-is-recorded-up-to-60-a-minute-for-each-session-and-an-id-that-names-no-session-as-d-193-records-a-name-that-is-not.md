@@ -33,7 +33,8 @@ bound a refusal a caller can repeat at will, so that a loop cannot fill the reco
 
 - An auditor sees a client that tries a session with a key that is not its own, and a person's
   client that retries an ended session.
-- A client in a loop cannot fill the record, and cannot hide another session's refusals.
+- A client in a loop cannot fill the record, and hides as few refusals of other sessions as the
+  bound allows.
 - A refusal that names nothing EHOS holds is treated as D-46 treats a credential that names nobody.
 - One mechanism, D-145's and D-169's.
 
@@ -58,7 +59,7 @@ For an id that names no session:
 
 Chosen options: **4, "Recorded, bounded for each session"**, and **2, "Recorded as D-193 records a
 name that is not"**, because each refusal that names something EHOS holds is then a row, and a
-loop on one session hides no other.
+loop on one session hides no refusal in the decision at another.
 
 - **A refused tunnel** is a row of a new action, `data.session.tunnel`, recorded only when
   refused. The row names the session's application × environment, its person as `subject_id`, and
@@ -100,7 +101,7 @@ are covered now.
 - Good, because a client that tries a session with another key leaves a row against the session's
   person, and a person's client that retries an ended session leaves one too.
 - Good, because a loop on one session adds at most 60 rows a minute of each kind on each node, and
-  hides no refusal of another session.
+  hides no refusal in the decision at another session.
 - Good, because an auditor sees which session a refused read or end asked for, and whose it is.
 - Bad, because the bound is for each session, not for each person: a person with ten sessions in
   the hour can add ten times 60 rows a minute of each kind. Mitigation: D-116 limits a person to ten
@@ -159,7 +160,8 @@ are covered now.
 - Good, because every refusal it records names a session, so the key is always known.
 - Good, because another key is bounded at the replica too, so a client's rows do not grow with the
   session ids it knows.
-- Good, because a loop on one session hides nothing at another.
+- Good, because a loop on one session hides no refusal in the decision at another; another key is
+  hidden at the same replica only.
 - Bad, because a person's sessions together can add more rows than D-193's bound would.
 
 ### An id that names no session not recorded

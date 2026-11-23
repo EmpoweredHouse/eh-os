@@ -21,7 +21,7 @@ GitHub (`docs/releases.md`).
   `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
   ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
   EHOS records up to 60 of each kind a minute for each session on each node, and up to 60 of
-  another key a minute for each gateway pod.
+  another key a minute for each gateway pod on each node.
 - The audit record now keeps a read or an end of a data session that names no session. The row of
   a refused read or end now names the session and its person.
 

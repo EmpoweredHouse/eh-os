@@ -1155,7 +1155,7 @@ defmodule Ehos.DataAccess do
     {:error, {:ended, :revoked}}
   end
 
-  # Each answer by its shape: on_pool/2 returns whatever its function does, check_tunnels/2's too.
+  # Each answer by its shape: on_pool/2's success type joins its functions', check_tunnels/2's too.
   defp revoked_now({:ok, target}, _opts), do: {:ok, target}
   defp revoked_now({:error, refusal}, _opts), do: {:error, refusal}
 
