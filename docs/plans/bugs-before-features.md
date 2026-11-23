@@ -15,7 +15,7 @@ either loses work without a word or lets someone in who should not be.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · A generated project runs the queue of its effects and timers | ☐ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424) |
-| 2 · The log-in form limits failed attempts | ☐ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385) |
+| 2 · The log-in form limits failed attempts | ◐ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385) |
 | 3 · The keeper pulls a private image and sweeps every instance | ☐ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604) |
 | 4 · A branch cannot read the key of the CI GitHub App | ☐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394) |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
