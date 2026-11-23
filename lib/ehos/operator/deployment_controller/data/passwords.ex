@@ -16,6 +16,13 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
   @pending "ehos.empowered.house/pending"
 
   @doc """
+  Whether a password's copy is still pending: the Secret in `ehos-data` may not hold its password
+  yet.
+  """
+  @spec pending?(map()) :: boolean()
+  def pending?(copy), do: get_in(copy, ["metadata", "annotations", @pending]) == "true"
+
+  @doc """
   Writes each of `binding`'s two roles' passwords (D-55): once into `ehos-data`, which the operator
   may not read, and its copy into the environment, which it may. The copy is the one it knows the
   password by: without it, a new password replaces both. Answers the uid of each copy, which
@@ -72,7 +79,7 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
 
   defp found(conn, binding, role, copy, password, settings) do
     result =
-      if get_in(copy, ["metadata", "annotations", @pending]) == "true",
+      if pending?(copy),
         do: confirmed(conn, binding, role, copy, password, settings),
         else: kept(conn, binding, role, copy, password, settings)
 
