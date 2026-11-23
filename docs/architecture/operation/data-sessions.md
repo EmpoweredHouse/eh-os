@@ -66,8 +66,8 @@ no access to OpenBao, and a client proves its
 session with a key that never leaves `ehosctl`, so the gateway carries what it cannot read for a
 client that enforces channel binding. The gateway reaches each instance through a data relay
 beside the instances, and an instance admits a session's role from the relay's pods alone, so a
-session's role signs in by the way the gateway checks, but for a pod given a stopped relay pod's
-address until the instance reloads (below)
+session's role signs in only through the gateway's checks. One exception is below: a pod that gets
+the address of a stopped relay pod, until the instance reloads its rules
 ([D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)). The relay holds no token, key or password, and copies the client's
 TLS with the instance. The gateway answers at a name of its own beside the
 console's, with a certificate from a CA of the installation's own, which `ehosctl` keeps from a
