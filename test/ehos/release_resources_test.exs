@@ -66,7 +66,49 @@ defmodule Ehos.ReleaseResourcesTest do
     end
   end
 
+  # D-192: the last check, for a binding made after the check before the upgrade read them.
+  test "fails when the chart marks gone a database a live environment's binding names" do
+    entry = bound_outside()
+
+    assert_raise RuntimeError, ~r/The chart marks #{entry.name} gone/, fn ->
+      Release.register_resources([Map.put(entry, :gone, true)])
+    end
+
+    assert [%{reason: "gone_bound"}] =
+             Repo.all(
+               from e in Ehos.Audit.Event,
+                 where: e.action == "resource.register" and e.outcome == :refused
+             )
+  end
+
   describe "the check before an upgrade" do
+    # D-192: a live environment bound there is removed or unbound first.
+    test "refuses a list that marks gone a database a live environment's binding names" do
+      entry = bound_outside()
+
+      error =
+        assert_raise RuntimeError, fn -> Release.refuse_moves([Map.put(entry, :gone, true)]) end
+
+      assert Exception.message(error) ==
+               "The chart marks #{entry.name} gone, which resource bindings of environments " <>
+                 "that are not removed name. Remove each such environment, or unbind it, " <>
+                 "first: its data there is kept. Then upgrade again. Helm changes nothing of " <>
+                 "the release."
+    end
+
+    test "passes a list that marks gone a database only a removed environment's binding names" do
+      entry = bound_outside()
+      [binding] = Repo.all(Ehos.Resources.Binding)
+      environment = Repo.get!(Ehos.Environments.Environment, binding.environment_id)
+      Repo.update!(Ecto.Changeset.change(environment, removed_at: DateTime.utc_now(:second)))
+
+      assert ExUnit.CaptureIO.capture_io(fn ->
+               assert Release.refuse_moves([Map.put(entry, :gone, true)]) == :ok
+             end) =~ "move no database"
+
+      assert Release.register_resources([Map.put(entry, :gone, true)]) == :ok
+    end
+
     # D-187: what the chart's Job before an upgrade runs, with the new list.
     test "refuses a list that takes away a database outside that a resource binding names" do
       entry = bound_outside()

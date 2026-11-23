@@ -69,8 +69,11 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   passwords. Only in an
   environment that says it is ephemeral, and only a schema no other deployment names:
   `ehos_<app>_<env>` writes `-` as `_`, so two bindings can name one schema.
+
+  On a database outside the installation that the chart marks gone for good, nothing is dropped
+  there and only the passwords go: the answer is `{:left, message}`, what was left (D-192).
   """
-  @spec reclaimed(K8s.Conn.t(), map()) :: Objects.result()
+  @spec reclaimed(K8s.Conn.t(), map()) :: Objects.result() | {:left, String.t()}
   def reclaimed(conn, resource) do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
@@ -106,15 +109,23 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
   # D-170: on a database outside the installation the roles are not objects the operator can read,
   # so the provisioning Job, asked to remove, checks them, runs the reclaim Job only for a schema
-  # of the binding's, and drops only the roles it marked when it made them.
+  # of the binding's, and drops only the roles it marked when it made them. On one the chart marks
+  # gone for good, nothing there is dropped (D-192).
   defp outside_reclaimed(conn, binding, resource) do
     with :ok <- grants_stopped(conn, binding),
          :ok <- stopped(conn, resource),
          {:ok, settings} <- Target.settings(),
-         do:
-           External.dropped(conn, binding, settings, uid(resource), fn ->
-             schema_dropped(conn, binding, settings)
-           end)
+         do: outside_dropped(conn, binding, resource, settings)
+  end
+
+  defp outside_dropped(conn, binding, resource, settings) do
+    if match?(%{gone: true}, Map.get(settings.external_resources, binding.resource)) do
+      External.left(conn, binding, settings)
+    else
+      External.dropped(conn, binding, settings, uid(resource), fn ->
+        schema_dropped(conn, binding, settings)
+      end)
+    end
   end
 
   # #652: a grants Job still running holds CPU the reclaim Job needs, on a node that may have none

@@ -507,9 +507,17 @@ defmodule Ehos.Operator.EnvironmentTest do
                  database: "apps",
                  address_ranges: ["10.20.0.0/24"],
                  managing_role_secret: "billing-managing-role",
-                 administrator_role: nil
+                 administrator_role: nil,
+                 gone: false
                }
              }
+
+      # D-192: the administrator marks a database gone for good.
+      assert {:ok, %{external_resources: %{"billing" => %{gone: true}}}} =
+               read.(Map.put(base, "externalResources", [Map.put(entry, "gone", true)]))
+
+      assert {:ok, %{external_resources: %{"billing" => %{gone: false}}}} =
+               read.(Map.put(base, "externalResources", [Map.put(entry, "gone", nil)]))
 
       assert {:ok,
               %{external_resources: %{"billing" => %{administrator_role: "alice@example.com"}}}} =
@@ -524,6 +532,7 @@ defmodule Ehos.Operator.EnvironmentTest do
             {[Map.delete(entry, "host")], "externalResources has an entry that lacks"},
             {[Map.put(entry, "addressRanges", [])], "externalResources has an entry that lacks"},
             {[Map.put(entry, "port", 0)], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "gone", "yes")], "externalResources has an entry that lacks"},
             {%{}, "externalResources is not a list"}
           ] do
         assert {:error, reason} = read.(Map.put(base, "externalResources", list))

@@ -16,7 +16,12 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   A Secret is deleted only once the Job dropped the roles, or found none of the binding's: a role
   of the same name that is another binding's, which its comment says, keeps the Job from dropping
   anything, and so keeps its password.
+
+  On a database the chart marks gone for good (D-192), `left/3` drops nothing there and deletes
+  the passwords alone.
   """
+
+  require Logger
 
   import Ehos.Operator.DeploymentController.Objects, only: [deleted: 6, each: 2]
 
@@ -88,6 +93,86 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
 
   defp removed({:unread, why}, name),
     do: {:error, "Reclaiming", "The removal Job #{name}'s result cannot be read now: #{why}"}
+
+  @doc """
+  Lets `binding`'s data go on a database the chart marks gone for good (D-192): nothing is dropped
+  there, its roles' password Secrets in `ehos-data` go, and the answer, `{:left, message}`, says
+  what was left, which the caller says in a warning of its log and an event. It waits until the
+  resource's `EhosResource` also reports `Gone`, so the governance plane, which reads that status
+  and not the operator's settings, records what was left when it deletes the binding.
+  """
+  @spec left(K8s.Conn.t(), Binding.t(), Ehos.Operator.Environment.t()) ::
+          {:left, String.t()} | Objects.error()
+  def left(conn, binding, %{external_resources: external}) do
+    %{gone: true} = Map.fetch!(external, binding.resource)
+
+    with :ok <- reported_gone(conn, binding.resource),
+         :ok <-
+           each([:owner, :app], fn role ->
+             deleted(
+               conn,
+               "v1",
+               "Secret",
+               @data,
+               Binding.secret_name(binding, role),
+               "NotReclaimed"
+             )
+           end) do
+      message =
+        "The installation's values mark #{binding.resource} gone for good: the schema " <>
+          "#{binding.schema} and its roles there are left as they are, and their passwords " <>
+          "in ehos-data are deleted."
+
+      Logger.warning(
+        "Deployment #{binding.application}-#{binding.environment}: #{message} The audit " <>
+          "record names them."
+      )
+
+      {:left, message}
+    end
+  end
+
+  defp reported_gone(conn, resource) do
+    case Kube.current().get(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosResource",
+           Ehos.Cluster.namespace(),
+           resource
+         ) do
+      {:ok, object} ->
+        if gone_reported?(object), do: :ok, else: not_reported_gone(resource)
+
+      {:error, reason} ->
+        {:error, "NotReclaimed", "EhosResource #{resource}: #{Ehos.Cluster.describe(reason)}"}
+    end
+  end
+
+  defp gone_reported?(object) do
+    generation = get_in(object, ["metadata", "generation"])
+
+    object
+    |> get_in(["status", "conditions"])
+    |> List.wrap()
+    |> Enum.any?(
+      &match?(
+        %{
+          "type" => "Fit",
+          "status" => "False",
+          "reason" => "Gone",
+          "observedGeneration" => ^generation
+        },
+        &1
+      )
+    )
+  end
+
+  defp not_reported_gone(resource),
+    do:
+      {:error, "WaitingForGone",
+       "The installation's values mark #{resource} gone for good, and its EhosResource does not " <>
+         "say so yet. The teardown waits for the operator's next check of it, and then drops " <>
+         "nothing there."}
 
   @doc """
   Why the reclaim Job of a binding on `resource` failed, as its check last found it: the database

@@ -826,8 +826,9 @@ here, and must fit beside the superuser's within max_connections, PostgreSQL's d
 D-170: the PostgreSQL databases outside the installation, checked, as a JSON list: each with its
 name, the major version it runs, the one database EHOS is given there (`host`, `port`,
 `database`), the certificates that signed its server's (`ca`), the IPv4 ranges it answers from,
-the Secret in ehos-data that holds the managing role, and the administrator's own role, "" when
-none is given. The chart takes a list with an entry only with `externalUnderDevelopment`: until
+the Secret in ehos-data that holds the managing role, the administrator's own role, "" when
+none is given, and whether the administrator marked it gone for good (D-192). The chart takes a
+list with an entry only with `externalUnderDevelopment`: until
 the database's check is settled on Cloud SQL and RDS, no released chart offers it (D-170).
 */}}
 {{- define "ehos.dataExternal" -}}
@@ -959,6 +960,15 @@ name and the same name with its trailing dot are one name (#1774). */ -}}
 {{- fail (printf "dataResources.external %s: %s is also %s's database; list a database once" $name $location (get $locations $location)) -}}
 {{- end -}}
 {{- $_ := set $locations $location $name -}}
+{{- /* D-192: the administrator says the database is gone for good. The entry stays listed and
+registered; the operator checks nothing there, and a teardown drops nothing. */ -}}
+{{- $gone := false -}}
+{{- if and (hasKey . "gone") (not (kindIs "invalid" .gone)) -}}
+{{- if not (kindIs "bool" .gone) -}}
+{{- fail (printf "dataResources.external %s: gone must be true or false" $name) -}}
+{{- end -}}
+{{- $gone = .gone -}}
+{{- end -}}
 {{- $databases = append $databases (dict
       "name" $name
       "version" (int $version)
@@ -968,7 +978,8 @@ name and the same name with its trailing dot are one name (#1774). */ -}}
       "ca" $ca
       "addressRanges" $ranges
       "managingRoleSecret" $secret
-      "administratorRole" $administrator) -}}
+      "administratorRole" $administrator
+      "gone" $gone) -}}
 {{- end -}}
 {{- toJson $databases -}}
 {{- end -}}
@@ -1093,7 +1104,7 @@ Ehos.Resources.settings/1).
 {{- /* D-170: where the database is holds no secret, and a person sees it. EHOS opens no person's
 session there, so none takes a connection. */ -}}
 {{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
-{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "external" "version" (int .version) "host" .host "port" (int .port) "database" .database "sessionConnections" 0) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "external" "version" (int .version) "host" .host "port" (int .port) "database" .database "sessionConnections" 0 "gone" .gone) -}}
 {{- end -}}
 {{- toJson $entries -}}
 {{- end -}}

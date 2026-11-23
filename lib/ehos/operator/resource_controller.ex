@@ -20,6 +20,11 @@ defmodule Ehos.Operator.ResourceController do
   range overlaps the cluster's own addresses (`Ehos.Operator.ClusterRanges`); `False` with the
   first line that failed; `Unknown` while it waits for a check.
 
+  A database the settings mark gone for good (D-192) is not checked: no Job starts, and `Fit` is
+  `False` with the reason `Gone`, with no result of an earlier check left in the status. A
+  teardown on it drops nothing once the object reports it so
+  (`Ehos.Operator.DeploymentController.Removal.External`).
+
   An object whose name the settings have not listed for an hour, which `notListedSince` in its
   status records, it deletes (D-187): the chart writes the object as a hook, which Helm does not
   delete when the entry leaves the list. The hour keeps it from deleting, during an upgrade, an
@@ -76,9 +81,11 @@ defmodule Ehos.Operator.ResourceController do
       when action in [:add, :modify, :reconcile] do
     with {:ok, settings} <- settings(),
          {:ok, entry} <- listed(settings, object),
+         :checked <- gone(entry),
          {:ok, jobs} <- jobs(axn.conn, object) do
       axn |> listed_again() |> checked(entry, settings, jobs)
     else
+      :gone -> axn |> listed_again() |> gone_reported()
       {:unknown, reason, message} -> fit(axn, "Unknown", reason, message)
       {:not_listed, message} -> not_listed(axn, message, DateTime.utc_now())
     end
@@ -103,6 +110,28 @@ defmodule Ehos.Operator.ResourceController do
       {:ok, entry} ->
         agreed(entry, agrees?(entry, spec))
     end
+  end
+
+  defp gone(%{gone: true}), do: :gone
+  defp gone(_entry), do: :checked
+
+  # D-192: the administrator says the database is gone for good: nothing is checked there, and
+  # what an earlier check found no longer says anything of it.
+  defp gone_reported(%Axn{resource: %{"metadata" => %{"name" => name}}} = axn) do
+    generation = get_in(axn.resource, ["metadata", "generation"])
+
+    axn
+    |> Axn.update_status(fn status ->
+      status
+      |> Map.drop(["checkedAt", "notReadAt", "notReadSince" | @reported])
+      |> Map.put("observedGeneration", generation)
+    end)
+    |> fit(
+      "False",
+      "Gone",
+      "The installation's values mark #{name} gone for good, so the operator does not check " <>
+        "it, and a teardown there drops nothing."
+    )
   end
 
   defp agreed(entry, true), do: {:ok, entry}

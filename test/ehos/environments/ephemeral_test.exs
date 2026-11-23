@@ -366,6 +366,17 @@ defmodule Ehos.Environments.EphemeralTest do
       assert resource_id == c.resource.id
     end
 
+    # D-192: a binding there would hold every upgrade until the environment goes.
+    test "does not copy a template's default on a database the chart marks gone", c do
+      Repo.update_all(from(r in Ehos.Resources.Resource, where: r.id == ^c.resource.id),
+        set: [gone: true]
+      )
+
+      environment = ephemeral!(c.deployer, "ledger-pr-2")
+
+      assert Resources.bindings(environment) == []
+    end
+
     test "is refused, and recorded, for an application the person may not deploy", c do
       assert Ehos.EnvironmentLifecycle.create_ephemeral(c.deployer, %{
                "name" => "other-pr-1",

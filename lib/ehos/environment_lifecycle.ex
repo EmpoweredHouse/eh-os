@@ -397,8 +397,13 @@ defmodule Ehos.EnvironmentLifecycle do
   end
 
   # D-98: the template's resources, as they are now, become the environment's defaults (D-54).
+  # D-192: a default on a database the chart marks gone is not copied: a binding there would hold
+  # every upgrade until the environment goes. The mark is read again under a lock, so a register
+  # that marks it meanwhile waits for this copy, or is seen by it.
   defp bind_from(environment, template) do
-    for binding <- template.bindings do
+    gone = Resources.marked_gone(Enum.map(template.bindings, & &1.resource_id))
+
+    for binding <- template.bindings, not MapSet.member?(gone, binding.resource_id) do
       Repo.insert!(%Binding{
         environment_id: environment.id,
         kind: binding.kind,

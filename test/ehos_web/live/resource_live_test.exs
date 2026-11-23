@@ -86,6 +86,19 @@ defmodule EhosWeb.ResourceLiveTest do
       assert has_element?(view, "#bound-#{binding.id}", environment.name)
     end
 
+    # D-192: the installation's values mark it gone for good, which the operator says.
+    test "says a database outside that is marked gone, with the operator's message", c do
+      resource = resource_fixture(provider: "external")
+      mock_resource_object({:ok, ehos_resource_object(resource, :gone)})
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.manager) |> live(~p"/resources/#{resource.name}")
+
+      assert has_element?(view, "#resource-check-state", "Gone")
+      assert has_element?(view, "#resource-check-message", "mark it gone for good")
+      assert has_element?(view, "#no-check-lines")
+    end
+
     test "shows the groups' members only to a person who manages resources", c do
       resource = resource_fixture(provider: "external")
       mock_resource_object({:ok, ehos_resource_object(resource, :fit, [@group])})

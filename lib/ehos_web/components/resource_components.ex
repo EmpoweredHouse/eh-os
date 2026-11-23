@@ -47,12 +47,15 @@ defmodule EhosWeb.ResourceComponents do
   attr :check, Check, required: true
   attr :rest, :global
 
-  @doc "The state of a check as a badge: in the error colour when it does not pass or is unread."
+  @doc """
+  The state of a check as a badge: in the error colour when it does not pass or is unread, and
+  "Gone" where the installation's values mark the database gone for good (D-192).
+  """
   @spec check_badge(map()) :: Phoenix.LiveView.Rendered.t()
   def check_badge(assigns) do
     ~H"""
     <.badge kind={if(@check.state in [:not_fit, :unread], do: :error, else: :neutral)} {@rest}>
-      {state(@check.state)}
+      {if(@check.gone, do: "Gone", else: state(@check.state))}
     </.badge>
     """
   end

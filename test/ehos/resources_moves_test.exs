@@ -57,6 +57,23 @@ defmodule Ehos.ResourcesMovesTest do
     assert Resources.moves([outside(name)]) == [name]
   end
 
+  # D-192: a database marked gone while a live environment is bound to it would drop nothing of
+  # that environment's when it goes; a removed environment's binding is what the mark lets go.
+  test "names a database marked gone that a binding of a live environment names, and no other" do
+    live = bound(%{provider: "external"}).name
+    removed = resource_fixture(%{provider: "external"})
+    environment = environment_fixture(%{type: "production"})
+    default_binding_fixture(environment, removed)
+    Repo.update!(Ecto.Changeset.change(environment, removed_at: DateTime.utc_now(:second)))
+    unbound = resource_fixture(%{provider: "external"}).name
+
+    entries =
+      for name <- [live, removed.name, unbound], do: Map.put(outside(name), :gone, true)
+
+    assert Resources.gone_bound(entries) == [live]
+    assert Resources.gone_bound([outside(live)]) == []
+  end
+
   # The check before an upgrade runs against the database of the version before, whose migrations
   # have not added the location: every resource there is an instance.
   test "reads a database from before the location, where only a provider's change moves one" do

@@ -295,7 +295,8 @@ defmodule Ehos.Operator.BindingTest do
             database: "billing",
             address_ranges: ["10.20.0.0/24", "10.30.0.0/24"],
             managing_role_secret: "billing-managing-role",
-            administrator_role: nil
+            administrator_role: nil,
+            gone: false
           }
         }
     }

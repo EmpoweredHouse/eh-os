@@ -157,6 +157,22 @@ defmodule EhosWeb.EnvironmentControllerTest do
                c.conn |> as(reader) |> get(path) |> json_response(200)
     end
 
+    # D-192: a database marked gone is not fit, and the operator's message says it is gone, as
+    # `ehosctl resources show` prints it.
+    @tag evidence: "D-192"
+    test "shows a database outside marked gone as not fit, with the operator's message", c do
+      outside = resource_fixture(provider: "external")
+      mock_resource_object({:ok, ehos_resource_object(outside, :gone)})
+      path = ~p"/api/v1/resources/#{outside.name}"
+
+      assert %{
+               "resource" => %{
+                 "state" => "not_fit",
+                 "check" => %{"message" => "The installation's values mark it gone for good."}
+               }
+             } = c.conn |> as(c.operator) |> get(path) |> json_response(200)
+    end
+
     test "answers 404 for a resource of no name EHOS has, and 403 without a capability", c do
       assert %{"error" => "not_found"} =
                c.conn

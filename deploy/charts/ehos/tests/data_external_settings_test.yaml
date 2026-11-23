@@ -36,7 +36,7 @@ tests:
           path: spec.template.spec.initContainers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"database":"apps","host":"billing-db.example.com","kind":"postgres","name":"billing","port":5432,"provider":"external","sessionConnections":0,"version":17}]'
+            value: '[{"database":"apps","gone":false,"host":"billing-db.example.com","kind":"postgres","name":"billing","port":5432,"provider":"external","sessionConnections":0,"version":17}]'
 
   - it: takes a port, and an entry with no administrator's role
     template: templates/governance.yaml
@@ -53,7 +53,7 @@ tests:
           path: spec.template.spec.initContainers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"database":"apps","host":"billing-db.example.com","kind":"postgres","name":"billing","port":6432,"provider":"external","sessionConnections":0,"version":17}]'
+            value: '[{"database":"apps","gone":false,"host":"billing-db.example.com","kind":"postgres","name":"billing","port":6432,"provider":"external","sessionConnections":0,"version":17}]'
 
   # D-170: the operator takes a resource's provider and connection from the chart, never from the
   # governance plane. The CA is not among them.
@@ -68,7 +68,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
-          pattern: '"externalResources":\[\{"addressRanges":\["10.20.0.0/24","10.20.16.0/20"\],"administratorRole":"alice@example.com","database":"apps","host":"billing-db.example.com","managingRoleSecret":"billing-managing-role","name":"billing","port":5432,"version":17\}\]'
+          pattern: '"externalResources":\[\{"addressRanges":\["10.20.0.0/24","10.20.16.0/20"\],"administratorRole":"alice@example.com","database":"apps","gone":false,"host":"billing-db.example.com","managingRoleSecret":"billing-managing-role","name":"billing","port":5432,"version":17\}\]'
       - notMatchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: CERTIFICATE
@@ -82,3 +82,44 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"externalResources":\[\]'
+
+  # D-192: the administrator marks a database gone for good; the register and the operator read it.
+  - it: gives the register and the operator a database marked gone
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      dataResources.external:
+        - <<: *billing
+          gone: true
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_DATA_RESOURCES
+            value: '[{"database":"apps","gone":true,"host":"billing-db.example.com","kind":"postgres","name":"billing","port":5432,"provider":"external","sessionConnections":0,"version":17}]'
+
+  - it: gives the operator a database marked gone
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      dataResources.external:
+        - <<: *billing
+          gone: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"externalResources":.*"database":"apps","gone":true,"host":"billing-db.example.com"'
+
+  - it: refuses a gone that is not true or false
+    template: templates/operator.yaml
+    set:
+      dataResources.external:
+        - <<: *billing
+          gone: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "dataResources.external billing: gone must be true or false"

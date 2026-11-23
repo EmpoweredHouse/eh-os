@@ -12,7 +12,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # in an environment's rule only a listed range on its port. A deployment bound to the fit one
   # gets its schema and roles there, and ehos-ledger migrates and serves from it. An ephemeral
   # environment's teardown drops them again, and a deployment told its data was ready gets no
-  # empty schema.
+  # empty schema. A third server, stopped for good, holds a teardown until its entry is marked
+  # gone (D-192).
   #
   # Sync, as every module that changes the release: ExUnit runs it after the async modules, and the
   # release is rolled back when it ends.
@@ -41,7 +42,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
      "pg16." <> @domain, 1},
     {"ehos-stand-in-15",
      "postgres:15.14-alpine@sha256:64583b3cb4f2010277bdd9749456de78e5c36f8956466ba14b0b96922e510950",
-     "pg15." <> @domain, 2}
+     "pg15." <> @domain, 2},
+    # D-192: stopped for good by the test of a database that is gone.
+    {"ehos-stand-in-gone",
+     "postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297",
+     "pggone." <> @domain, 3}
   ]
 
   # D-187: the chart lists a database once, so the entries the server of PostgreSQL 16 answers for,
@@ -628,6 +633,117 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # D-170: ehos-ledger, deployed through the governance plane to an environment whose default
   # PostgreSQL is the database outside: its migration runs as the schema's owner, and it serves
   # as the runtime role.
+  # D-192: an ephemeral environment on a database outside that is stopped for good is taken down
+  # once the database's entry is marked gone: nothing is dropped there, the passwords go, the
+  # governance plane records what was left, the name is free, and the entry then leaves the list.
+  describe "a database outside that is gone for good" do
+    @describetag evidence: "D-192"
+
+    test "lets the teardown go once its entry is marked gone, and then leaves the list", %{
+      entries: entries,
+      dir: dir
+    } do
+      environment = "cluster-test-gone4good-#{System.unique_integer([:positive])}"
+      object = "ledger-#{environment}"
+      schema = "ehos_ledger_" <> String.replace(environment, "-", "_")
+      listed = entries |> Map.values() |> Enum.sort_by(& &1["name"])
+
+      values = fn external ->
+        values_file(%{"dataResources" => %{"external" => external}}, dir)
+      end
+
+      gone =
+        Enum.map(
+          listed,
+          &if(&1["name"] == "stand-in-gone", do: Map.put(&1, "gone", true), else: &1)
+        )
+
+      on_exit(fn ->
+        outside_eval!(action: "remove", environment: environment)
+        ClusterRelease.upgrade(["-f", values.(listed)])
+      end)
+
+      await_fit("stand-in-gone")
+
+      outside_eval!(
+        action: "deploy",
+        environment: environment,
+        resource: "stand-in-gone",
+        image: ServerCheck.ledger_image(),
+        manifest: File.read!(ServerCheck.ledger_manifest())
+      )
+
+      await("#{object} was not provisioned on stand-in-gone", 420, fn ->
+        data_ready(object) == "Provisioned"
+      end)
+
+      # The database is stopped for good, and the environment removed: its teardown waits.
+      {_output, 0} =
+        System.cmd("docker", ["rm", "-f", "ehos-stand-in-gone"], stderr_to_stdout: true)
+
+      outside_eval!(action: "remove", environment: environment)
+
+      await("#{object}'s teardown did not wait for the database", 420, fn ->
+        removed(object) == "DatabaseUnreachable"
+      end)
+
+      # The upgrade refuses no mark: only the removed environment is bound there.
+      assert ClusterRelease.upgrade(["-f", values.(gone)]) == :ok
+
+      await("#{object} was not let go", 600, fn ->
+        match?(
+          {_output, status} when status != 0,
+          kubectl(["-n", namespace(), "get", "ehosdeployment", object])
+        )
+      end)
+
+      assert {"False", "Gone"} =
+               fit(
+                 kubectl!([
+                   "-n",
+                   namespace(),
+                   "get",
+                   "ehosresource",
+                   "stand-in-gone",
+                   "-o",
+                   "json"
+                 ])
+                 |> Jason.decode!()
+                 |> Map.fetch!("status")
+               )
+
+      for role <- ["owner", "app"] do
+        name = "ehos-role-" <> String.replace("#{schema}_#{role}", "_", "-")
+        assert {_output, status} = kubectl(["-n", @data, "get", "secret", name])
+        assert status != 0, "#{name} is still in #{@data}"
+      end
+
+      # The binding goes once no object names the schema, with what was left recorded.
+      left =
+        await("the binding on stand-in-gone was not deleted", 60, fn ->
+          case outside_eval!(action: "left", resource: "stand-in-gone") do
+            %{"bindings" => 0, "left" => left} -> left
+            _bound -> false
+          end
+        end)
+
+      assert %{"schema" => ^schema, "roles" => roles} =
+               Enum.find(left, &(&1["schema"] == schema))
+
+      assert roles == for(role <- ~w(owner app read write), do: "#{schema}_#{role}")
+
+      # The name is free: an environment of the same name is made again.
+      assert outside_eval!(action: "bind", environment: environment, resource: "stand-in-fit") ==
+               %{"bound" => true}
+
+      outside_eval!(action: "remove", environment: environment)
+
+      kept = Enum.reject(listed, &(&1["name"] == "stand-in-gone"))
+      assert ClusterRelease.upgrade(["-f", values.(kept)]) == :ok
+      refute "stand-in-gone" in Enum.map(operator_settings()["externalResources"], & &1["name"])
+    end
+  end
+
   describe "ledger on the database outside" do
     @ledger_image ServerCheck.ledger_image()
 
@@ -867,6 +983,22 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   defp outside_eval!(bindings),
     do: governance_eval!("test/support/cluster/outside_deployment.exs", "OUTSIDE", bindings)
 
+  # The reason a deleted deployment's removal waits with.
+  defp removed(deployment) do
+    case kubectl([
+           "-n",
+           namespace(),
+           "get",
+           "ehosdeployment",
+           deployment,
+           "-o",
+           ~s|jsonpath={.status.conditions[?(@.type=="Removed")].reason}|
+         ]) do
+      {output, 0} -> last_line(output)
+      _gone -> nil
+    end
+  end
+
   defp data_ready(deployment) do
     kubectl!([
       "-n",
@@ -1003,7 +1135,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       database: entry["database"],
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
-      administrator_role: entry["administratorRole"]
+      administrator_role: entry["administratorRole"],
+      gone: false
     }
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -1033,7 +1166,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       database: entry["database"],
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
-      administrator_role: entry["administratorRole"]
+      administrator_role: entry["administratorRole"],
+      gone: false
     }
 
     binding = %Binding{
@@ -1110,11 +1244,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
           "host" => Enum.at(@aliases, 1),
           "managingRoleSecret" => "stand-in-superuser-role"
       },
-      %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain}
+      %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain},
+      %{fit | "name" => "stand-in-gone", "host" => "pggone." <> @domain}
     ]
   end
 
-  # The last /28 of the cluster's Docker network, and its first two addresses: the nodes take
+  # The last /28 of the cluster's Docker network, and its first three addresses: the nodes take
   # the first addresses of the network, so none is there.
   defp stand_in_addresses do
     {json, 0} = System.cmd("docker", ["network", "inspect", @network])
@@ -1133,7 +1268,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     size = Bitwise.bsl(1, 32 - String.to_integer(prefix))
     last = base + size - 16
 
-    {ip(last) <> "/28", [ip(last + 1), ip(last + 2)]}
+    {ip(last) <> "/28", [ip(last + 1), ip(last + 2), ip(last + 3)]}
   end
 
   defp ip(n) do
@@ -1161,7 +1296,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       ~w(req -new -key #{path.("server.key")} -subj /CN=pg16.#{@domain} -out #{path.("server.csr")})
     )
 
-    names = Enum.map_join(["pg16." <> @domain, "pg15." <> @domain | @aliases], ",", &"DNS:#{&1}")
+    # Every server's name and the other names of the first, so a server added to @servers is
+    # named too.
+    hosts = for {_name, _image, host, _index} <- @servers, do: host
+    names = Enum.map_join(hosts ++ @aliases, ",", &"DNS:#{&1}")
     File.write!(path.("san.ext"), "subjectAltName=#{names}\n")
 
     openssl!(
@@ -1329,7 +1467,13 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     {output, status} = ClusterRelease.rollback(revision)
     if status != 0, do: IO.puts("helm rollback to #{revision} exited #{status}:\n#{output}")
 
-    for name <- ["stand-in-fit", "stand-in-wrong-ca", "stand-in-superuser", "stand-in-old"] do
+    for name <- [
+          "stand-in-fit",
+          "stand-in-wrong-ca",
+          "stand-in-superuser",
+          "stand-in-old",
+          "stand-in-gone"
+        ] do
       kubectl(["-n", namespace(), "delete", "ehosresource", name, "--ignore-not-found"])
     end
 

@@ -285,6 +285,11 @@ defmodule EhosWeb.ResourcesLive do
         "The installation administrator lists it again under dataResources in the chart's values " <>
         "and upgrades EHOS. Then bind it again."
 
+  def refusal(:gone),
+    do:
+      "The chart marks that database gone for good, so you cannot bind it. Choose another " <>
+        "resource."
+
   def refusal(:across_the_line),
     do:
       "A production environment can use only a resource that serves production environments. " <>
