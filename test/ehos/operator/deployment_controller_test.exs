@@ -1292,8 +1292,59 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message ==
                "The installation's values mark shared gone for good: the schema " <>
-                 "ehos_ledger_production and its roles there are left as they are, and their " <>
-                 "passwords in ehos-data are deleted."
+                 "ehos_ledger_production and its roles there are left as they are. Each " <>
+                 "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
+                 "deleted, and any other is left."
+    end
+
+    # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
+    # ehos-data. A binding whose check never passed wrote no password: the Secrets of that name
+    # are a kept binding's, and stay.
+    test "on a database marked gone, keeps the passwords in ehos-data that the binding did not write",
+         %{cluster: cluster} do
+      environment_object(cluster, "ephemeral")
+      checked(cluster, "False", "reachable: The database does not answer.")
+      run(:add, deployment() |> reclaiming())
+      flush_writes()
+      kept = %{@binding | application: "ledger-production", environment: "kept"}
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role))
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      result = run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+
+      for role <- [:owner, :app] do
+        assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
+                 fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+      end
+
+      assert [%{reason: "DataLeft"}] = result.events
+    end
+
+    # A pass that stopped after it wrote a copy, marked pending, may not have replaced the Secret
+    # of that name in ehos-data yet.
+    test "on a database marked gone, keeps a password in ehos-data whose copy is pending",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
+        put_in(copy, ["metadata", "annotations"], %{"ehos.empowered.house/pending" => "true"})
+      end)
+
+      kept = %{@binding | application: "ledger-production", environment: "kept"}
+      put(cluster, kept_password(kept, :app))
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, :owner))
+
+      assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
+               fetch(cluster, "Secret", "ehos-data", @app_secret)
     end
 
     test "waits on a database marked gone until its EhosResource reports it", %{
@@ -1431,6 +1482,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       }
     })
   end
+
+  # A role's password in ehos-data, as the operator wrote it for `binding`.
+  defp kept_password(binding, role),
+    do: Binding.password(binding, role, @stopped, "ehos-data", external_settings())
 
   # The operator's check of a database marked gone (D-192).
   defp reported_gone(cluster) do

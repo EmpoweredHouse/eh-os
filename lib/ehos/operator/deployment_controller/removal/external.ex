@@ -18,7 +18,8 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   anything, and so keeps its password.
 
   On a database the chart marks gone for good (D-192), `left/3` drops nothing there and deletes
-  the passwords alone.
+  only the passwords that the binding's confirmed copies say it wrote: there is no Job to tell its
+  roles from another's.
   """
 
   require Logger
@@ -26,7 +27,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   import Ehos.Operator.DeploymentController.Objects, only: [deleted: 6, each: 2]
 
   alias Ehos.Operator.{Binding, Kube, ProvisionJob}
-  alias Ehos.Operator.DeploymentController.Data.External
+  alias Ehos.Operator.DeploymentController.Data.{External, Passwords}
   alias Ehos.Operator.DeploymentController.Objects
 
   @data Binding.data_namespace()
@@ -96,10 +97,11 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
 
   @doc """
   Lets `binding`'s data go on a database the chart marks gone for good (D-192): nothing is dropped
-  there, its roles' password Secrets in `ehos-data` go, and the answer, `{:left, message}`, says
-  what was left, which the caller says in a warning of its log and an event. It waits until the
-  resource's `EhosResource` also reports `Gone`, so the governance plane, which reads that status
-  and not the operator's settings, records what was left when it deletes the binding.
+  there, the password Secrets in `ehos-data` that its confirmed copies say it wrote go, and the
+  answer, `{:left, message}`, says what was left, which the caller says in a warning of its log
+  and an event. It waits until the resource's `EhosResource` also reports `Gone`, so the governance plane,
+  which reads that status and not the operator's settings, records what was left when it deletes
+  the binding.
   """
   @spec left(K8s.Conn.t(), Binding.t(), Ehos.Operator.Environment.t()) ::
           {:left, String.t()} | Objects.error()
@@ -107,8 +109,9 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
     %{gone: true} = Map.fetch!(external, binding.resource)
 
     with :ok <- reported_gone(conn, binding.resource),
+         {:ok, written} <- confirmed_copies(conn, binding),
          :ok <-
-           each([:owner, :app], fn role ->
+           each(written, fn role ->
              deleted(
                conn,
                "v1",
@@ -120,8 +123,9 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
            end) do
       message =
         "The installation's values mark #{binding.resource} gone for good: the schema " <>
-          "#{binding.schema} and its roles there are left as they are, and their passwords " <>
-          "in ehos-data are deleted."
+          "#{binding.schema} and its roles there are left as they are. Each password in " <>
+          "ehos-data that a confirmed copy shows the deployment wrote is deleted, and any other " <>
+          "is left."
 
       Logger.warning(
         "Deployment #{binding.application}-#{binding.environment}: #{message} The audit " <>
@@ -130,6 +134,30 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
 
       {:left, message}
     end
+  end
+
+  # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
+  # ehos-data, which the operator may not read. `Data.Passwords` confirms a copy in the
+  # environment only once ehos-data holds its password, and the copies go only after this. For a
+  # role without a confirmed copy, the Secret of its name, if any, may be a kept binding's, and
+  # stays: a pending copy's pass may have stopped before it replaced that Secret.
+  defp confirmed_copies(conn, binding) do
+    namespace = Binding.namespace(binding)
+
+    Enum.reduce_while([:owner, :app], {:ok, []}, fn role, {:ok, written} ->
+      name = Binding.secret_name(binding, role)
+
+      case Kube.current().get(conn, "v1", "Secret", namespace, name) do
+        {:ok, copy} ->
+          {:cont, {:ok, if(Passwords.pending?(copy), do: written, else: written ++ [role])}}
+
+        {:error, :not_found} ->
+          {:cont, {:ok, written}}
+
+        {:error, reason} ->
+          {:halt, {:error, "NotReclaimed", "Secret #{name}: #{Ehos.Cluster.describe(reason)}"}}
+      end
+    end)
   end
 
   defp reported_gone(conn, resource) do
