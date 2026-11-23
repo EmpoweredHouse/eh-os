@@ -790,6 +790,20 @@ tests:
               - port: 6443
                 protocol: TCP
 
+  # D-194: the data relay reaches DNS alone, from relay.yaml's rule; it holds no token.
+  - it: leaves the data relay's pods out of the rule to DNS and the API server
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-to-dns-and-api
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
+
   # #451: without a cluster to read, as in `helm template`, the addresses dataResources.apiServer
   # names.
   - it: lets ehos-data reach the addresses dataResources.apiServer names when there is no cluster

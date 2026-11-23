@@ -383,7 +383,12 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data
 spec:
-  podSelector: {}
+  # D-194: every pod but the data relay's, which reaches DNS alone (relay.yaml).
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: ["relay"]
   policyTypes: ["Egress"]
   egress:
     {{- include "ehos.dnsEgress" $ | nindent 4 }}
