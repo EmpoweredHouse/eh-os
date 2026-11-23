@@ -718,8 +718,6 @@ defmodule Ehos.DataAccessTest do
 
         assert {event.actor_id, event.subject_id, event.details} ==
                  {stranger.id, nil, %{"session" => session.id}}
-
-        assert person.id != stranger.id
       end
     end
   end

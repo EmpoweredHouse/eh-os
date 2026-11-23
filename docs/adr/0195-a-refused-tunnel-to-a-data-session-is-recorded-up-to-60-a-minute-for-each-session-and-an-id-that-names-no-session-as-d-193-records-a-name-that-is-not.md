@@ -79,12 +79,12 @@ loop on one session hides no refusal in the decision at another.
   asked through `Ehos.Audit.recordable_refusal_against?/3`, and the row is written on the gateway's
   own database pool, after the transaction that refused, before the answer.
 - **Not recorded, for a tunnel:** a session id that names no session, or a request the governance
-  plane cannot read, since it names nobody (D-46); a refusal the gateway makes before it asks
-  the governance plane (no client certificate, an upgrade without `ehos-tunnel.v1`, a source past
-  its 60 requests a minute, a replica at its bound), since EHOS decides nothing there; and what the
-  gateway does after the governance plane allowed the tunnel (an instance it cannot reach, a frame
-  past 1 MiB that closes the tunnel), since that is no decision of EHOS either. A session its person may no longer open is ended as
-  `revoked` and recorded as `data.session.end`, as before.
+  plane cannot read, since it names nobody (D-46); a refusal the gateway makes before it asks the
+  governance plane (no client certificate, an upgrade without `ehos-tunnel.v1`, a source past its 60
+  requests a minute, a replica at its bound), since EHOS decides nothing there; and what the gateway
+  does after the governance plane allowed the tunnel (an instance it cannot reach, a frame past 1
+  MiB that closes the tunnel), since that is no decision of EHOS either. A session its person may no
+  longer open is ended as `revoked` and recorded as `data.session.end`, as before.
 - **An id that names no session**, at `data.session.read` or `data.session.end`, is refused as
   `unknown/3` refuses an application or environment that is not: whoever may open or manage
   sessions somewhere is answered 404, recorded `not_found` in the decision, counted against
