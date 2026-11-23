@@ -387,7 +387,9 @@ defmodule Ehos.DataAccess do
   Takes the lock opening and ending a session on `application_id` × `environment_id` take, in
   the caller's transaction. Opening and ending take `Ehos.Authority.lock_bindings/1` before it,
   and a deployment its own locks; nothing takes them after it, so none waits for another while
-  holding what it needs.
+  holding what it needs. An opening then reads its instance's row `FOR SHARE`
+  (`Ehos.Resources.locked_listed/1`), which only the register of the chart's list holds
+  exclusively, for a few seconds of an upgrade, taking none of these locks.
   """
   @spec lock_application_environment(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok
   def lock_application_environment(application_id, environment_id) do

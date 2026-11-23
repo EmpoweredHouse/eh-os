@@ -694,7 +694,7 @@ defmodule Ehos.Resources do
   def locked_listed(%Resource{} = resource) do
     case current(resource) do
       {:ok, %Resource{listed: true} = listed} -> {:ok, listed}
-      _unlisted_or_gone -> {:error, :not_listed}
+      {:ok, %Resource{}} -> {:error, :not_listed}
     end
   end
 
