@@ -12,6 +12,7 @@ defmodule Ehos.GatewayTest do
   setup %{tmp_dir: dir} do
     Hammox.set_mox_global()
     Hammox.stub_with(Ehos.Gateway.InstanceMock, Ehos.Gateway.InstanceImpl)
+    Hammox.stub_with(Ehos.Relay.InstanceMock, Ehos.Relay.InstanceImpl)
 
     Hammox.stub(Ehos.RateLimitMock, :hit, fn "gateway:127.0.0.1", 60_000, 60, 1 -> {:allow, 1} end)
 
@@ -312,7 +313,13 @@ defmodule Ehos.GatewayTest do
   # D-194: the data relay in front of the instance, as the chart runs it, for this one instance.
   defp relay(instance) do
     options =
-      %Ehos.Relay.Settings{instances: ["127.0.0.1"], instance_port: instance, port: 0}
+      %Ehos.Relay.Settings{
+        instances: ["127.0.0.1"],
+        instance_port: instance,
+        port: 0,
+        health_port: 4001,
+        max_connections: 10
+      }
       |> Ehos.Relay.listener_options()
       |> Keyword.put(:transport_options, ip: {127, 0, 0, 1})
 

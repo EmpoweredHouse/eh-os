@@ -11,7 +11,7 @@ defmodule Ehos.Relay.Handler do
 
   use ThousandIsland.Handler
 
-  alias Ehos.Relay.Settings
+  alias Ehos.Relay.{Instance, Settings}
 
   # The gateway sends the line as soon as it connects; a host name is at most 253 bytes.
   @header_ms 5_000
@@ -25,7 +25,7 @@ defmodule Ehos.Relay.Handler do
 
     with {:ok, line} <- header(socket, "", deadline),
          {:ok, host} <- listed(line, settings),
-         {:ok, upstream} <- connect(host, settings.instance_port),
+         {:ok, upstream} <- Instance.current().connect(host, settings.instance_port, @connect_ms),
          :ok <- ThousandIsland.Socket.send(socket, @connected) do
       {:continue, upstream}
     else
@@ -94,23 +94,6 @@ defmodule Ehos.Relay.Handler do
       [host, ^port] -> if host in instances, do: {:ok, host}, else: :error
       _other -> :error
     end
-  end
-
-  defp connect(host, port) do
-    :gen_tcp.connect(
-      String.to_charlist(host),
-      port,
-      # As the gateway's own connection: a database that stops reading fails a send within 30
-      # seconds and closes the socket.
-      [
-        :binary,
-        active: :once,
-        nodelay: true,
-        send_timeout: 30_000,
-        send_timeout_close: true
-      ],
-      @connect_ms
-    )
   end
 
   defp close(nil), do: :ok
