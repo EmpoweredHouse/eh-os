@@ -409,16 +409,17 @@ defmodule Ehos.Audit do
   """
   @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
   def recordable_refusal?(scope, action, kind),
-    do: recordable_refusal_against?(refused_by(scope), action, kind)
+    do: recordable_refusal_against?([refused_by(scope)], action, kind)
 
   @doc """
   Whether a refusal of `action` is to be a row, as `recordable_refusal?/3` says, counted against
-  `against` instead of whoever was refused: for a refusal that comes before EHOS knows who asks,
-  such as a tunnel's, counted against its session as `"session:<id>"` (D-195).
+  each of `against` in turn instead of whoever was refused: for a refusal that comes before EHOS
+  knows who asks, such as a tunnel's, counted against its session as `"session:<id>"` (D-195).
   """
-  @spec recordable_refusal_against?(String.t(), action(), :capability | :decision) :: boolean()
+  @spec recordable_refusal_against?([String.t()], action(), :capability | :decision) ::
+          boolean()
   def recordable_refusal_against?(against, action, kind),
-    do: recordable?([refusal_key(action, kind) <> against])
+    do: recordable?(Enum.map(against, &(refusal_key(action, kind) <> &1)))
 
   defp refusal_key(action, :capability), do: "#{action}_refused:"
   defp refusal_key(action, :decision), do: "#{action}_refused_in_decision:"

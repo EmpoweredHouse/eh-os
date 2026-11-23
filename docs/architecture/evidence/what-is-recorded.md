@@ -37,7 +37,8 @@ pipeline's, and a person's without the console), a workload's refused read of th
 refused mail, and a person's refused read or change of secrets, of an environment template's role
 entries or people agreement, or of a data session, and a refused tunnel to a data session, are a
 row up to 60 a minute for each key the refusal is counted against: a tunnel's is counted against
-its session, since the client proves the session's key, not a person. A person's refusal of a capability they lack is counted apart from one
+its session, since the client proves the session's key, not a person, and one with another key
+against the gateway's replica as well. A person's refusal of a capability they lack is counted apart from one
 that a decision makes where they hold it, such as a secret name that is not valid. So refusals of
 the second kind do not hide refusals of the first. Past that they are refused unrecorded, and
 counted only in EHOS's own logs: once a minute on each node, one line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)). Other refusals

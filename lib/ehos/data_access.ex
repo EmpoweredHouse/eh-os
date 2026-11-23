@@ -979,8 +979,7 @@ defmodule Ehos.DataAccess do
   @spec resolve_tunnel(tunnel_request(), keyword()) ::
           {:ok, target()} | {:error, tunnel_refusal()}
   def resolve_tunnel(request, opts \\ []) when is_map(request) do
-    on_pool(opts, fn -> resolved(request) end)
-    |> tunnel_recorded(request["replica"])
+    on_pool(opts, fn -> request |> resolved() |> tunnel_recorded(request["replica"]) end)
     |> revoked_now(opts)
   end
 
@@ -1018,9 +1017,8 @@ defmodule Ehos.DataAccess do
     end
   end
 
-  # D-195: after the transaction rolls back, on the default pool as a revoked session's end. A
-  # session that is not names nobody, as a credential that names nobody (D-46); a revoked one is
-  # recorded as its end.
+  # D-195: after the transaction rolls back, still on the gateway's pool. A session that is not
+  # names nobody, as a credential that names nobody (D-46); a revoked one is recorded as its end.
   defp tunnel_recorded({:ok, target}, _replica), do: {:ok, target}
   defp tunnel_recorded({:error, :refused}, _replica), do: {:error, :refused}
   defp tunnel_recorded({:error, {:refused, nil}}, _replica), do: {:error, :refused}
@@ -1032,7 +1030,11 @@ defmodule Ehos.DataAccess do
     {kind, reason, answer} = tunnel_refusal(refusal)
 
     _recorded =
-      Audit.recordable_refusal_against?("session:#{session.id}", "data.session.tunnel", kind) and
+      Audit.recordable_refusal_against?(
+        tunnel_counted(kind, session, replica),
+        "data.session.tunnel",
+        kind
+      ) and
         Audit.refused(tunnel_actor(kind, session), "data.session.tunnel", reason,
           scope: {:application, session.application_id, session.environment_id},
           subject_id: session.person_id,
@@ -1047,6 +1049,13 @@ defmodule Ehos.DataAccess do
   defp tunnel_refusal(:not_applied), do: {:decision, :not_applied, :refused}
   defp tunnel_refusal(:too_many), do: {:decision, :too_many, :too_many}
   defp tunnel_refusal({:ended, _reason} = ended), do: {:decision, :ended, ended}
+
+  # D-195: a client without the key is bounded at each replica as well, so knowing more session ids
+  # adds no rows.
+  defp tunnel_counted(:capability, session, replica),
+    do: ["session:#{session.id}", "replica:#{replica}"]
+
+  defp tunnel_counted(:decision, session, _replica), do: ["session:#{session.id}"]
 
   # The session's key proves its person's client; any other key proves no one.
   defp tunnel_actor(:capability, _session), do: %Scope{via: :api}
@@ -1146,7 +1155,9 @@ defmodule Ehos.DataAccess do
     {:error, {:ended, :revoked}}
   end
 
-  defp revoked_now(result, _opts), do: result
+  # Each answer by its shape: on_pool/2 returns whatever its function does, check_tunnels/2's too.
+  defp revoked_now({:ok, target}, _opts), do: {:ok, target}
+  defp revoked_now({:error, refusal}, _opts), do: {:error, refusal}
 
   # With every place taken, the rows end here, before the answer: once its tunnels close, nothing
   # may report the session again, so an end left for later could be lost. Their objects are left

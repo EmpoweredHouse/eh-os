@@ -15,7 +15,8 @@ EHOS decides it from the person's role bindings, and records its opening and its
 refusal to open, read or end a session is a row up to 60 a minute of each kind for each action
 and person on each node, a session id that names no session included. A tunnel refused for a
 session that exists is a row up to 60 a minute of each kind for each session on each node: one
-with another key as nobody's, any other as the session's person's
+with another key as nobody's, and also up to 60 a minute for each gateway replica, any other as
+the session's person's
 ([D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
 [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
 [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).

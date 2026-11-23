@@ -185,6 +185,30 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert DataAccess.resolve_tunnel(request(c, session: opening.id)) == {:error, :refused}
       assert [%Event{reason: "not_applied"}] = events("data.session.tunnel")
     end
+
+    @tag evidence: "FM-21"
+    test "does not record another key past the replica's bound, whichever session it names", c do
+      other = DataAccessFixtures.session_key()
+      replica = "data.session.tunnel_refused:replica:gateway-0"
+      RateLimits.stub_hits(%{replica => {:deny, 0}})
+
+      assert DataAccess.resolve_tunnel(request(c, key: other.fingerprint)) == {:error, :refused}
+
+      session = "data.session.tunnel_refused:session:#{c.session.id}"
+      assert_received {:hit, ^session, 60_000, 60, 1}
+      assert_received {:hit, ^replica, 60_000, 60, 1}
+      assert events("data.session.tunnel") == []
+
+      assert DataAccess.resolve_tunnel(request(c, session: Ecto.UUID.generate())) ==
+               {:error, :refused}
+
+      ended = insert_session(c, c.person, ended_at: DateTime.utc_now(), end_reason: :ended)
+
+      assert DataAccess.resolve_tunnel(request(c, session: ended.id)) ==
+               {:error, {:ended, :ended}}
+
+      assert [%Event{reason: "ended"}] = events("data.session.tunnel")
+    end
   end
 
   describe "ending a revoked session after the answer" do

@@ -67,14 +67,16 @@ loop on one session hides no other.
 
   | Refusal | Reason | Actor | Counted against |
   | --- | --- | --- | --- |
-  | A key that is not the session's | `not_the_key` | nobody, `via: api`: the client proved no key of the session | `data.session.tunnel_refused:session:<id>` |
+  | A key that is not the session's | `not_the_key` | nobody, `via: api`: the client proved no key of the session | `data.session.tunnel_refused:session:<id>`, then `data.session.tunnel_refused:replica:<replica>` |
   | The session ended or expired | `ended`, with `end_reason` | the session's person, `via: api`: only that person's client holds the session's key | `data.session.tunnel_refused_in_decision:session:<id>` |
   | The session's role is not applied yet | `not_applied` | the session's person | the same |
   | The session has its three tunnels open | `too_many` | the session's person | the same |
 
-  Each key is up to 60 rows a minute on each governance node. Past that, the tunnel is refused all
-  the same and counted in EHOS's own logs, as D-145 says. The bound is asked through
-  `Ehos.Audit.recordable_refusal_against?/3`.
+  Each key is up to 60 rows a minute on each governance node. Another key is counted against the
+  gateway's replica too, so a client that knows more session ids adds no more rows. Past a bound,
+  the tunnel is refused all the same and counted in EHOS's own logs, as D-145 says. The bound is
+  asked through `Ehos.Audit.recordable_refusal_against?/3`, and the row is written on the gateway's
+  own database pool, after the transaction that refused, before the answer.
 - **Not recorded, for a tunnel:** a session id that names no session, or a request the governance
   plane cannot read, since it names nobody (D-46); and a refusal the gateway makes before it asks
   the governance plane (no client certificate, an upgrade without `ehos-tunnel.v1`, a source past
@@ -104,8 +106,13 @@ are covered now.
   the hour can add ten times 60 rows a minute of each kind. Mitigation: D-116 limits a person to ten
   sessions an hour, and the gateway refuses a source address past 60 requests a minute before it
   asks the governance plane.
-- Bad, because 60 refusals of another key against one session hide the next for a minute.
-  Mitigation: the first 60 of each minute are rows, and the rest are counted in EHOS's own logs.
+- Bad, because 60 refusals of another key against one session, or at one replica, hide the next
+  for a minute, at any session for the replica's. Mitigation: the first 60 of each minute are rows,
+  and the rest are counted in EHOS's own logs.
+- Bad, because a refusal of a session that exists now takes longer than one of an id that names no
+  session, by a rate-limit count and a write. A client that holds a session id can confirm that it
+  names a session. Mitigation: a session id is a random UUID, so this confirms only an id that the
+  client already has, and the answer stays the same.
 - Bad, because a session id that names no session at the gateway stays unrecorded. Mitigation: a
   session id is a random UUID, so a client that guesses one reaches nothing.
 - Neutral: a refused tunnel's row names its actor `via: api`. The gateway reaches EHOS's internal
@@ -118,8 +125,9 @@ are covered now.
 
 - `test/ehos/data_access/gateway_test.exs`, "records another key against the session's person, by
   nobody, and nothing for a session that is not", "records a refusal after the session's key as
-  its person's: three tunnels, ended, opening", and "does not record a refusal of either kind past
-  the session's bound, and records another session's";
+  its person's: three tunnels, ended, opening", "does not record a refusal of either kind past
+  the session's bound, and records another session's", and "does not record another key past the
+  replica's bound, whichever session it names";
 - `test/ehos/data_access_test.exs`, "is recorded as a refusal in the decision, cut short, for
   whoever may open somewhere", "is refused as a missing capability to someone who may open or
   manage nowhere", "is not recorded past the person's bound of refusals in the decision", and
@@ -149,6 +157,8 @@ are covered now.
 ### Recorded, bounded for each session
 
 - Good, because every refusal it records names a session, so the key is always known.
+- Good, because another key is bounded at the replica too, so a client's rows do not grow with the
+  session ids it knows.
 - Good, because a loop on one session hides nothing at another.
 - Bad, because a person's sessions together can add more rows than D-193's bound would.
 
