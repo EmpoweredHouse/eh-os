@@ -8,7 +8,7 @@ defmodule EhosWeb.PersonSessionController do
   use EhosWeb, :controller
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit
   alias Ehos.SignIn.Client
   alias EhosWeb.PersonAuth
@@ -96,50 +96,60 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
-  # email + password login
-  defp create(
-         conn,
-         %{"person" => %{"email" => email, "password" => password} = person_params},
-         info
-       )
-       when is_binary(email) and is_binary(password) do
-    if person = Accounts.get_person_by_email_and_password(email, password) do
-      _ = signed_in!(person, "password")
+  # Email and password, and anything else the form sends: a field missing or not a string is a
+  # wrong password, recorded as one.
+  defp create(conn, params, info) do
+    {email, password} = password_fields(params)
 
-      # D-89: only a password typed on EHOS's page, which names the client, counts for the terminal.
-      conn
-      |> put_flash(:info, switched(conn, person, info))
-      |> PersonAuth.log_in_person(person, person_params, password: true)
-    else
-      _ = refused_password(email)
+    case Accounts.log_in_by_password(email, password, client(conn)) do
+      {:ok, person} ->
+        _ = signed_in!(person, "password")
+
+        # D-89: only a password typed on EHOS's page, which names the client, counts for the
+        # terminal.
+        conn
+        |> put_flash(:info, switched(conn, person, info))
+        |> PersonAuth.log_in_person(person, params["person"], password: true)
 
       # In order to prevent user enumeration attacks, don't disclose whether the email is registered.
-      conn
-      |> put_flash(
-        :error,
-        "EHOS did not sign you in. The email address or the password is not correct."
-      )
-      |> put_flash(:email, String.slice(email, 0, 160))
-      |> redirect(to: log_in_path(conn))
+      {:error, :invalid_credentials} ->
+        not_signed_in(
+          conn,
+          email,
+          "EHOS did not sign you in. The email address or the password is not correct."
+        )
+
+      {:error, {:too_many_attempts, retry_after_ms}} ->
+        not_signed_in(
+          conn,
+          email,
+          "EHOS did not sign you in. It refused too many passwords for this email address " <>
+            "or from your network. Try again in #{minutes(retry_after_ms)}."
+        )
     end
   end
 
-  # A request can send a map, a list or nothing for either field. It is refused and recorded as a
-  # wrong password, naming the person when the address is someone's.
-  defp create(conn, params, _info) do
-    _ =
-      case params do
-        %{"person" => %{"email" => email}} when is_binary(email) -> refused_password(email)
-        _malformed -> refused_password(nil)
-      end
+  defp password_fields(%{"person" => %{} = person}), do: {person["email"], person["password"]}
+  defp password_fields(_malformed), do: {nil, nil}
 
+  defp not_signed_in(conn, email, message) do
     conn
-    |> put_flash(
-      :error,
-      "EHOS did not sign you in. The email address or the password is not correct."
-    )
+    |> put_flash(:error, message)
+    |> keep_email(email)
     |> redirect(to: log_in_path(conn))
   end
+
+  defp keep_email(conn, email) when is_binary(email),
+    do: put_flash(conn, :email, String.slice(email, 0, 160))
+
+  defp keep_email(conn, _not_a_string), do: conn
+
+  # The client as `EhosWeb.TLSTransport` counts its connections: an IPv6 holder by its /64.
+  defp client(conn),
+    do: conn.remote_ip |> EhosWeb.TLSTransport.counted_as() |> :inet.ntoa() |> to_string()
+
+  defp minutes(ms) when ms <= 60_000, do: "1 minute"
+  defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"
 
   # The landing is the application environment the invitation was made for (D-163).
   defp joined(conn, {person, tokens_to_disconnect, target}, person_params) do
@@ -279,21 +289,5 @@ defmodule EhosWeb.PersonSessionController do
   defp signed_in!(person, method) do
     _ =
       Audit.allowed!(Scope.for_person(person), "session.sign_in", details: %{"method" => method})
-  end
-
-  # The person is named when the address is someone's, and the address is kept nowhere.
-  defp refused_password(email) do
-    {reason, subject_id} =
-      case email && Accounts.get_person_by_email(email) do
-        nil -> {:invalid_credentials, nil}
-        %Person{disabled_at: %DateTime{}} = person -> {:disabled, person.id}
-        person -> {:invalid_credentials, person.id}
-      end
-
-    _ =
-      Audit.refused(nil, "session.sign_in", reason,
-        subject_id: subject_id,
-        details: %{"method" => "password"}
-      )
   end
 end

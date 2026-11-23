@@ -33,6 +33,10 @@ defmodule Ehos.Accounts do
   @manage "ehos.people.manage"
   @hour_ms 60 * 60 * 1000
   @link_requests_an_hour 3
+  # #1385: wrong passwords on the log-in page, for one email address and from one client.
+  @password_failures_window_ms 15 * 60 * 1000
+  @password_failures_per_address 10
+  @password_failures_per_client 30
   @read "ehos.people.read"
 
   ## Database getters
@@ -71,6 +75,118 @@ defmodule Ehos.Accounts do
       when is_binary(email) and is_binary(password) do
     person = get_person_by_email(email)
     if Person.valid_password?(person, password) and not Person.disabled?(person), do: person
+  end
+
+  @doc """
+  Decides a log-in with a password, as the log-in page posts it from `client`, the address the
+  request came from, and records a refusal (D-46).
+
+  At most #{@password_failures_per_address} wrong passwords for one email address, and
+  #{@password_failures_per_client} from one client, in #{div(@password_failures_window_ms, 60_000)}
+  minutes from the first; one more is refused as `{:too_many_attempts, retry_after_ms}` before the
+  password is checked, whoever holds the address and whether the password is correct, so the
+  refusal tells nobody either. Counted on each node (`Ehos.RateLimit`). A wrong password is
+  recorded as `:invalid_credentials`, or `:disabled` for someone disabled, naming the person when
+  the address is someone's and keeping nothing of it; past the limit, one row for each window
+  that refuses, as `:too_many_attempts`. Rows are recorded within a bound (D-145), as the page's
+  link requests are.
+
+  An `email` or a `password` that is not a string, as a form can send, is a wrong password.
+  """
+  @spec log_in_by_password(term(), term(), String.t()) ::
+          {:ok, Person.t()}
+          | {:error, :invalid_credentials | {:too_many_attempts, non_neg_integer()}}
+  def log_in_by_password(email, password, client) when is_binary(client) do
+    keys = password_failure_keys(email, client)
+
+    case Enum.find_value(keys, &past_password_limit/1) do
+      nil -> checked_password(email, password, keys)
+      {retry_after_ms, first?} -> too_many_attempts(email, retry_after_ms, first?)
+    end
+  end
+
+  defp password_failure_keys(email, client) do
+    address = if is_binary(email), do: String.downcase(email), else: ""
+
+    [
+      {"accounts:password_failures:address:#{address}", @password_failures_per_address},
+      {"accounts:password_failures:client:#{client}", @password_failures_per_client}
+    ]
+  end
+
+  # A key that has counted its limit refuses, and counts the refused attempt too, so the first
+  # refusal of a window is the one that finds the count at the limit. A window that ended between
+  # the two calls lets the attempt through, counted in the next.
+  defp past_password_limit({key, limit}) do
+    count = Ehos.RateLimit.current().get(key, @password_failures_window_ms)
+
+    with true <- count >= limit,
+         {:deny, retry_after_ms} <- password_failure_hit({key, limit}) do
+      {retry_after_ms, count == limit}
+    else
+      _within -> nil
+    end
+  end
+
+  defp password_failure_hit({key, limit}),
+    do: Ehos.RateLimit.current().hit(key, @password_failures_window_ms, limit, 1)
+
+  defp checked_password(email, password, keys) when is_binary(email) and is_binary(password) do
+    case get_person_by_email_and_password(email, password) do
+      %Person{} = person ->
+        {:ok, person}
+
+      nil ->
+        wrong_password(email, keys)
+    end
+  end
+
+  defp checked_password(email, _password, keys), do: wrong_password(email, keys)
+
+  defp wrong_password(email, keys) do
+    Enum.each(keys, &password_failure_hit/1)
+
+    {reason, subject_id} =
+      case person_for_link(email) do
+        nil -> {:invalid_credentials, nil}
+        %Person{disabled_at: %DateTime{}} = person -> {:disabled, person.id}
+        person -> {:invalid_credentials, person.id}
+      end
+
+    _ = refused_password(reason, subject_id)
+    {:error, :invalid_credentials}
+  end
+
+  # #1385: one row for each window that refuses, not one for each attempt it refuses.
+  defp too_many_attempts(email, retry_after_ms, first?) do
+    _ =
+      if first? do
+        subject_id =
+          case person_for_link(email) do
+            %Person{id: id} -> id
+            nil -> nil
+          end
+
+        refused_password(:too_many_attempts, subject_id)
+      end
+
+    {:error, {:too_many_attempts, retry_after_ms}}
+  end
+
+  # The page is open to anyone: a refusal for an address nobody holds is recorded at most 60 a
+  # minute for the installation, and one naming a person at most 60 a minute for that person.
+  defp refused_password(reason, subject_id) do
+    bound_key =
+      if subject_id,
+        do: "accounts:refused_passwords:#{subject_id}",
+        else: "accounts:unknown_passwords"
+
+    if Audit.recordable?([bound_key]),
+      do:
+        Audit.refused(nil, "session.sign_in", reason,
+          subject_id: subject_id,
+          details: %{"method" => "password"}
+        )
   end
 
   @doc """
