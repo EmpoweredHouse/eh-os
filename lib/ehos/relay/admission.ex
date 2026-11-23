@@ -85,9 +85,13 @@ defmodule Ehos.Relay.AdmissionImpl do
   end
 
   # Nothing secret crosses this connection, and the instance's certificate is the client's to
-  # check: the relay holds no CA (D-194).
+  # check: the relay holds no CA (D-194). Without a warning on each try.
   defp ssl_options(host),
-    do: [verify: :verify_none, server_name_indication: String.to_charlist(host)]
+    do: [
+      verify: :verify_none,
+      server_name_indication: String.to_charlist(host),
+      log_level: :error
+    ]
 
   defp first_answer(tls) do
     result =

@@ -75,8 +75,8 @@ defmodule Ehos.Relay do
       num_acceptors: 1,
       num_connections: settings.max_connections,
       read_timeout: :infinity,
-      # Keepalive finds a gateway gone without a word, so its connection and the backend behind it
-      # do not stay until the session's end.
+      # Keepalive finds a gateway gone without a word, after the node's keepalive time (two hours
+      # by Linux's default), so a longer session's connection and its backend do not stay to its end.
       transport_options: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, nodelay: true, keepalive: true]
     ]
   end
