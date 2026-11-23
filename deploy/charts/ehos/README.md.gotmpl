@@ -246,7 +246,7 @@ upgrade. Put each
 entry back as it was, and upgrade again. Do not upgrade with `--no-hooks`: the Job then does not
 run, the operator gets the new values, and only the new governance plane refuses to start. A
 render without the cluster, such as `helm template` or Argo CD, has the same result. The chart
-writes the Job only when Helm reads the Secrets that the Job signs in with from the cluster. The
+writes the Job only when Helm finds the Secrets of EHOS's database in the cluster. The
 Job does not check when EHOS's database does not answer: the upgrade goes on, so it can repair the
 database, and only the new governance plane refuses a list that moves a bound database. Upgrade
 with `--wait`, so that Helm reports such an upgrade as failed. An

@@ -118,12 +118,12 @@ reads the object, and records in the audit record which schema and roles each te
 it deletes the binding. An upgrade that takes away or moves a database a resource binding names is refused by a
 Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
-and the upgrade goes on. The chart writes the Job only when Helm reads those Secrets from the
+and the upgrade goes on. The chart writes the Job only when Helm finds those Secrets in the
 cluster. A render without the cluster, such as `helm template` or Argo CD, has no Job
 ([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). Nor does an apply that does not
 run the chart's hooks. The new governance plane's register alone refuses such an upgrade, and a
-binding made after the Job read the bindings. It refuses after the new objects are applied and
-the new release's migrations ran. The check takes back each group of its database's schemas, each owned by its owner
+binding made while the upgrade runs, after the Job read the bindings. It refuses after Helm or
+the tool applied the new objects, and after the new release's migrations ran. The check takes back each group of its database's schemas, each owned by its owner
 role, from a role that is no longer the one the chart names to grant them, while every line of the
 check passes
 ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
@@ -253,8 +253,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   before it ([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). Only the register
   then refuses the list, after the operator has the new location. Once the check of the new
   location passes, the operator points each bound deployment's connection and network rule
-  there. Its provisioning Job there makes nothing for a binding whose data was ready, but makes
-  an empty schema for one whose data was not, and a teardown's Jobs run there. Data dropped by hand while its environment lives is seen only at the next
+  there. Its provisioning Job there refuses a binding whose data was ready when the schema is not
+  there, and makes an empty schema for one whose data was not ready. A teardown's Jobs run at the
+  new location as soon as the operator has it, with no check first. Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
   made again.
