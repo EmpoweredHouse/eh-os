@@ -1,0 +1,124 @@
+suite: the data relay (D-194)
+templates:
+  - templates/relay.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+tests:
+  - it: runs the image as the relay in ehos-data, with no token, no Secret and the listed instances
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - notExists:
+          path: spec.template.spec.serviceAccountName
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: EHOS_ROLE
+              value: relay
+            - name: EHOS_RELAY
+              value: '{"instancePort":5432,"instances":["shared-rw.ehos-data.svc","trial-rw.ehos-data.svc"],"maxConnections":1000,"port":5433}'
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: tmp
+              emptyDir:
+                sizeLimit: "64Mi"
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: relay
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: holds as many connections as the gateway's pods hold tunnels together
+    set:
+      gateway.replicas: 3
+      gateway.maxTunnels: 100
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"maxConnections":300'
+
+  - it: admits the gateway's pods alone, and reaches only the instances' PostgreSQL
+    documentIndex: 2
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ehos-system
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: gateway
+              ports:
+                - port: 5433
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - podSelector:
+                    matchLabels:
+                      cnpg.io/podRole: instance
+              ports:
+                - port: 5432
+                  protocol: TCP
+
+  - it: admits the relay's pods to the instances, and no rule admits the gateway's
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-from-relay
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: relay
+              ports:
+                - port: 5432
+                  protocol: TCP
+
+  - it: runs only where the gateway runs
+    set:
+      gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -36,6 +36,10 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[2].value
           pattern: '"governance":"https://ehos-governance.ehos-system.svc:4444"'
+      # D-194: every instance through the data relay.
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[2].value
+          pattern: '"relay":"ehos-relay.ehos-data.svc","relayPort":5433'
       - equal:
           path: spec.template.spec.volumes[1].projected.sources
           value:
@@ -121,7 +125,7 @@ tests:
             tls:
               passthrough: true
 
-  - it: admits only the ingress controller, and reaches only DNS, the internal listener and 5432
+  - it: admits only the ingress controller, and reaches only DNS, the internal listener and the relay
     documentSelector:
       path: metadata.name
       value: ehos-gateway-network
@@ -149,11 +153,22 @@ tests:
             ports:
               - port: 4444
                 protocol: TCP
+      # D-194: the data relay's pods in ehos-data, never an instance's.
       - equal:
-          path: spec.egress[2].ports
+          path: spec.egress[2]
           value:
-            - port: 5432
-              protocol: TCP
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-data
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: relay
+            ports:
+              - port: 5433
+                protocol: TCP
       - lengthEqual:
           path: spec.egress
           count: 3

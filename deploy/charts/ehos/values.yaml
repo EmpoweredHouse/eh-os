@@ -303,6 +303,18 @@ gateway:
       cpu: 500m
       memory: 256Mi
       ephemeral-storage: 64Mi
+  # -- Requests and limits of the data relay's container (D-194), which carries the gateway's
+  # connections to the instances from inside their namespace. As many relay pods run as gateway
+  # pods. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  relayResources:
+    requests:
+      cpu: 10m
+      memory: 96Mi
+      ephemeral-storage: 32Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+      ephemeral-storage: 64Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
