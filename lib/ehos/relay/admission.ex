@@ -86,7 +86,7 @@ defmodule Ehos.Relay.AdmissionImpl do
         _closed -> :unknown
       end
 
-    :ssl.close(tls)
+    _closed = :ssl.close(tls)
     result
   end
 

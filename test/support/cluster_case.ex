@@ -791,7 +791,7 @@ defmodule Ehos.ClusterCase do
       kubectl(["-n", @data, "delete", "pod", name, "--ignore-not-found", "--wait=false"])
     end)
 
-    kubectl!(["-n", @data, "create", "-f", write!(relay_stand_in(pod), dir)])
+    _created = kubectl!(["-n", @data, "create", "-f", write!(relay_stand_in(pod), dir)])
 
     await("the relay's stand-in #{name} did not start", 180, fn ->
       kubectl_stdout!(["-n", @data, "get", "pod", name, "-o", "jsonpath={.status.phase}"])
