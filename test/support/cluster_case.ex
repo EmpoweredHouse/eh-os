@@ -705,6 +705,79 @@ defmodule Ehos.ClusterCase do
     found || ExUnit.Assertions.flunk("#{deployment["id"]} was not #{state} within #{bound} s")
   end
 
+  @doc """
+  `pod`, a Pod's manifest for ehos-data, made a stand-in for the data relay (D-194): an instance's
+  `pg_hba` admits a data session's role from the relay's pods alone, so a test's client that signs
+  in as one carries the relay's labels. Its first container is never ready, so the relay's Service
+  never sends it the gateway's connections; CloudNativePG names a pod by its labels, ready or not.
+  The relay's own network rule then holds the pod in too: it reaches the instances' PostgreSQL and
+  DNS. `await_relay_address/2` waits until an instance admits it.
+  """
+  @spec relay_stand_in(map()) :: map()
+  def relay_stand_in(pod) do
+    relay = %{
+      "app.kubernetes.io/name" => "ehos",
+      "app.kubernetes.io/instance" => "ehos",
+      "app.kubernetes.io/component" => "relay"
+    }
+
+    never_ready = %{"exec" => %{"command" => ["false"]}, "periodSeconds" => 60}
+
+    pod
+    |> update_in(["metadata", "labels"], &Map.merge(&1 || %{}, relay))
+    |> update_in(["spec", "containers"], fn [first | rest] ->
+      [Map.put(first, "readinessProbe", never_ready) | rest]
+    end)
+  end
+
+  @doc """
+  Waits until every pod of the chart's instance `instance` admits a session's role from the pod
+  `pod` in ehos-data, a `relay_stand_in/1`: CloudNativePG has written its address into
+  the instance's `pg_hba` (D-194). Fails the test after 90 s.
+  """
+  @spec await_relay_address(String.t(), String.t()) :: true
+  def await_relay_address(instance, pod) do
+    ip = named_pod_ip!(@data, pod)
+
+    pods =
+      kubectl_stdout!([
+        "-n",
+        @data,
+        "get",
+        "pods",
+        "-l",
+        "cnpg.io/cluster=#{instance},cnpg.io/podRole=instance",
+        "-o",
+        "jsonpath={.items[*].metadata.name}"
+      ])
+      |> last_line()
+      |> String.split(" ", trim: true)
+
+    await("#{instance}'s pg_hba did not admit #{pod}'s address", 90, fn ->
+      Enum.all?(pods, &admits?(&1, ip))
+    end)
+  end
+
+  defp admits?(instance_pod, ip) do
+    case kubectl([
+           "-n",
+           @data,
+           "exec",
+           instance_pod,
+           "-c",
+           "postgres",
+           "--",
+           "psql",
+           "-d",
+           "apps",
+           "-tAc",
+           "SELECT count(*) FROM pg_hba_file_rules WHERE address = #{sql_literal(ip)}"
+         ]) do
+      {output, 0} -> last_line(output) != "0"
+      _failed -> false
+    end
+  end
+
   @doc "`value` as an SQL string literal, for psql: quoted, with its quotes doubled."
   @spec sql_literal(String.t()) :: String.t()
   def sql_literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"

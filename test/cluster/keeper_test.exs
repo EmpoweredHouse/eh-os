@@ -159,9 +159,12 @@ defmodule Ehos.Cluster.KeeperTest do
     # The standby and the client pod only once the grants Job has run: on CI's one node, the
     # standby's CPU request left the Job unscheduled for minutes.
     scale_instance(2)
-    create!(network_policies(context) ++ [client_pod(context)], dir)
+    create!(network_policies(context) ++ [relay_stand_in(client_pod(context))], dir)
     await_healthy(2)
     await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
+
+    # D-194: a session's role signs in from the relay's pods alone, which the client stands in for.
+    await_relay_address(@instance, client)
     # kube-router programs a new pod's rules a moment after it starts (G-23).
     Process.sleep(5_000)
 
