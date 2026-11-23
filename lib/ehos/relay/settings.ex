@@ -66,7 +66,16 @@ defmodule Ehos.Relay.Settings do
       in?(settings.max_connections, 1..100_000)
   end
 
-  defp host?(value), do: is_binary(value) and byte_size(value) in 1..253//1
+  # A DNS name and nothing else: no port, scheme or space, which the relay would refuse at each
+  # connection instead of at start.
+  defp host?(value),
+    do:
+      is_binary(value) and byte_size(value) in 1..253//1 and
+        Regex.match?(
+          ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/,
+          value
+        )
+
   defp port?(value), do: in?(value, 1..65_535)
   defp in?(value, range), do: is_integer(value) and value in range
 end

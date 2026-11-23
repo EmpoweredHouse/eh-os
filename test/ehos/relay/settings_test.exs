@@ -40,6 +40,9 @@ defmodule Ehos.Relay.SettingsTest do
 
     for {key, value} <- [
           {"instances", [""]},
+          {"instances", ["shared-rw.ehos-data.svc:5432"]},
+          {"instances", ["https://shared-rw"]},
+          {"instances", ["shared rw"]},
           {"instances", [5432]},
           {"port", "5433"},
           {"healthPort", 70_000},
