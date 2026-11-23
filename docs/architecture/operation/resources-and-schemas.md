@@ -110,7 +110,8 @@ and the operator deletes their passwords; production keeps its data, as on an
 instance, and the database's administrator drops it later as the managing role, without its
 password. The installation administrator marks a database that is
 gone for good as gone, and it stays listed ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)). The upgrade refuses the mark
-while an environment that is not removed is bound there. On a gone database, no check runs, and
+while an environment that is not removed is bound there, and nothing new is bound to a gone
+database. On a gone database, no check runs, and
 the operator reports the database gone in its object. A teardown there drops nothing, and the
 operator lets it go once the object says gone, deleting the roles' passwords. The governance plane
 reads the object, and records in the audit record which schema and roles each teardown left when

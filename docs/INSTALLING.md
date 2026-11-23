@@ -1090,9 +1090,11 @@ ephemeral environments there. An example is a database that its provider deleted
 each such environment then waits at `DatabaseUnreachable`, and the name of the environment stays
 taken. Mark the database gone, then take its entry away.
 
-Before you start, remove each production environment that is bound to the database, or remove
-its resource binding. EHOS keeps the data of a production environment. EHOS refuses the mark while
-an environment that is not removed is bound to the database.
+Before you start, remove each environment that is bound to the database and that you can take
+down, or remove its resource binding. EHOS keeps the data of a production environment. EHOS refuses
+the mark while an environment that is not removed is bound to the database. Once the mark is
+there, EHOS binds nothing new to the database, and a new ephemeral environment does not get it
+from its environment template.
 
 1. Mark the database gone:
 
