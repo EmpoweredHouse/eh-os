@@ -71,7 +71,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   `ehos_<app>_<env>` writes `-` as `_`, so two bindings can name one schema.
 
   On a database outside the installation that the chart marks gone for good, nothing is dropped
-  there and only the passwords go: the answer is `{:left, message}`, what was left (D-192).
+  there and only the passwords the binding wrote go: the answer is `{:left, message}`, what was
+  left (D-192).
   """
   @spec reclaimed(K8s.Conn.t(), map()) :: Objects.result() | {:left, String.t()}
   def reclaimed(conn, resource) do

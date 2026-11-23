@@ -114,8 +114,8 @@ while an environment that is not removed is bound there, and nothing new is boun
 database. On a gone database, no check runs, and
 the operator reports the database gone in its object. A teardown there drops nothing, and the
 operator lets it go once the object says gone. It deletes only the passwords that it wrote for
-that deployment: another resource binding of the same schema name keeps its passwords. The governance plane
-reads the object, and records in the audit record which schema and roles each teardown left when
+that deployment: another resource binding of the same schema name keeps its passwords. The
+governance plane reads the object, and records in the audit record which schema and roles each teardown left when
 it deletes the binding. An upgrade that takes away or moves a database a resource binding names is refused by a
 Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing

@@ -18,7 +18,8 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   anything, and so keeps its password.
 
   On a database the chart marks gone for good (D-192), `left/3` drops nothing there and deletes
-  only the passwords the binding wrote: there is no Job to tell its roles from another's.
+  only the passwords that the binding's confirmed copies say it wrote: there is no Job to tell its
+  roles from another's.
   """
 
   require Logger
@@ -26,10 +27,11 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   import Ehos.Operator.DeploymentController.Objects, only: [deleted: 6, each: 2]
 
   alias Ehos.Operator.{Binding, Kube, ProvisionJob}
-  alias Ehos.Operator.DeploymentController.Data.External
+  alias Ehos.Operator.DeploymentController.Data.{External, Passwords}
   alias Ehos.Operator.DeploymentController.Objects
 
   @data Binding.data_namespace()
+  @pending Passwords.pending_annotation()
 
   @removal %{
     waiting: "Reclaiming",
@@ -96,9 +98,9 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
 
   @doc """
   Lets `binding`'s data go on a database the chart marks gone for good (D-192): nothing is dropped
-  there, the password Secrets in `ehos-data` that the binding wrote go, and the answer,
-  `{:left, message}`, says what was left, which the caller says in a warning of its log and an
-  event. It waits until the resource's `EhosResource` also reports `Gone`, so the governance plane,
+  there, the password Secrets in `ehos-data` that its confirmed copies say it wrote go, and the
+  answer, `{:left, message}`, says what was left, which the caller says in a warning of its log
+  and an event. It waits until the resource's `EhosResource` also reports `Gone`, so the governance plane,
   which reads that status and not the operator's settings, records what was left when it deletes
   the binding.
   """
@@ -108,7 +110,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
     %{gone: true} = Map.fetch!(external, binding.resource)
 
     with :ok <- reported_gone(conn, binding.resource),
-         {:ok, written} <- written(conn, binding),
+         {:ok, written} <- confirmed_copies(conn, binding),
          :ok <-
            each(written, fn role ->
              deleted(
@@ -122,8 +124,8 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
            end) do
       message =
         "The installation's values mark #{binding.resource} gone for good: the schema " <>
-          "#{binding.schema} and its roles there are left as they are, and " <>
-          passwords_left(written)
+          "#{binding.schema} and its roles there are left as they are, and the passwords " <>
+          "that it wrote in ehos-data, if any, are deleted."
 
       Logger.warning(
         "Deployment #{binding.application}-#{binding.environment}: #{message} The audit " <>
@@ -134,22 +136,23 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
     end
   end
 
-  defp passwords_left([]), do: "the deployment wrote no password in ehos-data."
-  defp passwords_left(_written), do: "their passwords in ehos-data are deleted."
-
   # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
-  # ehos-data, which the operator may not read. Its copy in the environment is written first
-  # (`Data.Passwords`), and goes only after this: a role without one has no password of this
-  # binding's there, and the Secret of its name, if any, is a kept binding's, which stays.
-  defp written(conn, binding) do
+  # ehos-data, which the operator may not read. `Data.Passwords` confirms a copy in the
+  # environment only once ehos-data holds its password, and the copies go only after this: a
+  # role without a confirmed copy has no password of this binding's there for certain, and the
+  # Secret of its name, if any, may be a kept binding's, which stays. A pending copy's pass may
+  # have stopped before it replaced that Secret.
+  defp confirmed_copies(conn, binding) do
     namespace = Binding.namespace(binding)
 
     Enum.reduce_while([:owner, :app], {:ok, []}, fn role, {:ok, written} ->
       name = Binding.secret_name(binding, role)
 
       case Kube.current().get(conn, "v1", "Secret", namespace, name) do
-        {:ok, _copy} ->
-          {:cont, {:ok, written ++ [role]}}
+        {:ok, copy} ->
+          if get_in(copy, ["metadata", "annotations", @pending]) == "true",
+            do: {:cont, {:ok, written}},
+            else: {:cont, {:ok, written ++ [role]}}
 
         {:error, :not_found} ->
           {:cont, {:ok, written}}
