@@ -305,8 +305,9 @@ gateway:
       ephemeral-storage: 64Mi
   # -- Requests and limits of the data relay's container (D-194), which carries the gateway's
   # connections to the instances from inside their namespace. As many relay pods run as gateway
-  # pods, and each may hold every gateway pod's tunnels, two sockets each. Its `ephemeral-storage`
-  # limit is also the most it may write to its `/tmp` (#586).
+  # pods, and each may hold every gateway pod's tunnels, two sockets each: raise its memory with
+  # `replicas` times `maxTunnels`. Its `ephemeral-storage` limit is also the most it may write to
+  # its `/tmp` (#586).
   relayResources:
     requests:
       cpu: 10m
