@@ -1296,7 +1296,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       ~w(req -new -key #{path.("server.key")} -subj /CN=pg16.#{@domain} -out #{path.("server.csr")})
     )
 
-    names = Enum.map_join(["pg16." <> @domain, "pg15." <> @domain | @aliases], ",", &"DNS:#{&1}")
+    # Every server's name and the other names of the first, so a server added to @servers is
+    # named too.
+    hosts = for {_name, _image, host, _index} <- @servers, do: host
+    names = Enum.map_join(hosts ++ @aliases, ",", &"DNS:#{&1}")
     File.write!(path.("san.ext"), "subjectAltName=#{names}\n")
 
     openssl!(
