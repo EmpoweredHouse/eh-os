@@ -655,6 +655,73 @@ defmodule Ehos.DataAccessTest do
     end
   end
 
+  describe "a session id that names no session" do
+    @tag evidence: "FM-21"
+    test "is recorded as a refusal in the decision, cut short, for whoever may open somewhere",
+         c do
+      person = reader(c)
+      unknown = Ecto.UUID.generate()
+      long = String.duplicate("x", 100)
+
+      assert DataAccess.get(Scope.api(person), unknown) == {:error, :not_found}
+      assert DataAccess.end_session(Scope.api(person), long) == {:error, :not_found}
+
+      assert [read] = events("data.session.read")
+      assert [ended] = events("data.session.end")
+
+      assert {read.outcome, read.reason, read.actor_id, read.details} ==
+               {:refused, "not_found", person.id, %{"session" => unknown}}
+
+      assert {ended.outcome, ended.reason, ended.details} ==
+               {:refused, "not_found", %{"session" => String.duplicate("x", 64)}}
+    end
+
+    @tag evidence: "FM-21"
+    test "is refused as a missing capability to someone who may open or manage nowhere" do
+      member = person_fixture()
+      bind_role(member, "ehos.member", :platform)
+
+      assert DataAccess.get(Scope.api(member), Ecto.UUID.generate()) == {:error, :forbidden}
+      assert DataAccess.end_session(Scope.api(member), 42) == {:error, :forbidden}
+
+      assert [%Event{reason: "missing_capability", details: %{"session" => "42"}}] =
+               events("data.session.end")
+
+      assert [%Event{reason: "missing_capability"}] = events("data.session.read")
+    end
+
+    @tag evidence: "FM-21"
+    test "is not recorded past the person's bound of refusals in the decision", c do
+      person = reader(c)
+      in_decision = "data.session.read_refused_in_decision:principal:#{person.id}"
+      RateLimits.stub_hits(%{in_decision => {:deny, 0}})
+
+      assert DataAccess.get(Scope.api(person), Ecto.UUID.generate()) == {:error, :not_found}
+
+      assert_received {:hit, ^in_decision, 60_000, 60, 1}
+      assert events("data.session.read") == []
+    end
+  end
+
+  describe "a refused read or end of a session" do
+    @tag evidence: "FM-21"
+    test "names the session and its person", c do
+      person = reader(c)
+      session = insert_session(c, person)
+      stranger = reader(c)
+
+      assert DataAccess.get(Scope.api(stranger), session.id) == {:error, :forbidden}
+      assert DataAccess.end_session(Scope.api(stranger), session.id) == {:error, :forbidden}
+
+      for action <- ["data.session.read", "data.session.end"] do
+        assert [event] = events(action)
+
+        assert {event.actor_id, event.subject_id, event.details} ==
+                 {stranger.id, person.id, %{"session" => session.id}}
+      end
+    end
+  end
+
   describe "listing the sessions" do
     test "refuses someone who may open or manage none anywhere, as for a name that is not", c do
       member = person_fixture()

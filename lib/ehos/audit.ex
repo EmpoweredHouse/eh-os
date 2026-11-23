@@ -201,6 +201,9 @@ defmodule Ehos.Audit do
         "end, or by EHOS (D-116)",
     "data.session.read" =>
       "List or read the database sessions on an application's data (recorded only when refused)",
+    "data.session.tunnel" =>
+      "Open a tunnel to a database session through the data gateway (recorded only when " <>
+        "refused, D-195)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }
@@ -406,7 +409,16 @@ defmodule Ehos.Audit do
   """
   @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
   def recordable_refusal?(scope, action, kind),
-    do: recordable?([refusal_key(action, kind) <> refused_by(scope)])
+    do: recordable_refusal_against?(refused_by(scope), action, kind)
+
+  @doc """
+  Whether a refusal of `action` is to be a row, as `recordable_refusal?/3` says, counted against
+  `against` instead of whoever was refused: for a refusal that comes before EHOS knows who asks,
+  such as a tunnel's, counted against its session as `"session:<id>"` (D-195).
+  """
+  @spec recordable_refusal_against?(String.t(), action(), :capability | :decision) :: boolean()
+  def recordable_refusal_against?(against, action, kind),
+    do: recordable?([refusal_key(action, kind) <> against])
 
   defp refusal_key(action, :capability), do: "#{action}_refused:"
   defp refusal_key(action, :decision), do: "#{action}_refused_in_decision:"
