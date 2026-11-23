@@ -144,9 +144,12 @@ defmodule EhosWeb.PersonSessionController do
 
   defp keep_email(conn, _not_a_string), do: conn
 
-  # The client as `EhosWeb.TLSTransport` counts its connections: an IPv6 holder by its /64.
-  defp client(conn),
-    do: conn.remote_ip |> EhosWeb.TLSTransport.counted_as() |> :inet.ntoa() |> to_string()
+  # The client as `EhosWeb.TLSTransport` counts its connections, where the address is the
+  # client's; behind a proxy that ends TLS, every request is the proxy's, and none is counted.
+  defp client(conn) do
+    if EhosWeb.Settings.current().client_addresses?(),
+      do: EhosWeb.TLSTransport.client_address(conn.remote_ip)
+  end
 
   defp minutes(ms) when ms <= 60_000, do: "1 minute"
   defp minutes(ms), do: "#{div(ms + 59_999, 60_000)} minutes"

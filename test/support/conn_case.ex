@@ -38,14 +38,7 @@ defmodule EhosWeb.ConnCase do
 
   setup tags do
     Ehos.DataCase.setup_sandbox(tags)
-    {:ok, conn: %{Phoenix.ConnTest.build_conn() | remote_ip: unique_client()}}
-  end
-
-  # #1385: the log-in page counts wrong passwords by client, so each test comes from an address of
-  # its own, and async tests do not use up each other's allowance.
-  defp unique_client do
-    n = System.unique_integer([:positive])
-    {127, rem(div(n, 65_536), 256), rem(div(n, 256), 256), rem(n, 256)}
+    {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 
   @doc """
