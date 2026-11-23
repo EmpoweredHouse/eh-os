@@ -732,7 +732,7 @@ defmodule EhosWeb.TemplatesLive do
   end
 
   defp fields_refused(_socket, :bind_form, reason)
-       when reason in [:across_the_line, :not_classified, :not_listed, :not_registered],
+       when reason in [:across_the_line, :not_classified, :not_listed, :gone, :not_registered],
        do: [resource: refusal(reason)]
 
   defp fields_refused(_socket, _form, _reason), do: []
@@ -923,6 +923,7 @@ defmodule EhosWeb.TemplatesLive do
 
   def refusal(:not_classified), do: ResourcesLive.refusal(:not_classified)
   def refusal(:not_listed), do: ResourcesLive.refusal(:not_listed)
+  def refusal(:gone), do: ResourcesLive.refusal(:gone)
 
   def refusal(:default_taken),
     do: "Another environment template became the default at the same time. Try again."

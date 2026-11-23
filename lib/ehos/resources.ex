@@ -88,7 +88,7 @@ defmodule Ehos.Resources do
   @location [:host, :port, :database]
 
   # What the chart gives a resource, which a registration keeps up to date.
-  @registered [:kind, :provider, :version, :session_connections | @location]
+  @registered [:kind, :provider, :version, :session_connections, :gone | @location]
 
   # A lowercase DNS name with a dot, whose last label starts with a letter, so not an address. One
   # trailing dot is kept as the chart gives it: Cloud SQL's certificate names the instance with it,
@@ -127,6 +127,7 @@ defmodule Ehos.Resources do
           | :already_set
           | :not_classified
           | :not_listed
+          | :gone
           | :across_the_line
           | :used
           | :schema_taken
@@ -449,8 +450,12 @@ defmodule Ehos.Resources do
           {:ok, [{String.t(), :registered | :changed | :unchanged | :unlisted}]}
           | {:error, register_refusal()}
   def register(entries) do
-    # An entry with no location, as `config/dev.exs` lists an instance, has none.
-    entries = Enum.map(entries, &Map.merge(Map.from_keys(@location, nil), &1))
+    # An entry with no location, as `config/dev.exs` lists an instance, has none, and none is gone.
+    entries =
+      Enum.map(
+        entries,
+        &(Map.from_keys(@location, nil) |> Map.put(:gone, false) |> Map.merge(&1))
+      )
 
     Repo.transact(fn ->
       _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
@@ -809,12 +814,17 @@ defmodule Ehos.Resources do
 
   @doc """
   The resources `environment` may be bound to: its class's, of any kind, that the chart still
-  lists, in name order.
+  lists and does not mark gone (D-192), in name order.
   """
   @spec bindable(Environment.t()) :: [Resource.t()]
   def bindable(%Environment{} = environment) do
     serves = serves(environment)
-    Repo.all(from r in Resource, where: r.serves == ^serves and r.listed, order_by: r.name)
+
+    Repo.all(
+      from r in Resource,
+        where: r.serves == ^serves and r.listed and not r.gone,
+        order_by: r.name
+    )
   end
 
   @doc "Gets the resource with this id, or nil, also when the id is not a UUID."
@@ -869,6 +879,7 @@ defmodule Ehos.Resources do
   defp non_production(%Resource{id: id}) do
     case Repo.one(from r in Resource, where: r.id == ^id, lock: "FOR SHARE") do
       %Resource{listed: false} -> {:error, :not_listed}
+      %Resource{gone: true} -> {:error, :gone}
       %Resource{serves: :non_production} = resource -> {:ok, resource}
       %Resource{serves: nil} -> {:error, :not_classified}
       %Resource{serves: :production} -> {:error, :across_the_line}
@@ -1148,7 +1159,8 @@ defmodule Ehos.Resources do
   it gone for good (`Check`'s `gone`), it records `resource.left` as the governance plane, in the
   same transaction: the resource, the schema and its four roles, which the teardown left there
   (D-192). The operator's status names none of them. A binding deleted while an upgrade has
-  written the object again, before the operator's next pass, is recorded by none.
+  written the object again, before the operator's next pass, is recorded by none. One with a
+  schema on a database outside whose object cannot be read now is left to the next call.
   """
   @spec release_bindings(DateTime.t(), [String.t()]) :: non_neg_integer()
   def release_bindings(removed_before, named) do
@@ -1158,7 +1170,12 @@ defmodule Ehos.Resources do
         where: e.removed_at <= ^removed_before,
         where: is_nil(b.schema) or b.schema not in ^named
 
-    gone = gone_resources(released)
+    {gone, unread} = gone_resources(released)
+
+    # A binding with a schema on a database whose object cannot be read now waits for a pass that
+    # can say whether it is gone, so what a teardown left there is not deleted unrecorded.
+    released =
+      from [b, _e] in released, where: is_nil(b.schema) or b.resource_id not in ^unread
 
     {:ok, count} =
       Repo.transact(fn ->
@@ -1176,7 +1193,8 @@ defmodule Ehos.Resources do
   end
 
   # The ids of the databases outside the installation, among those `released` bindings with a
-  # schema name, that their objects report gone; the cluster is read only when there is one.
+  # schema name, that their objects report gone, and those whose object cannot be read now; the
+  # cluster is read only when there is one.
   defp gone_resources(released) do
     resources =
       Repo.all(
@@ -1193,6 +1211,10 @@ defmodule Ehos.Resources do
       for %Resource{id: id, name: name} <- resources,
           match?(%Check{gone: true}, checks[name]),
           do: id
+    )
+    |> then(
+      &{&1,
+       for(%Resource{id: id, name: name} <- resources, checks[name].state == :unread, do: id)}
     )
   end
 
@@ -1594,6 +1616,7 @@ defmodule Ehos.Resources do
   # #1691: a resource the chart no longer lists is bound nowhere new by a person. An environment
   # template's default is copied to a new environment as it is, and gets no schema there:
   # `own_or_default/4` and `claim/5` refuse it.
+  defp still_listed(%Resource{listed: true, gone: true}), do: {:error, :gone}
   defp still_listed(%Resource{listed: true}), do: :ok
   defp still_listed(%Resource{}), do: {:error, :not_listed}
 
@@ -1683,7 +1706,9 @@ defmodule Ehos.Resources do
   defp registered_details(%Resource{} = resource) do
     resource
     |> Map.take(@registered)
-    |> Enum.reject(fn {field, value} -> field in @location and is_nil(value) end)
+    |> Enum.reject(fn {field, value} ->
+      (field in @location and is_nil(value)) or (field == :gone and value == false)
+    end)
     |> Map.new(fn {field, value} -> {Atom.to_string(field), value} end)
   end
 end

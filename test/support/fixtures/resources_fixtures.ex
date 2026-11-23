@@ -30,7 +30,8 @@ defmodule Ehos.ResourcesFixtures do
           version: Map.get(attrs, :version, 18),
           serves: serves,
           serves_set_at: serves && DateTime.utc_now(:second),
-          listed: Map.get(attrs, :listed, true)
+          listed: Map.get(attrs, :listed, true),
+          gone: Map.get(attrs, :gone, false)
         },
         location
       )

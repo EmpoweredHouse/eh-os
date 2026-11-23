@@ -39,6 +39,7 @@ defmodule Ehos.Environments.Templates do
           | :not_found
           | :not_classified
           | :not_listed
+          | :gone
           | :across_the_line
           | :default_taken
           | :no_binding

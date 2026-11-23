@@ -739,6 +739,24 @@ defmodule Ehos.Environments.TeardownTest do
              }
     end
 
+    # A read of the cluster that fails holds the binding for a later pass, which records it.
+    @tag evidence: "D-192"
+    test "keeps a binding on a database outside while its object cannot be read", c do
+      resource = outside_bound(c)
+      stub(Ehos.Resources.ClusterMock, :resource_objects, fn -> {:error, :timeout} end)
+
+      assert %{bindings: 0} = Deployments.settle_teardowns(%{}, later())
+      assert named(c.environment) == [Binding]
+
+      stub(Ehos.Resources.ClusterMock, :resource_objects, fn ->
+        {:ok, [ehos_resource_object(resource, :gone)]}
+      end)
+
+      assert %{bindings: 1} = Deployments.settle_teardowns(%{}, later())
+      assert [%{details: %{"schema" => schema}}] = events("resource.left")
+      assert schema == c.schema
+    end
+
     # An upgrade writes the object again, and its status is empty until the operator's next pass.
     @tag evidence: "D-192"
     test "records nothing when the database outside is not reported gone", c do

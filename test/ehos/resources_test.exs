@@ -224,6 +224,30 @@ defmodule Ehos.ResourcesTest do
       assert event.details["name"] == "shared"
     end
 
+    # D-192: the mark is registered, so nothing new is bound there.
+    test "registers a database outside marked gone, and records the mark" do
+      entry = %{
+        @entry
+        | name: "billing",
+          provider: "external",
+          host: "billing-db.example.com",
+          port: 5432,
+          database: "apps"
+      }
+
+      assert Resources.register([entry]) == {:ok, [{"billing", :registered}]}
+      refute Resources.get_resource_by_name("billing").gone
+
+      assert Resources.register([Map.put(entry, :gone, true)]) ==
+               {:ok, [{"billing", :changed}]}
+
+      assert Resources.get_resource_by_name("billing").gone
+      assert [registered, marked] = events("resource.register")
+      refute Map.has_key?(registered.details, "gone")
+      assert marked.details["gone"] == true
+      refute Map.has_key?(marked.details["previous"], "gone")
+    end
+
     test "records nothing for one unchanged, and records a changed version with the previous" do
       Resources.register([@entry])
 
@@ -462,6 +486,19 @@ defmodule Ehos.ResourcesTest do
       assert Resources.bind_chosen_default(c.operator, production, Ecto.UUID.generate()) == :none
       assert Resources.bind_chosen_default(c.operator, production, "not-an-id") == :none
       assert events("resource.bind") == []
+    end
+
+    # D-192: a binding there would hold every upgrade until the environment goes.
+    test "is refused, recorded, to a database the chart marks gone", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture(provider: "external", gone: true)
+
+      assert Resources.bind_default(c.operator, production, resource) == {:error, :gone}
+      assert [%{outcome: :refused, reason: "gone"}] = events("resource.bind")
+      refute resource.id in Enum.map(Resources.bindable(production), & &1.id)
+
+      assert Resources.bind_application(c.operator, production, application(), resource) ==
+               {:error, :gone}
     end
 
     test "is refused, recorded, to a resource the chart no longer lists", c do
@@ -1082,6 +1119,12 @@ defmodule Ehos.ResourcesTest do
                {:error, :not_registered}
 
       assert events("environment_template.bind") == []
+    end
+
+    test "refuses a database the chart marks gone", c do
+      gone = resource_fixture(serves: :non_production, provider: "external", gone: true)
+
+      assert Resources.bind_template_named(c.operator, c.template, gone.name) == {:error, :gone}
     end
 
     test "refuses a resource the chart no longer lists", c do
