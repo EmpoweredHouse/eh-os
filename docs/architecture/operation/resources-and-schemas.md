@@ -97,7 +97,8 @@ pod is reachable, and reaches out, for a moment before its network rules are in 
 
 The target has a second provider: a PostgreSQL database that the company runs somewhere else, such
 as a cloud's managed one, is a resource too ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
-[D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)). What runs today, behind a development flag
+[D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md),
+[D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md)). What runs today, behind a development flag
 of the chart: the chart lists it and refuses an entry that is not correct, EHOS registers it
 with where it is, and the operator takes from the chart which resources are outside. The operator
 checks each one with a Job, every hour, more often for an hour after a check fails, and when its entry changes, and keeps what the check found
@@ -257,8 +258,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   there. Its provisioning Job there refuses a binding whose data was ready when the schema is not
   there, and makes an empty schema for one whose data was not ready. A teardown's Jobs run at the
   new location as soon as the operator has it, with no check first. The target is that the
-  operator provisions and removes a deployment's data only where the governance plane resolved
-  it, and holds the check by the deployments' places ([D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md)); it
+  operator provisions and removes a deployment's data, and runs a resource's check, only where
+  the governance plane resolved the bindings deployed there ([D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md)); it
   is not built yet. Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema

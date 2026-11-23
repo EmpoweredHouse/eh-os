@@ -223,9 +223,8 @@ resource is held only by deployments: see the consequences.
 
 Decided under [#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772), which holds the facts
 and the discussion; [#1824](https://github.com/EmpoweredHouse/eh-os/pull/1824) says the limit as it
-is now. Amends D-187. Accepted by the user on 23 November 2026. Built in its own pull request,
-before
-`dataResources.externalUnderDevelopment` goes; that pull request changes the threat model's rows
+is now. Amends D-187. Accepted by the user on 23 November 2026. Built in its own pull
+request, before `dataResources.externalUnderDevelopment` goes; that pull request changes the threat model's rows
 for a database outside the installation.
 
 Revisit if Helm or Argo CD gives a render without the cluster a way to run a check before it
