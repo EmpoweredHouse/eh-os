@@ -86,6 +86,13 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
             not_ehos: role("billing_app"),
             # Nor one schema_name/2 could not make: an application's name starts with a letter.
             nothing_after_the_prefix: role("ehos__app"),
+            # A second object for a kept role could be made labelled to be reclaimed, changed to
+            # be dropped with it, and deleted.
+            another_object:
+              "ehos_billing_production_app"
+              |> role()
+              |> put_in(["metadata", "name"], "ehos-billing-production-other")
+              |> put_in(["metadata", "labels", "ehos.empowered.house/reclaim"], "delete"),
             unlabelled: unlabelled(role("ehos_x_app"))
           ]
           |> each_created_as(operator, dir) do

@@ -481,38 +481,37 @@ spec:
       reason: Forbidden
     # D-54, D-55: a database role is an application's owner or runtime role, able to log in and
     # nothing more: named ehos_… (D-63), so never PostgreSQL's, CloudNativePG's, apps_owner or a
-    # role of a server EHOS does not run, with no superuser, role or database creation,
-    # replication, bypass of row security, or client certificate, which the client CA would sign,
-    # and no membership but pg_use_reserved_connections, so it may take the connections its
-    # instance keeps for its applications (D-149). Or it is the instance's managing role,
-    # ehos_sessions, disarmed (D-171): exactly that name, in the object named for its instance,
-    # with no sign-in, no right to make roles or anything else, no membership, no password, no
-    # connection and no client certificate, dropped with its object; an object of it that is not
-    # disarmed, as step 2 made it (D-150), may only be changed to that. Its object is deleted only
-    # disarmed, so CloudNativePG drops the role. Or it is one of a schema's two group roles,
-    # <schema>_read or <schema>_write (D-171), in the one object named for it: no sign-in, no
+    # role of a server EHOS does not run, in the one object named for it, with no superuser, role or
+    # database creation, replication, bypass of row security, or client certificate, which the
+    # client CA would sign, and no membership but pg_use_reserved_connections, so it may take the
+    # connections its instance keeps for its applications (D-149). Or it is the instance's managing
+    # role, ehos_sessions, disarmed (D-171): exactly that name, in the object named for its
+    # instance, with no sign-in, no right to make roles or anything else, no membership, no
+    # password, no connection and no client certificate, dropped with its object; an object of it
+    # that is not disarmed, as step 2 made it (D-150), may only be changed to that. Its object is
+    # deleted only disarmed, so CloudNativePG drops the role. Or it is one of a schema's two group
+    # roles, <schema>_read or <schema>_write (D-171), in the one object named for it: no sign-in, no
     # attribute, no password, no client certificate and no membership, so nothing is made a member
     # of a group here and a group is a member of nothing; an application's role is refused a group,
     # as any membership but the reserved connections. An application's role or group is made kept
-    # when its object goes; D-100: one made for an ephemeral
-    # environment carries ehos.empowered.house/reclaim: delete from its creation, and only such a
-    # role is changed to be dropped with its object, once its schema is. The label never changes,
-    # so a production role cannot be given it later; and only such an object, or the managing
-    # role's, is deleted, so a kept role's object cannot be deleted and made again, labelled, for
-    # the same role. Or it is a person's database session's role (D-171): named ehos_s_ and 20
-    # characters, whole, in the object named for it, labelled with its session and its schema and
-    # never with the reclaim label, which would let it be deleted before its end, a
-    # member of exactly one of that schema's two groups and of nothing else, so never of the
-    # reserved connections, signing in with the verifier in the Secret named for it, within 3
-    # connections, until a validUntil at most dataAccess.maxSessionTtl after the object's
-    # creation when it is made, so a ceiling lowered later still lets its end through, with no
-    # other attribute or client certificate, and dropped with its object. Its
-    # only change is its end: no sign-in, no group, and a validUntil no later than it had; and its
-    # object is deleted only once ended, so the role loses its sign-in and its group before it is
-    # dropped. Or it is the keeper's role, ehos_keeper (D-171, #1527), in the one object named for
-    # its instance: signing in with the client certificate CloudNativePG issues and no password,
-    # within 3 connections, kept when its object goes, a member of pg_signal_backend and
-    # pg_use_reserved_connections and, beside them, of at most one session's role, which the
+    # when its object goes; D-100: one made for an ephemeral environment carries
+    # ehos.empowered.house/reclaim: delete from its creation, and only such a role is changed to be
+    # dropped with its object, once its schema is. The label never changes, so a production role
+    # cannot be given it later; and only such an object, or the managing role's, is deleted, so a
+    # kept role's object cannot be deleted and made again, labelled, for the same role. Or it is a
+    # person's database session's role (D-171): named ehos_s_ and 20 characters, whole, in the
+    # object named for it, labelled with its session and its schema and never with the reclaim
+    # label, which would let it be deleted before its end, a member of exactly one of that schema's
+    # two groups and of nothing else, so never of the reserved connections, signing in with the
+    # verifier in the Secret named for it, within 3 connections, until a validUntil at most
+    # dataAccess.maxSessionTtl after the object's creation when it is made, so a ceiling lowered
+    # later still lets its end through, with no other attribute or client certificate, and dropped
+    # with its object. Its only change is its end: no sign-in, no group, and a validUntil no later
+    # than it had; and its object is deleted only once ended, so the role loses its sign-in and its
+    # group before it is dropped. Or it is the keeper's role, ehos_keeper (D-171, #1527), in the one
+    # object named for its instance: signing in with the client certificate CloudNativePG issues and
+    # no password, within 3 connections, kept when its object goes, a member of pg_signal_backend
+    # and pg_use_reserved_connections and, beside them, of at most one session's role, which the
     # operator lends it to drop what that role owns; no other attribute. No other branch admits a
     # client certificate or the name ehos_keeper, and no DELETE branch admits its object.
     - expression: >-
@@ -535,6 +534,7 @@ spec:
         (request.operation != 'DELETE' &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
+         object.metadata.name == object.spec.name.replace('_', '-') &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
@@ -647,10 +647,11 @@ spec:
              has(oldObject.spec.validUntil) &&
              timestamp(object.spec.validUntil) <= timestamp(oldObject.spec.validUntil))))))
       message: >-
-        A database role the operator writes is an application's owner or runtime role, logs in
-        with a connection limit, may take its instance's reserved connections, and has no other
-        attribute, membership or client certificate; or it is one of its schema's two groups,
-        _read or _write, with no sign-in, attribute, password, client certificate or membership;
+        A database role the operator writes is an application's owner or runtime role in the
+        object named for it, logs in with a connection limit, may take its instance's reserved
+        connections, and has no other attribute, membership or client certificate; or it is one of
+        its schema's two groups, _read or _write, with no sign-in, attribute, password, client
+        certificate or membership;
         or it is its instance's ehos_sessions, disarmed and dropped with its object (D-171);
         or it is a session's role, ehos_s_ and 20 characters, a member of one group of the schema
         its label names, signing in within 3 connections until at most

@@ -18,6 +18,13 @@ GitHub (`docs/releases.md`).
   console shows the database as Gone. An upgrade that marks a database gone while an environment
   that is not removed is bound to it is refused before it changes anything.
 
+### Security
+
+- An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
+  the operator only in the object named for that role. Before, a stolen operator account could make
+  a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop
+  the role.
+
 ## [0.31.0] - 2026-11-22
 
 ### Added
