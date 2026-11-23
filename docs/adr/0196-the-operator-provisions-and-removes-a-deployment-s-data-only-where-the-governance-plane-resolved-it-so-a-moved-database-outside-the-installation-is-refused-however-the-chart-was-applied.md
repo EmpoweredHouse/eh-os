@@ -160,7 +160,8 @@ resource is held only by deployments: see the consequences.
   - the same host with one trailing dot is no move;
   - a `location` with `provider: cloudnativepg` for a resource the settings list as outside, and
     one with `provider: external` for a resource they do not, wait with `ResourceMoved`;
-  - a `spec.data` with no `location` waits with `ResourceMoved`;
+  - a `spec.data` with no `location` on a resource the settings list as outside waits with
+    `ResourceMoved`;
   - a removal whose place differs starts no Job and deletes no Secret;
   - a teardown on a database marked gone deletes the passwords of a binding made outside, and not
     those of one whose `location` says `cloudnativepg`;
