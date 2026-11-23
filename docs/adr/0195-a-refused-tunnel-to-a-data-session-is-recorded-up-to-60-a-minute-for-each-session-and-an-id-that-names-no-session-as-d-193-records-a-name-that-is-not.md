@@ -91,11 +91,13 @@ loop on one session hides no refusal in the decision at another.
   `<action>_refused_in_decision:<principal>`; anyone else is refused as a missing capability,
   counted against `<action>_refused:<principal>`. The id is kept in `details` cut to 64 code
   points. The person is known here, only the object is not, so this is not D-46's case.
-- **A refused read or end** of a session that exists keeps the session's id in its details, and
-  names no subject: a refused row shows in the caller's own activity, with its subject's label,
-  and the caller may not know whose the session is. The session's id leads to its person, and the
-  row of the session's opening names them. An end, allowed or refused in the decision, names the
-  session's person as before.
+- **A read or end refused because the caller may not see the session** keeps the session's id in
+  its details, and names no subject: a refused row shows in the caller's own activity, with its
+  subject's label, and the caller may not know whose the session is. The session's id leads to its
+  person, and the row of the session's opening names them.
+- **An end that passed that check** names the session's person as its subject, as before, whether
+  it is allowed or refused in the decision, such as a session already ended: its caller is the
+  session's person or manages role bindings there, and may see whose it is.
 
 This record amends D-193's "What it does not cover": the tunnel and the id that names no session
 are covered now.
