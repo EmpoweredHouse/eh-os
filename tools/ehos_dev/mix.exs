@@ -75,7 +75,9 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.19.0`, whose failed program is an
+  # by the commit of its tag, `ehos_platform-v0.20.0`, which gives a warning as a head and an
+  # explanation and a program's output apart from a wait's sentence (ehos-tools#1076), whose
+  # failed program is an
   # `EhosPlatform.Failure` with what it printed apart, whose `:progress` gets the events of
   # `EhosPlatform.Report`, which `Ehos.Dev.Progress` prints (#1760), whose `Install.chart/2` gives
   # `ehos-data`, where the keeper runs, the pull credential of a release's image (D-171) and takes
@@ -104,10 +106,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.19.0",
+        {:ehos_platform, "~> 0.20.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "5c7ccc2caf2a0aabe59045bc0ea3e6490cddbba2"}
+         ref: "9ad10977a6420542e2946ee6cd52a37cf3a17a1e"}
     end
   end
 
