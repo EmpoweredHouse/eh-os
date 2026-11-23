@@ -369,21 +369,29 @@ defmodule Ehos.GatewayTest do
   end
 
   defp upgrade_answer(conn, ref, status, headers) do
+    {conn, responses} = next(conn)
+
+    {status, headers, done} =
+      Enum.reduce(responses, {status, headers, false}, fn
+        {:status, ^ref, given}, {_status, headers, done} -> {given, headers, done}
+        {:headers, ^ref, given}, {status, _headers, done} -> {status, given, done}
+        {:done, ^ref}, {status, headers, _done} -> {status, headers, true}
+        _other, acc -> acc
+      end)
+
+    if done, do: {conn, status, headers}, else: upgrade_answer(conn, ref, status, headers)
+  end
+
+  # The next responses on this connection; a message that is not its own is left aside.
+  defp next(conn) do
     receive do
       message ->
-        {:ok, conn, responses} = Mint.WebSocket.stream(conn, message)
-
-        {status, headers, done} =
-          Enum.reduce(responses, {status, headers, false}, fn
-            {:status, ^ref, given}, {_status, headers, done} -> {given, headers, done}
-            {:headers, ^ref, given}, {status, _headers, done} -> {status, given, done}
-            {:done, ^ref}, {status, headers, _done} -> {status, headers, true}
-            _other, acc -> acc
-          end)
-
-        if done, do: {conn, status, headers}, else: upgrade_answer(conn, ref, status, headers)
+        case Mint.WebSocket.stream(conn, message) do
+          {:ok, conn, responses} -> {conn, responses}
+          :unknown -> next(conn)
+        end
     after
-      5_000 -> flunk("the gateway never answered the upgrade")
+      5_000 -> flunk("the gateway sent nothing more")
     end
   end
 
@@ -394,22 +402,23 @@ defmodule Ehos.GatewayTest do
   end
 
   # What the gateway sends back: the bytes of its binary frames, until `size` of them, or a close.
+  # The connection is closed then, so a test can open another.
   defp answer(conn, ref, websocket, size, bytes \\ <<>>) do
-    receive do
-      message ->
-        {:ok, conn, responses} = Mint.WebSocket.stream(conn, message)
-        data = for {:data, ^ref, data} <- responses, into: <<>>, do: data
-        {:ok, websocket, frames} = Mint.WebSocket.decode(websocket, data)
-        bytes = for {:binary, read} <- frames, into: bytes, do: read
+    {conn, responses} = next(conn)
+    data = for {:data, ^ref, data} <- responses, into: <<>>, do: data
+    {:ok, websocket, frames} = Mint.WebSocket.decode(websocket, data)
+    bytes = for {:binary, read} <- frames, into: bytes, do: read
 
-        case for({:close, code, _text} <- frames, do: code) do
-          [code | _] -> {:close, code}
-          [] when byte_size(bytes) >= size -> {:binary, bytes}
-          [] -> answer(conn, ref, websocket, size, bytes)
-        end
-    after
-      5_000 -> flunk("the gateway sent nothing more")
+    case for({:close, code, _text} <- frames, do: code) do
+      [code | _] -> closed(conn, {:close, code})
+      [] when byte_size(bytes) >= size -> closed(conn, {:binary, bytes})
+      [] -> answer(conn, ref, websocket, size, bytes)
     end
+  end
+
+  defp closed(conn, answer) do
+    {:ok, _conn} = Mint.HTTP.close(conn)
+    answer
   end
 
   # The client hears of the upgrade a moment before the tunnel's process registers itself.
