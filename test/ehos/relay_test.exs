@@ -1,7 +1,7 @@
 defmodule Ehos.RelayTest do
   # Not async: the relay's connections are processes of their own that reach the instance through
   # its mock, so the mock is global.
-  use ExUnit.Case, async: false
+  use Ehos.DataCase, async: false
 
   alias Ehos.Gateway.InstanceImpl
   alias Ehos.Relay
