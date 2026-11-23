@@ -32,6 +32,11 @@ GitHub (`docs/releases.md`).
   A pod that gets the address of a stopped relay pod passes until CloudNativePG updates the rules
   of the instance, and it still needs the password of the session. During the upgrade to this
   version, a new data session can fail for about a minute, until the instances admit the relay.
+- EHOS opens no data session on a database instance that the chart no longer lists, and refuses
+  it with `not_listed`. Such an instance keeps the rules for sign-in that its last listing wrote,
+  and these can admit a session's role from any application pod. EHOS also ends a data session
+  that is open on such an instance, within about 10 seconds of the upgrade that takes the instance
+  out of the list. The audit log records each refusal and each end.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop

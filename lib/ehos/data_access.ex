@@ -91,6 +91,7 @@ defmodule Ehos.DataAccess do
           | :instance_full
           | :no_database
           | :outside_installation
+          | :not_listed
           | :not_applied
           | :cluster_refused
           | :ehos_unavailable
@@ -395,11 +396,15 @@ defmodule Ehos.DataAccess do
   end
 
   # The application's own binding there, which its deployment used: the instance and the schema
-  # whose groups the session joins.
+  # whose groups the session joins. An instance the chart no longer lists keeps the pg_hba its
+  # last listing wrote, which may admit a session's role from any pod (#1817), and the data relay
+  # no longer reaches it: no session is opened there. One the chart stops listing while this
+  # opening commits is ended by the watch's next pass (`revoke_unheld/1`).
   defp instance(env, app) do
     case Resources.used_binding(env, app, "postgres") do
       nil -> {:error, :no_database}
-      %{resource: %Resource{provider: "cloudnativepg"} = resource} -> {:ok, resource}
+      %{resource: %Resource{provider: "cloudnativepg", listed: true} = resource} -> {:ok, resource}
+      %{resource: %Resource{provider: "cloudnativepg"}} -> {:error, :not_listed}
       %{resource: %Resource{}} -> {:error, :outside_installation}
     end
   end
@@ -1439,14 +1444,27 @@ defmodule Ehos.DataAccess do
   @doc """
   Ends, as `revoked`, every open session whose person no longer may open it, as the data gateway's
   check asks it (#1686): a role binding removed, a grant revoked, an entry of an environment
-  template removed or the person disabled. Each is recorded as `data.session.end` and its
+  template removed or the person disabled; and every open session on an instance the chart no
+  longer lists, whose `pg_hba` it no longer writes (#1817), recorded with the instance's name and
+  `"listed" => false`. Each is recorded as `data.session.end` and its
   object's end moves to now, so the operator ends its role, whether or not a tunnel is open. Each
   of the watch's passes calls it, so a session ends about one pass after the right that admitted
   it, not when it expires; its role then ends as any ended session's does.
   """
   @spec revoke_unheld(DateTime.t()) :: :ok
   def revoke_unheld(now \\ DateTime.utc_now()) do
-    Repo.all(from s in Session, where: is_nil(s.ended_at) and s.expires_at > ^now)
+    unlisted = Map.new(Resources.unlisted_instances(), &{&1.id, &1.name})
+
+    {on_unlisted, open} =
+      Repo.all(from s in Session, where: is_nil(s.ended_at) and s.expires_at > ^now)
+      |> Enum.split_with(&Map.has_key?(unlisted, &1.resource_id))
+
+    Enum.each(on_unlisted, fn session ->
+      details = %{"resource" => unlisted[session.resource_id], "listed" => false}
+      finish(session, :revoked, Scope.governance(), details)
+    end)
+
+    open
     |> Enum.group_by(&{&1.person_id, &1.application_id, &1.environment_id, &1.level})
     |> Enum.reject(fn {_key, [session | _same]} -> holds_now?(session) end)
     |> Enum.flat_map(fn {_key, sessions} -> sessions end)

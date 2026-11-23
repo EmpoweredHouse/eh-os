@@ -686,6 +686,19 @@ defmodule Ehos.Resources do
   def list_resources, do: Repo.all(from r in Resource, order_by: r.name)
 
   @doc """
+  The instances in the installation that the chart no longer lists, in the order of their name:
+  registered still, since bindings may name them, with the settings the chart last gave them.
+  """
+  @spec unlisted_instances() :: [Resource.t()]
+  def unlisted_instances,
+    do:
+      Repo.all(
+        from r in Resource,
+          where: r.provider == "cloudnativepg" and not r.listed,
+          order_by: r.name
+      )
+
+  @doc """
   The resource named `name`, for `scope`, who must hold one of D-82's platform capabilities
   anywhere, as `list/1` asks: with what the last check of a database outside the installation
   found (`check/1`, nil for an instance), the groups' members left out unless `scope` may manage

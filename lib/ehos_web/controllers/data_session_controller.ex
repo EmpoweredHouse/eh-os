@@ -197,6 +197,13 @@ defmodule EhosWeb.DataSessionController do
         "role of your own a member of #{group(application, environment, "read")} to read, or " <>
         "of #{group(application, environment, "write")} to write, through its provider."
 
+  def message(:not_listed, application, environment),
+    do:
+      "The chart no longer lists the database instance of #{application} in " <>
+        "#{environment}, so EHOS opens no data session there. Ask the installation " <>
+        "administrator to list it again under dataResources in the chart's values and " <>
+        "upgrade EHOS."
+
   def message(:not_applied, _application, _environment),
     do:
       "The database did not make the role of the session in time. EHOS ended the session. " <>
@@ -237,7 +244,8 @@ defmodule EhosWeb.DataSessionController do
   defp status(reason) when reason in [:already_open, :already_ended, :no_database],
     do: :conflict
 
-  defp status(reason) when reason in [:outside_installation, :too_many_sessions], do: :conflict
+  defp status(reason) when reason in [:outside_installation, :not_listed, :too_many_sessions],
+    do: :conflict
 
   defp status(reason)
        when reason in [:instance_full, :not_applied, :cluster_refused, :ehos_unavailable],

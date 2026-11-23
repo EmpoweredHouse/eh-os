@@ -279,6 +279,22 @@ defmodule Ehos.DataAccessTest do
                events("data.session.open")
     end
 
+    # #1817: an instance the chart no longer lists keeps the pg_hba it last had.
+    test "is refused, recorded, where the chart no longer lists the instance", c do
+      unlisted = environment_fixture(%{type: "ephemeral"})
+      used_binding(c.application, unlisted, resource_fixture(serves: nil, listed: false))
+      person = person_fixture()
+      bind_role(person, "ehos.data_reader", {:application, c.application.id})
+      mock_create_session(c.watch, :applied, self())
+
+      assert open(c, person, unlisted) == {:error, :not_listed}
+      refute_received {:created, _name, _spec}
+      assert Repo.all(Session) == []
+
+      assert [%Event{outcome: :refused, reason: "not_listed", capability: "ehos.data.read"}] =
+               events("data.session.open")
+    end
+
     @tag capture_log: true
     test "ends a session whose object the cluster does not take, and records why", c do
       person = reader(c)
@@ -809,6 +825,32 @@ defmodule Ehos.DataAccessTest do
       assert_receive {:ended, name}, 2_000
       assert name == Session.object_name(session)
       assert %Session{end_reason: :revoked} = Repo.get!(Session, session.id)
+    end
+
+    test "is ended as revoked once the chart no longer lists its instance, recorded", c do
+      person = reader(c)
+      session = insert_session(c, person)
+      test = self()
+
+      Hammox.expect(ClusterMock, :end_session, fn name, _at ->
+        send(test, {:ended, name})
+        :ok
+      end)
+
+      assert :ok = DataAccess.revoke_unheld()
+      assert %Session{ended_at: nil} = Repo.get!(Session, session.id)
+
+      Repo.update!(Ecto.Changeset.change(c.resource, listed: false))
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{end_reason: :revoked, verifier: nil} = Repo.get!(Session, session.id)
+      assert_received {:ended, name}
+      assert name == Session.object_name(session)
+
+      assert [%Event{details: details}] = events("data.session.end")
+
+      assert Map.take(details, ["reason", "resource", "listed"]) ==
+               %{"reason" => "revoked", "resource" => c.resource.name, "listed" => false}
     end
 
     test "is left alone once it expired or ended", c do
