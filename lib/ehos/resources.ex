@@ -686,6 +686,19 @@ defmodule Ehos.Resources do
   def list_resources, do: Repo.all(from r in Resource, order_by: r.name)
 
   @doc """
+  `resource` read again `FOR SHARE` in the caller's transaction, if the chart still lists it, or
+  `{:error, :not_listed}`: a register that marks it not listed waits for that transaction to
+  commit, or is seen by it.
+  """
+  @spec locked_listed(Resource.t()) :: {:ok, Resource.t()} | {:error, :not_listed}
+  def locked_listed(%Resource{} = resource) do
+    case current(resource) do
+      {:ok, %Resource{listed: true} = listed} -> {:ok, listed}
+      _unlisted_or_gone -> {:error, :not_listed}
+    end
+  end
+
+  @doc """
   The instances in the installation that the chart no longer lists, in the order of their name:
   registered still, since bindings may name them, with the settings the chart last gave them.
   """

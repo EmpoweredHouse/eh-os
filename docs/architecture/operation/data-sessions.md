@@ -29,7 +29,8 @@ without making a role or reading the data's namespace
 An instance the chart no longer lists stays, with the rules for sign-in that its last listing
 wrote, and the data relay no longer reaches it. On an instance taken out before the relay, those
 rules admit a session's role from any pod bound there. So the governance plane refuses a session
-there too, recorded, and ends a session open there, as revoked, at the next pass of its watch ([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)).
+there too, recorded, and ends a session open there, as revoked, at the next pass of its watch.
+The keeper does not reach such an instance, so a connection open there stays, as below ([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)).
 
 ## A session's own role
 
