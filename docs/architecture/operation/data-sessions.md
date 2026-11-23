@@ -34,7 +34,9 @@ there too, recorded, and ends a session open there, as revoked, at the next pass
 there, as on a listed instance, while the instance's Cluster and its headless Service are kept:
 each upgrade of the chart gives the keeper those instances after the listed ones
 ([#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604)). A chart rendered without the
-cluster cannot find them, and its keeper reaches the listed instances only.
+cluster cannot find them, and its keeper reaches the listed instances only. While the chart lists
+no instance at all, the operator has no Role in the data's namespace and cannot end a session's
+role there, so the keeper ends such a connection only when the role's own time runs out.
 
 ## A session's own role
 

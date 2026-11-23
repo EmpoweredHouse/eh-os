@@ -130,7 +130,8 @@ tests:
 
   # #1604: an instance taken out of the list keeps its Cluster and its ehos-pods- Service, and a
   # connection open there stays until the keeper ends it. The keeper sweeps it after the listed
-  # ones. A Service another made, or one whose Cluster is gone, names no instance.
+  # ones. A Service another made, one whose label names another instance, one whose name is no
+  # instance's, or one whose Cluster is gone, names no instance.
   - it: sweeps an instance taken out of the list while its Cluster is kept
     kubernetesProvider: &kept
       scheme:
@@ -169,6 +170,21 @@ tests:
           metadata:
             name: ehos-pods-other
             namespace: ehos-data
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: ehos-pods-mislabelled
+            namespace: ehos-data
+            labels: {app.kubernetes.io/component: data, ehos.empowered.house/resource: old}
+        # 51 characters: no instance's name, so the keeper would refuse it and start for none.
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: ehos-pods-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            namespace: ehos-data
+            labels:
+              app.kubernetes.io/component: data
+              ehos.empowered.house/resource: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         - apiVersion: postgresql.cnpg.io/v1
           kind: Cluster
           metadata:
@@ -183,6 +199,16 @@ tests:
           kind: Cluster
           metadata:
             name: other
+            namespace: ehos-data
+        - apiVersion: postgresql.cnpg.io/v1
+          kind: Cluster
+          metadata:
+            name: mislabelled
+            namespace: ehos-data
+        - apiVersion: postgresql.cnpg.io/v1
+          kind: Cluster
+          metadata:
+            name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
             namespace: ehos-data
     documentSelector:
       path: kind
