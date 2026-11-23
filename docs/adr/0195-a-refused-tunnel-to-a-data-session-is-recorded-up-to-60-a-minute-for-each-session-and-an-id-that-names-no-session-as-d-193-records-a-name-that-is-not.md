@@ -79,10 +79,11 @@ loop on one session hides no refusal in the decision at another.
   asked through `Ehos.Audit.recordable_refusal_against?/3`, and the row is written on the gateway's
   own database pool, after the transaction that refused, before the answer.
 - **Not recorded, for a tunnel:** a session id that names no session, or a request the governance
-  plane cannot read, since it names nobody (D-46); and a refusal the gateway makes before it asks
+  plane cannot read, since it names nobody (D-46); a refusal the gateway makes before it asks
   the governance plane (no client certificate, an upgrade without `ehos-tunnel.v1`, a source past
-  its 60 requests a minute, a replica at its bound, a frame past 1 MiB, an instance it cannot
-  reach), since EHOS decides nothing there. A session its person may no longer open is ended as
+  its 60 requests a minute, a replica at its bound), since EHOS decides nothing there; and what the
+  gateway does after the governance plane allowed the tunnel (an instance it cannot reach, a frame
+  past 1 MiB that closes the tunnel), since that is no decision of EHOS either. A session its person may no longer open is ended as
   `revoked` and recorded as `data.session.end`, as before.
 - **An id that names no session**, at `data.session.read` or `data.session.end`, is refused as
   `unknown/3` refuses an application or environment that is not: whoever may open or manage
@@ -91,7 +92,10 @@ loop on one session hides no refusal in the decision at another.
   counted against `<action>_refused:<principal>`. The id is kept in `details` cut to 64 code
   points. The person is known here, only the object is not, so this is not D-46's case.
 - **A refused read or end** of a session that exists keeps the session's id in its details, and
-  its person as `subject_id`. So does the row of an end.
+  names no subject: a refused row shows in the caller's own activity, with its subject's label,
+  and the caller may not know whose the session is. The session's id leads to its person, and the
+  row of the session's opening names them. An end, allowed or refused in the decision, names the
+  session's person as before.
 
 This record amends D-193's "What it does not cover": the tunnel and the id that names no session
 are covered now.
@@ -102,7 +106,8 @@ are covered now.
   person, and a person's client that retries an ended session leaves one too.
 - Good, because a loop on one session adds at most 60 rows a minute of each kind on each node, and
   hides no refusal in the decision at another session.
-- Good, because an auditor sees which session a refused read or end asked for, and whose it is.
+- Good, because an auditor sees which session a refused read or end asked for, and through the
+  session, whose it is.
 - Bad, because the bound is for each session, not for each person: a person with ten sessions in
   the hour can add ten times 60 rows a minute of each kind. Mitigation: D-116 limits a person to ten
   sessions an hour, and the gateway refuses a source address past 60 requests a minute before it
@@ -132,7 +137,7 @@ are covered now.
 - `test/ehos/data_access_test.exs`, "is recorded as a refusal in the decision, cut short, for
   whoever may open somewhere", "is refused as a missing capability to someone who may open or
   manage nowhere", "is not recorded past the person's bound of refusals in the decision", and
-  "names the session and its person".
+  "names the session, and not its person, whom the caller may not know".
 
 ## Pros and cons of the options
 

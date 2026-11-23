@@ -128,7 +128,7 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   session's end, and the gateway's tunnel closes first.
 - **A tunnel refused before EHOS knows its session leaves no record**: one whose session id names
   no session, and one the gateway refuses before it asks the governance plane, such as an address
-  past its bound or a frame past 1 MiB ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
+  past its bound. Nor does a tunnel the gateway closes itself, such as for a frame past 1 MiB ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
 - **What a session made as its group**, a large object or a default privilege, belongs to the
   group and stays after the session; the next session of that level can use it. A session can
   fill an instance's storage with large objects until it ends.

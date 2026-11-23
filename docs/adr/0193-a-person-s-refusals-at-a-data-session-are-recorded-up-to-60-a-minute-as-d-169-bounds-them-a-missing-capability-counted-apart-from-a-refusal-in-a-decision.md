@@ -11,7 +11,7 @@ consulted: []
 (accepted, 23 November 2026):* a refused tunnel to a session, and an id that names no session, are
 recorded now, so "What it does not cover" keeps only the refusals at role bindings, environment
 templates and resources and a session the cluster or the operator ends. A refused read or end
-names the session and its person.
+names the session.
 
 ## Context and problem statement
 
