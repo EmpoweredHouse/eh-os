@@ -16,14 +16,14 @@ either loses work without a word or lets someone in who should not be.
 | --- | --- | --- |
 | 1 · A generated project runs the queue of its effects and timers | ☐ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424) |
 | 2 · The log-in form limits failed attempts | ◐ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385) |
-| 3 · The keeper pulls a private image and sweeps every instance | ☐ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604) |
+| 3 · The keeper pulls a private image and sweeps every instance | ◐ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604) |
 | 4 · A branch cannot read the key of the CI GitHub App | ☐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394) |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
 | 6 · No one person puts unreviewed code into a release | Parked | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
 | 8 · OpenAPI describes no query the Plug cannot read | ☐ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618) |
 
-**Current:** the plan is written; no step has started.
+**Current:** step 3 has started.
 
 **Next:** steps 1, 2 and 3. They need no decision of the user, change different repositories or
 files, and may run at the same time.
