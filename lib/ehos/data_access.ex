@@ -980,6 +980,7 @@ defmodule Ehos.DataAccess do
           {:ok, target()} | {:error, tunnel_refusal()}
   def resolve_tunnel(request, opts \\ []) when is_map(request) do
     on_pool(opts, fn -> resolved(request) end)
+    |> tunnel_recorded(request["replica"])
     |> revoked_now(opts)
   end
 
@@ -988,9 +989,7 @@ defmodule Ehos.DataAccess do
     with {:ok, id} <- uuid(id),
          {:ok, tunnel} <- uuid(tunnel),
          {:ok, fingerprint} <- Base.decode64(key) do
-      fn -> reserved(id, fingerprint, replica, tunnel) end
-      |> Repo.transact()
-      |> tunnel_recorded(replica)
+      Repo.transact(fn -> reserved(id, fingerprint, replica, tunnel) end)
     else
       _malformed -> {:error, :refused}
     end
@@ -1019,10 +1018,12 @@ defmodule Ehos.DataAccess do
     end
   end
 
-  # D-195: after the transaction rolls back. A session that is not names nobody, as a credential
-  # that names nobody (D-46); a revoked one is recorded as its end.
+  # D-195: after the transaction rolls back, on the default pool as a revoked session's end. A
+  # session that is not names nobody, as a credential that names nobody (D-46); a revoked one is
+  # recorded as its end.
   defp tunnel_recorded({:ok, target}, _replica), do: {:ok, target}
-  defp tunnel_recorded({:error, {refusal, nil}}, _replica), do: {:error, refusal}
+  defp tunnel_recorded({:error, :refused}, _replica), do: {:error, :refused}
+  defp tunnel_recorded({:error, {:refused, nil}}, _replica), do: {:error, :refused}
 
   defp tunnel_recorded({:error, {{:revoke, _session} = revoke, _}}, _replica),
     do: {:error, revoke}
