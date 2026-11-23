@@ -35,8 +35,8 @@ there, as on a listed instance, while the instance's Cluster and its headless Se
 each upgrade of the chart gives the keeper those instances after the listed ones
 ([#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604)). A chart rendered without the
 cluster cannot find them, and its keeper reaches the listed instances only. While the chart lists
-no instance at all, the operator has no Role in the data's namespace and cannot end a session's
-role there, so the keeper ends such a connection only when the role's own time runs out.
+no instance at all, the operator has no right on the database roles of the data's namespace, and
+cannot end a session's role there, so the keeper ends such a connection only when the role's own time runs out.
 
 ## A session's own role
 
