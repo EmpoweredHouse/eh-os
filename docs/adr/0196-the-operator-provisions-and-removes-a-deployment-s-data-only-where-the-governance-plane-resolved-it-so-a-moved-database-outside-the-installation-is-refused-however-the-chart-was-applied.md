@@ -35,8 +35,9 @@ of the new location passes (`Data.External`, `fit/3`), the operator:
 - runs a teardown's removal and reclaim Jobs there, with no check first (`Removal.External`).
 
 A name moved from an instance to `dataResources.external`, or the other way, takes the other
-provider's path in the same way; an outside entry taken away from the list makes
-`Removal.External` fail on every pass.
+provider's path in the same way. An outside entry taken away from the list takes the instance's
+path: the provisioning waits for an instance that is not there, and a removal runs the instance's
+steps.
 
 D-187 names `--no-hooks` among its bad consequences, and says that "an upgrade by `ehosctl`, by
 Helm or by a tool that runs Helm's hooks is refused before anything changes". That does not hold
@@ -79,34 +80,44 @@ answer, and with no new credential, right or Job.
 resource's registered place as `location`, beside `resource` and `schema`:
 `{provider: external, host, port, database}` for a database outside the installation, and
 `{provider: cloudnativepg}` for an instance. A secret rotation, which builds its deployment from the
-latest one's spec (`Ehos.Deployments.Rotation`), reads the place from the register again, as it
-reads whether the data was ready. The register refuses a list that moves a bound entry (D-187), so
+latest one's spec (`Ehos.Deployments.Rotation`), writes the place from the register again into
+every spec with data, one whose data is dropped with it included. The register refuses a list that moves a bound entry (D-187), so
 the place a decision writes is never a moved one.
 
 **The operator.** Before it reads the check's result, writes a password, a connection or a network
-rule, or starts a provisioning, removal or reclaim Job for a binding, the operator compares
-`spec.data.location` with its settings. The provider must be the one its settings give the
+rule, starts a provisioning, removal or reclaim Job, or makes a data session's role for a binding,
+the operator compares `spec.data.location` with its settings. The provider must be the one its settings give the
 resource, and for a database outside the installation, the host, port and database must be the
 entry's; a host and the same host with one trailing dot are one place, as the register counts them
 ([#1774](https://github.com/EmpoweredHouse/eh-os/issues/1774)). A resource that the settings no
-longer list as outside, for a `location` that says it is, is a move too. When the two differ, or
-`spec.data` has no `location`, the deployment waits with the reason `ResourceMoved`, which names
-the place the binding was made at and the one the settings give, and says to put the entry back,
-or to deploy again for a spec with no place. A removal waits with the same reason and drops
-nothing. A teardown on a database marked gone compares nothing: it drops nothing there (D-192).
+longer list as outside, for a `location` that says it is, is a move too. A `spec.data` with no
+`location`, decided before this record, is read as `provider: cloudnativepg`: a deployment on an
+instance goes on as before, and one on a database outside the installation waits. When the two
+differ, the deployment waits with the reason `ResourceMoved`, which names the place the binding was
+made at and the one the settings give, and says to put the entry back. A removal waits with the
+same reason and drops nothing. A teardown on a database marked gone compares only the provider: it
+drops nothing there (D-192), but deletes the passwords only of a binding made outside.
+
+**The check.** Before it starts the check Job of a database outside the installation, the operator
+compares the entry with the `location` of every `EhosDeployment` bound to that resource. When one
+differs, it starts no Job, and writes `Fit` false with the reason `ResourceMoved`, so the
+governance plane refuses new deployments there too. An entry that no deployment names may move,
+and is checked at its new place.
 
 **The definition.** `EhosDeployment` gains `spec.data.location`. Its rule that `spec.data` does not
-move holds `location.provider`, and leaves the host, port and database free to change, so that a
-host given again with or without its trailing dot is written; the operator, not the definition,
-holds them to the settings. A spec written again from an earlier decision (D-65) carries that
-decision's place, which came from the same register.
+move admits `location` on an object that has none, never takes it away, and holds
+`location.provider` once it is there. It leaves the host, port and database free to change, so
+that a host given again with or without its trailing dot is written; the operator, not the
+definition, holds them to the settings. A spec written again from an earlier decision (D-65)
+carries that decision's place, which came from the same register, or none for a decision made
+before this record, which is read as above.
 
 **What this amends in D-187.** The refusal before the upgrade stays as it is. What the operator does
 when it did not run changes: the operator keeps the new settings, but provisions and removes no
 binding's data at a place the register did not resolve. D-187's good consequence, that a tool that
 runs hooks is refused before anything changes, does not hold for Argo CD; with this record, a move
 is held before the operator acts for a binding, however the chart was applied. The check of the
-resource is not held: see the consequences.
+resource is held only by deployments: see the consequences.
 
 ### Consequences
 
@@ -116,23 +127,28 @@ resource is not held: see the consequences.
 - Good, because the guard reads the register's answer through a field the governance plane
   already owns, with no new credential or right.
 - Good, because no upgrade, sync or install runs anything more.
-- Bad, because the check of the resource is not held. The operator still runs the check Job at a
-  moved location, as the managing role, every hour. Where its lines pass, it grants the groups of
-  that database's schemas to the `administratorRole` and takes them back from every other role
-  (D-187), which can take people's memberships on a database that a binding was not made at. To
-  hold it, the `EhosResource` would need the registered place, which the governance plane, which
-  may only read it, cannot write.
+- Bad, because the check is held only by deployments. A resource binding with no
+  `EhosDeployment`, a removed production environment's kept data for one, does not hold it: the
+  operator runs the check Job at the moved place, as the managing role, as soon as the entry
+  changes and then on its schedule. Where its lines pass, it grants the groups of that database's
+  schemas to the `administratorRole` and takes them back from every other role (D-187), which can
+  take people's memberships on a database that a binding was not made at. The governance plane,
+  which may only read the `EhosResource`, cannot write the registered place there.
 - Bad, because while a bound entry stays moved, every deployment and every removal bound to it
   waits. An ephemeral environment's teardown waits for its deployments, and the register keeps a
   binding while an object names its schema, so environments on that resource are not taken down
   until the entry is put back.
-- Bad, because `EhosDeployment`'s definition gains a field, and both parts change. A deployment
-  decided before has no place and waits, its removal too, until it is deployed again. While the
-  flag stays, only installations in development have one.
+- Bad, because `EhosDeployment`'s definition gains a field, and both parts change. A deployment on
+  a database outside the installation decided before has no place, and waits until it is deployed
+  again; its removal waits too, and only a person who removes its finalizer by hand lets it go.
+  While the flag stays, only installations in development have one. One decided before on an
+  instance whose name then moves outside is held; one decided before outside whose name moves to
+  an instance is not.
 - Bad, because the guard holds against a mistake, not against a part someone has taken over. An
   operator someone has taken over skips the comparison, as it can run any Job (the threat model's
   row for that database). A governance plane someone has taken over can write any place, but the
-  operator's settings still bound where the operator connects, so the comparison can only refuse.
+  operator's settings still bound where the Jobs it starts connect, so the comparison can only
+  refuse.
 - Neutral: the administrator who moved an entry by mistake puts it back, as D-187 already says;
   the deployments then go on.
 
@@ -146,13 +162,19 @@ resource is not held: see the consequences.
     one with `provider: external` for a resource they do not, wait with `ResourceMoved`;
   - a `spec.data` with no `location` waits with `ResourceMoved`;
   - a removal whose place differs starts no Job and deletes no Secret;
-  - a teardown on a database marked gone deletes its passwords whatever the place.
+  - a teardown on a database marked gone deletes the passwords of a binding made outside, and not
+    those of one whose `location` says `cloudnativepg`;
+  - a `spec.data` with no `location` on an instance is provisioned as before;
+  - no check Job starts for an entry that a bound deployment's `location` does not name, and the
+    `EhosResource` reports `ResourceMoved`;
+  - no data session's role is made for a binding whose place differs.
 - The governance plane's test of the deployment's spec (`Ehos.Deployments.Cluster`): a binding to a
   database outside the installation writes the registered place, one on an instance writes
   `provider: cloudnativepg`; and `Ehos.Deployments.Rotation`'s test: a rotation writes the place
   the register holds now.
-- The definition's test: an update that changes `location.provider` is refused, and one that adds
-  or removes a trailing dot of the host is admitted.
+- The definition's test: an update that changes `location.provider` or takes `location` away is
+  refused; one that adds `location` to an object without one, and one that adds or removes a
+  trailing dot of the host, are admitted.
 - A cluster test (`test/cluster/external_resource_test.exs`): an upgrade with `--no-hooks` that
   moves a bound entry's host to a second name of the same server, whose check passes, leaves the
   deployment waiting with `ResourceMoved`, its copy's `uri` and its network rule as they were.
@@ -177,12 +199,13 @@ resource is not held: see the consequences.
 
 - Good, because it holds for every way of applying the chart, at the part that acts for a binding.
 - Good, because the place comes from the register, which already refuses the move.
-- Bad, because a field is added to the definition, a decision made before waits, and the check of
-  the resource is not held.
+- Bad, because a field is added to the definition, a decision made before on a database outside
+  the installation waits, and a binding with no deployment does not hold the check.
 
 ### The operator reads the register
 
-- Good, because it reads the register's state as it is now, and could hold the check too.
+- Good, because it reads the register's state as it is now, for every binding, one with no
+  deployment included.
 - Bad, because the operator gets a credential to EHOS's database and a network rule to it. The
   operator never connects to a database
   ([D-55](0055-operator-realises-environments-and-deployments.md)), and
