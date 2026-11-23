@@ -207,8 +207,11 @@ defmodule Ehos.Cluster.DataGatewayTest do
     assert Enum.count(events, &match?({:refused, _, %{status: 429}}, &1)) == 3
   end
 
-  # It puts EHOS back, ready, before the next test, whichever runs next.
+  # It puts EHOS back, ready, before the next test, whichever runs next. Its waits for the pods to
+  # go, the gateway's check, the rollout and EHOS's API add up to more than the module's 10
+  # minutes at their bounds, so it has 15.
   @tag index: 5
+  @tag timeout: :timer.minutes(15)
   test "keeps an open tunnel while the governance plane is stopped, and refuses a new one", c do
     {port, _listener} = tunnel(c, c.key)
     conn = sign_in(c, port)
@@ -240,6 +243,12 @@ defmodule Ehos.Cluster.DataGatewayTest do
     after
       kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])
+      # A finished rollout does not say that Traefik reaches the new pods yet: until it does, it
+      # closes a new connection, "socket closed" (#1801). The session's end below, and the next
+      # test's setup, need EHOS's API to answer.
+      await("EHOS's API to answer after the governance plane came back", 60, fn ->
+        answers?(c.reader["token"])
+      end)
     end
   end
 
@@ -349,6 +358,20 @@ defmodule Ehos.Cluster.DataGatewayTest do
       {:ok, %Req.Response{status: status, body: body}} -> {status, body}
       {:error, exception} -> flunk("#{method} #{path} failed: #{Exception.message(exception)}")
     end
+  end
+
+  # Whether EHOS's API answers the person, for a wait: a connection Traefik closes because no
+  # backend answers yet is a "no", not a failure. Its bound is short, so that 60 tries
+  # take at most about 3 minutes.
+  defp answers?(token) do
+    match?(
+      {:ok, %Req.Response{status: 200}},
+      request("/api/v1/me/roles",
+        headers: [{"authorization", "Bearer #{token}"}],
+        receive_timeout: 2_000,
+        retry: false
+      )
+    )
   end
 
   defp scram_verifier(password) do
