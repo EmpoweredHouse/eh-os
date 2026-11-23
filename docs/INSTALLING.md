@@ -1138,6 +1138,11 @@ On a database outside the installation, EHOS gives no person access to the data.
 of EHOS gives this access or takes it away, and EHOS does not record it. You give it with SQL on
 the database, as its administrator, and the log of your provider records it.
 
+EHOS does not write the rules of the database for sign-in, which your provider keeps. On an
+instance that EHOS runs, the instance admits the role of a data session only through the data
+gateway. On a database outside the installation, a role that you make signs in from each address
+that your rules and your network admit.
+
 EHOS makes two group roles for each schema there:
 
 - `<schema>_read`, which reads the tables of the schema;

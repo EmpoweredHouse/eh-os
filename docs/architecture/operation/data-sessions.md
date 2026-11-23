@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-14.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md), [D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md), [D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)
 
 <!-- /generated -->
 
@@ -64,7 +64,12 @@ The tunnel runs through a data gateway of its own ([D-149](../../adr/0149-a-pers
 instance. The gateway holds no password, no key that opens the data or issues a credential, and
 no access to OpenBao, and a client proves its
 session with a key that never leaves `ehosctl`, so the gateway carries what it cannot read for a
-client that enforces channel binding. The gateway answers at a name of its own beside the
+client that enforces channel binding. The gateway reaches each instance through a data relay
+beside the instances, and an instance admits a session's role from the relay's pods alone, so a
+session's role signs in only through the gateway's checks. One exception is below: a pod that gets
+the address of a stopped relay pod, until the instance reloads its rules
+([D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)). The relay holds no token, key or password, and copies the client's
+TLS with the instance. The gateway answers at a name of its own beside the
 console's, with a certificate from a CA of the installation's own, which `ehosctl` keeps from a
 person's first login as it keeps the data CA ([D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md)). Admission lets that CA issue the gateway's certificate, for the name in a ConfigMap the chart writes, which starts with `data.`, and the internal listener's, and nothing else, so a move to another host changes the name in one upgrade (`deploy/charts/ehos/templates/gateway.yaml`, `deploy/charts/ehos/tests/gateway_test.yaml`, [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md)); a client reaches it with one WebSocket per connection,
 proving its session in TLS with the key it sent when the session opened
@@ -108,21 +113,25 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   had after a session's end, until the keeper ends the connection. With the keeper stopped, or not
   reaching an instance (an instance taken out of the chart's list, its own stale connections, an
   IPv6-only cluster: [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
-  [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection made from an
-  environment's pod, which passes no gateway, stays open.
+  [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection stays open after its
+  session's end, and the gateway's tunnel closes first.
 - **A tunnel the gateway refuses leaves no record**, but for one refused because its person lost
   the right, which ends the session ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)).
 - **What a session made as its group**, a large object or a default privilege, belongs to the
   group and stays after the session; the next session of that level can use it. A session can
   fill an instance's storage with large objects until it ends.
-- **A compromised data gateway** reaches every instance's PostgreSQL port: it can deny an instance
+- **A compromised data gateway** reaches every instance's PostgreSQL port through the data relay,
+  as does a compromised relay: either can deny an instance
   with connections that never sign in, unseen until the instances' inventory
   ([#1071](https://github.com/EmpoweredHouse/eh-os/issues/1071)), and with an instance's key it
   reads every session to that instance, and a `db tunnel` session to another whose client does not
   enforce channel binding.
-- **A session's role signs in from any address that reaches its instance.** A person who holds
-  its password can sign in from a pod of an application bound to the same instance, in any
-  environment, outside the gateway and its checks ([#1707](https://github.com/EmpoweredHouse/eh-os/issues/1707)).
+- **An instance admits a session's role by the address of a relay pod**, which CloudNativePG
+  writes as the pods come and go. It drops a pod's address once the pod is stopping; until the
+  instance reloads, another pod given that address passes the instance's rule, and it still needs
+  the session's password ([D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)).
+- **A database outside the installation** has rules of its own, which EHOS does not write. EHOS
+  opens no session there, and its administrator holds a session's role to the relay if one is.
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
 
@@ -150,8 +159,19 @@ session that ended (`Ehos.Gateway.Checker`). Each pass of the watch below, every
 together. While the governance plane does not answer, open tunnels stay to the session's end and
 new ones are refused (`test/ehos/gateway_test.exs`, `test/cluster/data_gateway_test.exs`). Network
 rules let only the ingress controller reach the gateway, only the gateway reach the internal
-listener, and the gateway reach nothing but DNS, that listener and the instances' PostgreSQL
+listener, and the gateway reach nothing but DNS, that listener and the data relay
 (`test/cluster/data_gateway_network_test.exs`).
+
+The data relay runs in the data's namespace beside the keeper, with no access to the cluster's
+API and no Secret (`deploy/charts/ehos/templates/relay.yaml`, `Ehos.Relay`). The gateway names
+the session's instance to it in one line; the relay connects only to an instance the chart lists,
+and from then copies the bytes each way. A new relay pod is ready only once the instances that
+answer admit its address (`Ehos.Relay.Admission`). Only the gateway's pods reach the relay, and
+the relay reaches nothing but DNS and the instances' PostgreSQL (`deploy/charts/ehos/tests/relay_test.yaml`,
+`test/cluster/data_gateway_network_test.exs`). Each instance admits a session's role, by its
+name's pattern, from the relay's pods and refuses it from anywhere else, before it asks for a
+password: from a pod of an application bound to the instance, it is refused
+(`deploy/charts/ehos/templates/data.yaml`, `test/cluster/data_gateway_test.exs`).
 
 EHOS's API opens, lists and ends a session ([`docs/ehosctl.md`](../../ehosctl.md)), and the
 console lists and ends one through the same decisions (`Ehos.DataAccess.open_sessions/3`,

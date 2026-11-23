@@ -92,8 +92,11 @@ defmodule Ehos.Cluster.DataSessionTest do
 
     on_exit(fn -> clean_up(context) end)
 
-    create!(network_policies(context) ++ [client_pod(context)], dir)
+    create!(network_policies(context) ++ [relay_stand_in(client_pod(context))], dir)
     await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
+
+    # D-194: a session's role signs in from the relay's pods alone, which the client stands in for.
+    await_relay_address(@instance, client)
     # kube-router programs a new pod's rules a moment after it starts (G-23).
     Process.sleep(5_000)
 

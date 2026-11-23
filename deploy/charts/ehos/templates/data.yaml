@@ -76,13 +76,19 @@ spec:
   certificates:
     serverTLSSecret: {{ .name }}-server
     serverCASecret: {{ .name }}-server
-  # D-171: pg_hba admits ehos_keeper by the addresses of the keeper's pods alone, which
-  # CloudNativePG writes into the line below as the pods come and go.
+  # D-171, D-194: pg_hba admits ehos_keeper by the addresses of the keeper's pods alone, and a
+  # data session's role by those of the data relay's, which CloudNativePG writes into the lines
+  # below as the pods come and go. It selects pods in this namespace alone, so the gateway's in
+  # ehos-system reach an instance through the relay.
   podSelectorRefs:
     - name: keeper
       selector:
         matchLabels:
           {{- include "ehos.selectorLabels" (dict "context" $ "component" "keeper") | nindent 10 }}
+    - name: relay
+      selector:
+        matchLabels:
+          {{- include "ehos.selectorLabels" (dict "context" $ "component" "relay") | nindent 10 }}
   bootstrap:
     initdb:
       database: apps
@@ -101,10 +107,16 @@ spec:
     # D-171: ehos_keeper signs in to apps from the keeper's pods alone, with the client
     # certificate CloudNativePG issues it, and from nowhere else; with no keeper pod running, its
     # line is left out and the reject below holds.
+    # D-194: a data session's role, matched whole by its name's pattern, signs in to apps from the
+    # data relay's pods alone, which carry the data gateway's connections; from an application's
+    # pod it is refused. The pattern fails closed: no object it depends on can be missing. With no
+    # relay pod running, the first line is left out and the reject holds.
     pg_hba:
       - host all apps_owner all reject
       - hostssl apps ehos_keeper ${podselector:keeper} cert
       - host all ehos_keeper all reject
+      - hostssl apps "/^ehos_s_[a-z0-9]{20}$" ${podselector:relay} scram-sha-256
+      - host all "/^ehos_s_[a-z0-9]{20}$" all reject
       - hostssl apps all all scram-sha-256
       - host all all all reject
     {{- with .parameters }}
@@ -233,6 +245,8 @@ spec:
 # #523 this rule let every pod in the namespace reach every other, so with two instances (D-108)
 # trial's pods reached shared's. It keeps its name so that an upgrade narrows that rule in place:
 # it is kept on uninstall, and a rule of another name would have left the old one allowing all.
+# D-194: the data relay's pods are left out both ways: the gateway's alone reach them (relay.yaml),
+# so no other pod here reaches an instance as a data session's role.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -248,6 +262,9 @@ spec:
     matchExpressions:
       - key: cnpg.io/cluster
         operator: DoesNotExist
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: ["relay"]
   policyTypes: ["Ingress", "Egress"]
   ingress:
     - from:
@@ -255,12 +272,18 @@ spec:
             matchExpressions:
               - key: cnpg.io/cluster
                 operator: DoesNotExist
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
   egress:
     - to:
         - podSelector:
             matchExpressions:
               - key: cnpg.io/cluster
                 operator: DoesNotExist
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
 ---
 # D-54: EHOS's environment namespaces reach PostgreSQL. Each environment's own egress rule narrows
 # it to the resources its bindings name (step 5b).
@@ -360,7 +383,12 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data
 spec:
-  podSelector: {}
+  # D-194: every pod but the data relay's, which reaches DNS alone (relay.yaml).
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: ["relay"]
   policyTypes: ["Egress"]
   egress:
     {{- include "ehos.dnsEgress" $ | nindent 4 }}

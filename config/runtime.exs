@@ -76,6 +76,15 @@ if config_env() != :test and role == :gateway do
   end
 end
 
+# D-194: the instances the data relay connects to, from the chart; settings it cannot read stop it,
+# saying why (Ehos.Relay.children/1).
+if config_env() != :test and role == :relay do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Relay.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.Relay, settings: settings
+    {:error, message} -> config :ehos, Ehos.Relay, settings_error: message
+  end
+end
+
 # D-99: OpenBao, which the chart mounts a token for in the governance plane's server and in the
 # operator, each with the role it logs in as; without it, secrets are neither set nor given.
 if config_env() == :prod do

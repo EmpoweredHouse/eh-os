@@ -75,9 +75,11 @@ for data sessions, beside a third part that only forwards ([D-26](adr/0026-one-i
 A third role decides nothing: the **egress proxy**, Squid, through which the governance plane
 reaches the internet, admitting only the hosts it names
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
-The image's two other roles decide no session, though each reaches every instance's PostgreSQL:
-the **keeper** ends a data session's connections on each instance at the session's end, and the
-**data gateway** carries a data session's connections to its instance, within bounds of its own
+The image's three other roles decide no session, though each reaches every instance's PostgreSQL:
+the **keeper** ends a data session's connections on each instance at the session's end, the
+**data gateway** carries a data session's connections to its instance, within bounds of its own,
+and the **data relay** carries them from the gateway into the instances' namespace, the only place
+an instance admits a session's role from
 ([reaching an application's data](architecture/operation/data-sessions.md)).
 
 The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own,
@@ -88,7 +90,7 @@ to the others by a named, versioned **interface**
 
 | Component | Repository | What it is |
 | --- | --- | --- |
-| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper and the data gateway |
+| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper, the data gateway and the data relay |
 | `ehosctl` | ehos-tools | The command line, in two planes: the **governed plane** through EHOS's API, and the **platform plane** that makes a server and installs EHOS ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | `ehos_platform` | ehos-tools | The code that installs and upgrades an installation, the same for a laptop and a server ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)) |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with |

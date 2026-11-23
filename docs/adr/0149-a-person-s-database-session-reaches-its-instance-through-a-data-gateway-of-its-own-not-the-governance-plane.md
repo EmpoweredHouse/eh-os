@@ -11,6 +11,8 @@ consulted: ["#962", "#964", "#536", "#553", "#570", "#574", "#778", D-26, D-31, 
 
 *Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* what ends a session's connections on its instance is the keeper, whose role holds the reserved connections `ehos_sessions` held, not OpenBao; and the governance plane hands no password to the client, which makes its own.
 
+*Amended by [D-194](0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md) (accepted, 23 November 2026):* the gateway reaches each instance through a data relay in the instances' namespace, and an instance admits a session's role from the relay's pods alone.
+
 Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
 (where the tunnel runs, how a client proves its session, who may reach a production environment,
 what keeps sessions from taking an instance or holding back a deployment, and that port sessions

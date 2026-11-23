@@ -18,8 +18,20 @@ GitHub (`docs/releases.md`).
   console shows the database as Gone. An upgrade that marks a database gone while an environment
   that is not removed is bound to it is refused before it changes anything.
 
+### Changed
+
+- **Breaking:** The chart refuses `gateway.replicas` times `gateway.maxTunnels` above 100,000,
+  because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
+  before you upgrade.
+
 ### Security
 
+- A data session's role now signs in to its instance only from the pods of the data relay. The
+  data relay is a new part of EHOS beside the instances. It carries the connections of the data
+  gateway. An instance refuses the role from a pod of an application that uses the same instance.
+  A pod that gets the address of a stopped relay pod passes until CloudNativePG updates the rules
+  of the instance, and it still needs the password of the session. During the upgrade to this
+  version, a new data session can fail for about a minute, until the instances admit the relay.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop

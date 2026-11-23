@@ -1594,8 +1594,11 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
   "resources" (dict
     "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
     "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
+  "relayResources" (dict
+    "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
+    "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
 -}}
-{{- range $key := list "replicas" "maxTunnels" "connectionsPerClient" "resources" -}}
+{{- range $key := list "replicas" "maxTunnels" "connectionsPerClient" "resources" "relayResources" -}}
 {{- if hasKey $given $key -}}
 {{- $_ := set $settings $key (get $given $key) -}}
 {{- end -}}

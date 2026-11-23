@@ -6,6 +6,9 @@ console's (console-route.yaml); the gateway ends TLS with a certificate of its o
 gateway CA below, which `ehosctl` keeps from a person's first login as it keeps the data CA
 (D-181), and asks each client for the certificate of its session's key.
 
+It reaches every instance through the data relay in ehos-data (D-194, relay.yaml), whose pods
+alone an instance admits a data session's role from.
+
 It holds no database connection, no OpenBao access and no access to the cluster's API: its service
 account is bound to no role, and its one token is projected for the governance plane's internal
 listener, which asks the API server whose it is (TokenReview). It learns each tunnel's instance
@@ -40,6 +43,8 @@ which hands both CAs to clients.
   "governanceCa" "/etc/ehos/gateway-ca/ca.crt"
   "tokenFile" "/var/run/ehos/governance/token"
   "certificate" "/etc/ehos/gateway-tls"
+  "relay" (printf "%s.%s.svc" (include "ehos.name" (dict "context" . "component" "relay")) $data)
+  "relayPort" 5433
   "port" 8443
   "healthPort" 4001
   "maxTunnels" $maxTunnels
@@ -496,7 +501,7 @@ spec:
     passthrough: true
 ---
 # D-149: the ingress controller alone reaches the gateway, on its tunnels' port; the gateway reaches
-# the cluster's DNS, the governance plane's internal listener and the instances' PostgreSQL, and
+# the cluster's DNS, the governance plane's internal listener and the data relay (D-194), and
 # nothing else. Its health port is the kubelet's, whose probes NetworkPolicy does not filter on k3s.
 # kube-router evaluates after a Service's translation, so the rules name pods and their own ports.
 apiVersion: networking.k8s.io/v1
@@ -538,9 +543,9 @@ spec:
               kubernetes.io/metadata.name: {{ $data }}
           podSelector:
             matchLabels:
-              cnpg.io/podRole: instance
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 14 }}
       ports:
-        - port: 5432
+        - port: 5433
           protocol: TCP
 ---
 # D-149: the internal listener admits the gateway's pods alone. The gateway runs only where the
@@ -566,31 +571,5 @@ spec:
               {{- $gateway | nindent 14 }}
       ports:
         - port: 4444
-          protocol: TCP
----
-# D-149: the gateway's pods reach every instance's PostgreSQL, and nothing else of an instance's.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: ehos-data-from-gateway
-  namespace: {{ $data }}
-  labels:
-    {{- include "ehos.labels" . | nindent 4 }}
-    app.kubernetes.io/component: data
-spec:
-  podSelector:
-    matchLabels:
-      cnpg.io/podRole: instance
-  policyTypes: ["Ingress"]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ $namespace }}
-          podSelector:
-            matchLabels:
-              {{- $gateway | nindent 14 }}
-      ports:
-        - port: 5432
           protocol: TCP
 {{- end }}

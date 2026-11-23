@@ -2,7 +2,7 @@ defmodule Ehos.ClusterSessionRoles do
   @moduledoc """
   What the cluster tests of a session's role (D-171) make and share: an environment of their own
   with a deployment bound to the chart's instance `shared`, a client pod in ehos-data that reaches
-  the instance's pods and nothing else, EhosSessions written as the governance plane writes them,
+  the instance's pods and nothing else and stands in for the data relay (D-194), EhosSessions written as the governance plane writes them,
   and the clean-up of all of it. test/cluster/session_role_test.exs and
   session_role_load_test.exs each make their own.
 
@@ -85,7 +85,7 @@ defmodule Ehos.ClusterSessionRoles do
     end)
 
     _ = deploy!(context)
-    _ = create!(network_policies(context) ++ [client_pod(context)], dir)
+    _ = create!(network_policies(context) ++ [relay_stand_in(client_pod(context))], dir)
 
     await("#{application} was not provisioned", 240, fn ->
       data_ready(context) == "Provisioned"
@@ -95,6 +95,9 @@ defmodule Ehos.ClusterSessionRoles do
 
     # Each statement runs from the client pod.
     await("the client pod did not start", 180, fn -> pod_phase(client) == "Running" end)
+
+    # D-194: a session's role signs in from the relay's pods alone, which the client stands in for.
+    await_relay_address(@instance, client)
     # kube-router programs a new pod's rules a moment after it starts (G-23).
     Process.sleep(5_000)
 

@@ -149,7 +149,10 @@ defmodule Ehos.Gateway.Router do
 
   # A tunnel the instance refuses is reported closed, so the slot it was given is released.
   defp connected(opts, target, tunnel, session) do
-    case Instance.current().connect(target.host, target.port, @connect_ms) do
+    settings = opts[:settings]
+    relay = {settings.relay, settings.relay_port}
+
+    case Instance.current().connect(relay, target.host, target.port, @connect_ms) do
       {:ok, socket} ->
         {:ok, socket}
 

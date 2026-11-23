@@ -97,6 +97,8 @@ defmodule Ehos.Gateway.GovernanceImplTest do
         governance_ca: ca,
         token_file: token,
         certificate: "unused",
+        relay: "r",
+        relay_port: 5433,
         replica: "check",
         port: 8443,
         health_port: 4001,

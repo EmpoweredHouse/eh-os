@@ -8,19 +8,22 @@ defmodule Ehos.Gateway.Settings do
     * `tokenFile` — the projected service-account token the gateway presents there;
     * `certificate` — the directory of the gateway's own certificate for `data.<host>`
       (`tls.crt`, `tls.key`);
-    * optionally `port` (8443), `healthPort` (4001), `maxTunnels` (500, at most 2000), the most
+    * `relay` — the data relay's host, through which the gateway reaches every instance (D-194);
+    * optionally `relayPort` (5433), `port` (8443), `healthPort` (4001), `maxTunnels` (500, at most 2000), the most
       tunnels the replica holds at once, and `connectionsPerClient` (20), the most connections one
       source address holds. Every tunnel is one entry of each check, whose body the governance
       plane takes up to 512 KB.
   """
 
-  @enforce_keys [:governance, :governance_ca, :token_file, :certificate, :replica]
+  @enforce_keys [:governance, :governance_ca, :token_file, :certificate, :relay, :replica]
   defstruct [
     :governance,
     :governance_ca,
     :token_file,
     :certificate,
+    :relay,
     :replica,
+    :relay_port,
     :port,
     :health_port,
     :max_tunnels,
@@ -32,7 +35,9 @@ defmodule Ehos.Gateway.Settings do
           governance_ca: Path.t(),
           token_file: Path.t(),
           certificate: Path.t(),
+          relay: String.t(),
           replica: String.t(),
+          relay_port: :inet.port_number(),
           port: :inet.port_number(),
           health_port: :inet.port_number(),
           max_tunnels: pos_integer(),
@@ -68,17 +73,21 @@ defmodule Ehos.Gateway.Settings do
            "governance" => "https://" <> _ = governance,
            "governanceCa" => governance_ca,
            "tokenFile" => token_file,
-           "certificate" => certificate
+           "certificate" => certificate,
+           "relay" => relay
          } = given,
          replica
        )
-       when is_binary(governance_ca) and is_binary(token_file) and is_binary(certificate) do
+       when is_binary(governance_ca) and is_binary(token_file) and is_binary(certificate) and
+              is_binary(relay) and relay != "" do
     settings = %__MODULE__{
       governance: governance,
       governance_ca: governance_ca,
       token_file: token_file,
       certificate: certificate,
+      relay: relay,
       replica: replica,
+      relay_port: Map.get(given, "relayPort", 5433),
       port: Map.get(given, "port", 8443),
       health_port: Map.get(given, "healthPort", 4001),
       max_tunnels: Map.get(given, "maxTunnels", 500),
@@ -89,16 +98,16 @@ defmodule Ehos.Gateway.Settings do
       do: {:ok, settings},
       else:
         {:error,
-         "EHOS_GATEWAY: port and healthPort are ports, maxTunnels 1 to 2000, connectionsPerClient 1 to 1000"}
+         "EHOS_GATEWAY: port, healthPort and relayPort are ports, maxTunnels 1 to 2000, connectionsPerClient 1 to 1000"}
   end
 
   defp settings(_given, _replica) do
     {:error,
-     "EHOS_GATEWAY needs governance (an https:// URL), governanceCa, tokenFile and certificate"}
+     "EHOS_GATEWAY needs governance (an https:// URL), governanceCa, tokenFile, certificate and relay"}
   end
 
   defp valid?(settings) do
-    port?(settings.port) and port?(settings.health_port) and
+    port?(settings.port) and port?(settings.health_port) and port?(settings.relay_port) and
       in?(settings.max_tunnels, 1..2_000) and in?(settings.connections_per_client, 1..1_000)
   end
 

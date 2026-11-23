@@ -1,0 +1,182 @@
+{{- /*
+The data relay (D-194): in ehos-data, it carries the data gateway's connections to the instances,
+so that an instance's pg_hba admits a data session's role from these pods alone (data.yaml);
+CloudNativePG names pods in the instance's namespace alone, and the gateway runs in ehos-system.
+The gateway names an instance in one line; the relay connects only to the instances listed here,
+and copies the bytes, which are the client's TLS with the instance. It holds no service account's
+token, mounts no Secret and ends no TLS. It runs where the gateway runs, as many pods as it.
+*/ -}}
+{{- if include "ehos.gatewayEnabled" . }}
+{{- $gatewaySettings := include "ehos.gatewaySettings" . | fromJson -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "relay") -}}
+{{- $hosts := list -}}
+{{- range $instances }}{{ $hosts = append $hosts (printf "%s-rw.%s.svc" .name $data) }}{{ end -}}
+{{- /* Each gateway pod's tunnels may all go through one relay pod. */ -}}
+{{- $maxConnections := mul (int $gatewaySettings.replicas) (int $gatewaySettings.maxTunnels) -}}
+{{- if gt $maxConnections 100000 -}}
+{{- fail "gateway.replicas times gateway.maxTunnels must be at most 100000: each data relay pod may hold every gateway pod's tunnels" -}}
+{{- end -}}
+{{- $settings := dict
+  "instances" $hosts
+  "port" 5433
+  "healthPort" 4001
+  "instancePort" 5432
+  "maxConnections" $maxConnections
+-}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relay
+spec:
+  replicas: {{ int $gatewaySettings.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: relay
+    spec:
+      # No access to the cluster's API (D-194).
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: relay
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: relay
+            - name: EHOS_RELAY
+              value: {{ $settings | toJson | quote }}
+          ports:
+            - name: relay
+              containerPort: 5433
+            # The probes' own listener, in the pod spec only.
+            - name: health
+              containerPort: 4001
+          # Ready only once every instance that answers admits a data session's role from this
+          # pod: CloudNativePG writes a new pod's address into pg_hba a moment after it starts.
+          # Each try asks every instance for a password and closes before it answers one.
+          startupProbe:
+            httpGet:
+              path: /health/admitted
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 10
+          # The listener answers a connection that names nothing by closing it.
+          readinessProbe:
+            tcpSocket:
+              port: relay
+            periodSeconds: 5
+            timeoutSeconds: 1
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            timeoutSeconds: 1
+          resources:
+            {{- toYaml $gatewaySettings.relayResources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        {{- include "ehos.tmpVolume" (dict "resources" $gatewaySettings.relayResources "default" "64Mi") | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relay
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 4 }}
+  ports:
+    - name: relay
+      port: 5433
+      targetPort: relay
+---
+# D-194: the gateway's pods alone reach the relay, on its port; the relay reaches the cluster's DNS
+# and the instances' PostgreSQL, and nothing else. data.yaml's rules leave the relay out of the rule
+# between ehos-data's other pods and of the one to the API server. Its probes' port is the
+# kubelet's, whose probes NetworkPolicy does not filter on k3s. kube-router evaluates after a
+# Service's translation, so the rules name pods and their own ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: relay
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "ehos.namespace" . }}
+          podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "gateway") | nindent 14 }}
+      ports:
+        - port: 5433
+          protocol: TCP
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/podRole: instance
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+# D-194: the relay's pods reach every instance's PostgreSQL, and nothing else of an instance's. The
+# gateway's pods no longer reach an instance at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-from-relay
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 14 }}
+      ports:
+        - port: 5432
+          protocol: TCP
+{{- end }}

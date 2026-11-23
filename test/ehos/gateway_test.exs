@@ -12,10 +12,13 @@ defmodule Ehos.GatewayTest do
   setup %{tmp_dir: dir} do
     Hammox.set_mox_global()
     Hammox.stub_with(Ehos.Gateway.InstanceMock, Ehos.Gateway.InstanceImpl)
+    Hammox.stub_with(Ehos.Relay.InstanceMock, Ehos.Relay.InstanceImpl)
 
     Hammox.stub(Ehos.RateLimitMock, :hit, fn "gateway:127.0.0.1", 60_000, 60, 1 -> {:allow, 1} end)
 
     {server, client_ca} = certificates(dir)
+    instance = echo_instance()
+    relay = relay(instance)
     tunnels = :"tunnels_#{System.unique_integer([:positive])}"
     checker = :"checker_#{System.unique_integer([:positive])}"
     certificate = :"certificate_#{System.unique_integer([:positive])}"
@@ -25,6 +28,8 @@ defmodule Ehos.GatewayTest do
       governance_ca: "unused",
       token_file: "unused",
       certificate: server,
+      relay: "127.0.0.1",
+      relay_port: relay,
       replica: "gateway-0",
       port: 0,
       max_tunnels: 2,
@@ -49,7 +54,6 @@ defmodule Ehos.GatewayTest do
 
     bandit = start_supervised!({Bandit, Keyword.put(options, :ip, :loopback)})
     {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
-    instance = echo_instance()
     key = EhosTunnel.Key.generate()
     session = Ecto.UUID.generate()
 
@@ -223,6 +227,8 @@ defmodule Ehos.GatewayTest do
             governance_ca: "",
             token_file: "",
             certificate: "",
+            relay: "r",
+            relay_port: 5433,
             replica: "g",
             port: 8443,
             health_port: 4001,
@@ -248,6 +254,8 @@ defmodule Ehos.GatewayTest do
             governance_ca: "",
             token_file: "",
             certificate: "",
+            relay: "r",
+            relay_port: 5433,
             replica: "g",
             port: 8443,
             health_port: 4001,
@@ -300,6 +308,24 @@ defmodule Ehos.GatewayTest do
       port: c.instance,
       expires_at: DateTime.add(DateTime.utc_now(), 3_600, :second)
     }
+  end
+
+  # D-194: the data relay in front of the instance, as the chart runs it, for this one instance.
+  defp relay(instance) do
+    options =
+      %Ehos.Relay.Settings{
+        instances: ["127.0.0.1"],
+        instance_port: instance,
+        port: 0,
+        health_port: 4001,
+        max_connections: 10
+      }
+      |> Ehos.Relay.listener_options()
+      |> Keyword.put(:transport_options, ip: {127, 0, 0, 1})
+
+    relay = start_supervised!({ThousandIsland, options}, id: :relay)
+    {:ok, {_address, port}} = ThousandIsland.listener_info(relay)
+    port
   end
 
   # An instance that sends back what it is sent.

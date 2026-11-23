@@ -15,6 +15,8 @@ consulted: [D-54, D-55, D-99, D-104, D-115, D-116, D-149, D-150, D-167, D-170, "
 
 *Amended by [D-178](0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md) (accepted, 14 November 2026):* the keeper reaches every pod of an instance through a headless Service the chart writes beside each `Cluster`.
 
+*Amended by [D-194](0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md) (accepted, 23 November 2026):* `pg_hba` admits a session's role, by its name's pattern, from the data relay's pods alone, as it admits `ehos_keeper` from the keeper's.
+
 Supersedes
 [D-150](0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)
 and

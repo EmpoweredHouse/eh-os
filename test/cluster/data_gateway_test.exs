@@ -6,7 +6,8 @@ defmodule Ehos.Cluster.DataGatewayTest do
   # gateway's check of fifteen seconds when the session ends through EHOS's API, with 4001 and the
   # end reason, and a new one is refused then; the same holds when its person loses the role
   # binding, which ends the session as revoked (FM-20). It keeps an open tunnel while the governance
-  # plane is stopped, and refuses a new one then.
+  # plane is stopped, and refuses a new one then. A session's role signs in through the gateway
+  # alone: from a pod of an application bound to the same instance, the instance refuses it (D-194).
   #
   # The people are ledger's readers in production, bound and given credentials in the governance
   # pod (test/support/cluster/data_gateway_people.exs). Not async: a test stops the governance plane.
@@ -28,7 +29,7 @@ defmodule Ehos.Cluster.DataGatewayTest do
     %{"readers" => readers} =
       governance_eval!("test/support/cluster/data_gateway_people.exs", "DATA_GATEWAY_PEOPLE",
         run: System.system_time(:microsecond),
-        count: 6
+        count: 7
       )
 
     %{readers: readers}
@@ -329,6 +330,73 @@ defmodule Ehos.Cluster.DataGatewayTest do
 
     {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
     conn
+  end
+
+  # D-194 (#1707): the instance's pg_hba admits a session's role from the data relay's pods alone.
+  # From a pod of ledger, bound to the same instance, it refuses the session's role before it asks
+  # for a password, while another role reaches the password check from there: the refusal is the
+  # session's role's, not the network's. The password is wrong on purpose there; through the
+  # gateway, the same role signs in with its own.
+  @tag index: 6
+  @tag :tmp_dir
+  @tag evidence: "D-194"
+  test "admits a session's role through the gateway, and refuses it from an application's pod",
+       c do
+    {port, _listener} = tunnel(c, c.key)
+    conn = sign_in(c, port)
+    assert {:ok, %Postgrex.Result{rows: [[1]]}} = Postgrex.query(conn, "SELECT 1", [])
+
+    role = c.session["database"]["user"]
+    target = pod_ip!("ehos-data", "cnpg.io/cluster=shared,cnpg.io/instanceRole=primary")
+
+    output =
+      probe(
+        "ehos-env-production",
+        target,
+        5432,
+        c.tmp_dir,
+        %{"ehos.empowered.house/application" => "ledger"},
+        as: replicaset_controller(),
+        script: sign_in_script(target, [role, "someone"]),
+        # EHOS's release, started to run one script.
+        memory: "512Mi"
+      )
+
+    assert output =~ "#{role}=invalid_authorization_specification"
+    assert output =~ "someone=invalid_password"
+  end
+
+  # Signs in to apps at `target` as each of `roles` with a password none has, over TLS, with
+  # Postgrex in EHOS's own image, and prints `<role>=<PostgreSQL's error code>` for each: 28000,
+  # invalid_authorization_specification, is pg_hba's refusal; 28P01, invalid_password, the
+  # password check. The role it runs as only lets the release start.
+  defp sign_in_script(target, roles) do
+    """
+    cat > /tmp/sign_in.exs <<'EXS'
+    {:ok, _started} = Application.ensure_all_started(:postgrex)
+
+    for role <- #{inspect(roles)} do
+      outcome =
+        case Postgrex.Protocol.connect(
+               hostname: #{inspect(target)},
+               port: 5432,
+               database: "apps",
+               username: role,
+               password: "not-the-password",
+               ssl: [verify: :verify_none],
+               types: Postgrex.DefaultTypes,
+               connect_timeout: 5_000
+             ) do
+          {:ok, _state} -> "signed-in"
+          {:error, %Postgrex.Error{postgres: %{code: code}}} -> Atom.to_string(code)
+          {:error, error} -> "failed:" <> Exception.message(error)
+        end
+
+      IO.puts(role <> "=" <> outcome)
+    end
+    EXS
+    EHOS_ROLE=relay /app/bin/ehos eval 'Code.eval_file("/tmp/sign_in.exs")'
+    """
   end
 
   defp other_url(c),
