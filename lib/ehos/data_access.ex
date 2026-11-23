@@ -402,10 +402,17 @@ defmodule Ehos.DataAccess do
   # opening commits is ended by the watch's next pass (`revoke_unheld/1`).
   defp instance(env, app) do
     case Resources.used_binding(env, app, "postgres") do
-      nil -> {:error, :no_database}
-      %{resource: %Resource{provider: "cloudnativepg", listed: true} = resource} -> {:ok, resource}
-      %{resource: %Resource{provider: "cloudnativepg"}} -> {:error, :not_listed}
-      %{resource: %Resource{}} -> {:error, :outside_installation}
+      nil ->
+        {:error, :no_database}
+
+      %{resource: %Resource{provider: "cloudnativepg", listed: true} = resource} ->
+        {:ok, resource}
+
+      %{resource: %Resource{provider: "cloudnativepg"}} ->
+        {:error, :not_listed}
+
+      %{resource: %Resource{}} ->
+        {:error, :outside_installation}
     end
   end
 
