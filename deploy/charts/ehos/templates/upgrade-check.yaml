@@ -4,7 +4,9 @@ data resources against EHOS's database as the version before left it: a database
 bindings name may not be taken away from dataResources.external, nor change its host, port,
 database or provider (Ehos.Release.refuse_moves/0, Ehos.Resources.moves/1). When it refuses, Helm
 applies nothing of the release: not the operator's settings, not an EhosResource, not the governance
-plane. bin/migrate refuses the same list as the last check, for an upgrade run without hooks.
+plane. bin/migrate refuses the same list as the last check, for an upgrade run without hooks, and
+for one rendered without the cluster (helm template, Argo CD), which gets no Secret from lookup and
+so no Job (#1772).
 
 It runs as the migrations do, with the same settings, as the database's owner, and reads only
 what every version's tables hold. Its pod carries the release's instance and the governance

@@ -244,7 +244,9 @@ workloads bound there start again with the new name. Helm says only that the hoo
 named `ehos`, gives the names it would move. A Job that refused, or failed, stays until the next
 upgrade. Put each
 entry back as it was, and upgrade again. Do not upgrade with `--no-hooks`: the Job then does not
-run, the operator gets the new values, and only the new governance plane refuses to start. The
+run, the operator gets the new values, and only the new governance plane refuses to start. A
+render without the cluster, such as `helm template` or Argo CD, has the same result. The chart
+writes the Job only when Helm finds the Secrets of EHOS's database in the cluster. The
 Job does not check when EHOS's database does not answer: the upgrade goes on, so it can repair the
 database, and only the new governance plane refuses a list that moves a bound database. Upgrade
 with `--wait`, so that Helm reports such an upgrade as failed. An
@@ -326,7 +328,8 @@ makes the schema again, empty, and runs its migrations there.
   an entry that is not correct, with a sentence that names the entry
   ([Databases outside the installation](#databases-outside-the-installation)).
 - For an upgrade, a Job that runs before Helm changes anything and refuses a list that moves a
-  database a resource binding names. Helm deletes it once it succeeded.
+  database a resource binding names. Helm deletes it once it succeeded. A render without the
+  cluster has no such Job ([Databases outside the installation](#databases-outside-the-installation)).
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment and a Service. Migrations run in an init container before

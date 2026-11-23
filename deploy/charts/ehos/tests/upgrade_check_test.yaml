@@ -235,7 +235,9 @@ tests:
           count: 2
 
   # The first upgrade to a governance database the chart makes: CloudNativePG makes its Secrets
-  # only after this release's Cluster, so a check that needs them would hold the upgrade.
+  # only after this release's Cluster, so a check that needs them would hold the upgrade. This is
+  # also a render without the cluster, as `helm template --is-upgrade` and Argo CD make it (#1772):
+  # it writes no check, which the chart's README and resources-and-schemas.md say.
   - it: writes no check when the governance database's Secrets are not there yet
     release:
       name: ehos
