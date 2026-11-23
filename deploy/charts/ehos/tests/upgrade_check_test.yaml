@@ -234,6 +234,31 @@ tests:
           path: spec.egress
           count: 2
 
+  # #1772: a render without the cluster, as `helm template --is-upgrade` and Argo CD make it,
+  # reads no Secret, and so writes no check: only bin/migrate refuses a move then, after the
+  # operator has the new list. The chart's README and resources-and-schemas.md say so.
+  - it: writes no check for a render without the cluster, even as an upgrade
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    set:
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: db.example.com
+          database: apps
+          addressRanges: ["10.0.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          ca: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfzCCASWgAwIBAgIUJ0ZXhhbXBsZS1jYS1mb3ItYS10ZXN0MAoGCCqGSM49BAMC
+            -----END CERTIFICATE-----
+    asserts:
+      - hasDocuments:
+          count: 0
+
   # The first upgrade to a governance database the chart makes: CloudNativePG makes its Secrets
   # only after this release's Cluster, so a check that needs them would hold the upgrade.
   - it: writes no check when the governance database's Secrets are not there yet

@@ -118,9 +118,12 @@ reads the object, and records in the audit record which schema and roles each te
 it deletes the binding. An upgrade that takes away or moves a database a resource binding names is refused by a
 Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
-and the upgrade goes on. Such an upgrade, and a binding made while the upgrade runs, after the Job
-read the bindings, are refused only by the new governance plane's register, after Helm changed the
-release. The check takes back each group of its database's schemas, each owned by its owner
+and the upgrade goes on. The chart writes the Job only when it reads those Secrets from the
+cluster, so a render without the cluster, such as `helm template` or Argo CD, has no Job
+([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). Such an upgrade, and a binding
+made while the upgrade runs, after the Job read the bindings, are refused only by the new
+governance plane's register, after Helm or the tool changed the release and the new release's
+migrations ran. The check takes back each group of its database's schemas, each owned by its owner
 role, from a role that is no longer the one the chart names to grant them, while every line of the
 check passes
 ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
@@ -246,8 +249,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   gets no audit event. The environment's removal names its schema, and the roles are named after
   it ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)).
 - **A database outside the installation: what EHOS does not see.** An upgrade run without Helm's
-  hooks skips the check before it, and only the register refuses the list, after the operator
-  has the new location. Data dropped by hand while its environment lives is seen only at the next
+  hooks, or applied from a render without the cluster (`helm template`, Argo CD), has no check
+  before it, and only the register refuses the list, after the operator has the new location
+  ([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
   made again.
