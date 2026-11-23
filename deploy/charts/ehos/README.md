@@ -228,6 +228,7 @@ The chart refuses an entry when one of these is true:
   names to the Secrets of an instance, and keeps them when the instance leaves the list.
   `ehosctl` names its Secrets `ehos-external-<name>`.
 - The `administratorRole` starts with `ehos_` or `pg_`, or is `public`.
+- `gone` is not `true` or `false`.
 
 Give the host name as the certificate of the server writes it. If the certificate writes the name
 with a trailing dot, give the dot too: Cloud SQL writes the name of an instance in this form. If the
@@ -248,6 +249,14 @@ Job does not check when EHOS's database does not answer: the upgrade goes on, so
 database, and only the new governance plane refuses a list that moves a bound database. Upgrade
 with `--wait`, so that Helm reports such an upgrade as failed. An
 entry that no binding names can leave the list; its `EhosResource` goes an hour later.
+
+Set `gone: true` on an entry when its database is gone for good, for example when the provider
+deleted it. EHOS then checks nothing there, and the teardown of an ephemeral environment bound to
+it drops nothing there and deletes the passwords of its roles. The audit record names the schema
+and the four roles that each teardown leaves there (`resource.left`). The upgrade is refused while
+an environment that is not removed is bound to the database. Take the entry away once no resource
+binding names it. `ehosctl resources mark-gone` and `ehosctl resources remove-database` make these
+two changes.
 
 If you change or remove `administratorRole`, the check takes back each group of the database's
 schemas from the role it named before, with every grant of a group that role made, within the hour
