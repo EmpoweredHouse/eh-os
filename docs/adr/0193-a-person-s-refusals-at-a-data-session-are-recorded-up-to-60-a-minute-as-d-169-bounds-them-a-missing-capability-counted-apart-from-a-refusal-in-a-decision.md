@@ -7,6 +7,12 @@ consulted: []
 
 # D-193 · A person's refusals at a data session are recorded up to 60 a minute, as D-169 bounds them, a missing capability counted apart from a refusal in a decision
 
+*Amended by [D-195](0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)
+(accepted, 23 November 2026):* a refused tunnel to a session, and an id that names no session, are
+recorded now, so "What it does not cover" keeps only the refusals at role bindings, environment
+templates and resources and a session the cluster or the operator ends. A refused read or end
+names the session and its person.
+
 ## Context and problem statement
 
 [D-169](0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)

@@ -17,12 +17,23 @@ GitHub (`docs/releases.md`).
   drops nothing there. The audit record names what each teardown left (`resource.left`), and the
   console shows the database as Gone. An upgrade that marks a database gone while an environment
   that is not removed is bound to it is refused before it changes anything.
+- The audit record now keeps a tunnel that EHOS refuses for a data session, as
+  `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
+  ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
+  EHOS records up to 60 of each kind a minute for each session on each node.
+- The audit record now keeps a read or an end of a data session that names no session. The row of
+  a refused read or end now names the session and its person.
 
 ### Changed
 
 - **Breaking:** The chart refuses `gateway.replicas` times `gateway.maxTunnels` above 100,000,
   because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
   before you upgrade.
+
+### Fixed
+
+- The data gateway now accepts a frame that carries exactly 1 MiB. Before, it closed the tunnel
+  with code 1009, because it counted the header of the frame in the limit.
 
 ### Security
 
