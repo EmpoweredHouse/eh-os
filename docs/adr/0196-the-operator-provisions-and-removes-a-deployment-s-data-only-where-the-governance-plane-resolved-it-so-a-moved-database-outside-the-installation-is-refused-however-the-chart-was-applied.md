@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-23
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -223,7 +223,8 @@ resource is held only by deployments: see the consequences.
 
 Decided under [#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772), which holds the facts
 and the discussion; [#1824](https://github.com/EmpoweredHouse/eh-os/pull/1824) says the limit as it
-is now. Amends D-187. Built after the user accepts it, in its own pull request, before
+is now. Amends D-187. Accepted by the user on 23 November 2026. Built in its own pull request,
+before
 `dataResources.externalUnderDevelopment` goes; that pull request changes the threat model's rows
 for a database outside the installation.
 
