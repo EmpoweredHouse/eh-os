@@ -51,6 +51,7 @@ defmodule Ehos.Relay.AdmissionImpl do
     # answered by then is not counted, as one that does not answer at all.
     settings.instances
     |> Task.async_stream(&{&1, answer(&1, settings.instance_port)},
+      max_concurrency: max(length(settings.instances), 1),
       timeout: @answer_ms,
       on_timeout: :kill_task,
       ordered: true
