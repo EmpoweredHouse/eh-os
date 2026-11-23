@@ -1292,8 +1292,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message ==
                "The installation's values mark shared gone for good: the schema " <>
-                 "ehos_ledger_production and its roles there are left as they are, and the " <>
-                 "passwords that it wrote in ehos-data, if any, are deleted."
+                 "ehos_ledger_production and its roles there are left as they are. Each " <>
+                 "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
+                 "deleted, and any other is left."
     end
 
     # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in

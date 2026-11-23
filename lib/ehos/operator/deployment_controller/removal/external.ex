@@ -31,7 +31,6 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   alias Ehos.Operator.DeploymentController.Objects
 
   @data Binding.data_namespace()
-  @pending Passwords.pending_annotation()
 
   @removal %{
     waiting: "Reclaiming",
@@ -124,8 +123,9 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
            end) do
       message =
         "The installation's values mark #{binding.resource} gone for good: the schema " <>
-          "#{binding.schema} and its roles there are left as they are, and the passwords " <>
-          "that it wrote in ehos-data, if any, are deleted."
+          "#{binding.schema} and its roles there are left as they are. Each password in " <>
+          "ehos-data that a confirmed copy shows the deployment wrote is deleted, and any other " <>
+          "is left."
 
       Logger.warning(
         "Deployment #{binding.application}-#{binding.environment}: #{message} The audit " <>
@@ -138,10 +138,9 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
 
   # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
   # ehos-data, which the operator may not read. `Data.Passwords` confirms a copy in the
-  # environment only once ehos-data holds its password, and the copies go only after this: a
-  # role without a confirmed copy has no password of this binding's there for certain, and the
-  # Secret of its name, if any, may be a kept binding's, which stays. A pending copy's pass may
-  # have stopped before it replaced that Secret.
+  # environment only once ehos-data holds its password, and the copies go only after this. For a
+  # role without a confirmed copy, the Secret of its name, if any, may be a kept binding's, and
+  # stays: a pending copy's pass may have stopped before it replaced that Secret.
   defp confirmed_copies(conn, binding) do
     namespace = Binding.namespace(binding)
 
@@ -150,9 +149,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
 
       case Kube.current().get(conn, "v1", "Secret", namespace, name) do
         {:ok, copy} ->
-          if get_in(copy, ["metadata", "annotations", @pending]) == "true",
-            do: {:cont, {:ok, written}},
-            else: {:cont, {:ok, written ++ [role]}}
+          {:cont, {:ok, if(Passwords.pending?(copy), do: written, else: written ++ [role])}}
 
         {:error, :not_found} ->
           {:cont, {:ok, written}}

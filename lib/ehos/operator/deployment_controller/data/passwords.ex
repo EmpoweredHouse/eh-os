@@ -16,11 +16,11 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
   @pending "ehos.empowered.house/pending"
 
   @doc """
-  The annotation on a password's copy while the Secret in `ehos-data` may not hold its password
+  Whether a password's copy is still pending: the Secret in `ehos-data` may not hold its password
   yet.
   """
-  @spec pending_annotation() :: String.t()
-  def pending_annotation, do: @pending
+  @spec pending?(map()) :: boolean()
+  def pending?(copy), do: get_in(copy, ["metadata", "annotations", @pending]) == "true"
 
   @doc """
   Writes each of `binding`'s two roles' passwords (D-55): once into `ehos-data`, which the operator
@@ -79,7 +79,7 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
 
   defp found(conn, binding, role, copy, password, settings) do
     result =
-      if get_in(copy, ["metadata", "annotations", @pending]) == "true",
+      if pending?(copy),
         do: confirmed(conn, binding, role, copy, password, settings),
         else: kept(conn, binding, role, copy, password, settings)
 
