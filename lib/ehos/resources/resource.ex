@@ -16,6 +16,10 @@ defmodule Ehos.Resources.Resource do
   bound nowhere new: a person's bind is refused, and an environment template's default, which a new
   ephemeral environment copies as it is, gives a first deployment no schema there.
 
+  `gone` says whether the chart marks a database outside the installation gone for good (D-192),
+  as the last install or upgrade registered it. Nothing new is bound to one: a person's bind is
+  refused, and a new ephemeral environment does not copy its template's default there.
+
   `serves` says whether it serves production environments or non-production ones (D-57). It is
   nil until a person sets it, once, and a resource whose class is not set is bound nowhere.
   """
@@ -38,6 +42,7 @@ defmodule Ehos.Resources.Resource do
     field :database, :string
     field :session_connections, :integer, default: 10
     field :listed, :boolean, default: true
+    field :gone, :boolean, default: false
     field :serves, Ecto.Enum, values: [:production, :non_production]
     field :serves_set_at, :utc_datetime
 

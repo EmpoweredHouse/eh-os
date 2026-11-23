@@ -11,8 +11,7 @@ defmodule Ehos.Deployments.Teardown do
   require Logger
 
   alias Ehos.Deployments.{Cluster, Deployment, Locks}
-  alias Ehos.Repo
-  alias Ehos.Resources.Binding
+  alias Ehos.{Repo, Resources}
 
   # D-101: how long after a teardown a write of its deployment's object that passed its check
   # before the teardown committed has landed: a write is answered or abandoned within
@@ -69,13 +68,9 @@ defmodule Ehos.Deployments.Teardown do
           schema = get_in(object, ["spec", "data", "schema"]),
           do: schema
 
-    {released, _} =
-      Repo.delete_all(
-        from b in Binding,
-          join: e in assoc(b, :environment),
-          where: e.removed_at <= ^DateTime.add(listed_at, -@writes_landed_after, :second),
-          where: is_nil(b.schema) or b.schema not in ^named
-      )
+    # D-192: and records what a teardown left on a database outside marked gone.
+    released =
+      Resources.release_bindings(DateTime.add(listed_at, -@writes_landed_after, :second), named)
 
     %{objects: left, bindings: released}
   end

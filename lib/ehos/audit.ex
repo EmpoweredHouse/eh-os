@@ -137,6 +137,9 @@ defmodule Ehos.Audit do
     "resource.unbind" => "Remove a data resource's binding",
     "resource.data_dropped" =>
       "Record that a binding's data was dropped on purpose, so the next deployment starts empty",
+    "resource.left" =>
+      "Record what a teardown left on a database outside the installation marked gone, " <>
+        "when the binding goes (D-192)",
     "credential.issue" => "Issue a credential",
     "role_binding.grant" =>
       "Grant, through an application, a role that a rule of the granting person's role names",

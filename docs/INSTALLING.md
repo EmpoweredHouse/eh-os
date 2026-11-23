@@ -1083,6 +1083,55 @@ them because the data is gone. To start again:
    the new version runs its migrations there. Each person who had a group of the schema loses
    it: give it again where it is still right.
 
+### Take away a database that is gone for good
+
+If a database outside the installation is gone for good, EHOS cannot drop the data of its
+ephemeral environments there. An example is a database that its provider deleted. The removal of
+each such environment then waits at `DatabaseUnreachable`, and the name of the environment stays
+taken. Mark the database gone, then take its entry away.
+
+Before you start, remove each environment that is bound to the database and that you can take
+down, or remove its resource binding. EHOS keeps the data of a production environment. EHOS refuses
+the mark while an environment that is not removed is bound to the database. Once the mark is
+there, EHOS binds nothing new to the database, and a new ephemeral environment does not get it
+from its environment template.
+
+1. Mark the database gone:
+
+   ```bash
+   ehosctl resources mark-gone billing --installation trial
+   ```
+
+   `ehosctl` shows what it marks, asks, and installs EHOS again. EHOS then does not check the
+   database. The page of the resource in the console shows **Gone**.
+2. Wait for the removals. Each removal drops nothing on the database, and deletes the passwords of
+   its roles. For each schema that a removal leaves, EHOS records `resource.left` in the audit
+   record, with the 4 roles of the schema. `ehosctl audit` shows them. The name of the
+   environment is free again.
+3. When `ehosctl resources show billing` shows no resource binding, take the database out of the
+   list:
+
+   ```bash
+   ehosctl resources remove-database billing --installation trial
+   ```
+
+   `ehosctl` installs EHOS again without the database, and deletes the Secret of its managing
+   role.
+
+If the database answers again, do these steps before you list it again:
+
+1. As your own role, take `LOGIN` from each role that the `resource.left` events name, for
+   example `ALTER ROLE "ehos_ledger_pr_12_app" NOLOGIN;`. These roles keep their passwords, and
+   EHOS no longer holds them.
+2. Drop those roles and their schemas with the statements in the chart's README, section
+   "Databases outside the installation". Drop only a schema that the console shows bound to no
+   environment.
+
+The removal of an environment also names its schemas in the audit record (`environment.remove`,
+`environment.expire`). The 4 roles of a schema are `<schema>_owner`, `<schema>_app`,
+`<schema>_read` and `<schema>_write`. Read these when a `resource.left` event is missing. This
+occurs when EHOS deletes a resource binding just after an upgrade.
+
 ## Give a person a way to an application's data on a database outside the installation
 
 On a database outside the installation, EHOS gives no person access to the data. No role binding
@@ -1548,6 +1597,9 @@ it was making, which the console then shows. If even that is lost, every resourc
 | A deployment waits at `DatabaseUnreachable`, `CertificateNotVerified` or `ManagingRoleRefused` | The provisioning Job found what the check finds | The rows of `reachable`, `certificate` and `signIn` above |
 | A deployment waits at `RoleTaken`, `SchemaTaken`, `SchemaLeft` or `DataKept` | The database has a role or a schema with the names of the deployment that EHOS did not make for it | The administrator of the database moves or drops it, as the reason says. EHOS tries again within 5 minutes |
 | A deployment waits at `DataGone` | An earlier deployment had its data, which is not on the database now | If you dropped it on purpose, start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)). If not, put the entry or the data back |
+| The removal of an ephemeral environment waits at `DatabaseUnreachable` | Its database outside the installation does not answer. EHOS keeps the name of the schema while its data can still be there | Make the database answer again. If it is gone for good, mark it gone ([Take away a database that is gone for good](#take-away-a-database-that-is-gone-for-good)) |
+| The removal of an ephemeral environment waits at `WaitingForGone` | EHOS marks the database gone, and the operator has not reported it gone yet | Wait. The operator reports it within a minute, and the removal goes on within 5 minutes |
+| `The chart marks billing gone, which resource bindings of environments that are not removed name` from an upgrade | An environment that is not removed is bound to the database | Remove that environment, or its resource binding, then mark the database gone again |
 | The pods of an application on a database outside do not become ready after you dropped its data | EHOS sees data dropped while its environment lives only at the next deployment, which then waits at `DataGone` | Start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)) |
 
 ## What it does not do yet

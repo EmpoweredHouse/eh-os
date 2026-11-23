@@ -233,6 +233,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | promotion.withdraw | `POST /api/v1/promotions/:id/withdraw`; a withdrawal by a newer request, or with a candidate no longer active, is the consequence of another decision ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)) |
 | resource.bind | `POST /api/v1/environments/:name/bindings` |
 | resource.data_dropped | `DELETE /api/v1/environments/:name/bindings/:id/data-ready` |
+| resource.left | None: the governance plane's own record, when it deletes a removed environment's binding on a database outside the installation marked gone, of the schema and roles the teardown left there ([D-192](adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)) |
 | resource.classify | `POST /api/v1/resources/:name/classify` |
 | resource.read | `GET /api/v1/resources`, `GET /api/v1/resources/:name` |
 | resource.register | None: the release task registers what the chart lists, not a person |

@@ -21,7 +21,8 @@ defmodule Ehos.Operator.ResourceControllerTest do
     database: "ehos",
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
-    administrator_role: "dba"
+    administrator_role: "dba",
+    gone: false
   }
 
   setup :verify_on_exit!
@@ -344,6 +345,31 @@ defmodule Ehos.Operator.ResourceControllerTest do
       assert %{"status" => "Unknown", "reason" => "Checking"} = condition(axn)
       refute Map.has_key?(axn.status, "checks")
     end
+  end
+
+  # D-192: the administrator marked it gone for good; KubeMock expects no call, so no Job starts.
+  test "a database marked gone is not checked, and is not fit because it is gone", %{
+    settings: settings
+  } do
+    gone = %{settings | external_resources: %{"billing-db" => Map.put(@entry, :gone, true)}}
+    stub(Ehos.Operator.SettingsMock, :environment, fn -> gone end)
+
+    axn =
+      run(
+        object(%{
+          "checks" => @fit,
+          "groups" => @result["groups"],
+          "checkedAt" => ago(60),
+          "observedGeneration" => 0,
+          "notListedSince" => ago(60)
+        })
+      )
+
+    assert %{"status" => "False", "reason" => "Gone", "observedGeneration" => 1} = condition(axn)
+    assert axn.status["observedGeneration"] == 1
+
+    for key <- ["checks", "groups", "checkedAt", "notListedSince"],
+        do: refute(Map.has_key?(axn.status, key))
   end
 
   test "a database the chart does not list is not checked, and says since when" do

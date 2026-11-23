@@ -9,6 +9,15 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- For the development of EHOS only, behind `dataResources.externalUnderDevelopment`: an entry of
+  `dataResources.external` takes `gone: true` when its database is gone for good. EHOS then checks
+  nothing there, binds nothing new there, and the teardown of an ephemeral environment bound to it
+  drops nothing there. The audit record names what each teardown left (`resource.left`), and the
+  console shows the database as Gone. An upgrade that marks a database gone while an environment
+  that is not removed is bound to it is refused before it changes anything.
+
 ## [0.31.0] - 2026-11-22
 
 ### Added

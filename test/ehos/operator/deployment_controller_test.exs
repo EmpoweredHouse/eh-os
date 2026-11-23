@@ -1269,6 +1269,46 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "ReclaimFailed"} = removed_pass()
     end
 
+    # D-192: the administrator marked the database gone for good; nothing there is dropped, and
+    # the passwords go once its EhosResource reports it, which the governance plane reads.
+    test "drops nothing on a database marked gone, deletes the passwords and says so", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      result = run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      refute reclaim_job(cluster)
+
+      for role <- [:owner, :app] do
+        refute fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+      end
+
+      assert [%{event_type: :Warning, reason: "DataLeft", message: message}] = result.events
+
+      assert message ==
+               "The installation's values mark shared gone for good: the schema " <>
+                 "ehos_ledger_production and its roles there are left as they are, and their " <>
+                 "passwords in ehos-data are deleted."
+    end
+
+    test "waits on a database marked gone until its EhosResource reports it", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      mock_settings_listing("shared", true)
+
+      assert %{"reason" => "WaitingForGone"} = removed_pass()
+
+      refute_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
     test "keeps its data in a production environment", %{cluster: cluster} do
       environment_object(cluster, "production")
       checked(cluster)
@@ -1390,6 +1430,28 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         ]
       }
     })
+  end
+
+  # The operator's check of a database marked gone (D-192).
+  defp reported_gone(cluster) do
+    update(cluster, "EhosResource", "ehos-system", "shared", fn resource ->
+      generation = get_in(resource, ["metadata", "generation"]) || 1
+
+      resource
+      |> put_in(["metadata", "generation"], generation)
+      |> Map.put("status", %{
+        "observedGeneration" => generation,
+        "conditions" => [
+          %{
+            "type" => "Fit",
+            "status" => "False",
+            "reason" => "Gone",
+            "message" => "The installation's values mark shared gone for good.",
+            "observedGeneration" => generation
+          }
+        ]
+      })
+    end)
   end
 
   defp external_settings, do: SettingsMock.environment()
@@ -4134,7 +4196,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   end
 
   # The chart lists `name` as a database outside the installation (D-170).
-  defp mock_settings_listing(name) do
+  defp mock_settings_listing(name, gone \\ false) do
     external = %{
       name => %{
         version: 17,
@@ -4143,7 +4205,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         database: "apps",
         address_ranges: ["10.20.0.0/24"],
         managing_role_secret: "billing-managing-role",
-        administrator_role: nil
+        administrator_role: nil,
+        gone: gone
       }
     }
 

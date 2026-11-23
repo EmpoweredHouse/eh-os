@@ -151,7 +151,8 @@ defmodule Ehos.Operator.SessionControllerTest do
           database: "apps",
           address_ranges: ["10.20.0.0/24"],
           managing_role_secret: "billing-managing-role",
-          administrator_role: nil
+          administrator_role: nil,
+          gone: false
         }
       }
 

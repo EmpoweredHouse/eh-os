@@ -76,7 +76,8 @@ defmodule Ehos.Release do
   chart on every install and upgrade (D-54).
 
   Raises when the register refuses the list because it moves a database that resource bindings
-  name, or takes one outside the installation away (D-170, D-187): `bin/migrate` then fails, so
+  name, takes one outside the installation away (D-170, D-187), or marks one gone that a binding
+  of an environment that is not removed names (D-192): `bin/migrate` then fails, so
   the new governance plane does not start and the one before it keeps serving. The check before
   the upgrade (`refuse_moves/1`) refuses the same list earlier, before Helm changes anything.
   """
@@ -91,13 +92,18 @@ defmodule Ehos.Release do
 
       {:error, {:moved, names}} ->
         raise moved_message(names) <> " EHOS registered nothing."
+
+      {:error, {:gone_bound, names}} ->
+        raise gone_message(names) <> " EHOS registered nothing."
     end
   end
 
   @doc """
   Refuses the chart's list of data resources, `entries`, by default as `config/runtime.exs` read
   them, when it moves a database that resource bindings name or takes one outside the
-  installation away (`Ehos.Resources.moves/1`, D-187). The chart's Job before an upgrade runs it,
+  installation away (`Ehos.Resources.moves/1`, D-187), or marks one gone that a binding of an
+  environment that is not removed names (`Ehos.Resources.gone_bound/1`, D-192). The chart's Job
+  before an upgrade runs it,
   with the new release's image and values, against the database as the version before left it:
   it raises, and Helm then changes nothing of the release. Prints that the list moves nothing
   otherwise. It writes nothing, and records nothing.
@@ -117,11 +123,14 @@ defmodule Ehos.Release do
     {:ok, checked, _apps} = Ecto.Migrator.with_repo(Ehos.Repo, &moves_when_ready(&1, entries))
 
     case checked do
-      {:ok, []} ->
+      {:ok, [], []} ->
         IO.puts("The chart's data resources move no database that a resource binding names.")
 
-      {:ok, names} ->
+      {:ok, [_ | _] = names, _gone} ->
         raise moved_message(names) <> " Helm changes nothing of the release."
+
+      {:ok, [], names} ->
+        raise gone_message(names) <> " Helm changes nothing of the release."
 
       {:unchecked, why} ->
         IO.puts(
@@ -149,7 +158,7 @@ defmodule Ehos.Release do
   end
 
   defp moves(entries) do
-    {:ok, Ehos.Resources.moves(entries)}
+    {:ok, Ehos.Resources.moves(entries), Ehos.Resources.gone_bound(entries)}
   rescue
     error in DBConnection.ConnectionError ->
       {:unchecked, Exception.message(error)}
@@ -165,6 +174,12 @@ defmodule Ehos.Release do
       "#{Ehos.Resources.listed(names)}, which resource bindings name, so their workloads would " <>
       "reach a database without their schema, or none. Put each entry back as it was, and " <>
       "upgrade again."
+  end
+
+  defp gone_message(names) do
+    "The chart marks #{Ehos.Resources.listed(names)} gone, which resource bindings of " <>
+      "environments that are not removed name. Remove each such environment, or unbind it, " <>
+      "first: its data there is kept. Then upgrade again."
   end
 
   @doc """
