@@ -827,6 +827,19 @@ defmodule Ehos.Resources do
     )
   end
 
+  @doc """
+  The ids among `ids` of the resources the chart marks gone (D-192), read under FOR SHARE, so a
+  register that marks one waits for the caller's transaction, or is seen by it. Call it inside the
+  transaction that binds them.
+  """
+  @spec marked_gone([Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
+  def marked_gone([]), do: MapSet.new()
+
+  def marked_gone(ids) do
+    Repo.all(from r in Resource, where: r.id in ^ids and r.gone, lock: "FOR SHARE", select: r.id)
+    |> MapSet.new()
+  end
+
   @doc "Gets the resource with this id, or nil, also when the id is not a UUID."
   @spec get_resource(term()) :: Resource.t() | nil
   def get_resource(id), do: get(Resource, id)
