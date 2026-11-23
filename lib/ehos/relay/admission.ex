@@ -37,8 +37,9 @@ defmodule Ehos.Relay.AdmissionImpl do
 
   @behaviour Ehos.Relay.Admission
 
-  # Within the probe's own timeout, for each instance.
+  # Each step of one instance's answer, and the whole of it, within the probe's 10 s.
   @step_ms 2_000
+  @answer_ms 8_000
   # PostgreSQL's request for TLS, before a startup message.
   @ssl_request <<8::32, 80_877_103::32>>
   @protocol_3 196_608
@@ -46,7 +47,18 @@ defmodule Ehos.Relay.AdmissionImpl do
 
   @impl true
   def refusing(settings) do
-    Enum.filter(settings.instances, &(answer(&1, settings.instance_port) == :refused))
+    # All at once, and within the kubelet's 10 s for the whole probe: an instance that has not
+    # answered by then is not counted, as one that does not answer at all.
+    settings.instances
+    |> Task.async_stream(&{&1, answer(&1, settings.instance_port)},
+      timeout: @answer_ms,
+      on_timeout: :kill_task,
+      ordered: true
+    )
+    |> Enum.flat_map(fn
+      {:ok, {host, :refused}} -> [host]
+      _admitted_or_unknown -> []
+    end)
   end
 
   defp answer(host, port) do

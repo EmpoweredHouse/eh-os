@@ -51,6 +51,16 @@ defmodule Ehos.Relay.AdmissionImplTest do
     assert AdmissionImpl.refusing(settings(["localhost"], no_tls)) == []
   end
 
+  test "asks every instance at once, so instances that stall do not add up" do
+    stalls = stalling_instance()
+    started = System.monotonic_time(:millisecond)
+
+    assert AdmissionImpl.refusing(settings(["localhost", "127.0.0.1"], stalls)) == []
+    # Each stalls for its TLS handshake's 2 s after the request for TLS; one after the other they
+    # would take 4 s or more.
+    assert System.monotonic_time(:millisecond) - started < 3_500
+  end
+
   defp settings(instances, port),
     do: %Settings{
       instances: instances,
@@ -80,6 +90,24 @@ defmodule Ehos.Relay.AdmissionImplTest do
     end)
 
     port
+  end
+
+  # Takes every connection's request for TLS, says yes, and never starts it.
+  defp stalling_instance do
+    {:ok, listen} =
+      :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
+
+    {:ok, port} = :inet.port(listen)
+    accept = fn accept -> stall(listen, accept) end
+    spawn_link(fn -> accept.(accept) end)
+    port
+  end
+
+  defp stall(listen, accept) do
+    {:ok, socket} = :gen_tcp.accept(listen)
+    {:ok, _request} = :gen_tcp.recv(socket, 8)
+    :ok = :gen_tcp.send(socket, "S")
+    accept.(accept)
   end
 
   defp certificate do
