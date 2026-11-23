@@ -29,10 +29,11 @@ defmodule Ehos.Cluster.DataGatewayNetworkTest do
 
   defp from_gateway(host, port), do: connect("ehos-gateway", "gateway", host, port)
 
+  # The relay's own pod by name: a test's stand-in for it carries the Deployment's labels too.
   defp from_relay(host, port),
     do:
       kubectl_stdout!(
-        ["--namespace", "ehos-data", "exec", "deploy/ehos-relay", "--container", "relay", "--"] ++
+        ["--namespace", "ehos-data", "exec", relay_pod(), "--container", "relay", "--"] ++
           [
             "bash",
             "-c",
@@ -46,7 +47,15 @@ defmodule Ehos.Cluster.DataGatewayNetworkTest do
   defp instance, do: pod_ip!("ehos-data", "cnpg.io/cluster=shared,cnpg.io/instanceRole=primary")
   defp governance, do: pod_ip!(namespace(), "app.kubernetes.io/component=governance")
   defp gateway, do: pod_ip!(namespace(), "app.kubernetes.io/component=gateway")
-  defp relay, do: pod_ip!("ehos-data", "app.kubernetes.io/component=relay")
+  defp relay, do: pod_ip!("ehos-data", relay_selector())
+
+  defp relay_pod do
+    kubectl_stdout!(
+      ["--namespace", "ehos-data", "get", "pods", "-l", relay_selector()] ++
+        ["--field-selector=status.phase=Running", "-o", "jsonpath={.items[0].metadata.name}"]
+    )
+    |> last_line()
+  end
 
   describe "from a gateway pod" do
     test "the relay and the internal listener are reached" do

@@ -8,7 +8,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   #    EhosSession is written;
   # 3. a writer inserts with `db connect --write`, and cannot create a table;
   # 4. two sessions through `db tunnel`, one whose role made a large object, each with a
-  #    connection through its tunnel and one held in the instance's pod: with the governance plane
+  #    connection through its tunnel and one held from a client in ehos-data that stands in for
+  #    the data relay (D-194): with the governance plane
   #    and the operator stopped, at the sessions' end the keeper ends the held connections, the
   #    gateway's tunnels close, and a new sign-in is refused; once the platform runs again, each is
   #    recorded as expired, and its role and the large object are gone;
@@ -100,7 +101,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   }
   """
 
-  # The application name of point 4's connections held in the instance's pod, as hold_on!/2's
+  # The application name of point 4's connections held from the relay's stand-in, as hold_on!/2's
   # script names it.
   @held "data-closing-held"
 
@@ -272,10 +273,18 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     assert count!("SELECT count(*) FROM pg_largeobject_metadata WHERE oid = #{oid}") == "1"
 
     # The gateway closes a tunnel at its session's end by itself, so a connection through it says
-    # nothing of the keeper. Each role also holds a connection opened in the instance's own pod,
-    # which passes no gateway and which only the keeper ends.
+    # nothing of the keeper. Each role also holds a connection opened from a client that stands in
+    # for the data relay, the one place the instance admits a session's role from (D-194), which
+    # passes no gateway and which only the keeper ends.
     primary = primary!(@instance)
-    held = for session <- [plain, with_lo], do: {session, hold_on!(primary, session)}
+    dir = Path.join(System.tmp_dir!(), "data-closing-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    client =
+      relay_stand_in!("data-closing-client-#{System.unique_integer([:positive])}", @instance, dir)
+
+    held = for session <- [plain, with_lo], do: {session, hold_on!(client, session)}
 
     replicas = platform_replicas!()
     on_exit(fn -> start_platform!(replicas) end)
@@ -310,7 +319,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
     for session <- [plain, with_lo] do
       assert superuser!(primary, backends_of(session.user)) == "0"
-      {output, status} = sign_in_on(primary, session)
+      {output, status} = sign_in_on(client, session)
       assert status != 0, "#{session.user} signed in after its end: #{output}"
     end
 
@@ -778,20 +787,19 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   defp count!(query), do: superuser!(primary!(@instance), query)
 
-  # A sign-in as the session's role from the instance's own pod, over TLS with its password, as
-  # pg_hba admits an application's roles from anywhere: the password goes on stdin, never in a
-  # command's arguments.
+  # A sign-in as the session's role from the client `pod`, which stands in for the data relay, over
+  # TLS with its password: the password goes on stdin, never in a command's arguments.
   defp sign_in_on(pod, session) do
     script = ~S"""
     read -r user
     read -r PGPASSWORD
     export PGPASSWORD
-    PGCONNECT_TIMEOUT=5 psql -X -w "host=localhost user=$user dbname=apps sslmode=require" -tAc 'SELECT 1' 2>&1
+    PGCONNECT_TIMEOUT=5 psql -X -w "host=shared-rw user=$user dbname=apps sslmode=require" -tAc 'SELECT 1' 2>&1
     """
 
     local =
       ~s|printf '%s\\n%s\\n' "$ROLE" "$PASSWORD" \| timeout 60 kubectl --context #{Cluster.context(cluster())} | <>
-        ~s|-n #{@data} exec -i #{pod} -c postgres -- bash -c "$SCRIPT"|
+        ~s|-n #{@data} exec -i #{pod} -c client -- bash -c "$SCRIPT"|
 
     {output, status} =
       System.cmd("sh", ["-c", local],
@@ -802,7 +810,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     {String.replace(output, session.password, "[password]"), status}
   end
 
-  # A connection as the session's role, opened in the instance's own pod over TLS and held in a
+  # A connection as the session's role, opened from the client `pod` over TLS and held in a
   # statement that outlasts the session, until the keeper ends it: `kubectl exec` stays attached
   # while psql runs. Answers once its backend runs. The password goes on stdin.
   defp hold_on!(pod, session) do
@@ -810,12 +818,12 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     read -r user
     read -r PGPASSWORD
     export PGPASSWORD
-    exec psql -X -w "host=localhost user=$user dbname=apps sslmode=require application_name=data-closing-held" -tAc 'SELECT pg_sleep(900)' 2>&1
+    exec psql -X -w "host=shared-rw user=$user dbname=apps sslmode=require application_name=data-closing-held" -tAc 'SELECT pg_sleep(900)' 2>&1
     """
 
     local =
       ~s|printf '%s\\n%s\\n' "$ROLE" "$PASSWORD" \| kubectl --context #{Cluster.context(cluster())} | <>
-        ~s|-n #{@data} exec -i #{pod} -c postgres -- bash -c "$SCRIPT"|
+        ~s|-n #{@data} exec -i #{pod} -c client -- bash -c "$SCRIPT"|
 
     env =
       for {name, value} <- [

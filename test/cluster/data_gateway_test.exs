@@ -357,7 +357,9 @@ defmodule Ehos.Cluster.DataGatewayTest do
         c.tmp_dir,
         %{"ehos.empowered.house/application" => "ledger"},
         as: replicaset_controller(),
-        script: sign_in_script(target, [role, "someone"])
+        script: sign_in_script(target, [role, "someone"]),
+        # EHOS's release, started to run one script.
+        memory: "512Mi"
       )
 
     assert output =~ "#{role}=invalid_authorization_specification"

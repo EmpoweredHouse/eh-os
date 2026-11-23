@@ -20,6 +20,8 @@ defmodule Ehos.ClusterCase do
 
   # The chart's data namespace, where its PostgreSQL instances run.
   @data "ehos-data"
+  # D-194: what tells a test's stand-in for the data relay from the relay's own pods.
+  @relay_stand_in "ehos.empowered.house/relay-stand-in"
 
   # D-183: a module carries exactly one tier tag. `:cluster` is the core a pull request waits for;
   # the others run in CI's full run, and an `--only cluster` run would include a module that also
@@ -525,7 +527,8 @@ defmodule Ehos.ClusterCase do
   of its own is adopted and deleted by that workload's controller. With `as:`, it is created as that
   user: in an environment, only the operator's workloads' controllers may make a pod with an
   application's labels (#454). With `script:`, the pod runs that bash script instead, after the same
-  wait, and `target` and `port` are not used.
+  wait, and `target` and `port` are not used. With `memory:`, its container's memory limit is that
+  instead of 128Mi.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
@@ -579,7 +582,10 @@ defmodule Ehos.ClusterCase do
             # workloads of an ephemeral environment's quota.
             "resources" => %{
               "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
-              "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+              "limits" => %{
+                "memory" => Keyword.get(opts, :memory, "128Mi"),
+                "ephemeral-storage" => "64Mi"
+              }
             },
             "securityContext" => %{
               "allowPrivilegeEscalation" => false,
@@ -708,8 +714,9 @@ defmodule Ehos.ClusterCase do
   @doc """
   `pod`, a Pod's manifest for ehos-data, made a stand-in for the data relay (D-194): an instance's
   `pg_hba` admits a data session's role from the relay's pods alone, so a test's client that signs
-  in as one carries the relay's labels. Its first container is never ready, so the relay's Service
-  never sends it the gateway's connections; CloudNativePG names a pod by its labels, ready or not.
+  in as one carries the relay's labels, and one of its own that a test excludes to find the real
+  relay (`relay_selector/0`). Its first container is never ready, so the relay's Service never
+  sends it the gateway's connections; CloudNativePG names a pod by its labels, ready or not.
   The relay's own network rule then holds the pod in too: it reaches the instances' PostgreSQL and
   DNS. `await_relay_address/2` waits until an instance admits it.
   """
@@ -718,7 +725,8 @@ defmodule Ehos.ClusterCase do
     relay = %{
       "app.kubernetes.io/name" => "ehos",
       "app.kubernetes.io/instance" => "ehos",
-      "app.kubernetes.io/component" => "relay"
+      "app.kubernetes.io/component" => "relay",
+      @relay_stand_in => "true"
     }
 
     never_ready = %{"exec" => %{"command" => ["false"]}, "periodSeconds" => 60}
@@ -728,6 +736,70 @@ defmodule Ehos.ClusterCase do
     |> update_in(["spec", "containers"], fn [first | rest] ->
       [Map.put(first, "readinessProbe", never_ready) | rest]
     end)
+  end
+
+  @doc "A label selector for the data relay's own pods, never a `relay_stand_in/1`."
+  @spec relay_selector() :: String.t()
+  def relay_selector, do: "app.kubernetes.io/component=relay,!#{@relay_stand_in}"
+
+  @doc """
+  Makes a client pod of PostgreSQL's image in ehos-data that stands in for the data relay
+  (`relay_stand_in/1`), named `name`, and waits until the chart's instance `instance` admits it.
+  Its container is `client`; it is deleted when the test ends. `dir` is where its manifest is
+  written.
+  """
+  @spec relay_stand_in!(String.t(), String.t(), Path.t()) :: String.t()
+  def relay_stand_in!(name, instance, dir) do
+    image =
+      kubectl!(["-n", @data, "get", "cluster", instance, "-o", "jsonpath={.spec.imageName}"])
+      |> last_line()
+
+    pod = %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{"name" => name, "namespace" => @data, "labels" => %{}},
+      "spec" => %{
+        "automountServiceAccountToken" => false,
+        "restartPolicy" => "Never",
+        "terminationGracePeriodSeconds" => 1,
+        "securityContext" => %{
+          "runAsNonRoot" => true,
+          "runAsUser" => 26,
+          "runAsGroup" => 26,
+          "seccompProfile" => %{"type" => "RuntimeDefault"}
+        },
+        "containers" => [
+          %{
+            "name" => "client",
+            "image" => image,
+            "imagePullPolicy" => "IfNotPresent",
+            "command" => ["sleep", "infinity"],
+            "resources" => %{
+              "requests" => %{"cpu" => "10m", "memory" => "64Mi"},
+              "limits" => %{"memory" => "256Mi"}
+            },
+            "securityContext" => %{
+              "allowPrivilegeEscalation" => false,
+              "capabilities" => %{"drop" => ["ALL"]}
+            }
+          }
+        ]
+      }
+    }
+
+    ExUnit.Callbacks.on_exit(fn ->
+      kubectl(["-n", @data, "delete", "pod", name, "--ignore-not-found", "--wait=false"])
+    end)
+
+    kubectl!(["-n", @data, "create", "-f", write!(relay_stand_in(pod), dir)])
+
+    await("the relay's stand-in #{name} did not start", 180, fn ->
+      kubectl_stdout!(["-n", @data, "get", "pod", name, "-o", "jsonpath={.status.phase}"])
+      |> last_line() == "Running"
+    end)
+
+    await_relay_address(instance, name)
+    name
   end
 
   @doc """
