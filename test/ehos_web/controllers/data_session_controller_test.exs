@@ -213,6 +213,37 @@ defmodule EhosWeb.DataSessionControllerTest do
                "or of #{schema}_write to write, through its provider."
   end
 
+  test "refuses a session on an instance the chart no longer lists, with what to ask",
+       %{conn: conn} = c do
+    unlisted = environment_fixture(%{type: "ephemeral"})
+
+    Repo.insert!(%Binding{
+      environment_id: unlisted.id,
+      kind: "postgres",
+      resource_id: resource_fixture(serves: nil, listed: false).id,
+      application_id: c.application.id,
+      schema: "ehos_#{System.unique_integer([:positive])}",
+      used_at: DateTime.utc_now(:second)
+    })
+
+    Hammox.expect(ClusterMock, :create_session, 0, fn _name, _spec -> :ok end)
+
+    assert %{"error" => "not_listed", "message" => message} =
+             conn
+             |> as(c.person)
+             |> post(
+               "/api/v1/applications/#{c.application.name}/environments/#{unlisted.name}/sessions",
+               Jason.encode!(body())
+             )
+             |> json_response(409)
+
+    assert message ==
+             "The chart no longer lists the database instance of #{c.application.name} in " <>
+               "#{unlisted.name}, so EHOS opens no data session there. Ask the installation " <>
+               "administrator to list it again under dataResources in the chart's values and " <>
+               "upgrade EHOS."
+  end
+
   defp as(conn, person) do
     {:ok, %{token: token}} = ehos_credential(person)
 

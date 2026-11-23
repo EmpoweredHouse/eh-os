@@ -26,6 +26,13 @@ The governance plane refuses a session there, and the operator ends one written 
 without making a role or reading the data's namespace
 ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
+An instance the chart no longer lists stays, with the rules for sign-in that its last listing
+wrote, and the data relay no longer reaches it. On an instance taken out before the relay, those
+rules admit a session's role from any pod bound there. So the governance plane refuses a session
+there too, recorded, and ends a session open there, as revoked, at the next pass of its watch.
+The keeper does not reach such an instance, so a connection open there stays after its
+session's end ([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)).
+
 ## A session's own role
 
 - Each database session gets a role of its own on the instance, so the instance's log leads to
