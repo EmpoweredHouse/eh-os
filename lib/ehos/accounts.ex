@@ -86,9 +86,10 @@ defmodule Ehos.Accounts do
   minutes from the first; one more is refused as `{:too_many_attempts, retry_after_ms}` before the
   password is checked, whoever holds the address and whether the password is correct, so the
   refusal tells nobody either. Each attempt is counted before it is checked, a correct one too, so
-  attempts made at the same time cannot pass the limit together. Counted on each node
-  (`Ehos.RateLimit`). Anyone can use up an address's allowance, and so keep its person from
-  logging in with a password until the window ends; a sign-in link still signs them in.
+  attempts made at the same time cannot pass the limit together, and a client's correct passwords
+  use up its allowance as wrong ones do. Counted on each node (`Ehos.RateLimit`). Anyone can use
+  up an address's allowance, and so keep its person from logging in with a password until the
+  window ends; where EHOS sends mail, a sign-in link still signs them in.
 
   A wrong password is recorded as `:invalid_credentials`, or `:disabled` for someone disabled,
   naming the person when the address is someone's and keeping nothing of it; past the limit, one
@@ -112,10 +113,11 @@ defmodule Ehos.Accounts do
     hash = :sha256 |> :crypto.hash(address) |> Base.url_encode64(padding: false)
     by_address = {"accounts:password_attempts:address:#{hash}", @password_attempts_per_address}
 
+    # The client first: one it refuses counts against no address, and makes no key of one.
     if client,
       do: [
-        by_address,
-        {"accounts:password_attempts:client:#{client}", @password_attempts_per_client}
+        {"accounts:password_attempts:client:#{client}", @password_attempts_per_client},
+        by_address
       ],
       else: [by_address]
   end
@@ -149,9 +151,10 @@ defmodule Ehos.Accounts do
   end
 
   # #1385: one row for each window that refuses, not one for each attempt it refuses: the first
-  # refusal of a key's window takes its one mark, atomically, however many come at once.
+  # refusal of a key's window takes its one mark, atomically, however many come at once. The mark
+  # ends when the key's window does, so the next window that refuses has one of its own.
   defp too_many_attempts(email, retry_after_ms, key) do
-    mark = Ehos.RateLimit.current().hit("#{key}:recorded", @password_attempts_window_ms, 1, 1)
+    mark = Ehos.RateLimit.current().hit("#{key}:recorded", max(retry_after_ms, 1), 1, 1)
 
     _ =
       if match?({:allow, _count}, mark),

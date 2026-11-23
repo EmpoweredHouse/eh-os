@@ -88,6 +88,29 @@ defmodule EhosWeb.PasswordAttemptsTest do
     assert reasons(person.id) == ["too_many_attempts"]
   end
 
+  test "a client past its limit uses up no address's allowance", %{conn: conn} do
+    mock_client_addresses(true)
+    refused = %{conn | remote_ip: {198, 51, 100, rem(System.unique_integer([:positive]), 256)}}
+    person = person_fixture() |> set_password()
+
+    for _attempt <- 1..50, do: log_in(refused, unique_person_email(), "wrong password!")
+    for _attempt <- 1..10, do: log_in(refused, person.email, "wrong password!")
+
+    conn = log_in(%{conn | remote_ip: {203, 0, 113, 9}}, person.email, valid_person_password())
+
+    assert {redirected_to(conn), get_session(conn, :person_token) != nil} == {~p"/", true}
+  end
+
+  test "the mark of a window's one row ends when the window does", %{conn: conn} do
+    person = person_fixture() |> set_password()
+    Ehos.RateLimits.stub_hits(%{address_key(person.email) => {:deny, 61_000}})
+
+    log_in(conn, person.email, valid_person_password())
+
+    mark = address_key(person.email) <> ":recorded"
+    assert_received {:hit, ^mark, 61_000, 1, 1}
+  end
+
   test "behind a proxy that ends TLS, wrong passwords for others do not refuse a person",
        %{conn: conn} do
     person = person_fixture() |> set_password()
