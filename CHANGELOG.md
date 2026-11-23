@@ -20,11 +20,15 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- The role of a database session now signs in to its instance only through the data gateway. An
-  instance refuses the role from each other place, also from a pod of an application that uses
-  the same instance. A new part of EHOS, the data relay, runs beside the instances and carries the
-  connections of the gateway to them. During the upgrade to this version, a new data session can
-  fail for about a minute, until the relay runs and the instances admit it.
+- The role of a database session now signs in to its instance only from the pods of the data
+  relay, a new part of EHOS beside the instances that carries the connections of the data gateway.
+  An instance refuses the role from a pod of an application that uses the same instance. A pod
+  that gets the address of a stopped relay pod passes this rule until the instance reloads it, and
+  still needs the password of the session. During the upgrade to this version, a new data session
+  can fail for about a minute, until the relay runs and the instances admit it.
+- **Breaking:** The chart refuses `gateway.replicas` times `gateway.maxTunnels` above 100 000,
+  because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
+  before you upgrade.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop
