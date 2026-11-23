@@ -110,7 +110,8 @@ defmodule Ehos.Relay.AdmissionImpl do
   defp kind(?R, _tls), do: :admitted
 
   defp kind(?E, tls) do
-    with {:ok, <<length::32>>} <- :ssl.recv(tls, 4, @step_ms),
+    # An error message is short; a length out of bounds is no answer.
+    with {:ok, <<length::32>>} when length in 5..8_192 <- :ssl.recv(tls, 4, @step_ms),
          {:ok, body} <- :ssl.recv(tls, length - 4, @step_ms) do
       if String.contains?(body, <<"C28000", 0>>), do: :refused, else: :unknown
     else

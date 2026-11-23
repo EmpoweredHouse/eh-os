@@ -43,6 +43,8 @@ defmodule Ehos.Relay.SettingsTest do
           {"instances", ["shared-rw.ehos-data.svc:5432"]},
           {"instances", ["https://shared-rw"]},
           {"instances", ["shared rw"]},
+          {"instances", ["Shared-rw.ehos-data.svc"]},
+          {"instances", [String.duplicate("a", 64) <> ".svc"]},
           {"instances", [5432]},
           {"port", "5433"},
           {"healthPort", 70_000},

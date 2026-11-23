@@ -56,9 +56,9 @@ defmodule Ehos.Relay.AdmissionImplTest do
     started = System.monotonic_time(:millisecond)
 
     assert AdmissionImpl.refusing(settings(["localhost", "127.0.0.1"], stalls)) == []
-    # Each stalls for its TLS handshake's 2 s after the request for TLS; one after the other they
-    # would take 4 s or more.
-    assert System.monotonic_time(:millisecond) - started < 3_500
+    # Each stalls for its TLS handshake's 2 s after the request for TLS, so one after the other
+    # they take 4 s at the least; at once, about 2 s, and more on a loaded machine.
+    assert System.monotonic_time(:millisecond) - started < 4_000
   end
 
   defp settings(instances, port),

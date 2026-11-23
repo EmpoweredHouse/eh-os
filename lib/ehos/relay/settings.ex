@@ -66,13 +66,13 @@ defmodule Ehos.Relay.Settings do
       in?(settings.max_connections, 1..100_000)
   end
 
-  # A DNS name and nothing else: no port, scheme or space, which the relay would refuse at each
-  # connection instead of at start.
+  # Lower-case DNS labels of at most 63 bytes, dot-separated, and nothing else: no port, scheme or
+  # space, which would fail at each connection instead of at start.
   defp host?(value),
     do:
       is_binary(value) and byte_size(value) in 1..253//1 and
         Regex.match?(
-          ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/,
+          ~r/\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\z/,
           value
         )
 
