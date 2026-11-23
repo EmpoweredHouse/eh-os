@@ -257,8 +257,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   there. Its provisioning Job there refuses a binding whose data was ready when the schema is not
   there, and makes an empty schema for one whose data was not ready. A teardown's Jobs run at the
   new location as soon as the operator has it, with no check first. A proposed record,
-  [D-196](../../adr/0196-the-operator-acts-on-a-database-outside-the-installation-only-at-the-location-the-governance-plane-resolved-for-the-deployment-so-a-move-is-refused-however-the-chart-was-applied.md), would have the operator act only at the location that the governance
-  plane resolved. Data dropped by hand while its environment lives is seen only at the next
+  [D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md), would have the operator provision and remove a
+  deployment's data only where the governance plane resolved it. Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
   made again.
