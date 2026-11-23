@@ -1,5 +1,7 @@
 defmodule Ehos.RelayTest do
-  use ExUnit.Case, async: true
+  # Not async: the relay's connections are processes of their own that reach the instance through
+  # its mock, so the mock is global.
+  use ExUnit.Case, async: false
 
   alias Ehos.Gateway.InstanceImpl
   alias Ehos.Relay
@@ -8,12 +10,15 @@ defmodule Ehos.RelayTest do
   @moduletag evidence: "D-194"
 
   setup do
+    Hammox.set_mox_global()
+    Hammox.stub_with(Ehos.Relay.InstanceMock, Ehos.Relay.InstanceImpl)
     instance = echo_instance()
 
     settings = %Settings{
       instances: ["127.0.0.1"],
       instance_port: instance,
       port: 0,
+      health_port: 4001,
       max_connections: 10
     }
 
@@ -24,6 +29,29 @@ defmodule Ehos.RelayTest do
     {:ok, {_address, port}} = ThousandIsland.listener_info(relay)
 
     %{relay: port, instance: instance}
+  end
+
+  test "starts its probes and its listener, and refuses to start on settings it could not read",
+       c do
+    settings = %Settings{
+      instances: ["shared-rw.ehos-data.svc"],
+      instance_port: 5432,
+      port: 5433,
+      health_port: 4001,
+      max_connections: 1_000
+    }
+
+    assert [{Bandit, health}, {ThousandIsland, listener}] = Relay.children(settings: settings)
+    assert health[:plug] == {Ehos.Relay.Health, settings: settings}
+    assert health[:port] == 4001
+    assert listener == Relay.listener_options(settings)
+    assert listener[:transport_options][:keepalive]
+
+    assert_raise RuntimeError, "cannot start the data relay: EHOS_RELAY is not set", fn ->
+      Relay.children(settings_error: "EHOS_RELAY is not set")
+    end
+
+    assert is_integer(c.relay)
   end
 
   test "carries the gateway's bytes both ways to a listed instance, after its zero byte", c do

@@ -5,27 +5,40 @@ defmodule Ehos.Relay do
   alone. It holds no token, no key and no password, and ends no TLS: what passes it is the
   client's TLS with the instance.
 
-  The tree is one listener (`Ehos.Relay.Handler`). `config :ehos, Ehos.Relay` names:
+  The tree is the probes' listener (`Ehos.Relay.Health`) and the connections' listener
+  (`Ehos.Relay.Handler`). Its start options, or `config :ehos, Ehos.Relay` where they say
+  nothing, name:
 
     * `settings:` — what `Ehos.Relay.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the relay from starting.
   """
 
-  use Boundary, top_level?: true, deps: [], exports: [Settings, Handler]
+  use Boundary,
+    top_level?: true,
+    deps: [],
+    exports: [Settings, Handler, Health, Admission, Instance]
+
   use Supervisor
 
-  alias Ehos.Relay.{Handler, Settings}
+  alias Ehos.Relay.{Handler, Health, Settings}
 
   @doc "Starts the relay's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
   def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
 
   @impl true
-  def init(_opts) do
-    :ehos
-    |> Application.get_env(__MODULE__, [])
+  def init(opts) do
+    opts
+    |> config()
     |> children()
     |> Supervisor.init(strategy: :one_for_one)
+  end
+
+  defp config(opts) do
+    case Keyword.take(opts, [:settings, :settings_error]) do
+      [] -> Application.get_env(:ehos, __MODULE__, [])
+      given -> given
+    end
   end
 
   @doc """
@@ -38,7 +51,13 @@ defmodule Ehos.Relay do
 
     %Settings{} = settings = Keyword.fetch!(config, :settings)
 
-    [{ThousandIsland, listener_options(settings)}]
+    [
+      {Bandit,
+       plug: {Health, settings: settings},
+       port: settings.health_port,
+       http_2_options: [enabled: false]},
+      {ThousandIsland, listener_options(settings)}
+    ]
   end
 
   @doc """
@@ -56,7 +75,9 @@ defmodule Ehos.Relay do
       num_acceptors: 1,
       num_connections: settings.max_connections,
       read_timeout: :infinity,
-      transport_options: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, nodelay: true]
+      # Keepalive finds a gateway gone without a word, so its connection and the backend behind it
+      # do not stay until the session's end.
+      transport_options: [ip: {0, 0, 0, 0, 0, 0, 0, 0}, nodelay: true, keepalive: true]
     ]
   end
 end

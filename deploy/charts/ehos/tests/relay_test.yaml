@@ -33,7 +33,13 @@ tests:
             - name: EHOS_ROLE
               value: relay
             - name: EHOS_RELAY
-              value: '{"instancePort":5432,"instances":["shared-rw.ehos-data.svc","trial-rw.ehos-data.svc"],"maxConnections":1000,"port":5433}'
+              value: '{"healthPort":4001,"instancePort":5432,"instances":["shared-rw.ehos-data.svc","trial-rw.ehos-data.svc"],"maxConnections":1000,"port":5433}'
+      # Ready only once the instances admit the pod's address.
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+          value:
+            path: /health/admitted
+            port: health
       - equal:
           path: spec.template.spec.volumes
           value:
@@ -65,7 +71,15 @@ tests:
           path: spec.template.spec.containers[0].env[1].value
           pattern: '"maxConnections":300'
 
-  - it: admits the gateway's pods alone, and reaches only the instances' PostgreSQL
+  - it: refuses more connections than a relay pod may hold
+    set:
+      gateway.replicas: 51
+      gateway.maxTunnels: 2000
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be at most 100000"
+
+  - it: admits the gateway's pods alone, and reaches only DNS and the instances' PostgreSQL
     documentIndex: 2
     asserts:
       - isKind:
@@ -85,16 +99,19 @@ tests:
               ports:
                 - port: 5433
                   protocol: TCP
-      - equal:
+      - lengthEqual:
           path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1]
           value:
-            - to:
-                - podSelector:
-                    matchLabels:
-                      cnpg.io/podRole: instance
-              ports:
-                - port: 5432
-                  protocol: TCP
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/podRole: instance
+            ports:
+              - port: 5432
+                protocol: TCP
 
   - it: admits the relay's pods to the instances, and no rule admits the gateway's
     documentSelector:

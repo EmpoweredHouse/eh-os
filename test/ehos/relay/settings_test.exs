@@ -15,6 +15,7 @@ defmodule Ehos.Relay.SettingsTest do
               %Settings{
                 instances: ["shared-rw.ehos-data.svc", "trial-rw.ehos-data.svc"],
                 port: 5433,
+                health_port: 4001,
                 instance_port: 5432,
                 max_connections: 1_000
               }}
@@ -41,6 +42,7 @@ defmodule Ehos.Relay.SettingsTest do
           {"instances", [""]},
           {"instances", [5432]},
           {"port", "5433"},
+          {"healthPort", 70_000},
           {"instancePort", 0},
           {"maxConnections", 100_001}
         ] do

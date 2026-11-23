@@ -14,11 +14,16 @@ token, mounts no Secret and ends no TLS. It runs where the gateway runs, as many
 {{- $hosts := list -}}
 {{- range $instances }}{{ $hosts = append $hosts (printf "%s-rw.%s.svc" .name $data) }}{{ end -}}
 {{- /* Each gateway pod's tunnels may all go through one relay pod. */ -}}
+{{- $maxConnections := mul (int $gatewaySettings.replicas) (int $gatewaySettings.maxTunnels) -}}
+{{- if gt $maxConnections 100000 -}}
+{{- fail "gateway.replicas times gateway.maxTunnels must be at most 100000: each data relay pod may hold every gateway pod's tunnels" -}}
+{{- end -}}
 {{- $settings := dict
   "instances" $hosts
   "port" 5433
+  "healthPort" 4001
   "instancePort" 5432
-  "maxConnections" (mul (int $gatewaySettings.replicas) (int $gatewaySettings.maxTunnels))
+  "maxConnections" $maxConnections
 -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -61,6 +66,19 @@ spec:
           ports:
             - name: relay
               containerPort: 5433
+            # The probes' own listener, in the pod spec only.
+            - name: health
+              containerPort: 4001
+          # Ready only once every instance that answers admits a data session's role from this
+          # pod: CloudNativePG writes a new pod's address into pg_hba a moment after it starts.
+          # Each try asks every instance for a password and closes before it answers one.
+          startupProbe:
+            httpGet:
+              path: /health/admitted
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 10
           # The listener answers a connection that names nothing by closing it.
           readinessProbe:
             tcpSocket:
@@ -68,9 +86,9 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 1
           livenessProbe:
-            tcpSocket:
-              port: relay
-            periodSeconds: 10
+            httpGet:
+              path: /health/live
+              port: health
             timeoutSeconds: 1
           resources:
             {{- toYaml $gatewaySettings.relayResources | nindent 12 }}
@@ -99,10 +117,11 @@ spec:
       port: 5433
       targetPort: relay
 ---
-# D-194: the gateway's pods alone reach the relay, on its port; the relay reaches the instances'
-# PostgreSQL. data.yaml's rules add DNS and the API server, which it holds no token for, and leave
-# the relay out of the rule between ehos-data's other pods. kube-router evaluates after a Service's
-# translation, so the rules name pods and their own ports.
+# D-194: the gateway's pods alone reach the relay, on its port; the relay reaches the cluster's DNS
+# and the instances' PostgreSQL, and nothing else. data.yaml's rules leave the relay out of the rule
+# between ehos-data's other pods and of the one to the API server. Its probes' port is the
+# kubelet's, whose probes NetworkPolicy does not filter on k3s. kube-router evaluates after a
+# Service's translation, so the rules name pods and their own ports.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -128,6 +147,7 @@ spec:
         - port: 5433
           protocol: TCP
   egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
     - to:
         - podSelector:
             matchLabels:
