@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-23
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -112,11 +112,15 @@ pattern fails closed where a group fails open.
 - Bad, because it is one more part to run, and one more hop for each connection. Mitigation: the
   hop is inside the cluster; the relay has two replicas and holds as many connections as the
   gateway's pods together.
-- Bad, because `pg_hba` admits by pod address, which CloudNativePG updates as pods come and go. A
-  relay pod that is gone keeps its line until CloudNativePG reloads, and in that time a pod of
-  another namespace given the same address passes `pg_hba`; it still needs the session's password,
-  which only the person's client knows (D-171). A new relay pod takes no session until
-  CloudNativePG has written its address.
+- Bad, because `pg_hba` admits by pod address, which CloudNativePG updates as pods come and go.
+  It leaves out a pod once it is stopping (`pkg/reconciler/podselector/reconciler.go` skips a pod
+  with a deletion timestamp), but until the instance reloads, a pod of another namespace given the
+  same address passes `pg_hba`; it still needs the session's password, which only the person's
+  client knows (D-171). A new relay pod takes no session until CloudNativePG has written its
+  address.
+- Bad, because a test's client that signs in as a session's role from `ehos-data` must stand in for
+  the relay: it carries the relay's labels and is never ready, so the relay's Service does not send
+  it the gateway's connections.
 - Bad, because a tunnel open while the relay is replaced closes, as one open while the gateway is
   replaced does; `ehosctl` reports it.
 - Neutral: a database outside the installation (D-170) has its own `pg_hba`, which EHOS does not

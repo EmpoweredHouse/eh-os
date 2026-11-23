@@ -119,9 +119,15 @@ short:
   node's network.
 - **The data gateway** admits, of the cluster's pods, only those with the ingress controller's
   labels, on its tunnels' port. It reaches DNS, the governance plane's internal listener and the
-  instances' PostgreSQL port, and nothing else. Of the cluster's pods, only the gateway's reach that
+  data relay, and nothing else. Of the cluster's pods, only the gateway's reach that
   listener (`test/cluster/data_gateway_network_test.exs`). The node, and a pod on its network,
   reach the gateway and the listener too, as they reach the console's listeners.
+- **The data relay** admits, of the cluster's pods, only the gateway's, and reaches DNS and the
+  instances' PostgreSQL port, and nothing else; no other pod of the data's namespace reaches it
+  (`deploy/charts/ehos/tests/relay_test.yaml`, `test/cluster/data_gateway_network_test.exs`). An
+  instance admits a data session's role from the relay's pods alone, so a pod that reaches an
+  instance for its application's roles cannot sign in as a session's
+  ([D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)).
 - **The controllers that k3s and the installation bring** have no network rule from EHOS. Among
   them are cert-manager, trust-manager, CloudNativePG's operator and the cluster's DNS. k3s's
   metrics server, volume provisioner and service load balancer are among them too. Nothing limits
