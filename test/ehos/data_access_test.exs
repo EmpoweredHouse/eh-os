@@ -705,7 +705,7 @@ defmodule Ehos.DataAccessTest do
 
   describe "a refused read or end of a session" do
     @tag evidence: "FM-21"
-    test "names the session and its person", c do
+    test "names the session, and not its person, whom the caller may not know", c do
       person = reader(c)
       session = insert_session(c, person)
       stranger = reader(c)
@@ -717,7 +717,9 @@ defmodule Ehos.DataAccessTest do
         assert [event] = events(action)
 
         assert {event.actor_id, event.subject_id, event.details} ==
-                 {stranger.id, person.id, %{"session" => session.id}}
+                 {stranger.id, nil, %{"session" => session.id}}
+
+        assert person.id != stranger.id
       end
     end
   end

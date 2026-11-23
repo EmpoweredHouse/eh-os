@@ -679,11 +679,12 @@ defmodule Ehos.DataAccess do
       Authority.allowed?(principal, @manage, at) ->
         :ok
 
+      # D-195: no subject, since the refusal shows in the caller's own activity, labelled, and the
+      # caller may not know whose the session is.
       true ->
         refused(scope, action,
           capability: @manage,
           scope: at,
-          subject_id: session.person_id,
           details: %{"session" => session.id}
         )
     end
