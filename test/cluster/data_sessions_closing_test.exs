@@ -261,8 +261,17 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   @tag evidence: "D-178"
   test "4. at its end a session's connections end and its sign-in is refused with the governance plane and the operator stopped, also for a role that made a large object",
        c do
+    # A client that stands in for the data relay, the one place the instance admits a session's
+    # role from (D-194), made before the sessions open so its start takes none of their time.
+    dir = Path.join(System.tmp_dir!(), "data-closing-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    client =
+      relay_stand_in!("data-closing-client-#{System.unique_integer([:positive])}", @instance, dir)
+
     # Longer than what comes before the end: each role applied, up to 30 s each (#1542), a
-    # sign-in through each tunnel, one held from the instance's pod, and the stop of two
+    # sign-in through each tunnel, one held from the relay's stand-in, and the stop of two
     # Deployments, which their pods' 30 s grace bounds.
     plain = tunnel!(c.terminals["expiring"], ["--ttl", "240s"])
     with_lo = tunnel!(c.terminals["expiring-lo"], ["--ttl", "240s"])
@@ -273,17 +282,9 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     assert count!("SELECT count(*) FROM pg_largeobject_metadata WHERE oid = #{oid}") == "1"
 
     # The gateway closes a tunnel at its session's end by itself, so a connection through it says
-    # nothing of the keeper. Each role also holds a connection opened from a client that stands in
-    # for the data relay, the one place the instance admits a session's role from (D-194), which
-    # passes no gateway and which only the keeper ends.
+    # nothing of the keeper. Each role also holds a connection opened from the relay's stand-in,
+    # which passes no gateway and which only the keeper ends.
     primary = primary!(@instance)
-    dir = Path.join(System.tmp_dir!(), "data-closing-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
-
-    client =
-      relay_stand_in!("data-closing-client-#{System.unique_integer([:positive])}", @instance, dir)
-
     held = for session <- [plain, with_lo], do: {session, hold_on!(client, session)}
 
     replicas = platform_replicas!()
@@ -860,7 +861,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     send(watcher, :watch)
 
     await("#{session.user}'s held connection did not start", 60, fn ->
-      superuser!(pod, held_backends(session.user)) == "1"
+      superuser!(primary!(@instance), held_backends(session.user)) == "1"
     end)
 
     port
