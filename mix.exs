@@ -215,6 +215,8 @@ defmodule Ehos.MixProject do
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
       {:attesto, "== 2.19.0"},
       {:bandit, "~> 1.14"},
+      # D-194: the data relay's TCP listener; already a dependency of bandit.
+      {:thousand_island, "~> 1.6"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
       {:k8s, "~> 2.8"},

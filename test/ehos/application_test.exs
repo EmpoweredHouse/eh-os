@@ -80,6 +80,11 @@ defmodule Ehos.ApplicationTest do
       assert modules(Application.children(release(:keeper))) == [Ehos.Keeper]
       assert Application.preflight(:keeper, []) == :ok
     end
+
+    test "the data relay starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:relay))) == [Ehos.Relay]
+      assert Application.preflight(:relay, []) == :ok
+    end
   end
 
   test "the test suite runs the governance role" do
