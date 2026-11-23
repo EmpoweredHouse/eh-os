@@ -242,6 +242,50 @@ defmodule Ehos.GatewayTest do
     assert JSON.decode!(conn.resp_body)["error"]["reason"] == "malformed"
   end
 
+  test "closes a tunnel with 1009 when a frame is past 1 MiB, and takes the frame at 1 MiB", c do
+    Hammox.expect(GovernanceMock, :resolve, 2, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    {conn, ref, websocket} = upgraded(c)
+    at_bound = :binary.copy("a", EhosTunnel.Protocol.max_frame_size())
+    {conn, websocket} = send_frame(conn, ref, websocket, {:binary, at_bound})
+    assert answer(conn, ref, websocket, byte_size(at_bound)) == {:binary, at_bound}
+
+    {conn, ref, websocket} = upgraded(c)
+    {conn, websocket} = send_frame(conn, ref, websocket, {:binary, at_bound <> "a"})
+
+    assert answer(conn, ref, websocket, 1) == {:close, 1009}
+  end
+
+  test "refuses an upgrade without the subprotocol #{EhosTunnel.Protocol.subprotocol()} before it reserves a slot",
+       c do
+    test = self()
+
+    Hammox.expect(GovernanceMock, :resolve, 1, fn _settings, _session, _key, _tunnel ->
+      send(test, :resolved)
+      {:error, :refused}
+    end)
+
+    without =
+      Router.call(upgrade_conn([]), Router.init(settings: router_settings(), tunnels: c.tunnels))
+
+    assert {without.status, JSON.decode!(without.resp_body)["error"]["message"]} ==
+             {400, "Open a WebSocket with the subprotocol ehos-tunnel.v1."}
+
+    refute_received :resolved
+
+    # The same upgrade with the subprotocol reaches the governance plane.
+    with_it =
+      Router.call(
+        upgrade_conn([{"sec-websocket-protocol", "ehos-tunnel.v1"}]),
+        Router.init(settings: router_settings(), tunnels: c.tunnels)
+      )
+
+    assert with_it.status == 403
+    assert_received :resolved
+  end
+
   test "refuses a request that is not a tunnel's" do
     conn = Plug.Test.conn(:get, "/v1/sessions/not-one/tunnel")
 
@@ -267,6 +311,105 @@ defmodule Ehos.GatewayTest do
 
     assert conn.status == 400
     assert JSON.decode!(conn.resp_body)["error"]["reason"] == "malformed"
+  end
+
+  # A WebSocket upgrade WebSockAdapter accepts, from a client with a certificate, over HTTP/1.1.
+  defp upgrade_conn(protocol) do
+    certificate = EhosTunnel.Certificate.self_signed(EhosTunnel.Key.generate())
+
+    Enum.reduce(
+      [
+        {"connection", "upgrade"},
+        {"upgrade", "websocket"},
+        {"sec-websocket-version", "13"},
+        {"sec-websocket-key", Base.encode64(:crypto.strong_rand_bytes(16))} | protocol
+      ],
+      Plug.Test.conn(:get, "/v1/sessions/#{Ecto.UUID.generate()}/tunnel")
+      |> Plug.Test.put_peer_data(%{address: {127, 0, 0, 1}, port: 50_000, ssl_cert: certificate})
+      # Plug.Test keeps the host apart; a server gives it as a header too.
+      |> Map.update!(:req_headers, &[{"host", "localhost"} | &1]),
+      fn {name, value}, conn -> Plug.Conn.put_req_header(conn, name, value) end
+    )
+  end
+
+  defp router_settings do
+    %Settings{
+      governance: "",
+      governance_ca: "",
+      token_file: "",
+      certificate: "",
+      relay: "r",
+      relay_port: 5433,
+      replica: "g",
+      port: 8443,
+      health_port: 4001,
+      max_tunnels: 500,
+      connections_per_client: 20
+    }
+  end
+
+  # A tunnel opened with Mint directly, so a test can send a frame `ehosctl` never sends.
+  defp upgraded(c) do
+    %URI{port: port, path: path} = URI.parse(c.url)
+
+    {:ok, conn} =
+      Mint.HTTP.connect(:https, "localhost", port,
+        protocols: [:http1],
+        transport_opts:
+          [versions: [:"tlsv1.3"], verify: :verify_peer, cacerts: c.client_ca] ++
+            EhosTunnel.Certificate.ssl_options(EhosTunnel.Certificate.self_signed(c.key), c.key)
+      )
+
+    {:ok, conn, ref} =
+      Mint.WebSocket.upgrade(:wss, conn, path, [{"sec-websocket-protocol", "ehos-tunnel.v1"}])
+
+    {conn, status, headers} = upgrade_answer(conn, ref, nil, [])
+    {:ok, conn, websocket} = Mint.WebSocket.new(conn, ref, status, headers)
+    {conn, ref, websocket}
+  end
+
+  defp upgrade_answer(conn, ref, status, headers) do
+    receive do
+      message ->
+        {:ok, conn, responses} = Mint.WebSocket.stream(conn, message)
+
+        {status, headers, done} =
+          Enum.reduce(responses, {status, headers, false}, fn
+            {:status, ^ref, given}, {_status, headers, done} -> {given, headers, done}
+            {:headers, ^ref, given}, {status, _headers, done} -> {status, given, done}
+            {:done, ^ref}, {status, headers, _done} -> {status, headers, true}
+            _other, acc -> acc
+          end)
+
+        if done, do: {conn, status, headers}, else: upgrade_answer(conn, ref, status, headers)
+    after
+      5_000 -> flunk("the gateway never answered the upgrade")
+    end
+  end
+
+  defp send_frame(conn, ref, websocket, frame) do
+    {:ok, websocket, data} = Mint.WebSocket.encode(websocket, frame)
+    {:ok, conn} = Mint.WebSocket.stream_request_body(conn, ref, data)
+    {conn, websocket}
+  end
+
+  # What the gateway sends back: the bytes of its binary frames, until `size` of them, or a close.
+  defp answer(conn, ref, websocket, size, bytes \\ <<>>) do
+    receive do
+      message ->
+        {:ok, conn, responses} = Mint.WebSocket.stream(conn, message)
+        data = for {:data, ^ref, data} <- responses, into: <<>>, do: data
+        {:ok, websocket, frames} = Mint.WebSocket.decode(websocket, data)
+        bytes = for {:binary, read} <- frames, into: bytes, do: read
+
+        case for({:close, code, _text} <- frames, do: code) do
+          [code | _] -> {:close, code}
+          [] when byte_size(bytes) >= size -> {:binary, bytes}
+          [] -> answer(conn, ref, websocket, size, bytes)
+        end
+    after
+      5_000 -> flunk("the gateway sent nothing more")
+    end
   end
 
   # The client hears of the upgrade a moment before the tunnel's process registers itself.

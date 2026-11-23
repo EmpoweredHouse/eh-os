@@ -25,6 +25,9 @@ defmodule Ehos.Gateway.Router do
   # client opens at most 3 tunnels a session, and opens them again after a close.
   @per_source 60
   @window_ms :timer.minutes(1)
+  # Bandit bounds a frame with its header, and D-179 bounds its payload: a client's frame has at
+  # most 14 bytes of header (2, an 8-byte length, a 4-byte mask).
+  @max_frame_header 14
 
   @impl true
   def init(opts),
@@ -54,7 +57,7 @@ defmodule Ehos.Gateway.Router do
       conn
       |> put_resp_header("sec-websocket-protocol", Protocol.subprotocol())
       |> WebSockAdapter.upgrade(Tunnel, state,
-        max_frame_size: Protocol.max_frame_size(),
+        max_frame_size: Protocol.max_frame_size() + @max_frame_header,
         # Bandit's default is 8 MB a message: a fragmented one holds no more than a frame here.
         max_fragmented_message_size: Protocol.max_frame_size(),
         compress: false,
