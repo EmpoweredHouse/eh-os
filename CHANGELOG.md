@@ -36,7 +36,8 @@ GitHub (`docs/releases.md`).
   it with `not_listed`. Such an instance keeps the rules for sign-in that its last listing wrote,
   and these can admit a session's role from any application pod. EHOS also ends a data session
   that is open on such an instance, within about 10 seconds of the upgrade that takes the instance
-  out of the list. The audit log records each refusal and each end. A connection that is open
+  out of the list. The audit log records each end, and the refusals up to the bound it keeps for
+  a person's refusals at a data session. A connection that is open
   on such an instance stays open after the end of its session.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make

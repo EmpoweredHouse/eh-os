@@ -1460,11 +1460,11 @@ defmodule Ehos.DataAccess do
   """
   @spec revoke_unheld(DateTime.t()) :: :ok
   def revoke_unheld(now \\ DateTime.utc_now()) do
+    sessions = Repo.all(from s in Session, where: is_nil(s.ended_at) and s.expires_at > ^now)
+    # Read after the sessions: each was open when its instance was seen not listed, so one opened
+    # on an instance listed again in between is not ended on what an earlier read saw.
     unlisted = Map.new(Resources.unlisted_instances(), &{&1.id, &1.name})
-
-    {on_unlisted, open} =
-      Repo.all(from s in Session, where: is_nil(s.ended_at) and s.expires_at > ^now)
-      |> Enum.split_with(&Map.has_key?(unlisted, &1.resource_id))
+    {on_unlisted, open} = Enum.split_with(sessions, &Map.has_key?(unlisted, &1.resource_id))
 
     Enum.each(on_unlisted, fn session ->
       details = %{"resource" => unlisted[session.resource_id], "listed" => false}
