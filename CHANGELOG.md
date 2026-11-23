@@ -9,6 +9,13 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Security
+
+- An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
+  the operator only with the name that EHOS gives it. Before, a stolen operator account could make
+  a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop
+  the role.
+
 ## [0.31.0] - 2026-11-22
 
 ### Added

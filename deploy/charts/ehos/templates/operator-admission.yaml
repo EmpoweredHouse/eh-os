@@ -481,7 +481,7 @@ spec:
       reason: Forbidden
     # D-54, D-55: a database role is an application's owner or runtime role, able to log in and
     # nothing more: named ehos_… (D-63), so never PostgreSQL's, CloudNativePG's, apps_owner or a
-    # role of a server EHOS does not run, with no superuser, role or database creation,
+    # role of a server EHOS does not run, in the one object named for it, with no superuser, role or database creation,
     # replication, bypass of row security, or client certificate, which the client CA would sign,
     # and no membership but pg_use_reserved_connections, so it may take the connections its
     # instance keeps for its applications (D-149). Or it is the instance's managing role,
@@ -535,6 +535,7 @@ spec:
         (request.operation != 'DELETE' &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
+         object.metadata.name == object.spec.name.replace('_', '-') &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
@@ -647,8 +648,8 @@ spec:
              has(oldObject.spec.validUntil) &&
              timestamp(object.spec.validUntil) <= timestamp(oldObject.spec.validUntil))))))
       message: >-
-        A database role the operator writes is an application's owner or runtime role, logs in
-        with a connection limit, may take its instance's reserved connections, and has no other
+        A database role the operator writes is an application's owner or runtime role in the
+        object named for it, logs in with a connection limit, may take its instance's reserved connections, and has no other
         attribute, membership or client certificate; or it is one of its schema's two groups,
         _read or _write, with no sign-in, attribute, password, client certificate or membership;
         or it is its instance's ehos_sessions, disarmed and dropped with its object (D-171);
