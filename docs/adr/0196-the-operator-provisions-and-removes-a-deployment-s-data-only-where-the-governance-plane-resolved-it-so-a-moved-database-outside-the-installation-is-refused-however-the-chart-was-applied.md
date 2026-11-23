@@ -109,8 +109,9 @@ move admits `location` on an object that has none, never takes it away, and hold
 `location.provider` once it is there. It leaves the host, port and database free to change, so
 that a host given again with or without its trailing dot is written; the operator, not the
 definition, holds them to the settings. A spec written again from an earlier decision (D-65)
-carries that decision's place, which came from the same register, or none for a decision made
-before this record, which is read as above.
+carries that decision's place, which came from the same register. One from a decision made before
+this record has no place: the governance plane writes the place from the register into it, as a
+rotation does, so a write never takes `location` away from an object that has one.
 
 **What this amends in D-187.** The refusal before the upgrade stays as it is. What the operator does
 when it did not run changes: the operator keeps the new settings, but provisions and removes no
@@ -172,7 +173,8 @@ resource is held only by deployments: see the consequences.
 - The governance plane's test of the deployment's spec (`Ehos.Deployments.Cluster`): a binding to a
   database outside the installation writes the registered place, one on an instance writes
   `provider: cloudnativepg`; and `Ehos.Deployments.Rotation`'s test: a rotation writes the place
-  the register holds now.
+  the register holds now; and `Ehos.Deployments.Realisation`'s test: an earlier decision with no
+  place, written again over an object that has one, is written with the register's place.
 - The definition's test: an update that changes `location.provider` or takes `location` away is
   refused; one that adds `location` to an object without one, and one that adds or removes a
   trailing dot of the host, are admitted.
