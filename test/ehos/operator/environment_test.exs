@@ -516,6 +516,9 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert {:ok, %{external_resources: %{"billing" => %{gone: true}}}} =
                read.(Map.put(base, "externalResources", [Map.put(entry, "gone", true)]))
 
+      assert {:ok, %{external_resources: %{"billing" => %{gone: false}}}} =
+               read.(Map.put(base, "externalResources", [Map.put(entry, "gone", nil)]))
+
       assert {:ok,
               %{external_resources: %{"billing" => %{administrator_role: "alice@example.com"}}}} =
                read.(

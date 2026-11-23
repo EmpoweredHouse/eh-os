@@ -340,7 +340,7 @@ defmodule Ehos.Operator.Environment do
            managing_role_secret: item["managingRoleSecret"],
            administrator_role:
              if(item["administratorRole"] == "", do: nil, else: item["administratorRole"]),
-           gone: Map.get(item, "gone", false)
+           gone: item["gone"] == true
          }},
       else: :error
   end
