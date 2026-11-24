@@ -10,6 +10,7 @@ defmodule Ehos.DataAccess.GatewayTest do
   alias Ehos.DataAccess
   alias Ehos.DataAccess.{ClusterMock, Session, Tunnel}
   alias Ehos.DataAccessFixtures
+  alias Ehos.RateLimits
   alias Ehos.Repo
 
   setup do
@@ -105,6 +106,133 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert %Session{end_reason: :revoked, verifier: nil} = Repo.get(Session, c.session.id)
       assert [%Event{details: %{"reason" => "revoked"}}] = events("data.session.end")
       assert slots(c.session) == []
+    end
+  end
+
+  describe "recording a refused tunnel" do
+    @tag evidence: "FM-21"
+    test "records another key against the session's person, by nobody, and nothing for a session that is not",
+         c do
+      other = DataAccessFixtures.session_key()
+
+      for request <- [request(c, session: Ecto.UUID.generate()), request(c, session: "nope"), %{}] do
+        assert DataAccess.resolve_tunnel(request) == {:error, :refused}
+      end
+
+      assert events("data.session.tunnel") == []
+
+      assert DataAccess.resolve_tunnel(request(c, key: other.fingerprint)) == {:error, :refused}
+
+      assert [event] = events("data.session.tunnel")
+
+      assert Map.take(event, [:outcome, :reason, :actor_id, :via, :subject_id, :details]) == %{
+               outcome: :refused,
+               reason: "not_the_key",
+               actor_id: nil,
+               via: :api,
+               subject_id: c.person.id,
+               details: %{"session" => c.session.id, "replica" => "gateway-0"}
+             }
+
+      assert {event.application_id, event.environment_id} == {c.application.id, c.staging.id}
+    end
+
+    @tag evidence: "FM-21"
+    test "records a refusal after the session's key as its person's: three tunnels, ended, opening",
+         c do
+      for _ <- 1..3, do: assert({:ok, _target} = DataAccess.resolve_tunnel(request(c)))
+      assert DataAccess.resolve_tunnel(request(c)) == {:error, :too_many}
+
+      ended = insert_session(c, c.person, ended_at: DateTime.utc_now(), end_reason: :deployment)
+
+      assert DataAccess.resolve_tunnel(request(c, session: ended.id)) ==
+               {:error, {:ended, :deployment}}
+
+      waiting = person_fixture()
+      opening = insert_session(c, waiting, applied_at: nil)
+      assert DataAccess.resolve_tunnel(request(c, session: opening.id)) == {:error, :refused}
+
+      assert events("data.session.tunnel")
+             |> Enum.map(&{&1.reason, &1.actor_id, &1.subject_id, &1.details})
+             |> Enum.sort() ==
+               Enum.sort([
+                 {"too_many", c.person.id, c.person.id,
+                  %{"session" => c.session.id, "replica" => "gateway-0"}},
+                 {"ended", c.person.id, c.person.id,
+                  %{"session" => ended.id, "replica" => "gateway-0", "end_reason" => "deployment"}},
+                 {"not_applied", waiting.id, waiting.id,
+                  %{"session" => opening.id, "replica" => "gateway-0"}}
+               ])
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a refusal of either kind past the session's bound, and records another session's",
+         c do
+      other = DataAccessFixtures.session_key()
+      by_key = "data.session.tunnel_refused:session:#{c.session.id}"
+      in_decision = "data.session.tunnel_refused_in_decision:session:#{c.session.id}"
+      RateLimits.stub_hits(%{by_key => {:deny, 0}, in_decision => {:deny, 0}})
+
+      for _ <- 1..3, do: assert({:ok, _target} = DataAccess.resolve_tunnel(request(c)))
+      assert DataAccess.resolve_tunnel(request(c)) == {:error, :too_many}
+      assert DataAccess.resolve_tunnel(request(c, key: other.fingerprint)) == {:error, :refused}
+
+      assert_received {:hit, ^by_key, 60_000, 60, 1}
+      assert_received {:hit, ^in_decision, 60_000, 60, 1}
+      assert events("data.session.tunnel") == []
+
+      opening = insert_session(c, person_fixture(), applied_at: nil)
+      assert DataAccess.resolve_tunnel(request(c, session: opening.id)) == {:error, :refused}
+      assert [%Event{reason: "not_applied"}] = events("data.session.tunnel")
+    end
+
+    test "records a refusal on the pool it is given, the gateway's", c do
+      test = self()
+      pool = Process.whereis(Repo)
+
+      Hammox.stub(Ehos.RateLimitMock, :hit, fn _key, _window, _limit, _increment ->
+        send(test, {:counted_on, Repo.get_dynamic_repo()})
+        {:allow, 1}
+      end)
+
+      other = DataAccessFixtures.session_key()
+
+      assert DataAccess.resolve_tunnel(request(c, key: other.fingerprint), repo: pool) ==
+               {:error, :refused}
+
+      assert_received {:counted_on, ^pool}
+      assert [%Event{reason: "not_the_key"}] = events("data.session.tunnel")
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record another key past the replica's bound, whichever session it names", c do
+      other = DataAccessFixtures.session_key()
+      replica = "data.session.tunnel_refused:replica:gateway-0"
+      RateLimits.stub_hits(%{replica => {:deny, 0}})
+
+      assert DataAccess.resolve_tunnel(request(c, key: other.fingerprint)) == {:error, :refused}
+
+      session = "data.session.tunnel_refused:session:#{c.session.id}"
+      assert_received {:hit, ^session, 60_000, 60, 1}
+      assert_received {:hit, ^replica, 60_000, 60, 1}
+      assert events("data.session.tunnel") == []
+
+      another = insert_session(c, person_fixture())
+
+      assert DataAccess.resolve_tunnel(request(c, session: another.id, key: other.fingerprint)) ==
+               {:error, :refused}
+
+      another_key = "data.session.tunnel_refused:session:#{another.id}"
+      assert_received {:hit, ^another_key, 60_000, 60, 1}
+      assert_received {:hit, ^replica, 60_000, 60, 1}
+      assert events("data.session.tunnel") == []
+
+      ended = insert_session(c, c.person, ended_at: DateTime.utc_now(), end_reason: :ended)
+
+      assert DataAccess.resolve_tunnel(request(c, session: ended.id)) ==
+               {:error, {:ended, :ended}}
+
+      assert [%Event{reason: "ended"}] = events("data.session.tunnel")
     end
   end
 

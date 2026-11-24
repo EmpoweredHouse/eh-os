@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-14.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md), [D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)
+**Records:** [D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md), [D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md), [D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md), [D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md), [D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-186](../../adr/0186-the-gateway-ca-s-admission-reads-the-gateway-s-host-from-a-configmap-the-chart-writes-so-that-a-move-to-another-host-is-admitted-in-one-upgrade.md), [D-191](../../adr/0191-a-data-session-calls-no-routine-of-its-schema-so-a-statement-that-makes-postgresql-call-one-for-it-is-refused.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)
 
 <!-- /generated -->
 
@@ -13,10 +13,14 @@ time-limited way into one application's database in one environment
 ([D-116](../../adr/0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)).
 EHOS decides it from the person's role bindings, and records its opening and its end. A person's
 refusal to open, read or end a session is a row up to 60 a minute of each kind for each action
-and person on each node, and a session id that names no session is answered not found with no row
-([#1807](https://github.com/EmpoweredHouse/eh-os/issues/1807);
-[D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
-[D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)).
+and person on each node, a session id that names no session included. A tunnel refused for a
+session that exists is a row up to 60 a minute of each kind for each session on each node: one
+with another key as nobody's, and also up to 60 a minute for each gateway replica on each node,
+any other as
+the session's person's
+([D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
+[D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md),
+[D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
 
 A data session is for the instances EHOS runs. On a
 [database outside the installation](resources-and-schemas.md#a-database-outside-the-installation)
@@ -29,9 +33,14 @@ without making a role or reading the data's namespace
 An instance the chart no longer lists stays, with the rules for sign-in that its last listing
 wrote, and the data relay no longer reaches it. On an instance taken out before the relay, those
 rules admit a session's role from any pod bound there. So the governance plane refuses a session
-there too, recorded, and ends a session open there, as revoked, at the next pass of its watch.
-The keeper does not reach such an instance, so a connection open there stays after its
-session's end ([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)).
+there too, recorded, and ends a session open there, as revoked, at the next pass of its watch
+([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)). The keeper ends a connection open
+there, as on a listed instance, while the instance's Cluster and its headless Service are kept:
+each upgrade of the chart gives the keeper those instances after the listed ones
+([#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604)). A chart rendered without the
+cluster cannot find them, and its keeper reaches the listed instances only. While the chart lists
+no instance at all, the operator has no right on the database roles of the data's namespace, and
+cannot end a session's role there, so the keeper ends such a connection only when the role's own time runs out.
 
 ## A session's own role
 
@@ -118,12 +127,14 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   ([D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)).
 - **A connection that took its group on, an open cursor and an open transaction** keep what they
   had after a session's end, until the keeper ends the connection. With the keeper stopped, or not
-  reaching an instance (an instance taken out of the chart's list, its own stale connections, an
-  IPv6-only cluster: [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
+  reaching an instance (an instance taken out of the list of a chart rendered without the
+  cluster, its own stale connections, an IPv6-only cluster:
+  [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
   [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection stays open after its
   session's end, and the gateway's tunnel closes first.
-- **A tunnel the gateway refuses leaves no record**, but for one refused because its person lost
-  the right, which ends the session ([#1722](https://github.com/EmpoweredHouse/eh-os/issues/1722)).
+- **A tunnel refused before EHOS knows its session leaves no record**: one whose session id names
+  no session, and one the gateway refuses before it asks the governance plane, such as an address
+  past its bound. Nor does a tunnel the gateway closes itself, such as for a frame past 1 MiB ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
 - **What a session made as its group**, a large object or a default privilege, belongs to the
   group and stays after the session; the next session of that level can use it. A session can
   fill an instance's storage with large objects until it ends.
@@ -224,7 +235,10 @@ over a connection still open has no privilege through the group.
 The keeper runs in the data's namespace, with no access to the cluster's API and no port
 (`deploy/charts/ehos/templates/keeper.yaml`). It reaches every pod of each instance through a
 headless Service the chart writes beside the instance
-([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)). Every few seconds, on the primary and on each standby, it ends each connection
+([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)),
+also beside an instance taken out of the list, which keeps its Service with its Cluster. It pulls
+EHOS's image with the copy of the pull credential that the installer writes in the data's
+namespace before the chart; the operator writes none there. Every few seconds, on the primary and on each standby, it ends each connection
 of a session's role past its end or without its sign-in, and each connection whose role is gone,
 also with the governance plane, the operator and OpenBao stopped
 (`test/cluster/keeper_test.exs`). It signs in as its own database role, with a client certificate

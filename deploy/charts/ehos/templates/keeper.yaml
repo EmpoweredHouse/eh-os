@@ -4,12 +4,14 @@ pod of each instance, and drops what an ended session's role owns. It opens no p
 Service, and holds no service account's token: it reaches each pod through the instance's headless
 Service (D-178, data.yaml), and signs in as ehos_keeper with the client certificate CloudNativePG
 issues for the DatabaseRole the operator writes. pg_hba admits that role from these pods alone.
+#1604: it sweeps an instance taken out of the list too, while its Cluster is kept (ehos.keeperInstances),
+and pulls EHOS's image with imagePullSecrets, whose copy in ehos-data ehosctl makes before the chart.
 */ -}}
-{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
-{{- if $instances }}
+{{- $listed := list -}}
+{{- range (include "ehos.dataInstances" . | fromJsonArray) }}{{ $listed = append $listed .name }}{{ end -}}
+{{- $names := include "ehos.keeperInstances" . | fromJsonArray -}}
+{{- if $names }}
 {{- $name := include "ehos.name" (dict "context" . "component" "keeper") -}}
-{{- $names := list -}}
-{{- range $instances }}{{ $names = append $names .name }}{{ end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -74,20 +76,25 @@ spec:
           projected:
             defaultMode: 0440
             sources:
-              {{- range $instances }}
+              {{- range $names }}
               - secret:
-                  name: {{ .name }}-ehos-keeper-client-cert
+                  name: {{ . }}-ehos-keeper-client-cert
                   optional: true
                   items:
                     - key: tls.crt
-                      path: {{ .name }}/tls.crt
+                      path: {{ . }}/tls.crt
                     - key: tls.key
-                      path: {{ .name }}/tls.key
+                      path: {{ . }}/tls.key
               - secret:
-                  name: {{ .name }}-server
+                  name: {{ . }}-server
+                  {{- /* #1604: an instance taken out of the list may have its Cluster deleted
+                  later, and its CA with it; the keeper then cannot connect there, and starts. */}}
+                  {{- if not (has . $listed) }}
+                  optional: true
+                  {{- end }}
                   items:
                     - key: ca.crt
-                      path: {{ .name }}/ca.crt
+                      path: {{ . }}/ca.crt
               {{- end }}
 ---
 # D-171: the keeper reaches every instance's PostgreSQL. data.yaml's rules add DNS and the API

@@ -52,7 +52,19 @@ tests:
             version: v1
             resource: secrets
           namespaced: true
+        # The keeper lists the Services of ehos-data for kept instances (#1604): the fake
+        # cluster lists a kind only when it holds one of it, so it holds one elsewhere.
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
       objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
         - apiVersion: v1
           kind: Secret
           metadata:
