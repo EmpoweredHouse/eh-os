@@ -278,9 +278,9 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
     while they use it: a console left signed in on a shared computer signs whoever uses it in to
     every application, without the password, for as long as the absolute limit.
-  - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or
-    `ehos_contract_auth`, which asks EHOS for no sign-in older than its own limit. An earlier one,
-    past twelve hours, sends the person between itself and EHOS without end.
+  - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
+    `ehos_contract_auth`. Both ask EHOS for no sign-in older than their own limit. An earlier
+    version, past twelve hours, sends the person between itself and EHOS without end.
   - `upgrade` keeps the values it finds unless given others. A change restarts every application;
     a lower idle limit reaches a refresh token at its next renewal.
   - They are the chart's `governance.signIn.absolute` and `idle`.

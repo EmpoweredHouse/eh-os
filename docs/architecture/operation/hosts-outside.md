@@ -50,7 +50,7 @@ workload the proxy's address and a rule to it alone
 the operator admits a caller to the service only while both sides of the service agreement agree
 (`test/cluster/utility_service_test.exs`). While a stalled rollout's last spec is put back, the
 proxy admits only the hosts both specs name. An application made
-from the template since `ehos_app` 0.20.0 has `EhosContract.Auth.Egress`, which a Req client
+from the template since `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, `EhosContract.Auth.Egress` since `ehos_contract_auth` 0.17.0,, which a Req client
 attaches to use the proxy. On a server of one node on Oracle Cloud, a production workload reached
 its host through its proxy, and the proxy refused two other hosts. A request from the proxy's pod
 left from the server's reserved address

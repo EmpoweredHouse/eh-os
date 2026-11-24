@@ -95,7 +95,7 @@ ehos_contract's tests hold the refusal: each condition alone, in a process of it
 and a Mix release that carries Mix
 ([`development_release_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_release_test.exs)).
 The versions that carry the mode are in the release notes of
-[ehos_contract](https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.14.2) and of
+[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2) and of
 [`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.34.0). What the mode does
 not check, such as the role bindings of an environment, still needs EHOS.
 

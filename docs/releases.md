@@ -23,7 +23,7 @@ it is CI's.
 | The `ehos-contract` Claude Code plugin | ehos_contract | `ehos-contract-plugin-vX.Y.Z`, with no GitHub release | none: its version is in its `plugin.json`, as for the plugins of ehos-tools | — |
 
 ehos_contract's packages are released together, from one commit, but each keeps its own version:
-an application requires `ehos_contract_auth` `~> 0.1.0-dev` while the engine is at 0.3.0, and one
+an application required `eh_os_contract_auth` `~> 0.1.0-dev` while the engine was at 0.3.0, and one
 shared number would break it. At a release, each package with lines under `## [Unreleased]` moves
 to its own next version, and the tag follows the engine's. So every release moves the engine: one
 that releases another package alone gives the engine a patch whose section says so, and a version
