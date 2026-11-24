@@ -172,6 +172,7 @@ its values, or the administrator of the database, who owns the server.
 | --- | --- |
 | `ResourceNotChecked` | EHOS has not checked the database `<resource>` yet. The deployment waits for the check, which runs when its entry changes. |
 | `ResourceNotFit` | The check of the database `<resource>` does not pass: `<the line that failed>` The administrator of the installation fixes what the check says. |
+| `ResourceMoved` | EHOS made the data of `<schema>` on `<where the deployment says>`, and the installation's values now give `<where the values say>`. The operator makes and drops nothing there until the administrator of the installation puts the entry `<resource>` back as it was. For a deployment decided before EHOS recorded where: The deployment does not say where EHOS made the data of `<schema>`: it was decided before EHOS recorded it, and the installation's values list `<resource>` as a database outside the installation. Deploy the application again. |
 | `RoleTaken`, before anything is written | The roles of `<schema>` are another binding's, kept on an instance. |
 | `Provisioning` | The provisioning Job `<job>` is starting, or is running. Once it ended: The provisioning Job `<job>`'s result cannot be read now: `<what the cluster answered>` |
 | `ProvisioningUnschedulable` | The provisioning Job `<job>` cannot be scheduled: `<what the scheduler said>` |
@@ -205,6 +206,7 @@ environment keeps its data, and none of these applies.
 | `ReclaimFailed` | The reclaim Job `<job>` failed; it runs again. The database's last check found that it answers, so the reclaim Job's log says why. |
 | `SchemaNotDropped`, after the reclaim Job | The schema `<schema>` is still there: its roles are dropped only once the reclaim Job has dropped it. EHOS tries again within 5 minutes. Before the reclaim Job, this code is not a reason: the operator then starts the reclaim Job. |
 | `RoleKept` | The role `<role>` is not made by EHOS to be dropped with `<application>` in `<environment>`: EHOS keeps it, the binding's other roles and its schema. The administrator of the database drops it. EHOS tries again within 5 minutes. With several roles, the sentence names them all and says "them". |
+| `ResourceMoved` | The sentence of the same code above: the removal drops nothing, and deletes no password, until the entry is back. On a database marked gone, the passwords of a binding made on an instance stay. |
 | `RemovalFailed` | The removal Job `<job>` ended without a result; its pod's log says why. EHOS tries again within 5 minutes. When a statement is refused, such as the drop of a role that still owns something: The server refused a statement: `<what the server said>`. The removal Job's log says which. EHOS tries again within 5 minutes. When the connection breaks: The connection failed during the removal. EHOS tries again within 5 minutes. |
 
 ### Why an upgrade is refused, for a database outside the installation
