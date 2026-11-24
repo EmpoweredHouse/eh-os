@@ -324,6 +324,11 @@ jobs:
           repositories: ehos-tools,eh-os-contract
           github-token: ${{ github.token }}
 
+      # Loaded by the step above, so no longer needed: left in the checkout, it is a change that
+      # `git status` reports, and an image built from it names no commit (D-91).
+      - name: Remove the action's checkout
+        run: rm -rf .ci-token
+
       - name: Fetch the dependencies
         env:
           GIT_CONFIG_COUNT: "2"

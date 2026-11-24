@@ -219,26 +219,18 @@ jobs:
           key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ehos_dev/lib/ehos/dev/ehosctl.ex') }}
           lookup-only: true
 
-      # D-197: a token of its own, asked for after `mix check`, which can take most of the first
-      # token's hour.
-      - id: ehosctl-release
-        if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools
-          github-token: ${{ github.token }}
-
-      # Best effort, the token's step above too: a download that stalls ends the step within
-      # minutes and leaves main's Check green, since `mix check` passed; the next Cluster run
-      # fetches it itself.
+      # Best effort: a download that stalls ends the step within minutes and leaves main's Check
+      # green, since `mix check` passed; the next Cluster run fetches it itself. With the job's one
+      # token (D-197), asked for before any code ran: a step that loaded the action after `mix
+      # check` would run a file that code could have rewritten, with this job's `actions: write`.
+      # A `mix check` that outlasts the token's hour fails this step alone.
       - id: ehosctl-fetch
         name: Fetch the ehosctl release eh-os pins
         if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
         timeout-minutes: 10
         continue-on-error: true
         env:
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehos-tools.outputs.token }}
         run: mix ehos.ehosctl.fetch
 
       - if: github.event_name == 'push' && steps.ehosctl-fetch.outcome == 'success'
@@ -942,6 +934,11 @@ jobs:
         with:
           repositories: ${{ matrix.only == 'cluster_full' && 'ehos-tools,eh-os-contract,ehos-ledger' || 'ehos-tools,eh-os-contract' }}
           github-token: ${{ github.token }}
+
+      # Loaded by the step above, so no longer needed: left in the checkout, it is a change that
+      # `git status` reports, and an image built from it names no commit (D-91).
+      - name: Remove the action's checkout
+        run: rm -rf .ci-token
 
       - name: Fetch the dependencies
         env:
