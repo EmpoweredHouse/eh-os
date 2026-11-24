@@ -246,6 +246,13 @@ defmodule Ehos.Cluster do
   @spec schema_label() :: String.t()
   def schema_label, do: "ehos.empowered.house/schema"
 
+  @doc """
+  The label naming the data resource an `EhosDeployment` binds, by which the operator finds the
+  deployments whose place holds the check of a database outside the installation (D-196).
+  """
+  @spec resource_label() :: String.t()
+  def resource_label, do: "ehos.empowered.house/resource"
+
   @doc "The namespace every EHOS object lives in (D-28)."
   @spec namespace() :: String.t()
   def namespace, do: "ehos-system"

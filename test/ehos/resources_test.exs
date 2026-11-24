@@ -224,6 +224,32 @@ defmodule Ehos.ResourcesTest do
       assert event.details["name"] == "shared"
     end
 
+    # D-196: where the register says a resource is, as a deployment's spec carries it.
+    test "says where each registered resource is, and nothing of one it does not hold" do
+      outside = %{
+        @entry
+        | name: "billing",
+          provider: "external",
+          host: "billing-db.example.com",
+          port: 5432,
+          database: "apps"
+      }
+
+      assert {:ok, _registered} = Resources.register([@entry, outside])
+
+      assert Resources.location("shared") == %{"provider" => "cloudnativepg"}
+
+      assert Resources.location("billing") == %{
+               "provider" => "external",
+               "host" => "billing-db.example.com",
+               "port" => 5432,
+               "database" => "apps"
+             }
+
+      assert Resources.location("unknown") == nil
+      assert Resources.located(%{"resource" => "unknown"}) == %{"resource" => "unknown"}
+    end
+
     # D-192: the mark is registered, so nothing new is bound there.
     test "registers a database outside marked gone, and records the mark" do
       entry = %{

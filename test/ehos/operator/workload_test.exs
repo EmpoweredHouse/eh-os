@@ -1075,7 +1075,7 @@ defmodule Ehos.Operator.WorkloadTest do
                "spec" => spec(%{"data" => %{"resource" => "shared", "schema" => "other"}})
              }) ==
                {:error, "InvalidBinding",
-                "The deployment's data binding names no valid resource, or a schema that is not ehos_<application>_<environment>."}
+                "The deployment's data binding names no valid resource or place, or a schema that is not ehos_<application>_<environment>."}
     end
 
     test "but a long application's web is its own name, which fits" do

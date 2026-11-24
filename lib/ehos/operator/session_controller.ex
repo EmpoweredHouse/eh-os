@@ -28,7 +28,18 @@ defmodule Ehos.Operator.SessionController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, Condition, Environment, Kube, Session, SessionRole, Settings}
+
+  alias Ehos.Operator.{
+    Binding,
+    Condition,
+    Environment,
+    Kube,
+    Place,
+    Session,
+    SessionRole,
+    Settings
+  }
+
   alias Ehos.Operator.DeploymentController.SessionsFirst
 
   @finalizer "ehos.empowered.house/session"
@@ -148,13 +159,23 @@ defmodule Ehos.Operator.SessionController do
 
   # The binding the session's role would be made for, asked again: the first read of its
   # deployment may have failed.
+  # D-196: and its role is made only where the governance plane resolved the binding.
   defp binding_in_installation(binding) do
     case Settings.current().environment() do
       %{} = settings ->
-        if Environment.outside?(settings, binding.resource), do: :outside, else: :ok
+        if Environment.outside?(settings, binding.resource),
+          do: :outside,
+          else: placed(binding, settings)
 
       nil ->
         :ok
+    end
+  end
+
+  defp placed(binding, settings) do
+    case Place.agrees(binding, settings) do
+      :ok -> :ok
+      {:error, reason, message} -> {:refused, reason, message}
     end
   end
 

@@ -32,7 +32,8 @@ defmodule Ehos.Deployments.Cluster do
               required(:resource) => String.t(),
               required(:schema) => String.t(),
               required(:reclaim) => boolean(),
-              optional(:ready) => boolean()
+              optional(:ready) => boolean(),
+              optional(:location) => map() | nil
             }
             | nil,
           seed: %{profile: String.t() | nil} | nil,
@@ -221,7 +222,7 @@ defmodule Ehos.Deployments.Cluster do
         "data",
         Map.merge(
           %{"resource" => data.resource, "schema" => data.schema},
-          Map.merge(reclaim, ready)
+          Map.merge(reclaim, ready) |> Map.merge(location(data))
         )
       )
 
@@ -229,6 +230,10 @@ defmodule Ehos.Deployments.Cluster do
     |> put_migrate(database)
     |> put_seed(database, seed)
   end
+
+  # D-196: the place the register resolved, which the operator compares with its settings.
+  defp location(%{location: %{} = location}), do: %{"location" => location}
+  defp location(_data), do: %{}
 
   defp put_migrate(spec, %EhosYaml.Database{migrate: [_command | _args] = migrate}),
     do: Map.put(spec, "migrate", migrate)
@@ -300,8 +305,13 @@ defmodule Ehos.Deployments.ClusterImpl do
     }
 
     case spec do
-      %{"data" => %{"schema" => schema}} -> Map.put(labels, Ehos.Cluster.schema_label(), schema)
-      _no_database -> labels
+      %{"data" => %{"schema" => schema, "resource" => resource}} ->
+        labels
+        |> Map.put(Ehos.Cluster.schema_label(), schema)
+        |> Map.put(Ehos.Cluster.resource_label(), resource)
+
+      _no_database ->
+        labels
     end
   end
 

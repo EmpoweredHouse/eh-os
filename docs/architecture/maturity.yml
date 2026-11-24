@@ -256,7 +256,7 @@ concepts:
     badge: built
     records: [D-54, D-57, D-60, D-63, D-108, D-170, D-187, D-189, D-192, D-196]
     stages: [5]
-    pulls: [527]
+    pulls: [527, 1835]
     gaps: [G-23]
   secrets:
     area: operation

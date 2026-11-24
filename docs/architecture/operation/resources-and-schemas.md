@@ -123,9 +123,13 @@ When it does not, or the Secrets the Job signs in with are not there yet, the Jo
 and the upgrade goes on. The chart writes the Job only when Helm finds those Secrets in the
 cluster. A render without the cluster, such as `helm template` or Argo CD, has no Job
 ([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). Nor does an apply that does not
-run the chart's hooks. The new governance plane's register alone refuses such an upgrade, and a
+run the chart's hooks. The new governance plane's register then refuses such an upgrade, and a
 binding made while the upgrade runs, after the Job read the bindings. It refuses after Helm or
-the tool applied the new objects, and after the new release's migrations ran. The check takes back each group of its database's schemas, each owned by its owner
+the tool applied the new objects, and after the new release's migrations ran. The operator then
+has the new list, but acts for a binding only where the register resolved it: the governance
+plane writes that place into each deployment, and the operator provisions, removes, makes a data
+session's role, and runs the resource's check only where its settings give the same place. A
+deployment and its removal wait with `ResourceMoved` until the entry is back ([D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md)). The check takes back each group of its database's schemas, each owned by its owner
 role, from a role that is no longer the one the chart names to grant them, while every line of the
 check passes
 ([its plan](../../plans/a-database-outside-the-installation-as-a-resource.md)). The governance
@@ -252,15 +256,13 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   it ([D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)).
 - **A database outside the installation: what EHOS does not see.** An upgrade run without Helm's
   hooks, or applied from a render without the cluster (`helm template`, Argo CD), has no check
-  before it ([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). Only the register
-  then refuses the list, after the operator has the new location. Once the check of the new
-  location passes, the operator points each bound deployment's connection and network rule
-  there. Its provisioning Job there refuses a binding whose data was ready when the schema is not
-  there, and makes an empty schema for one whose data was not ready. A teardown's Jobs run at the
-  new location as soon as the operator has it, with no check first. The target is that the
-  operator provisions and removes a deployment's data, and runs a resource's check, only where
-  the governance plane resolved the bindings deployed there ([D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md)); it
-  is not built yet. Data dropped by hand while its environment lives is seen only at the next
+  before it ([#1772](https://github.com/EmpoweredHouse/eh-os/issues/1772)). The operator holds a
+  moved entry by the places of the deployments bound there ([D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md)). A resource
+  binding with no deployment, such as a removed production environment's kept data, holds
+  nothing: the check of a moved entry then runs at its new place as the managing role, and grants
+  and takes back groups there. A deployment on a database outside the installation that was
+  decided before EHOS recorded its place waits until it is deployed again, and holds neither
+  the check nor a move of its entry to an instance. Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
   made again.

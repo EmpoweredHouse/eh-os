@@ -347,7 +347,33 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
   end
 
-  # D-192: the administrator marked it gone for good; KubeMock expects no call, so no Job starts.
+  # D-196: a deployment bound here was made at another place than the entry gives: no Job runs as
+  # the managing role there, which would grant and take back groups. KubeMock expects no create.
+  test "a database a bound deployment was made elsewhere than is not checked" do
+    mock_bound([bound(%{"host" => "elsewhere.example.com"}), bound(nil)])
+
+    assert %{"status" => "False", "reason" => "ResourceMoved", "message" => message} =
+             condition(run(object()))
+
+    assert message =~ "puts the entry billing-db back as it was."
+  end
+
+  # D-196: a deployment decided before the place was recorded says nothing, and one at the entry's
+  # place agrees: the check runs, so the first can be deployed again once it passes.
+  test "a database its bound deployments were made at, or say nothing of, is checked" do
+    mock_jobs([], [bound(%{"host" => "billing-db.example.com."}), bound(nil)])
+    test = self()
+
+    expect(KubeMock, :create, fn _conn, job ->
+      send(test, {:created, job})
+      :ok
+    end)
+
+    assert %{"reason" => "Checking"} = condition(run(object()))
+    assert_received {:created, _job}
+  end
+
+  # D-192: the administrator marked it gone for good; KubeMock expects no create, so no Job starts.
   test "a database marked gone is not checked, and is not fit because it is gone", %{
     settings: settings
   } do
@@ -370,6 +396,21 @@ defmodule Ehos.Operator.ResourceControllerTest do
 
     for key <- ["checks", "groups", "checkedAt", "notListedSince"],
         do: refute(Map.has_key?(axn.status, key))
+  end
+
+  # D-192, D-196: a database marked gone is checked nowhere, so the places of its bound deployments
+  # hold nothing there, and its teardown, which waits for Gone, goes on.
+  test "a database marked gone reports it, whatever the places of its bound deployments", %{
+    settings: settings
+  } do
+    gone = %{settings | external_resources: %{"billing-db" => Map.put(@entry, :gone, true)}}
+    stub(Ehos.Operator.SettingsMock, :environment, fn -> gone end)
+
+    stub(KubeMock, :list, fn _conn, _api, "EhosDeployment", _ns, _labels ->
+      {:ok, [bound(%{"host" => "other"})]}
+    end)
+
+    assert %{"status" => "False", "reason" => "Gone"} = condition(run(object()))
   end
 
   test "a database the chart does not list is not checked, and says since when" do
@@ -420,9 +461,19 @@ defmodule Ehos.Operator.ResourceControllerTest do
   end
 
   test "an object that differs from the operator's settings waits for the upgrade to finish" do
+    mock_bound([])
     axn = run(object(nil, %{"host" => "other-db.example.com"}))
 
     assert %{"status" => "Unknown", "reason" => "SettingsDiffer"} = condition(axn)
+  end
+
+  # D-196: an upgrade with --no-hooks leaves the object as it was, which differs from the settings;
+  # the move a bound deployment's place holds is said first.
+  test "an object that differs from the settings says a move a bound deployment holds" do
+    mock_bound([bound(%{"host" => "other-db.example.com"})])
+    axn = run(object(nil, %{"host" => "other-db.example.com"}))
+
+    assert %{"status" => "False", "reason" => "ResourceMoved"} = condition(axn)
   end
 
   describe "a pass that cannot do its part" do
@@ -433,6 +484,8 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
 
     test "says the check Jobs cannot be read" do
+      mock_bound([])
+
       expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", _labels ->
         {:error, :timeout}
       end)
@@ -583,10 +636,52 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
   end
 
-  defp mock_jobs(jobs) do
+  defp mock_jobs(jobs, bound \\ []) do
+    mock_bound(bound)
+
     expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", labels ->
       assert labels == %{"ehos.empowered.house/resource-check" => "billing-db"}
       {:ok, jobs}
+    end)
+  end
+
+  # D-196: a deployment bound to the resource, made at the entry's place with `changes`, or one
+  # that says no place when `changes` is nil.
+  defp bound(changes) do
+    data = %{"resource" => "billing-db", "schema" => "ehos_ledger_production"}
+
+    data =
+      if changes,
+        do:
+          Map.put(
+            data,
+            "location",
+            Map.merge(
+              %{
+                "provider" => "external",
+                "host" => "billing-db.example.com",
+                "port" => 5432,
+                "database" => "ehos"
+              },
+              changes
+            )
+          ),
+        else: data
+
+    %{
+      "metadata" => %{"name" => "ledger-production", "namespace" => "ehos-system"},
+      "spec" => %{"application" => "ledger", "environment" => "production", "data" => data}
+    }
+  end
+
+  # D-196: the deployments bound to the resource, whose places hold its check.
+  defp mock_bound(deployments) do
+    expect(KubeMock, :list, fn _conn,
+                               "ehos.empowered.house/v1alpha1",
+                               "EhosDeployment",
+                               "ehos-system",
+                               %{"ehos.empowered.house/resource" => "billing-db"} ->
+      {:ok, deployments}
     end)
   end
 

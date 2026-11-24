@@ -89,13 +89,14 @@ defmodule Ehos.Deployments.ClusterTest do
     assert path == @group <> "/ehosdeployments/ledger-production"
     # D-100: labelled with its application and environment, which an environment's namespace
     # waits for by, and with its schema, which the operator drops only when no other deployment
-    # names it.
+    # names it; D-196: and with its resource, whose check the deployments' places hold.
     assert body["metadata"] == %{
              "name" => "ledger-production",
              "namespace" => "ehos-system",
              "labels" => %{
                "ehos.empowered.house/application" => "ledger",
                "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/resource" => "shared",
                "ehos.empowered.house/schema" => "ehos_ledger_production"
              }
            }

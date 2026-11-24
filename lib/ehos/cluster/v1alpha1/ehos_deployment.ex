@@ -139,6 +139,17 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "(!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim))",
                 message: "spec.data does not move once given."
               },
+              # D-196: the place the register resolved may be added to a binding that has none,
+              # never taken away, and its provider kept. Its host, port and database are the
+              # operator's to hold to the settings: a host given again with or without its
+              # trailing dot is no move (#1774).
+              %{
+                rule:
+                  "!has(oldSelf.data) || !has(oldSelf.data.location) || " <>
+                    "(has(self.data.location) && " <>
+                    "self.data.location.provider == oldSelf.data.location.provider)",
+                message: "spec.data.location is not taken away, nor its provider changed."
+              },
               %{
                 rule:
                   "self.application == oldSelf.application && " <>
@@ -662,6 +673,31 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 "deployment is deleted, which the governance plane asks only in an ephemeral " <>
                 "environment, and which the operator refuses in a production one (D-100). " <>
                 "Without it, they are kept (D-54)."
+          },
+          location: %{
+            type: :object,
+            required: ["provider"],
+            description:
+              "Where the register says the resource is, which the operator acts at alone " <>
+                "(D-196): an instance's provider, or a database outside the installation's " <>
+                "provider, host, port and database.",
+            "x-kubernetes-validations": [
+              %{
+                rule:
+                  "self.provider == 'external' ? " <>
+                    "(has(self.host) && has(self.port) && has(self.database)) : " <>
+                    "(!has(self.host) && !has(self.port) && !has(self.database))",
+                message:
+                  "spec.data.location names a host, a port and a database for a database " <>
+                    "outside the installation, and none for an instance."
+              }
+            ],
+            properties: %{
+              provider: %{type: :string, enum: ["cloudnativepg", "external"]},
+              host: %{type: :string, minLength: 1, maxLength: 254},
+              port: %{type: :integer, minimum: 1, maximum: 65_535},
+              database: %{type: :string, minLength: 1, maxLength: 63}
+            }
           },
           ready: %{
             type: :boolean,
