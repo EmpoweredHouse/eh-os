@@ -132,7 +132,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
         "The installation's values mark #{binding.resource} gone for good: the schema " <>
           "#{binding.schema} and its roles there are left as they are. Each password in " <>
           "ehos-data that a confirmed copy shows the deployment wrote is deleted, and any other " <>
-          "is left."
+          "stays, also a password under the name of the schema."
 
       Logger.warning(
         "Deployment #{binding.application}-#{binding.environment}: #{message} The audit " <>

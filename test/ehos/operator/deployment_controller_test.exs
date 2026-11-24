@@ -806,7 +806,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     # #1821: `a` in `b-c` and `a-b` in `c` name one schema. The governance plane frees the name
     # when the first one's environment is removed, and its roles and their passwords in ehos-data
     # are kept; outside the installation no DatabaseRole says whose they are. The second one's
-    # deployment writes its own passwords, and leaves the kept binding's as they were.
+    # deployment writes its own passwords, and leaves the kept binding's as they were. The kept
+    # binding here has other names and this binding's schema, as `a` in `b-c` has `a-b` in `c`'s:
+    # ledger in production has no such pair.
     test "leaves the passwords in ehos-data of a kept binding of the same schema's name",
          %{cluster: cluster} do
       checked(cluster)
@@ -1414,7 +1416,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                "The installation's values mark shared gone for good: the schema " <>
                  "ehos_ledger_production and its roles there are left as they are. Each " <>
                  "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
-                 "deleted, and any other is left."
+                 "deleted, and any other stays, also a password under the name of the schema."
     end
 
     # #1814: a binding whose check never passed wrote no password, so a Secret of its name in
