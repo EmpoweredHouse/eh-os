@@ -271,6 +271,61 @@ defmodule Ehos.CITest do
     {status, passed}
   end
 
+  # D-197: an installation token is longer than RSA-OAEP takes in one block, which failed every
+  # mint on main. The workflow's own step encrypts a long one, and the request's key reads it back.
+  @tag :tmp_dir
+  test "the CI token workflow encrypts a token of any length to the request's key", %{
+    tmp_dir: tmp_dir
+  } do
+    private_key = :public_key.generate_key({:rsa, 3072, 65_537})
+    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} = private_key
+
+    entry =
+      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+
+    File.write!(Path.join(tmp_dir, "public.pem"), :public_key.pem_encode([entry]))
+    File.mkdir_p!(Path.join(tmp_dir, "out"))
+    token = "ghs_" <> String.duplicate("aB3._-", 200)
+
+    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    [%{"run" => script}] =
+      Enum.filter(steps, &(&1["name"] == "Encrypt the token to the request's key"))
+
+    {log, 0} =
+      System.cmd("bash", ["-c", script],
+        env: [{"TOKEN", token}, {"DIR", tmp_dir}],
+        stderr_to_stdout: true
+      )
+
+    refute log =~ token
+    assert File.ls!(Path.join(tmp_dir, "out")) |> Enum.sort() == ["key.bin", "token.enc"]
+
+    secret =
+      tmp_dir
+      |> Path.join("out/key.bin")
+      |> File.read!()
+      |> :public_key.decrypt_private(private_key,
+        rsa_padding: :rsa_pkcs1_oaep_padding,
+        rsa_oaep_md: :sha256
+      )
+
+    <<key::binary-size(64), iv::binary-size(32)>> = secret
+
+    decrypted =
+      :crypto.crypto_one_time(
+        :aes_256_cbc,
+        Base.decode16!(key, case: :lower),
+        Base.decode16!(iv, case: :lower),
+        File.read!(Path.join(tmp_dir, "out/token.enc")),
+        encrypt: false,
+        padding: :pkcs_padding
+      )
+
+    assert decrypted == token
+  end
+
   defp rsa_public_key(bits) do
     {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
       :public_key.generate_key({:rsa, bits, 65_537})

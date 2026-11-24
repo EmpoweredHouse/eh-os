@@ -74,12 +74,18 @@ runs:
             # Only main's copy of the workflow uploads into that run, so a list that is still
             # empty just after the run ended is tried again, not passed over.
             [ -n "$artifact" ] || continue
-            rm -f "$dir/token.zip" "$dir/token.bin"
+            rm -f "$dir/token.zip" "$dir/key.bin" "$dir/token.enc"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" >"$dir/token.zip" 2>/dev/null &&
-              unzip -q "$dir/token.zip" token.bin -d "$dir" 2>/dev/null || continue
-            token=$(openssl pkeyutl -decrypt -inkey "$dir/key.pem" \
-              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$dir/token.bin" 2>/dev/null || true)
-            [[ "$token" =~ ^ghs_[A-Za-z0-9_]+$ ]] || token=""
+              unzip -q "$dir/token.zip" key.bin token.enc -d "$dir" 2>/dev/null || continue
+            # The AES-256 key and its IV, encrypted to this step's key; then the token, with them.
+            secret=$(openssl pkeyutl -decrypt -inkey "$dir/key.pem" \
+              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$dir/key.bin" 2>/dev/null || true)
+            token=""
+            if [[ "$secret" =~ ^[0-9a-f]{96}$ ]]; then
+              token=$(openssl enc -d -aes-256-cbc -K "${secret:0:64}" -iv "${secret:64:32}" \
+                -in "$dir/token.enc" 2>/dev/null || true)
+            fi
+            [[ "$token" =~ ^ghs_[A-Za-z0-9._-]+$ ]] || token=""
             if [ -z "$token" ]; then
               rejected="$rejected$run "
               continue
