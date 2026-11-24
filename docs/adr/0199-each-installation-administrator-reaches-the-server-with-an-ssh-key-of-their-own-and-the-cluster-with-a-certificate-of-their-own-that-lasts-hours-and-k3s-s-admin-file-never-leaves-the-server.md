@@ -234,28 +234,43 @@ server, none through `tofu apply`:
    first moves the metadata's key in place. Then `admin remove shared`. On AWS, Oracle and OVHcloud the
    shared public key stays in the instance's metadata or key pair, where it logs nobody in.
 3. **The shared certificate ends.** It cannot be revoked, only made untrusted. `ehosctl` does this
-   as one command, once `admin list` shows an administrator of their own and the shared key gone:
-   - It scales EHOS's governance plane and operator to zero, so that no EHOS decision is written
-     to the cluster until the step ends.
-   - It stops k3s and copies `/var/lib/rancher/k3s/server` aside whole: the CAs in `tls`, the
-     server token, and the datastore in `db`, where `rotate-ca` and `token rotate` write the
-     bootstrap data. Then it starts k3s.
-   - It replaces the client CA with `k3s certificate rotate-ca` (`--path`, and `--force`, since the
-     new CA is not cross-signed), and restarts k3s, which writes the new CA to disk.
+   as one command, once `admin list` shows an administrator of their own and the shared key gone.
+   Every part runs on the server over SSH, with `sudo k3s kubectl` where it needs the cluster,
+   since each administrator's own certificate stops working at the first restart:
+   - It checks that the disk has room for the copy below.
+   - It records the replica counts of EHOS's governance plane and operator in an annotation on each
+     Deployment, and scales both to zero, so that no EHOS decision is written to the cluster until
+     the step ends.
+   - It stops k3s and copies `/var/lib/rancher/k3s/server` aside whole, in a folder only root reads
+     that never leaves the server: the CAs in `tls`, the server token, the secrets-encryption key
+     in `cred`, and the datastore in `db`, where `rotate-ca` and `token rotate` write the bootstrap
+     data. Then it starts k3s.
+   - It replaces the client CA with a new CA, with a key of its own, through
+     `k3s certificate rotate-ca` (`--path`, and `--force`, since the new CA is not cross-signed),
+     and restarts k3s, which writes the new CA to disk and issues k3s's own client certificates
+     from it.
    - Only then does it replace k3s's server token, which the bootstrap data, the CA keys among it,
      is encrypted with, with `k3s token rotate`, and restart k3s again. The token comes second
      because `token rotate` saves the CA files on disk back into the datastore
      (`cluster.Save` in k3s's `pkg/server/handlers/token.go`, v1.37.1+k3s1): run before the first
      restart, it would write the old client CA over the new one.
-   - It scales the governance plane and the operator back.
-   - If k3s does not start after either restart, it stops k3s, puts the whole copy back, starts
-     k3s, and scales EHOS back. The copy loses what other controllers, such as CloudNativePG's or
-     cert-manager's, wrote since it was taken; they write their state again from the objects the
-     copy holds. It loses no EHOS decision, since EHOS wrote none.
+   - It checks that the API server answers with k3s's new admin certificate and refuses the old
+     one, and that the node is Ready. Then it scales the governance plane and the operator back to
+     the recorded counts, and deletes the copy.
+   - If any command of the step fails, or a check fails, it stops k3s, puts the whole copy back,
+     starts k3s, scales EHOS back and deletes the copy. It then fails, and says that the shared
+     certificate is trusted again and the step must run again. The copy loses what other
+     controllers, such as CloudNativePG's or cert-manager's, wrote since it was taken; it loses no
+     EHOS decision, since EHOS wrote none.
+   - Run again after it stopped part way, the command finds the annotations and the copy, and
+     finishes or undoes what the earlier run began. `ehosctl doctor` reports EHOS scaled to zero by
+     the step, and a copy left on the disk.
 
-   On the one node, the API server is down during each of the three restarts, and EHOS's
-   governance plane answers nothing until the step ends. Every certificate the old CA signed
-   stops working, the ones of each person included, and each administrator runs `tunnel` again.
+   On the one node, the API server is down during each of the three restarts. EHOS's governance
+   plane answers nothing until the step ends, so nobody signs in to the console or to an
+   application meanwhile; a credential issued before keeps working until it expires. Every
+   certificate the old CA signed stops working, the ones of each person included, and each
+   administrator runs `tunnel` again.
    The step keeps the server CA, the request-header CA and the service-account key, so pods and
    their tokens are not affected. So it does not end what a copy of those keys gives: the
    request-header CA's key lets whoever reaches the API server act as `system:masters`, and the
@@ -287,8 +302,11 @@ k3s's admin file ever leaves it.
   more.
 - Bad, because removing a person from the server leaves the cloud account's ways back in, their copy
   of the state, and their open sessions. Mitigation: the guide's steps for a person who leaves.
-- Bad, because step 3 stops EHOS's governance plane and operator, and restarts k3s three times on
-  a one-node server. Mitigation: it runs once per installation, when its administrators choose.
+- Bad, because step 3 stops EHOS's governance plane and operator, so nobody signs in to the
+  console or an application until it ends, and restarts k3s three times on a one-node server. If
+  the command stops part way, EHOS stays stopped until it runs again. Mitigation: it runs once per
+  installation, when its administrators choose; a run again finishes or undoes it, and `doctor`
+  reports it.
 - Bad, because the provisioning key stays in the metadata on AWS, Oracle and OVHcloud. It is a
   public key and logs nobody in; a server made again with `up --replace` takes the key of the
   person who runs it.
@@ -322,7 +340,8 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
   change to the instance.
 - On each provider, a reboot does not put a removed provisioning key back in `authorized_keys`.
 - After the client CA's rotation, the old `k3s.yaml` is refused, the old server token is refused,
-  `tunnel` issues a new certificate, and every pod that ran before still runs.
+  `tunnel` issues a new certificate, every pod that ran before still runs, EHOS runs at its
+  earlier replica counts, and no copy of `server` is left on the disk.
 
 ## Pros and cons of the options
 
@@ -392,7 +411,10 @@ the one before the last is allowed with a warning; the client CA's rotation is a
 the binding is to `cluster-admin`. The two reviews before its pull request then changed it: what
 removal does not end, an id in each user, `up --provisioning-key`, the server token's rotation and
 the rollback of step 3, and what `admin remove` and `admin list` cover. The user accepted it as
-changed the same day.
+changed the same day. CodeRabbit's review of #1850 then found that `token rotate` before the first
+restart would put the old client CA back; step 3 now rotates the token after it, with EHOS
+stopped, and puts the copy back on any failure. The user accepted that step 3 on 24 November
+2026, with its three restarts and EHOS stopped while it runs.
 
 **What this does not solve**, each left where it is tracked:
 
@@ -448,7 +470,10 @@ changed the same day.
   and that, run after the restart that loads the new client CA, it leaves that CA in the datastore
   on v1.37.1+k3s1.
 - That putting the whole `server` folder back, with k3s stopped, starts k3s with the old CAs and
-  token after a failed rotation.
+  token after a failed rotation, and that the node becomes Ready, its kubelet's certificate in
+  `agent` being issued again from the old CA.
+- That CloudNativePG and cert-manager write their state again after the datastore is put back,
+  while their volumes, which the copy does not hold, were not.
 - That `k3s token rotate` works on the SQLite datastore these servers use.
 - That the API server refuses an approval whose `uid` or `resourceVersion` no longer matches.
 - That a reboot on AWS, Oracle and OVHcloud does not write the provisioning key again (cloud-init's

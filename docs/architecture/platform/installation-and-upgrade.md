@@ -59,7 +59,7 @@ server; only HTTP and HTTPS are open to everyone, and DNS too on an installation
 certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
 Each installation administrator reaches the server with an SSH key of their own, and the cluster
-with a certificate of their own that lasts 12 hours. Removing their role binding in the cluster
+with a short-lived certificate of their own. Removing their role binding in the cluster
 ends what their certificates can do at once. It does not end access they made or copied while
 they had it: a rotation of the cluster's keys ends some of it, and the rest ends only when someone
 finds and deletes it, or the server is made again. k3s's admin kubeconfig stays on the server, and an
