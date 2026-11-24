@@ -42,6 +42,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
+- On its first boot, a new server now turns off password authentication in SSH, and closes a
+  session that signs in as root with the operator's key. Before, these settings came only from the
+  Ubuntu image of the cloud provider, which turns both off. A server that exists keeps them as its
+  image set them, and needs no change.
 - The log-in page of the console refuses a password after 10 wrong passwords for one email
   address in 15 minutes, and after 30 wrong passwords from one network address when EHOS ends the
   console's TLS itself. Each pod of the governance plane counts apart. The refusal tells the
