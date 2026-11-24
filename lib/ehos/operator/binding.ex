@@ -194,9 +194,43 @@ defmodule Ehos.Operator.Binding do
   @spec role_object_name(t(), role() | group()) :: String.t()
   def role_object_name(binding, role), do: dashed(role_name(binding, role))
 
-  @doc "The name of a role's password Secret, the same in `ehos-data` and in the environment."
+  @doc """
+  The name of a role's password Secret: its copy's in the environment, and its own in `ehos-data`
+  on an instance, where its `DatabaseRole` names it (`data_secret_name/3`).
+  """
   @spec secret_name(t(), role()) :: String.t()
   def secret_name(binding, role), do: "ehos-role-" <> dashed(role_name(binding, role))
+
+  @doc """
+  The name of a role's password Secret in `ehos-data`: on an instance, the copy's
+  (`secret_name/2`); on a database outside the installation, the application's and the
+  environment's names apart, which no binding of other names shares (D-198). `a` in `b-c` and `a-b` in `c`
+  name one schema, and the operator may not read a Secret there to see whose it is.
+
+      iex> binding = %Ehos.Operator.Binding{application: "a", environment: "b-c", resource: "billing", schema: "ehos_a_b_c"}
+      iex> Ehos.Operator.Binding.data_secret_name(binding, :owner, %{external_resources: %{"billing" => %{}}})
+      "ehos-role-a.b-c-owner"
+      iex> Ehos.Operator.Binding.data_secret_name(binding, :owner, %{external_resources: %{}})
+      "ehos-role-ehos-a-b-c-owner"
+  """
+  @spec data_secret_name(t(), role(), located()) :: String.t()
+  def data_secret_name(binding, role, %{external_resources: external}) do
+    if Map.has_key?(external, binding.resource),
+      do: outside_secret_name(binding, role),
+      else: secret_name(binding, role)
+  end
+
+  @doc """
+  The name of a role's password Secret in `ehos-data` on a database outside the installation,
+  which the provisioning Job reads (D-198): neither name holds a `.`, so no two bindings of other
+  names share it.
+
+      iex> Ehos.Operator.Binding.outside_secret_name(%Ehos.Operator.Binding{application: "a-b", environment: "c", resource: "billing", schema: "ehos_a_b_c"}, :app)
+      "ehos-role-a-b.c-app"
+  """
+  @spec outside_secret_name(t(), role()) :: String.t()
+  def outside_secret_name(binding, role),
+    do: "ehos-role-#{binding.application}.#{binding.environment}-#{role}"
 
   @doc "The name of the rule that lets the application's pods reach the instance."
   @spec network_policy_name(t()) :: String.t()
@@ -209,22 +243,27 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   A role's password Secret in `namespace`: in `ehos-data`, where the `DatabaseRole` names it and
-  CloudNativePG reloads it, or the provisioning Job reads it (D-170), or its copy in the
-  environment's namespace, which also holds the role's connection as `uri` (`uri/4`).
+  CloudNativePG reloads it, or the provisioning Job reads it (D-170), named by
+  `data_secret_name/3`; or its copy in the environment's namespace, which also holds the role's
+  connection as `uri` (`uri/4`).
   """
   @spec password(t(), role(), String.t(), String.t(), located()) :: map()
   def password(binding, role, password, namespace, settings) do
-    {labels, data} =
+    {name, labels, data} =
       if namespace == @data,
-        do: {Map.put(labels(binding), "cnpg.io/reload", "true"), %{}},
-        else: {labels(binding), %{"uri" => uri(binding, role, password, settings)}}
+        do:
+          {data_secret_name(binding, role, settings),
+           Map.put(labels(binding), "cnpg.io/reload", "true"), %{}},
+        else:
+          {secret_name(binding, role), labels(binding),
+           %{"uri" => uri(binding, role, password, settings)}}
 
     %{
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "kubernetes.io/basic-auth",
       "metadata" => %{
-        "name" => secret_name(binding, role),
+        "name" => name,
         "namespace" => namespace,
         "labels" => labels
       },
