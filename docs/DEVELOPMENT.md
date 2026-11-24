@@ -324,8 +324,10 @@ fetches EHOS's own dependencies, the ehosctl release and, in the full tier, `led
 These are in private repositories. The job reads them with one token, which the workflow
 `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App. The token can
 read only those repositories, for 1 hour. Every job that reads a private repository gets its token
-in the same way, through `.github/actions/ci-token`. Only that workflow can use the key of the App,
-which is a secret of the `ci-app` environment.
+in the same way, through `.github/actions/ci-token`. No other workflow names the key of the App.
+The key is still a secret of the repository, which every workflow can read, until an administrator
+moves it into the `ci-app` environment
+([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs

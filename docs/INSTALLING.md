@@ -1550,7 +1550,7 @@ The images are pulled, and eh-os's releases read, with the job's own token, so n
 stored; the `ehos-ledger` package must grant this repository read access (*Manage Actions access*),
 as for the Cluster job. The job downloads `ehosctl` with a token that can read only ehos-tools.
 The workflow `.github/workflows/ci-token.yml` makes that token on `main` with the `ehos-tools-ci`
-App, whose key is a secret of the `ci-app` environment. Then
+App. Then
 *Actions*, *Server check*, *Run workflow*, with the release to install and, for Stage 13's closing
 test, the one to upgrade to. The job's summary holds the steps and their times.
 

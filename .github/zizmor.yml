@@ -1,6 +1,0 @@
-# zizmor reads this file; CI's Workflows job runs it (ci.yml).
-rules:
-  # The `$/` form of a local action, which this audit asks for, is refused by actionlint, which the
-  # same job runs. `./.github/actions/ci-token` (D-197) stays until actionlint reads it.
-  self-repository:
-    disable: true

@@ -101,6 +101,16 @@ GitHub.
 - Bad, because a job that asks for a token needs `actions: write`, to start the workflow and delete
   the artifact. A branch could give its jobs that permission anyway, since it writes their
   `permissions:`.
+- Bad, because the job's own token, with `actions: write`, goes further than the branch. The
+  Cluster job writes it into the cluster as the pull credential for `ghcr.io`, which the operator
+  copies into every environment, and the server check puts it on the server it makes. Whatever
+  reads that credential until the job ends can ask this workflow for a read token, and start,
+  cancel or delete runs, caches and artifacts. Before, that credential could only read packages
+  and contents. A job that only fetches a token, in front of the one that runs the code, would
+  keep the permission out of it, at the cost of a second way to pass the token on.
+- Bad, because a job that checks out another commit than the run's own, a full Cluster run of a
+  given commit or a release, reads the action from the run's own commit in a second, sparse
+  checkout.
 - Bad, because a pull request that changes `ci-token.yml` or the action is tested against `main`'s
   copy of the workflow; its own copy runs only once merged. The first pull request that added the
   workflow could not use it.

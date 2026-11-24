@@ -265,7 +265,8 @@ jobs:
     name: Prepare
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # D-197: up to 5 of them wait for the token.
+    timeout-minutes: 20
     permissions:
       contents: read
       # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
@@ -308,8 +309,17 @@ jobs:
 
       # D-72, D-123: ehos_design comes from ehos-tools and eh_os_contract_graph from eh-os-contract,
       # which are private; see ci.yml's Check job.
+      # D-197: the action as this run's own commit has it. The checkout above may be of another
+      # commit, which may lack it or ask in another way.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-token
+          sparse-checkout: .github/actions/ci-token
+          persist-credentials: false
+
       - id: ehos-tools
-        uses: ./.github/actions/ci-token
+        uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
           repositories: ehos-tools,eh-os-contract
           github-token: ${{ github.token }}

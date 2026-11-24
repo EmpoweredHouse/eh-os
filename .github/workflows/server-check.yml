@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The bound on what a run can cost: setting up (about ten minutes, without a build cache), the
     # check's 60, then the 25 `down` may need, with room so the job's bound never cuts `down` off.
+    # Each of the three tokens may wait up to 5 minutes for ci-token.yml (D-197).
     timeout-minutes: 120
     # D-85: the cloud's credentials and the state passphrase are this environment's secrets, so
     # its protection rules (reviewers, the branches it may run from) gate them.
@@ -90,7 +91,7 @@ jobs:
       # ehos_design and eh_os_contract_graph, from the private ehos-tools and eh-os-contract, as in
       # CI's jobs (D-72, D-123).
       - id: ehos-tools
-        uses: ./.github/actions/ci-token
+        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
           repositories: ehos-tools,eh-os-contract
           github-token: ${{ github.token }}
@@ -139,7 +140,7 @@ jobs:
       # ehosctl is downloaded from ehos-tools' release, private, with a token that reads it alone,
       # minted here: the check starts within minutes, and the token lives an hour.
       - id: ehosctl-release
-        uses: ./.github/actions/ci-token
+        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
           repositories: ehos-tools
           github-token: ${{ github.token }}
@@ -181,7 +182,7 @@ jobs:
       # its hour by now.
       - id: ehosctl-release-down
         if: always()
-        uses: ./.github/actions/ci-token
+        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
           repositories: ehos-tools
           github-token: ${{ github.token }}
