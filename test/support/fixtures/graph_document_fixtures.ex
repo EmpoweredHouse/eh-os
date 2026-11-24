@@ -5,7 +5,7 @@ defmodule Ehos.GraphDocumentFixtures do
   D-134, its contracts' documents and eh-os-contract's fixtures of other domains' parts.
   """
 
-  @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
+  @fixtures Path.join(Mix.Project.deps_paths()[:ehos_contract_graph], "test/fixtures")
 
   @doc "The bytes of eh-os-contract's fixture document of the domain `name`."
   def graph_fixture(name \\ "ledger"),

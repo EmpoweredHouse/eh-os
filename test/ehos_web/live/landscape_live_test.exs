@@ -332,7 +332,7 @@ defmodule EhosWeb.LandscapeLiveTest do
 
     assert document |> LazyHTML.query("[style]") |> Enum.to_list() == []
     assert document |> LazyHTML.query("script, style") |> Enum.to_list() == []
-    assert document |> LazyHTML.query("[phx-hook=EhOsContractGraph]") |> Enum.count() == 1
+    assert document |> LazyHTML.query("[phx-hook=EhosContractGraph]") |> Enum.count() == 1
   end
 
   test "is offered on the environment's page and on the application's tab there", c do

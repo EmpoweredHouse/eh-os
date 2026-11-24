@@ -2,7 +2,7 @@ defmodule EhosWeb.DeploymentGraphLive do
   @moduledoc """
   Draws a deployment's domain from the graph documents it carried (D-134): its contracts and
   process modules, and from there a contract's commands, events, rules, read models and queries, a
-  unit's lifecycle and a process module's stages, by eh_os_contract_graph's explorer, the
+  unit's lifecycle and a process module's stages, by ehos_contract_graph's explorer, the
   component the application's own dashboard draws with, with none of the log's numbers.
 
   `?domain=` names the domain by its module, the first the deployment carried when it is left
@@ -97,7 +97,7 @@ defmodule EhosWeb.DeploymentGraphLive do
 
       <%= if @module do %>
         <.live_component
-          module={EhOsContract.GraphRenderer.Explorer}
+          module={EhosContract.GraphRenderer.Explorer}
           id={"graph-explorer-#{@module}"}
           domain={@module}
           at={@at}

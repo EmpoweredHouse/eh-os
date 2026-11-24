@@ -15,7 +15,7 @@ defmodule Ehos.Deployments.LandscapeDrawing do
   alias Ehos.Environments.Environment
   alias Ehos.Landscape
   alias Ehos.Repo
-  alias EhOsContract.GraphRenderer.Landscape, as: Join
+  alias EhosContract.GraphRenderer.Landscape, as: Join
 
   @spec description(Ecto.UUID.t(), Ecto.UUID.t()) ::
           :described | :none | {:unread, [pos_integer()]} | nil

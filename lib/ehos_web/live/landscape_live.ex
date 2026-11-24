@@ -3,7 +3,7 @@ defmodule EhosWeb.LandscapeLive do
   Draws an environment's landscape (D-123): its applications as one system, a box for each domain
   whose document an active deployment carried, empty where it publishes and subscribes to nothing,
   a dashed one for an application whose active deployment carried none, which leads to its page,
-  and between the boxes each name an event is published under, drawn by eh_os_contract_graph's
+  and between the boxes each name an event is published under, drawn by ehos_contract_graph's
   canvas from `Ehos.Deployments.landscape_of_environment/2`; beside it, what the picture leaves
   out, with how many applications running there the reader may not see, and each application named
   leads to its page. A box's domain, and a contract in it, opens on the page of the deployment it
@@ -90,12 +90,12 @@ defmodule EhosWeb.LandscapeLive do
         <% true -> %>
           <section id="landscape" class="space-y-2">
             <.live_component
-              module={EhOsContract.GraphRenderer.Canvas}
+              module={EhosContract.GraphRenderer.Canvas}
               id="landscape-canvas"
               document={@landscape.landscape}
               view={:landscape}
               link={opener(@landscape.deployments)}
-              select={EhOsContract.GraphRenderer.Landscape.box(@landscape.landscape, @application)}
+              select={EhosContract.GraphRenderer.Landscape.box(@landscape.landscape, @application)}
             />
             <p id="landscape-drawn" class="text-sm text-fg-secondary">
               Drawn applications: <.application_links names={@landscape.drawn} />

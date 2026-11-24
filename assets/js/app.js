@@ -27,15 +27,15 @@ import {hooks as colocatedHooks} from "phoenix-colocated/ehos"
 import {hooks as designHooks} from "phoenix-colocated/ehos_design"
 import topbar from "../vendor/topbar"
 
-// D-123, #799: the graph canvas's hook, from eh_os_contract_graph: its layout, pan, zoom and
+// D-123, #799: the graph canvas's hook, from ehos_contract_graph: its layout, pan, zoom and
 // panels. Its code is imported on the first mount of a canvas, into a chunk of its own, so a page
 // that draws nothing never fetches it. Each of LiveView's callbacks runs the hook's once that code
 // is there, and the hook's other functions, which its callbacks call on `this`, are put on it then,
 // never over what LiveView gives a hook. A chunk that cannot be fetched, as when a deployment
 // replaced it meanwhile, is said in the browser's console, and the canvas stays as the server drew it.
 const graphHook = () =>
-  import("../../deps/eh_os_contract_graph/packages/eh_os_contract_graph/priv/static/eh_os_contract_graph.esm.js")
-    .then(module => module.EhOsContractGraph)
+  import("../../deps/ehos_contract_graph/packages/ehos_contract_graph/priv/static/ehos_contract_graph.esm.js")
+    .then(module => module.EhosContractGraph)
     .catch(error => {
       console.error("The graph canvas's code could not be loaded; reload the page.", error)
       return {}
@@ -43,7 +43,7 @@ const graphHook = () =>
 
 const callbacks = ["mounted", "beforeUpdate", "updated", "destroyed", "disconnected", "reconnected"]
 
-const EhOsContractGraph = Object.fromEntries(callbacks.map(name => [name, function () {
+const EhosContractGraph = Object.fromEntries(callbacks.map(name => [name, function () {
   if (name === "mounted") {
     this._ehosGraph = graphHook().then(hook => {
       for (const [key, value] of Object.entries(hook)) {
@@ -61,7 +61,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, ...designHooks, EhOsContractGraph},
+  hooks: {...colocatedHooks, ...designHooks, EhosContractGraph},
 })
 
 // Show progress bar on live navigation and form submits

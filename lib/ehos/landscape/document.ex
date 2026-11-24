@@ -21,8 +21,8 @@ defmodule Ehos.Landscape.Document do
      schema of the other name changes every document's digest once);
   5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
      and reads each against its own definition in the schema;
-  6. drops what the format's schema, as the `eh_os_contract_graph` EHOS pins carries it
-     (`EhOsContract.GraphRenderer.schema_path/0`), does not know: a key, and a kind of node or
+  6. drops what the format's schema, as the `ehos_contract_graph` EHOS pins carries it
+     (`EhosContract.GraphRenderer.schema_path/0`), does not know: a key, and a kind of node or
      relation, alone; a node or relation holding a value the schema does not know,
      anywhere inside it, whole; and then every node and relation that names one dropped, so nothing
      kept points at nothing;
@@ -43,7 +43,7 @@ defmodule Ehos.Landscape.Document do
 
   # #701: the schema of the package that draws the documents, read when EHOS is compiled, so moving
   # its pin is all a newer format needs.
-  @source EhOsContract.GraphRenderer.schema_path()
+  @source EhosContract.GraphRenderer.schema_path()
   @external_resource @source
   @schema @source |> File.read!() |> Jason.decode!()
   @defs @schema["$defs"]
