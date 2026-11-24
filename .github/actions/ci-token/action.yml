@@ -50,9 +50,9 @@ runs:
         runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci-token.yml/runs?event=workflow_dispatch&branch=main&created=%3E%3D$since&per_page=100"
         # A tag named main reports the same branch, so a run counts only when its commit is on main,
         # whose copy of the workflow only the environment's rule lets mint. A run whose commit is
-        # not on main, whose artifact is missing, or whose token does not decrypt to an installation
-        # token was not made for this job: it is passed over for good. An error of the API leaves
-        # the run to be tried on the next pass.
+        # not on main, or whose token does not decrypt to an installation token, was not made for
+        # this job: it is passed over for good. An error of the API, or an artifact not listed yet,
+        # leaves the run to be tried on the next pass.
         token=""
         rejected=" "
         for _ in $(seq 30); do
@@ -71,10 +71,9 @@ runs:
             fi
             artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=$name" \
               --jq '.artifacts[0].id // empty' 2>/dev/null) || continue
-            if [ -z "$artifact" ]; then
-              rejected="$rejected$run "
-              continue
-            fi
+            # Only main's copy of the workflow uploads into that run, so a list that is still
+            # empty just after the run ended is tried again, not passed over.
+            [ -n "$artifact" ] || continue
             rm -f "$dir/token.zip" "$dir/token.bin"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" >"$dir/token.zip" 2>/dev/null &&
               unzip -q "$dir/token.zip" token.bin -d "$dir" 2>/dev/null || continue
