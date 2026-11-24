@@ -55,8 +55,10 @@ Two facts frame every option below:
 Access of each person's own therefore stops a person who leaves and left nothing behind, and a
 kubeconfig copied off a workstation once its certificate has expired. It does not stop a person who,
 while they had access, copied a key or made such access, nor the holder of a stolen certificate who
-does so within its lifetime. `admin list` below shows what it can of that access; ending what it
-cannot remove is the rotation of #1115, or a server made again.
+does so within its lifetime. A rotation of the cluster's keys (#1115) ends the certificates the
+rotated CA signed and the old server token. What was made through the API, a ServiceAccount, a
+binding, a workload, a key written on the host, ends only when someone finds and deletes it, or
+when the server is made again; `admin list` below shows what it can of it.
 
 ## Decision drivers
 
@@ -123,10 +125,12 @@ later levels of #1840.
   the API server adds only `system:authenticated`. It sends the CSR over SSH and creates a `CertificateSigningRequest` with
   `signerName: kubernetes.io/kube-apiserver-client`, `usages: [client auth]` and
   `expirationSeconds: 43200`.
-- **`ehosctl` approves it on the server, as root**, through `sudo k3s kubectl certificate
-  approve`, naming the CSR by its uid, so that a CSR replaced in between is not approved. Before, the
-  workstation checks that the CSR is the one it made: its own name and id, no group, the lifetime
-  above. The check stops mistakes, not people: every administrator has root and can approve any
+- **`ehosctl` approves it on the server, as root**, through `sudo k3s kubectl`: it reads the CSR,
+  adds the `Approved` condition, and writes it to the CSR's `approval` subresource with the
+  `metadata.uid` and `resourceVersion` it read, so that the API server refuses a CSR replaced in
+  between. Before, the workstation checks that the CSR is the one it made: its own public key, its
+  own name and id, no group, the signer, the usage and the lifetime above; it checks its public key
+  again in the certificate it is issued. The check stops mistakes, not people: every administrator has root and can approve any
   CSR. k3s's controller manager signs it with the client CA
   (`cluster-signing-kube-apiserver-client-cert-file`, k3s `pkg/daemons/control/server.go`). The
   CSR object stays until the controller manager removes it, an hour after its approval.
@@ -194,8 +198,8 @@ run by an administrator over SSH:
 | Command | What it changes |
 | --- | --- |
 | `admin add <name> --public-key <file>` | Makes the id, adds the line to `authorized_keys`, then the ClusterRoleBinding. The new administrator then runs `tunnel --administrator <name>` from their own workstation. |
-| `admin remove <name>` | Deletes every ClusterRoleBinding and RoleBinding whose subjects name the person's user, labelled or not, then their line in `authorized_keys`. Either may be missing, as the binding of `shared` is. |
-| `admin list` | Every line in `authorized_keys`, named or not; every subject bound to `cluster-admin` other than k3s's own; the CSRs the cluster still lists; and any person in one place but not the other. `ehosctl doctor` reports the same. |
+| `admin remove <name>` | Removes every user `ehos-administrator:<name>:…`, of any id, from every ClusterRoleBinding and RoleBinding, labelled or not, deleting a binding only when no subject is left; then their line in `authorized_keys`. Either may be missing, as the binding of `shared` is. |
+| `admin list` | Every line in `authorized_keys`, named or not; every subject bound to `cluster-admin`, or to a role that grants every verb on every resource, other than k3s's own; the CSRs the cluster still lists; and any person in one place but not the other. `ehosctl doctor` reports the same. |
 
 - `admin add` and `admin remove` need SSH alone: no `tofu`, no cloud credential. They read the
   server's address from the state, as `tunnel` does, so they need the state passphrase.
@@ -210,7 +214,8 @@ run by an administrator over SSH:
   - `--ssh-from`, narrowed with `up` to the others' addresses, which changes the firewall in place;
   - what `admin list` shows that nobody else made.
 - `handover` ([ehos-tools#1105](https://github.com/EmpoweredHouse/ehos-tools/issues/1105)) is
-  `admin add` followed by `admin remove`.
+  `admin add` followed by `admin remove`, which the remaining administrator runs: `ehosctl` refuses a
+  file without the session's own key.
 
 ### Existing installations
 
@@ -219,24 +224,32 @@ An existing installation has the shared key in `authorized_keys`, unnamed, and t
 server, none through `tofu apply`:
 
 1. **Each administrator gets access of their own.** One administrator runs `admin add` for every
-   person, each with a new key of their own. Each person then runs `tunnel` with it, which issues
-   their certificate and replaces the copied kubeconfig on their workstation. The shared key stays,
-   named `ehos-administrator:shared`, so nobody is locked out on the way.
+   person, each with a new key of their own. Each person then runs `tunnel --administrator <name>`
+   with it, which records their name and id in place of the copied folder's, issues their
+   certificate and replaces the copied kubeconfig on their workstation. The shared key stays, named
+   `ehos-administrator:shared`, so nobody is locked out on the way. `shared` is a reserved name,
+   with no id and no binding, which `admin add` refuses. On GCP the guest agent's line for the
+   shared key stays as the agent wrote it, and `ehosctl` adds its own named line beside it.
 2. **The shared SSH key goes.** On GCP, `up --provisioning-key` with one administrator's own key
    first moves the metadata's key in place. Then `admin remove shared`. On AWS, Oracle and OVHcloud the
    shared public key stays in the instance's metadata or key pair, where it logs nobody in.
 3. **The shared certificate ends.** It cannot be revoked, only made untrusted. `ehosctl` does this
    as one command, once `admin list` shows an administrator of their own and the shared key gone:
-   - It copies `server/tls` and k3s's server token aside on the server.
+   - It stops k3s and copies `/var/lib/rancher/k3s/server` aside whole: the CAs in `tls`, the
+     server token, and the datastore in `db`, where `rotate-ca` and `token rotate` write the
+     bootstrap data. Then it starts k3s.
    - It replaces the client CA with `k3s certificate rotate-ca` (`--path`, and `--force`, since the
      new CA is not cross-signed), and k3s's server token with `k3s token rotate`, which the
      bootstrap data, the CA keys among it, is encrypted with.
-   - It restarts k3s. If k3s does not start, it puts the copy back and starts k3s again.
+   - It restarts k3s. If k3s does not start, it stops k3s, puts the whole copy back and starts k3s
+     again.
 
    On the one node, the API server is down while k3s restarts. Every certificate the old CA signed
    stops working, the ones of each person included, and each administrator runs `tunnel` again.
    The step keeps the server CA, the request-header CA and the service-account key, so pods and
-   their tokens are not affected. It does not end a ServiceAccount token, a binding or a workload
+   their tokens are not affected. So it does not end what a copy of those keys gives: the
+   request-header CA's key lets whoever reaches the API server act as `system:masters`, and the
+   service-account key mints tokens. Nor does it end a ServiceAccount token, a binding or a workload
    that someone made; `admin list` shows the bindings.
 
 A new server starts in the end state: its first administrator is named by `up`, and no copy of
@@ -258,8 +271,10 @@ k3s's admin file ever leaves it.
   that outlasts it: an administrator, or the holder of a stolen certificate within its 12 hours,
   can copy a CA key or the server token, mint a certificate for another name valid up to a year,
   or make a ServiceAccount, a binding or a pod that keeps access. Mitigation: `admin list` and
-  `doctor` show the bindings, the keys and the CSRs; the rotation of #1115, which step 3 above is
-  the first form of, ends what they cannot. The record says so rather than claiming more.
+  `doctor` show the bindings, the keys and the CSRs, for someone to delete; the rotation of #1115,
+  which step 3 above is the first form of, ends the certificates of a rotated CA and the old server
+  token; what neither ends, a server made again does. The record says so rather than claiming
+  more.
 - Bad, because removing a person from the server leaves the cloud account's ways back in, their copy
   of the state, and their open sessions. Mitigation: the guide's steps for a person who leaves.
 - Bad, because step 3 stops the API server on a one-node server for a k3s restart. Mitigation: it
@@ -376,8 +391,10 @@ the binding is to `cluster-admin`.
   ([D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)):
   auto-unseal through the cloud's KMS is level 3 of #1840.
 - **The CA keys, the service-account key, k3s's server token and its secrets-encryption key on
-  the host**, which root can copy, and **the access `cluster-admin` can make** (the context above):
-  their rotation after a person leaves is #1115.
+  the host**, which root can copy: their rotation after a person leaves is #1115. Step 3 keeps the
+  request-header CA and the service-account key.
+- **The access `cluster-admin` can make** (the context above), which no rotation ends: `admin list`
+  shows what it can, and a server made again ends the rest.
 - **Access to the cloud account**, which is the provider's IAM: GCP's metadata, AWS's EC2 Instance
   Connect, the serial console, and a server made again. And `--ssh-from` as wide as a `/16`.
 - **A narrower everyday role than `cluster-admin`, a signing duration shorter than a year in k3s's
@@ -416,8 +433,10 @@ the binding is to `cluster-admin`.
 - That k3s signs a CSR for an Ed25519 key.
 - That `k3s token rotate` on one server makes the bootstrap data unreadable with the old token,
   and how it works with `rotate-ca` in one restart.
-- That putting `server/tls` and the token back starts k3s with the old CAs after a failed
-  rotation.
+- That putting the whole `server` folder back, with k3s stopped, starts k3s with the old CAs and
+  token after a failed rotation.
+- That `k3s token rotate` works on the SQLite datastore these servers use.
+- That the API server refuses an approval whose `uid` or `resourceVersion` no longer matches.
 - That a reboot on AWS, Oracle and OVHcloud does not write the provisioning key again (cloud-init's
   SSH module runs once per instance).
 

@@ -60,8 +60,9 @@ certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
 Each installation administrator reaches the server with an SSH key of their own, and the cluster
 with a certificate of their own that lasts 12 hours. Removing their role binding in the cluster
-ends what their certificates can do at once. It does not end access they made while they had it,
-which only a rotation of the cluster's keys ends. k3s's admin kubeconfig stays on the server, and an
+ends what their certificates can do at once. It does not end access they made or copied while
+they had it: a rotation of the cluster's keys ends some of it, and the rest ends only when someone
+finds and deletes it, or the server is made again. k3s's admin kubeconfig stays on the server, and an
 installation always has at least one administrator
 ([D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md)).
 What runs falls short of this: every administrator holds the same SSH key, which gives root, and
