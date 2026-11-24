@@ -379,7 +379,10 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
 Decided under [#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836). Accepted by the user
 on 24 November 2026, who chose: an installation always has at least one administrator, and removing
 the one before the last is allowed with a warning; the client CA's rotation is an `ehosctl` command;
-the binding is to `cluster-admin`.
+the binding is to `cluster-admin`. The two reviews before its pull request then changed it: what
+removal does not end, an id in each user, `up --provisioning-key`, the server token's rotation and
+the rollback of step 3, and what `admin remove` and `admin list` cover. The user accepted it as
+changed the same day.
 
 **What this does not solve**, each left where it is tracked:
 
