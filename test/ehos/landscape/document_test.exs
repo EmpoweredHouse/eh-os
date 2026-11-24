@@ -254,8 +254,8 @@ defmodule Ehos.Landscape.DocumentTest do
 
     test "with a schema not of the format's form" do
       for schema <- ~w(eh_os_contract.graph.v0 eh_os_contract.graph.v01 eh_os_contract.graph.v1.0
-                       ehos_contract.graph.V2 eh_os_contract.graph.v10000 graph.v1
-                       ehos_contract.graph.v0 ehos_contract.graph.v10000 ehoscontract.graph.v1
+                       eh_os_contract.graph.V2 ehos_contract.graph.V2 eh_os_contract.graph.v10000
+                       graph.v1 ehos_contract.graph.v0 ehos_contract.graph.v10000 ehoscontract.graph.v1
                        eh-os-contract.graph.v1 xehos_contract.graph.v1) do
         assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "schema", schema)),
                schema
