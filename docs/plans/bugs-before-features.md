@@ -15,7 +15,7 @@ either loses work without a word or lets someone in who should not be.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 1 · A generated project runs the queue of its effects and timers | ☐ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424) |
-| 2 · The log-in form limits failed attempts | ◐ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385) |
+| 2 · The log-in form limits failed attempts | ☑ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385); [#1833](https://github.com/EmpoweredHouse/eh-os/pull/1833) |
 | 3 · The keeper pulls a private image and sweeps every instance | ◐ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604) |
 | 4 · A branch cannot read the key of the CI GitHub App | ☐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394) |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
@@ -23,9 +23,9 @@ either loses work without a word or lets someone in who should not be.
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
 | 8 · OpenAPI describes no query the Plug cannot read | ☐ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618) |
 
-**Current:** step 3 has started.
+**Current:** step 2 is done; step 3 has started.
 
-**Next:** steps 1, 2 and 3. They need no decision of the user, change different repositories or
+**Next:** steps 1 and 3. They need no decision of the user, change different repositories or
 files, and may run at the same time.
 
 The steps fall in four groups:
