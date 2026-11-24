@@ -94,20 +94,27 @@ jobs:
           skip-token-revoke: "true" # zizmor: ignore[github-app]
 
       # Only the job that holds the private half can read the artifact; it lasts a day at most, and
-      # the requesting job deletes it once read.
+      # the requesting job deletes it once read. An installation token is longer than RSA-OAEP takes
+      # in one block, so a random AES-256 key encrypts the token, and the request's key that key.
+      # The log shows the token's length, never the token.
       - name: Encrypt the token to the request's key
         env:
           TOKEN: ${{ steps.token.outputs.token }}
           DIR: ${{ steps.request.outputs.dir }}
         run: |
           set -euo pipefail
+          echo "The token has ${#TOKEN} characters"
+          key=$(openssl rand -hex 32)
+          iv=$(openssl rand -hex 16)
           printf '%s' "$TOKEN" |
+            openssl enc -aes-256-cbc -K "$key" -iv "$iv" -out "$DIR/out/token.enc"
+          printf '%s%s' "$key" "$iv" |
             openssl pkeyutl -encrypt -pubin -inkey "$DIR/public.pem" \
-              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "$DIR/out/token.bin"
+              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "$DIR/out/key.bin"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ci-token-${{ steps.request.outputs.request }}
-          path: ${{ steps.request.outputs.dir }}/out/token.bin
+          path: ${{ steps.request.outputs.dir }}/out/
           if-no-files-found: error
           retention-days: 1
