@@ -29,9 +29,11 @@ to its own next version, and the tag follows the engine's. So every release move
 that releases another package alone gives the engine a patch whose section says so, and a version
 already released at an earlier tag is not released again.
 
-Until v0.16.0 the component was `eh_os_contract`, in the repository eh-os-contract, and its
-releases' `release.json` name it so. Its plugin's tags before `ehos-contract-plugin-v0.15.0` are
-`eh-os-contract-plugin-vX.Y.Z`.
+Until v0.16.0 the component was `eh_os_contract`, in the repository eh-os-contract. The
+`release.json` of each earlier release names the component, its packages (`eh_os_contract_auth`
+and the others) and the interfaces it produces (`eh_os_contract.api/v1`,
+`eh_os_contract.graph/v1`) by that name. Its plugin's tags before `ehos-contract-plugin-v0.15.0`
+are `eh-os-contract-plugin-vX.Y.Z`.
 
 In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `ehosctl` as
 `github:EmpoweredHouse/ehos-tools` and takes the release GitHub marks latest.
