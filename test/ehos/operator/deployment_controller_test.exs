@@ -1454,23 +1454,33 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Secret", "ehos-data", @app_secret)
     end
 
-    # D-196: a removal decided before the place was recorded says nothing of it: nothing is dropped,
-    # and the message says how the removal goes.
-    test "drops nothing for a binding that does not say its place, and says how to let it go",
+    # D-196: a removal decided before the place was recorded says nothing of it: nothing is dropped
+    # until the administrator writes the place, which the definition admits; then it goes on.
+    test "drops nothing for a binding that does not say its place, until it is written",
          %{cluster: cluster} do
       provisioned_to_remove(cluster)
 
-      deleted = deployment(deleting: true) |> reclaiming()
-      run(:reconcile, deleted)
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
 
       assert_received {:status_applied, "ledger-production", status}
 
-      assert %{"reason" => "ResourceMoved", "message" => message} =
-               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+      assert Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+             |> Map.take(["reason", "message"]) == %{
+               "reason" => "ResourceMoved",
+               "message" =>
+                 "The deployment does not say where EHOS made the data of " <>
+                   "ehos_ledger_production: it was decided before EHOS recorded it, and the " <>
+                   "installation's values list shared as a database outside the installation. " <>
+                   "EHOS drops nothing there until the administrator of the cluster writes the " <>
+                   "entry's place into the deployment's spec.data.location."
+             }
 
-      assert message =~ "removes the finalizer of the deployment's object"
       refute_received {:finalizers, []}
       refute removal_job(cluster, :before_reclaim)
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+
+      assert %{"reason" => "Reclaiming"} = removed_pass()
+      assert removal_job(cluster, :before_reclaim)
     end
 
     # D-196: on a database marked gone, which drops nothing there, a binding made on an instance of

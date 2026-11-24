@@ -1213,7 +1213,7 @@ defmodule Ehos.Deployments do
            reclaim: environment.type == :ephemeral and not is_nil(environment.application_id),
            ready: not is_nil(binding.data_ready_at),
            # D-196: where the register says the data is, which the operator acts at alone, read
-           # again after the claim locked the resource's row: `resource` was read before.
+           # after the claim: the register refuses a list that moves a bound resource.
            location: Resources.location(resource.name)
          }}
 

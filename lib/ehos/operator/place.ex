@@ -13,7 +13,8 @@ defmodule Ehos.Operator.Place do
   host with one trailing dot are one place, as the register counts them. A `location` that is
   nil, written before it was recorded, is read as an instance's: a deployment on an instance goes
   on, and one on a database outside the installation waits until it is deployed again; its
-  removal waits until someone removes the finalizer by hand.
+  removal waits until the administrator of the cluster writes the place into its object, which
+  the definition admits on an object that has none.
 
   The comparison holds against a mistake. An operator someone has taken over skips it; a
   governance plane someone has taken over can make it refuse, or agree with the settings, and
@@ -92,8 +93,8 @@ defmodule Ehos.Operator.Place do
 
   defp way_out(:removal),
     do:
-      "EHOS drops nothing there. To let the removal go, the administrator of the cluster " <>
-        "removes the finalizer of the deployment's object; its data stays on the database."
+      "EHOS drops nothing there until the administrator of the cluster writes the entry's " <>
+        "place into the deployment's spec.data.location."
 
   defp said(resource, %{provider: :cloudnativepg}), do: "the instance #{resource}"
 
