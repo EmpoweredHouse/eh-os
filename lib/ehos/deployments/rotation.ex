@@ -184,8 +184,9 @@ defmodule Ehos.Deployments.Rotation do
   # first deployment, may not have said it, which its activation has recorded since, and a rotation
   # that did not say it would make an empty schema where the data is gone. Data dropped with its
   # deployment is never said ready (Cluster.put_data/4). Under the lock that forgetting it takes.
-  defp data_as_bound(%Deployment{spec: %{"data" => %{"reclaim" => _drops}}} = latest),
-    do: latest.spec
+  # D-196: and where the register says the data is, into every spec with data.
+  defp data_as_bound(%Deployment{spec: %{"data" => %{"reclaim" => _drops} = data} = spec}),
+    do: Map.put(spec, "data", Resources.located(data))
 
   defp data_as_bound(%Deployment{spec: %{"data" => %{"schema" => schema} = data} = spec} = latest) do
     data =
@@ -193,7 +194,7 @@ defmodule Ehos.Deployments.Rotation do
         do: Map.put(data, "ready", true),
         else: Map.delete(data, "ready")
 
-    Map.put(spec, "data", data)
+    Map.put(spec, "data", Resources.located(data))
   end
 
   defp data_as_bound(%Deployment{spec: spec}), do: spec

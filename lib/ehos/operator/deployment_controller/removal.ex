@@ -19,7 +19,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       certificate_removed: 5
     ]
 
-  alias Ehos.Operator.{Binding, Environment, Kube, SessionRole, Workload}
+  alias Ehos.Operator.{Binding, Environment, Kube, Place, SessionRole, Workload}
   alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
   alias Ehos.Operator.DeploymentController.Removal.External
 
@@ -78,7 +78,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
   def reclaimed(conn, resource) do
     with %Binding{reclaim: true} = binding <- valid_binding(resource),
          :reclaim <- production_kept(conn, binding),
-         :ok <- schema_not_shared(conn, binding, resource) do
+         :ok <- schema_not_shared(conn, binding, resource),
+         :ok <- placed(binding) do
       if outside?(binding),
         do: outside_reclaimed(conn, binding, resource),
         else: installed_reclaimed(conn, binding, resource)
@@ -89,6 +90,16 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       nil -> :ok
       %Binding{reclaim: false} -> :ok
       :kept -> :ok
+    end
+  end
+
+  # D-196: nothing is dropped, and no password deleted, but where the governance plane resolved the
+  # binding. On a database marked gone, which drops nothing there, only the provider is asked.
+  defp placed(binding) do
+    with {:ok, settings} <- Target.settings() do
+      if match?(%{gone: true}, Map.get(settings.external_resources, binding.resource)),
+        do: Place.outside(binding, settings),
+        else: Place.agrees(binding, settings)
     end
   end
 

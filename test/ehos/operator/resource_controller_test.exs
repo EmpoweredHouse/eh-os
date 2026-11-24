@@ -433,6 +433,8 @@ defmodule Ehos.Operator.ResourceControllerTest do
     end
 
     test "says the check Jobs cannot be read" do
+      mock_bound([])
+
       expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", _labels ->
         {:error, :timeout}
       end)
@@ -584,9 +586,22 @@ defmodule Ehos.Operator.ResourceControllerTest do
   end
 
   defp mock_jobs(jobs) do
+    mock_bound([])
+
     expect(KubeMock, :list, fn _conn, "batch/v1", "Job", "ehos-data", labels ->
       assert labels == %{"ehos.empowered.house/resource-check" => "billing-db"}
       {:ok, jobs}
+    end)
+  end
+
+  # D-196: the deployments bound to the resource, whose places hold its check.
+  defp mock_bound(deployments) do
+    expect(KubeMock, :list, fn _conn,
+                               "ehos.empowered.house/v1alpha1",
+                               "EhosDeployment",
+                               "ehos-system",
+                               %{"ehos.empowered.house/resource" => "billing-db"} ->
+      {:ok, deployments}
     end)
   end
 

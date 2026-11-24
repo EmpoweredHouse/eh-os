@@ -5,7 +5,7 @@ defmodule Ehos.Deployments.Realisation do
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
   alias Ehos.Deployments.{Calling, Cluster, Deployment, Locks, Serving}
-  alias Ehos.Repo
+  alias Ehos.{Repo, Resources}
 
   import Ecto.Query, only: [from: 2]
 
@@ -148,6 +148,7 @@ defmodule Ehos.Deployments.Realisation do
     %{"application" => application, "environment" => environment} =
       spec =
       deployment.spec
+      |> located()
       |> Serving.with_domains(deployment)
       |> Calling.with_calls(deployment)
 
@@ -157,6 +158,12 @@ defmodule Ehos.Deployments.Realisation do
       |> confirmed(Cluster.name(application, environment), spec)
     end
   end
+
+  # D-196: a decision made before the place was recorded is written with the register's, so a
+  # write never takes `location` away from an object that has one, which the definition refuses.
+  defp located(%{"data" => %{"location" => _place}} = spec), do: spec
+  defp located(%{"data" => %{} = data} = spec), do: Map.put(spec, "data", Resources.located(data))
+  defp located(spec), do: spec
 
   defp confirmed({:error, :timeout} = timeout, name, spec) do
     if Cluster.current().deployment_spec(name) == {:ok, spec},

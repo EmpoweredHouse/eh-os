@@ -40,8 +40,16 @@ defmodule Ehos.Operator.Binding do
   # recorded it; on a database outside the installation, the provisioning Job then makes no schema.
   # #1737: the governance plane's decision the spec carries, so each deployment there runs its own
   # provisioning Job.
+  # D-196: where the governance plane resolved the binding, which the operator acts at alone; nil
+  # for a spec decided before it was recorded, which `Ehos.Operator.Place` reads as an instance's.
   defstruct @enforce_keys ++
-              [reclaim: false, data_ready: false, environment_type: nil, decision: nil]
+              [
+                reclaim: false,
+                data_ready: false,
+                environment_type: nil,
+                decision: nil,
+                location: nil
+              ]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
@@ -52,8 +60,17 @@ defmodule Ehos.Operator.Binding do
           reclaim: boolean(),
           data_ready: boolean(),
           environment_type: :production | :ephemeral | nil,
-          decision: String.t() | nil
+          decision: String.t() | nil,
+          location: place() | nil
         }
+
+  @typedoc """
+  Where the register says a binding's resource is (D-196): an instance's provider, or a database
+  outside the installation's provider, host, port and database.
+  """
+  @type place ::
+          %{provider: :cloudnativepg}
+          | %{provider: :external, host: String.t(), port: 1..65_535, database: String.t()}
 
   @typedoc """
   The installation's settings (`Ehos.Operator.Environment`): the image the grants Job runs,
@@ -105,7 +122,8 @@ defmodule Ehos.Operator.Binding do
          true <- matches?(resource, @resource_pattern),
          true <- matches?(schema, @schema_pattern),
          # D-63: the governance plane derives the name; this only checks it is the pair's.
-         true <- schema == schema_name(application, environment) do
+         true <- schema == schema_name(application, environment),
+         {:ok, place} <- place(data["location"]) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -114,17 +132,30 @@ defmodule Ehos.Operator.Binding do
          schema: schema,
          reclaim: data["reclaim"] == "delete",
          data_ready: data["ready"] == true,
-         decision: decision(spec["deployment"])
+         decision: decision(spec["deployment"]),
+         location: place
        }}
     else
       _invalid ->
         {:error,
-         "The deployment's data binding names no valid resource, or a schema that is not " <>
-           "ehos_<application>_<environment>."}
+         "The deployment's data binding names no valid resource or place, or a schema that " <>
+           "is not ehos_<application>_<environment>."}
     end
   end
 
   def from_deployment(_deployment), do: :none
+
+  defp place(nil), do: {:ok, nil}
+
+  defp place(%{"provider" => "cloudnativepg"} = place) when map_size(place) == 1,
+    do: {:ok, %{provider: :cloudnativepg}}
+
+  defp place(%{"provider" => "external", "host" => host, "port" => port, "database" => db})
+       when is_binary(host) and host != "" and is_integer(port) and port in 1..65_535 and
+              is_binary(db) and db != "",
+       do: {:ok, %{provider: :external, host: host, port: port, database: db}}
+
+  defp place(_invalid), do: :invalid
 
   defp decision(decision) when is_binary(decision), do: decision
   defp decision(_none), do: nil

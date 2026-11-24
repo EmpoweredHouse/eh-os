@@ -1211,7 +1211,9 @@ defmodule Ehos.Deployments do
            resource: resource.name,
            schema: schema,
            reclaim: environment.type == :ephemeral and not is_nil(environment.application_id),
-           ready: not is_nil(binding.data_ready_at)
+           ready: not is_nil(binding.data_ready_at),
+           # D-196: where the register says the data is, which the operator acts at alone.
+           location: Resources.location(resource.name)
          }}
 
       {:error, {:schema_taken, schema}} ->

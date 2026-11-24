@@ -100,7 +100,7 @@ defmodule Ehos.DerivedNamesPropertiesTest do
                 schema = Resources.schema_name(application, environment) do
         assert Binding.from_deployment(deployment(application, environment, schema)) ==
                  {:error,
-                  "The deployment's data binding names no valid resource, or a schema that is not " <>
+                  "The deployment's data binding names no valid resource or place, or a schema that is not " <>
                     "ehos_<application>_<environment>."}
       end
     end

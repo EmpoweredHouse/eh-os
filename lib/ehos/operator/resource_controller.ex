@@ -38,7 +38,7 @@ defmodule Ehos.Operator.ResourceController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, ClusterRanges, Condition, Kube, ResourceCheck, Settings}
+  alias Ehos.Operator.{Binding, ClusterRanges, Condition, Kube, Place, ResourceCheck, Settings}
   alias Ehos.Operator.ResourceCheckJob
 
   # D-170: a check each hour.
@@ -82,12 +82,14 @@ defmodule Ehos.Operator.ResourceController do
     with {:ok, settings} <- settings(),
          {:ok, entry} <- listed(settings, object),
          :checked <- gone(entry),
+         :ok <- placed(axn.conn, object, settings),
          {:ok, jobs} <- jobs(axn.conn, object) do
       axn |> listed_again() |> checked(entry, settings, jobs)
     else
       :gone -> axn |> listed_again() |> gone_reported()
       {:unknown, reason, message} -> fit(axn, "Unknown", reason, message)
       {:not_listed, message} -> not_listed(axn, message, DateTime.utc_now())
+      {:error, "ResourceMoved", message} -> fit(axn, "False", "ResourceMoved", message)
     end
   end
 
@@ -109,6 +111,43 @@ defmodule Ehos.Operator.ResourceController do
 
       {:ok, entry} ->
         agreed(entry, agrees?(entry, spec))
+    end
+  end
+
+  # D-196: a check runs as the managing role, and grants and takes back groups where it passes. It
+  # runs only where every deployment bound here that says where its data was made says the place
+  # the settings give: an entry no such deployment names may move. One decided before the place
+  # was recorded says nothing, so that it can be deployed again once the check passes.
+  defp placed(conn, %{"metadata" => %{"name" => name}}, settings) do
+    case Kube.current().list(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosDeployment",
+           Ehos.Cluster.namespace(),
+           %{Ehos.Cluster.resource_label() => name}
+         ) do
+      {:ok, deployments} ->
+        deployments
+        |> Enum.flat_map(&placed_binding(&1, name))
+        |> Enum.find_value(:ok, &moved(&1, settings))
+
+      {:error, reason} ->
+        {:unknown, "NotRead",
+         "The deployments bound to #{name} cannot be read: #{Ehos.Cluster.describe(reason)}."}
+    end
+  end
+
+  defp placed_binding(deployment, name) do
+    case Binding.from_deployment(deployment) do
+      {:ok, %Binding{resource: ^name, location: %{}} = binding} -> [binding]
+      _none -> []
+    end
+  end
+
+  defp moved(binding, settings) do
+    case Place.agrees(binding, settings) do
+      :ok -> nil
+      moved -> moved
     end
   end
 

@@ -1522,6 +1522,43 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  Where the register says the resource `name` is (D-196), as a deployment's `spec.data.location`
+  carries it: `%{"provider" => "cloudnativepg"}` for an instance, and the provider with the
+  `host`, `port` and `database` for a database outside the installation; nil for a name the
+  register does not hold. The register refuses a list that moves a resource a binding names
+  (D-187), so the place a deployment is given is the one its data was made at.
+  """
+  @spec location(String.t()) :: map() | nil
+  def location(name) do
+    case Repo.get_by(Resource, name: name) do
+      nil -> nil
+      %Resource{} = resource -> location_of(resource)
+    end
+  end
+
+  @doc """
+  A deployment's `spec.data`, `data`, with the place the register holds for its resource now as
+  `location` (D-196), or as it is when the register does not hold the resource.
+  """
+  @spec located(map()) :: map()
+  def located(%{"resource" => name} = data) do
+    case location(name) do
+      nil -> data
+      location -> Map.put(data, "location", location)
+    end
+  end
+
+  defp location_of(%Resource{provider: "external"} = resource),
+    do: %{
+      "provider" => "external",
+      "host" => resource.host,
+      "port" => resource.port,
+      "database" => resource.database
+    }
+
+  defp location_of(%Resource{provider: provider}), do: %{"provider" => provider}
+
+  @doc """
   Whether the binding of `application_id` in `environment_id` whose schema is `schema` still says
   that a deployment had its data ready (D-170): "Start again without data" forgets it
   (`data_dropped/2`).
