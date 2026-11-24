@@ -80,9 +80,8 @@ defmodule Ehos.Operator.ResourceController do
   def handle_event(%Axn{action: action, resource: object} = axn, _opts)
       when action in [:add, :modify, :reconcile] do
     with {:ok, settings} <- settings(),
-         {:ok, entry} <- listed(settings, object),
+         {:ok, entry} <- listed(axn.conn, settings, object),
          :checked <- gone(entry),
-         :ok <- placed(axn.conn, object, settings),
          {:ok, jobs} <- jobs(axn.conn, object) do
       axn |> listed_again() |> checked(entry, settings, jobs)
     else
@@ -102,15 +101,16 @@ defmodule Ehos.Operator.ResourceController do
     end
   end
 
-  # D-170: the chart's settings say what is checked; the object only asks for it.
-  defp listed(settings, %{"metadata" => %{"name" => name}, "spec" => spec}) do
+  # D-170: the chart's settings say what is checked; the object only asks for it. D-196: a move a
+  # bound deployment's place holds is said before an object the upgrade has not written again.
+  defp listed(conn, settings, %{"metadata" => %{"name" => name}, "spec" => spec} = object) do
     case Map.fetch(settings.external_resources, name) do
       :error ->
         {:not_listed,
          "The installation's values do not list #{name}, so the operator does not check it."}
 
       {:ok, entry} ->
-        agreed(entry, agrees?(entry, spec))
+        with :ok <- placed(conn, object, settings), do: agreed(entry, agrees?(entry, spec))
     end
   end
 

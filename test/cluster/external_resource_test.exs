@@ -397,8 +397,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     test "holds the deployment where it was made when an upgrade without hooks moves its database",
          %{app: app, env_namespace: ns, schema: schema, entries: entries, dir: dir} do
       object = app <> "-" <> String.replace_prefix(ns, "ehos-env-", "")
-      revision = ClusterRelease.revision()
-      on_exit(fn -> ClusterRelease.rollback(revision) end)
+      listed = values_file(%{"dataResources" => %{"external" => Map.values(entries)}}, dir)
+      on_exit(fn -> ClusterRelease.upgrade!(["-f", listed]) end)
       connection = connection!(ns, schema)
       rule = network_rule!(ns, app)
       moved = Map.put(entries["stand-in-fit"], "host", Enum.at(@aliases, 1))

@@ -373,12 +373,13 @@ defmodule Ehos.Operator.ResourceControllerTest do
     assert_received {:created, _job}
   end
 
-  # D-192: the administrator marked it gone for good; KubeMock expects no call, so no Job starts.
+  # D-192: the administrator marked it gone for good; KubeMock expects no create, so no Job starts.
   test "a database marked gone is not checked, and is not fit because it is gone", %{
     settings: settings
   } do
     gone = %{settings | external_resources: %{"billing-db" => Map.put(@entry, :gone, true)}}
     stub(Ehos.Operator.SettingsMock, :environment, fn -> gone end)
+    mock_bound([])
 
     axn =
       run(
@@ -446,9 +447,19 @@ defmodule Ehos.Operator.ResourceControllerTest do
   end
 
   test "an object that differs from the operator's settings waits for the upgrade to finish" do
+    mock_bound([])
     axn = run(object(nil, %{"host" => "other-db.example.com"}))
 
     assert %{"status" => "Unknown", "reason" => "SettingsDiffer"} = condition(axn)
+  end
+
+  # D-196: an upgrade with --no-hooks leaves the object as it was, which differs from the settings;
+  # the move a bound deployment's place holds is said first.
+  test "an object that differs from the settings says a move a bound deployment holds" do
+    mock_bound([bound(%{"host" => "other-db.example.com"})])
+    axn = run(object(nil, %{"host" => "other-db.example.com"}))
+
+    assert %{"status" => "False", "reason" => "ResourceMoved"} = condition(axn)
   end
 
   describe "a pass that cannot do its part" do
