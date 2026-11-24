@@ -12,8 +12,8 @@ consulted: []
 eh-os's CI reads three private repositories: ehos-tools and eh-os-contract for the console's
 dependencies (D-72, D-123) and for the ehosctl release the Cluster job runs, and ehos-ledger for
 Stage 7's closing test. Each job that reads them mints a token with the `ehos-tools-ci` GitHub App,
-from the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. Nine jobs of `ci.yml`,
-the release's `prepare` job and the server check name the key.
+from the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. Nine steps in five jobs
+of `ci.yml`, the release's `prepare` job and three steps of the server check name the key.
 
 A pull request from a branch of this repository runs that branch's own workflow files, with the
 repository's secrets. A branch that changes a workflow can print the key, encoded past the log's
@@ -62,9 +62,14 @@ GitHub.
   key, and uploads it as an artifact that lasts a day at most. It checks nothing out and runs no
   code but its own steps.
 - `.github/actions/ci-token` is what a job calls: it makes a key pair, starts the workflow on
-  `main`, waits for the artifact, decrypts the token, masks it and deletes the artifact.
+  `main`, waits for a successful run of that workflow on `main` under the request's name, takes the
+  artifact from that run alone, decrypts the token, masks it and deletes the artifact. Any workflow
+  may upload an artifact of that name, and anyone may start a run under it, so a run that failed or
+  a token that does not decrypt is passed over.
 - Every job that read a private repository uses that action, on a pull request and on `main`
-  alike, and the release and the server check too. No other workflow or action names the key.
+  alike, and the release and the server check too. A job asks once for the repositories all its
+  steps read, which widens a token in the Check and Cluster jobs from one repository to the two or
+  three the job reads. No other workflow or action names the key or the environment.
 - The App's permissions narrow to `contents: read` and `packages: read` on the repositories CI
   reads (option 2), as a second wall: the key, if it leaks, reaches no more than the tokens do.
 
@@ -81,7 +86,14 @@ GitHub.
   the environment lets an administrator bypass its rule. The environment holds against a branch,
   not against a push to `main`.
 - Bad, because each token costs a run of the workflow: about half a minute to a minute in a job's
-  time, and a run in the Actions list for each. A job asks once for what it reads.
+  time, a run in the Actions list for each, and some fifteen calls against the repository's hourly
+  limit for `GITHUB_TOKEN`, which every job here shares. A job asks once for what it reads.
+- Bad, because the environment's rule admits any workflow on `main`, not this one alone: a later
+  workflow on `pull_request_target` or `workflow_run` that named `ci-app` would hold the key while
+  it handles a branch's data. A test holds that no other workflow names it.
+- Bad, because anyone who may start a workflow can delay a job's token, by starting a run under the
+  same request, until the job's five minutes end. They cannot give it a token of their choice: the
+  job reads only runs of this workflow on `main`, and only a token encrypted to its own key.
 - Bad, because a job that asks for a token needs `actions: write`, to start the workflow and delete
   the artifact. A branch could give its jobs that permission anyway, since it writes their
   `permissions:`.
@@ -94,9 +106,11 @@ GitHub.
 
 ### Confirmation
 
-- `test/ci_test.exs`, "the CI token workflow mints only on a dispatch from main, in ci-app, and
-  checks nothing out", and the test that no other workflow or action names the key or mints an
-  App token.
+- `test/ci_test.exs`: "the CI token workflow mints only on a dispatch from main, in ci-app, and
+  checks nothing out", "no workflow or action but the CI token workflow names the ci-app
+  environment", and "the CI token workflow mints for ehos-tools, eh-os-contract and ehos-ledger
+  alone", which runs the workflow's own check. The pull request that moves the jobs adds a test
+  that no other workflow or action names the key or mints an App token.
 - A dispatch of `ci-token.yml` on a branch fails, refused the environment; #1394 links the run.
 - `gh api repos/EmpoweredHouse/eh-os/actions/secrets` lists neither `EHOS_CI_APP_ID` nor
   `EHOS_CI_APP_PRIVATE_KEY`, and `gh api repos/EmpoweredHouse/eh-os/environments/ci-app/secrets`
