@@ -132,7 +132,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
         "The installation's values mark #{binding.resource} gone for good: the schema " <>
           "#{binding.schema} and its roles there are left as they are. Each password in " <>
           "ehos-data that a confirmed copy shows the deployment wrote is deleted, and any other " <>
-          "stays, also a password under the name of the schema."
+          "stays, as does one under the name of the schema, if there is one."
 
       Logger.warning(
         "Deployment #{binding.application}-#{binding.environment}: #{message} The audit " <>
@@ -146,8 +146,9 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   # #1814: `Data.Passwords` confirms a copy in the environment only once ehos-data holds its
   # password, and the copies go only after this. For a role without a confirmed copy, the binding
   # may never have written the Secret of its name, which the operator may not read, and it stays.
-  # Since D-198 that name is the binding's alone; before, `a` in `b-c` and `a-b` in `c` shared it,
-  # and a kept binding's Secret could be there under it.
+  # Since D-198 no binding of other names has it, though one of the same names on another
+  # database outside may (#1846); before, `a` in `b-c` and `a-b` in `c` shared it, and a kept
+  # binding's Secret could be there under it.
   defp confirmed_copies(conn, binding) do
     namespace = Binding.namespace(binding)
 

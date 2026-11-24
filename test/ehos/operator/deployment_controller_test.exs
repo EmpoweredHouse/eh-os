@@ -1416,7 +1416,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                "The installation's values mark shared gone for good: the schema " <>
                  "ehos_ledger_production and its roles there are left as they are. Each " <>
                  "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
-                 "deleted, and any other stays, also a password under the name of the schema."
+                 "deleted, and any other stays, as does one under the name of the schema, if there is one."
     end
 
     # #1814: a binding whose check never passed wrote no password, so a Secret of its name in

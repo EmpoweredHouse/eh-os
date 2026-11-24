@@ -547,7 +547,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
          } do
       owner = {"#{schema}_owner", password!(ns, schema, "owner")}
 
-      # D-198: each named after its application and environment, which no other binding shares.
+      # D-198: each named after its application and environment, which no binding of other names shares.
       for name <- passwords,
           do: assert({_output, 0} = kubectl(["-n", @data, "get", "secret", name]))
 

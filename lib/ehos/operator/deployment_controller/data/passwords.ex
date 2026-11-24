@@ -4,8 +4,9 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
   `ehos-data`, which the operator never reads, where CloudNativePG or the provisioning Job takes
   it, and its copy into the environment's namespace, which holds the role's connection as `uri`
   and is how the operator knows the password again. On a database outside the installation the
-  one in `ehos-data` is named after the application and the environment, so it is never another
-  binding's of the same schema name (D-198, `Binding.data_secret_name/3`).
+  one in `ehos-data` is named after the application and the environment, so it is never that of
+  another binding of other names whose schema has the same name (D-198,
+  `Binding.data_secret_name/3`).
   """
 
   import Ehos.Operator.DeploymentController.Objects, only: [deleted: 6, describe: 1]
