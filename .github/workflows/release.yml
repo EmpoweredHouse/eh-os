@@ -15,7 +15,11 @@ name: Release
 # the chart, the modules, the notes, or the fields that name them:
 #   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
 #     archives the modules and takes the notes, and says what each one is.
-#   - Prepare, with read access only, compiles EHOS to write `release.json`.
+#   - Dependencies, with `actions: write` to ask ci-token.yml for a token (D-197), fetches the
+#     private and public dependencies and compiles nothing; fetching evaluates the `mix.exs` of EHOS
+#     and of each dependency.
+#   - Prepare, with read access only, compiles EHOS, with those dependencies, to write
+#     `release.json`.
 #   - Publish chart may push packages, and Publish may write the repository; each holds only its
 #     own permission, runs nothing of the repository's, and checks first that `release.json` names
 #     exactly what Package made, and that each file is the one Package hashed.
@@ -261,46 +265,27 @@ jobs:
           # Longer than an approval is expected to wait in the environment `release`.
           retention-days: 7
 
-  prepare:
-    name: Prepare
+  # D-197, D-92: the production dependencies, fetched in a job of their own, so that Prepare, which
+  # compiles EHOS, holds read access only. Asking for a token needs `actions: write`. This job
+  # compiles nothing, though fetching evaluates the `mix.exs` of EHOS and of each dependency, and
+  # it hands the dependencies to Prepare as an artifact that lasts a day.
+  dependencies:
+    name: Dependencies
     needs: package
     runs-on: ubuntu-24.04
-    # D-197: up to 5 of them wait for the token.
-    timeout-minutes: 20
+    # Up to 5 minutes wait for the token.
+    timeout-minutes: 15
     permissions:
       contents: read
       # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
       actions: write
     env:
-      PUBLISH: ${{ github.event_name == 'push' }}
-      TAG: ${{ needs.package.outputs.tag }}
-      COMMIT: ${{ needs.package.outputs.commit }}
       MIX_ENV: prod
     steps:
-      # All of history and its tags, which `migrates` is read from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.package.outputs.commit }}
-          fetch-depth: 0
           persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: installs
-          path: ${{ runner.temp }}/installs
-
-      # `migrates` is counted from the previous release that was published, not from a tag whose
-      # release stopped: an upgrade passes over only releases that exist. Read before anything is
-      # compiled.
-      - name: List the releases published
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
-            --json tagName,isDraft,isPrerelease \
-            --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName' \
-            > "$RUNNER_TEMP/released"
-          echo "Published: $(paste -sd' ' "$RUNNER_TEMP/released")"
 
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
@@ -337,6 +322,80 @@ jobs:
           GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get --only prod
+
+      # As a tarball, which keeps each file's mode and the hidden files Mix reads to know a
+      # dependency is at its locked version: a git dependency's `.git`, a Hex package's `.hex`.
+      - name: Pack the dependencies
+        run: tar -czf "$RUNNER_TEMP/deps.tar.gz" deps
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: deps
+          path: ${{ runner.temp }}/deps.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  prepare:
+    name: Prepare
+    needs: [package, dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PUBLISH: ${{ github.event_name == 'push' }}
+      TAG: ${{ needs.package.outputs.tag }}
+      COMMIT: ${{ needs.package.outputs.commit }}
+      MIX_ENV: prod
+    steps:
+      # All of history and its tags, which `migrates` is read from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.package.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installs
+          path: ${{ runner.temp }}/installs
+
+      # `migrates` is counted from the previous release that was published, not from a tag whose
+      # release stopped: an upgrade passes over only releases that exist. Read before anything is
+      # compiled.
+      - name: List the releases published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName' \
+            > "$RUNNER_TEMP/released"
+          echo "Published: $(paste -sd' ' "$RUNNER_TEMP/released")"
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      # D-72, D-123: ehos_design and eh_os_contract_graph, from the private ehos-tools and
+      # eh-os-contract, as the Dependencies job fetched them.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deps
+          path: ${{ runner.temp }}
+
+      # `deps` alone, and the checkout unchanged after it: the tarball comes from a job that ran
+      # the dependencies' `mix.exs`.
+      - name: Unpack the dependencies
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/deps.tar.gz" deps
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git status --short --untracked-files=no
+            echo "::error::Unpacking the dependencies changed the checkout"
+            exit 1
+          fi
 
       - name: Write release.json, and check the tag is mix.exs's version
         env:

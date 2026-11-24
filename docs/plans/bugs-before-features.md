@@ -17,7 +17,7 @@ either loses work without a word or lets someone in who should not be.
 | 1 · A generated project runs the queue of its effects and timers | ☑ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424); [EmpoweredHouse/ehos-tools#1104](https://github.com/EmpoweredHouse/ehos-tools/pull/1104) |
 | 2 · The log-in form limits failed attempts | ☑ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385); [#1833](https://github.com/EmpoweredHouse/eh-os/pull/1833) |
 | 3 · The keeper pulls a private image and sweeps every instance | ☑ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604); [#1830](https://github.com/EmpoweredHouse/eh-os/pull/1830) |
-| 4 · A branch cannot read the key of the CI GitHub App | ◐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394); [#1841](https://github.com/EmpoweredHouse/eh-os/pull/1841), [#1842](https://github.com/EmpoweredHouse/eh-os/pull/1842) (draft), both held for the user's decision on D-197 |
+| 4 · A branch cannot read the key of the CI GitHub App | ◐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394); [#1841](https://github.com/EmpoweredHouse/eh-os/pull/1841), [#1842](https://github.com/EmpoweredHouse/eh-os/pull/1842), [#1844](https://github.com/EmpoweredHouse/eh-os/pull/1844), [#1849](https://github.com/EmpoweredHouse/eh-os/pull/1849); waits for an administrator to move and rotate the key |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
 | 6 · No one person puts unreviewed code into a release | Parked | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
@@ -28,9 +28,10 @@ either loses work without a word or lets someone in who should not be.
 engine's warning at boot in eh-os-contract waits for the user's go, and the change reaches
 applications with the next release of `ehos_app` and `ehosctl`.
 
-**Next:** step 4 waits for the user to accept or change D-197, which is proposed. Then its two pull
-requests merge, and an administrator of the organization moves the key into the `ci-app`
-environment, narrows the App and rotates its key, as #1394 lists.
+**Next:** step 4's code is on `main`, and D-197 is accepted. It stays ◐ until an administrator
+of the organization moves the key into the `ci-app` environment, narrows the App and rotates its
+key, as #1394 lists; ehos-tools, eh-os-contract and ehos-ledger hold the same key and need the same
+change before the rotation protects anything.
 
 The steps fall in four groups:
 

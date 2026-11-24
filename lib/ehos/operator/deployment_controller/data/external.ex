@@ -73,12 +73,13 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   defp granted_after({:error, reason}, _conn, _binding, _job, _grants, _granted),
     do: {:error, "GrantsNotStarted", describe(reason)}
 
-  # D-55: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in ehos-data.
-  # Their deployments share a name, so the two never run at once; but a removal keeps the roles
-  # of a binding on an instance, with their DatabaseRoles and that Secret, which CloudNativePG
-  # reloads. A binding here whose roles' objects say another's is refused before its password
-  # replaces theirs. Where the chart lists no instance, the operator may not look there, and no
-  # such object can be.
+  # D-55: `a` in `b-c` and `a-b` in `c` name one schema, and so, on an instance, one password's
+  # Secret in ehos-data. Their deployments share a name, so the two never run at once; but a
+  # removal keeps the roles of a binding on an instance, with their DatabaseRoles and that Secret,
+  # which CloudNativePG reloads. A binding here whose roles' objects say another's is refused
+  # before its password replaces theirs. Where the chart lists no instance, the operator may not
+  # look there, and no such object can be. A binding kept here has Secrets of its own names
+  # (D-198), and its claim refuses the other in the provisioning Job.
   defp not_another_bindings(conn, binding) do
     each([:owner, :app], &role_object_ours(conn, binding, &1))
   end

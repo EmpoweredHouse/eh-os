@@ -32,6 +32,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   }
 
   @app_secret "ehos-role-ehos-ledger-production-app"
+  # D-198: on a database outside the installation, the password in ehos-data is named after the
+  # application and the environment.
+  @data_app_secret "ehos-role-ledger.production-app"
   # The uid of the environment's namespace, which names its addresses (D-117, #828).
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
   # D-172: the uid of the EhosEnvironment its namespace was made for.
@@ -776,7 +779,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
 
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
       copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
 
       assert Base.decode64!(copy["data"]["uri"]) =~
@@ -798,6 +801,41 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       for kind <- ["Cluster", "Database"],
           do: refute_received({:read, ^kind, "ehos-data", _name})
+    end
+
+    # #1821: `a` in `b-c` and `a-b` in `c` name one schema. The governance plane frees the name
+    # when the first one's environment is removed, and its roles and their passwords in ehos-data
+    # are kept; outside the installation no DatabaseRole says whose they are. The second one's
+    # deployment writes its own passwords, and leaves the kept binding's as they were. The kept
+    # binding here has other names and this binding's schema, as `a` in `b-c` has `a-b` in `c`'s:
+    # ledger in production has no such pair.
+    test "leaves the passwords in ehos-data of a kept binding of the same schema's name",
+         %{cluster: cluster} do
+      checked(cluster)
+      kept = %{@binding | application: "ledger-production", environment: "kept"}
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role))
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
+
+      for role <- [:owner, :app] do
+        name = Binding.data_secret_name(kept, role, external_settings())
+
+        assert %{
+                 "metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}},
+                 "data" => %{"password" => password}
+               } = fetch(cluster, "Secret", "ehos-data", name)
+
+        assert Base.decode64!(password) == @stopped
+
+        ours = Binding.data_secret_name(@binding, role, external_settings())
+
+        assert %{
+                 "metadata" => %{
+                   "labels" => %{"ehos.empowered.house/environment" => "production"}
+                 }
+               } =
+                 fetch(cluster, "Secret", "ehos-data", ours)
+      end
     end
 
     test "runs the grants Job against the database outside once the provisioning succeeded",
@@ -1195,7 +1233,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       reclaim_job_status(cluster, %{"succeeded" => 1})
       assert %{"reason" => "Reclaiming", "message" => message} = removed_pass()
       assert message == "The removal Job #{removal_name(:after_reclaim)} is starting."
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
 
       provisioning_finished(
         cluster,
@@ -1207,7 +1245,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert_received {:finalizers, []}
 
       for role <- [:owner, :app] do
-        refute fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+        refute fetch(cluster, "Secret", "ehos-data", data_secret(role))
       end
     end
 
@@ -1227,7 +1265,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert_received {:finalizers, []}
       refute reclaim_job(cluster)
-      refute fetch(cluster, "Secret", "ehos-data", @app_secret)
+      refute fetch(cluster, "Secret", "ehos-data", @data_app_secret)
     end
 
     # A deployment of the same name made again within a removal Job's time to live is not taken
@@ -1290,7 +1328,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
              }
 
       refute reclaim_job(cluster)
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
       refute_received {:finalizers, []}
     end
 
@@ -1369,7 +1407,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute reclaim_job(cluster)
 
       for role <- [:owner, :app] do
-        refute fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+        refute fetch(cluster, "Secret", "ehos-data", data_secret(role))
       end
 
       assert [%{event_type: :Warning, reason: "DataLeft", message: message}] = result.events
@@ -1378,20 +1416,19 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                "The installation's values mark shared gone for good: the schema " <>
                  "ehos_ledger_production and its roles there are left as they are. Each " <>
                  "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
-                 "deleted, and any other is left."
+                 "deleted, and any other stays, as does one under the name of the schema, if there is one."
     end
 
-    # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
-    # ehos-data. A binding whose check never passed wrote no password: the Secrets of that name
-    # are a kept binding's, and stay.
+    # #1814: a binding whose check never passed wrote no password, so a Secret of its name in
+    # ehos-data is not its own, and stays. Before D-198, `a` in `b-c` and `a-b` in `c` shared that
+    # name, and a kept binding's was there.
     test "on a database marked gone, keeps the passwords in ehos-data that the binding did not write",
          %{cluster: cluster} do
       environment_object(cluster, "ephemeral")
       checked(cluster, "False", "reachable: The database does not answer.")
       run(:add, outside() |> reclaiming())
       flush_writes()
-      kept = %{@binding | application: "ledger-production", environment: "kept"}
-      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role))
+      for role <- [:owner, :app], do: put(cluster, unwritten_password(role))
       mock_settings_listing("shared", true)
       reported_gone(cluster)
 
@@ -1401,7 +1438,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       for role <- [:owner, :app] do
         assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
-                 fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+                 fetch(cluster, "Secret", "ehos-data", data_secret(role))
       end
 
       assert [%{reason: "DataLeft"}] = result.events
@@ -1417,18 +1454,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         put_in(copy, ["metadata", "annotations"], %{"ehos.empowered.house/pending" => "true"})
       end)
 
-      kept = %{@binding | application: "ledger-production", environment: "kept"}
-      put(cluster, kept_password(kept, :app))
+      put(cluster, unwritten_password(:app))
       mock_settings_listing("shared", true)
       reported_gone(cluster)
 
       run(:reconcile, outside(deleting: true) |> reclaiming())
 
       assert_received {:finalizers, []}
-      refute fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, :owner))
+      refute fetch(cluster, "Secret", "ehos-data", data_secret(:owner))
 
       assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
-               fetch(cluster, "Secret", "ehos-data", @app_secret)
+               fetch(cluster, "Secret", "ehos-data", @data_app_secret)
     end
 
     # D-196: a binding made at another place than the entry gives keeps everything, and its
@@ -1451,7 +1487,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       refute_received {:finalizers, []}
       refute removal_job(cluster, :before_reclaim)
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
     end
 
     # D-196: a removal decided before the place was recorded says nothing of it: nothing is dropped
@@ -1477,7 +1513,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       refute_received {:finalizers, []}
       refute removal_job(cluster, :before_reclaim)
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
 
       assert %{"reason" => "Reclaiming"} = removed_pass()
       assert removal_job(cluster, :before_reclaim)
@@ -1501,7 +1537,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:finalizers, []}
 
       for role <- [:owner, :app] do
-        assert fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+        assert fetch(cluster, "Secret", "ehos-data", data_secret(role))
       end
     end
 
@@ -1515,7 +1551,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       refute_received {:finalizers, []}
       refute removal_job(cluster, :before_reclaim)
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
     end
 
     test "keeps its data in a production environment", %{cluster: cluster} do
@@ -1529,7 +1565,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert_received {:finalizers, []}
       refute reclaim_job(cluster)
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
-      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
     end
 
     test "tells the provisioning Job that an earlier deployment had the data ready", %{
@@ -1639,6 +1675,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         ]
       }
     })
+  end
+
+  defp data_secret(role), do: Binding.data_secret_name(@binding, role, external_settings())
+
+  # A Secret of the binding's name in ehos-data that it did not write, labelled for another.
+  defp unwritten_password(role) do
+    kept = %{@binding | application: "ledger-production", environment: "kept"}
+    put_in(kept_password(kept, role), ["metadata", "name"], data_secret(role))
   end
 
   # A role's password in ehos-data, as the operator wrote it for `binding`.

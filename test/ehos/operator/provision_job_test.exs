@@ -71,12 +71,9 @@ defmodule Ehos.Operator.ProvisionJobTest do
              },
              %{"name" => "EHOS_APPLICATION", "value" => "ledger"},
              %{"name" => "EHOS_ENVIRONMENT", "value" => "production"},
-             secret(
-               "EHOS_OWNER_PASSWORD",
-               "ehos-role-ehos-ledger-production-owner",
-               "password"
-             ),
-             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ehos-ledger-production-app", "password"),
+             # D-198: named after the application and the environment apart.
+             secret("EHOS_OWNER_PASSWORD", "ehos-role-ledger.production-owner", "password"),
+             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-ledger.production-app", "password"),
              %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => String.duplicate("c", 64)},
              %{"name" => "EHOS_CHECKED_ROLE", "value" => "ehos_managing"}
            ]

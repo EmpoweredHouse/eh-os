@@ -176,10 +176,11 @@ spec:
         variables.provisions[?variables.provisionName].orValue(['-']) + [
           'EHOS_APPLICATION=' + variables.provisionApplication,
           'EHOS_ENVIRONMENT=' + variables.provisionEnvironment]
-    # D-170: after them, a provisioning's two passwords, then what the pass of the resource's check
-    # signed in with (#1720): a SHA-256 and a role's name, then whether the binding's data is
-    # dropped with its deployment and whether an earlier one had it ready, each only when set; or,
-    # for a removal, that it removes, and no password.
+    # D-170: after them, a provisioning's two passwords, each in the Secret named after the binding's
+    # application and environment apart, which no binding of other names collides into (D-198); then
+    # what the pass of the resource's check signed in with (#1720): a SHA-256 and a role's name, then
+    # whether the binding's data is dropped with its deployment and whether an earlier one had it
+    # ready, each only when set; or, for a removal, that it removes, and no password.
     - name: provisionChecked
       expression: >-
         variables.dataJobEnv.size() > variables.provisionAt + 5 &&
@@ -190,9 +191,9 @@ spec:
     - name: provisionPasswords
       expression: >-
         variables.provisionBinding + [
-          'EHOS_OWNER_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
+          'EHOS_OWNER_PASSWORD:ehos-role-' + variables.provisionApplication + '.' +
             variables.provisionEnvironment + '-owner/password',
-          'EHOS_RUNTIME_PASSWORD:ehos-role-ehos-' + variables.provisionApplication + '-' +
+          'EHOS_RUNTIME_PASSWORD:ehos-role-' + variables.provisionApplication + '.' +
             variables.provisionEnvironment + '-app/password'] + variables.provisionChecked
     # Each list of variables a Job of its label may set, as Ehos.Operator.ResourceCheckJob and
     # Ehos.Operator.ProvisionJob set them.
