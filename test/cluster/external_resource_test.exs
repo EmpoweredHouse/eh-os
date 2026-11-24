@@ -748,6 +748,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         data_ready(object) == "Provisioned"
       end)
 
+      # D-198: the passwords in ehos-data, named after the application and the environment.
+      for role <- ["owner", "app"] do
+        name = data_password("ledger", environment, role)
+        assert({_output, 0} = kubectl(["-n", @data, "get", "secret", name]), name)
+      end
+
       # The database is stopped for good, and the environment removed: its teardown waits.
       {_output, 0} =
         System.cmd("docker", ["rm", "-f", "ehos-stand-in-gone"], stderr_to_stdout: true)

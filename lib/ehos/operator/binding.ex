@@ -204,7 +204,7 @@ defmodule Ehos.Operator.Binding do
   @doc """
   The name of a role's password Secret in `ehos-data`: on an instance, the copy's
   (`secret_name/2`); on a database outside the installation, the application's and the
-  environment's names apart, which no other binding shares (D-198). `a` in `b-c` and `a-b` in `c`
+  environment's names apart, which no binding of other names shares (D-198). `a` in `b-c` and `a-b` in `c`
   name one schema, and the operator may not read a Secret there to see whose it is.
 
       iex> binding = %Ehos.Operator.Binding{application: "a", environment: "b-c", resource: "billing", schema: "ehos_a_b_c"}
@@ -222,7 +222,8 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   The name of a role's password Secret in `ehos-data` on a database outside the installation,
-  which the provisioning Job reads (D-198): neither name holds a `.`, so no two bindings share it.
+  which the provisioning Job reads (D-198): neither name holds a `.`, so no two bindings of other
+  names share it.
 
       iex> Ehos.Operator.Binding.outside_secret_name(%Ehos.Operator.Binding{application: "a-b", environment: "c", resource: "billing", schema: "ehos_a_b_c"}, :app)
       "ehos-role-a-b.c-app"

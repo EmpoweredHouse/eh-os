@@ -104,10 +104,10 @@ with where it is, and the operator takes from the chart which resources are outs
 checks each one with a Job, every hour, more often for an hour after a check fails, and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
 two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
-as on an instance. The roles' passwords there are named after the application and the
-environment apart, so a binding never writes over those of another whose schema has the same
-name, such as `a` in `b-c` and `a-b` in `c`, kept after its environment was removed; that one's
-roles refuse it in the second Job ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md)); a bound session is ended without a role. When an ephemeral environment is
+as on an instance. Their password Secrets in `ehos-data` are named after the application and the
+environment apart, so a binding does not write over those of another binding of other names whose
+schema has the same name, such as `a` in `b-c` and `a-b` in `c`, kept after its environment was
+removed; the roles of that binding refuse it in the second Job ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md)); a bound session is ended without a role. When an ephemeral environment is
 taken down, the second Job checks that the binding's roles are ones it marked to drop, a Job
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
 and the operator deletes their passwords; production keeps its data, as on an
@@ -118,8 +118,7 @@ while an environment that is not removed is bound there, and nothing new is boun
 database. On a gone database, no check runs, and
 the operator reports the database gone in its object. A teardown there drops nothing, and the
 operator lets it go once the object says gone. It deletes only the passwords that it wrote for
-that deployment. The
-governance plane reads the object, and records in the audit record which schema and roles each teardown left when
+that deployment. The governance plane reads the object, and records in the audit record which schema and roles each teardown left when
 it deletes the binding. An upgrade that takes away or moves a database a resource binding names is refused by a
 Job of the chart before Helm changes anything, when EHOS's database answers within the check's time limits and holds the register.
 When it does not, or the Secrets the Job signs in with are not there yet, the Job checks nothing
