@@ -863,7 +863,7 @@ installation, who is also an administrator of that database. The
 [glossary](architecture/glossary.md) defines the words of EHOS.
 
 > **For the development of EHOS only.** This version of EHOS offers a database outside the
-> installation for development. Its check is not settled on Cloud SQL and RDS yet. The chart
+> installation for development. Its check passed on Cloud SQL, and is not settled on RDS yet. The chart
 > takes such a database only with the value `dataResources.externalUnderDevelopment: true`, which
 > a later release removes. Do not keep a client's data there yet.
 
@@ -883,12 +883,14 @@ What you need first:
   services access, or use Private Service Connect. On AWS, use the same VPC. Write down the subnets
   that the database answers from, each `/20` or narrower. A managed database changes its address
   when it fails over. With private services access, allocate a range of `/20` or narrower, and
-  give that range. A workload that EHOS binds to the database reaches each instance in that range
-  on its port. So allocate a range for this database alone. The commands
-  are in [the section below](#set-up-a-cloud-sql-instance).
-- On GCP, remove the instance, its peering, its range and its private zone before `ehosctl
-  server down` or `up --replace`. These commands take the network of the server away, and a
-  server made again has a new network.
+  give that range. Each instance with private services access on that network gets its address
+  from the ranges of the network. A workload that EHOS binds to the database reaches each of these
+  instances on the port of the database. The commands are in
+  [the section below](#set-up-a-cloud-sql-instance).
+- On GCP, `ehosctl server down` removes the network of the server. Remove the instance, its
+  peering, its range and its private zone before you run it, as
+  [the section below](#set-up-a-cloud-sql-instance) says. `ehosctl server up --replace`
+  replaces the server alone, and keeps the network and the database.
 - The certificate of the CA that signed the certificate of the database, in PEM, such as
   `billing-ca.pem`. The provider publishes it: the server CA of a Cloud SQL instance, or the
   certificate bundle of the region on RDS.
@@ -904,20 +906,24 @@ What you need first:
 - A machine that reaches the database and has `psql`, such as a bastion host in the same network.
 - `ehosctl` 0.45.0 or later, and an installation that runs a release of EHOS later than 0.30.0,
   with `dataResources.externalUnderDevelopment: true` in its values. `ehosctl` does not set this
-  value. Set it with Helm, through the tunnel. Give Helm the chart of the release that runs, here
-  0.31.0. The `chart` of the release's `release.json` names it:
+  value. Set it with Helm, through the tunnel. Give Helm the chart of the version that runs.
+  `helm history` shows that version as its `APP VERSION`, and the `chart` of the release's
+  `release.json` names the chart:
 
   ```bash
-  gh release download v0.31.0 -R EmpoweredHouse/eh-os -p release.json
+  helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos --max 1
+  gh release download v<the version that runs> -R EmpoweredHouse/eh-os -p release.json
+  jq -r .chart release.json
   security find-generic-password -s ehos-ghcr-token -w | helm registry login ghcr.io --username <the machine account> --password-stdin
   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system upgrade ehos \
-    oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<digest> --reuse-values \
-    --set dataResources.externalUnderDevelopment=true --wait
+    <the chart that jq printed> --reuse-values --set dataResources.externalUnderDevelopment=true --wait
   helm registry logout ghcr.io
   ```
 
   The machine account is the account of the token ([A token for the cluster](#a-token-for-the-cluster)).
-  Log out at the end: Helm keeps the token in a file until then. `ehosctl resources add-database`,
+  On a system without `security`, read the token with `read -rs GHCR_TOKEN`, and give `printf
+  '%s' "$GHCR_TOKEN"` to `helm registry login`. Log out at the end: Helm keeps the token in a file
+  until then. `ehosctl resources add-database`,
   `ehosctl install` and `ehosctl upgrade` keep the value.
 - A server that `ehosctl server up` made for the installation. `ehosctl resources add-database`
   connects through its tunnel, and does not run against a local cluster.
@@ -939,17 +945,21 @@ gcloud sql instances create billing --project=<project> --database-version=POSTG
 ```
 
 Give the other flags of your instance too, such as `--edition` and `--tier`. Without
-`--edition`, Cloud SQL makes PostgreSQL 16 and later in its Enterprise Plus edition. The range
+`--edition`, Cloud SQL can choose its Enterprise Plus edition, which costs more. The range
 must not overlap the networks of the cluster: `10.42.0.0/16` and `10.43.0.0/16` on a
 server that `ehosctl` made.
 
-To remove them, delete the instance first. Google keeps the connection for some time after
-that, and `gcloud services vpc-peerings delete` fails. Remove the peering from the network instead,
-then the range:
+To remove them, delete the instance first. Export its data or take a backup before you delete
+it: a deleted instance loses its data and its automatic backups. Google keeps the connection for
+some time after that, and `gcloud services vpc-peerings delete` fails. Remove the peering from the
+network instead, then the range and the private zone of step 3:
 
 ```bash
+gcloud sql instances delete billing --project=<project>
 gcloud compute networks peerings delete servicenetworking-googleapis-com --project=<project> --network=ehos-<installation>
 gcloud compute addresses delete billing-range --project=<project> --global
+gcloud dns record-sets delete <the name> --project=<project> --zone=billing-db --type=A
+gcloud dns managed-zones delete billing-db --project=<project>
 ```
 
 1. Make the instance refuse connections without TLS, give it a certificate that names the
