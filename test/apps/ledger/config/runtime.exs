@@ -1,9 +1,9 @@
 import Config
 
 # Everything the application is told about EHOS: its issuer, its audience, and the CA its address
-# is certified by (eh_os_contract_auth's README, "What the application configures"). The key set
+# is certified by (ehos_contract_auth's README, "What the application configures"). The key set
 # is fetched from the issuer's well-known path, so no `jwks_url` is given.
-config :eh_os_contract_auth,
+config :ehos_contract_auth,
   issuer: System.fetch_env!("EHOS_ISSUER"),
   audience: System.fetch_env!("EHOS_AUDIENCE")
 

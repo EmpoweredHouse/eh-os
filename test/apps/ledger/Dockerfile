@@ -10,7 +10,7 @@ ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:a99cfc517144bc59b197
 
 FROM ${BUILDER_IMAGE} AS builder
 
-# git lets Mix check the fetched ehos-contract against mix.lock.
+# git lets Mix check the fetched ehos_contract against mix.lock.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential git \
   && rm -rf /var/lib/apt/lists/*
@@ -23,7 +23,7 @@ RUN mix local.hex --force \
 ENV MIX_ENV="prod"
 
 # The dependencies come from the build context, fetched on the host at the commits mix.lock
-# names: ehos-contract is a private repository this build has no credentials for. With them in
+# names: ehos_contract is a private repository this build has no credentials for. With them in
 # place `deps.get` fetches nothing; with any other, it fails on GitHub rather than build them.
 COPY mix.exs mix.lock ./
 COPY deps deps

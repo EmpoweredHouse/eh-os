@@ -8,18 +8,9 @@ defmodule Ledger.Application do
     children = [
       Ledger.Repo,
       {Oban, Application.fetch_env!(:ledger, Oban)},
-      EhOsContract,
+      EhosContract,
       # EHOS's address is certified by the local cluster's CA, mounted from a ConfigMap (D-45).
-      # `connect_options` replaces the package's own whole, so its two-second connect timeout is
-      # restated here: without it a fetch from an address that never answers holds the key store
-      # for Mint's thirty.
-      {EhOsContract.Auth,
-       req_options: [
-         connect_options: [
-           timeout: 2_000,
-           transport_opts: [cacertfile: Application.fetch_env!(:ledger, :ehos_ca_file)]
-         ]
-       ]},
+      {EhosContract.Auth, cacertfile: Application.fetch_env!(:ledger, :ehos_ca_file)},
       {Bandit, plug: Ledger.Router, port: Application.fetch_env!(:ledger, :port)}
     ]
 

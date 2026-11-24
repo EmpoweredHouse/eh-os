@@ -1,15 +1,15 @@
-defmodule Ledger.Repo.Migrations.AddEhOsContract do
+defmodule Ledger.Repo.Migrations.AddEhosContract do
   use Ecto.Migration
 
   def up do
     Oban.Migration.up()
-    EhOsContract.Migrations.up()
-    EhOsContract.Auth.Migrations.up()
+    EhosContract.Migrations.up()
+    EhosContract.Auth.Migrations.up()
   end
 
   def down do
-    EhOsContract.Auth.Migrations.down()
-    EhOsContract.Migrations.down()
+    EhosContract.Auth.Migrations.down()
+    EhosContract.Migrations.down()
     Oban.Migration.down()
   end
 end

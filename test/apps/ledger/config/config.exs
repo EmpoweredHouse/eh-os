@@ -4,10 +4,10 @@ config :ledger, ecto_repos: [Ledger.Repo]
 
 # The engine finds the contract and its decider in this application, writes through its repo, and
 # asks EHOS's verifier about every call that arrives with a credential (D-43).
-config :eh_os_contract,
+config :ehos_contract,
   applications: [:ledger],
   repo: Ledger.Repo,
-  authorizer: EhOsContract.Auth
+  authorizer: EhosContract.Auth
 
 config :ledger, Oban, repo: Ledger.Repo, queues: []
 

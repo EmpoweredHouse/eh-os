@@ -8,7 +8,9 @@ defmodule Ledger.Domain do
   application that verifies and still lacks the capability a call needs.
   """
 
-  use EhOsContract.Domain, name: :ledger, language: :en
+  use EhosContract.Domain, name: :ledger, language: :en
+
+  subdomain(:core, "Core", type: :core)
 
   context :entries, "Entries", subdomain: :core
 

@@ -226,8 +226,8 @@ that stops a part of EHOS, such as `test/cluster/governance_stopped_test.exs`, i
 `:cluster_failover`, unless the threat model cites it as a guard's proof: such a module stays in the
 core, as `test/cluster/keeper_test.exs` does.
 
-`mix ehos.cluster ledger` builds and deploys `ledger`, a minimal application on `ehos-contract` in
-`test/apps/ledger`. `ehos-contract` is a private repository: the task fetches its packages on this
+`mix ehos.cluster ledger` builds and deploys `ledger`, a minimal application on `ehos_contract` in
+`test/apps/ledger`. `ehos_contract` is a private repository: the task fetches its packages on this
 machine with your Git credentials for GitHub (`gh auth setup-git` sets them up).
 
 ### A database outside the installation
@@ -414,7 +414,7 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`, which ledger's `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
+| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `ehos_contract`, which ledger's `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
 | `mix ehos.cluster up` or `deploy` says it needs a GitHub token | Building the image fetches `ehos_design` from the private ehos-tools and `ehos_contract_graph` from the private ehos_contract. Set `GITHUB_TOKEN`, or sign in with `gh auth login`, then run it again |
 | The image's build fails at `mix deps.get` with `could not read Username` or a 404 for ehos-tools or ehos_contract | The token may not read that repository. `GITHUB_TOKEN`, when set, is used before `gh auth token`: unset it, or give it a token that may read both |
 | `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
@@ -463,10 +463,12 @@ Found while building Stages 3 and 4, each once at least.
   `mix ehos.cluster deploy` with `DOCKER_CONFIG` pointing at a scratch directory holding `{}` and a
   symlink `cli-plugins` to `~/.docker/cli-plugins`, without touching `~/.docker`.
 - **`ledger`'s dependencies.** `test/apps/ledger` has its own `mix.lock`, pinned to one commit of
-  the contract library from before its rename, `eh_os_contract` (#1853 moves it). To move it, change
-  `@ehos_contract` in its `mix.exs`, then run `mix deps.update eh_os_contract eh_os_contract_auth`
-  there. Its image is built from
-  `test/apps/ledger/deps`, fetched on the host, so the build needs no GitHub credentials.
+  `ehos_contract`. To move it, change `@ehos_contract` in its `mix.exs`, then run
+  `mix deps.update ehos_contract ehos_contract_auth` there. Its image is built from
+  `test/apps/ledger/deps`, fetched on the host, so the build needs no GitHub credentials. A
+  version of the engine that no migration reaches from the database's own, such as the move from
+  before its 0.3.0, stops ledger's migration: delete the CloudNativePG cluster `ledger-db` in
+  `ledger-staging`, and run `mix ehos.cluster ledger` again.
 - **The closing test scales EHOS to zero.** It is `async: false` and runs after the async cluster
   tests. If it is interrupted, scale it back:
   `kubectl --context k3d-ehos -n ehos-system scale deployment/ehos-governance --replicas=1`.
