@@ -22,6 +22,19 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert permissions(workflow, "prepare") == %{"contents" => "read"}
   end
 
+  # D-197: asking for a token takes `actions: write`, so the job that asks compiles nothing: it
+  # fetches the dependencies, which Prepare compiles with read access only.
+  test "the job that asks for a token fetches the dependencies and compiles nothing", %{
+    workflow: workflow
+  } do
+    assert permissions(workflow, "dependencies") == %{"actions" => "write", "contents" => "read"}
+
+    runs = Enum.map_join(workflow["jobs"]["dependencies"]["steps"], "\n", &Map.get(&1, "run", ""))
+    assert runs =~ "mix deps.get --only prod"
+    refute runs =~ ~r/mix (compile|ehos|release|test)/
+    assert "dependencies" in workflow["jobs"]["prepare"]["needs"]
+  end
+
   test "each publishing job holds one permission to write, and only on a tag", %{
     workflow: workflow
   } do
