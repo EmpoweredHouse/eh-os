@@ -45,7 +45,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
-| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
+| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
 
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
@@ -59,6 +59,28 @@ and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state
 `GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`. Elsewhere, `read -rs
 GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
 `GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
+
+### A token for the cluster
+
+`ehosctl install` and `upgrade` put `GHCR_TOKEN` into the cluster. The cluster then pulls the image
+of EHOS and the images of the applications with it. Anyone who may read Secrets in an environment
+can read the token. A classic token with `read:packages` reads every package that its account sees,
+not only those of EHOS.
+
+Use a token of a machine account, not the token of a person:
+
+1. Make a GitHub account for the installation, such as `ehos-trial-pull`.
+2. Give it read access to each package that the installation pulls, and to nothing else. These
+   are the image and the chart of EHOS, and the image of each application. GitHub's
+   [access control for packages](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+   says how.
+3. Sign in as the machine account and make a classic token with `read:packages` only, for 90 days.
+4. Keep the token in the password manager that the installation administrators share. Give it as
+   `GHCR_TOKEN` to `install` and `upgrade`.
+
+The token then reads only those packages. It stays valid when a person leaves. When it expires, an
+installation administrator makes a new one and runs `ehosctl install` with it
+([Looking after it](#looking-after-it)).
 
 ### A project on GCP
 
@@ -1368,16 +1390,27 @@ Keep these in a password manager that the installation administrators share:
 - the state passphrase;
 - the SSH key that `up` put on the server;
 - a copy of `~/.ehos/<installation>/`, which holds the encrypted state (below);
-- the key of OpenBao. Keep its snapshots in another place, as
+- the token of the machine account that the cluster pulls images with
+  ([A token for the cluster](#a-token-for-the-cluster));
+- a backup of the key of OpenBao. Keep its snapshots in another place, as
   [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) says.
+
+Do not send the key of OpenBao to the person who joins. With the `kubeconfig` that
+`ehosctl server tunnel` writes, they read it from the cluster with the command in
+[Backing up and restoring OpenBao](#backing-up-and-restoring-openbao). The copy in the password
+manager is a backup for a lost server.
 
 Do not share these:
 
 - the access to the cloud account: give each installation administrator a sign-in and a role of
   their own. On GCP, `roles/compute.admin` on the project is enough for `ehosctl server`, since
   the server has no service account. Do not give Owner or Editor;
-- `GHCR_TOKEN` and the GitHub token that reads EHOS's releases: each installation administrator
-  makes their own.
+- the GitHub token that reads EHOS's releases: each installation administrator makes their own.
+
+**The cloud role reads every secret.** The key of OpenBao, the encryption key of k3s and the data
+of OpenBao are on the one disk of the server. A person who may copy that disk can read the value of
+every secret that people supplied. On GCP, `roles/compute.admin` may make a snapshot of the disk.
+Give the cloud role to installation administrators only.
 
 **One installation administrator owns the state.** OpenTofu keeps the state of the server in a
 file on the workstation that ran `up`. Two copies of it diverge. An `up` or a `down` from an old
@@ -1411,27 +1444,32 @@ To restore the copy on another workstation:
    workstation, so that SSH admits your address. It changes nothing else on the server.
 3. Run `ehosctl server tunnel --installation <installation> --ssh-key <the key>`, which writes the
    `kubeconfig` again.
-4. Run `ehosctl install --installation <installation> --version <the version that runs>` with your
-   `GHCR_TOKEN`. It adds the
+4. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
+   token of the machine account as `GHCR_TOKEN`. It adds the
    installation to the configuration of `ehosctl`. On the server it changes only the token that
    the cluster pulls images with.
 
 If an installation administrator leaves:
 
 1. Remove their cloud role, and disable them as a person in EHOS.
-2. If they ran the last `install` or `upgrade`, run `ehosctl install --version <the version that
-   runs>` with your own `GHCR_TOKEN`. The cluster pulls its images with the token of the last
-   person who ran it.
-3. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
+2. If the cluster pulls with their own token, move it to the token of the machine account before
+   they revoke theirs. Run `ehosctl install --version <the version that runs>` with that token as
+   `GHCR_TOKEN`. The cluster pulls its images with the token of the last `install` or `upgrade`.
+   If their token is revoked first, the cluster cannot pull a new image.
+3. If they could read the token of the machine account, replace it. Make a new token for the
+   machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token.
+4. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
    stay. SSH then
    refuses the addresses of the person who left.
-4. On GCP, also make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the
+5. On GCP, also make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the
    server in place of the old one. On AWS, Oracle and OVHcloud a new key makes the server again,
    with the loss of its databases.
+6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
+   them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
+   ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
 
 `ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
-they could read stays valid. The key of OpenBao can be rotated through `secrets.seal`
-([below](#backing-up-and-restoring-openbao)), but it still opens the snapshots made before.
+they could read stays valid.
 
 In 1Password, import the SSH key in the app: *New Item*, *SSH Key*, *Import a Key File*. The
 1Password CLI saves an SSH key from `op item create` that it cannot read back. The passphrase and
@@ -1517,6 +1555,30 @@ longer knows the token and answers 403, which is expected:
 ```bash
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
+
+### Rotate the key of OpenBao
+
+> **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
+> takes a new key and its id through `secrets.seal`: `currentKeyId`, and `previousKeyId` for the
+> key before it. `ehosctl install` and `upgrade` do not keep these values. The next `install` or
+> `upgrade` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key. OpenBao can
+> then fail to unseal, with every secret in it.
+
+Until `ehosctl` can rotate the key, know what the current key opens:
+
+- **Every snapshot made with it.** A snapshot made before a rotation stays readable with the key
+  that sealed it. A person who holds that key and a snapshot reads every secret in the snapshot.
+- **The data in the cluster.** Each person with the `kubeconfig` of the cluster reads the key from
+  the Secret `ehos-openbao-seal`
+  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao)).
+- **A copy of the disk.** The key, the encryption key of k3s and the data of OpenBao are on the one
+  disk of the server. A person who may copy the disk in the cloud account reads every secret.
+
+So, when a person who knew the key leaves:
+
+1. Keep the snapshots and the backup of the key where that person cannot reach them.
+2. Remove their cloud role and their access to the cluster
+   ([Share an installation](#share-an-installation-with-another-installation-administrator)).
 
 ## The server check in CI
 
