@@ -84,7 +84,7 @@ the configuration that EHOS's credentials need, and where the variables are set 
 container it starts for an application. [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), "The refusal", lists each condition.
 
 The sign-in page and the terminal's endpoint are `ehos_contract_auth`'s, and an application
-mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-ehos_contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from the same
+mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from the same
 computer, addressed to `localhost` or a loopback address, whatever address the application listens
 on. The request also carries a token that the application prints at start. A browser that opened
 the printed link keeps the token in its session, and the page accepts it until the application

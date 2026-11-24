@@ -76,7 +76,7 @@ EHOS alone defines the format, as frozen, versioned schemas ([D-51](../../adr/00
 beside the older ones; a file in an older version is still accepted and converted, with no change of
 meaning, and a version is retired only by a record. Each installation serves the schemas it accepts
 and says which at `GET /api/v1`, and ehos_contract carries them, pinned by digest, for a project to
-check its file against before it deploys ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-ehos_contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)). The console's check page and EHOS's API use one
+check its file against before it deploys ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)). The console's check page and EHOS's API use one
 validator.
 
 ## How it is read

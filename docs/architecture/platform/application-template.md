@@ -18,7 +18,7 @@ version by running its installer again.
 - An `ehos.yaml`, the file in which the workload says what it needs
   ([D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md)), checked as it is typed against EHOS's
   schema, which the project reads from `ehos_contract_auth` rather than keeping a copy
-  ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-ehos_contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)).
+  ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)).
 - `ehos_contract`, which generates the application manifest from the contracts, checks each
   caller's credential, and serves the application's routes.
 - A runtime configuration that reads exactly what EHOS gives a workload when it starts
