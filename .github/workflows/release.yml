@@ -306,7 +306,7 @@ jobs:
       - id: ehos-tools
         uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-tools,eh-os-contract
+          repositories: ehos-tools,ehos_contract
           github-token: ${{ github.token }}
 
       # Loaded by the step above, so no longer needed: left in the checkout, it is a change that

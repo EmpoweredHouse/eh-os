@@ -1,7 +1,7 @@
 name: CI token
 
 # D-197 (#1394): the one workflow that holds the CI GitHub App's private key. A job of CI, or of a
-# release or a server check, that reads ehos-tools, eh-os-contract or ehos-ledger starts this
+# release or a server check, that reads ehos-tools, ehos_contract or ehos-ledger starts this
 # workflow on `main` with `.github/actions/ci-token`, and gets back a token that may only read the
 # repositories it asks for, for an hour, encrypted to a key pair the job made for that one request.
 #
@@ -11,6 +11,9 @@ name: CI token
 # changes this file gets the environment refused, and no key. test/ci_test.exs holds that this one
 # runs only on a dispatch, only in `ci-app`, checks nothing out, and refuses a repository outside
 # the three; and that no other workflow names `ci-app`, which admits any workflow on `main`.
+#
+# #963: ehos_contract was called eh-os-contract until its v0.16.0. GitHub refuses a token for the
+# old name (422, no such repository), so only the new one is taken.
 #
 # Anyone who may start a workflow here may ask for such a token, as anyone who may push a branch
 # could mint one before. What it reads, and for how long, are fixed here, on `main`.
@@ -61,9 +64,9 @@ jobs:
           fi
           # The whole value, anchored: a newline would otherwise pass a check of its first line and
           # write a second `repositories=` to GITHUB_OUTPUT, which wins.
-          one='(ehos-tools|eh-os-contract|ehos-ledger)'
+          one='(ehos-tools|ehos_contract|ehos-ledger)'
           if [[ ! "$REPOSITORIES" =~ ^$one(,$one)*$ ]]; then
-            echo "::error::CI reads ehos-tools, eh-os-contract and ehos-ledger alone, separated by commas"
+            echo "::error::CI reads ehos-tools, ehos_contract and ehos-ledger alone, separated by commas"
             exit 1
           fi
           dir="$RUNNER_TEMP/request"

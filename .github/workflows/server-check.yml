@@ -93,7 +93,7 @@ jobs:
       - id: ehos-tools
         uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-tools,eh-os-contract
+          repositories: ehos-tools,ehos_contract
           github-token: ${{ github.token }}
 
       - name: Fetch the dependencies
