@@ -2,6 +2,14 @@
 # D-77: what a new server runs on its first boot, on every provider. It runs once; a change reaches
 # a server only when the server is made again. `ehosctl server up` waits for it to finish.
 
+# SSH admits the operator's key alone, whatever the image defaults to (#1839). `ssh_pwauth: false`
+# makes cloud-init set `PasswordAuthentication no` for sshd. `disable_root: true` makes root's
+# authorized keys print a message and close the session, so the operator signs in as the image's
+# default user. Ubuntu's cloud images default to both today; another image or a change to one
+# need not.
+ssh_pwauth: false
+disable_root: true
+
 write_files:
   # Read by k3s at start. Secrets are encrypted in k3s's datastore, and the admin kubeconfig, which
   # `ehosctl server tunnel` copies over SSH, is readable by root alone. k3s's bundled Traefik is
