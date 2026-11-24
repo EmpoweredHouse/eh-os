@@ -235,16 +235,17 @@ server, none through `tofu apply`:
    shared public key stays in the instance's metadata or key pair, where it logs nobody in.
 3. **The shared certificate ends.** It cannot be revoked, only made untrusted. `ehosctl` does this
    as one command, once `admin list` shows an administrator of their own and the shared key gone.
-   Every part runs on the server over SSH, with `sudo k3s kubectl` where it needs the cluster,
-   since each administrator's own certificate stops working at the first restart:
+   It runs as one process on the server, started over SSH and kept running when the session drops,
+   with `sudo k3s kubectl` where it needs the cluster, since each administrator's own certificate
+   stops working at the restart after `rotate-ca`:
    - It checks that the disk has room for the copy below.
    - It records the replica counts of EHOS's governance plane and operator in an annotation on each
-     Deployment, and scales both to zero, so that no EHOS decision is written to the cluster until
+     Deployment, a whole number from 0 to 10, and scales both to zero, so that no EHOS decision is written to the cluster until
      the step ends.
    - It stops k3s and copies `/var/lib/rancher/k3s/server` aside whole, in a folder only root reads
      that never leaves the server: the CAs in `tls`, the server token, the secrets-encryption key
      in `cred`, and the datastore in `db`, where `rotate-ca` and `token rotate` write the bootstrap
-     data. Then it starts k3s.
+     data. It marks the copy complete once it is whole, and then starts k3s.
    - It replaces the client CA with a new CA, with a key of its own, through
      `k3s certificate rotate-ca` (`--path`, and `--force`, since the new CA is not cross-signed),
      and restarts k3s, which writes the new CA to disk and issues k3s's own client certificates
@@ -255,16 +256,24 @@ server, none through `tofu apply`:
      (`cluster.Save` in k3s's `pkg/server/handlers/token.go`, v1.37.1+k3s1): run before the first
      restart, it would write the old client CA over the new one.
    - It checks that the API server answers with k3s's new admin certificate and refuses the old
-     one, and that the node is Ready. Then it scales the governance plane and the operator back to
-     the recorded counts, and deletes the copy.
-   - If any command of the step fails, or a check fails, it stops k3s, puts the whole copy back,
-     starts k3s, scales EHOS back and deletes the copy. It then fails, and says that the shared
-     certificate is trusted again and the step must run again. The copy loses what other
-     controllers, such as CloudNativePG's or cert-manager's, wrote since it was taken; it loses no
-     EHOS decision, since EHOS wrote none.
-   - Run again after it stopped part way, the command finds the annotations and the copy, and
-     finishes or undoes what the earlier run began. `ehosctl doctor` reports EHOS scaled to zero by
-     the step, and a copy left on the disk.
+     one, and that the node is Ready. **Once these checks pass, the step is not undone**: it scales
+     the governance plane and the operator back to the recorded counts, deletes the copy, and
+     removes the annotations last. A failure in these three is retried, and `ehosctl doctor`
+     reports it; the copy is never put back.
+   - Before the checks pass, a failed command or check undoes the step. If the copy is not marked
+     complete, it starts k3s if it is stopped, scales EHOS back, and deletes what there is of the
+     copy. If it is complete, it stops k3s, puts the whole copy back, starts k3s, and runs the
+     checks with the old CA. When they pass, it scales EHOS back, deletes the copy, removes the
+     annotations, and fails, saying that the shared certificate is trusted again and the step
+     must run again. When they fail, it keeps the copy and says where it is and that the cluster
+     did not come back. The copy loses what other controllers, such as CloudNativePG's or
+     cert-manager's, wrote since it was taken; it loses no EHOS decision, since EHOS wrote none.
+   - Run again, the command decides from the client CA on the disk. If it differs from the
+     copy's, and the checks pass, it finishes: scale back, delete the copy, remove the
+     annotations. If it is still the copy's, it undoes as above. A copy without the annotations
+     is deleted, never put back. Annotations without a copy only scale EHOS back. A count outside
+     0 to 10 is refused and reported. `ehosctl doctor` reports EHOS scaled to zero by the step, and
+     a copy left on the disk.
 
    On the one node, the API server is down during each of the three restarts. EHOS's governance
    plane answers nothing until the step ends, so nobody signs in to the console or to an
@@ -304,9 +313,10 @@ k3s's admin file ever leaves it.
   of the state, and their open sessions. Mitigation: the guide's steps for a person who leaves.
 - Bad, because step 3 stops EHOS's governance plane and operator, so nobody signs in to the
   console or an application until it ends, and restarts k3s three times on a one-node server. If
-  the command stops part way, EHOS stays stopped until it runs again. Mitigation: it runs once per
-  installation, when its administrators choose; a run again finishes or undoes it, and `doctor`
-  reports it.
+  the server's process stops part way, EHOS, and k3s with every application if it was stopped,
+  stays down until the command runs again; a copy of every key is left on the disk meanwhile.
+  Mitigation: it runs once per installation, when its administrators choose; it runs on the
+  server, not in the SSH session; a run again finishes or undoes it, and `doctor` reports it.
 - Bad, because the provisioning key stays in the metadata on AWS, Oracle and OVHcloud. It is a
   public key and logs nobody in; a server made again with `up --replace` takes the key of the
   person who runs it.
@@ -341,7 +351,13 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
 - On each provider, a reboot does not put a removed provisioning key back in `authorized_keys`.
 - After the client CA's rotation, the old `k3s.yaml` is refused, the old server token is refused,
   `tunnel` issues a new certificate, every pod that ran before still runs, EHOS runs at its
-  earlier replica counts, and no copy of `server` is left on the disk.
+  earlier replica counts, and no copy of `server` and no annotation is left.
+- A failure injected after `rotate-ca`, and one after `token rotate`, leave k3s with the old CA
+  and token, EHOS at its recorded counts, no copy and no annotation, and the command saying the
+  shared certificate is trusted again.
+- A process killed after the checks pass, and one killed before, each run again: the first
+  finishes with the new CA, the second undoes to the old one.
+- `doctor` reports EHOS scaled to zero by the step, and a copy left on the disk.
 
 ## Pros and cons of the options
 
