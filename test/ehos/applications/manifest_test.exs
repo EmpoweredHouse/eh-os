@@ -16,7 +16,7 @@ defmodule Ehos.Applications.ManifestTest do
   end
 
   describe "test/apps/ledger's manifest, test/support/fixtures/manifests/ledger.json" do
-    # Written by hand for test/apps/ledger before ehos_contract generated manifests: one role per
+    # Written by hand for test/apps/ledger before `mix ehos_contract.manifest` existed: one role per
     # actor of Ledger.Domain, holding the one command that actor is named in `by:` for. Kept as
     # this ehos.manifest/v1; its `process` names one the contract no longer declares (#1853).
     test "is valid, and gives each of its two roles one capability of its own" do
