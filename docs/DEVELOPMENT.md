@@ -414,7 +414,7 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `ehos_contract`, which `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
+| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`, which ledger's `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
 | `mix ehos.cluster up` or `deploy` says it needs a GitHub token | Building the image fetches `ehos_design` from the private ehos-tools and `ehos_contract_graph` from the private ehos_contract. Set `GITHUB_TOKEN`, or sign in with `gh auth login`, then run it again |
 | The image's build fails at `mix deps.get` with `could not read Username` or a 404 for ehos-tools or ehos_contract | The token may not read that repository. `GITHUB_TOKEN`, when set, is used before `gh auth token`: unset it, or give it a token that may read both |
 | `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
