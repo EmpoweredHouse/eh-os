@@ -251,7 +251,9 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **A database outside the installation is behind a development flag**, until its check is
-  settled on Cloud SQL and RDS, which no run has tried yet; no released chart offers it.
+  settled on RDS, which no run has tried yet. The check passed on Cloud SQL
+  ([#1773](https://github.com/EmpoweredHouse/eh-os/issues/1773)). A released chart takes such a
+  database only with the flag.
 - **A teardown on a database marked gone can go unrecorded.** An upgrade writes the database's
   object again, empty, and a binding the governance plane deletes before the operator's next pass
   gets no audit event. The environment's removal names its schema, and the roles are named after
