@@ -30,8 +30,13 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert permissions(workflow, "dependencies") == %{"actions" => "write", "contents" => "read"}
 
     steps = workflow["jobs"]["dependencies"]["steps"]
-    runs = Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
-    assert Regex.scan(~r/\bmix\s+[\w.]+/, runs) == [["mix deps.get"]]
+    # The whole of every script, so no command beside these can run, however it is quoted.
+    assert steps |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) |> Enum.map(&String.trim/1) ==
+             [
+               "rm -rf .ci-token",
+               "mix deps.get --only prod",
+               ~s(tar -czf "$RUNNER_TEMP/deps.tar.gz" deps)
+             ]
 
     assert steps |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
              ~w(actions/checkout erlef/setup-beam actions/checkout
