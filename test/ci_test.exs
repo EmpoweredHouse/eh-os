@@ -228,7 +228,7 @@ defmodule Ehos.CITest do
     assert check_request(tmp_dir, "ehos-tools,ehos_contract,ehos-ledger", public_key) ==
              {0, "repositories=ehos-tools,ehos_contract,ehos-ledger"}
 
-    # #963: ehos_contract's name before its v0.16.0, which a branch cut before the rename asks for.
+    # #963: ehos_contract's name before its v0.16.0, which workflows still ask for until they move.
     assert check_request(tmp_dir, "ehos-tools,eh-os-contract", public_key) ==
              {0, "repositories=ehos-tools,eh-os-contract"}
 

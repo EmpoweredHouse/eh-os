@@ -12,8 +12,10 @@ name: CI token
 # runs only on a dispatch, only in `ci-app`, checks nothing out, and refuses a repository outside
 # the three; and that no other workflow names `ci-app`, which admits any workflow on `main`.
 #
-# #963: ehos_contract was called eh-os-contract until its v0.16.0. The old name is still taken, so
-# a branch cut before the rename, which asks for it by that name, is not refused here.
+# #963: ehos_contract was called eh-os-contract until its v0.16.0. The workflows on `main`, and
+# every branch cut before they move, still ask for it by the old name, which GitHub forwards to
+# the renamed repository until a new repository takes that name. Drop the old name once nothing
+# asks for it.
 #
 # Anyone who may start a workflow here may ask for such a token, as anyone who may push a branch
 # could mint one before. What it reads, and for how long, are fixed here, on `main`.
