@@ -10,9 +10,9 @@ defmodule Ehos.RateLimit.Counter do
   @doc """
   Takes one count back from `key`'s window, never below 0, and keeps the window's end. Hammer
   offers no decrement, so this updates the row its fixed window per key keeps in this module's
-  table, `{key, count, expires_at}` in Hammer 7.5, in one atomic step; `Ehos.RateLimitTest`
-  holds that shape; a key with no row gets an expired one,
-  which the next hit replaces with a window of its own.
+  table, `{key, count, expires_at}` in Hammer 7.5, in one atomic step, which `Ehos.RateLimitTest`
+  holds. A key with no row gets an expired one, which the next hit replaces with a window of its
+  own.
   """
   @spec give_back(String.t()) :: :ok
   def give_back(key) do

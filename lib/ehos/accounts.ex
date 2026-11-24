@@ -83,13 +83,13 @@ defmodule Ehos.Accounts do
 
   At most #{@password_attempts_per_address} wrong passwords for one email address, and
   #{@password_attempts_per_client} from one client, in #{div(@password_attempts_window_ms, 60_000)}
-  minutes from the first attempt, correct or wrong; one more is refused as `{:too_many_attempts, retry_after_ms}` before the
-  password is checked, whoever holds the address and whether the password is correct, so the
-  refusal tells nobody either. Each attempt is counted before it is checked, so attempts made at
-  the same time cannot pass the limit together, and a correct one is taken back. Counted on each
-  node (`Ehos.RateLimit`). Anyone can use
-  up an address's allowance, and so keep its person from logging in with a password until the
-  window ends; where EHOS sends mail, a sign-in link still signs them in.
+  minutes from the first attempt, correct or wrong; one more is refused as
+  `{:too_many_attempts, retry_after_ms}` before the password is checked, whoever holds the address
+  and whether the password is correct, so the refusal tells nobody either. Each attempt is counted
+  before it is checked, so attempts made at the same time cannot pass the limit together, and a
+  correct one is taken back. Counted on each node (`Ehos.RateLimit`). Anyone can use up an
+  address's allowance, and so keep its person from logging in with a password until the window
+  ends; where EHOS sends mail, a sign-in link still signs them in.
 
   A wrong password is recorded as `:invalid_credentials`, or `:disabled` for someone disabled,
   naming the person when the address is someone's and keeping nothing of it; past the limit, one
