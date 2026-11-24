@@ -165,6 +165,26 @@ defmodule Ehos.CITest do
     refute check["run"] =~ "pull_request"
   end
 
+  # D-197: a branch's copy of this workflow is refused the environment that holds the App's key, so
+  # it may run on a dispatch alone, in that environment alone, and must run no code it checks out.
+  test "the CI token workflow mints only on a dispatch from main, in ci-app, and checks nothing out" do
+    %{"on" => on, "permissions" => permissions, "jobs" => jobs} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    assert Map.keys(on) == ["workflow_dispatch"]
+    assert permissions == %{}
+
+    for {_id, job} <- jobs do
+      assert job["environment"] == "ci-app"
+      assert job["if"] == "github.ref == 'refs/heads/main'"
+      assert job["permissions"] == %{}
+      refute Enum.any?(job["steps"], &String.starts_with?(&1["uses"] || "", "actions/checkout@"))
+    end
+
+    [checked] = for {_id, job} <- jobs, step <- job["steps"], step["id"] == "request", do: step
+    assert checked["run"] =~ "ehos-tools | eh-os-contract | ehos-ledger) ;;"
+  end
+
   defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
 
   defp shard_tags(plan, variable) do
