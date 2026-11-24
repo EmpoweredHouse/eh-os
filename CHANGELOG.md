@@ -73,6 +73,9 @@ GitHub (`docs/releases.md`).
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop
   the role.
+- EHOS takes db_connection 2.10.3, which corrects EEF-CVE-2026-133555. An attacker who can make
+  an application decode an untrusted Erlang term can forge a database stream that calls a function
+  when it is read. EHOS decodes no untrusted Erlang term, so the advisory did not reach it.
 
 ## [0.31.0] - 2026-11-22
 
