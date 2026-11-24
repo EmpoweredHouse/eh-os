@@ -11,8 +11,10 @@ else about EHOS.
 - One contract, `Ledger.Contracts.Entries`: a clerk records an entry, an auditor flags one.
   So `ledger.clerk` holds `ledger.record_entry` only and `ledger.auditor` holds `ledger.flag_entry`
   only, and EHOS can issue a credential that verifies and still lacks the capability a call needs.
-  Its manifest is written by hand in `test/support/fixtures/manifests/ledger.json` until
-  `ehos_contract` generates manifests.
+  Its manifest, `test/support/fixtures/manifests/ledger.json`, was written by hand as an
+  `ehos.manifest/v1` before `ehos_contract` generated manifests. EHOS's tests read it as it is: its
+  capabilities and roles are ledger's, and its `process`, `entries`, names a process that the
+  contract no longer declares.
 - `EhosContract.Auth.Plug` in front of `EhosContract.Plug` (`lib/ledger/api.ex`), and
   `GET /health/ready`, which answers once the application holds EHOS's keys.
 

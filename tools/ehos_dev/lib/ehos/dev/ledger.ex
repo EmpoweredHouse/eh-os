@@ -184,8 +184,7 @@ defmodule Ehos.Dev.Ledger do
 
   # `ehos_contract` is a private repository, so its packages are fetched here, with this
   # machine's Git credentials, and the image is built from them without reaching GitHub. When
-  # they are already fetched at the locked commits, nothing is fetched (CI's `Cluster` job fetches
-  # them in a step of its own, with a token that may read that repository only).
+  # they are already fetched at the locked commits, nothing is fetched. CI does not build ledger.
   defp fetch_dependencies(runner, progress) do
     progress.({:step, "Fetching ledger's dependencies (#{@source})"})
 
