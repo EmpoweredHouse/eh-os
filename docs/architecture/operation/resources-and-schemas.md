@@ -261,7 +261,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   binding with no deployment, such as a removed production environment's kept data, holds
   nothing: the check of a moved entry then runs at its new place as the managing role, and grants
   and takes back groups there. A deployment on a database outside the installation that was
-  decided before EHOS recorded its place waits until it is deployed again. Data dropped by hand while its environment lives is seen only at the next
+  decided before EHOS recorded its place waits until it is deployed again, and holds neither
+  the check nor a move of its entry to an instance. Data dropped by hand while its environment lives is seen only at the next
   deployment, whose provisioning Job then refuses it; a person who manages resources then starts
   the application again without data, and only a new version runs its migrations in the schema
   made again.

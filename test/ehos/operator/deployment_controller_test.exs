@@ -1454,6 +1454,25 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Secret", "ehos-data", @app_secret)
     end
 
+    # D-196: a removal decided before the place was recorded says nothing of it: nothing is dropped,
+    # and the message says how the removal goes.
+    test "drops nothing for a binding that does not say its place, and says how to let it go",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      deleted = deployment(deleting: true) |> reclaiming()
+      run(:reconcile, deleted)
+
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "ResourceMoved", "message" => message} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+
+      assert message =~ "removes the finalizer of the deployment's object"
+      refute_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+    end
+
     # D-196: on a database marked gone, which drops nothing there, a binding made on an instance of
     # the same name keeps its passwords in ehos-data, which its roles there still use.
     test "on a database marked gone, keeps the passwords of a binding made on an instance",

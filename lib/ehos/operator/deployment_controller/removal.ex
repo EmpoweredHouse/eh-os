@@ -99,7 +99,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
     with {:ok, settings} <- Target.settings() do
       if match?(%{gone: true}, Map.get(settings.external_resources, binding.resource)),
         do: Place.outside(binding, settings),
-        else: Place.agrees(binding, settings)
+        else: Place.agrees(binding, settings, :removal)
     end
   end
 

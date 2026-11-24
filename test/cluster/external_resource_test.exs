@@ -319,7 +319,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       deployment = %{
         "apiVersion" => "ehos.empowered.house/v1alpha1",
         "kind" => "EhosDeployment",
-        "metadata" => %{"name" => "#{app}-#{environment}"},
+        "metadata" => %{
+          "name" => "#{app}-#{environment}",
+          "labels" => governance_labels(app, environment, schema)
+        },
         "spec" => %{
           "application" => app,
           "environment" => environment,
@@ -389,7 +392,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     # D-196: an upgrade that skips the check before it, as a chart rendered without the cluster
     # does, moves stand-in-fit to another name of the same server, whose certificate names it too.
     # The operator holds the deployment, its connection, its network rule and the check where the
-    # governance plane resolved it; only the new governance plane's register refuses the list.
+    # governance plane resolved it. This deployment is written as the governance plane writes one,
+    # with no binding in the register, so whether the register refuses the list is not asked here.
     test "holds the deployment where it was made when an upgrade without hooks moves its database",
          %{app: app, env_namespace: ns, schema: schema, entries: entries, dir: dir} do
       object = app <> "-" <> String.replace_prefix(ns, "ehos-env-", "")
@@ -415,7 +419,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         fit(resource_status("stand-in-fit")) == {"False", "ResourceMoved"}
       end)
 
-      assert connection!(ns, schema) == connection
+      # A digest: the connection holds the owner role's password, which a failure would print.
+      assert connection!(ns, schema) == connection, "the copy's connection changed"
       assert network_rule!(ns, app) == rule
     end
 
@@ -996,7 +1001,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosDeployment",
-      "metadata" => %{"name" => "#{app}-#{environment}"},
+      "metadata" => %{
+        "name" => "#{app}-#{environment}",
+        "labels" => governance_labels(app, environment, data["schema"])
+      },
       "spec" => %{
         "application" => app,
         "environment" => environment,
@@ -1006,6 +1014,16 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       }
     }
   end
+
+  # The labels the governance plane gives a deployment bound to stand-in-fit (Ehos.Deployments
+  # .Cluster): the operator finds the deployments whose place holds a check by the resource's.
+  defp governance_labels(app, environment, schema),
+    do: %{
+      "ehos.empowered.house/application" => app,
+      "ehos.empowered.house/environment" => environment,
+      "ehos.empowered.house/schema" => schema,
+      "ehos.empowered.house/resource" => "stand-in-fit"
+    }
 
   # D-196: where the register says stand-in-fit is, as the governance plane writes it into a
   # deployment bound there; the chart's default port.
@@ -1176,7 +1194,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     Jason.decode!(json)["status"] || %{}
   end
 
-  # The owner role's connection in the copy in the environment's namespace: its DATABASE_URL.
+  # A digest of the owner role's connection in the copy in the environment's namespace, its
+  # DATABASE_URL, which holds its password.
   defp connection!(ns, schema) do
     kubectl!([
       "-n",
@@ -1188,6 +1207,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       "jsonpath={.data.uri}"
     ])
     |> last_line()
+    |> then(&:crypto.hash(:sha256, &1))
   end
 
   # The rule that lets the application's pods reach the database, as the operator wrote it.

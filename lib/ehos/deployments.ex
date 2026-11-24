@@ -1212,7 +1212,8 @@ defmodule Ehos.Deployments do
            schema: schema,
            reclaim: environment.type == :ephemeral and not is_nil(environment.application_id),
            ready: not is_nil(binding.data_ready_at),
-           # D-196: where the register says the data is, which the operator acts at alone.
+           # D-196: where the register says the data is, which the operator acts at alone, read
+           # again after the claim locked the resource's row: `resource` was read before.
            location: Resources.location(resource.name)
          }}
 

@@ -4,7 +4,8 @@ defmodule Ehos.Operator.DeploymentController.Data do
   as `DataReady`, through the provider of its resource: `Data.CloudNativePG` for an instance in
   `ehos-data`, `Data.External` for a database outside the installation the chart lists (D-170).
   The chart's settings say which, never the deployment's spec, which the governance plane writes;
-  the spec's `location` only holds the operator to the place the register resolved (D-196).
+  the spec's `location` only holds the operator to the place the register resolved
+  (`Ehos.Operator.Place`).
 
   Either answers the grants Job that succeeded, and, once the grants for this binding and image
   have succeeded, checks what the operator made, writes nothing it wrote before and runs no Job

@@ -22,7 +22,7 @@ defmodule Ehos.ClusterRelease do
   @typedoc """
   What an upgrade or a rollback waits for: `:ready` waits for every object, custom resources
   included, as `--wait` does; `:workloads` for the workloads alone, as `--wait=legacy` does;
-  `:none` for nothing, for an upgrade whose governance plane is meant not to start.
+  `:none` for nothing, for an upgrade whose objects may not all become ready.
   """
   @type wait :: :ready | :workloads | :none
 

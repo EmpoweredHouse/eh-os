@@ -10,13 +10,14 @@ defmodule Ehos.Operator.Place do
   binding names, so the `location` the governance plane wrote is where the data is.
 
   The settings name an instance for a resource they do not list as outside. A host and the same
-  host with one trailing dot are one place, as the register counts them (#1774). A `location` that
-  is nil, written before it was recorded, is read as an instance's: a deployment on an instance
-  goes on, and one on a database outside the installation waits until it is deployed again.
+  host with one trailing dot are one place, as the register counts them. A `location` that is
+  nil, written before it was recorded, is read as an instance's: a deployment on an instance goes
+  on, and one on a database outside the installation waits until it is deployed again; its
+  removal waits until someone removes the finalizer by hand.
 
   The comparison holds against a mistake. An operator someone has taken over skips it; a
-  governance plane someone has taken over can only make it refuse, since the settings still bound
-  where the Jobs connect.
+  governance plane someone has taken over can make it refuse, or agree with the settings, and
+  never takes the operator beyond them.
   """
 
   alias Ehos.Operator.{Binding, Environment}
@@ -25,14 +26,15 @@ defmodule Ehos.Operator.Place do
   `:ok` when `binding`'s `location` is the place `settings` give its resource, or why not, with
   the reason `ResourceMoved`.
   """
-  @spec agrees(Binding.t(), Environment.t()) :: :ok | {:error, String.t(), String.t()}
-  def agrees(%Binding{} = binding, settings) do
+  @spec agrees(Binding.t(), Environment.t(), :deployment | :removal) ::
+          :ok | {:error, String.t(), String.t()}
+  def agrees(%Binding{} = binding, settings, for \\ :deployment) do
     resolved = binding.location || %{provider: :cloudnativepg}
     given = given(settings, binding.resource)
 
     cond do
       same?(resolved, given) -> :ok
-      binding.location == nil -> undecided(binding)
+      binding.location == nil -> undecided(binding, for)
       true -> moved(binding, resolved, given)
     end
   end
@@ -45,7 +47,7 @@ defmodule Ehos.Operator.Place do
   @spec outside(Binding.t(), Environment.t()) :: :ok | {:error, String.t(), String.t()}
   def outside(%Binding{location: %{provider: :external}}, _settings), do: :ok
 
-  def outside(%Binding{location: nil} = binding, _settings), do: undecided(binding)
+  def outside(%Binding{location: nil} = binding, _settings), do: undecided(binding, :removal)
 
   def outside(%Binding{} = binding, settings),
     do: moved(binding, binding.location, given(settings, binding.resource))
@@ -79,13 +81,19 @@ defmodule Ehos.Operator.Place do
          "makes and drops nothing there until the administrator of the installation puts the " <>
          "entry #{binding.resource} back as it was."}
 
-  defp undecided(binding),
+  defp undecided(binding, for),
     do:
       {:error, "ResourceMoved",
        "The deployment does not say where EHOS made the data of #{binding.schema}: it was " <>
          "decided before EHOS recorded it, and the installation's values list " <>
-         "#{binding.resource} as a database outside the installation. Deploy the application " <>
-         "again."}
+         "#{binding.resource} as a database outside the installation. " <> way_out(for)}
+
+  defp way_out(:deployment), do: "Deploy the application again."
+
+  defp way_out(:removal),
+    do:
+      "EHOS drops nothing there. To let the removal go, the administrator of the cluster " <>
+        "removes the finalizer of the deployment's object; its data stays on the database."
 
   defp said(resource, %{provider: :cloudnativepg}), do: "the instance #{resource}"
 
