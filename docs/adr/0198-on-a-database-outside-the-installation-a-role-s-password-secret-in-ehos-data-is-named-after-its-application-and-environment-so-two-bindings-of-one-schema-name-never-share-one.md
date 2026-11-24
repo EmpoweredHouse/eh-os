@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -98,11 +98,12 @@ instances as they are.
 - `Ehos.Operator.DeploymentControllerTest`, "a database outside the installation leaves the
   passwords in ehos-data of a kept binding of the same schema's name": fails while the two names
   are one.
-- `Ehos.Operator.BindingTest`: the Secret's name in `ehos-data` for a database outside and for an
-  instance.
-- The cluster tests of the admission policy (`test/cluster/operator_data_access_test.exs`,
-  `test/cluster/external_resource_test.exs`): a provisioning Job that reads a Secret of the old name
-  is refused.
+- `Ehos.Operator.BindingTest`, its doctests of `data_secret_name/3` and `outside_secret_name/2`:
+  the Secret's name in `ehos-data` for a database outside and for an instance.
+- `test/cluster/external_resource_test.exs`: "refuses another command, administrator, password
+  Secret, limit, binding's names or check's" refuses a provisioning Job that reads a password under
+  the schema's name; "drops the schema with its data, then the roles and the groups, then their
+  passwords" finds and deletes them under the new names.
 
 ## Pros and cons of the options
 
