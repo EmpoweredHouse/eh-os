@@ -58,6 +58,14 @@ SSH, from the addresses the installation administrator gives, is the only way to
 server; only HTTP and HTTPS are open to everyone, and DNS too on an installation with public
 certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
+What runs falls short of this for more than one installation administrator. Every administrator
+holds the same SSH key, which gives root, and the same copy of k3s's admin kubeconfig, a
+certificate in `system:masters`. So no one person's access can be taken back without everyone's
+([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)). A key and a short-lived
+certificate for each administrator, with k3s's admin file kept on the server, are planned in
+[D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md)
+(proposed).
+
 ## Upgrade
 
 An upgrade goes through the same code as an install, to a later release of EHOS. It shows each
