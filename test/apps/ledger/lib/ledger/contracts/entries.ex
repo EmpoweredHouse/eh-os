@@ -26,13 +26,13 @@ defmodule Ledger.Contracts.Entries do
   end
 
   scenario "a clerk records an entry" do
-    command(:record_entry, %{entry_id: "e-1", amount: 10})
-    expect(:entry_recorded)
+    command :record_entry, %{entry_id: "e-1", amount: 10}
+    expect :entry_recorded
   end
 
   scenario "an auditor flags an entry" do
-    given(:entry_recorded, %{entry_id: "e-1", amount: 10})
-    command(:flag_entry, %{entry_id: "e-1"})
-    expect(:entry_flagged)
+    given :entry_recorded, %{entry_id: "e-1", amount: 10}
+    command :flag_entry, %{entry_id: "e-1"}
+    expect :entry_flagged
   end
 end
