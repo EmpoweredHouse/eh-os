@@ -644,32 +644,49 @@ defmodule Ehos.DataAccess do
   """
   @spec get(Scope.t() | nil, term()) :: {:ok, Session.t()} | {:error, :forbidden | :not_found}
   def get(scope, id) do
-    with {:ok, session} <- session(id),
+    with {:ok, session} <- session(scope, id, "data.session.read"),
          :ok <- may_see(scope, session, "data.session.read") do
       {:ok, Repo.preload(session, [:application, :environment])}
     end
   end
 
-  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
-  defp session(id) when is_binary(id) and byte_size(id) == 36 do
-    with {:ok, uuid} <- Ecto.UUID.cast(id),
-         %Session{} = session <- Repo.get(Session, uuid) do
-      {:ok, session}
-    else
-      _missing -> {:error, :not_found}
+  # D-195: an id that names no session is refused as a name that is not (`unknown/3`).
+  defp session(scope, id, action) do
+    case session(id) do
+      %Session{} = session -> {:ok, session}
+      nil -> unknown(scope, action, %{"session" => Audit.given(id)})
     end
   end
 
-  defp session(_id), do: {:error, :not_found}
+  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
+  defp session(id) when is_binary(id) and byte_size(id) == 36 do
+    case Ecto.UUID.cast(id) do
+      {:ok, uuid} -> Repo.get(Session, uuid)
+      :error -> nil
+    end
+  end
+
+  defp session(_id), do: nil
 
   defp may_see(scope, session, action) do
     principal = principal(scope)
     at = {:application, session.application_id, session.environment_id}
 
     cond do
-      match?(%Person{}, principal) and principal.id == session.person_id -> :ok
-      Authority.allowed?(principal, @manage, at) -> :ok
-      true -> refused(scope, action, capability: @manage, scope: at, details: %{})
+      match?(%Person{}, principal) and principal.id == session.person_id ->
+        :ok
+
+      Authority.allowed?(principal, @manage, at) ->
+        :ok
+
+      # D-195: no subject, since the refusal shows in the caller's own activity, labelled, and the
+      # caller may not know whose the session is.
+      true ->
+        refused(scope, action,
+          capability: @manage,
+          scope: at,
+          details: %{"session" => session.id}
+        )
     end
   end
 
@@ -682,10 +699,16 @@ defmodule Ehos.DataAccess do
   """
   @spec end_session(Scope.t() | nil, term()) :: {:ok, Session.t()} | {:error, refusal()}
   def end_session(scope, id) do
-    with {:ok, session} <- session(id),
+    with {:ok, session} <- session(scope, id, "data.session.end"),
          :ok <- may_see(scope, session, "data.session.end") do
       at = {:application, session.application_id, session.environment_id}
-      entry = [capability: @manage, scope: at, subject_id: session.person_id, details: %{}]
+
+      entry = [
+        capability: @manage,
+        scope: at,
+        subject_id: session.person_id,
+        details: %{"session" => session.id}
+      ]
 
       scope
       |> Audit.decide("data.session.end", entry, fn -> end_decided(scope, session) end,
@@ -947,7 +970,9 @@ defmodule Ehos.DataAccess do
 
   Anything that is not the session's key, or no such session, is `:refused` with nothing reserved,
   so an identifier alone tells nothing. A person who no longer holds the capability, or is
-  disabled, has the session ended as `revoked`, recorded so. `opts` takes `repo:`, the pool the
+  disabled, has the session ended as `revoked`, recorded so. Any other refusal of a session that
+  exists is recorded as `data.session.tunnel`, up to 60 a minute of each kind for each session on
+  each node (D-195). `opts` takes `repo:`, the pool the
   gateway's calls run on (`Ehos.DataAccess.GatewayPool`), the default pool unless given; and
   `ending:`, a `Task.Supervisor` that ends revoked sessions after the answer, so the gateway does
   not wait for the cluster, or none to end them before it.
@@ -955,7 +980,7 @@ defmodule Ehos.DataAccess do
   @spec resolve_tunnel(tunnel_request(), keyword()) ::
           {:ok, target()} | {:error, tunnel_refusal()}
   def resolve_tunnel(request, opts \\ []) when is_map(request) do
-    on_pool(opts, fn -> resolved(request) end)
+    on_pool(opts, fn -> request |> resolved() |> tunnel_recorded(request["replica"]) end)
     |> revoked_now(opts)
   end
 
@@ -988,8 +1013,67 @@ defmodule Ehos.DataAccess do
         )
 
       {:ok, target(session)}
+    else
+      {:error, refusal} -> {:error, {refusal, session}}
     end
   end
+
+  # D-195: after the transaction rolls back, still on the gateway's pool. A session that is not
+  # names nobody, as a credential that names nobody (D-46); a revoked one is recorded as its end.
+  defp tunnel_recorded({:ok, target}, _replica), do: {:ok, target}
+  defp tunnel_recorded({:error, :refused}, _replica), do: {:error, :refused}
+  defp tunnel_recorded({:error, {:refused, nil}}, _replica), do: {:error, :refused}
+
+  defp tunnel_recorded({:error, {{:revoke, _session} = revoke, _}}, _replica),
+    do: {:error, revoke}
+
+  defp tunnel_recorded({:error, {refusal, %Session{} = session}}, replica) do
+    {kind, reason, answer} = tunnel_refusal(refusal)
+
+    _recorded =
+      Audit.recordable_refusal_against?(
+        tunnel_counted(kind, session, replica),
+        "data.session.tunnel",
+        kind
+      ) and
+        Audit.refused(tunnel_actor(kind, session), "data.session.tunnel", reason,
+          scope: {:application, session.application_id, session.environment_id},
+          subject_id: session.person_id,
+          details: tunnel_details(session, refusal, replica)
+        )
+
+    {:error, answer}
+  end
+
+  # What a refusal is counted as, recorded as, and answered.
+  defp tunnel_refusal(:not_the_key), do: {:capability, :not_the_key, :refused}
+  defp tunnel_refusal(:not_applied), do: {:decision, :not_applied, :refused}
+  defp tunnel_refusal(:too_many), do: {:decision, :too_many, :too_many}
+  defp tunnel_refusal({:ended, _reason} = ended), do: {:decision, :ended, ended}
+
+  # D-195: a client without the key is bounded at each replica as well, so knowing more session ids
+  # adds no rows.
+  defp tunnel_counted(:capability, session, replica),
+    do: ["session:#{session.id}", "replica:#{replica}"]
+
+  defp tunnel_counted(:decision, session, _replica), do: ["session:#{session.id}"]
+
+  # The session's key proves its person's client; any other key proves no one.
+  defp tunnel_actor(:capability, _session), do: %Scope{via: :api}
+
+  defp tunnel_actor(:decision, session),
+    do: session.person_id |> Ehos.Accounts.get_person() |> tunnel_person()
+
+  defp tunnel_person(%Person{} = person), do: Scope.api(person)
+  defp tunnel_person(nil), do: %Scope{via: :api}
+
+  defp tunnel_details(session, refusal, replica) do
+    %{"session" => session.id, "replica" => Audit.given(replica)}
+    |> maybe_put("end_reason", ended_reason(refusal))
+  end
+
+  defp ended_reason({:ended, reason}), do: Atom.to_string(reason)
+  defp ended_reason(_refusal), do: nil
 
   # D-149: the key first, so a client without it learns nothing of the session, and takes no slot.
   defp key_of(%Session{public_key: public_key}, fingerprint) do
@@ -997,7 +1081,7 @@ defmodule Ehos.DataAccess do
          true <- Plug.Crypto.secure_compare(:crypto.hash(:sha256, der), fingerprint) do
       :ok
     else
-      _other -> {:error, :refused}
+      _other -> {:error, :not_the_key}
     end
   end
 
@@ -1006,7 +1090,7 @@ defmodule Ehos.DataAccess do
   defp open_now(%Session{ended_at: %DateTime{}, end_reason: reason}),
     do: {:error, {:ended, reason}}
 
-  defp open_now(%Session{applied_at: nil}), do: {:error, :refused}
+  defp open_now(%Session{applied_at: nil}), do: {:error, :not_applied}
 
   defp open_now(%Session{expires_at: expires_at}) do
     if DateTime.compare(expires_at, DateTime.utc_now()) == :gt,
@@ -1072,7 +1156,9 @@ defmodule Ehos.DataAccess do
     {:error, {:ended, :revoked}}
   end
 
-  defp revoked_now(result, _opts), do: result
+  # Each answer by its shape: on_pool/2's success type joins its functions', check_tunnels/2's too.
+  defp revoked_now({:ok, target}, _opts), do: {:ok, target}
+  defp revoked_now({:error, refusal}, _opts), do: {:error, refusal}
 
   # With every place taken, the rows end here, before the answer: once its tunnels close, nothing
   # may report the session again, so an end left for later could be lost. Their objects are left
