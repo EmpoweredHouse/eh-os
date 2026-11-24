@@ -33,10 +33,10 @@ defmodule Ehos.Accounts do
   @manage "ehos.people.manage"
   @hour_ms 60 * 60 * 1000
   @link_requests_an_hour 3
-  # #1385: passwords on the log-in page, for one email address and from one client.
+  # #1385: wrong passwords on the log-in page, for one email address and from one client.
   @password_attempts_window_ms 15 * 60 * 1000
   @password_attempts_per_address 10
-  @password_attempts_per_client 50
+  @password_attempts_per_client 30
   @read "ehos.people.read"
 
   ## Database getters
@@ -81,13 +81,13 @@ defmodule Ehos.Accounts do
   Decides a log-in with a password, as the log-in page posts it from `client`, the address the
   request came from, or `nil` where EHOS does not know it, and records a refusal (D-46).
 
-  At most #{@password_attempts_per_address} passwords for one email address, and
+  At most #{@password_attempts_per_address} wrong passwords for one email address, and
   #{@password_attempts_per_client} from one client, in #{div(@password_attempts_window_ms, 60_000)}
   minutes from the first; one more is refused as `{:too_many_attempts, retry_after_ms}` before the
   password is checked, whoever holds the address and whether the password is correct, so the
-  refusal tells nobody either. Each attempt is counted before it is checked, a correct one too, so
-  attempts made at the same time cannot pass the limit together, and a client's correct passwords
-  use up its allowance as wrong ones do. Counted on each node (`Ehos.RateLimit`). Anyone can use
+  refusal tells nobody either. Each attempt is counted before it is checked, so attempts made at
+  the same time cannot pass the limit together, and a correct one is taken back. Counted on each
+  node (`Ehos.RateLimit`). Anyone can use
   up an address's allowance, and so keep its person from logging in with a password until the
   window ends; where EHOS sends mail, a sign-in link still signs them in.
 
@@ -101,11 +101,24 @@ defmodule Ehos.Accounts do
           {:ok, Person.t()}
           | {:error, :invalid_credentials | {:too_many_attempts, non_neg_integer()}}
   def log_in_by_password(email, password, client) do
-    case Enum.find_value(password_attempt_keys(email, client), &refused_attempt/1) do
-      nil -> checked_password(email, password)
+    keys = password_attempt_keys(email, client)
+
+    case Enum.find_value(keys, &refused_attempt/1) do
+      nil -> email |> checked_password(password) |> given_back(keys)
       {retry_after_ms, key} -> too_many_attempts(email, retry_after_ms, key)
     end
   end
+
+  # A correct password does not count against the limit: it takes back the attempt it held.
+  defp given_back({:ok, _person} = signed_in, keys) do
+    Enum.each(keys, fn {key, _limit} ->
+      Ehos.RateLimit.current().give_back(key, @password_attempts_window_ms)
+    end)
+
+    signed_in
+  end
+
+  defp given_back(refused, _keys), do: refused
 
   # The address is kept as its hash: anyone can post any string, of any length, as an address.
   defp password_attempt_keys(email, client) do

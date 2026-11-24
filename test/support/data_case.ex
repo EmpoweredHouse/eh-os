@@ -100,6 +100,7 @@ defmodule Ehos.DataCase do
   defp rate_limit_stub do
     Hammox.stub(Ehos.RateLimitMock, :hit, &Ehos.RateLimitImpl.hit/4)
     Hammox.stub(Ehos.RateLimitMock, :get, &Ehos.RateLimitImpl.get/2)
+    Hammox.stub(Ehos.RateLimitMock, :give_back, &Ehos.RateLimitImpl.give_back/2)
   end
 
   # D-100: creating an environment asks whether a deployment object still names its name, and a
