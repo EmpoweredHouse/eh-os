@@ -476,7 +476,7 @@ tests:
           pattern: "'Ehos.Operator.ResourceCheck.run\\(\\)' : 'Ehos.Operator.Provision.run\\(\\)'"
       - matchRegex:
           path: spec.variables[?(@.name == "provisionPasswords")].expression
-          pattern: "'EHOS_OWNER_PASSWORD:ehos-role-ehos-' \\+ variables.provisionApplication \\+ '-' \\+\\s+variables.provisionEnvironment \\+ '-owner/password'"
+          pattern: "'EHOS_OWNER_PASSWORD:ehos-role-' \\+ variables.provisionApplication \\+ '\\.' \\+\\s+variables.provisionEnvironment \\+ '-owner/password'"
       - matchRegex:
           path: spec.variables[?(@.name == "provisionApplication")].expression
           pattern: "matches\\('\\^\\[a-z\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\$'\\)"

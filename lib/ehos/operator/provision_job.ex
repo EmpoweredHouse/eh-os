@@ -270,8 +270,8 @@ defmodule Ehos.Operator.ProvisionJob do
       [
         %{"name" => "EHOS_APPLICATION", "value" => binding.application},
         %{"name" => "EHOS_ENVIRONMENT", "value" => binding.environment},
-        secret("EHOS_OWNER_PASSWORD", Binding.secret_name(binding, :owner), "password"),
-        secret("EHOS_RUNTIME_PASSWORD", Binding.secret_name(binding, :app), "password"),
+        secret("EHOS_OWNER_PASSWORD", Binding.outside_secret_name(binding, :owner), "password"),
+        secret("EHOS_RUNTIME_PASSWORD", Binding.outside_secret_name(binding, :app), "password"),
         %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => checked.ca_digest},
         %{"name" => "EHOS_CHECKED_ROLE", "value" => checked.role}
       ] ++

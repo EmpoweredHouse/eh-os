@@ -3,7 +3,9 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
   Writes a binding's two roles' passwords, whoever provides its database (D-55): each into
   `ehos-data`, which the operator never reads, where CloudNativePG or the provisioning Job takes
   it, and its copy into the environment's namespace, which holds the role's connection as `uri`
-  and is how the operator knows the password again.
+  and is how the operator knows the password again. On a database outside the installation the
+  one in `ehos-data` is named after the application and the environment, so it is never another
+  binding's of the same schema name (D-198, `Binding.data_secret_name/3`).
   """
 
   import Ehos.Operator.DeploymentController.Objects, only: [deleted: 6, describe: 1]
@@ -167,7 +169,7 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
          conn,
          binding,
          role,
-         %{"metadata" => %{"name" => name}} = copy,
+         copy,
          password,
          settings
        ) do
@@ -176,7 +178,9 @@ defmodule Ehos.Operator.DeploymentController.Data.Passwords do
       "data" => %{"uri" => Base.encode64(Binding.uri(binding, role, password, settings))}
     }
 
-    with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
+    data_name = Binding.data_secret_name(binding, role, settings)
+
+    with :ok <- deleted(conn, "v1", "Secret", @data, data_name, "PasswordNotWritten"),
          :ok <- created(conn, Binding.password(binding, role, password, @data, settings)) do
       copy_confirmed(conn, copy, confirmation)
     end

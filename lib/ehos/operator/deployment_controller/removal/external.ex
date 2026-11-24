@@ -66,7 +66,14 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
              )
            end) do
       each([:owner, :app], fn role ->
-        deleted(conn, "v1", "Secret", @data, Binding.secret_name(binding, role), "NotReclaimed")
+        deleted(
+          conn,
+          "v1",
+          "Secret",
+          @data,
+          Binding.data_secret_name(binding, role, settings),
+          "NotReclaimed"
+        )
       end)
     end
   end
@@ -105,7 +112,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
   """
   @spec left(K8s.Conn.t(), Binding.t(), Ehos.Operator.Environment.t()) ::
           {:left, String.t()} | Objects.error()
-  def left(conn, binding, %{external_resources: external}) do
+  def left(conn, binding, %{external_resources: external} = settings) do
     %{gone: true} = Map.fetch!(external, binding.resource)
 
     with :ok <- reported_gone(conn, binding.resource),
@@ -117,7 +124,7 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
                "v1",
                "Secret",
                @data,
-               Binding.secret_name(binding, role),
+               Binding.data_secret_name(binding, role, settings),
                "NotReclaimed"
              )
            end) do
@@ -136,11 +143,11 @@ defmodule Ehos.Operator.DeploymentController.Removal.External do
     end
   end
 
-  # #1814: `a` in `b-c` and `a-b` in `c` name one schema, and so one password's Secret in
-  # ehos-data, which the operator may not read. `Data.Passwords` confirms a copy in the
-  # environment only once ehos-data holds its password, and the copies go only after this. For a
-  # role without a confirmed copy, the Secret of its name, if any, may be a kept binding's, and
-  # stays: a pending copy's pass may have stopped before it replaced that Secret.
+  # #1814: `Data.Passwords` confirms a copy in the environment only once ehos-data holds its
+  # password, and the copies go only after this. For a role without a confirmed copy, the binding
+  # may never have written the Secret of its name, which the operator may not read, and it stays.
+  # Since D-198 that name is the binding's alone; before, `a` in `b-c` and `a-b` in `c` shared it,
+  # and a kept binding's Secret could be there under it.
   defp confirmed_copies(conn, binding) do
     namespace = Binding.namespace(binding)
 
