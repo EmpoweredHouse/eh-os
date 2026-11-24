@@ -62,7 +62,8 @@ GitHub.
   key, and uploads it as an artifact that lasts a day at most. It checks nothing out and runs no
   code but its own steps.
 - `.github/actions/ci-token` is what a job calls: it makes a key pair, starts the workflow on
-  `main`, waits for a successful run of that workflow on `main` under the request's name, takes the
+  `main`, waits for a successful run of that workflow under the request's name whose commit is on
+  `main`, takes the
   artifact from that run alone, decrypts the token, masks it and deletes the artifact. Any workflow
   may upload an artifact of that name, and anyone may start a run under it, so a run that failed or
   a token that does not decrypt is passed over.
@@ -92,8 +93,11 @@ GitHub.
   workflow on `pull_request_target` or `workflow_run` that named `ci-app` would hold the key while
   it handles a branch's data. A test holds that no other workflow names it.
 - Bad, because anyone who may start a workflow can delay a job's token, by starting a run under the
-  same request, until the job's five minutes end. They cannot give it a token of their choice: the
-  job reads only runs of this workflow on `main`, and only a token encrypted to its own key.
+  same request, until the job's five minutes end. The job takes a token only from a run of this
+  workflow whose commit is on `main`, so from a copy the environment's rule admits, and only an
+  installation token that decrypts with its own key. A tag named `main` reports the branch `main`,
+  which is why the commit is checked; a tag ruleset that refuses such a tag is a step for an
+  administrator.
 - Bad, because a job that asks for a token needs `actions: write`, to start the workflow and delete
   the artifact. A branch could give its jobs that permission anyway, since it writes their
   `permissions:`.

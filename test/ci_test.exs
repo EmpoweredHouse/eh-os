@@ -194,11 +194,12 @@ defmodule Ehos.CITest do
   end
 
   # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
-  # workflow only while no other names it.
+  # workflow only while no other names it. GitHub reads an environment's name in any case. This
+  # holds against a mistake: a name built by an expression passes it.
   test "no workflow or action but the CI token workflow names the ci-app environment" do
     naming =
       for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
-          File.read!(file) =~ "ci-app",
+          File.read!(file) =~ ~r/ci-app/i,
           do: file
 
     assert naming == [".github/workflows/ci-token.yml"]
@@ -235,13 +236,15 @@ defmodule Ehos.CITest do
     [%{"run" => script}] = Enum.filter(steps, &(&1["id"] == "request"))
     output = Path.join(tmp_dir, "output")
     File.write!(output, "")
+    event = Path.join(tmp_dir, "event.json")
+    File.write!(event, JSON.encode!(%{inputs: %{public_key: Base.encode64(public_key)}}))
 
     {_log, status} =
       System.cmd("bash", ["-c", script],
         env: [
           {"REQUEST", String.duplicate("a1", 16)},
           {"REPOSITORIES", repositories},
-          {"PUBLIC_KEY", Base.encode64(public_key)},
+          {"GITHUB_EVENT_PATH", event},
           {"RUNNER_TEMP", tmp_dir},
           {"GITHUB_OUTPUT", output}
         ],
@@ -258,7 +261,9 @@ defmodule Ehos.CITest do
     {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
       :public_key.generate_key({:rsa, bits, 65_537})
 
-    entry = :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+    entry =
+      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+
     :public_key.pem_encode([entry])
   end
 
