@@ -319,11 +319,15 @@ entries again.
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
-`mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it fetches `ledger`'s dependencies with a token from the
-`ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
-`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. The same App mints a second token that may read
-`ehos-tools` and `eh-os-contract`, for EHOS's own dependencies and its image, as in every job that
-fetches them.
+`mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
+fetches EHOS's own dependencies, the ehosctl release and, in the full tier, `ledger`'s dependencies.
+These are in private repositories. The job reads them with one token, which the workflow
+`.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App. The token can
+read only those repositories, for 1 hour. Every job that reads a private repository gets its token
+in the same way, through `.github/actions/ci-token`. No other workflow names the key of the App.
+The key is still a secret of the repository, which every workflow can read, until an administrator
+moves it into the `ci-app` environment
+([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs

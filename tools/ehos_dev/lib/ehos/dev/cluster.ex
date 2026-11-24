@@ -278,7 +278,8 @@ defmodule Ehos.Dev.Cluster do
   # cluster is made, so a missing token or release is said before minutes of installing. The
   # release is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build takes, and pulled
   # with GHCR_TOKEN alone: the pull credential goes into every environment (D-55), so it needs
-  # `read:packages` and nothing more.
+  # `read:packages` and nothing more. CI's Cluster job gives it its job token, which also holds
+  # `actions: write` (D-197).
   defp from_release(opts, github_token) do
     case Keyword.get(opts, :from_release) do
       nil ->

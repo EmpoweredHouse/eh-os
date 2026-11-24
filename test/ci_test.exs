@@ -165,6 +165,125 @@ defmodule Ehos.CITest do
     refute check["run"] =~ "pull_request"
   end
 
+  # D-197: a branch's copy of this workflow is refused the environment that holds the App's key, so
+  # it may run on a dispatch alone, in that environment alone, and must run no code it checks out.
+  test "the CI token workflow mints only on a dispatch from main, in ci-app, and checks nothing out" do
+    %{"on" => on, "permissions" => permissions, "jobs" => jobs} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    assert Map.keys(on) == ["workflow_dispatch"]
+    assert permissions == %{}
+
+    assert [{"mint", job}] = Map.to_list(jobs)
+    assert job["environment"] == "ci-app"
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["permissions"] == %{}
+
+    assert job["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/create-github-app-token actions/upload-artifact)
+
+    [token] = Enum.filter(job["steps"], &(&1["id"] == "token"))
+
+    assert token["with"] == %{
+             "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
+             "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
+             "owner" => "${{ github.repository_owner }}",
+             "repositories" => "${{ steps.request.outputs.repositories }}",
+             "permission-contents" => "read",
+             "skip-token-revoke" => "true"
+           }
+  end
+
+  # D-197 (#1394): a branch runs its own copy of every workflow, with the repository's secrets, and
+  # the environment refuses its copy of ci-token.yml alone, so no other workflow names the App's key
+  # or mints with it. This holds against a mistake: `toJSON(secrets)` or `secrets: inherit` passes
+  # it while the key is still a secret of the repository.
+  test "no workflow or action but the CI token workflow names the CI App's key or mints a token" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ ~r/EHOS_CI_APP_|create-github-app-token/,
+          do: file
+
+    assert naming == [".github/workflows/ci-token.yml"]
+  end
+
+  # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
+  # workflow only while no other names it. GitHub reads an environment's name in any case. This
+  # holds against a mistake: a name built by an expression passes it.
+  test "no workflow or action but the CI token workflow names the ci-app environment" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ ~r/ci-app/i,
+          do: file
+
+    assert naming == [".github/workflows/ci-token.yml"]
+  end
+
+  @tag :tmp_dir
+  test "the CI token workflow mints for ehos-tools, eh-os-contract and ehos-ledger alone", %{
+    tmp_dir: tmp_dir
+  } do
+    public_key = rsa_public_key(3072)
+
+    assert check_request(tmp_dir, "ehos-tools,eh-os-contract,ehos-ledger", public_key) ==
+             {0, "repositories=ehos-tools,eh-os-contract,ehos-ledger"}
+
+    for refused <- [
+          "ehos-tools\nrepositories=eh-os",
+          "ehos-tools,eh-os",
+          "ehos-tools,",
+          "ehos-tools, eh-os-contract",
+          ""
+        ] do
+      assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
+    end
+
+    assert check_request(tmp_dir, "ehos-tools", rsa_public_key(2048)) == {1, nil}
+  end
+
+  # Runs the workflow's own check of a request and answers its exit status and the repositories it
+  # passed on to the token's step.
+  defp check_request(tmp_dir, repositories, public_key) do
+    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    [%{"run" => script}] = Enum.filter(steps, &(&1["id"] == "request"))
+    output = Path.join(tmp_dir, "output")
+    File.write!(output, "")
+    event = Path.join(tmp_dir, "event.json")
+    File.write!(event, JSON.encode!(%{inputs: %{public_key: Base.encode64(public_key)}}))
+
+    {_log, status} =
+      System.cmd("bash", ["-c", script],
+        env: [
+          {"REQUEST", String.duplicate("a1", 16)},
+          {"REPOSITORIES", repositories},
+          {"GITHUB_EVENT_PATH", event},
+          {"RUNNER_TEMP", tmp_dir},
+          {"GITHUB_OUTPUT", output}
+        ],
+        stderr_to_stdout: true
+      )
+
+    passed =
+      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^repositories=/))
+
+    {status, passed}
+  end
+
+  defp rsa_public_key(bits) do
+    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
+      :public_key.generate_key({:rsa, bits, 65_537})
+
+    entry =
+      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+
+    :public_key.pem_encode([entry])
+  end
+
+  defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd()
+  defp action(_step), do: nil
+
   defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
 
   defp shard_tags(plan, variable) do
