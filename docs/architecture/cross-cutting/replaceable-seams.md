@@ -49,7 +49,7 @@ second implementation, and there is none yet.
 
 ## Where what runs falls short
 
-- **No seam has a second implementation** in EHOS, eh-os-contract or ehos-tools. The server under
+- **No seam has a second implementation** in EHOS, ehos_contract or ehos-tools. The server under
   an installation can be made in three clouds, all running k3s, and only one of them has made a real
   server ([installation and upgrade](../platform/installation-and-upgrade.md)).
 - **Some of the installation assumes one implementation**: the page shown while EHOS is down is

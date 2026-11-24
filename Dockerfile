@@ -46,7 +46,7 @@ ENV MIX_ENV="prod"
 
 # install mix dependencies
 COPY mix.exs mix.lock ./
-# ehos_design (D-72) is read from ehos-tools, and ehos_contract_graph (D-123) from eh-os-contract,
+# ehos_design (D-72) is read from ehos-tools, and ehos_contract_graph (D-123) from ehos_contract,
 # which are private, with a GitHub token that reads both, passed as the build secret
 # `github_token`, as ehos_app's Dockerfile reads it. It reaches this step alone and no
 # layer of the image, and mix.lock keeps the plain URL:
@@ -56,8 +56,8 @@ RUN --mount=type=secret,id=github_token,required=true \
   GIT_CONFIG_COUNT=2 \
   GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/github_token)@github.com/EmpoweredHouse/ehos-tools.insteadOf" \
   GIT_CONFIG_VALUE_0="https://github.com/EmpoweredHouse/ehos-tools" \
-  GIT_CONFIG_KEY_1="url.https://x-access-token:$(cat /run/secrets/github_token)@github.com/EmpoweredHouse/eh-os-contract.insteadOf" \
-  GIT_CONFIG_VALUE_1="https://github.com/EmpoweredHouse/eh-os-contract" \
+  GIT_CONFIG_KEY_1="url.https://x-access-token:$(cat /run/secrets/github_token)@github.com/EmpoweredHouse/ehos_contract.insteadOf" \
+  GIT_CONFIG_VALUE_1="https://github.com/EmpoweredHouse/ehos_contract" \
   mix deps.get --only $MIX_ENV
 RUN mkdir config
 

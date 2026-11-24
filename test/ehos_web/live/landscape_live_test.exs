@@ -287,7 +287,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, box)
     assert has_element?(view, "#landscape-drawn #landscape-application-nodocs")
 
-    # eh-os-contract#488: both boxes lead to a page here, and say so before they are selected.
+    # ehos_contract#488: both boxes lead to a page here, and say so before they are selected.
     assert has_element?(view, "#{box}.leads .ehg-group-mark")
 
     assert has_element?(

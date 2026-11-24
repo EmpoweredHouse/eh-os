@@ -22,7 +22,7 @@ Applications, and the people using them, talk in four ways, each declared in the
 
 A command, a recording and a query are each a **capability** of an application EHOS can grant, and
 nothing else of an application is
-([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). For each event of another application that a policy takes, eh-os-contract derives a capability of
+([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). For each event of another application that a policy takes, ehos_contract derives a capability of
 the application, `<published name>.subscribe`. The manifest does not carry it
 ([G-16](../../ADR.md#g-16)).
 
@@ -61,6 +61,6 @@ the application, `<published name>.subscribe`. The manifest does not carry it
 
 ## Where the detail is
 
-The kinds in a contract: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+The kinds in a contract: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [The system of applications](../system.md).

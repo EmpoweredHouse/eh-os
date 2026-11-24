@@ -1,7 +1,7 @@
 <!-- title: How a command runs inside an application -->
-<!-- desc: A person, or a page they use, presents a credential EHOS issued. The application checks it with EHOS's keys, which it keeps, so EHOS decides nothing of the call. eh-os-contract's engine decides who may and records each answer, the decision checks the contract's rules, and the events are written to the application's log in one transaction. -->
+<!-- desc: A person, or a page they use, presents a credential EHOS issued. The application checks it with EHOS's keys, which it keeps, so EHOS decides nothing of the call. ehos_contract's engine decides who may and records each answer, the decision checks the contract's rules, and the events are written to the application's log in one transaction. -->
 <!-- words: person, contract, event, governance plane -->
-<!-- technical: eh_os_contract_auth, eh_os_contract, JWKS -->
+<!-- technical: ehos_contract_auth, ehos_contract, JWKS -->
 <!-- verbs: presents, asks, checks, records -->
 <!-- parts: person = principals, auth = how-a-command-runs, engine = how-a-command-runs, contract = contract-declarations, events = what-is-recorded, governance = - -->
 <svg viewBox="0 0 1000 560" xmlns="http://www.w3.org/2000/svg">
@@ -66,13 +66,13 @@
   <!-- The verifier -->
   <rect class="knock" x="300" y="104" width="160" height="80" rx="6"/>
   <rect id="command-auth" class="n-focal" x="300" y="104" width="160" height="80" rx="6"/>
-  <text class="name" x="380" y="138" text-anchor="middle">eh_os_contract_auth</text>
+  <text class="name" x="380" y="138" text-anchor="middle">ehos_contract_auth</text>
   <text class="sub" x="380" y="156" text-anchor="middle">checks the credential</text>
 
   <!-- The engine -->
   <rect class="knock" x="540" y="104" width="160" height="80" rx="6"/>
   <rect id="command-engine" class="n-focal" x="540" y="104" width="160" height="80" rx="6"/>
-  <text class="name" x="620" y="138" text-anchor="middle">eh_os_contract</text>
+  <text class="name" x="620" y="138" text-anchor="middle">ehos_contract</text>
   <text class="sub" x="620" y="156" text-anchor="middle">decides who may</text>
 
   <!-- The contract's rules -->

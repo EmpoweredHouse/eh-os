@@ -7,7 +7,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # The application is `ehos-ledger`'s image, by digest, whose pages send a command as the person
   # (`/session/api`), to another application with the credential EHOS issues them there
   # (`/session/applications/<name>/commands/<capability>`), and grant and revoke a role under the
-  # person's rule through `EhOsContract.Auth.Grants` (`/session/grants`, D-112). That other
+  # person's rule through `EhosContract.Auth.Grants` (`/session/grants`, D-112). That other
   # application is an earlier ehos-ledger image deployed as `journal`: EHOS names every capability
   # under its application, and the image's engine knows only `ledger.*`, so `journal` refuses the
   # person's command as `missing_capability`, which it decides only for a credential it verified;

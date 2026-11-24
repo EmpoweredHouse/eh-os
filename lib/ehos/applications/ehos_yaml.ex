@@ -317,7 +317,7 @@ defmodule Ehos.Applications.EhosYaml do
 
   @doc """
   The keys added when this file is extended into an application manifest, and where each value
-  comes from (D-52): by `eh-os-contract`'s generator for an application, and by the console's
+  comes from (D-52): by `ehos_contract`'s generator for an application, and by the console's
   upload for a utility service, which adds `schema` and `ehos_yaml` alone (D-175). Neither changes
   a key of the file but `schema`, whose value it keeps as `ehos_yaml`; an `application` the file
   names is kept as well.
@@ -388,7 +388,7 @@ defmodule Ehos.Applications.EhosYaml do
     do:
       {:error,
        [
-         "the file is an application's, whose manifest eh-os-contract writes from its " <>
+         "the file is an application's, whose manifest ehos_contract writes from its " <>
            "contracts: upload that manifest, or say kind: service in a utility service's file"
        ]}
 

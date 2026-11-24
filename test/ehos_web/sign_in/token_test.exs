@@ -164,7 +164,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert is_integer(id_token["auth_time"])
       assert id_token["exp"] == id_token["iat"] + Credentials.lifetime_seconds()
       # Its aud equals a credential's here: what keeps it from serving as one is the missing cap,
-      # which eh_os_contract_auth requires (D-64).
+      # which ehos_contract_auth requires (D-64).
       refute Map.has_key?(id_token, "cap")
       refute Map.has_key?(id_token, "at_hash")
 

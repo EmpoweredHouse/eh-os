@@ -91,7 +91,7 @@ The events it publishes are read from its log; there is no second table of them
 ## Where the detail is
 
 The names of each database role, secret and volume: the chart's
-[README](../../../deploy/charts/ehos/README.md). The engine's tables: eh-os-contract's own
+[README](../../../deploy/charts/ehos/README.md). The engine's tables: ehos_contract's own
 documentation.
 
 Part of [Across the areas](../cross-cutting.md).

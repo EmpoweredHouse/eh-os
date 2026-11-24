@@ -32,8 +32,8 @@ which `ehosctl` shares. To try a change to it before it is released, point eh-os
 ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
 `mix` command after it. A relative path is read from the root of the eh-os checkout. Never commit `mix.lock` written so.
 
-The canvas that draws contracts' graphs, `eh_os_contract_graph`, comes from the private
-[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)
+The canvas that draws contracts' graphs, `ehos_contract_graph`, comes from the private
+[ehos_contract](https://github.com/EmpoweredHouse/ehos_contract)
 ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)),
 which the same credentials must read. In development, `/dev/graph` draws its example documents
 under the console's content security policy.
@@ -109,8 +109,8 @@ node and no CPU to spare, so the local cluster asks for less CPU too:
 
 An installation keeps the numbers of the chart.
 
-Building the image fetches `ehos_design` from ehos-tools and `eh_os_contract_graph` from
-eh-os-contract too, inside Docker, where your Git credentials are not. `up` and `deploy` take a
+Building the image fetches `ehos_design` from ehos-tools and `ehos_contract_graph` from
+ehos_contract too, inside Docker, where your Git credentials are not. `up` and `deploy` take a
 token that may read both from `GITHUB_TOKEN`, or
 else from the GitHub CLI (`gh auth token`), and pass it to `docker build` as the build secret
 `github_token`, which no layer of the image keeps.
@@ -177,7 +177,7 @@ system's: the name constraints are what keeps the CA from vouching for other sit
 only in verifiers that apply them to a trusted root, which RFC 5280 leaves optional. Nothing here
 does it for you. The CA is new every time the cluster is created, so remove the old one when you
 recreate it. An application
-in the cluster gets the same file as a ConfigMap and names it to `eh_os_contract_auth` as
+in the cluster gets the same file as a ConfigMap and names it to `ehos_contract_auth` as
 `cacertfile`, as one behind an internal CA does in production.
 
 A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
@@ -358,7 +358,7 @@ For Stage 7's closing test, the same App mints a token that may read `ehos-ledge
 job checks out at a pinned commit and moves out of eh-os's checkout. It installs mise without any
 tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
 ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
-dependencies with the `eh-os-contract` and `ehos-tools` tokens, its dependencies and build cached
+dependencies with the `ehos_contract` and `ehos-tools` tokens, its dependencies and build cached
 for its commit and the toolchain; and starts PostgreSQL for its tests in a container, the tag
 `docker-compose.yml` names pinned by a digest, on `127.0.0.1:5432`. A token for `ehos-tools` minted just before the cluster tests
 downloads `ehosctl`'s release. The App must be installed on `ehos-ledger` for the job to pass.
@@ -414,9 +414,9 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`, which `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
-| `mix ehos.cluster up` or `deploy` says it needs a GitHub token | Building the image fetches `ehos_design` from the private ehos-tools and `eh_os_contract_graph` from the private eh-os-contract. Set `GITHUB_TOKEN`, or sign in with `gh auth login`, then run it again |
-| The image's build fails at `mix deps.get` with `could not read Username` or a 404 for ehos-tools or eh-os-contract | The token may not read that repository. `GITHUB_TOKEN`, when set, is used before `gh auth token`: unset it, or give it a token that may read both |
+| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `ehos_contract`, which `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
+| `mix ehos.cluster up` or `deploy` says it needs a GitHub token | Building the image fetches `ehos_design` from the private ehos-tools and `ehos_contract_graph` from the private ehos_contract. Set `GITHUB_TOKEN`, or sign in with `gh auth login`, then run it again |
+| The image's build fails at `mix deps.get` with `could not read Username` or a 404 for ehos-tools or ehos_contract | The token may not read that repository. `GITHUB_TOKEN`, when set, is used before `gh auth token`: unset it, or give it a token that may read both |
 | `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
@@ -463,8 +463,9 @@ Found while building Stages 3 and 4, each once at least.
   `mix ehos.cluster deploy` with `DOCKER_CONFIG` pointing at a scratch directory holding `{}` and a
   symlink `cli-plugins` to `~/.docker/cli-plugins`, without touching `~/.docker`.
 - **`ledger`'s dependencies.** `test/apps/ledger` has its own `mix.lock`, pinned to one commit of
-  `eh-os-contract`. To move it, change `@ehos_contract` in its `mix.exs`, then run
-  `mix deps.update eh_os_contract eh_os_contract_auth` there. Its image is built from
+  the contract library from before its rename, `eh_os_contract` (#1853 moves it). To move it, change
+  `@ehos_contract` in its `mix.exs`, then run `mix deps.update eh_os_contract eh_os_contract_auth`
+  there. Its image is built from
   `test/apps/ledger/deps`, fetched on the host, so the build needs no GitHub credentials.
 - **The closing test scales EHOS to zero.** It is `async: false` and runs after the async cluster
   tests. If it is interrupted, scale it back:

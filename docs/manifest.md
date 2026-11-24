@@ -9,8 +9,8 @@ it offers, so it also says what its workload needs, what it serves and where it 
 generator writes against, and what EHOS checks. The rules for the digest are in
 [D-38](adr/0038-manifest-schema-and-digest.md) and D-52.
 
-`eh-os-contract` generates the manifest from an application's contracts and, for v2 and later,
-from its `ehos.yaml`, in the application's CI (`mix eh_os_contract.manifest`). A manifest written by
+`ehos_contract` generates the manifest from an application's contracts and, for v2 and later,
+from its `ehos.yaml`, in the application's CI (`mix ehos_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
 All nine versions are accepted. A v1 registers an application as it always has; a v2 or later can
@@ -221,7 +221,7 @@ No two capabilities, roles or contracts share a name.
 
 ## `ehos.manifest/v2`
 
-An `ehos.yaml` that `eh-os-contract` has extended with what the application's contracts offer
+An `ehos.yaml` that `ehos_contract` has extended with what the application's contracts offer
 ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). Every key of that
 `ehos.yaml` but `schema` is at the same path with the same value, and the generator adds the rest.
 A JSON object of at most 1 MiB, and, as in v1, any field not below, at any level, is refused by
@@ -259,7 +259,7 @@ below. `ehos.yaml`'s own keys are of the first kind but `egress`, the first of t
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 A key the contract adds is marked before EHOS accepts it, as a subscription to another
 application's events would be, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
-is accepted. D-41 calls it `consumes`, and eh-os-contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
+is accepted. D-41 calls it `consumes`, and ehos_contract, since 0.3.0, `subscribe`. A test fails while a key of any `ehos.yaml`
 version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |

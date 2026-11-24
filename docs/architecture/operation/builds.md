@@ -14,7 +14,7 @@ and a manifest someone paired
 ([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)):
 
 - **A build is a record of its own**, of one application. It holds the image by its digest; the
-  bundle `mix eh_os_contract.bundle` wrote beside it ([bundle.md](../../bundle.md)): the manifest's
+  bundle `mix ehos_contract.bundle` wrote beside it ([bundle.md](../../bundle.md)): the manifest's
   bytes, the graph documents, kept once per application as a deployment's are, and `bundle.json`'s
   digest; who registered it and when.
 - **Who vouches for each name stays apart.** A pipeline's build takes the repository, ref, commit,

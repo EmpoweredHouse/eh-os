@@ -21,7 +21,7 @@ defmodule Ehos.Version do
   @version Mix.Project.config()[:version]
 
   # D-91: `ehos.api/v1` is EHOS's API, at /api/v1. `ehos.credential/v1` is the credential of D-33,
-  # which eh_os_contract_auth verifies; its version is carried by releases only, never on the wire,
+  # which ehos_contract_auth verifies; its version is carried by releases only, never on the wire,
   # and is raised with a change that an older verifier would read wrongly.
   @produces ["ehos.api/v1", "ehos.credential/v1"]
 

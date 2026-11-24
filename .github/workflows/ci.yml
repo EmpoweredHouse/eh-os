@@ -178,9 +178,9 @@ jobs:
           restore-keys: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # D-72: the console's design system, ehos_design, is fetched from ehos-tools, which is private,
-      # and D-123's graph canvas, eh_os_contract_graph, from eh-os-contract, which is too. The
+      # and D-123's graph canvas, ehos_contract_graph, from ehos_contract, which is too. The
       # ehos-tools CI GitHub App mints a token that may only read those two repositories and expires
-      # within the hour, as for eh-os-contract in the Cluster job, whose comment says who may read
+      # within the hour, as for ehos_contract in the Cluster job, whose comment says who may read
       # with it. Git reads it from the next step's environment alone, so mix.lock keeps the plain URL.
       # D-197 (#1394): no job here holds the App's key. The token comes from ci-token.yml on main,
       # through .github/actions/ci-token, the same way in every job that reads a private repository.
@@ -189,7 +189,7 @@ jobs:
       - id: ehos-tools
         uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-tools,eh-os-contract
+          repositories: ehos-tools,ehos_contract
           github-token: ${{ github.token }}
 
       - name: Fetch the dependencies
@@ -197,8 +197,8 @@ jobs:
           GIT_CONFIG_COUNT: "2"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
+          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       # The helm-unittest plugin, at the version Ehos.Dev.Chart pins.
@@ -279,12 +279,12 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # ehos_design and eh_os_contract_graph, from the private ehos-tools and eh-os-contract, with a
+      # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
       # token as in the Check job (D-72, D-123).
       - id: ehos-tools
         uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-tools,eh-os-contract
+          repositories: ehos-tools,ehos_contract
           github-token: ${{ github.token }}
 
       - name: Fetch the dependencies
@@ -292,8 +292,8 @@ jobs:
           GIT_CONFIG_COUNT: "2"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
+          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       # The conformance build, with config/conformance.exs and so Ehos.SignIn's branch where the
@@ -393,14 +393,14 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # The Dockerfile fetches ehos_design and eh_os_contract_graph from the private ehos-tools and
-      # eh-os-contract with a token from the build secret `github_token`, minted as in the Check job
+      # The Dockerfile fetches ehos_design and ehos_contract_graph from the private ehos-tools and
+      # ehos_contract with a token from the build secret `github_token`, minted as in the Check job
       # (D-72, D-123). The secret reaches that one step
       # and no layer of the image, nor the cache.
       - id: ehos-tools
         uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-tools,eh-os-contract
+          repositories: ehos-tools,ehos_contract
           github-token: ${{ github.token }}
 
       - name: Build the image
@@ -569,13 +569,13 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # As in the Image job: the Dockerfile fetches ehos_design and eh_os_contract_graph from the
-      # private ehos-tools and eh-os-contract (D-72, D-123).
+      # As in the Image job: the Dockerfile fetches ehos_design and ehos_contract_graph from the
+      # private ehos-tools and ehos_contract (D-72, D-123).
       # Without it, both builds below pass only while the Image job's cache holds that layer.
       - id: ehos-tools
         uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-tools,eh-os-contract
+          repositories: ehos-tools,ehos_contract
           github-token: ${{ github.token }}
 
       - name: Build the image
@@ -915,7 +915,7 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # ehos_design and eh_os_contract_graph, from the private ehos-tools and eh-os-contract, with a
+      # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
       # token as in the Check job (D-72, D-123). The cluster's image build below reads them too, as
       # `mix ehos.cluster` does, from GITHUB_TOKEN. D-197: the job asks once, for every repository
       # its steps read: the ehosctl release below is ehos-tools', and the `:cluster_full` shard's
@@ -932,7 +932,7 @@ jobs:
       - id: ehos-tools
         uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ${{ matrix.only == 'cluster_full' && 'ehos-tools,eh-os-contract,ehos-ledger' || 'ehos-tools,eh-os-contract' }}
+          repositories: ${{ matrix.only == 'cluster_full' && 'ehos-tools,ehos_contract,ehos-ledger' || 'ehos-tools,ehos_contract' }}
           github-token: ${{ github.token }}
 
       # Loaded by the step above, so no longer needed: left in the checkout, it is a change that
@@ -945,8 +945,8 @@ jobs:
           GIT_CONFIG_COUNT: "2"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
+          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       # #867: Stage 7's and Stage 16's closing tests run the ehosctl release eh-os pins
@@ -958,7 +958,7 @@ jobs:
       # missed it saves it for its own reruns as soon as it is fetched. The cache is not
       # trusted: `mix ehos.ehosctl.fetch` keeps a restored binary only when its SHA-256 is the
       # pinned one and downloads it otherwise, checked against the release's SHA256SUMS and the
-      # pin. The token is the job's one (D-197), which also reads eh-os-contract, and ehos-ledger in
+      # pin. The token is the job's one (D-197), which also reads ehos_contract, and ehos-ledger in
       # the full tier. The project is compiled first, so no dependency's build runs in this step;
       # the fetch's `mix` still runs the pull request's code and evaluates the `mix.exs` files it
       # locks, as the deps step above does with the same token. A
@@ -987,7 +987,7 @@ jobs:
       # D-183: ehos-ledger's steps, to `ehosctl verify` it, run in the shard of `:cluster_full` alone,
       # where test/cluster/ehosctl_test.exs is: no other shard's token reads ehos-ledger.
       # Stage 7's closing test runs `ehosctl verify` on ehos-ledger, a real application, built on
-      # eh-os-contract and ehos-tools, which are private; the App must be installed on it. The job's
+      # ehos_contract and ehos-tools, which are private; the App must be installed on it. The job's
       # token reads all three and expires within the hour. The step that fetches ehos-ledger's
       # dependencies runs `mix.exs` files it locks, so whoever publishes a dependency it locks may
       # read the three with it. Pull requests from forks and from Dependabot cannot start
@@ -1069,9 +1069,11 @@ jobs:
             ${{ runner.temp }}/ehos-ledger/_build
           key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
 
-      # ehos-ledger depends on eh-os-contract and ehos-tools, both private, so this step reads
+      # ehos-ledger depends on ehos_contract and ehos-tools, both private, so this step reads
       # them with the token above, and runs ehos-ledger's
-      # `mix.exs` and those it locks with it: the same people may change them. `verify`'s own
+      # `mix.exs` and those it locks with it: the same people may change them. The commit it runs
+      # locks ehos_contract by its address before the rename, eh-os-contract, which GitHub forwards
+      # (#963), so that is the address the token is given for here. `verify`'s own
       # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
       # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
@@ -1112,7 +1114,7 @@ jobs:
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
       # (EHOS_RELEASE_TOKEN; GITHUB_TOKEN is the job's read token from ci-token.yml, for
-      # ehos-tools and eh-os-contract, and ehos-ledger in the full tier) and its packages
+      # ehos-tools and ehos_contract, and ehos-ledger in the full tier) and its packages
       # (`packages: read` above), and is the cluster's pull credential, written before the release
       # is installed, so the build's deploy gives it to the operator; the step below checks it reads
       # ehos-ledger's package too. The pull request's code that `mix` runs here holds it, as the

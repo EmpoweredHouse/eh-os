@@ -1,6 +1,6 @@
 # Refusals, in a person's words
 
-What EHOS and an application built on `eh_os_contract` say to a person when they do not do what was
+What EHOS and an application built on `ehos_contract` say to a person when they do not do what was
 asked: in the console, in `ehosctl`, and in the body of an API's answer. The words are the
 [glossary's](architecture/glossary.md). Set by Stage 7's step 1
 ([#314](https://github.com/EmpoweredHouse/eh-os/issues/314)).
@@ -15,9 +15,9 @@ asked: in the console, in `ehosctl`, and in the body of an API's answer. The wor
 - **One sentence per reason, whichever surface shows it.** The console, `ehosctl` and the API's body
   say the same thing. An API answer carries both, `{"error": "<code>", "message": "<sentence>"}`;
   the routes Stage 7 adds answer so, and the existing ones move to it as their step touches them.
-- **Refusals that are decisions are recorded** (`Audit.decide`, `EhOsContract.Authorizer`), and the
+- **Refusals that are decisions are recorded** (`Audit.decide`, `EhosContract.Authorizer`), and the
   sentence never carries more than the record: no value the caller did not send (v2 §17 of
-  `eh_os_contract`).
+  `ehos_contract`).
 - **Deliberately vague where precision would leak.** A wrong password and a disabled person get the
   same sentence; a sign-in link asked for an unknown address is answered as if it were known.
 
@@ -65,7 +65,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 | `no_capability` | Refused | None of your roles grants anything in that application and environment, so no credential was issued. Ask for a role binding there. |
 | `no_route` | Not found | EHOS's API has no route `<method> <path>`. GET /api/v1 lists the routes that it has. |
 
-### A call to an application (`eh_os_contract`)
+### A call to an application (`ehos_contract`)
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ governance plane does not start, and the one before it keeps serving.
 EHOS decides its refusals in its contexts, each through `Ehos.Audit.decide/4` (`lib/ehos/`), and
 the console turns them into sentences in each page's `refusal/1` or `message/1`, and a controller of
 its API in its own where no page says them (`EhosWeb.VersionController.refusal/1`). Its API's
-transport refusals are in `lib/ehos_web/plugs/`. An application's are `EhOsContract.Plug`'s,
-`EhOsContract.Authorizer`'s and `EhOsContract.Auth`'s, in `eh_os_contract` and
-`eh_os_contract_auth`. The operator's reasons for a deployment are in `lib/ehos/operator/`. A new reason gets its sentence and its kind here, in the change that adds
+transport refusals are in `lib/ehos_web/plugs/`. An application's are `EhosContract.Plug`'s,
+`EhosContract.Authorizer`'s and `EhosContract.Auth`'s, in `ehos_contract` and
+`ehos_contract_auth`. The operator's reasons for a deployment are in `lib/ehos/operator/`. A new reason gets its sentence and its kind here, in the change that adds
 it.

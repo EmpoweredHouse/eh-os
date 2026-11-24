@@ -14,7 +14,7 @@ EHOS is several components, kept in three repositories and released on their own
 through each other's internals. Each one produces or accepts named, versioned **interfaces**, and
 that is the whole of what joins them.
 
-![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS, which draws graphs with eh-os-contract's eh_os_contract_graph; in a client's repository, an application with eh_os_contract inside it; numbered connectors for what crosses between them](../img/platform.svg)
+![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS, which draws graphs with ehos_contract's ehos_contract_graph; in a client's repository, an application with ehos_contract inside it; numbered connectors for what crosses between them](../img/platform.svg)
 
 ## The components
 
@@ -25,9 +25,9 @@ that is the whole of what joins them.
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's developer tools, for the local cluster and the server check |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
 | `ehos_design` | ehos-tools | The design system: colours, type, components, the icon | The console and every application |
-| `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier, the application's routes, and `eh_os_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `eh_os_contract_graph` |
+| `ehos_contract` and its packages | ehos_contract | The contract engine, the credential verifier, the application's routes, and `ehos_contract_graph`, which draws contracts' graphs | Inside every application's workload; the console, for `ehos_contract_graph` |
 
-EHOS depends on two of the others, `ehos_design` and `eh_os_contract_graph`, by a released
+EHOS depends on two of the others, `ehos_design` and `ehos_contract_graph`, by a released
 version, and its developer tools on a third, `ehos_platform`, the same way. None of them depends
 on EHOS
 ([D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
@@ -53,14 +53,14 @@ carries its version in its address
 | --- | --- | --- | --- |
 | `ehos.api` | EHOS | `ehosctl`, an application's workload | Everything a person does outside the console, and a workload's reading of the people directory |
 | `ehos.yaml` | The developer, from the application template | EHOS | What a workload needs in order to run |
-| `ehos.manifest` | `eh_os_contract` | EHOS | What an application offers, its capabilities and roles, and what it needs, from its `ehos.yaml` |
-| `ehos.credential` | EHOS | `eh_os_contract` | Who is calling, and what their roles grant |
-| `eh_os_contract.api` | `eh_os_contract` | `ehosctl` | A command or a query called from the terminal |
+| `ehos.manifest` | `ehos_contract` | EHOS | What an application offers, its capabilities and roles, and what it needs, from its `ehos.yaml` |
+| `ehos.credential` | EHOS | `ehos_contract` | Who is calling, and what their roles grant |
+| `ehos_contract.api` | `ehos_contract` | `ehosctl` | A command or a query called from the terminal |
 
-Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), and being built ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)): EHOS will accept a second interface from `eh_os_contract`, beside the manifest,
-`eh_os_contract.graph`, each domain's graph document, submitted with a deployment, and will
-draw it with `eh_os_contract_graph`, a package of eh-os-contract's. EHOS depends on that package
-already, pinned by the commit of eh-os-contract's tag as `ehos_design` is by ehos-tools', though no
+Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), and being built ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)): EHOS will accept a second interface from `ehos_contract`, beside the manifest,
+`ehos_contract.graph`, each domain's graph document, submitted with a deployment, and will
+draw it with `ehos_contract_graph`, a package of ehos_contract's. EHOS depends on that package
+already, pinned by the commit of ehos_contract's tag as `ehos_design` is by ehos-tools', though no
 page a person reaches draws with it yet
 ([the landscape of applications](../system/landscape.md)).
 
@@ -85,6 +85,6 @@ the two interfaces that carry none on the wire.
   [ehos-yaml.md](../../ehos-yaml.md), [manifest.md](../../manifest.md).
 - Each component's own documentation, in
   [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools) and
-  [eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract).
+  [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [Platform and ecosystem](../platform.md).

@@ -1,6 +1,6 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  Reads an application manifest `ehos.manifest/v2` to `v9`: an `ehos.yaml` that `eh-os-contract`
+  Reads an application manifest `ehos.manifest/v2` to `v9`: an `ehos.yaml` that `ehos_contract`
   has extended with what the application's contracts offer (D-52). Every key of that `ehos.yaml`
   but `schema` is at the same path, and `ehos_yaml` names the version it was written in.
 

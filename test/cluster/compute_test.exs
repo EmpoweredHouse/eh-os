@@ -60,7 +60,7 @@ defmodule Ehos.Cluster.ComputeTest do
   end
 
   # ehos-ledger's manifest, as the fixture holds it, made the version that carries `needs.compute`:
-  # `ehos.manifest/v8` for an `ehos.yaml/v7`, as `eh_os_contract_auth` 0.9.0 writes it.
+  # `ehos.manifest/v8` for an `ehos.yaml/v7`, as `ehos_contract_auth` 0.9.0 writes it.
   defp manifest do
     ServerCheck.ledger_manifest()
     |> File.read!()

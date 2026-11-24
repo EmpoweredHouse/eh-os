@@ -188,7 +188,7 @@ repository ([#1574](https://github.com/EmpoweredHouse/eh-os/issues/1574)).
 - **External systems.** None can be registered, so none has an identity to call an application with.
   An application reaching out to one is a separate gap ([G-1](../../ADR.md#g-1)).
 
-The application template makes one kind: a business application with eh-os-contract, the design
+The application template makes one kind: a business application with ehos_contract, the design
 system, and an `ehos.yaml` that serves pages and signs people in
 ([the application template](../platform/application-template.md)). A utility service's repository
 has no template.

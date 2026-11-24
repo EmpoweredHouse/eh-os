@@ -78,24 +78,24 @@ domain the developer chooses ([D-166](../../adr/0166-on-a-developer-s-computer-a
 It also trusts the keys of EHOS that it holds or fetches from its configured issuer. No other
 application trusts that key.
 
-`eh_os_contract_auth` refuses to start the mode, and to trust its key, unless the application runs
+`ehos_contract_auth` refuses to start the mode, and to trust its key, unless the application runs
 from its source in Mix's development environment. It also refuses the mode in a Mix release, under
 the configuration that EHOS's credentials need, and where the variables are set that EHOS gives each
 container it starts for an application. [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), "The refusal", lists each condition.
 
-The sign-in page and the terminal's endpoint are `eh_os_contract_auth`'s, and an application
-mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from the same
+The sign-in page and the terminal's endpoint are `ehos_contract_auth`'s, and an application
+mounts them in its development routes ([D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-ehos_contract-auth-and-an-application-mounts-them-in-dev-routes.md)). Both answer only a request from the same
 computer, addressed to `localhost` or a loopback address, whatever address the application listens
 on. The request also carries a token that the application prints at start. A browser that opened
 the printed link keeps the token in its session, and the page accepts it until the application
 restarts.
 
-eh-os-contract's tests hold the refusal: each condition alone, in a process of its own
+ehos_contract's tests hold the refusal: each condition alone, in a process of its own
 ([`development_refusal_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_refusal_test.exs)),
 and a Mix release that carries Mix
 ([`development_release_test.exs`](https://github.com/EmpoweredHouse/eh-os-contract/blob/v0.14.2/packages/eh_os_contract_auth/test/development_release_test.exs)).
 The versions that carry the mode are in the release notes of
-[eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract/releases/tag/v0.14.2) and of
+[ehos_contract](https://github.com/EmpoweredHouse/ehos_contract/releases/tag/v0.14.2) and of
 [`ehos_app`](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/ehos_app-v0.34.0). What the mode does
 not check, such as the role bindings of an environment, still needs EHOS.
 
@@ -108,6 +108,6 @@ the certification asks for RS256, and EHOS signs with Ed25519 only.
 ## Where the detail is
 
 The endpoints and claims: [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md). An application's side:
-eh-os-contract's `eh_os_contract_auth`.
+ehos_contract's `ehos_contract_auth`.
 
 Part of [Authority](../authority.md).

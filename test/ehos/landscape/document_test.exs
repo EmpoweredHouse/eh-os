@@ -37,7 +37,7 @@ defmodule Ehos.Landscape.DocumentTest do
   defp strings(_other), do: []
 
   describe "a document EHOS keeps" do
-    test "eh-os-contract's fixture domains are kept whole, named by EHOS's own digest" do
+    test "ehos_contract's fixture domains are kept whole, named by EHOS's own digest" do
       for name <- ~w(ledger billing lending) do
         assert {:ok, kept} = Document.read(name, fixture(name))
         assert kept.document == decoded(name)
@@ -254,7 +254,7 @@ defmodule Ehos.Landscape.DocumentTest do
 
     test "with a schema not of the format's form" do
       for schema <- ~w(eh_os_contract.graph.v0 eh_os_contract.graph.v01 eh_os_contract.graph.v1.0
-                       eh_os_contract.graph.V2 eh_os_contract.graph.v10000 graph.v1
+                       ehos_contract.graph.V2 eh_os_contract.graph.v10000 graph.v1
                        ehos_contract.graph.v0 ehos_contract.graph.v10000 ehoscontract.graph.v1
                        eh-os-contract.graph.v1 xehos_contract.graph.v1) do
         assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "schema", schema)),
@@ -371,7 +371,7 @@ defmodule Ehos.Landscape.DocumentTest do
   describe "a contract's or a process module's document" do
     defp part(file), do: @fixtures |> Path.join("#{file}.json") |> File.read!()
 
-    test "eh-os-contract's fixtures are kept whole, with what places them in their domain" do
+    test "ehos_contract's fixtures are kept whole, with what places them in their domain" do
       for {application, file, kind, name, module} <- [
             {"lending", "lending.circulation", "contract", "lending.circulation",
              "Lending.Domain"},

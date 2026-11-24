@@ -1,7 +1,7 @@
 defmodule Ehos.Landscape.Document do
   @moduledoc """
   Reads one graph document, the `graph.v1` document an application's pipeline writes with
-  `mix eh_os_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123), or a
+  `mix ehos_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123), or a
   contract's or a process module's (D-134).
 
   An application wrote the document, so nothing in it is trusted. `read/2` takes the
@@ -71,7 +71,7 @@ defmodule Ehos.Landscape.Document do
             {kind, %{def: def, root: @defs[def], sections: sections, entries: entries}}
           end)
 
-  # The largest document of eh-os-contract's fixtures is 22 KB, a domain of 30 nodes; a domain of
+  # The largest document of ehos_contract's fixtures is 22 KB, a domain of 30 nodes; a domain of
   # a few hundred contracts stays well under this, the manifest's own bound.
   @max_bytes 1_048_576
   # A domain document nests 8 levels in the fixtures; a field's type may nest lists in lists, so

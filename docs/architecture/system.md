@@ -7,7 +7,7 @@ Each application decides its own commands and keeps its own history. Another app
 with a command, a query or a recording, or would learn from the events it publishes. Today applications talk only
 as a person: an application's pages call another with the person's own credential, once a person
 who may deploy that application has given a sign-in agreement. Events do not cross between applications yet: the application's half of that is
-built in eh-os-contract, and EHOS's half is not. A picture of the applications as one system,
+built in ehos_contract, and EHOS's half is not. A picture of the applications as one system,
 drawn from what each declares it publishes and subscribes to, is decided and not built yet
 ([the landscape of applications](system/landscape.md)).
 
@@ -55,4 +55,4 @@ falls short of a concept, its page says how.
 
 - What happens inside each application: [The application](application.md).
 - How a person signs in to an application that calls another: [signing in to an application](authority/application-sign-in.md).
-- The engine's relay and inbox: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- The engine's relay and inbox: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).

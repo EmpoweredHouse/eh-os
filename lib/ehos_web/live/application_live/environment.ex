@@ -56,7 +56,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
     >
       The active deployment here sent no graph documents. The landscape shows the application as a
       box with no description. To describe it, deploy with <code>ehosctl deploy --graph</code> for
-      each document that <code>mix eh_os_contract.graph --output-dir</code> writes. Or deploy a
+      each document that <code>mix ehos_contract.graph --output-dir</code> writes. Or deploy a
       build that holds the documents.
     </p>
     <p
