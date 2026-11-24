@@ -115,7 +115,9 @@ GitHub.
   environment", and "the CI token workflow mints for ehos-tools, eh-os-contract and ehos-ledger
   alone", which runs the workflow's own check. The pull request that moves the jobs adds a test
   that no other workflow or action names the key or mints an App token.
-- A dispatch of `ci-token.yml` on a branch fails, refused the environment; #1394 links the run.
+- A dispatch of `ci-token.yml` on a branch whose copy drops the job's `if:` fails, refused the
+  `ci-app` environment; #1394 links the run. A dispatch of the unchanged copy on a branch shows
+  nothing about the environment, since its `if:` skips the job first.
 - `gh api repos/EmpoweredHouse/eh-os/actions/secrets` lists neither `EHOS_CI_APP_ID` nor
   `EHOS_CI_APP_PRIVATE_KEY`, and `gh api repos/EmpoweredHouse/eh-os/environments/ci-app/secrets`
   lists both.

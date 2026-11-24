@@ -89,6 +89,9 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.request.outputs.repositories }}
           permission-contents: read
+          # The job that asked uses the token after this job ends, so it is not revoked then; it
+          # expires within the hour, and reads only the repositories checked above.
+          skip-token-revoke: "true" # zizmor: ignore[github-app]
 
       # Only the job that holds the private half can read the artifact; it lasts a day at most, and
       # the requesting job deletes it once read.

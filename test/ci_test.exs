@@ -189,7 +189,8 @@ defmodule Ehos.CITest do
              "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
              "owner" => "${{ github.repository_owner }}",
              "repositories" => "${{ steps.request.outputs.repositories }}",
-             "permission-contents" => "read"
+             "permission-contents" => "read",
+             "skip-token-revoke" => "true"
            }
   end
 
