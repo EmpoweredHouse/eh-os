@@ -192,6 +192,14 @@ Look for these on purpose; each one has already happened here.
   sockets included, wraps the endpoint's `call/2` rather than being a plug: plain HTTP is
   redirected so (`EhosWeb.Endpoint.ForceSSLFirst`, #847), as nosniff is said (#794).
 - A CA a developer may trust is namespaced and name-constrained (D-45).
+- `remote_ip` is a client's only where the governance plane ends the console's TLS and reads the
+  PROXY header (`EhosWeb.Settings.client_addresses?/0`); behind a proxy that ends TLS, it is the
+  proxy's for everyone. #1385's first draft limited passwords per `remote_ip` there, which let
+  anyone refuse every password log-in.
+- A limit is taken (`hit`) before the slow work it guards, never read (`get`) before and counted
+  after: #1385's first draft read the count, ran Bcrypt, then counted, so parallel requests all
+  passed. Where a request is counted under several keys, the widest one comes first, so a
+  request it refuses spends none of the narrower ones.
 
 **What a person may see**
 

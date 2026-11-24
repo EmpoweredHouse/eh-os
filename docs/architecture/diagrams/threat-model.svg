@@ -162,7 +162,7 @@
 
   <circle class="badge" cx="46" cy="656" r="6"/>
   <text class="badget" x="46" y="659" text-anchor="middle">1</text>
-  <text class="keyt" x="60" y="660">A person signs in to EHOS. Nothing limits password guesses.</text>
+  <text class="keyt" x="60" y="660">A person signs in to EHOS. Wrong passwords are limited.</text>
   <circle class="badge" cx="46" cy="680" r="6"/>
   <text class="badget" x="46" y="683" text-anchor="middle">2</text>
   <text class="keyt" x="60" y="684">A person presents a credential, which the application checks alone.</text>
