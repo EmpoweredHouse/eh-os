@@ -14,7 +14,7 @@ either loses work without a word or lets someone in who should not be.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · A generated project runs the queue of its effects and timers | ◐ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424); [EmpoweredHouse/ehos-tools#1104](https://github.com/EmpoweredHouse/ehos-tools/pull/1104) |
+| 1 · A generated project runs the queue of its effects and timers | ☑ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424); [EmpoweredHouse/ehos-tools#1104](https://github.com/EmpoweredHouse/ehos-tools/pull/1104) |
 | 2 · The log-in form limits failed attempts | ☑ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385); [#1833](https://github.com/EmpoweredHouse/eh-os/pull/1833) |
 | 3 · The keeper pulls a private image and sweeps every instance | ☑ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604); [#1830](https://github.com/EmpoweredHouse/eh-os/pull/1830) |
 | 4 · A branch cannot read the key of the CI GitHub App | ☐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394) |
@@ -23,10 +23,13 @@ either loses work without a word or lets someone in who should not be.
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
 | 8 · OpenAPI describes no query the Plug cannot read | ☐ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618) |
 
-**Current:** steps 2 and 3 are done; step 1 has started.
+**Current:** steps 1, 2 and 3 are done. Step 1 left two parts, listed on
+[EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424): the
+engine's warning at boot in eh-os-contract waits for the user's go, and the change reaches
+applications with the next release of `ehos_app` and `ehosctl`.
 
-**Next:** step 1, and step 4, whose code needs no decision of the user. An administrator of the
-organization rotates its key last.
+**Next:** step 4, whose code needs no decision of the user. An administrator of the organization
+rotates its key last.
 
 The steps fall in four groups:
 
