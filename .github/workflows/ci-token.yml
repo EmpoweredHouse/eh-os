@@ -103,7 +103,10 @@ jobs:
           DIR: ${{ steps.request.outputs.dir }}
         run: |
           set -euo pipefail
-          echo "The token has ${#TOKEN} characters"
+          # Its form, which the action checks, without the token: its prefix, and how many of its
+          # characters fall outside [A-Za-z0-9._-].
+          other=$(printf '%s' "$TOKEN" | tr -d 'A-Za-z0-9._-' | wc -c | tr -d ' ')
+          echo "The token has ${#TOKEN} characters, starts with ${TOKEN:0:4}, $other outside [A-Za-z0-9._-]"
           key=$(openssl rand -hex 32)
           iv=$(openssl rand -hex 16)
           printf '%s' "$TOKEN" |
