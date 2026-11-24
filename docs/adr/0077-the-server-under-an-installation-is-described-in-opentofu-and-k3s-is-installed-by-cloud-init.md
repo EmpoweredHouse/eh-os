@@ -7,6 +7,10 @@ consulted: []
 
 # D-77 · The server under an installation is described in OpenTofu, k3s is installed on it by cloud-init, and Mix runs both
 
+*Extended by [D-199](0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md) (accepted, 24 November 2026, not built
+yet):* each installation administrator has an SSH key of their own on the server and a cluster
+certificate of their own, and `tunnel` no longer copies k3s's admin kubeconfig.
+
 *Amended by [D-158](0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
 (accepted, 4 November 2026, not built yet):* a server with public certificates opens port 53 over
 UDP and TCP, for the installation's DNS server.

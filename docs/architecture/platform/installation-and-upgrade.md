@@ -59,9 +59,10 @@ server; only HTTP and HTTPS are open to everyone, and DNS too on an installation
 certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
 Each installation administrator reaches the server with an SSH key of their own, and the cluster
-with a certificate of their own that lasts 12 hours and that a role binding of the cluster can end
-at once. k3s's admin kubeconfig stays on the server, and an installation always has one
-administrator
+with a certificate of their own that lasts 12 hours. Removing their role binding in the cluster
+ends what their certificates can do at once. It does not end access they made while they had it,
+which only a rotation of the cluster's keys ends. k3s's admin kubeconfig stays on the server, and an
+installation always has at least one administrator
 ([D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md)).
 What runs falls short of this: every administrator holds the same SSH key, which gives root, and
 the same copy of k3s's admin kubeconfig, a certificate in `system:masters`. So no one person's

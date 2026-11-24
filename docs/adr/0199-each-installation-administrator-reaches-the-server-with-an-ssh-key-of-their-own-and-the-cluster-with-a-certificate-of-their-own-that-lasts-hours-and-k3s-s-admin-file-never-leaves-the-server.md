@@ -42,12 +42,21 @@ person is a change on the server and a rotation is rarely needed. It is level 1 
 identity, a KMS for the state and for OpenBao's seal, OIDC from EHOS, a break-glass credential split
 m-of-n) each need a record of their own.
 
-One fact frames every option below. On a one-node k3s server, root on the host is all of the
-cluster: it reads k3s's admin file, the client CA's key under `/var/lib/rancher/k3s/server/tls`, and
-the service-account signing key. Every installation administrator has root through SSH. Per-person
-cluster access therefore stops a person who leaves, a lost laptop and a copied kubeconfig; it does
-not stop a person who, while they had root, copied a CA key. Only a rotation of that CA does
-(#1115).
+Two facts frame every option below:
+
+- **On a one-node k3s server, root on the host is all of the cluster.** It reads k3s's admin file,
+  the CA keys under `/var/lib/rancher/k3s/server/tls`, the service-account signing key, and k3s's
+  server token, which gives the CA keys back to whoever holds it. Every installation administrator
+  has root through SSH.
+- **`cluster-admin` can make access that outlasts it**, through the API alone: a certificate for
+  another name, valid up to a year; a ServiceAccount and its token; a binding of its own; a
+  privileged pod that writes an SSH key on the host.
+
+Access of each person's own therefore stops a person who leaves and left nothing behind, and a
+kubeconfig copied off a workstation once its certificate has expired. It does not stop a person who,
+while they had access, copied a key or made such access, nor the holder of a stolen certificate who
+does so within its lifetime. `admin list` below shows what it can of that access; ending what it
+cannot remove is the rotation of #1115, or a server made again.
 
 ## Decision drivers
 
@@ -90,40 +99,51 @@ later levels of #1840.
 
 ### An administrator is a name and an SSH key on the server
 
-- An **administrator** has a name, `[a-z][a-z0-9-]{0,30}`, and one public SSH key. The server holds
-  the list, in two places that `ehosctl` keeps together:
-  - a line in `/home/ubuntu/.ssh/authorized_keys`, `<key> ehos-administrator:<name>`;
-  - a ClusterRoleBinding `ehos-administrator-<name>`, labelled
-    `ehos.empowered.house/installation-administrator: <name>`, binding the user
-    `ehos-administrator:<name>` to `cluster-admin`.
+- An **administrator** has a name, `[a-z][a-z0-9-]{0,30}`, an id of 8 random hexadecimal digits
+  that `admin add` makes, and one public SSH key. Their Kubernetes user is
+  `ehos-administrator:<name>:<id>`, so a person removed and added again under the same name is a new
+  user, whom no certificate of the earlier one names. The server holds the list, in two places that
+  `ehosctl` keeps together:
+  - a line in `/home/ubuntu/.ssh/authorized_keys`, `<key> ehos-administrator:<name>:<id>`;
+  - a ClusterRoleBinding `ehos-administrator-<name>-<id>`, labelled
+    `ehos.empowered.house/installation-administrator: <name>`, binding that user to
+    `cluster-admin`.
 - There is no other list: no file shared between workstations, no state. Each workstation records
-  its own administrator's name in `~/.ehos/<name>/installation.json`, beside `ssh_key`.
-- `cluster-admin`, not something narrower, because root on the host is all of the cluster anyway; a
-  narrower role would claim a protection that does not hold.
+  its own administrator's name and id in `~/.ehos/<name>/installation.json`, beside `ssh_key`.
+  `tunnel --administrator <name>` sets them from the line in `authorized_keys` that holds this
+  workstation's public key, and replaces what a copied folder holds.
+- `cluster-admin`, because every administrator has root, which is all of the cluster anyway. A
+  narrower role for everyday use, with `sudo k3s kubectl` for the rest, would narrow what a stolen
+  kubeconfig can do; it is left for later.
 
 ### Cluster access: a certificate of one's own, for 12 hours
 
 - `ehosctl server tunnel` makes an Ed25519 key on the workstation and a CSR with the subject
-  `CN=ehos-administrator:<name>` and **no organization**, so the certificate carries no group but
-  `system:authenticated`. It sends the CSR over SSH and creates a `CertificateSigningRequest` with
+  `CN=ehos-administrator:<name>:<id>` and **no organization**, so the certificate names no group;
+  the API server adds only `system:authenticated`. It sends the CSR over SSH and creates a `CertificateSigningRequest` with
   `signerName: kubernetes.io/kube-apiserver-client`, `usages: [client auth]` and
   `expirationSeconds: 43200`.
-- **The approver is `ehosctl`, on the server, as root**, through `sudo k3s kubectl certificate
-  approve`, after it checks that the CSR names exactly the administrator whose key the session logs
-  in with, and no group. k3s's controller manager signs it with the client CA
-  (`cluster-signing-kube-apiserver-client-cert-file`, k3s `pkg/daemons/control/server.go`).
-  `ehosctl` deletes the CSR object once it has read the certificate.
+- **`ehosctl` approves it on the server, as root**, through `sudo k3s kubectl certificate
+  approve`, naming the CSR by its uid, so that a CSR replaced in between is not approved. Before, the
+  workstation checks that the CSR is the one it made: its own name and id, no group, the lifetime
+  above. The check stops mistakes, not people: every administrator has root and can approve any
+  CSR. k3s's controller manager signs it with the client CA
+  (`cluster-signing-kube-apiserver-client-cert-file`, k3s `pkg/daemons/control/server.go`). The
+  CSR object stays until the controller manager removes it, an hour after its approval.
 - The kubeconfig holds the person's own key and certificate. `tunnel` issues a new certificate when
   the one in the kubeconfig has less than 1 hour left, or none, or is refused.
-- **Removing a person's ClusterRoleBinding ends their cluster access at once**, whatever their
-  certificate's expiry, since the certificate names no group that anything is bound to. The
-  12 hours bound only a kubeconfig copied off a workstation.
+- **Removing a person's ClusterRoleBinding ends what their own certificates can do at once**,
+  whatever their expiry, since the certificates name no group that anything is bound to. It does not
+  end access they made while they had `cluster-admin` (the context above), nor a stream already open,
+  such as `kubectl exec` or `port-forward`. The 12 hours bound a kubeconfig copied off a workstation
+  that is not used before it expires.
 - **Hours, not days**, because issuing costs one SSH command that `tunnel` already runs. The
   Kubernetes minimum is 600 seconds, and k3s's controller manager caps a request at its signing
   duration, one year by default.
 - **The first administrator** is the person who runs `ehosctl server up` on a new server, named by
-  `--administrator`. Once cloud-init has finished, `up` writes their line in `authorized_keys` and
-  their ClusterRoleBinding, over the SSH that cloud-init's key opens. They need nobody to approve.
+  `--administrator`. Once cloud-init has finished, `up` makes their id and writes their line in
+  `authorized_keys` and their ClusterRoleBinding, over the SSH that cloud-init's key opens. They
+  need nobody to approve.
 
 ### k3s's admin file stays on the server, for break-glass
 
@@ -134,27 +154,35 @@ later levels of #1840.
   use it, since every administrator has root; it is break-glass because nobody holds it on a
   workstation.
 - When SSH fails for every administrator, the break-glass is the cloud account: on GCP, `up
-  --ssh-key` puts a key in the instance's metadata in place; on AWS, Oracle and OVHcloud there is
-  none `ehosctl` drives, and the provider's serial console or rescue mode is the way in. That is why
-  `ehosctl` recommends two administrators.
+  --provisioning-key` puts a key in the instance's metadata in place; on AWS, Oracle and OVHcloud
+  there is none `ehosctl` drives, and the provider's serial console or rescue mode is the way in.
+  That is why `ehosctl` recommends two administrators.
 
 ### SSH: one key per administrator, written over SSH
 
-- `ehosctl` owns `/home/ubuntu/.ssh/authorized_keys` whole. It writes the file with a temporary file
-  and a rename, refuses to write one that does not hold the key the session logs in with, and keeps
-  the file and the ClusterRoleBindings naming the same people.
+- `ehosctl` writes every line of `/home/ubuntu/.ssh/authorized_keys` except the lines GCP's guest
+  agent marks as its own, which it keeps as they are, each with its marker. It takes a lock on the
+  server with `flock`, reads the file again under it, keeps the previous file, and writes the new one
+  with a temporary file and a rename. It refuses a file that does not hold the session's own key,
+  logs in again with that key before it ends, and puts the previous file back when that login
+  fails.
+- `admin add` reads its public-key file as exactly one `ssh-ed25519` or `ecdsa-sha2-nistp256` key,
+  with no options such as `from=` or `command=`, shows its fingerprint, and sends it over standard
+  input, never in the remote command line.
 - **The module's key becomes the provisioning key**: what cloud-init puts on a new server for its
   first login, nothing more. `up` keeps the `ssh_public_key` recorded in `server.tfvars.json`, and
   `--ssh-key` chooses only which private key this workstation logs in with. So a second
-  administrator's `up` plans no change to the instance, on any provider.
+  administrator's `up` plans no change to the instance, on any provider. Only
+  `up --provisioning-key <file>` changes the recorded key: in place on GCP, and on AWS, Oracle and
+  OVHcloud by a server made again, which `up` refuses without `--replace`.
 - Cloud-init writes the provisioning key once per instance and never again on reboot; on AWS,
   Oracle and OVHcloud it can then be removed from `authorized_keys`, and the metadata keeps a public
   key that logs nobody in. On GCP, the guest agent keeps writing the metadata's `ssh-keys` into
-  `authorized_keys`, so the provisioning key on GCP is moved in place, with `up --ssh-key` and
-  another administrator's key, before its person is removed. `admin remove` refuses removing the
-  person whose key GCP's metadata holds, and says that.
+  `authorized_keys`, so the provisioning key on GCP is moved in place, with `up --provisioning-key`
+  and another administrator's key, before its person is removed. `admin remove` refuses removing
+  the person whose key GCP's metadata holds, and says that.
 - Every administrator logs in as `ubuntu`. sshd logs the fingerprint of the key each session used,
-  which names the person.
+  which names the person. Removing a key does not end an SSH session already open with it.
 - New servers need no change to cloud-init or to any module.
 
 ### Adding and removing an administrator
@@ -165,17 +193,22 @@ run by an administrator over SSH:
 
 | Command | What it changes |
 | --- | --- |
-| `admin add <name> --public-key <file>` | Adds the line to `authorized_keys`, then the ClusterRoleBinding. The new administrator then runs `tunnel` from their own workstation. |
-| `admin remove <name>` | Deletes the ClusterRoleBinding first, so cluster access ends at once, then the line in `authorized_keys`, so SSH access ends. |
-| `admin list` | The administrators, from both places, and any person in one but not the other. |
+| `admin add <name> --public-key <file>` | Makes the id, adds the line to `authorized_keys`, then the ClusterRoleBinding. The new administrator then runs `tunnel --administrator <name>` from their own workstation. |
+| `admin remove <name>` | Deletes every ClusterRoleBinding and RoleBinding whose subjects name the person's user, labelled or not, then their line in `authorized_keys`. Either may be missing, as the binding of `shared` is. |
+| `admin list` | Every line in `authorized_keys`, named or not; every subject bound to `cluster-admin` other than k3s's own; the CSRs the cluster still lists; and any person in one place but not the other. `ehosctl doctor` reports the same. |
 
 - `admin add` and `admin remove` need SSH alone: no `tofu`, no cloud credential. They read the
   server's address from the state, as `tunnel` does, so they need the state passphrase.
-- `admin remove` refuses removing the last administrator: an installation always has one. It
+- `admin remove` refuses removing the last administrator: an installation always has at least one. It
   removes the one before the last, and `up`, `tunnel`, `admin list` and `ehosctl doctor` then warn
   that one administrator remains.
-- Removing a person does not narrow `--ssh-from`: the guide's steps for a person who leaves say to
-  run `up --ssh-from` with the others' addresses, which changes the firewall in place.
+- Removing a person from the server does not take away their other ways in. The guide's steps for
+  a person who leaves cover them:
+  - their access to the cloud account, which can put a key on the server (GCP's metadata, or AWS's
+    EC2 Instance Connect, which Ubuntu's images ship) or make the server again;
+  - their copy of the state and its passphrase (#1115);
+  - `--ssh-from`, narrowed with `up` to the others' addresses, which changes the firewall in place;
+  - what `admin list` shows that nobody else made.
 - `handover` ([ehos-tools#1105](https://github.com/EmpoweredHouse/ehos-tools/issues/1105)) is
   `admin add` followed by `admin remove`.
 
@@ -189,42 +222,55 @@ server, none through `tofu apply`:
    person, each with a new key of their own. Each person then runs `tunnel` with it, which issues
    their certificate and replaces the copied kubeconfig on their workstation. The shared key stays,
    named `ehos-administrator:shared`, so nobody is locked out on the way.
-2. **The shared SSH key goes.** On GCP, `up --ssh-key` with one administrator's own key first
-   moves the metadata's key in place. Then `admin remove shared`. On AWS, Oracle and OVHcloud the
+2. **The shared SSH key goes.** On GCP, `up --provisioning-key` with one administrator's own key
+   first moves the metadata's key in place. Then `admin remove shared`. On AWS, Oracle and OVHcloud the
    shared public key stays in the instance's metadata or key pair, where it logs nobody in.
-3. **The shared certificate ends.** It cannot be revoked, only made untrusted: the client CA is
-   replaced with `k3s certificate rotate-ca` (`--path`, `--force`, since the new CA is not
-   cross-signed) and k3s restarted. `ehosctl` runs it, as one command, once `admin list` shows at
-   least one administrator of their own and the shared key gone. On the one node, the API server is down while k3s
-   restarts; every certificate the old CA signed stops working, the per-person ones included, and
-   each administrator runs `tunnel` again. The step keeps the server CA, the request-header CA and
-   the service-account key, so pods and their tokens are not affected.
+3. **The shared certificate ends.** It cannot be revoked, only made untrusted. `ehosctl` does this
+   as one command, once `admin list` shows an administrator of their own and the shared key gone:
+   - It copies `server/tls` and k3s's server token aside on the server.
+   - It replaces the client CA with `k3s certificate rotate-ca` (`--path`, and `--force`, since the
+     new CA is not cross-signed), and k3s's server token with `k3s token rotate`, which the
+     bootstrap data, the CA keys among it, is encrypted with.
+   - It restarts k3s. If k3s does not start, it puts the copy back and starts k3s again.
+
+   On the one node, the API server is down while k3s restarts. Every certificate the old CA signed
+   stops working, the ones of each person included, and each administrator runs `tunnel` again.
+   The step keeps the server CA, the request-header CA and the service-account key, so pods and
+   their tokens are not affected. It does not end a ServiceAccount token, a binding or a workload
+   that someone made; `admin list` shows the bindings.
 
 A new server starts in the end state: its first administrator is named by `up`, and no copy of
 k3s's admin file ever leaves it.
 
 ### Consequences
 
-- Good, because removing a person is two changes on the server, which end their cluster access at
-  once and their SSH access at the next login, and leave every other administrator's untouched.
+- Good, because removing a person is two changes on the server, which end what their own
+  certificates can do at once and their SSH logins from then on, and leave every other
+  administrator's untouched.
 - Good, because no provider makes the server again to add or remove a person, and no module or
   cloud-init document changes, so no `tofu plan` replaces an instance.
 - Good, because a kubeconfig copied off a workstation works for 12 hours at most, and its private
   key was made on that workstation and never sent.
+- Good, because a name added again is a new user, so no earlier certificate comes back with it.
 - Good, because the inventory's `:own` for the kubeconfig ("Keep it to yourself") becomes true.
 - Good, because it works with EHOS down: it needs SSH, k3s and nothing else.
-- Bad, because root on the host is still all of the cluster: an administrator who copied the client
-  CA's key or the service-account key while they had root can still mint access. Mitigation: the
-  rotation of #1115, which step 3 above is the first form of; the record says so rather than
-  claiming more.
+- Bad, because root on the host is still all of the cluster, and `cluster-admin` can make access
+  that outlasts it: an administrator, or the holder of a stolen certificate within its 12 hours,
+  can copy a CA key or the server token, mint a certificate for another name valid up to a year,
+  or make a ServiceAccount, a binding or a pod that keeps access. Mitigation: `admin list` and
+  `doctor` show the bindings, the keys and the CSRs; the rotation of #1115, which step 3 above is
+  the first form of, ends what they cannot. The record says so rather than claiming more.
+- Bad, because removing a person from the server leaves the cloud account's ways back in, their copy
+  of the state, and their open sessions. Mitigation: the guide's steps for a person who leaves.
 - Bad, because step 3 stops the API server on a one-node server for a k3s restart. Mitigation: it
   runs once per installation, when its administrators choose.
 - Bad, because the provisioning key stays in the metadata on AWS, Oracle and OVHcloud. It is a
   public key and logs nobody in; a server made again with `up --replace` takes the key of the
   person who runs it.
-- Bad, because `ehosctl` now owns a file on the host that cloud-init and GCP's guest agent also
-  write. Mitigation: it refuses a file without the session's own key, and `admin list` shows a
-  person in one place but not the other.
+- Bad, because `ehosctl` now writes a file on the host that cloud-init and GCP's guest agent also
+  write. Mitigation: a lock among `ehosctl`'s own writes, the guest agent's lines kept, a login
+  again before the command ends with the previous file put back on failure, and `admin list`
+  showing a line nobody is named in and a person in one place but not the other.
 - Bad, because nothing records who added or removed an administrator beyond the server's own logs:
   k3s has no audit log on these servers
   ([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)),
@@ -242,11 +288,16 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
   server's `k3s.yaml`.
 - After `admin remove`, that person's kubeconfig is refused with 403 and their SSH key with
   `Permission denied (publickey)`, and another administrator's both still work.
+- After `admin remove` and `admin add` of the same name, the earlier person's certificate is
+  refused.
+- `admin list` shows a binding to `cluster-admin` without the label, and a line in
+  `authorized_keys` without a name.
+- A write of `authorized_keys` after which the session's key cannot log in is undone.
 - On each provider, `tofu plan` after `up` by a second administrator with another key shows no
   change to the instance.
 - On each provider, a reboot does not put a removed provisioning key back in `authorized_keys`.
-- After the client CA's rotation, the old `k3s.yaml` is refused, `tunnel` issues a new
-  certificate, and every pod that ran before still runs.
+- After the client CA's rotation, the old `k3s.yaml` is refused, the old server token is refused,
+  `tunnel` issues a new certificate, and every pod that ran before still runs.
 
 ## Pros and cons of the options
 
@@ -311,8 +362,8 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
 ## More information
 
 Decided under [#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836). Accepted by the user
-on 24 November 2026, who chose: an installation always has one administrator, and removing the
-one before the last is allowed with a warning; the client CA's rotation is an `ehosctl` command;
+on 24 November 2026, who chose: an installation always has at least one administrator, and removing
+the one before the last is allowed with a warning; the client CA's rotation is an `ehosctl` command;
 the binding is to `cluster-admin`.
 
 **What this does not solve**, each left where it is tracked:
@@ -324,9 +375,13 @@ the binding is to `cluster-admin`.
 - **OpenBao's key**, a static seal in a Secret on the server's disk
   ([D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)):
   auto-unseal through the cloud's KMS is level 3 of #1840.
-- **The CA keys and the service-account key on the host**, which root can copy: their rotation
-  after a person leaves is #1115.
-- **Access to the cloud account**, which is the provider's IAM, and `--ssh-from` as wide as a `/16`.
+- **The CA keys, the service-account key, k3s's server token and its secrets-encryption key on
+  the host**, which root can copy, and **the access `cluster-admin` can make** (the context above):
+  their rotation after a person leaves is #1115.
+- **Access to the cloud account**, which is the provider's IAM: GCP's metadata, AWS's EC2 Instance
+  Connect, the serial console, and a server made again. And `--ssh-from` as wide as a `/16`.
+- **A narrower everyday role than `cluster-admin`, a signing duration shorter than a year in k3s's
+  configuration, and no EC2 Instance Connect on a new server**: a follow-up of #1836.
 - **SSH without an open port 22** (IAP, Session Manager, Bastion): level 2 of #1840.
 
 **Facts checked on 24 November 2026:**
@@ -355,8 +410,14 @@ the binding is to `cluster-admin`.
   client certificates (admin, controller manager, scheduler, kubelet) from the new CA at start.
 - How long the API server is down while k3s restarts on one node, and that the pods keep running
   through it.
-- That GCP's guest agent leaves keys it did not write in `authorized_keys`, and writes back a key
-  removed while it stays in the metadata.
+- That GCP's guest agent leaves keys it did not write in `authorized_keys`, marks its own with a
+  comment line, writes back a key removed while it stays in the metadata, and does not lose a line
+  `ehosctl` wrote while the two write the file at the same time.
+- That k3s signs a CSR for an Ed25519 key.
+- That `k3s token rotate` on one server makes the bootstrap data unreadable with the old token,
+  and how it works with `rotate-ca` in one restart.
+- That putting `server/tls` and the token back starts k3s with the old CAs after a failed
+  rotation.
 - That a reboot on AWS, Oracle and OVHcloud does not write the provisioning key again (cloud-init's
   SSH module runs once per instance).
 

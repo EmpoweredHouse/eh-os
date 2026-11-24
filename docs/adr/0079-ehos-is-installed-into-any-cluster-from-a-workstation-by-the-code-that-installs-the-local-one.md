@@ -7,6 +7,10 @@ consulted: []
 
 # D-79 · EHOS is installed into any cluster from a workstation, by the code that installs the local one, through a kubeconfig context
 
+*Extended by [D-199](0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md) (accepted, 24 November 2026, not built
+yet):* each installation administrator has an SSH key of their own on the server and a cluster
+certificate of their own, and `tunnel` no longer copies k3s's admin kubeconfig.
+
 *Amended by [D-117](0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md) (accepted, 19 October
 2026, not built yet):* an upgrade may change the server's k3s configuration, over SSH, and restart k3s.
 
