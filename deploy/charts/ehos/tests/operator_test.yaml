@@ -616,3 +616,17 @@ tests:
             apiGroups: ["coordination.k8s.io"]
             resources: ["leases"]
             verbs: ["create"]
+
+  # #1604: the check and provisioning Jobs in ehos-data pull EHOS's image with the chart's
+  # imagePullSecrets, the copy that ehosctl writes there before the chart, as the keeper does.
+  - it: gives the Jobs in ehos-data the chart's imagePullSecrets to pull with
+    template: templates/operator.yaml
+    set:
+      imagePullSecrets: [{name: ehos-pull-credential}]
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"dataPullSecrets":\["ehos-pull-credential"\]'

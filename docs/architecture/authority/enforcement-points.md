@@ -85,8 +85,9 @@ Some refusals are recorded elsewhere, or not at all:
   recorded either way;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
-- a data session's id that names no session is answered not found without a record
-  ([#1807](https://github.com/EmpoweredHouse/eh-os/issues/1807));
+- a tunnel to a data session whose id names no session, and one the data gateway refuses before
+  it asks the governance plane, are refused without a record
+  ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md));
 - a request carrying text the database cannot hold is refused where it enters, before anything is
   decided and without a record, by a plug on every route and a hook on every page of the console;
   a manifest sent as a document is read from its bytes instead, and a submission's or a

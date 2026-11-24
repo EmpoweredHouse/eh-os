@@ -17,15 +17,41 @@ GitHub (`docs/releases.md`).
   drops nothing there. The audit record names what each teardown left (`resource.left`), and the
   console shows the database as Gone. An upgrade that marks a database gone while an environment
   that is not removed is bound to it is refused before it changes anything.
+- The audit record now keeps a tunnel that EHOS refuses for a data session, as
+  `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
+  ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
+  EHOS records up to 60 of each kind a minute for each session on each node, and up to 60 of
+  another key a minute for each gateway pod on each node.
+- The audit record now keeps a read or an end of a data session that names no session. The row of
+  a refused read or end now names the session.
 
 ### Changed
+
+- **Breaking:** `GET` and `DELETE /api/v1/sessions/:id` now answer 403, not 404, for an id that
+  names no session when the caller may open or manage data sessions nowhere, as for an application
+  that does not exist. A caller who may open or manage a session somewhere still gets 404.
 
 - **Breaking:** The chart refuses `gateway.replicas` times `gateway.maxTunnels` above 100,000,
   because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
   before you upgrade.
 
+### Fixed
+
+- The data gateway now accepts a frame that carries exactly 1 MiB. Before, it closed the tunnel
+  with code 1009, because it counted the header of the frame in the limit.
+
 ### Security
 
+- The log-in page of the console refuses a password after 10 wrong passwords for one email
+  address in 15 minutes, and after 30 wrong passwords from one network address when EHOS ends the
+  console's TLS itself. Each pod of the governance plane counts apart. The refusal tells the
+  person when to try again. EHOS does not check the password that it refuses, also when it is
+  correct. Anyone can use up the attempts for an email address. If EHOS sends mail, the person can
+  then sign in with a sign-in link. If not, the person waits until the 15 minutes end.
+  `ehosctl login` signs in on the same page, so the same limit applies to it. The audit record
+  shows one refusal for each period of 15 minutes, not one for each attempt. Wrong passwords are
+  recorded within the bound that applies to the other refusals of the log-in page: past 60 a
+  minute, EHOS counts them in its logs only.
 - A data session's role now signs in to its instance only from the pods of the data relay. The
   data relay is a new part of EHOS beside the instances. It carries the connections of the data
   gateway. An instance refuses the role from a pod of an application that uses the same instance.
@@ -37,8 +63,12 @@ GitHub (`docs/releases.md`).
   and these can admit a session's role from any application pod. EHOS also ends a data session
   that is open on such an instance, within about 10 seconds of the upgrade that takes the instance
   out of the list. The audit log records each end, and the refusals up to the bound it keeps for
-  a person's refusals at a data session. A connection that is open
-  on such an instance stays open after the end of its session.
+  a person's refusals at a data session. The keeper ends a connection that is open on such an
+  instance after the end of its session, as on a listed instance, while the Cluster of the
+  instance is kept. Each `helm upgrade` finds these instances. If you render the chart without the
+  cluster, as `helm template` or Argo CD does, the keeper reaches only the listed instances. If
+  the chart lists no instance at all, the keeper ends such a connection at the original end of the
+  session, not when EHOS ends the session.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop

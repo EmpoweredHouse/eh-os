@@ -322,7 +322,7 @@ concepts:
     area: operation
     title: Reaching an application's data
     badge: built
-    records: [D-116, D-149, D-171, D-177, D-178, D-170, D-179, D-180, D-181, D-186, D-191, D-193, D-194]
+    records: [D-116, D-149, D-171, D-177, D-178, D-170, D-179, D-180, D-181, D-186, D-191, D-193, D-194, D-195]
     stages: [14]
   certificates:
     area: operation
@@ -338,7 +338,7 @@ concepts:
     area: evidence
     title: What gets recorded
     badge: built
-    records: [D-03, D-34, D-39, D-43, D-46, D-145, D-169, D-193]
+    records: [D-03, D-34, D-39, D-43, D-46, D-145, D-169, D-193, D-195]
     stages: [4]
     gaps: [G-21]
   conformance:

@@ -14,26 +14,31 @@ either loses work without a word or lets someone in who should not be.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · A generated project runs the queue of its effects and timers | ☐ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424) |
-| 2 · The log-in form limits failed attempts | ☐ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385) |
-| 3 · The keeper pulls a private image and sweeps every instance | ☐ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604) |
+| 1 · A generated project runs the queue of its effects and timers | ☑ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424); [EmpoweredHouse/ehos-tools#1104](https://github.com/EmpoweredHouse/ehos-tools/pull/1104) |
+| 2 · The log-in form limits failed attempts | ☑ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385); [#1833](https://github.com/EmpoweredHouse/eh-os/pull/1833) |
+| 3 · The keeper pulls a private image and sweeps every instance | ☑ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604); [#1830](https://github.com/EmpoweredHouse/eh-os/pull/1830) |
 | 4 · A branch cannot read the key of the CI GitHub App | ☐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394) |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
-| 6 · No one person puts unreviewed code into a release | ☐ | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
+| 6 · No one person puts unreviewed code into a release | Parked | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
 | 8 · OpenAPI describes no query the Plug cannot read | ☐ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618) |
 
-**Current:** the plan is written; no step has started.
+**Current:** steps 1, 2 and 3 are done. Step 1 left two parts, listed on
+[EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424): the
+engine's warning at boot in eh-os-contract waits for the user's go, and the change reaches
+applications with the next release of `ehos_app` and `ehosctl`.
 
-**Next:** steps 1, 2 and 3. They need no decision of the user, change different repositories or
-files, and may run at the same time.
+**Next:** step 4, whose code needs no decision of the user. An administrator of the organization
+rotates its key last.
 
 The steps fall in four groups:
 
 - Steps 1 to 3 are code only, and start now.
 - Step 4 is code in CI and a change to the GitHub App. The key is rotated last, by an administrator
   of the organization.
-- Steps 5 to 7 wait for a decision of the user. Steps 6 and 7 get a decision record first.
+- Steps 5 and 7 wait for a decision of the user. Step 7 gets a decision record first.
+- Step 6 is parked, as the user decided on 23 November 2026. It starts again only when the user
+  says so.
 - Step 8 starts after step 1. Its narrow outcome, a refusal at compile time, needs no other
   decision.
 
@@ -105,6 +110,8 @@ the user's decision. Ends when `gh api repos/EmpoweredHouse/<repo>/immutable-rel
 `enabled: true` for the three repositories.
 
 ### 6 · No one person puts unreviewed code into a release
+
+Parked by the user on 23 November 2026. #1393 stays open on the Hardening milestone.
 
 The user chooses from the directions on the issue. The proposal is all three: a ruleset on `main`
 that requires a pull request and the required checks, with a bypass for the commits AGENTS.md sends
