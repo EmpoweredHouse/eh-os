@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos-tools packages/ehos_platform/lib/ehos_platform/server.ex; deploy/tofu/*/main.tf; deploy/tofu/cloud-init/k3s.yaml.tftpl; docs.k3s.io/cli/certificate; kubernetes.io, "Certificates and Certificate Signing Requests"; k3s pkg/daemons/control/server.go]
 ---
 
@@ -56,7 +56,8 @@ not stop a person who, while they had root, copied a CA key. Only a rotation of 
 2. **No `tofu plan` replaces an instance**, and existing installations get a path before new ones
    depend on the change. The modules' rendered user data is under `lifecycle { ignore_changes }`,
    so cloud-init reaches no existing server.
-3. **Two or more administrators**, so the installation depends on no one person.
+3. **An installation always has an administrator**, and two or more are recommended, so that it
+   depends on no one person.
 4. **A credential a person copied expires on its own**, soon.
 5. **Access still works when EHOS is down**: the credentials that repair EHOS cannot depend on it.
 6. **No new service or dependency** (AGENTS.md); standard Kubernetes and OpenSSH mechanisms.
@@ -135,7 +136,7 @@ later levels of #1840.
 - When SSH fails for every administrator, the break-glass is the cloud account: on GCP, `up
   --ssh-key` puts a key in the instance's metadata in place; on AWS, Oracle and OVHcloud there is
   none `ehosctl` drives, and the provider's serial console or rescue mode is the way in. That is why
-  two administrators are the minimum.
+  `ehosctl` recommends two administrators.
 
 ### SSH: one key per administrator, written over SSH
 
@@ -170,9 +171,9 @@ run by an administrator over SSH:
 
 - `admin add` and `admin remove` need SSH alone: no `tofu`, no cloud credential. They read the
   server's address from the state, as `tunnel` does, so they need the state passphrase.
-- `admin remove` refuses removing the last administrator, and refuses leaving one unless given
-  `--leave-one`. `up`, `tunnel`, `admin list` and `ehosctl doctor` warn when fewer than two
-  administrators remain.
+- `admin remove` refuses removing the last administrator: an installation always has one. It
+  removes the one before the last, and `up`, `tunnel`, `admin list` and `ehosctl doctor` then warn
+  that one administrator remains.
 - Removing a person does not narrow `--ssh-from`: the guide's steps for a person who leaves say to
   run `up --ssh-from` with the others' addresses, which changes the firewall in place.
 - `handover` ([ehos-tools#1105](https://github.com/EmpoweredHouse/ehos-tools/issues/1105)) is
@@ -193,8 +194,8 @@ server, none through `tofu apply`:
    shared public key stays in the instance's metadata or key pair, where it logs nobody in.
 3. **The shared certificate ends.** It cannot be revoked, only made untrusted: the client CA is
    replaced with `k3s certificate rotate-ca` (`--path`, `--force`, since the new CA is not
-   cross-signed) and k3s restarted. `ehosctl` runs it, as one command, once `admin list` shows two
-   or more administrators and the shared key gone. On the one node, the API server is down while k3s
+   cross-signed) and k3s restarted. `ehosctl` runs it, as one command, once `admin list` shows at
+   least one administrator of their own and the shared key gone. On the one node, the API server is down while k3s
    restarts; every certificate the old CA signed stops working, the per-person ones included, and
    each administrator runs `tunnel` again. The step keeps the server CA, the request-header CA and
    the service-account key, so pods and their tokens are not affected.
@@ -309,7 +310,10 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
 
 ## More information
 
-Decided under [#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836).
+Decided under [#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836). Accepted by the user
+on 24 November 2026, who chose: an installation always has one administrator, and removing the
+one before the last is allowed with a warning; the client CA's rotation is an `ehosctl` command;
+the binding is to `cluster-admin`.
 
 **What this does not solve**, each left where it is tracked:
 
