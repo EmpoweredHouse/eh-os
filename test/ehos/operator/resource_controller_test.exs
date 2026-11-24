@@ -379,7 +379,6 @@ defmodule Ehos.Operator.ResourceControllerTest do
   } do
     gone = %{settings | external_resources: %{"billing-db" => Map.put(@entry, :gone, true)}}
     stub(Ehos.Operator.SettingsMock, :environment, fn -> gone end)
-    mock_bound([])
 
     axn =
       run(
@@ -397,6 +396,21 @@ defmodule Ehos.Operator.ResourceControllerTest do
 
     for key <- ["checks", "groups", "checkedAt", "notListedSince"],
         do: refute(Map.has_key?(axn.status, key))
+  end
+
+  # D-192, D-196: a database marked gone is checked nowhere, so the places of its bound deployments
+  # hold nothing there, and its teardown, which waits for Gone, goes on.
+  test "a database marked gone reports it, whatever the places of its bound deployments", %{
+    settings: settings
+  } do
+    gone = %{settings | external_resources: %{"billing-db" => Map.put(@entry, :gone, true)}}
+    stub(Ehos.Operator.SettingsMock, :environment, fn -> gone end)
+
+    stub(KubeMock, :list, fn _conn, _api, "EhosDeployment", _ns, _labels ->
+      {:ok, [bound(%{"host" => "other"})]}
+    end)
+
+    assert %{"status" => "False", "reason" => "Gone"} = condition(run(object()))
   end
 
   test "a database the chart does not list is not checked, and says since when" do
