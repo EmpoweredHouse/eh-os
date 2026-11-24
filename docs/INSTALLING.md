@@ -1464,9 +1464,9 @@ If an installation administrator leaves:
 5. On GCP, also make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the
    server in place of the old one. On AWS, Oracle and OVHcloud a new key makes the server again,
    with the loss of its databases.
-6. Rotate the key of OpenBao, and replace the snapshots made before
-   ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)). With the old key, the person who left
-   can read every snapshot made before the rotation.
+6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
+   them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
+   ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
 
 `ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
 they could read stays valid.
@@ -1555,6 +1555,30 @@ longer knows the token and answers 403, which is expected:
 ```bash
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
+
+### Rotate the key of OpenBao
+
+> **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
+> takes a new key and its id through `secrets.seal`: `currentKeyId`, and `previousKeyId` for the
+> key before it. `ehosctl install` and `upgrade` do not keep these values. The next `install` or
+> `upgrade` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key. OpenBao can
+> then fail to unseal, with every secret in it.
+
+Until `ehosctl` can rotate the key, know what the current key opens:
+
+- **Every snapshot made with it.** A snapshot made before a rotation stays readable with the key
+  that sealed it. A person who holds that key and a snapshot reads every secret in the snapshot.
+- **The data in the cluster.** Each person with the `kubeconfig` of the cluster reads the key from
+  the Secret `ehos-openbao-seal`
+  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao)).
+- **A copy of the disk.** The key, the encryption key of k3s and the data of OpenBao are on the one
+  disk of the server. A person who may copy the disk in the cloud account reads every secret.
+
+So, when a person who knew the key leaves:
+
+1. Keep the snapshots and the backup of the key where that person cannot reach them.
+2. Remove their cloud role and their access to the cluster
+   ([Share an installation](#share-an-installation-with-another-installation-administrator)).
 
 ## The server check in CI
 
