@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.Ledger do
   @moduledoc """
   Deploys the application the closing tests run beside EHOS on the local cluster: `ledger`,
-  built on `ehos-contract` with `eh_os_contract_auth`, from `test/apps/ledger`.
+  built on `ehos_contract` with `ehos_contract_auth`, from `test/apps/ledger`.
 
   `deploy/1` builds its image, pushes it to the cluster's registry, and applies
   `test/apps/ledger/deploy/ledger.yaml` with that image's digest, beside a ConfigMap holding the
@@ -182,10 +182,10 @@ defmodule Ehos.Dev.Ledger do
   defp set_container_images(other, _count, _image),
     do: throw({:refused, "has containers that are not a list: #{inspect(other)}"})
 
-  # `ehos-contract` is a private repository, so its packages are fetched here, with this
+  # `ehos_contract` is a private repository, so its packages are fetched here, with this
   # machine's Git credentials, and the image is built from them without reaching GitHub. When
-  # they are already fetched at the locked commits, nothing is fetched (CI's `Cluster` job fetches
-  # them in a step of its own, with a token that may read that repository only).
+  # they are already fetched at the locked commits, nothing is fetched. CI does not build
+  # test/apps/ledger; its Cluster job builds ehos-ledger, a repository of its own.
   defp fetch_dependencies(runner, progress) do
     progress.({:step, "Fetching ledger's dependencies (#{@source})"})
 

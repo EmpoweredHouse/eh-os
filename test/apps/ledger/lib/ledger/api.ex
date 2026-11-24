@@ -3,6 +3,6 @@ defmodule Ledger.Api do
 
   use Plug.Builder
 
-  plug EhOsContract.Auth.Plug
-  plug EhOsContract.Plug, contracts: [Ledger.Contracts.Entries]
+  plug EhosContract.Auth.Plug
+  plug EhosContract.Plug, contracts: [Ledger.Contracts.Entries]
 end
