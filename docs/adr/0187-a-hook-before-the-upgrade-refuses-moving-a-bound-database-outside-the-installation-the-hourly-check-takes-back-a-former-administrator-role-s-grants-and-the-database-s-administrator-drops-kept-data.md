@@ -10,6 +10,8 @@ consulted: [D-54, D-55, D-60, D-100, D-101, D-170, "docs/plans/a-database-outsid
 Amends: [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
 which leaves these three to the plan's step 4.
 
+*Amended by [D-196](0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md) (accepted, 23 November 2026, not built yet):* the operator provisions and removes a deployment's data only where the governance plane resolved it, so a move is held at the operator however the chart was applied. A render without the cluster, such as Argo CD's, gets no check before the upgrade: "a tool that runs Helm's hooks is refused before anything changes" does not hold for it.
+
 ## Context and problem statement
 
 D-170 makes a PostgreSQL database outside the installation a resource that the chart lists. It
