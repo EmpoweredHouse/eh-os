@@ -29,9 +29,14 @@ defmodule Ehos.ReleaseWorkflowTest do
   } do
     assert permissions(workflow, "dependencies") == %{"actions" => "write", "contents" => "read"}
 
-    runs = Enum.map_join(workflow["jobs"]["dependencies"]["steps"], "\n", &Map.get(&1, "run", ""))
-    assert runs =~ "mix deps.get --only prod"
-    refute runs =~ ~r/mix (compile|ehos|release|test)/
+    steps = workflow["jobs"]["dependencies"]["steps"]
+    runs = Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
+    assert Regex.scan(~r/\bmix\s+[\w.]+/, runs) == [["mix deps.get"]]
+
+    assert steps |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/checkout erlef/setup-beam actions/checkout
+                ./.ci-token/.github/actions/ci-token actions/upload-artifact)
+
     assert "dependencies" in workflow["jobs"]["prepare"]["needs"]
   end
 
@@ -89,4 +94,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     Enum.find(workflow["jobs"][job]["steps"], &(&1["name"] == name)) ||
       flunk("#{job} has no step #{name}")
   end
+
+  defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd() |> String.trim()
+  defp action(_step), do: nil
 end

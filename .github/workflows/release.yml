@@ -15,7 +15,11 @@ name: Release
 # the chart, the modules, the notes, or the fields that name them:
 #   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
 #     archives the modules and takes the notes, and says what each one is.
-#   - Prepare, with read access only, compiles EHOS to write `release.json`.
+#   - Dependencies, with `actions: write` to ask ci-token.yml for a token (D-197), fetches the
+#     private and public dependencies and compiles nothing; fetching evaluates the `mix.exs` of EHOS
+#     and of each dependency.
+#   - Prepare, with read access only, compiles EHOS, with those dependencies, to write
+#     `release.json`.
 #   - Publish chart may push packages, and Publish may write the repository; each holds only its
 #     own permission, runs nothing of the repository's, and checks first that `release.json` names
 #     exactly what Package made, and that each file is the one Package hashed.
@@ -262,8 +266,9 @@ jobs:
           retention-days: 7
 
   # D-197, D-92: the production dependencies, fetched in a job of their own, so that Prepare, which
-  # compiles EHOS, holds read access only. Asking for a token needs `actions: write`; this job
-  # compiles nothing, and hands the dependencies to Prepare as an artifact that lasts a day.
+  # compiles EHOS, holds read access only. Asking for a token needs `actions: write`. This job
+  # compiles nothing, though fetching evaluates the `mix.exs` of EHOS and of each dependency, and
+  # it hands the dependencies to Prepare as an artifact that lasts a day.
   dependencies:
     name: Dependencies
     needs: package
@@ -317,7 +322,6 @@ jobs:
           GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get --only prod
-
 
       # As a tarball, which keeps each file's mode and the hidden files Mix reads to know a
       # dependency is at its locked version: a git dependency's `.git`, a Hex package's `.hex`.
@@ -381,8 +385,17 @@ jobs:
           name: deps
           path: ${{ runner.temp }}
 
+      # `deps` alone, and the checkout unchanged after it: the tarball comes from a job that ran
+      # the dependencies' `mix.exs`.
       - name: Unpack the dependencies
-        run: tar -xzf "$RUNNER_TEMP/deps.tar.gz"
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/deps.tar.gz" deps
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git status --short --untracked-files=no
+            echo "::error::Unpacking the dependencies changed the checkout"
+            exit 1
+          fi
 
       - name: Write release.json, and check the tag is mix.exs's version
         env:

@@ -106,7 +106,9 @@ A job that compiles or runs the package's code never holds a token that can writ
 repository. Preparing the notes and `release.json` is one job, with read access only; publishing
 them is another, which runs only `gh`, in the environment `release`, and checks first that the
 tag still names the commit prepared. In eh-os what installs the release, and the notes, are made
-by a third job before them, which compiles nothing. Each publishing job holds one permission to
+by a third job before them, which compiles nothing. A fourth job fetches the dependencies that
+preparing compiles. It holds the permission to start a workflow, which getting a token for
+EHOS's private dependencies needs, and compiles nothing. Each publishing job holds one permission to
 write, to push the chart or to create the release, and checks first that `release.json` names
 exactly what that third job made, and that each file is the one it hashed: code compiled while
 `release.json` was written cannot change the chart, the modules or the notes. Which tags may be
