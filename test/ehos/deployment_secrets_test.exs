@@ -291,7 +291,9 @@ defmodule Ehos.DeploymentSecretsTest do
     {:ok, deployed} = deploy(c.admin, environment, declaring([%{"name" => "smtp_password"}]))
     assert_received {:deployment, _deployed}
 
-    data = if said, do: Map.put(deployed.spec["data"], "ready", true), else: deployed.spec["data"]
+    # D-196: and decided before the place was recorded, which a rotation writes from the register.
+    data = Map.delete(deployed.spec["data"], "location")
+    data = if said, do: Map.put(data, "ready", true), else: data
     deployed |> Ecto.Changeset.change(spec: %{deployed.spec | "data" => data}) |> Repo.update!()
 
     Repo.one!(
@@ -526,6 +528,7 @@ defmodule Ehos.DeploymentSecretsTest do
                )
 
       refute Map.has_key?(rotated.spec["data"], "ready")
+      assert rotated.spec["data"]["location"] == %{"provider" => "cloudnativepg"}
       written_by_rotation(rotated)
     end
 
@@ -727,6 +730,7 @@ defmodule Ehos.DeploymentSecretsTest do
 
         assert Map.has_key?(rotated.spec["data"], "ready") == ready?, inspect({said, ready_at})
         assert rotated.spec["data"]["schema"] == binding.schema
+        assert rotated.spec["data"]["location"] == %{"provider" => "cloudnativepg"}
         written_by_rotation(rotated)
       end
     end

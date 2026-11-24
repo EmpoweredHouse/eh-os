@@ -127,7 +127,12 @@ defmodule Ehos.DeploymentDecisionsTest do
                "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
                "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
                "migrate" => ["/app/bin/migrate"],
-               "data" => %{"resource" => c.resource.name, "schema" => schema}
+               # D-196: where the register says the data is, which the operator acts at alone.
+               "data" => %{
+                 "resource" => c.resource.name,
+                 "schema" => schema,
+                 "location" => %{"provider" => "cloudnativepg"}
+               }
              }
 
       assert [event] = events(:allowed)

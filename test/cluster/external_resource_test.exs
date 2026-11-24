@@ -325,7 +325,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
           "environment" => environment,
           "image" => "ghcr.io/empoweredhouse/#{app}@sha256:" <> String.duplicate("a", 64),
           "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
-          "data" => %{"resource" => "stand-in-fit", "schema" => schema}
+          "data" => %{
+            "resource" => "stand-in-fit",
+            "schema" => schema,
+            "location" => fit_location()
+          }
         }
       }
 
@@ -382,6 +386,39 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       end
     end
 
+    # D-196: an upgrade that skips the check before it, as a chart rendered without the cluster
+    # does, moves stand-in-fit to another name of the same server, whose certificate names it too.
+    # The operator holds the deployment, its connection, its network rule and the check where the
+    # governance plane resolved it; only the new governance plane's register refuses the list.
+    test "holds the deployment where it was made when an upgrade without hooks moves its database",
+         %{app: app, env_namespace: ns, schema: schema, entries: entries, dir: dir} do
+      object = app <> "-" <> String.replace_prefix(ns, "ehos-env-", "")
+      revision = ClusterRelease.revision()
+      on_exit(fn -> ClusterRelease.rollback(revision) end)
+      connection = connection!(ns, schema)
+      rule = network_rule!(ns, app)
+      moved = Map.put(entries["stand-in-fit"], "host", Enum.at(@aliases, 1))
+
+      others =
+        entries
+        |> Map.drop(["stand-in-fit", "stand-in-superuser"])
+        |> Map.values()
+
+      values = values_file(%{"dataResources" => %{"external" => [moved | others]}}, dir)
+      assert ClusterRelease.upgrade(["--no-hooks", "-f", values], wait: :none) == :ok
+
+      await("#{object} did not wait with ResourceMoved", 300, fn ->
+        data_ready(object) == "ResourceMoved"
+      end)
+
+      await("stand-in-fit's check was not held", 300, fn ->
+        fit(resource_status("stand-in-fit")) == {"False", "ResourceMoved"}
+      end)
+
+      assert connection!(ns, schema) == connection
+      assert network_rule!(ns, app) == rule
+    end
+
     # D-170: a later deployment says its data was ready, which the definition admits; the binding
     # itself still does not move.
     test "admits a deployment that adds its data was ready, and none that moves its data", %{
@@ -395,6 +432,21 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       assert {output, status} = dry_run_as_governance(moved, dir)
       assert status != 0
       assert output =~ "spec.data does not move once given."
+
+      # D-196: the place's host may lose or gain its trailing dot, but the place is not taken away,
+      # nor its provider changed.
+      dotted = update_in(deployment, ["spec", "data", "location", "host"], &(&1 <> "."))
+      assert {_output, 0} = dry_run_as_governance(dotted, dir)
+
+      for {why, changed} <- [
+            {"taken away", update_in(deployment, ["spec", "data"], &Map.delete(&1, "location"))},
+            {"another provider",
+             put_in(deployment, ["spec", "data", "location"], %{"provider" => "cloudnativepg"})}
+          ] do
+        assert {output, status} = dry_run_as_governance(changed, dir)
+        assert status != 0, "a place #{why} was admitted"
+        assert output =~ "spec.data.location is not taken away, nor its provider changed.", why
+      end
     end
 
     test "leaves the managing role no right to act as a role it made, and the groups to dba",
@@ -950,10 +1002,20 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         "environment" => environment,
         "image" => "ghcr.io/empoweredhouse/#{app}@sha256:" <> String.duplicate("a", 64),
         "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
-        "data" => data
+        "data" => Map.put_new(data, "location", fit_location())
       }
     }
   end
+
+  # D-196: where the register says stand-in-fit is, as the governance plane writes it into a
+  # deployment bound there; the chart's default port.
+  defp fit_location,
+    do: %{
+      "provider" => "external",
+      "host" => "pg16." <> @domain,
+      "port" => 5432,
+      "database" => "ehos"
+    }
 
   defp dry_run_as_governance(object, dir) do
     kubectl([
@@ -1105,8 +1167,33 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   end
 
   defp fit(status) do
-    condition = Enum.find(status["conditions"], &(&1["type"] == "Fit"))
+    condition = Enum.find(status["conditions"] || [], &(&1["type"] == "Fit")) || %{}
     {condition["status"], condition["reason"]}
+  end
+
+  defp resource_status(name) do
+    {json, 0} = kubectl(["-n", namespace(), "get", "ehosresource", name, "-o", "json"])
+    Jason.decode!(json)["status"] || %{}
+  end
+
+  # The owner role's connection in the copy in the environment's namespace: its DATABASE_URL.
+  defp connection!(ns, schema) do
+    kubectl!([
+      "-n",
+      ns,
+      "get",
+      "secret",
+      "ehos-role-" <> String.replace("#{schema}_owner", "_", "-"),
+      "-o",
+      "jsonpath={.data.uri}"
+    ])
+    |> last_line()
+  end
+
+  # The rule that lets the application's pods reach the database, as the operator wrote it.
+  defp network_rule!(ns, app) do
+    kubectl!(["-n", ns, "get", "networkpolicy", "ehos-data-" <> app, "-o", "jsonpath={.spec}"])
+    |> last_line()
   end
 
   defp lines(status), do: Map.new(status["checks"], &{&1["name"], &1["passed"]})

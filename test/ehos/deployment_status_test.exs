@@ -523,6 +523,23 @@ defmodule Ehos.DeploymentStatusTest do
       assert state(in_force) == :activating
     end
 
+    # D-196: a decision recorded before the place was is written with the register's place, so a
+    # write never takes `location` away from an object that has one.
+    test "is written again with the register's place, for a decision recorded without one", c do
+      earlier = deploy(c)
+      in_force = deploy(c, @later)
+      place = in_force.spec["data"]["location"]
+      assert place == %{"provider" => "cloudnativepg"}
+
+      spec = update_in(in_force.spec, ["data"], &Map.delete(&1, "location"))
+      in_force |> Ecto.Changeset.change(spec: spec) |> Ehos.Repo.update!()
+
+      assert reconcile(object(earlier, status(earlier, []))) == []
+      assert_received {:written, spec}
+      assert spec["deployment"] == in_force.id
+      assert spec["data"]["location"] == place
+    end
+
     test "is logged when the cluster does not take the spec written again", c do
       earlier = deploy(c)
       in_force = deploy(c, @later)

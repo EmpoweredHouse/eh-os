@@ -193,13 +193,20 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   # D-196: a deployment on the chart's database outside the installation, with the place the
   # register resolved, which is the entry's (mock_settings_listing/2).
-  defp outside(opts \\ []) do
-    put_in(opts |> deployment(), ["spec", "data", "location"], %{
-      "provider" => "external",
-      "host" => "billing-db.example.com",
-      "port" => 5432,
-      "database" => "apps"
-    })
+  defp outside(opts \\ []),
+    do: put_in(deployment(opts), ["spec", "data", "location"], placed([]))
+
+  # The place of the chart's database outside the installation, with `changes`.
+  defp placed(changes) do
+    Map.merge(
+      %{
+        "provider" => "external",
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps"
+      },
+      Map.new(changes, fn {key, value} -> {Atom.to_string(key), value} end)
+    )
   end
 
   # D-69: what the governance plane writes for a manifest that declares sign_in.
@@ -605,6 +612,72 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
       refute_received {:read, _kind, "ehos-data", _name}
       refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+    end
+
+    # D-196: an upgrade the check before it did not hold gave the operator another place for the
+    # entry than the register resolved for the binding: nothing is written for it, and nothing
+    # read in ehos-data.
+    test "waits with ResourceMoved where the entry is not the place the binding was made at",
+         %{cluster: cluster} do
+      checked(cluster)
+
+      for {why, place} <- [
+            {"another host", placed(host: "elsewhere.example.com")},
+            {"another port", placed(port: 6432)},
+            {"another database", placed(database: "other")},
+            {"an instance", %{"provider" => "cloudnativepg"}}
+          ] do
+        deployment = put_in(outside(), ["spec", "data", "location"], place)
+
+        assert %{"status" => "False", "reason" => "ResourceMoved", "message" => message} =
+                 data_ready(run(:add, deployment)),
+               why
+
+        assert message =~ "puts the entry shared back as it was.", why
+      end
+
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+      refute_received {:read, _kind, "ehos-data", _name}
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+    end
+
+    test "takes a host with one trailing dot for the same place", %{cluster: cluster} do
+      checked(cluster)
+
+      deployment =
+        put_in(outside(), ["spec", "data", "location"], placed(host: "billing-db.example.com."))
+
+      run(:add, deployment)
+
+      assert provisioning_job(cluster)
+    end
+
+    # D-196: a deployment decided before the place was recorded says nothing; on a database
+    # outside the installation it waits until it is deployed again.
+    test "waits with ResourceMoved for a deployment that does not say its place",
+         %{cluster: cluster} do
+      checked(cluster)
+
+      assert %{"reason" => "ResourceMoved", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "Deploy the application again."
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+    end
+
+    # D-196: the entry left the chart's list, or moved to the instances': the operator would take
+    # the instance's path.
+    test "waits with ResourceMoved for a place outside that the settings give as an instance",
+         %{cluster: cluster} do
+      stub(SettingsMock, :environment, fn -> settings() end)
+
+      assert %{"reason" => "ResourceMoved", "message" => message} =
+               data_ready(run(:add, outside()))
+
+      assert message =~ "now give the instance shared."
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
     end
 
     test "stops at a check that does not pass, with what it found", %{cluster: cluster} do
@@ -1356,6 +1429,51 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
                fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
+    # D-196: a binding made at another place than the entry gives keeps everything, and its
+    # removal waits with the reason.
+    test "drops nothing for a binding made at another place, and waits with ResourceMoved",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      deleted =
+        outside(deleting: true)
+        |> reclaiming()
+        |> put_in(["spec", "data", "location"], placed(host: "elsewhere.example.com"))
+
+      run(:reconcile, deleted)
+
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "ResourceMoved"} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+
+      refute_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
+    # D-196: on a database marked gone, which drops nothing there, a binding made on an instance of
+    # the same name keeps its passwords in ehos-data, which its roles there still use.
+    test "on a database marked gone, keeps the passwords of a binding made on an instance",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      deleted =
+        outside(deleting: true)
+        |> reclaiming()
+        |> put_in(["spec", "data", "location"], %{"provider" => "cloudnativepg"})
+
+      run(:reconcile, deleted)
+
+      refute_received {:finalizers, []}
+
+      for role <- [:owner, :app] do
+        assert fetch(cluster, "Secret", "ehos-data", Binding.secret_name(@binding, role))
+      end
     end
 
     test "waits on a database marked gone until its EhosResource reports it", %{

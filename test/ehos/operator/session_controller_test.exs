@@ -78,11 +78,9 @@ defmodule Ehos.Operator.SessionControllerTest do
     metadata =
       if opts[:deleting], do: Map.put(metadata, "deletionTimestamp", from_now(0)), else: metadata
 
-    spec = %{
-      "application" => "ledger",
-      "environment" => "production",
-      "data" => %{"resource" => "shared", "schema" => "ehos_ledger_production"}
-    }
+    data = %{"resource" => "shared", "schema" => "ehos_ledger_production"}
+    data = if opts[:location], do: Map.put(data, "location", opts[:location]), else: data
+    spec = %{"application" => "ledger", "environment" => "production", "data" => data}
 
     %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
@@ -313,6 +311,26 @@ defmodule Ehos.Operator.SessionControllerTest do
       refute_received {:wrote, :create, _key}
       assert %{"status" => "True", "reason" => "NoDatabase"} = condition(axn, "Ended")
       assert %{"status" => "True"} = condition(axn, "RoleDropped")
+    end
+
+    # D-196: the binding was made outside the installation, and the settings now give an instance
+    # of its name: no role is made there.
+    test "on a binding made elsewhere than the settings give, is ended, and nothing is written",
+         %{
+           cluster: cluster
+         } do
+      place = %{
+        "provider" => "external",
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps"
+      }
+
+      put(cluster, deployment(location: place))
+      axn = run(:add, session())
+
+      refute_received {:wrote, :create, _key}
+      assert %{"status" => "True", "reason" => "ResourceMoved"} = condition(axn, "Ended")
     end
 
     @tag evidence: "D-149"
