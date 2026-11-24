@@ -265,8 +265,8 @@ server, none through `tofu apply`:
      removes the annotations last. A failure in these three is retried, and `ehosctl doctor`
      reports it; the copy is never put back.
    - Before the checks pass, a failed command or check undoes the step. If the copy is not marked
-     complete, it starts k3s if it is stopped, scales EHOS back, and deletes what there is of the
-     copy. If it is complete, it stops k3s, puts the whole copy back, starts k3s, and runs the
+     complete, it starts k3s if it is stopped, scales EHOS back, deletes what there is of the
+     copy, and removes the annotations. If it is complete, it stops k3s, puts the whole copy back, starts k3s, and runs the
      checks with the old CA. When they pass, it scales EHOS back, deletes the copy, removes the
      annotations, and fails, saying that the shared certificate is trusted again and the step
      must run again. When they fail, it keeps the copy and says where it is and that the cluster
@@ -281,7 +281,7 @@ server, none through `tofu apply`:
      pass, it finishes: scale back, delete the copy, remove the annotations. It never finishes
      before the token rotation is recorded. If it is still the recorded
      one, it undoes as above, putting the copy back only when it is complete. A copy without the
-     annotations is deleted, never put back. Annotations without a copy only scale EHOS back. A count outside
+     annotations is deleted, never put back. Annotations without a copy only scale EHOS back and are then removed. A count outside
      0 to 10 is refused and reported. `ehosctl doctor` reports EHOS scaled to zero by the step, and
      a copy left on the disk.
 
@@ -360,7 +360,7 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
   change to the instance.
 - On each provider, a reboot does not put a removed provisioning key back in `authorized_keys`.
 - After the client CA's rotation, the old `k3s.yaml` is refused, the old server token is refused,
-  `tunnel` issues a new certificate, every pod that ran before still runs, EHOS runs at its
+  `tunnel` issues a new certificate, every pod that ran before, other than EHOS's, still runs, EHOS runs at its
   earlier replica counts, and no copy of `server` and no annotation is left.
 - A failure injected after `rotate-ca`, and one after `token rotate`, leave k3s with the old CA
   and token, EHOS at its recorded counts, no copy and no annotation, and the command saying the
