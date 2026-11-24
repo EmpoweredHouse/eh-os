@@ -73,7 +73,7 @@ nothing backs the database up yet ([#249](https://github.com/EmpoweredHouse/eh-o
 
 ## An application's own record
 
-Inside the application, in its own database, eh-os-contract keeps:
+Inside the application, in its own database, ehos_contract keeps:
 
 - **its log of events**, every event with the command that caused it, who acted, and the version of
   the contract that recorded it, written in the same transaction as the change ([D-03](../../ADR.md#d-03)); its
@@ -97,7 +97,7 @@ stays and its personal fields cannot be read.
   ([G-21](../../ADR.md#g-21)); nor does an application's record.
 - **An application's command and decision rows can be changed** by its own running code, and its log
   of events by the schema's owner
-  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+  ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
 - **What the cluster does is recorded nowhere**: no installation keeps the cluster's audit log
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A person's activity page leaves out what a pipeline did for them**
@@ -109,6 +109,6 @@ stays and its personal fields cannot be read.
 ## Where the detail is
 
 Reading the audit record: [audit-api.md](../../audit-api.md). What a refusal says:
-[refusals.md](../../refusals.md). The application's tables: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+[refusals.md](../../refusals.md). The application's tables: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [Evidence](../evidence.md).

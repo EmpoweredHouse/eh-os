@@ -159,9 +159,9 @@ that reaches is in `docs/architecture/cross-cutting/governance-plane-trust.md`.
 
 EHOS publishes, at `/.well-known/ehos-issuer`, the longest credential it issues
 (`credential_max_lifetime`, ten minutes), and applications are to refuse a credential that would
-live longer (D-44). They do not yet: `eh_os_contract_auth` does not read the maximum, and refuses
+live longer (D-44). They do not yet: `ehos_contract_auth` does not read the maximum, and refuses
 a credential whose `exp` is more than fifteen minutes ahead of its own clock
-(EmpoweredHouse/eh-os-contract#323), so the steps below assume what is not built. Both values
+(EmpoweredHouse/ehos_contract#323), so the steps below assume what is not built. Both values
 belong to the release, not to the chart: the lifetime EHOS issues is
 `Ehos.Credentials.lifetime_seconds/0`, and the maximum it publishes is `max_lifetime` in
 `config/config.exs`. A governance plane whose maximum is shorter than its lifetime does not start,

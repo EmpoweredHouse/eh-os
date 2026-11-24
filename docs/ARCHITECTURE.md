@@ -58,7 +58,7 @@ running, so a change reaches production only as the company allows, and every de
 
 ## The parts, across the ecosystem
 
-![EHOS runs beside the client's applications: the client's application, with the eh_os_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
+![EHOS runs beside the client's applications: the client's application, with the ehos_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
 EHOS is one image that starts in one of two roles that decide and act, or in one of two that act
 for data sessions, beside a third part that only forwards ([D-26](adr/0026-one-image-two-roles.md)):
@@ -95,7 +95,7 @@ to the others by a named, versioned **interface**
 | `ehos_platform` | ehos-tools | The code that installs and upgrades an installation, the same for a laptop and a server ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)) |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with |
 | `ehos_design` | ehos-tools | The design system of the console and of every application ([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)) |
-| `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier and the application's routes, inside every application |
+| `ehos_contract` and its packages | ehos_contract | The contract engine, the credential verifier and the application's routes, inside every application |
 
 [Platform and ecosystem](architecture/platform.md) says how they are released, installed and kept
 compatible.

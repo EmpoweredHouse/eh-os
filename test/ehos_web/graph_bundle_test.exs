@@ -9,14 +9,14 @@ defmodule EhosWeb.GraphBundleTest do
   @root Path.expand("../..", __DIR__)
   @app_js Path.join(@root, "assets/js/app.js")
   @layout Path.join(@root, "lib/ehos_web/components/layouts/root.html.heex")
-  @package "eh_os_contract_graph/priv/static/eh_os_contract_graph.esm.js"
+  @package "ehos_contract_graph/priv/static/ehos_contract_graph.esm.js"
 
   test "the console's script imports the graph package only when a canvas mounts" do
     js = File.read!(@app_js)
 
-    assert js =~ ~s|import("../../deps/eh_os_contract_graph/packages/#{@package}")|
+    assert js =~ ~s|import("../../deps/ehos_contract_graph/packages/#{@package}")|
     refute js =~ ~r/^import .*#{Regex.escape(@package)}/m
-    assert js =~ ~r/hooks:\s*\{[^}]*EhOsContractGraph/
+    assert js =~ ~r/hooks:\s*\{[^}]*EhosContractGraph/
   end
 
   test "the bundle is built in chunks, and loaded as a module" do

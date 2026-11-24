@@ -10,7 +10,7 @@
 
 <!-- /generated -->
 
-A command is decided entirely inside the application, by eh-os-contract's engine, from the
+A command is decided entirely inside the application, by ehos_contract's engine, from the
 credential the caller presents. EHOS issued that credential and takes no part in deciding; what the
 application logs of a request reaches the log store EHOS keeps
 ([logs and telemetry](../operation/logs-and-telemetry.md)).
@@ -26,7 +26,7 @@ application logs of a request reaches the log store EHOS keeps
    without a record ([D-34](../../adr/0034-verifier-in-ehos-contract.md); [credentials and keys](../authority/credentials-and-keys.md)).
 3. **Who may.** The engine asks whether the credential grants this capability, and narrows it to
    rows where the contract says so. Every answer, allowed or refused, is a row in the application's
-   own record, written by eh-os-contract's verifier, which the application template makes the
+   own record, written by ehos_contract's verifier, which the application template makes the
    authorizer, before anything else happens ([D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). The engine checks an allowed answer again, so an
    authorizer an application configures instead can narrow a grant but never widen it; it records
    only what it writes itself.
@@ -66,7 +66,7 @@ row.
 - **The application's own code.** The engine trusts the caller the host hands it: code inside the
   application can make up any caller and pass the gate. The decision rows are the application's to
   change
-  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+  ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
 - **A credential copied.** It is a bearer token: whoever holds it acts as its person, in that
   application and environment, until it expires.
 - **A flood of commands.** Nothing limits how many a caller sends ([G-19](../../ADR.md#g-19)).
@@ -87,7 +87,7 @@ row.
 ## Where the detail is
 
 The engine, its dispatch and its tables:
-[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). What a
+[ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). What a
 refusal says: [refusals.md](../../refusals.md).
 
 Part of [The application](../application.md).

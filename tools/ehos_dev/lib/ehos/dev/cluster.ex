@@ -237,8 +237,8 @@ defmodule Ehos.Dev.Cluster do
       and the CPU requests of the keeper and of environments' containers for the cluster tests.
       Defaults to `#{@values_file}`.
     * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools and
-      EmpoweredHouse/eh-os-contract, which the image's build fetches `ehos_design` (D-72) and
-      `eh_os_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
+      EmpoweredHouse/ehos_contract, which the image's build fetches `ehos_design` (D-72) and
+      `ehos_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
       the GitHub CLI, from `gh auth token`.
     * `:secret_dir` — where the token is written for `docker build`, while it runs. Defaults to
       `#{@secret_dir}`.
@@ -834,8 +834,8 @@ defmodule Ehos.Dev.Cluster do
       else:
         {:error,
          "Building EHOS's image needs a GitHub token that may read EmpoweredHouse/ehos-tools " <>
-           "and EmpoweredHouse/eh-os-contract, where ehos_design (D-72) and " <>
-           "eh_os_contract_graph (D-123) come from. Set GITHUB_TOKEN, or sign in with " <>
+           "and EmpoweredHouse/ehos_contract, where ehos_design (D-72) and " <>
+           "ehos_contract_graph (D-123) come from. Set GITHUB_TOKEN, or sign in with " <>
            "`gh auth login`"}
   end
 

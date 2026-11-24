@@ -15,8 +15,8 @@ and refuse it to any that did not. No record has chosen what ([G-16](../../ADR.m
 
 ## What it must do
 
-Whatever carries the events has to meet what eh-os-contract already asks of a bus
-(`EhOsContract.Bus`), and what EHOS holds everywhere:
+Whatever carries the events has to meet what ehos_contract already asks of a bus
+(`EhosContract.Bus`), and what EHOS holds everywhere:
 
 - **hold an event once it says it does**, and deliver it at least once; no order is promised, and the
   receiving application drops repeats;
@@ -41,6 +41,6 @@ Whatever carries the events has to meet what eh-os-contract already asks of a bu
 ## Where the detail is
 
 The two candidates and what each costs: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed. What a bus must do:
-[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+[ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [The system of applications](../system.md).

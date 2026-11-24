@@ -17,7 +17,7 @@ them, and what a process owner approves in EHOS is a deployment.
 
 ## What a version is
 
-A contract's **version** is a digest of what it declares, computed by eh-os-contract when the
+A contract's **version** is a digest of what it declares, computed by ehos_contract when the
 application compiles. A change to what is declared gives a new version; a change only to its words,
 a label or a scenario's description, does not, and is tracked apart. A process module has versions
 of its own.
@@ -48,7 +48,7 @@ workshop ([D-06](../../ADR.md#d-06)), or at promotion, after a trial ([G-17](../
 
 ## Where the detail is
 
-How a version is computed and recorded: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). Why an approval has no
+How a version is computed and recorded: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). Why an approval has no
 store yet: [G-17](../../ADR.md#g-17).
 
 Part of [The agreement](../agreement.md).

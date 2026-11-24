@@ -21,7 +21,7 @@ defmodule Ehos.Cluster.LandscapeTest do
   #
   # Both applications are copies of ehos-ledger's image under names of their own, as
   # rollout_test.exs runs it: the image reads only what it is given (D-56). Their documents are
-  # eh-os-contract's `ledger` fixture with its names replaced, so each is a whole domain as a
+  # ehos_contract's `ledger` fixture with its names replaced, so each is a whole domain as a
   # pipeline writes it. The setup does each step in order and keeps what each reader was shown,
   # since 3 to 5 change what the environment holds; each test then asserts what it names. New
   # people and a new environment, `landscape-<run>`, every run; the applications `orders` and
@@ -375,7 +375,7 @@ defmodule Ehos.Cluster.LandscapeTest do
       |> put_in(["health", "ready"], "/health/never-ready")
       |> Jason.encode!()
 
-  # eh-os-contract's `ledger` document as the domain `name` writes it, publishing
+  # ehos_contract's `ledger` document as the domain `name` writes it, publishing
   # `<name>.month.booked.v1`.
   defp published(name),
     do: document(name, %{"ledger.month.booked.v1" => "#{name}.month.booked.v1"})

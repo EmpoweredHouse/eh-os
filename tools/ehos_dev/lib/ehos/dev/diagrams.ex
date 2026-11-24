@@ -12,7 +12,7 @@ defmodule Ehos.Dev.Diagrams do
       <!-- title: EHOS runs beside the client's applications -->
       <!-- desc: One sentence about what the diagram shows. -->
       <!-- words: application, governance plane, operator -->
-      <!-- technical: Kubernetes, eh_os_contract -->
+      <!-- technical: Kubernetes, ehos_contract -->
       <!-- verbs: submits, grants -->
       <!-- parts: client = how-a-command-runs, kubernetes = - -->
       <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg"> … </svg>

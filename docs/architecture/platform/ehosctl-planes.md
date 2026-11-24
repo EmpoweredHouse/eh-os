@@ -19,7 +19,7 @@ boundary is checked in ehos-tools' tests.
 A **governed plane** command calls EHOS's API, or an application's own routes, as the person signed
 in. EHOS decides and records each call to its API as it does the same action in the console, so the
 terminal is no back door. An application's routes are reached with a credential EHOS issued, and the
-application's own `eh_os_contract` decides the call. A route of EHOS's API names the command that
+application's own `ehos_contract` decides the call. A route of EHOS's API names the command that
 calls it in [ehosctl.md](../../ehosctl.md), and a test holds that page to the router.
 
 A person signs in from the terminal through EHOS, with a fresh password each time

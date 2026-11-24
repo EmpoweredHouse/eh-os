@@ -12,15 +12,15 @@ description of the service's API (`ehos.bundle/v2`, below).
 
 ## Writing one
 
-`eh-os-contract` writes a bundle in the application's CI:
+`ehos_contract` writes a bundle in the application's CI:
 
 ```bash
-mix eh_os_contract.bundle --output-dir bundle
+mix ehos_contract.bundle --output-dir bundle
 ```
 
 A project with no contracts has no manifest to send, and gets no bundle: the command refuses it
-as `mix eh_os_contract.manifest` does. Otherwise it writes the manifest as that command does,
-every graph document as `mix eh_os_contract.graph --output-dir` does, and `bundle.json`, into a
+as `mix ehos_contract.manifest` does. Otherwise it writes the manifest as that command does,
+every graph document as `mix ehos_contract.graph --output-dir` does, and `bundle.json`, into a
 directory that does not exist yet or is empty. It refuses one that holds anything, so a document of a contract removed
 since an earlier run is never sent with the rest. It checks the index it writes against the schema
 below and the rules beside it, and writes no bundle EHOS would refuse.
@@ -55,14 +55,14 @@ it, and reads no file the index does not name.
 ## `bundle.json`
 
 Each version has a JSON Schema, `priv/schemas/ehos.bundle/v1.json` and `v2.json`, served at
-`/schemas/ehos.bundle/<version>.json`. `eh-os-contract` carries `v1` unchanged and writes `v1`. A
+`/schemas/ehos.bundle/<version>.json`. `ehos_contract` carries `v1` unchanged and writes `v1`. A
 released version is frozen: any change is a new version. EHOS reads both versions.
 
 | Field | Required | What it holds |
 | --- | --- | --- |
 | `schema` | yes | `ehos.bundle/v1` or `ehos.bundle/v2`. EHOS refuses an index without it, and does not guess the version |
 | `manifest` | yes | The manifest, as a file: `path` is `ehos.manifest.json` |
-| `graph` | yes | Each graph document, as a file, at most 512. `mix eh_os_contract.bundle` writes at least the domain's; an index written otherwise may list none. `path` is in `graph/`: a letter or digit, then letters, digits, `.`, `_` or `-`, ending in `.json` |
+| `graph` | yes | Each graph document, as a file, at most 512. `mix ehos_contract.bundle` writes at least the domain's; an index written otherwise may list none. `path` is in `graph/`: a letter or digit, then letters, digits, `.`, `_` or `-`, ending in `.json` |
 
 A file is `{"path", "bytes", "sha256"}`:
 

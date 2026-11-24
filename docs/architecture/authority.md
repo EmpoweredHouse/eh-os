@@ -9,7 +9,7 @@ access bind those roles to people, for one application in one environment. Every
 through EHOS, and every application decides each call from a short credential EHOS signed, without
 asking EHOS again.
 
-![Who acts, on the left: a person, a deployment identity and a workload principal; EHOS's governance plane in the middle, with its OpenID Connect provider issuing credentials, the role bindings, and its console and API; an application on the right, whose eh_os_contract_auth checks the credential; numbered connectors for what each one presents to which](img/authority.svg)
+![Who acts, on the left: a person, a deployment identity and a workload principal; EHOS's governance plane in the middle, with its OpenID Connect provider issuing credentials, the role bindings, and its console and API; an application on the right, whose ehos_contract_auth checks the credential; numbered connectors for what each one presents to which](img/authority.svg)
 
 ## How it holds together
 
@@ -77,4 +77,4 @@ falls short of a concept, its page says how.
 - What a refusal says to a person: [refusals.md](../refusals.md).
 - The people API: [people-api.md](../people-api.md).
 - `ehosctl`'s commands for people, role bindings and signing in: [ehosctl.md](../ehosctl.md).
-- The verifier inside an application: eh-os-contract's `eh_os_contract_auth`.
+- The verifier inside an application: ehos_contract's `ehos_contract_auth`.

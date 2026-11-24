@@ -1,11 +1,11 @@
 defmodule Ehos.Bundle do
   @moduledoc """
   A bundle's index, `bundle.json` (D-146): the files a deployment of one image takes, written
-  together by `mix eh_os_contract.bundle` beside that image, each named by its path, its size and
+  together by `mix ehos_contract.bundle` beside that image, each named by its path, its size and
   its SHA-256. `docs/bundle.md` says what a bundle is and who reads it.
 
   EHOS owns the format. Each version is a JSON Schema in `priv/schemas/ehos.bundle/`, frozen once
-  released and copied unchanged into eh-os-contract, which checks what it writes against it.
+  released and copied unchanged into ehos_contract, which checks what it writes against it.
   Beside the schema, `validate/1` keeps the two rules a schema cannot state: the graph documents
   hold at most `Ehos.Landscape.max_total_bytes/0` in all, and no path is named twice.
 

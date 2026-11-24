@@ -88,7 +88,7 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # ehos_design and eh_os_contract_graph, from the private ehos-tools and eh-os-contract, as in
+      # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, as in
       # CI's jobs (D-72, D-123).
       - id: ehos-tools
         uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
@@ -101,8 +101,8 @@ jobs:
           GIT_CONFIG_COUNT: "2"
           GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
+          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       - run: mix compile

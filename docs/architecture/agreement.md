@@ -5,7 +5,7 @@ from it: the code's shape and tests, what other people and systems read, and the
 manifest, which is all EHOS reads of it.
 
 The business says how its process should run, in a workshop. A person writes that down as a
-contract in the application's repository, in eh-os-contract's language. When the application
+contract in the application's repository, in ehos_contract's language. When the application
 compiles, the contract becomes the shapes and tests the application's code must meet; when its
 pipeline runs, it becomes the application manifest, which tells EHOS what may be granted. EHOS never
 reads the contract itself.
@@ -60,7 +60,7 @@ falls short of a concept, its page says how.
 
 ## Where the rest is
 
-- The contract's language, the generator and the skills: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- The contract's language, the generator and the skills: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 - The manifest's schema: [manifest.md](../manifest.md).
 - What a workload asks for, which the manifest carries: [`ehos.yaml`](operation/ehos-yaml.md).
 - How what is declared is enforced: [Authority](authority.md).

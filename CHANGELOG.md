@@ -31,6 +31,12 @@ GitHub (`docs/releases.md`).
   names no session when the caller may open or manage data sessions nowhere, as for an application
   that does not exist. A caller who may open or manage a session somewhere still gets 404.
 
+- The console draws contracts' graphs with `ehos_contract_graph` 0.11.0, the contract library's
+  graph package under its new name (#963). EHOS now keeps each graph document under the format's
+  new name, `ehos_contract.graph.v1`, and still takes `eh_os_contract.graph.v1`. So the digest of
+  each document an application deployed before changes once: its next deployment stores its graph
+  documents again, and the landscape shows them as before.
+
 - **Breaking:** The chart refuses `gateway.replicas` times `gateway.maxTunnels` above 100,000,
   because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
   before you upgrade.

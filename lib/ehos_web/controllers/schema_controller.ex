@@ -5,7 +5,7 @@ defmodule EhosWeb.SchemaController do
   a file against it without asking EHOS anything else.
 
   `GET /schemas/ehos.bundle/<version>.json` is the JSON Schema of a bundle's index, `bundle.json`,
-  the same way (D-146), for `mix eh_os_contract.bundle` and anyone who checks one.
+  the same way (D-146), for `mix ehos_contract.bundle` and anyone who checks one.
 
   It is public, as the keys at `/.well-known/jwks.json` are: the format is no secret, and whoever
   validates a file may hold no credential. Any origin may read it, so a tool in a browser can too.

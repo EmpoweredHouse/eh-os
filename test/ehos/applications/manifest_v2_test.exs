@@ -23,7 +23,7 @@ defmodule Ehos.Applications.ManifestV2Test do
   end
 
   describe "the first client application's manifest, test/support/fixtures/manifests/ledger.v2.json" do
-    # Written by hand until eh-os-contract's generator writes ehos.manifest/v2: ledger.json's offers,
+    # Written by hand until ehos_contract's generator writes ehos.manifest/v2: ledger.json's offers,
     # and the ehos.yaml of D-51's example.
     test "is valid, and EHOS reads its needs, serves and health as ehos.yaml/v1 does" do
       parsed = parsed(fixture())

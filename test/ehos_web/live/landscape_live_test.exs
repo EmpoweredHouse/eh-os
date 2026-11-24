@@ -287,7 +287,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, box)
     assert has_element?(view, "#landscape-drawn #landscape-application-nodocs")
 
-    # eh-os-contract#488: both boxes lead to a page here, and say so before they are selected.
+    # ehos_contract#488: both boxes lead to a page here, and say so before they are selected.
     assert has_element?(view, "#{box}.leads .ehg-group-mark")
 
     assert has_element?(
@@ -332,7 +332,7 @@ defmodule EhosWeb.LandscapeLiveTest do
 
     assert document |> LazyHTML.query("[style]") |> Enum.to_list() == []
     assert document |> LazyHTML.query("script, style") |> Enum.to_list() == []
-    assert document |> LazyHTML.query("[phx-hook=EhOsContractGraph]") |> Enum.count() == 1
+    assert document |> LazyHTML.query("[phx-hook=EhosContractGraph]") |> Enum.count() == 1
   end
 
   test "is offered on the environment's page and on the application's tab there", c do

@@ -18,7 +18,7 @@ Whatever carries it, an event is delivered at least once at every step, and its 
 which of its fields make two occurrences the same event, so the receiver drops a repeat
 ([D-04](../../ADR.md#d-04)).
 
-What runs today: the application's half is built in eh-os-contract; EHOS's half is not started, so no
+What runs today: the application's half is built in ehos_contract; EHOS's half is not started, so no
 event crosses between two applications on EHOS.
 
 ## The design proposed
@@ -38,14 +38,14 @@ event crosses between two applications on EHOS.
 
 ## What runs in an application
 
-eh-os-contract has the application's half:
+ehos_contract has the application's half:
 
 - **the relay**: for each event published, it follows the application's log in order and hands each
   one to the bus, moving on only when the bus has it, so an event is delivered at least
   once;
 - **the inbox**: an event received is written, its policy run and the result committed together, and a
   repeat is dropped by its key; a foreign event never enters the receiving application's log;
-- **the bus's interface** (`EhOsContract.Bus`), which any bus adapter must meet, and a bus adapter that
+- **the bus's interface** (`EhosContract.Bus`), which any bus adapter must meet, and a bus adapter that
   works only inside one running program, for tests and development.
 
 ## What is not built
@@ -60,7 +60,7 @@ eh-os-contract has the application's half:
 ## Where the detail is
 
 The relay, the inbox and the bus's interface:
-[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). The
+[ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). The
 design: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md).
 
 Part of [The system of applications](../system.md).

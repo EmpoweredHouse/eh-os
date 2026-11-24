@@ -16,7 +16,7 @@ defmodule Ehos.Landscape.DocumentBoundsTest do
   # A refusal of a field's value, which only validation gives: not a bound's refusal at a field.
   @wrong_field ~r"/fields/\d+/\w+: value is not of type"
 
-  @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph], "test/fixtures")
+  @fixtures Path.join(Mix.Project.deps_paths()[:ehos_contract_graph], "test/fixtures")
 
   defp fixture(name), do: @fixtures |> Path.join("domain.#{name}.json") |> File.read!()
   defp decoded(name), do: name |> fixture() |> Jason.decode!()

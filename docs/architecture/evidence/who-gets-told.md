@@ -20,7 +20,7 @@ accountable for it, never a person's name, and that role is who a breach of the 
 
 A breach at run time is a finding for that role to act on, never a build that fails ([D-06](../../ADR.md#d-06)).
 
-What runs today: a process module names its accountable role, eh-os-contract warns when one does
+What runs today: a process module names its accountable role, ehos_contract warns when one does
 not, and a process module's conformance report names it. Nobody is sent anything.
 
 ## What is not built
@@ -37,6 +37,6 @@ not, and a process module's conformance report names it. Nobody is sent anything
 
 ## Where the detail is
 
-The accountable role in a process module: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+The accountable role in a process module: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [Evidence](../evidence.md).

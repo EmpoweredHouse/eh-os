@@ -49,7 +49,7 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **An application's log rewritten.** Its triggers refuse the running code, but every start runs the
   application's migrations, from its own image, as the schema's owner, who can drop them; so can
   any image deployed there, in production only through an approved promotion
-  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+  ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
 - **A loss.** Nothing backs up EHOS's database or an application's yet
   ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a lost server is a lost record.
 - **A breach nobody reads.** The comparison runs only when someone asks, inside the application, and
@@ -75,5 +75,5 @@ falls short of a concept, its page says how.
 
 - Reading the audit record: [audit-api.md](../audit-api.md).
 - The failure modes and how each is tested: [TESTING.md](../TESTING.md).
-- The report and the application's log: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- The report and the application's log: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 - What the agreement is: [The agreement](agreement.md).

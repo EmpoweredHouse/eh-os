@@ -1,6 +1,6 @@
 defmodule EhosWeb.DevGraphLive do
   @moduledoc """
-  Shows, in development only, at `/dev/graph`, eh_os_contract_graph's canvas drawing
+  Shows, in development only, at `/dev/graph`, ehos_contract_graph's canvas drawing
   the package's own example documents, one domain's system and two domains joined into a
   landscape, under the console's content security policy (D-123).
 
@@ -11,11 +11,11 @@ defmodule EhosWeb.DevGraphLive do
 
   use EhosWeb, :live_view
 
-  alias EhOsContract.GraphRenderer.Landscape
+  alias EhosContract.GraphRenderer.Landscape
 
   # Read where the dependency is checked out, when this module compiles: the fixtures are not part
   # of the package's application, so no release carries them.
-  @fixtures Path.join(Mix.Project.deps_paths()[:eh_os_contract_graph] || "", "test/fixtures")
+  @fixtures Path.join(Mix.Project.deps_paths()[:ehos_contract_graph] || "", "test/fixtures")
 
   @impl true
   def render(assigns) do
@@ -24,14 +24,14 @@ defmodule EhosWeb.DevGraphLive do
       <.header>
         The graph canvas
         <:subtitle>
-          The example documents of eh_os_contract_graph. This page exists in development only.
+          The example documents of ehos_contract_graph. This page exists in development only.
         </:subtitle>
       </.header>
 
       <section id="dev-graph-domain" class="space-y-2">
         <h2 class="text-sm font-semibold text-fg-secondary">One domain: {@domain["name"]}</h2>
         <.live_component
-          module={EhOsContract.GraphRenderer.Canvas}
+          module={EhosContract.GraphRenderer.Canvas}
           id="dev-graph-domain-canvas"
           document={@domain}
           view={:system}
@@ -41,7 +41,7 @@ defmodule EhosWeb.DevGraphLive do
       <section id="dev-graph-landscape" class="mt-8 space-y-2">
         <h2 class="text-sm font-semibold text-fg-secondary">Two domains joined</h2>
         <.live_component
-          module={EhOsContract.GraphRenderer.Canvas}
+          module={EhosContract.GraphRenderer.Canvas}
           id="dev-graph-landscape-canvas"
           document={@landscape}
           view={:landscape}

@@ -3,7 +3,7 @@
 One application, from the inside: what kind of workload it is, what it owns, what it is given when it
 starts, how a command runs in it, and how it is reached.
 
-An application is the company's own software, built from its contract with eh-os-contract and
+An application is the company's own software, built from its contract with ehos_contract and
 deployed by EHOS. It owns a schema in each environment and keeps its own log of what happened. What it
 needs is given when it starts, and EHOS's public keys are fetched at start and every five minutes, the last set kept, so a running
 application checks calls without EHOS; signing in and renewing a credential still need it. It decides every call itself,
@@ -64,7 +64,7 @@ falls short of a concept, or departs from it as a record allows, its page says h
 
 ## Where the rest is
 
-- The engine and its language: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- The engine and its language: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 - What a workload asks for: [`ehos.yaml`](operation/ehos-yaml.md).
 - The application template: [the application template](platform/application-template.md).
 - How applications talk to each other: [The system of applications](system.md).

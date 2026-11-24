@@ -1,7 +1,7 @@
 <!-- title: EHOS runs beside the client's applications -->
-<!-- desc: The client's application, with the eh_os_contract library inside it, sits beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath. -->
+<!-- desc: The client's application, with the ehos_contract library inside it, sits beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath. -->
 <!-- words: application, governance plane, operator -->
-<!-- technical: eh_os_contract, Shared services, Kubernetes, desired state, Bus, Data services, Secret backend, Telemetry collector -->
+<!-- technical: ehos_contract, Shared services, Kubernetes, desired state, Bus, Data services, Secret backend, Telemetry collector -->
 <!-- verbs: submits, grants, creates -->
 <!-- parts: client = how-a-command-runs, library = components-and-interfaces, governance = governance-plane-trust, operator = operator-and-cluster-objects, shared = -, bus = event-bus, data = resources-and-schemas, secret = secrets, telemetry = logs-and-telemetry, kubernetes = - -->
 <svg viewBox="0 0 1000 680" xmlns="http://www.w3.org/2000/svg">
@@ -61,7 +61,7 @@
   <rect id="context-library" class="n-store" x="80" y="192" width="280" height="80" rx="6"/>
   <rect class="tag" x="88" y="200" width="48" height="12" rx="2"/>
   <text class="tagt" x="112" y="209" text-anchor="middle">LIBRARY</text>
-  <text class="name" x="220" y="226" text-anchor="middle">eh_os_contract</text>
+  <text class="name" x="220" y="226" text-anchor="middle">ehos_contract</text>
   <text class="sub" x="220" y="242" text-anchor="middle">compiles the contract · writes the log</text>
   <text class="sub" x="220" y="256" text-anchor="middle">compares them · verifies callers</text>
 

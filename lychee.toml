@@ -10,6 +10,8 @@ exclude = [
   # So are the tools and the first client application, which the plans cite by pull request.
   "^https://github\\.com/EmpoweredHouse/ehos-tools",
   "^https://github\\.com/EmpoweredHouse/ehos-ledger",
+  # And the contract library, ehos_contract, whose old address eh-os-contract the first line covers.
+  "^https://github\\.com/EmpoweredHouse/ehos_contract",
   # And AppUnite's equipment app, the application Stage 10 deploys.
   "^https://github\\.com/EmpoweredHouse/appunite-equipment",
   # And the applications Stage 6 makes from the template.

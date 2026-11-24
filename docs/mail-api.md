@@ -118,8 +118,8 @@ A repeat is refused, sending nothing, when:
   which of its messages went. A call with a new key sends them all again; whether to is the
   application's choice.
 
-`EhOsContract.Auth.Mail.deliver/1` takes the key as `idempotency_key:`
-([eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract)).
+`EhosContract.Auth.Mail.deliver/1` takes the key as `idempotency_key:`
+([ehos_contract](https://github.com/EmpoweredHouse/ehos_contract)).
 
 ## Refusals
 

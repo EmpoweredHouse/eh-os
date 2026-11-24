@@ -40,7 +40,7 @@ The file is public. Anyone who reads the repository may read it, because it hold
 EHOS reads the file inside the application manifest, which keeps every key and its value but the
 file's version, which it names apart
 ([D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). For an
-application, eh-os-contract's generator extends the file into the manifest at deploy, and the
+application, ehos_contract's generator extends the file into the manifest at deploy, and the
 deployment carries the two together. A utility service's manifest is the file with the versions
 of the two formats, and offers nothing, so the console also takes the file itself and
 writes the manifest from it
@@ -75,7 +75,7 @@ operator's refusal of a seed is a second guard behind them
 EHOS alone defines the format, as frozen, versioned schemas ([D-51](../../adr/0051-ehos-yaml-is-defined-by-ehos.md)). A newer version is added
 beside the older ones; a file in an older version is still accepted and converted, with no change of
 meaning, and a version is retired only by a record. Each installation serves the schemas it accepts
-and says which at `GET /api/v1`, and eh-os-contract carries them, pinned by digest, for a project to
+and says which at `GET /api/v1`, and ehos_contract carries them, pinned by digest, for a project to
 check its file against before it deploys ([D-111](../../adr/0111-the-ehos-yaml-schema-is-served-by-each-installation-and-carried-by-eh-os-contract-auth-not-attached-to-a-release-or-copied-into-a-project.md)). The console's check page and EHOS's API use one
 validator.
 
@@ -96,7 +96,7 @@ decoded inside a manifest.
   workload's outbound traffic is denied by default ([G-1](../../ADR.md#g-1)). `ehos.yaml/v5` names
   such hosts, EHOS decides a deployment by them as authority, and the operator gives the
   application a proxy of its own that admits them. An application made from the template since
-  `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, which a Req client attaches to use the proxy;
+  `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, `EhosContract.Auth.Egress` since `ehos_contract_auth` 0.17.0,, which a Req client attaches to use the proxy;
   a client that does not use it is refused ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [reaching a host outside the installation](hosts-outside.md)).
 

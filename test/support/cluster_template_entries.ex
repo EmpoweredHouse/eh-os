@@ -103,7 +103,7 @@ defmodule Ehos.ClusterTemplateEntries do
   @spec removed(String.t()) :: term()
   def removed(name), do: governance_eval!(@script, @marker, action: "remove", environment: name)
 
-  # A bundle as `mix eh_os_contract.bundle` writes one (docs/bundle.md): ehos-ledger's manifest as a
+  # A bundle as `mix ehos_contract.bundle` writes one (docs/bundle.md): ehos-ledger's manifest as a
   # v3 that asks to read the people, as test/cluster/people_directory_test.exs raises it, and no
   # graph document.
   defp bundle!(root) do

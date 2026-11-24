@@ -16,7 +16,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
 | How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
 | How is EHOS installed on a server, and an application deployed there? | `docs/INSTALLING.md` |
-| How is a version released, and what does a release say about itself? | `docs/releases.md` (D-91), the same for eh-os, ehos-tools and eh-os-contract |
+| How is a version released, and what does a release say about itself? | `docs/releases.md` (D-91), the same for eh-os, ehos-tools and ehos_contract |
 | How must the console look? | `docs/DESIGN.md`; the design system is the `ehos_design` package from ehos-tools (D-72) |
 
 ## Rules that are easy to break

@@ -67,7 +67,7 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 
 The `ehos-dev:stage-issue` skill is the same procedure for an assistant, with how an issue is written.
 It comes from the `ehos-dev` plugin ("Versions and releases"), which eh-os, ehos-tools and
-eh-os-contract share, and reads this section and the one before it for what is this repository's.
+ehos_contract share, and reads this section and the one before it for what is this repository's.
 
 ## Following a line back to its reason
 
@@ -103,7 +103,7 @@ is
 ([D-106](docs/adr/0106-the-architecture-is-described-in-three-levels-as-its-parts-and-their-maturity-and-everything-else-is-linked.md)).
 A change that alters what they name, a part, a boundary and what crosses it, a mechanism, a
 property, or how real something is, changes them in the same pull request. A change made in
-ehos-tools or eh-os-contract gets a pull request here, or an issue when what it describes is not
+ehos-tools or ehos_contract gets a pull request here, or an issue when what it describes is not
 merged yet. The `ehos-dev:architecture` skill is the procedure, reads this section first, and
 takes what a change needs from [When you change something](#when-you-change-something).
 
@@ -435,7 +435,7 @@ considers the others in the same session:
   line of its description, `No changelog: <why>`, and CI's Changelog check fails it otherwise.
 - A tag `vX.Y.Z` publishes a GitHub release whose notes are that section, with a `release.json` of
   what this EHOS produces, accepts and requires. [docs/releases.md](docs/releases.md) says how to
-  make one, and holds the rules eh-os, ehos-tools and eh-os-contract share
+  make one, and holds the rules eh-os, ehos-tools and ehos_contract share
   ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
 - The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
   ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to

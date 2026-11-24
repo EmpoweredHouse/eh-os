@@ -10,14 +10,14 @@
 
 <!-- /generated -->
 
-A contract is written in eh-os-contract's language, inside the application, and says what the
+A contract is written in ehos_contract's language, inside the application, and says what the
 business agreed in a form code can be held to. EHOS reads one thing from it: what may be granted.
 
 ## What it says
 
 - **The domain**: its parts, the people and systems that act in it, the personal data it holds, the
   outside systems it depends on. An application has one domain or several; one of them has the
-  application's name in EHOS, and only that one publishes (eh-os-contract's `EhOsContract.Auth`
+  application's name in EHOS, and only that one publishes (ehos_contract's `EhosContract.Auth`
   refuses to start otherwise).
 - **What decides.** Units that hold state and the rules that guard it: each **command** a unit
   accepts, who may issue it, the **events** it records, and the reasons it refuses; the invariants
@@ -73,7 +73,7 @@ engine, from the credential ([where a permission stops something](../authority/e
 
 ## Where the detail is
 
-The contract's language: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). The manifest it becomes:
+The contract's language: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). The manifest it becomes:
 [manifest.md](../../manifest.md).
 
 Part of [The agreement](../agreement.md).

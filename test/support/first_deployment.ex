@@ -22,7 +22,7 @@ defmodule Ehos.FirstDeployment do
 
   # ehos-ledger's CI on 341fc19 (run 36776955125) pushed this index, for linux/amd64 and arm64, and
   # published it with an `ehos.manifest/v1`. A deployment takes only a v2, which
-  # `mix eh_os_contract.manifest` does not write yet (D-52): the fixture is ehos-ledger's
+  # `mix ehos_contract.manifest` does not write yet (D-52): the fixture is ehos-ledger's
   # `ehos.yaml` at that commit, its keys at their paths, with that v1's capabilities and roles as
   # its offers, both compared with it by hand on 1 October 2026. `mix ehos.server.check` deploys
   # the same on a server (#259), so both are kept in Ehos.Dev.ServerCheck.

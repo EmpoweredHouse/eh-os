@@ -1,7 +1,7 @@
 <!-- title: Who presents what to whom, and where a request is refused -->
-<!-- desc: A person signs in through EHOS's OpenID Connect provider, which gives the application a ten-minute credential for them; the application's eh_os_contract_auth checks it and refuses in its engine what it does not allow. A pipeline exchanges GitHub Actions' token for its deployment identity's credential and deploys through EHOS's API, and a workload principal reads the people directory there; an application presents there a signed-in person's credential for them to grant a role their grant rule names; the API decides each call, and the provider each credential, from the role bindings and grant rules in force. -->
+<!-- desc: A person signs in through EHOS's OpenID Connect provider, which gives the application a ten-minute credential for them; the application's ehos_contract_auth checks it and refuses in its engine what it does not allow. A pipeline exchanges GitHub Actions' token for its deployment identity's credential and deploys through EHOS's API, and a workload principal reads the people directory there; an application presents there a signed-in person's credential for them to grant a role their grant rule names; the API decides each call, and the provider each credential, from the role bindings and grant rules in force. -->
 <!-- words: person, workload principal, deployment identity, credential, role binding, application, governance plane -->
-<!-- technical: OpenID Connect, ehos.api/v1, ehos.credential, eh_os_contract_auth -->
+<!-- technical: OpenID Connect, ehos.api/v1, ehos.credential, ehos_contract_auth -->
 <!-- verbs: signs, exchanges, deploys, reads, grants -->
 <!-- parts: person = principals, identity = deployment-identity, workload = principals, signin = application-sign-in, credential = credentials-and-keys, bindings = roles-and-capabilities, api = enforcement-points, app = how-a-command-runs, library = enforcement-points -->
 <svg viewBox="0 0 1000 744" xmlns="http://www.w3.org/2000/svg">
@@ -105,13 +105,13 @@
   <text class="sub" x="490" y="380" text-anchor="middle">the console and the API</text>
   <text class="sub" x="490" y="396" text-anchor="middle">decided at each call</text>
 
-  <!-- An application, with eh_os_contract_auth inside it -->
+  <!-- An application, with ehos_contract_auth inside it -->
   <rect class="knock" x="776" y="104" width="168" height="144" rx="6"/>
   <rect id="authority-app" class="n-back" x="776" y="104" width="168" height="144" rx="6"/>
   <text class="name" x="860" y="128" text-anchor="middle">Application</text>
 
   <rect id="authority-library" class="n-store" x="788" y="144" width="144" height="88" rx="6"/>
-  <text class="name" x="860" y="170" text-anchor="middle">eh_os_contract_auth</text>
+  <text class="name" x="860" y="170" text-anchor="middle">ehos_contract_auth</text>
   <text class="sub" x="860" y="190" text-anchor="middle">checks the credential</text>
   <text class="sub" x="860" y="206" text-anchor="middle">refuses in the engine</text>
   <text class="sub" x="860" y="222" text-anchor="middle">without asking EHOS</text>

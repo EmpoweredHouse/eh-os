@@ -21,7 +21,7 @@ the rules their contracts inherit ([D-21](../../ADR.md#d-21)), with EHOS produci
 auditor asks for and never the certification itself. Whether a certification body accepts that an
 application inherits the environment's standing is not known ([D-09](../../ADR.md#d-09)).
 
-What runs today: eh-os-contract computes the comparison inside an application, when someone asks
+What runs today: ehos_contract computes the comparison inside an application, when someone asks
 for it. Nothing in EHOS asks, keeps or shows it.
 
 ## What the comparison says
@@ -45,7 +45,7 @@ apart ([G-12](../../ADR.md#g-12)).
 ## Where it runs
 
 Inside the application, in its own runtime, reading only its own database: a developer's command prints
-it, and eh-os-contract's web package can serve it from the running application. Nothing schedules it or keeps a report.
+it, and ehos_contract's web package can serve it from the running application. Nothing schedules it or keeps a report.
 
 ## Where what runs falls short
 
@@ -65,7 +65,7 @@ The word is used for one more thing, the OpenID conformance suite that tests EHO
 
 ## Where the detail is
 
-The report and its states: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). The drift it is meant to catch:
+The report and its states: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). The drift it is meant to catch:
 [TESTING.md](../../TESTING.md).
 
 Part of [Evidence](../evidence.md).
