@@ -174,16 +174,96 @@ defmodule Ehos.CITest do
     assert Map.keys(on) == ["workflow_dispatch"]
     assert permissions == %{}
 
-    for {_id, job} <- jobs do
-      assert job["environment"] == "ci-app"
-      assert job["if"] == "github.ref == 'refs/heads/main'"
-      assert job["permissions"] == %{}
-      refute Enum.any?(job["steps"], &String.starts_with?(&1["uses"] || "", "actions/checkout@"))
+    assert [{"mint", job}] = Map.to_list(jobs)
+    assert job["environment"] == "ci-app"
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["permissions"] == %{}
+
+    assert job["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/create-github-app-token actions/upload-artifact)
+
+    [token] = Enum.filter(job["steps"], &(&1["id"] == "token"))
+
+    assert token["with"] == %{
+             "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
+             "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
+             "owner" => "${{ github.repository_owner }}",
+             "repositories" => "${{ steps.request.outputs.repositories }}",
+             "permission-contents" => "read"
+           }
+  end
+
+  # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
+  # workflow only while no other names it.
+  test "no workflow or action but the CI token workflow names the ci-app environment" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ "ci-app",
+          do: file
+
+    assert naming == [".github/workflows/ci-token.yml"]
+  end
+
+  @tag :tmp_dir
+  test "the CI token workflow mints for ehos-tools, eh-os-contract and ehos-ledger alone", %{
+    tmp_dir: tmp_dir
+  } do
+    public_key = rsa_public_key(3072)
+
+    assert check_request(tmp_dir, "ehos-tools,eh-os-contract,ehos-ledger", public_key) ==
+             {0, "repositories=ehos-tools,eh-os-contract,ehos-ledger"}
+
+    for refused <- [
+          "ehos-tools\nrepositories=eh-os",
+          "ehos-tools,eh-os",
+          "ehos-tools,",
+          "ehos-tools, eh-os-contract",
+          ""
+        ] do
+      assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
     end
 
-    [checked] = for {_id, job} <- jobs, step <- job["steps"], step["id"] == "request", do: step
-    assert checked["run"] =~ "ehos-tools | eh-os-contract | ehos-ledger) ;;"
+    assert check_request(tmp_dir, "ehos-tools", rsa_public_key(2048)) == {1, nil}
   end
+
+  # Runs the workflow's own check of a request and answers its exit status and the repositories it
+  # passed on to the token's step.
+  defp check_request(tmp_dir, repositories, public_key) do
+    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    [%{"run" => script}] = Enum.filter(steps, &(&1["id"] == "request"))
+    output = Path.join(tmp_dir, "output")
+    File.write!(output, "")
+
+    {_log, status} =
+      System.cmd("bash", ["-c", script],
+        env: [
+          {"REQUEST", String.duplicate("a1", 16)},
+          {"REPOSITORIES", repositories},
+          {"PUBLIC_KEY", Base.encode64(public_key)},
+          {"RUNNER_TEMP", tmp_dir},
+          {"GITHUB_OUTPUT", output}
+        ],
+        stderr_to_stdout: true
+      )
+
+    passed =
+      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^repositories=/))
+
+    {status, passed}
+  end
+
+  defp rsa_public_key(bits) do
+    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
+      :public_key.generate_key({:rsa, bits, 65_537})
+
+    entry = :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+    :public_key.pem_encode([entry])
+  end
+
+  defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd()
+  defp action(_step), do: nil
 
   defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
 

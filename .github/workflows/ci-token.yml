@@ -8,9 +8,9 @@ name: CI token
 # A pull request runs its own copy of every other workflow, so its jobs never name the key. It can
 # start this workflow only on a branch: a dispatch runs the copy on the ref it names, and only
 # `main` may use the `ci-app` environment, whose secrets are the App's id and key. So a branch that
-# changes this file gets the environment refused, and no key. test/ci_test.exs holds that no other
-# workflow or action names the key, and that this one runs only on a dispatch, only in `ci-app`,
-# and checks nothing out.
+# changes this file gets the environment refused, and no key. test/ci_test.exs holds that this one
+# runs only on a dispatch, only in `ci-app`, checks nothing out, and refuses a repository outside
+# the three; and that no other workflow names `ci-app`, which admits any workflow on `main`.
 #
 # Anyone who may start a workflow here may ask for such a token, as anyone who may push a branch
 # could mint one before. What it reads, and for how long, are fixed here, on `main`.
@@ -59,20 +59,13 @@ jobs:
             echo "::error::The request is not 32 hexadecimal characters"
             exit 1
           fi
-          IFS=, read -ra asked <<<"$REPOSITORIES"
-          if [ "${#asked[@]}" -eq 0 ]; then
-            echo "::error::The request names no repository"
+          # The whole value, anchored: a newline would otherwise pass a check of its first line and
+          # write a second `repositories=` to GITHUB_OUTPUT, which wins.
+          one='(ehos-tools|eh-os-contract|ehos-ledger)'
+          if [[ ! "$REPOSITORIES" =~ ^$one(,$one)*$ ]]; then
+            echo "::error::CI reads ehos-tools, eh-os-contract and ehos-ledger alone, separated by commas"
             exit 1
           fi
-          for repository in "${asked[@]}"; do
-            case "$repository" in
-              ehos-tools | eh-os-contract | ehos-ledger) ;;
-              *)
-                echo "::error::CI reads ehos-tools, eh-os-contract and ehos-ledger alone, not \"$repository\""
-                exit 1
-                ;;
-            esac
-          done
           dir="$RUNNER_TEMP/request"
           mkdir -p "$dir/out"
           base64 -d <<<"$PUBLIC_KEY" >"$dir/public.pem"
