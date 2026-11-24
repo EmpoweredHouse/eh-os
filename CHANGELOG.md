@@ -42,9 +42,10 @@ GitHub (`docs/releases.md`).
 
 ### Security
 
-- A new server now turns off SSH sign-in with a password and SSH sign-in as root on its first
-  boot. Before, the server kept these settings from the Ubuntu image of the cloud provider. A
-  server that exists gets the change only when `ehosctl server up --replace` makes it again.
+- A new server now turns off password authentication in SSH, and refuses the operator's key for
+  root, on its first boot. Before, these settings came only from the Ubuntu image of the cloud
+  provider, which turns both off. A server that exists keeps them as its image set them, and needs
+  no change.
 - The log-in page of the console refuses a password after 10 wrong passwords for one email
   address in 15 minutes, and after 30 wrong passwords from one network address when EHOS ends the
   console's TLS itself. Each pod of the governance plane counts apart. The refusal tells the
