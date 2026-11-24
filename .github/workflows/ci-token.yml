@@ -12,10 +12,8 @@ name: CI token
 # runs only on a dispatch, only in `ci-app`, checks nothing out, and refuses a repository outside
 # the three; and that no other workflow names `ci-app`, which admits any workflow on `main`.
 #
-# #963: ehos_contract was called eh-os-contract until its v0.16.0. The workflows on `main`, and
-# every branch cut before they move, still ask for it by the old name, which GitHub forwards to
-# the renamed repository until a new repository takes that name. Drop the old name once nothing
-# asks for it.
+# #963: ehos_contract was called eh-os-contract until its v0.16.0. GitHub refuses a token for the
+# old name (422, no such repository), so only the new one is taken.
 #
 # Anyone who may start a workflow here may ask for such a token, as anyone who may push a branch
 # could mint one before. What it reads, and for how long, are fixed here, on `main`.
@@ -66,7 +64,7 @@ jobs:
           fi
           # The whole value, anchored: a newline would otherwise pass a check of its first line and
           # write a second `repositories=` to GITHUB_OUTPUT, which wins.
-          one='(ehos-tools|ehos_contract|eh-os-contract|ehos-ledger)'
+          one='(ehos-tools|ehos_contract|ehos-ledger)'
           if [[ ! "$REPOSITORIES" =~ ^$one(,$one)*$ ]]; then
             echo "::error::CI reads ehos-tools, ehos_contract and ehos-ledger alone, separated by commas"
             exit 1

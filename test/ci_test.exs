@@ -228,16 +228,14 @@ defmodule Ehos.CITest do
     assert check_request(tmp_dir, "ehos-tools,ehos_contract,ehos-ledger", public_key) ==
              {0, "repositories=ehos-tools,ehos_contract,ehos-ledger"}
 
-    # #963: ehos_contract's name before its v0.16.0, which workflows still ask for until they move.
-    assert check_request(tmp_dir, "ehos-tools,eh-os-contract", public_key) ==
-             {0, "repositories=ehos-tools,eh-os-contract"}
-
     for refused <- [
           "ehos-tools\nrepositories=eh-os",
           "ehos-tools,eh-os",
           "ehos-tools,",
           "ehos-tools, ehos_contract",
           "ehos-tools,ehos-contract",
+          # #963: ehos_contract's name before its v0.16.0, for which GitHub gives no token.
+          "ehos-tools,eh-os-contract",
           ""
         ] do
       assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
