@@ -1,6 +1,6 @@
 name: CI token
 description: >-
-  A token that may read ehos-tools, eh-os-contract or ehos-ledger for an hour, minted by
+  A token that may read ehos-tools, ehos_contract or ehos-ledger for an hour, minted by
   .github/workflows/ci-token.yml on main, which alone holds the CI GitHub App's key (D-197).
 
 # The job that uses this needs `actions: write`, to start the workflow and delete the artifact, and

@@ -220,19 +220,24 @@ defmodule Ehos.CITest do
   end
 
   @tag :tmp_dir
-  test "the CI token workflow mints for ehos-tools, eh-os-contract and ehos-ledger alone", %{
+  test "the CI token workflow mints for ehos-tools, ehos_contract and ehos-ledger alone", %{
     tmp_dir: tmp_dir
   } do
     public_key = rsa_public_key(3072)
 
-    assert check_request(tmp_dir, "ehos-tools,eh-os-contract,ehos-ledger", public_key) ==
-             {0, "repositories=ehos-tools,eh-os-contract,ehos-ledger"}
+    assert check_request(tmp_dir, "ehos-tools,ehos_contract,ehos-ledger", public_key) ==
+             {0, "repositories=ehos-tools,ehos_contract,ehos-ledger"}
+
+    # #963: ehos_contract's name before its v0.16.0, which a branch cut before the rename asks for.
+    assert check_request(tmp_dir, "ehos-tools,eh-os-contract", public_key) ==
+             {0, "repositories=ehos-tools,eh-os-contract"}
 
     for refused <- [
           "ehos-tools\nrepositories=eh-os",
           "ehos-tools,eh-os",
           "ehos-tools,",
-          "ehos-tools, eh-os-contract",
+          "ehos-tools, ehos_contract",
+          "ehos-tools,ehos-contract",
           ""
         ] do
       assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
