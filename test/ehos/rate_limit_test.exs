@@ -13,4 +13,26 @@ defmodule Ehos.RateLimitTest do
     assert {:deny, retry_after_ms} = hit(key, hour, 1, 1)
     assert retry_after_ms > hour - :timer.seconds(1)
   end
+
+  # #1385: a correct password gives back the attempt it held; the window keeps its end, and a
+  # count never goes below 0, so giving back more than was counted grants nothing.
+  test "a call given back is not counted, and the window keeps its end" do
+    key = "test:#{System.unique_integer([:positive])}"
+    hour = :timer.hours(1)
+
+    assert hit(key, hour, 2, 1) == {:allow, 1}
+    assert give_back(key) == :ok
+    assert give_back(key) == :ok
+    assert get(key, hour) == 0
+
+    assert [hit(key, hour, 2, 1), hit(key, hour, 2, 1)] == [{:allow, 1}, {:allow, 2}]
+    assert {:deny, retry_after_ms} = hit(key, hour, 2, 1)
+    assert retry_after_ms > hour - :timer.seconds(5)
+  end
+
+  test "a key never counted gives nothing back" do
+    key = "test:#{System.unique_integer([:positive])}"
+
+    assert {give_back(key), hit(key, :timer.hours(1), 1, 1)} == {:ok, {:allow, 1}}
+  end
 end

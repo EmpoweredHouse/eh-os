@@ -47,14 +47,18 @@ defmodule EhosWeb.PasswordAttemptsTest do
 
   test "correct passwords do not count against the limit", %{conn: conn} do
     mock_client_addresses(true)
-    conn = %{conn | remote_ip: {198, 51, 100, rem(System.unique_integer([:positive]), 256)}}
+    conn = %{conn | remote_ip: unique_client()}
     person = person_fixture() |> set_password()
 
     for _sign_in <- 1..40, do: log_in(conn, person.email, valid_person_password())
     for _attempt <- 1..9, do: log_in(conn, person.email, "wrong password!")
-    conn = log_in(conn, person.email, valid_person_password())
+    signed_in = log_in(conn, person.email, valid_person_password())
+    log_in(conn, person.email, "wrong password!")
+    refused = log_in(conn, person.email, valid_person_password())
 
-    assert {redirected_to(conn), get_session(conn, :person_token) != nil} == {~p"/", true}
+    assert {redirected_to(signed_in), get_session(signed_in, :person_token) != nil,
+            flash(refused)} ==
+             {~p"/", true, @too_many}
   end
 
   test "an address nobody holds is refused past the limit as one that someone holds",
@@ -88,7 +92,7 @@ defmodule EhosWeb.PasswordAttemptsTest do
   test "a password after 30 wrong ones from a client is refused, for any address, and recorded once",
        %{conn: conn} do
     mock_client_addresses(true)
-    conn = %{conn | remote_ip: {198, 51, 100, rem(System.unique_integer([:positive]), 256)}}
+    conn = %{conn | remote_ip: unique_client()}
     person = person_fixture() |> set_password()
 
     for _attempt <- 1..30, do: log_in(conn, unique_person_email(), "wrong password!")
@@ -102,13 +106,13 @@ defmodule EhosWeb.PasswordAttemptsTest do
 
   test "a client past its limit uses up no address's allowance", %{conn: conn} do
     mock_client_addresses(true)
-    refused = %{conn | remote_ip: {198, 51, 100, rem(System.unique_integer([:positive]), 256)}}
+    refused = %{conn | remote_ip: unique_client()}
     person = person_fixture() |> set_password()
 
     for _attempt <- 1..30, do: log_in(refused, unique_person_email(), "wrong password!")
     for _attempt <- 1..10, do: log_in(refused, person.email, "wrong password!")
 
-    conn = log_in(%{conn | remote_ip: {203, 0, 113, 9}}, person.email, valid_person_password())
+    conn = log_in(%{conn | remote_ip: unique_client()}, person.email, valid_person_password())
 
     assert {redirected_to(conn), get_session(conn, :person_token) != nil} == {~p"/", true}
   end
@@ -182,6 +186,12 @@ defmodule EhosWeb.PasswordAttemptsTest do
         select: e.reason
     )
     |> Enum.sort()
+  end
+
+  # Tests that count clients run at the same time, against one counter: each has an address of its own.
+  defp unique_client do
+    n = System.unique_integer([:positive])
+    {10, rem(div(n, 65_536), 256), rem(div(n, 256), 256), rem(n, 256)}
   end
 
   defp mock_client_addresses(known?) do

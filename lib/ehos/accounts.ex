@@ -83,7 +83,7 @@ defmodule Ehos.Accounts do
 
   At most #{@password_attempts_per_address} wrong passwords for one email address, and
   #{@password_attempts_per_client} from one client, in #{div(@password_attempts_window_ms, 60_000)}
-  minutes from the first; one more is refused as `{:too_many_attempts, retry_after_ms}` before the
+  minutes from the first attempt, correct or wrong; one more is refused as `{:too_many_attempts, retry_after_ms}` before the
   password is checked, whoever holds the address and whether the password is correct, so the
   refusal tells nobody either. Each attempt is counted before it is checked, so attempts made at
   the same time cannot pass the limit together, and a correct one is taken back. Counted on each
@@ -111,9 +111,7 @@ defmodule Ehos.Accounts do
 
   # A correct password does not count against the limit: it takes back the attempt it held.
   defp given_back({:ok, _person} = signed_in, keys) do
-    Enum.each(keys, fn {key, _limit} ->
-      Ehos.RateLimit.current().give_back(key, @password_attempts_window_ms)
-    end)
+    Enum.each(keys, fn {key, _limit} -> Ehos.RateLimit.current().give_back(key) end)
 
     signed_in
   end

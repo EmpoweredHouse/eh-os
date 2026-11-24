@@ -32,12 +32,14 @@ defmodule Ehos.RateLimit do
   @callback get(key :: String.t(), window_ms :: pos_integer()) :: non_neg_integer()
 
   @doc """
-  Takes back one call `hit/4` counted under `key` in its window of `window_ms`, for a call that
+  Takes back one call `hit/4` counted under `key` in its window, for a call that
   turned out not to count, such as a correct password: it was counted before it was checked, so
-  that calls made at the same time could not pass the limit together. A window that has ended
-  meanwhile is left as it is.
+  that calls made at the same time could not pass the limit together. A count is never taken
+  below 0. A call given back after its window ended takes the count from the key's next window,
+  so the calls that end one window can raise the next one's allowance by as many, once: the burst
+  a fixed window already allows at its edge.
   """
-  @callback give_back(key :: String.t(), window_ms :: pos_integer()) :: :ok
+  @callback give_back(key :: String.t()) :: :ok
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -59,11 +61,6 @@ defmodule Ehos.RateLimitImpl do
   @impl true
   def get(key, window_ms), do: Counter.get(key, window_ms)
 
-  # Read, then taken back: two calls given back at once from a count of 1 may leave it at -1, one
-  # call more in that window, which is the bound's to absorb.
   @impl true
-  def give_back(key, window_ms) do
-    _ = if Counter.get(key, window_ms) > 0, do: Counter.inc(key, window_ms, -1)
-    :ok
-  end
+  def give_back(key), do: Counter.give_back(key)
 end
