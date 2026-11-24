@@ -235,16 +235,26 @@ server, none through `tofu apply`:
    shared public key stays in the instance's metadata or key pair, where it logs nobody in.
 3. **The shared certificate ends.** It cannot be revoked, only made untrusted. `ehosctl` does this
    as one command, once `admin list` shows an administrator of their own and the shared key gone:
+   - It scales EHOS's governance plane and operator to zero, so that no EHOS decision is written
+     to the cluster until the step ends.
    - It stops k3s and copies `/var/lib/rancher/k3s/server` aside whole: the CAs in `tls`, the
      server token, and the datastore in `db`, where `rotate-ca` and `token rotate` write the
      bootstrap data. Then it starts k3s.
    - It replaces the client CA with `k3s certificate rotate-ca` (`--path`, and `--force`, since the
-     new CA is not cross-signed), and k3s's server token with `k3s token rotate`, which the
-     bootstrap data, the CA keys among it, is encrypted with.
-   - It restarts k3s. If k3s does not start, it stops k3s, puts the whole copy back and starts k3s
-     again.
+     new CA is not cross-signed), and restarts k3s, which writes the new CA to disk.
+   - Only then does it replace k3s's server token, which the bootstrap data, the CA keys among it,
+     is encrypted with, with `k3s token rotate`, and restart k3s again. The token comes second
+     because `token rotate` saves the CA files on disk back into the datastore
+     (`cluster.Save` in k3s's `pkg/server/handlers/token.go`, v1.37.1+k3s1): run before the first
+     restart, it would write the old client CA over the new one.
+   - It scales the governance plane and the operator back.
+   - If k3s does not start after either restart, it stops k3s, puts the whole copy back, starts
+     k3s, and scales EHOS back. The copy loses what other controllers, such as CloudNativePG's or
+     cert-manager's, wrote since it was taken; they write their state again from the objects the
+     copy holds. It loses no EHOS decision, since EHOS wrote none.
 
-   On the one node, the API server is down while k3s restarts. Every certificate the old CA signed
+   On the one node, the API server is down during each of the three restarts, and EHOS's
+   governance plane answers nothing until the step ends. Every certificate the old CA signed
    stops working, the ones of each person included, and each administrator runs `tunnel` again.
    The step keeps the server CA, the request-header CA and the service-account key, so pods and
    their tokens are not affected. So it does not end what a copy of those keys gives: the
@@ -277,8 +287,8 @@ k3s's admin file ever leaves it.
   more.
 - Bad, because removing a person from the server leaves the cloud account's ways back in, their copy
   of the state, and their open sessions. Mitigation: the guide's steps for a person who leaves.
-- Bad, because step 3 stops the API server on a one-node server for a k3s restart. Mitigation: it
-  runs once per installation, when its administrators choose.
+- Bad, because step 3 stops EHOS's governance plane and operator, and restarts k3s three times on
+  a one-node server. Mitigation: it runs once per installation, when its administrators choose.
 - Bad, because the provisioning key stays in the metadata on AWS, Oracle and OVHcloud. It is a
   public key and logs nobody in; a server made again with `up --replace` takes the key of the
   person who runs it.
@@ -435,7 +445,8 @@ changed the same day.
   `ehosctl` wrote while the two write the file at the same time.
 - That k3s signs a CSR for an Ed25519 key.
 - That `k3s token rotate` on one server makes the bootstrap data unreadable with the old token,
-  and how it works with `rotate-ca` in one restart.
+  and that, run after the restart that loads the new client CA, it leaves that CA in the datastore
+  on v1.37.1+k3s1.
 - That putting the whole `server` folder back, with k3s stopped, starts k3s with the old CAs and
   token after a failed rotation.
 - That `k3s token rotate` works on the SQLite datastore these servers use.
