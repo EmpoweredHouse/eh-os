@@ -254,7 +254,8 @@ server, none through `tofu apply`:
      and restarts k3s, which writes the new CA to disk and issues k3s's own client certificates
      from it.
    - Only then does it replace k3s's server token, which the bootstrap data, the CA keys among it,
-     is encrypted with, with `k3s token rotate`, and restart k3s again. The token comes second
+     is encrypted with, with `k3s token rotate`, and restart k3s again. It records each of the two
+     rotations in the annotations as it completes. The token comes second
      because `token rotate` saves the CA files on disk back into the datastore
      (`cluster.Save` in k3s's `pkg/server/handlers/token.go`, v1.37.1+k3s1): run before the first
      restart, it would write the old client CA over the new one.
@@ -275,8 +276,10 @@ server, none through `tofu apply`:
      failed step causes, over a step that leaves a cluster nobody can reach. The guide says to
      change nothing in the cluster while the step runs.
    - Run again, the command starts k3s if it is stopped, and decides from the client CA on the
-     disk against the fingerprint in the annotations. If it differs, and the checks pass, it
-     finishes: scale back, delete the copy, remove the annotations. If it is still the recorded
+     disk against the fingerprint in the annotations. If it differs, it first rotates the token
+     and restarts k3s, unless the annotations record that rotation done; then, if the checks
+     pass, it finishes: scale back, delete the copy, remove the annotations. It never finishes
+     before the token rotation is recorded. If it is still the recorded
      one, it undoes as above, putting the copy back only when it is complete. A copy without the
      annotations is deleted, never put back. Annotations without a copy only scale EHOS back. A count outside
      0 to 10 is refused and reported. `ehosctl doctor` reports EHOS scaled to zero by the step, and
@@ -362,8 +365,9 @@ Nothing tests this yet. To write, in ehos-tools and in the server check
 - A failure injected after `rotate-ca`, and one after `token rotate`, leave k3s with the old CA
   and token, EHOS at its recorded counts, no copy and no annotation, and the command saying the
   shared certificate is trusted again.
-- A process killed after the checks pass, and one killed before, each run again: the first
-  finishes with the new CA, the second undoes to the old one.
+- A process killed after the checks pass, one killed between the two rotations, and one killed
+  before `rotate-ca`, each run again: the first finishes with the new CA, the second rotates the
+  token and then finishes, the third undoes to the old CA.
 - `doctor` reports EHOS scaled to zero by the step, and a copy left on the disk.
 
 ## Pros and cons of the options
