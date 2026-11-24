@@ -29,9 +29,14 @@ without making a role or reading the data's namespace
 An instance the chart no longer lists stays, with the rules for sign-in that its last listing
 wrote, and the data relay no longer reaches it. On an instance taken out before the relay, those
 rules admit a session's role from any pod bound there. So the governance plane refuses a session
-there too, recorded, and ends a session open there, as revoked, at the next pass of its watch.
-The keeper does not reach such an instance, so a connection open there stays after its
-session's end ([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)).
+there too, recorded, and ends a session open there, as revoked, at the next pass of its watch
+([#1817](https://github.com/EmpoweredHouse/eh-os/issues/1817)). The keeper ends a connection open
+there, as on a listed instance, while the instance's Cluster and its headless Service are kept:
+each upgrade of the chart gives the keeper those instances after the listed ones
+([#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604)). A chart rendered without the
+cluster cannot find them, and its keeper reaches the listed instances only. While the chart lists
+no instance at all, the operator has no right on the database roles of the data's namespace, and
+cannot end a session's role there, so the keeper ends such a connection only when the role's own time runs out.
 
 ## A session's own role
 
@@ -118,8 +123,9 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   ([D-177](../../adr/0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md)).
 - **A connection that took its group on, an open cursor and an open transaction** keep what they
   had after a session's end, until the keeper ends the connection. With the keeper stopped, or not
-  reaching an instance (an instance taken out of the chart's list, its own stale connections, an
-  IPv6-only cluster: [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
+  reaching an instance (an instance taken out of the list of a chart rendered without the
+  cluster, its own stale connections, an IPv6-only cluster:
+  [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604),
   [#1601](https://github.com/EmpoweredHouse/eh-os/issues/1601)), a connection stays open after its
   session's end, and the gateway's tunnel closes first.
 - **A tunnel the gateway refuses leaves no record**, but for one refused because its person lost
@@ -224,7 +230,10 @@ over a connection still open has no privilege through the group.
 The keeper runs in the data's namespace, with no access to the cluster's API and no port
 (`deploy/charts/ehos/templates/keeper.yaml`). It reaches every pod of each instance through a
 headless Service the chart writes beside the instance
-([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)). Every few seconds, on the primary and on each standby, it ends each connection
+([D-178](../../adr/0178-the-keeper-reaches-every-pod-of-an-instance-through-a-headless-service-the-chart-writes-beside-each-cluster.md)),
+also beside an instance taken out of the list, which keeps its Service with its Cluster. It pulls
+EHOS's image with the copy of the pull credential that the installer writes in the data's
+namespace before the chart; the operator writes none there. Every few seconds, on the primary and on each standby, it ends each connection
 of a session's role past its end or without its sign-in, and each connection whose role is gone,
 also with the governance plane, the operator and OpenBao stopped
 (`test/cluster/keeper_test.exs`). It signs in as its own database role, with a client certificate

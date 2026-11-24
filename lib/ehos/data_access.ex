@@ -1452,8 +1452,8 @@ defmodule Ehos.DataAccess do
   check asks it (#1686): a role binding removed, a grant revoked, an entry of an environment
   template removed or the person disabled; and every open session on an instance the chart no
   longer lists, whose `pg_hba` it no longer writes (#1817), recorded with the instance's name and
-  `"listed" => false`; the keeper does not reach such an instance, so a connection open there
-  stays. Each is recorded as `data.session.end` and its
+  `"listed" => false`; the keeper ends a connection open there while the chart finds the
+  instance kept (#1604). Each is recorded as `data.session.end` and its
   object's end moves to now, so the operator ends its role, whether or not a tunnel is open. Each
   of the watch's passes calls it, so a session ends about one pass after the right that admitted
   it, not when it expires; its role then ends as any ended session's does.

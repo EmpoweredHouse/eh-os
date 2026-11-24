@@ -712,6 +712,31 @@ ehos-data
 {{- end -}}
 
 {{/*
+D-171, #1604: the instances the keeper sweeps, as a JSON list of names: the listed instances, then
+each instance taken out of the list whose Cluster is kept with the chart's ehos-pods-<name>
+Service (D-178), by name. EHOS opens no session on an instance it does not list (#1817), but a
+connection open when the instance left the list stays until the keeper ends it, and the keeper
+has no token for the cluster's API to find the instance itself. A chart rendered without the
+cluster (helm template, Argo CD) gets nothing from lookup, and so gives the listed instances only.
+*/}}
+{{- define "ehos.keeperInstances" -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $names := list -}}
+{{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- $kept := list -}}
+{{- range ((lookup "v1" "Service" $data "").items | default list) -}}
+{{- $instance := trimPrefix "ehos-pods-" .metadata.name -}}
+{{- $labels := .metadata.labels | default dict -}}
+{{- if and (hasPrefix "ehos-pods-" .metadata.name) (eq (get $labels "app.kubernetes.io/component") "data") (eq (get $labels "ehos.empowered.house/resource") $instance) (not (has $instance $names)) (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $instance) (lookup "postgresql.cnpg.io/v1" "Cluster" $data $instance) -}}
+{{- $kept = append $kept $instance -}}
+{{- end -}}
+{{- end -}}
+{{- toJson (concat $names (sortAlpha $kept)) -}}
+{{- end -}}
+
+{{/*
 The managed PostgreSQL instances, checked, as a JSON list: each with its name, the major version
 its image runs, and what its Cluster needs, its PostgreSQL settings (`parameters`) among them.
 `dataResources` arrived in 0.3.0; under

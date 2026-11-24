@@ -47,8 +47,12 @@ GitHub (`docs/releases.md`).
   and these can admit a session's role from any application pod. EHOS also ends a data session
   that is open on such an instance, within about 10 seconds of the upgrade that takes the instance
   out of the list. The audit log records each end, and the refusals up to the bound it keeps for
-  a person's refusals at a data session. A connection that is open
-  on such an instance stays open after the end of its session.
+  a person's refusals at a data session. The keeper ends a connection that is open on such an
+  instance after the end of its session, as on a listed instance, while the Cluster of the
+  instance is kept. Each `helm upgrade` finds these instances. If you render the chart without the
+  cluster, as `helm template` or Argo CD does, the keeper reaches only the listed instances. If
+  the chart lists no instance at all, the keeper ends such a connection at the original end of the
+  session, not when EHOS ends the session.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop
