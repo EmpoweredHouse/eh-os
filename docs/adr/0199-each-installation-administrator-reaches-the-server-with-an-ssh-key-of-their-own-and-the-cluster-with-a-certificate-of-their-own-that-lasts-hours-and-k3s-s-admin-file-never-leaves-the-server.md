@@ -46,8 +46,8 @@ Two facts frame every option below:
 
 - **On a one-node k3s server, root on the host is all of the cluster.** It reads k3s's admin file,
   the CA keys under `/var/lib/rancher/k3s/server/tls`, the service-account signing key, and k3s's
-  server token, which gives the CA keys back to whoever holds it. Every installation administrator
-  has root through SSH.
+  server token, which decrypts the CA keys from the datastore and joins a node to the cluster.
+  Every installation administrator has root through SSH.
 - **`cluster-admin` can make access that outlasts it**, through the API alone: a certificate for
   another name, valid up to a year; a ServiceAccount and its token; a binding of its own; a
   privileged pod that writes an SSH key on the host.
@@ -482,27 +482,38 @@ stopped, and puts the copy back on any failure. The user accepted that step 3 on
   `expirationSeconds` (since 1.22) is at least 600 and capped by the signing duration; approving
   needs `update` on `certificatesigningrequests/approval` and `approve` on the signer.
 
+**Tested on 24 November 2026**, on k3s v1.37.1+k3s1 in Docker, one server, SQLite, with
+`--secrets-encryption` and the flags cloud-init gives (#1850 has the commands):
+
+- k3s signs a CSR for an Ed25519 key, with the subject asked for, for 12 hours.
+- An approval written to the `approval` subresource with another `uid` is refused (`Precondition
+  failed: UID in precondition`); with the CSR's own, it is approved.
+- In step 3's order (`rotate-ca` with only the client CA replaced by a new CA with a key of its own,
+  `--force`; restart; `token rotate`; restart), after each restart: the CA on the disk is the new
+  one; the old shared admin certificate and a person's certificate from the old CA are refused
+  with `Unauthorized`; the new `k3s.yaml` that k3s issued from the new CA is accepted; a Secret
+  made before is still readable; the node is Ready and the system pods run. Each restart took
+  about 8 seconds until the API server answered.
+- In the other order (`rotate-ca`, `token rotate`, one restart), the old client CA is back on the
+  disk and the old shared admin certificate is accepted, with no error from either command.
+- `token rotate` writes the new token to `server/token` on SQLite.
+- Putting back a copy of the whole `server` folder, taken and restored with k3s stopped, after
+  both rotations, starts k3s with the old client CA: the old shared certificate is accepted again,
+  the node is Ready and the system pods run.
+- On SQLite, k3s's supervisor refuses `/v1-k3s/server-bootstrap` ("embedded etcd is not
+  enabled"), so the token does not hand out the CA keys over the API server's port; it decrypts
+  them from the datastore, which root reads.
+
 **Not confirmed, to check on a test server before the code depends on it:**
 
-- That `rotate-ca` with only the client CA replaced, the other CAs and the service-account key
-  copied unchanged, leaves running pods and their tokens working, and makes k3s issue its own
-  client certificates (admin, controller manager, scheduler, kubelet) from the new CA at start.
-- How long the API server is down while k3s restarts on one node, and that the pods keep running
-  through it.
+- That the pods keep running through a restart of k3s's service on a real server; in Docker a
+  restart stops the container and its pods with it.
 - That GCP's guest agent leaves keys it did not write in `authorized_keys`, marks its own with a
   comment line, writes back a key removed while it stays in the metadata, and does not lose a line
   `ehosctl` wrote while the two write the file at the same time.
-- That k3s signs a CSR for an Ed25519 key.
-- That `k3s token rotate` on one server makes the bootstrap data unreadable with the old token,
-  and that, run after the restart that loads the new client CA, it leaves that CA in the datastore
-  on v1.37.1+k3s1.
-- That putting the whole `server` folder back, with k3s stopped, starts k3s with the old CAs and
-  token after a failed rotation, and that the node becomes Ready, its kubelet's certificate in
-  `agent` being issued again from the old CA.
 - That CloudNativePG and cert-manager write their state again after the datastore is put back,
   while their volumes, which the copy does not hold, were not.
-- That `k3s token rotate` works on the SQLite datastore these servers use.
-- That the API server refuses an approval whose `uid` or `resourceVersion` no longer matches.
+- That the old token is refused when an agent joins after `token rotate`.
 - That a reboot on AWS, Oracle and OVHcloud does not write the provisioning key again (cloud-init's
   SSH module runs once per instance).
 
