@@ -1548,8 +1548,9 @@ secrets, and the reviewer is what stops that. Give it these secrets:
 
 The images are pulled, and eh-os's releases read, with the job's own token, so no registry token is
 stored; the `ehos-ledger` package must grant this repository read access (*Manage Actions access*),
-as for the Cluster job. `ehosctl` is downloaded with a token the `ehos-tools-ci` App mints for
-ehos-tools alone, from the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. Then
+as for the Cluster job. The job downloads `ehosctl` with a token that can read only ehos-tools.
+The workflow `.github/workflows/ci-token.yml` makes that token on `main` with the `ehos-tools-ci`
+App. Then
 *Actions*, *Server check*, *Run workflow*, with the release to install and, for Stage 13's closing
 test, the one to upgrade to. The job's summary holds the steps and their times.
 
