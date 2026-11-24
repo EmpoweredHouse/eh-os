@@ -268,6 +268,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
+      actions: write
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
       TAG: ${{ needs.package.outputs.tag }}
@@ -307,13 +309,10 @@ jobs:
       # D-72, D-123: ehos_design comes from ehos-tools and eh_os_contract_graph from eh-os-contract,
       # which are private; see ci.yml's Check job.
       - id: ehos-tools
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: ./.github/actions/ci-token
         with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
           repositories: ehos-tools,eh-os-contract
-          permission-contents: read
+          github-token: ${{ github.token }}
 
       - name: Fetch the dependencies
         env:

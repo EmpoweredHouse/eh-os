@@ -50,6 +50,8 @@ jobs:
       # The job's token pulls EHOS's image and ehos-ledger's, as the Cluster job's does; it is the
       # server's pull credential, and ends with the job.
       packages: read
+      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,13 +90,10 @@ jobs:
       # ehos_design and eh_os_contract_graph, from the private ehos-tools and eh-os-contract, as in
       # CI's jobs (D-72, D-123).
       - id: ehos-tools
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: ./.github/actions/ci-token
         with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
           repositories: ehos-tools,eh-os-contract
-          permission-contents: read
+          github-token: ${{ github.token }}
 
       - name: Fetch the dependencies
         env:
@@ -140,13 +139,10 @@ jobs:
       # ehosctl is downloaded from ehos-tools' release, private, with a token that reads it alone,
       # minted here: the check starts within minutes, and the token lives an hour.
       - id: ehosctl-release
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: ./.github/actions/ci-token
         with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
           repositories: ehos-tools
-          permission-contents: read
+          github-token: ${{ github.token }}
 
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
       # job's. It starts no step after 35 minutes and bounds every wait, so it ends, with its
@@ -185,13 +181,10 @@ jobs:
       # its hour by now.
       - id: ehosctl-release-down
         if: always()
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: ./.github/actions/ci-token
         with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
           repositories: ehos-tools
-          permission-contents: read
+          github-token: ${{ github.token }}
 
       # Whatever happened above, cancellation and the bound included.
       - name: Remove the server and everything made with it

@@ -197,6 +197,17 @@ defmodule Ehos.CITest do
   # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
   # workflow only while no other names it. GitHub reads an environment's name in any case. This
   # holds against a mistake: a name built by an expression passes it.
+  # D-197 (#1394): a branch runs its own copy of every workflow but this one, with the repository's
+  # secrets, so no other names the App's key or mints with it.
+  test "no workflow or action but the CI token workflow names the CI App's key or mints a token" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ ~r/EHOS_CI_APP_|create-github-app-token/,
+          do: file
+
+    assert naming == [".github/workflows/ci-token.yml"]
+  end
+
   test "no workflow or action but the CI token workflow names the ci-app environment" do
     naming =
       for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
