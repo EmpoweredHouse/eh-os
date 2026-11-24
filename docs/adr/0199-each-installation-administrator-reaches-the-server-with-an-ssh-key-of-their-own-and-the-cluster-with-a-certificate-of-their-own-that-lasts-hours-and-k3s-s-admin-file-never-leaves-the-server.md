@@ -240,12 +240,15 @@ server, none through `tofu apply`:
    stops working at the restart after `rotate-ca`:
    - It checks that the disk has room for the copy below.
    - It records the replica counts of EHOS's governance plane and operator in an annotation on each
-     Deployment, a whole number from 0 to 10, and scales both to zero, so that no EHOS decision is written to the cluster until
-     the step ends.
+     Deployment, a whole number from 0 to 10, with the fingerprint of the client CA in force, and
+     scales both to zero. It waits until no pod of either Deployment is left, so that no EHOS
+     decision is written to the cluster until the step ends; a wait longer than 5 minutes is a
+     failure, which undoes the step as below.
    - It stops k3s and copies `/var/lib/rancher/k3s/server` aside whole, in a folder only root reads
      that never leaves the server: the CAs in `tls`, the server token, the secrets-encryption key
      in `cred`, and the datastore in `db`, where `rotate-ca` and `token rotate` write the bootstrap
-     data. It marks the copy complete once it is whole, and then starts k3s.
+     data. It marks the copy complete once it is whole, and then starts k3s. Deleting the copy,
+     in any path below, removes that mark first, so a copy partly deleted is never complete.
    - It replaces the client CA with a new CA, with a key of its own, through
      `k3s certificate rotate-ca` (`--path`, and `--force`, since the new CA is not cross-signed),
      and restarts k3s, which writes the new CA to disk and issues k3s's own client certificates
@@ -267,11 +270,15 @@ server, none through `tofu apply`:
      annotations, and fails, saying that the shared certificate is trusted again and the step
      must run again. When they fail, it keeps the copy and says where it is and that the cluster
      did not come back. The copy loses what other controllers, such as CloudNativePG's or
-     cert-manager's, wrote since it was taken; it loses no EHOS decision, since EHOS wrote none.
-   - Run again, the command decides from the client CA on the disk. If it differs from the
-     copy's, and the checks pass, it finishes: scale back, delete the copy, remove the
-     annotations. If it is still the copy's, it undoes as above. A copy without the annotations
-     is deleted, never put back. Annotations without a copy only scale EHOS back. A count outside
+     cert-manager's, wrote since it was taken, and what a person changed in the cluster meanwhile;
+     it loses no EHOS decision, since EHOS wrote none. The user accepted that loss, which only a
+     failed step causes, over a step that leaves a cluster nobody can reach. The guide says to
+     change nothing in the cluster while the step runs.
+   - Run again, the command starts k3s if it is stopped, and decides from the client CA on the
+     disk against the fingerprint in the annotations. If it differs, and the checks pass, it
+     finishes: scale back, delete the copy, remove the annotations. If it is still the recorded
+     one, it undoes as above, putting the copy back only when it is complete. A copy without the
+     annotations is deleted, never put back. Annotations without a copy only scale EHOS back. A count outside
      0 to 10 is refused and reported. `ehosctl doctor` reports EHOS scaled to zero by the step, and
      a copy left on the disk.
 
