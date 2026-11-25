@@ -1,15 +1,20 @@
 # Run by test/cluster/external_resource_test.exs in the governance pod, with `bin/ehos eval`, after a
-# prelude that binds `action`, `environment`, and for "deploy" `resource`, `image` and `manifest`,
-# and after administrator.exs and environment.exs. The release is not started there, so this starts
-# Ehos.PubSub, which a decision broadcasts its moves on, and opens the repository itself, as
-# Ehos.Release does. It prints one line, `OUTSIDE <json>`.
+# prelude that binds `action`, `environment`, and for "deploy" and "deploy_owned" `resource`,
+# `image` and `manifest`, and after administrator.exs and environment.exs. The release is not
+# started there, so this starts Ehos.PubSub, which a decision broadcasts its moves on, and opens
+# the repository itself, as Ehos.Release does. It prints one line, `OUTSIDE <json>`.
 #
 # - `"deploy"`: deploys the image with the manifest, as an administrator through
 #   `Ehos.Deployments.deploy/5` as the console does, in `environment`, ephemeral and of no
 #   application, as only the release command makes one (D-98), whose default PostgreSQL is
 #   `resource`, a database outside the installation the chart lists (D-170). The resource is
 #   classified to serve non-production environments unless it is already; one classified otherwise
-#   stops the script, since a class is set once. Prints the deployment.
+#   stops the script, since a class is set once. Prints the deployment. Its data is kept when the
+#   environment goes: only an ephemeral environment of an application has it dropped (D-100).
+# - `"deploy_owned"`: the same, in `environment` made as `EnvironmentLifecycle.create_ephemeral/2`
+#   makes one for the manifest's application, from the template `outside-<resource>`, whose
+#   default PostgreSQL is `resource`. Its data is dropped when the environment goes, so its
+#   teardown waits for the database (D-100, D-192). The application is registered first.
 # - `"bind"`: makes `environment` as "deploy" does and binds its default PostgreSQL to `resource`,
 #   with no deployment: a resource binding names the resource (D-187). Prints `bound`.
 # - `"remove"`: removes `environment` as the release command does (D-133), when it is there.
@@ -65,16 +70,58 @@ bound = fn admin, there, resource ->
   there
 end
 
+# One of the same name that a run just removed is refused until the operator has let it go, as
+# created_ephemeral waits for it: up to two minutes.
 environment_for = fn name ->
   case Environments.get_environment_by_name(name) do
     nil ->
-      {:ok, created} =
-        Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: name, type: "ephemeral"})
+      Enum.reduce_while(1..60, nil, fn _try, _ ->
+        case Ehos.EnvironmentLifecycle.create(Scope.release(), %{name: name, type: "ephemeral"}) do
+          {:ok, created} ->
+            {:halt, created}
 
-      created
+          {:error, :being_removed} ->
+            Process.sleep(2_000)
+            {:cont, nil}
+
+          {:error, reason} ->
+            raise "#{name} was refused: #{inspect(reason)}"
+        end
+      end) || raise "#{name} was still being removed after two minutes"
 
     existing ->
       kept.(existing)
+  end
+end
+
+owned_environment = fn admin, name, resource, application ->
+  alias Ehos.Environments.Templates
+
+  template_name = "outside-#{resource.name}"
+
+  template =
+    Templates.get_template_by_name(template_name) ||
+      case Templates.create(admin, %{"name" => template_name}) do
+        {:ok, template} -> template
+        {:error, reason} -> raise "the template #{template_name} was refused: #{inspect(reason)}"
+      end
+
+  {:ok, _binding} = Resources.bind_template(admin, template, resource)
+
+  case Environments.get_environment_by_name(name) do
+    nil ->
+      created_ephemeral.(admin, %{
+        "name" => name,
+        "application" => application.name,
+        "template" => template.name
+      })
+
+    %{application_id: id} = existing when id == application.id ->
+      existing
+
+    other ->
+      raise "the environment #{name} is of #{inspect(other.application_id)}, not of " <>
+              application.name
   end
 end
 
@@ -102,6 +149,17 @@ end
         admin = Scope.for_person(administrator.())
         resource = classified.(admin, given.resource)
         there = bound.(admin, environment_for.(given.environment), resource)
+        decided.(Deployments.deploy(admin, there, given.image, given.manifest))
+
+      "deploy_owned" ->
+        admin = Scope.for_person(administrator.())
+        resource = classified.(admin, given.resource)
+
+        {:ok, version, _created_or_known} =
+          Ehos.Applications.submit_manifest(admin, given.manifest)
+
+        application = Repo.get!(Ehos.Applications.Application, version.application_id)
+        there = owned_environment.(admin, given.environment, resource, application)
         decided.(Deployments.deploy(admin, there, given.image, given.manifest))
 
       "bind" ->
