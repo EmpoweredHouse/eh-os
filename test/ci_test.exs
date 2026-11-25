@@ -221,19 +221,25 @@ defmodule Ehos.CITest do
   # D-200: EHOS's own applications compile from nothing in every job, so a cache hides none of
   # their warnings.
   test "a cache of _build holds the dependencies' build, never EHOS's own applications" do
+    # actions/cache archives a directory it is given whole, whatever a `!` pattern removes below it:
+    # each directory under lib/ is listed on its own, so the exclusions apply.
     builds =
       for {name, job} <- jobs(),
           Map.has_key?(job, "steps"),
           paths <- cache_paths(job),
-          lib <- Enum.filter(paths, &String.ends_with?(&1, "/lib")),
-          do: {name, lib, Enum.filter(paths, &String.starts_with?(&1, "!" <> lib))}
+          lib <- Enum.filter(paths, &String.contains?(&1, "/lib")),
+          not String.starts_with?(lib, "!"),
+          do:
+            {name, lib,
+             Enum.filter(paths, &String.starts_with?(&1, "!" <> String.trim_trailing(lib, "*")))}
 
     assert Enum.sort(builds) == [
-             {"check", "_build/test/lib", ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
-             {"check", "tools/ehos_dev/_build/test/lib",
+             {"check", "_build/test/lib/*", ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
+             {"check", "tools/ehos_dev/_build/test/lib/*",
               ~w(!tools/ehos_dev/_build/test/lib/ehos_dev)},
-             {"cluster", "_build/test/lib", ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
-             {"conformance", "_build/conformance/lib",
+             {"cluster", "_build/test/lib/*",
+              ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
+             {"conformance", "_build/conformance/lib/*",
               ~w(!_build/conformance/lib/ehos !_build/conformance/lib/ehos_dev)}
            ]
   end
