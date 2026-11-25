@@ -736,8 +736,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
       await_fit("stand-in-gone")
 
+      # D-100: only an ephemeral environment of an application has its data dropped, so only its
+      # teardown waits for the database (#1825).
       outside_eval!(
-        action: "deploy",
+        action: "deploy_owned",
         environment: environment,
         resource: "stand-in-gone",
         image: ServerCheck.ledger_image(),
