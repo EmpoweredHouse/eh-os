@@ -13,6 +13,8 @@ the Confirmations of [D-161](0161-an-ephemeral-environment-gets-role-bindings-an
 and [D-177](0177-a-session-opened-alone-signs-in-within-2-seconds-and-50-opened-together-within-30-seconds-while-cloudnativepg-makes-their-roles.md),
 and [releases.md](../releases.md) ([D-91](0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).*
 
+*Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* the core runs in two shards, a run with `full` runs Cluster alone, and each shard restores the dependencies' build from a cache.
+
 ## Context and problem statement
 
 CI's Cluster job took 24 minutes a run when D-74 was written, 48 to 58 minutes on 15 October 2026

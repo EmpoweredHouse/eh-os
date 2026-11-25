@@ -118,7 +118,9 @@ defmodule Ehos.CITest do
     # A label starts no run of its own: one would make each job's check run again, skipped, and
     # hide a failed one on the pull request's page. A labelled pull request's next push runs it.
     refute "labeled" in on["pull_request"]["types"]
-    assert Map.keys(on["workflow_dispatch"]["inputs"]) |> Enum.sort() == ~w(commit full)
+
+    assert Map.keys(on["workflow_dispatch"]["inputs"]) |> Enum.sort() ==
+             ~w(cluster_only commit full)
 
     assert jobs()["cluster"]["if"] =~
              ~r/\(github.event_name == 'workflow_dispatch' \|\| github.event_name == 'schedule'\)\s+&& github.ref == 'refs\/heads\/main'/
@@ -139,6 +141,122 @@ defmodule Ehos.CITest do
 
     %{"concurrency" => concurrency} = YamlElixir.read_from_file!(@workflow)
     assert concurrency["group"] =~ "inputs.commit || github.sha"
+  end
+
+  # D-200: Cluster on a pull request costs most of CI's minutes, so it runs only where the gate
+  # reads its result.
+  test "Cluster runs on a pull request on the condition the Cluster gate waits on" do
+    cluster = jobs()["cluster"]["if"]
+
+    assert cluster =~
+             "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'"
+
+    assert cluster =~
+             ~r/needs.changes.outputs.code == 'true'\s+&& contains\(github.event.pull_request.labels.\*.name, 'cluster-full'\)/
+
+    refute cluster =~ ~r/needs.changes.outputs.code == 'true'\)/
+
+    assert jobs()["cluster-gate-opens"]["steps"] |> hd() |> get_in(["env", "FULL"]) =~
+             "contains(github.event.pull_request.labels.*.name, 'cluster-full') && needs.changes.outputs.code == 'true'"
+  end
+
+  # D-200: a push of prose alone runs no code job but Check, for docs/. It is compared with the
+  # newest commit before it that a push run passed, since GitHub replaces a pending run and its
+  # push would otherwise go unchecked.
+  test "a push to main runs the code jobs only when it changes code since the last run that passed" do
+    changes = jobs()["changes"]
+    [checkout, base, filter] = changes["steps"]
+
+    assert changes["if"] == "github.event_name == 'pull_request' || github.event_name == 'push'"
+    assert checkout["if"] == "github.event_name == 'push'"
+
+    assert checkout["with"] == %{
+             "fetch-depth" => 0,
+             "filter" => "blob:none",
+             "persist-credentials" => false
+           }
+
+    assert base["if"] == "github.event_name == 'push'"
+    assert base["run"] =~ "actions/workflows/ci.yml/runs?branch=main&event=push&status=success"
+    # A rerun of an older run takes a commit before its own, never a later one.
+    assert base["run"] =~ ~s("$sha" != "$GITHUB_SHA")
+    assert base["run"] =~ ~s(git merge-base --is-ancestor "$sha" "$GITHUB_SHA")
+    # A failed request stops the step with gh's own error, not as "no run passed".
+    assert base["run"] =~ ~s(passed=$(gh api)
+
+    assert base["run"] =~
+             ~s(echo "::error::No push run of CI passed on a commit before $GITHUB_SHA"\nexit 1)
+
+    assert filter["with"]["base"] == "${{ steps.base.outputs.sha }}"
+
+    for job <- ~w(check conformance image) do
+      assert jobs()[job]["needs"] == "changes"
+
+      assert jobs()[job]["if"] =~
+               "needs.changes.result != 'success' || needs.changes.outputs.code == 'true'"
+
+      refute jobs()[job]["if"] =~ "'push'"
+    end
+  end
+
+  # D-200: the run after a merge tests Cluster, which the push did not run; the push ran the rest.
+  test "a run for Cluster alone, or a full run, runs no job but Cluster's" do
+    %{"jobs" => %{"start" => %{"steps" => [start]}}} =
+      YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
+
+    assert start["run"] == "gh workflow run ci.yml --ref main -f cluster_only=true"
+
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
+    on_their_own_events = ~w(changes cluster-gate-opens cluster-gate-closes)
+
+    for {name, job} <- jobs(), name not in (cluster_jobs ++ on_their_own_events) do
+      assert job["if"] =~ "!(inputs.cluster_only || inputs.full)",
+             "#{name} runs for Cluster alone"
+    end
+
+    assert jobs()["publish"]["needs"] == "image"
+    assert jobs()["publish-index"]["needs"] == "publish"
+    refute jobs()["changes"]["if"] =~ "workflow_dispatch"
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(jobs()[job]["if"] =~ "github.event_name == 'pull_request'")
+  end
+
+  # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
+  test "the core runs in two shards" do
+    [json] =
+      Regex.run(~r/^\s*core='(\[.*?\])'/ms, steps_run(jobs()["cluster-plan"]),
+        capture: :all_but_first
+      )
+
+    assert json |> JSON.decode!() |> Enum.map(&{&1["partition"], &1["partitions"]}) ==
+             [{"1", "2"}, {"2", "2"}]
+  end
+
+  # D-200: EHOS's own applications compile from nothing in every job, so a cache hides none of
+  # their warnings.
+  test "a cache of _build holds the dependencies' build, never EHOS's own applications" do
+    # actions/cache archives a directory it is given whole, whatever a `!` pattern removes below it:
+    # each directory under lib/ is listed on its own, so the exclusions apply.
+    builds =
+      for {name, job} <- jobs(),
+          Map.has_key?(job, "steps"),
+          paths <- cache_paths(job),
+          lib <- Enum.filter(paths, &String.contains?(&1, "/lib")),
+          not String.starts_with?(lib, "!"),
+          do:
+            {name, lib,
+             Enum.filter(paths, &String.starts_with?(&1, "!" <> String.trim_trailing(lib, "*")))}
+
+    assert Enum.sort(builds) == [
+             {"check", "_build/test/lib/*", ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
+             {"check", "tools/ehos_dev/_build/test/lib/*",
+              ~w(!tools/ehos_dev/_build/test/lib/ehos_dev)},
+             {"cluster", "_build/test/lib/*",
+              ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
+             {"conformance", "_build/conformance/lib/*",
+              ~w(!_build/conformance/lib/ehos !_build/conformance/lib/ehos_dev)}
+           ]
   end
 
   test "a release stops unless every tier of the cluster tests passed on its commit" do
@@ -349,6 +467,15 @@ defmodule Ehos.CITest do
     json |> JSON.decode!() |> Enum.map(& &1["only"]) |> Enum.uniq()
   end
 
+  defp filter_step, do: Enum.find(jobs()["changes"]["steps"], &(&1["id"] == "filter"))
+
+  defp cache_paths(%{"steps" => steps}) do
+    for %{"with" => %{"path" => paths}} = step <- steps,
+        action(step) == "actions/cache",
+        paths =~ "_build/",
+        do: String.split(paths, "\n", trim: true)
+  end
+
   defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
 
   defp job_names do
@@ -363,9 +490,7 @@ defmodule Ehos.CITest do
   defp listed_globs(names), do: names |> filter_paths() |> Enum.map(&glob/1)
 
   defp filter_paths(names) do
-    %{"jobs" => %{"changes" => %{"steps" => [%{"with" => %{"filters" => filters}}]}}} =
-      YamlElixir.read_from_file!(@workflow)
-
+    %{"with" => %{"filters" => filters}} = filter_step()
     filters = YamlElixir.read_from_string!(filters)
 
     for name <- names,

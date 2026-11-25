@@ -17,6 +17,8 @@ Cluster passed on its head, and a merge that touches those paths starts Cluster 
 
 *Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the Cluster job runs in shards: on a pull request the core, the modules tagged `:cluster`, and on `main` each night, by hand with `full` or on a pull request with the label `cluster-full`, every tier.
 
+*Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* Cluster on a pull request runs only when D-176's gate waits for it, and on a push to `main` the code jobs run only when the push changes code, as on a pull request.
+
 Takes up what [D-25](0025-one-repository-for-specification-and-code.md) left open: "CI can skip
 code jobs for changes under `docs/` alone".
 
