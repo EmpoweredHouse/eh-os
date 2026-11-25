@@ -7,6 +7,28 @@ consulted: [ehos-tools packages/ehos_platform/lib/ehos_platform/server.ex; deplo
 
 # D-199 · Each installation administrator reaches the server with an SSH key of their own and the cluster with a certificate of their own that lasts hours, and k3s's admin file never leaves the server
 
+*Amended on 25 November 2026
+([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)):* how the first administrator is
+named, and how a workstation knows which administrator it is. The rest of the outcome stands.
+
+- **The first administrator** (under "Cluster access") is named by `--administrator`, else by
+  their user name on the workstation: `USER`, else `LOGNAME`, in lowercase, every character other
+  than a letter, a digit or a hyphen made a hyphen, from the first letter on, at most 31
+  characters. `up` refuses, before it changes anything, to make a new server with no name it can
+  use, and names nobody by default on a server that an `up` with another user name made, as in a
+  copied folder, or that has an administrator already. The default is `ehosctl`'s: eh-os's own Mix tasks name the first administrator only by
+  `--administrator`, until the CSR path has run on a real server.
+- **`tunnel` sets the administrator** (under "An administrator is a name and an SSH key on the
+  server") from the line in `authorized_keys` that holds this workstation's public key, with or
+  without `--administrator`, which only checks that the line it names holds that key. So nobody
+  runs `tunnel --administrator <name>` after `admin add` or in "Existing installations": `tunnel`
+  replaces what a copied folder records, and takes a person's new id when they were removed and
+  added again.
+- **Until step 3 of "Existing installations"**, a workstation whose key is on no person's line
+  (the `shared` line, a line that names nobody, or GCP's guest agent's line) still gets a copy of
+  `k3s.yaml`, with a warning, so that a person not added yet keeps working; step 3 ends what that
+  copy can do.
+
 Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
 and [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
 what `ehosctl server tunnel` writes, and who is on the server's SSH.
