@@ -78,7 +78,7 @@ short:
   service agreement holds reach a utility service, on the ports it serves
   ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)). Whether a workload reaches the node, and the cloud's metadata
   service, no test has tried ([#1391](https://github.com/EmpoweredHouse/eh-os/issues/1391)).
-- **The database.** The resources EHOS runs are PostgreSQL instances that CloudNativePG runs in the data's
+- **The database.** The resources EHOS runs are PostgreSQL instances, made by CloudNativePG in the data's
   namespace: by default one for production environments, one for the others. A workload reaches
   only the instance its application is bound to, on the database's port, over TLS. Each application
   has its own schema and roles there, and EHOS's own database is apart from both

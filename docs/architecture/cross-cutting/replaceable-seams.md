@@ -47,7 +47,8 @@ never the implementation behind them: `ehos.yaml` names a kind of need, never a 
 or a hostname ([what a workload asks for](../operation/ehos-yaml.md)). So swapping a seam would
 change EHOS and the installation, not the applications. The databases applications get show it
 once: an application bound to a database outside the installation runs unchanged, with the same
-`ehos.yaml` and the same variables it is given, which name another host and another CA
+`ehos.yaml` and the same variables it is given: its connection names another host, and its CA
+file holds that database's CA
 ([a database outside the installation](../operation/resources-and-schemas.md#a-database-outside-the-installation)).
 No other seam has a second implementation yet.
 
