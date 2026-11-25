@@ -862,8 +862,8 @@ there, and drops them with an ephemeral environment. This section is for the adm
 installation, who is also an administrator of that database. The
 [glossary](architecture/glossary.md) defines the words of EHOS.
 
-> **Nobody has checked RDS yet.** The check of EHOS passed on a Cloud SQL instance. On RDS, a line
-> of the check that the server cannot pass refuses every deployment there
+> **Nobody has checked RDS yet.** The check of EHOS passed on a Cloud SQL instance. If a line of the
+> check cannot pass on RDS, EHOS refuses every deployment there
 > ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)).
 
 EHOS does not take a backup of such a database and does not restore it. EHOS opens no data session

@@ -552,7 +552,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp listed(runner, progress, cluster, dir, range) do
-    progress.({:step, "Listing #{@name} in the release, with the development flag"})
+    progress.({:step, "Listing #{@name} in the release"})
     values = Path.join(dir, "values.json")
     File.write!(values, Jason.encode!(entry(File.read!(Path.join(dir, "ca.crt")), range)))
 

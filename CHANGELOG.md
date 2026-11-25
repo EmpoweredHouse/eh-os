@@ -18,9 +18,9 @@ GitHub (`docs/releases.md`).
   provider takes the backups. The chart no longer needs `dataResources.externalUnderDevelopment`,
   and ignores it. The check passed on Cloud SQL; nobody has checked RDS yet (#1859).
   `docs/INSTALLING.md`, "Use a database outside the installation", says how.
-- An entry of `dataResources.external` takes `gone: true` when its database is gone for good. EHOS
-  then checks nothing there, binds nothing new there, and the teardown of an ephemeral environment bound to it
-  drops nothing there. The audit record names what each teardown left (`resource.left`), and the
+- An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
+  EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
+  environment bound to it drops nothing there. The audit record names what each teardown left (`resource.left`), and the
   console shows the database as Gone. An upgrade that marks a database gone while an environment
   that is not removed is bound to it is refused before it changes anything.
 - The audit record now keeps a tunnel that EHOS refuses for a data session, as

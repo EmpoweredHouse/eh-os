@@ -61,6 +61,16 @@ tests:
       - hasDocuments:
           count: 2
 
+  - it: takes the list with the former development flag that an installation still holds
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - *billing
+    asserts:
+      - hasDocuments:
+          count: 2
+
   - it: refuses one name in both lists
     set:
       dataResources.postgres:

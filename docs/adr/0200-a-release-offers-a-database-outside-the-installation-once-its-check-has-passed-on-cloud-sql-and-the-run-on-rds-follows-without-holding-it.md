@@ -54,8 +54,9 @@ ran, and the guide names the provider where it did not.
 - Bad, because a release offers the feature on RDS unchecked: a line of the check that RDS cannot
   pass refuses every deployment there, and nothing says so before the check runs. Mitigation: the
   guide, the chart's README and the changelog say that RDS has not been checked, and link #1859.
-- Bad, because the threat model's rows for a database outside the installation are not written yet.
-  Mitigation: the plan's last step writes them, as it did before.
+- Bad, because the picture of the threat model does not show the boundaries of a database outside
+  the installation yet; its table has their rows. Mitigation: the plan's last step adds them to the
+  picture.
 - Neutral: an installation that holds `dataResources.externalUnderDevelopment` keeps it in its
   values, and the chart ignores it. `ehosctl` keeps passing it, which EHOS 0.30.0 and 0.31.0 still
   need.
