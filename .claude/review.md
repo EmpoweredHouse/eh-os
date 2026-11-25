@@ -333,6 +333,11 @@ Look for these on purpose; each one has already happened here.
 - Req's `connect_options` given by a caller replace the library's whole, its `timeout` included.
 - A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
   included.
+- actions/cache archives a directory listed in `path` whole: a `!` pattern removes only an entry the
+  list names. #1858's first cache listed `_build/test/lib` and excluded `!_build/test/lib/ehos`, and
+  cached EHOS's own build all the same; list the children (`_build/test/lib/*`).
+- A push run's base found from CI's own runs must be a commit before the run's own: a rerun of an
+  older run that takes the newest passed commit sees no change and skips its jobs (#1858).
 
 **The console** ([docs/DESIGN.md](../docs/DESIGN.md))
 
