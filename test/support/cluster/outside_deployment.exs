@@ -1,8 +1,8 @@
 # Run by test/cluster/external_resource_test.exs in the governance pod, with `bin/ehos eval`, after a
-# prelude that binds `action`, `environment`, and for "deploy" `resource`, `image` and `manifest`,
-# and after administrator.exs and environment.exs. The release is not started there, so this starts
-# Ehos.PubSub, which a decision broadcasts its moves on, and opens the repository itself, as
-# Ehos.Release does. It prints one line, `OUTSIDE <json>`.
+# prelude that binds `action`, `environment`, and for "deploy" and "deploy_owned" `resource`,
+# `image` and `manifest`, and after administrator.exs and environment.exs. The release is not
+# started there, so this starts Ehos.PubSub, which a decision broadcasts its moves on, and opens
+# the repository itself, as Ehos.Release does. It prints one line, `OUTSIDE <json>`.
 #
 # - `"deploy"`: deploys the image with the manifest, as an administrator through
 #   `Ehos.Deployments.deploy/5` as the console does, in `environment`, ephemeral and of no
