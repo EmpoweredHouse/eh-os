@@ -102,10 +102,13 @@ cluster is outside EHOS, by design. Two rows are not in the picture either. The 
 admits SSH only from the addresses that `ehosctl server up` is given or finds. Where the console
 is behind the ingress controller, its listeners admit, of the cluster's pods, the ingress
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
-Security, can reach them too. The rows of a database outside the installation, in the table
-below, are not in the picture yet; the last step of
-[the plan](../../plans/a-database-outside-the-installation-as-a-resource.md#8--close-the-plan)
-adds them.
+Security, can reach them too. The boundaries of a database outside the installation are not in
+this picture, which holds as many connectors as one picture may. Their rows are in the table
+below, and its Open column says what does not hold, among it what a compromised operator can do
+through EHOS's Jobs. The picture of
+[what signs in to that database](../operation/resources-and-schemas.md#a-database-outside-the-installation)
+shows how a workload, EHOS's Jobs and a person sign in there. It marks no guard, and it leaves out
+the operator's report of the database's check to the governance plane.
 
 ### Where people come in
 
