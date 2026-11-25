@@ -9,25 +9,47 @@ consulted: [ehos-tools packages/ehos_platform/lib/ehos_platform/server.ex; deplo
 
 *Amended on 25 November 2026
 ([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)):* how the first administrator is
-named, and how a workstation knows which administrator it is. The rest of the outcome stands.
+named, how a workstation knows which administrator it is, and when `tunnel` still copies
+`k3s.yaml`. It changes the sentences named below; the rest of the outcome stands.
 
-- **The first administrator** (under "Cluster access") is named by `--administrator`, else by
-  their user name on the workstation: `USER`, else `LOGNAME`, in lowercase, every character other
-  than a letter, a digit or a hyphen made a hyphen, from the first letter on, at most 31
-  characters. `up` refuses, before it changes anything, to make a new server with no name it can
-  use, and names nobody by default on a server that an `up` with another user name made, as in a
-  copied folder, or that has an administrator already. The default is `ehosctl`'s: eh-os's own Mix tasks name the first administrator only by
-  `--administrator`, until the CSR path has run on a real server.
+- **The first administrator** (under "Cluster access: a certificate of one's own, for 12 hours")
+  is named by `--administrator`, else by their user name on the workstation, which `ehosctl`
+  reads from `USER`, else `LOGNAME`. The name is the user name in lowercase, every character
+  other than `a` to `z`, a digit or a hyphen made a hyphen, several hyphens made one, from the
+  first letter on, at most 31 characters, with no hyphen at the end; `shared`, or nothing left,
+  is no name. `up` refuses to make a new server with no name it can use before it changes
+  anything, and refuses once the apply is done when the apply made the server again, as after
+  `down`.
+- **Only the person whose `up` made the server is named by it.** `up` marks the server it made
+  with the maker's own name, in `installation.json`, until someone is named. A copied folder
+  carries that mark. On a server whose mark holds another user name, `up` names nobody by
+  default and refuses `--administrator`; on one that has an administrator already, it names
+  nobody by default. A user name proves
+  nothing, so the mark stops mistakes, not people: two people with one user name are one person
+  to it ([ehos-tools#1120](https://github.com/EmpoweredHouse/ehos-tools/issues/1120)).
+- **The default comes from `ehosctl`.** `EhosPlatform.Server.up/1` names by default only when its
+  caller gives it a user name. eh-os's server check runs `ehosctl server up`, so once its pin
+  is raised it names the runner's user, and its `tunnel` runs the CSR path on a real server.
 - **`tunnel` sets the administrator** (under "An administrator is a name and an SSH key on the
-  server") from the line in `authorized_keys` that holds this workstation's public key, with or
-  without `--administrator`, which only checks that the line it names holds that key. So nobody
-  runs `tunnel --administrator <name>` after `admin add` or in "Existing installations": `tunnel`
+  server") from the line in `authorized_keys` that holds the public key in the `.pub` file beside
+  this workstation's SSH key, with or without `--administrator`. `--administrator` checks that
+  the line it names holds that key, and chooses when two lines do. So a person need not run
+  `tunnel --administrator <name>` after `admin add` or in "Existing installations": `tunnel`
   replaces what a copied folder records, and takes a person's new id when they were removed and
-  added again.
-- **Until step 3 of "Existing installations"**, a workstation whose key is on no person's line
-  (the `shared` line, a line that names nobody, or GCP's guest agent's line) still gets a copy of
-  `k3s.yaml`, with a warning, so that a person not added yet keeps working; step 3 ends what that
-  copy can do.
+  added again. The login does not prove that the person holds the key in the `.pub` file, so
+  the name stops mistakes, not people, as the CSR check does
+  ([ehos-tools#1129](https://github.com/EmpoweredHouse/ehos-tools/issues/1129)).
+- **`tunnel` still copies `k3s.yaml` while the server keeps the shared key**: a line named
+  `shared`, or the provisioning key on a line that names nobody, cloud-init's or GCP's guest
+  agent's. Then a workstation whose key is on no person's line gets the copy, with a warning,
+  so that a person not added yet keeps working. Once the server keeps neither, `tunnel` refuses
+  such a key. This narrows "`ehosctl` never copies it off the server again" (under "k3s's admin
+  file stays on the server, for break-glass"), "no copy of k3s's admin file ever leaves it"
+  (under "Existing installations") and "`tunnel` stops reading `k3s.yaml`" (Consequences) to a
+  server that keeps no shared key. A new server whose `up` named nobody keeps the provisioning
+  key on cloud-init's line, so it allows the copy until a person is named. A copy is a
+  `system:masters` certificate for up to a year; step 3 of "Existing installations" ends what it
+  can do.
 
 Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
 and [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
