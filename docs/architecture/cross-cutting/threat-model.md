@@ -104,9 +104,11 @@ is behind the ingress controller, its listeners admit, of the cluster's pods, th
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
 Security, can reach them too. The boundaries of a database outside the installation are not in
 this picture, which holds as many connectors as one picture may. Their rows are in the table
-below, and the picture of
+below, and its Open column says what does not hold, among it what a compromised operator can do
+through EHOS's Jobs. The picture of
 [what signs in to that database](../operation/resources-and-schemas.md#a-database-outside-the-installation)
-shows them.
+shows how a workload, EHOS's Jobs and a person sign in there. It marks no guard, and it leaves out
+the operator's report of the database's check to the governance plane.
 
 ### Where people come in
 

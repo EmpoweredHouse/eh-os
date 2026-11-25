@@ -40,20 +40,23 @@ models, which a proposed record designs
 ([D-182](../../adr/0182-an-application-reaches-an-ai-model-through-a-model-gateway-open-source-litellm-that-ehos-alone-configures-with-a-key-and-a-budget-that-a-model-agreement-gives-it-in-one-environment.md)),
 and a gateway for outside systems, which has no record.
 
-## Why it holds even unproven
+## Why it holds, and where it is shown
 
 What an application depends on is its contract, its `ehos.yaml` and the credentials EHOS issues,
 never the implementation behind them: `ehos.yaml` names a kind of need, never a provider, a cluster
 or a hostname ([what a workload asks for](../operation/ehos-yaml.md)). So swapping a seam would
 change EHOS and the installation, not the applications. The databases applications get show it
 once: an application bound to a database outside the installation runs unchanged, with the same
-`ehos.yaml` and the same connection it is given
+`ehos.yaml` and the same variables it is given, which name another host and another CA
 ([a database outside the installation](../operation/resources-and-schemas.md#a-database-outside-the-installation)).
 No other seam has a second implementation yet.
 
 ## Where what runs falls short
 
-- **One seam has a second implementation**: the databases applications get. No other seam in
+- **One seam has a second implementation**: the databases applications get. It serves a
+  workload's connection; a person's data session through EHOS is not served there
+  ([resources and schemas](../operation/resources-and-schemas.md#a-database-outside-the-installation)).
+  No other seam in
   EHOS, ehos_contract or ehos-tools has one. The server under an installation can be made in four
   clouds, all running k3s, and two of them have made a real server
   ([installation and upgrade](../platform/installation-and-upgrade.md)).
