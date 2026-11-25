@@ -393,7 +393,12 @@ checks the workflows (`actionlint`, `zizmor`).
   otherwise only when Cluster passes on the pull request's current head. Do not merge past it with
   `gh pr merge --admin`: push again, or rerun Cluster. A pull request retargeted to `main`
   has no gate until a new run: push again, or close and reopen it.
-- Cluster on a pull request runs the core, the cluster test modules tagged `:cluster`, in shards
+- Cluster runs on a pull request only when the gate waits for it: the pull request touches those
+  paths, or has the label `cluster-full`
+  ([D-200](docs/adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
+  A pull request that changes other code gets no Cluster run. The nightly run on `main` finds a
+  cluster test that it breaks.
+- Cluster on a pull request runs the core, the cluster test modules tagged `:cluster`, in two shards
   ([D-183](docs/adr/0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md)).
   The modules tagged `:cluster_load`, `:cluster_failover`, `:cluster_full` and
   `:public_certificates` run on `main` each night and before a release. When a change touches one
@@ -402,7 +407,9 @@ checks the workflows (`actionlint`, `zizmor`).
   alone starts no run. A red nightly run opens
   the issue "Cluster fails on main".
 - A merge that touches those paths starts CI by hand on `main` (the `Cluster on main` workflow),
-  and a red Cluster there opens the issue "Cluster fails on main". When a step ends, Cluster runs
+  which runs Cluster alone, and a red Cluster there opens the issue "Cluster fails on main". A push
+  to `main` runs Check, Conformance and Image only when it changes code since the last push that
+  CI passed, so a commit of prose alone publishes no image. When a step ends, Cluster runs
   once on `main` (`gh workflow run CI --ref main`) if no merge started it on the step's last
   commit. A failure on `main` is fixed before the next step starts (the user, 12 October 2026).
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records

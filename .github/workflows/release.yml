@@ -163,8 +163,9 @@ jobs:
             echo "::warning::No run of CI on main passed every tier of the cluster tests on $COMMIT yet; a release of it would stop here."
           fi
 
-      # CI publishes an index for every commit of main, tagged `sha-<commit>`, and annotates it with
-      # the commit it was built from. A release names the one already built and scanned, by its
+      # CI publishes an index for each commit of main that changes code (D-200), tagged
+      # `sha-<commit>`, and annotates it with the commit it was built from; a version commit changes
+      # mix.exs and the chart, so it always has one. A release names the one already built and scanned, by its
       # digest; without it, or with another commit's, nothing is published. The registry's
       # credential lives in a directory of its own and is removed at the end of the step.
       - id: image

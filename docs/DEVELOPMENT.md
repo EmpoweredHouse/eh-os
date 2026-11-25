@@ -316,8 +316,10 @@ with `env create --no-role-bindings`. The tests read in EHOS what each preview g
 one before they make the next. The template is kept, and the next run sets its
 entries again.
 
-CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
-`main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
+CI's `Cluster` job runs on a pull request that is not a draft and that touches what Cluster installs
+or runs, or has the label `cluster-full`. It never runs on a push to `main`
+([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md),
+[D-200](adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
 `mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
 fetches EHOS's own dependencies, the ehosctl release and, in the full tier, `ledger`'s dependencies.
