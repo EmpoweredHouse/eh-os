@@ -16,8 +16,8 @@ GitHub (`docs/releases.md`).
   `ehosctl resources add-database`, and bind it in an environment. EHOS checks the database, makes
   each application's schema and roles there, and drops them with an ephemeral environment. EHOS
   does not back up or restore the database: the administrator of the installation arranges its
-  backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and ignores it. The check passed on Cloud
-  SQL; nobody has checked RDS yet (#1859).
+  backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and
+  ignores it. The check passed on Cloud SQL; nobody has checked RDS yet (#1859).
   `docs/INSTALLING.md`, "Use a database outside the installation", says how.
 - An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
   EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
