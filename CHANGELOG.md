@@ -20,9 +20,10 @@ GitHub (`docs/releases.md`).
   `docs/INSTALLING.md`, "Use a database outside the installation", says how.
 - An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
   EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
-  environment bound to it drops nothing there. The audit record names what each teardown left (`resource.left`), and the
-  console shows the database as Gone. An upgrade that marks a database gone while an environment
-  that is not removed is bound to it is refused before it changes anything.
+  environment bound to it drops nothing there. The audit record names what each teardown left
+  (`resource.left`), and the console shows the database as Gone. An upgrade that marks a database
+  gone while an environment that is not removed is bound to it is refused before it changes
+  anything.
 - The audit record now keeps a tunnel that EHOS refuses for a data session, as
   `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
   ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
