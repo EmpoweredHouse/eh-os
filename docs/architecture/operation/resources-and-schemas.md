@@ -106,7 +106,7 @@ two roles and its two group roles from a second Job, a rule to the listed ranges
 as on an instance. Their password Secrets in `ehos-data` are named after the application and the
 environment apart, so a binding does not write over those of another binding of other names whose
 schema has the same name, such as `a` in `b-c` and `a-b` in `c`, kept after its environment was
-removed; the roles of that binding refuse it in the second Job ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md)); a bound session is ended without a role. When an ephemeral environment is
+removed; the roles of that binding refuse it in the second Job ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md)); a binding of the same application and environment on another database outside the installation still has the same names, and [D-202](../../adr/0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-database-never-writes-over-a-kept-one.md), proposed, would add the database's name to them; a bound session is ended without a role. When an ephemeral environment is
 taken down, the second Job checks that the binding's roles are ones it marked to drop, a Job
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
 and the operator deletes their passwords; production keeps its data, as on an
