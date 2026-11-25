@@ -9,7 +9,8 @@ on:
   # Every job, and on main Cluster too, started by hand: how main is cluster-tested at a given
   # commit, for a stage's evidence or after merges that did not wait for Cluster (D-74). With
   # `full`, Cluster runs every tier (D-183); with `commit`, it tests that commit of main, which a
-  # release's version commit needs, since main may move before the run starts.
+  # release's version commit needs, since main may move before the run starts. With `full` or
+  # `cluster_only`, Cluster alone runs (D-200).
   workflow_dispatch:
     inputs:
       full:
@@ -20,6 +21,12 @@ on:
         description: "The whole SHA of the commit of main Cluster tests, with full; empty for the branch's head"
         type: string
         default: ""
+      # D-200: what Cluster on main (cluster-on-main.yml) passes, so the run after a merge runs
+      # Cluster alone; `full` does the same.
+      cluster_only:
+        description: "Run Cluster alone, not the jobs a push to main already ran"
+        type: boolean
+        default: false
   # D-183: the full cluster run on main each night, skipped when one already passed on its head.
   schedule:
     - cron: "17 2 * * *"
@@ -53,26 +60,56 @@ jobs:
   # except the pages the test suite reads (test/ci_test.exs keeps that list whole), Markdown at
   # the root, .claude/, the files directly in .github, its assets/ and ISSUE_TEMPLATE/, and the Docs
   # job's own configuration. A path listed nowhere counts as code, so a new directory is checked
-  # until it is listed. Other events skip this job, and the jobs gated on it then run, as they do
-  # when it fails: a filter that cannot answer skips nothing. D-107: every document under docs/,
-  # which `mix ehos.gen.diagrams --check` reads for the architecture's pages and diagrams, what their
-  # maturity badges are checked against (D-106), and a Mermaid block anywhere. They start the Check
-  # job alone, not Cluster.
+  # until it is listed. Events other than a pull request and a push skip this job, and the jobs
+  # gated on it then run, as they do when it fails: a filter that cannot answer skips nothing.
+  # D-107: every document under docs/, which `mix ehos.gen.diagrams --check` reads for the
+  # architecture's pages and diagrams, what their maturity badges are checked against (D-106), and
+  # a Mermaid block anywhere. They start the Check job alone, not Cluster.
+  # D-200: on a push to main too, so a push of prose alone runs no code job and publishes no image.
+  # It compares the push with the head of the last push run of CI on main that succeeded, not with
+  # the commit before the push: GitHub keeps one pending run in the group of main's pushes and
+  # replaces it, so a push whose run was replaced was never checked, and this run covers it.
   changes:
     name: Changes
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
-      # The filter lists the pull request's files through the API, without a checkout.
+      # On a pull request the filter lists its files through the API, without a checkout.
       pull-requests: read
+      # On a push it reads the history of a checkout, and CI's runs on main.
+      contents: read
+      actions: read
     outputs:
       code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.read_by_tests == 'true' }}
       architecture: ${{ steps.filter.outputs.architecture == 'true' }}
       cluster: ${{ steps.filter.outputs.cluster == 'true' }}
     steps:
+      - id: base
+        if: github.event_name == 'push'
+        name: Find the last commit of main that a push run of CI passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')
+          # No answer fails the job, and every job gated on it runs.
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No push run of CI on main passed"; exit 1; }
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      # The whole history, so the filter finds the commit above without a fetch, which would need
+      # credentials.
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          # On a push, the commit the last passed run checked; on a pull request the API answers.
+          base: ${{ steps.base.outputs.sha }}
           # A file matches a filter only when it matches every pattern in it.
           predicate-quantifier: every
           filters: |
@@ -98,7 +135,8 @@ jobs:
   check:
     name: Check
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
+    # D-200: not in a run for Cluster alone.
+    if: ${{ !cancelled() && github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full) && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -158,12 +196,26 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up --detach --wait
 
-      # Dependencies and dialyzer's PLTs are cached; _build is not, so `mix check` compiles from
-      # scratch and no warning is hidden by a cache.
+      # Dependencies, their build (below, D-200) and dialyzer's PLTs are cached; EHOS's own
+      # applications are not, and `mix check` compiles them with --force, so no warning of theirs is
+      # hidden by a cache.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      # D-200: the dependencies' build, not EHOS's own applications, which compile from nothing on
+      # every run. The key holds what a dependency's build depends on; a job of its own keeps its
+      # own entry, since each builds a different set.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _build/test/lib
+            !_build/test/lib/ehos
+            !_build/test/lib/ehos_dev
+            tools/ehos_dev/_build/test/lib
+            !tools/ehos_dev/_build/test/lib/ehos_dev
+          key: build-check-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
       # D-159: the developer tools' PLT too, which their own project builds. The mix.exs files name
       # the applications each PLT adds, so a change to one makes the PLTs again.
@@ -245,7 +297,7 @@ jobs:
   conformance:
     name: Conformance
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full) && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # A run takes a few minutes; a module that hangs must not hold a runner for six hours.
     timeout-minutes: 30
@@ -278,6 +330,17 @@ jobs:
         with:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      # D-200: the dependencies' build, not EHOS's own applications, which compile from nothing on
+      # every run. The key holds what a dependency's build depends on; a job of its own keeps its
+      # own entry, since each builds a different set.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _build/conformance/lib
+            !_build/conformance/lib/ehos
+            !_build/conformance/lib/ehos_dev
+          key: build-conformance-${{ runner.os }}-${{ runner.arch }}-conformance-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
       # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
       # token as in the Check job (D-72, D-123).
@@ -313,7 +376,7 @@ jobs:
 
   docs:
     name: Docs
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -341,7 +404,7 @@ jobs:
 
   workflows:
     name: Workflows
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -360,7 +423,7 @@ jobs:
   image:
     name: Image (${{ matrix.arch }})
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full) && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -771,10 +834,10 @@ jobs:
             and ($shards | all(.conclusion == "success"))
         run: |
           set -euo pipefail
+          # D-200: two shards, each about 13 minutes of setup and 29 of tests by November's times.
           core='[
-            {"name": "core 1 of 3", "only": "cluster", "partition": "1", "partitions": "3", "timeout": "600000"},
-            {"name": "core 2 of 3", "only": "cluster", "partition": "2", "partitions": "3", "timeout": "600000"},
-            {"name": "core 3 of 3", "only": "cluster", "partition": "3", "partitions": "3", "timeout": "600000"}]'
+            {"name": "core 1 of 2", "only": "cluster", "partition": "1", "partitions": "2", "timeout": "600000"},
+            {"name": "core 2 of 2", "only": "cluster", "partition": "2", "partitions": "2", "timeout": "600000"}]'
           tiers='[
             {"name": "load", "only": "cluster_load", "partition": "", "partitions": "", "timeout": "600000"},
             {"name": "failover", "only": "cluster_failover", "partition": "", "partitions": "", "timeout": "600000"},
@@ -831,19 +894,23 @@ jobs:
   # its distribution and reachable in a browser. This job runs exactly that command.
   cluster:
     name: Cluster (${{ matrix.name }})
-    # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
-    # changes code, on the merge with main, and by hand on main; not again on the push that merges
-    # it, though a push that touches what it installs or runs starts it by hand (D-176,
-    # cluster-on-main.yml). Not by hand on another branch, which may be a bot's whose dependencies
-    # no one reviewed. Its result on a pull request settles the Cluster gate (below), which waits
-    # for every shard. D-183: on main each night, and in shards (Cluster plan, above).
+    # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready, on the
+    # merge with main, and by hand on main; not again on the push that merges it, though a push
+    # that touches what it installs or runs starts it by hand (D-176, cluster-on-main.yml). D-200:
+    # on a pull request only when the Cluster gate (below) waits for it: the pull request touches
+    # what Cluster installs or runs, or is labelled `cluster-full`. Not by hand on another branch,
+    # which may be a bot's whose dependencies no one reviewed. Its result on a pull request settles
+    # the gate, which waits for every shard. D-183: on main each night, and in shards (Cluster
+    # plan, above).
     needs: [changes, cluster-plan]
     if: >-
       ${{ !cancelled() && needs.cluster-plan.outputs.run == 'true'
       && (((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
           && github.ref == 'refs/heads/main')
         || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
-      && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+      && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
+        || (needs.changes.outputs.code == 'true'
+          && contains(github.event.pull_request.labels.*.name, 'cluster-full'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -914,6 +981,17 @@ jobs:
         with:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      # D-200: the dependencies' build, not EHOS's own applications, which compile from nothing on
+      # every run. The key holds what a dependency's build depends on; a job of its own keeps its
+      # own entry, since each builds a different set.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _build/test/lib
+            !_build/test/lib/ehos
+            !_build/test/lib/ehos_dev
+          key: build-cluster-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
       # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
       # token as in the Check job (D-72, D-123). The cluster's image build below reads them too, as

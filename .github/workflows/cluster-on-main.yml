@@ -1,7 +1,8 @@
 name: Cluster on main
 
 # D-176: a merge that touches what Cluster installs or runs starts CI by hand on main, which runs
-# Cluster there (D-74 runs it on main only when started by hand). The paths are the Changes job's
+# Cluster there (D-74 runs it on main only when started by hand), and Cluster alone: the push ran
+# the other jobs (D-200, `cluster_only`). The paths are the Changes job's
 # `cluster` filter in ci.yml, as test/ci_test.exs keeps them. That run's concurrency group never
 # cancels a run that started: merges during a run leave one waiting, which tests the newest main.
 # A failure there opens an issue (ci.yml, Report Cluster on main).
@@ -39,4 +40,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run ci.yml --ref main
+        run: gh workflow run ci.yml --ref main -f cluster_only=true
