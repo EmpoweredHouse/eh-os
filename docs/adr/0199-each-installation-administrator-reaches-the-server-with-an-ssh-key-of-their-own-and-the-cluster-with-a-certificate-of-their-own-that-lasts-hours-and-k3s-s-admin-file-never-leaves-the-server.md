@@ -24,12 +24,13 @@ named, how a workstation knows which administrator it is, and when `tunnel` stil
   with the maker's own name, in `installation.json`, until someone is named. A copied folder
   carries that mark. On a server whose mark holds another user name, `up` names nobody by
   default and refuses `--administrator`; on one that has an administrator already, it names
-  nobody by default. A user name proves
-  nothing, so the mark stops mistakes, not people: two people with one user name are one person
-  to it ([ehos-tools#1120](https://github.com/EmpoweredHouse/ehos-tools/issues/1120)).
+  nobody by default. A caller that gives no user name writes the mark `true`, which any
+  `--administrator` takes. A user name proves nothing, so the mark stops mistakes, not people:
+  two people with one user name are one person to it
+  ([ehos-tools#1120](https://github.com/EmpoweredHouse/ehos-tools/issues/1120)).
 - **The default comes from `ehosctl`.** `EhosPlatform.Server.up/1` names by default only when its
-  caller gives it a user name. eh-os's server check runs `ehosctl server up`, so once its pin
-  is raised it names the runner's user, and its `tunnel` runs the CSR path on a real server.
+  caller gives it a user name. eh-os's server check runs `ehosctl server up`, so once its pin is
+  raised it names the runner's user, and its `tunnel` runs the CSR path on a real server.
 - **`tunnel` sets the administrator** (under "An administrator is a name and an SSH key on the
   server") from the line in `authorized_keys` that holds the public key in the `.pub` file beside
   this workstation's SSH key, with or without `--administrator`. `--administrator` checks that
@@ -42,15 +43,21 @@ named, how a workstation knows which administrator it is, and when `tunnel` stil
 - **`tunnel` still copies `k3s.yaml` while the server keeps the shared key**: a line named
   `shared`, the provisioning key on a line that names nobody (cloud-init's or GCP's guest
   agent's) while no person's line holds it, or no person at all. Then a workstation whose key is
-  on no person's line gets the copy, with a warning, so that a person not added yet keeps
-  working. Otherwise `tunnel` refuses such a key. A person who logs in can still read the file
-  with `sudo`: the refusal is what `ehosctl` does, not a limit on the server. This narrows "`ehosctl` never copies it off the server again" (under "k3s's admin
-  file stays on the server, for break-glass"), "no copy of k3s's admin file ever leaves it"
-  (under "Existing installations") and "`tunnel` stops reading `k3s.yaml`" (Consequences) to a
-  server that keeps no shared key. A new server whose `up` named nobody keeps the provisioning
-  key on cloud-init's line, so it allows the copy until a person is named. A copy is a
-  `system:masters` certificate for up to a year; step 3 of "Existing installations" ends what it
-  can do.
+  on no person's line, and that gives no `--administrator`, gets the copy, with a warning, so
+  that a person not added yet keeps working. Otherwise `tunnel` refuses such a key. A person who
+  logs in can still read the file with `sudo`: the refusal is what `ehosctl` does, not a limit
+  on the server. A copy is a `system:masters` certificate for up to a year; step 3 of "Existing
+  installations" ends what it can do.
+- **The window ends** when `up --administrator`, or `up` by default, names the maker with the
+  provisioning key. If `admin add` names the first person instead, it names cloud-init's line
+  `shared`, and the copy goes on until `admin remove shared`; on GCP, after
+  `up --provisioning-key` moves the key in the metadata.
+- **This narrows to a server that keeps no shared key**: "`ehosctl` never copies it off the
+  server again" and "it is break-glass because nobody holds it on a workstation" (under "k3s's
+  admin file stays on the server, for break-glass"); "no copy of k3s's admin file ever leaves
+  it" (under "Existing installations"); and, under "Consequences", "`tunnel` stops reading
+  `k3s.yaml`", "a kubeconfig copied off a workstation works for 12 hours at most" and "the
+  inventory's `:own` for the kubeconfig ("Keep it to yourself") becomes true".
 
 Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
 and [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
