@@ -735,8 +735,18 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       on_exit(fn ->
         outside_eval!(action: "remove", environment: environment)
 
-        if match?({_output, 0}, kubectl(["-n", namespace(), "get", "ehosdeployment", object])) do
+        held? = fn ->
+          match?({_output, 0}, kubectl(["-n", namespace(), "get", "ehosdeployment", object]))
+        end
+
+        # Up to 10 minutes, as the test waits after its own mark: listed again before the operator
+        # saw the mark, the teardown would wait for the database again.
+        if held?.() do
           ClusterRelease.upgrade(["-f", values.(gone)])
+
+          Enum.reduce_while(1..120, nil, fn _try, nil ->
+            if held?.(), do: {:cont, Process.sleep(5_000) && nil}, else: {:halt, :let_go}
+          end)
         end
 
         ClusterRelease.upgrade(["-f", values.(listed)])
