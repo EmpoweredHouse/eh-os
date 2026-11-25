@@ -13,10 +13,9 @@ or in OVHcloud's Public Cloud ([D-127](adr/0127-a-server-on-ovhcloud-is-a-public
 Everything from "Install EHOS" on is the same on any provider
 ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 
-> **AWS and OVHcloud have not made a server yet, and GCP has not removed one.** GCP made its first
-> server on 30 October 2026, with EHOS installed and mail sent
-> ([the run](https://github.com/EmpoweredHouse/eh-os/issues/273#issuecomment-6530797463)); no
-> application has been deployed there yet, and `ehosctl server down` has not run there. The AWS
+> **AWS and OVHcloud have not made a server yet.** On GCP, `ehosctl` made a server and installed
+> EHOS, an application answered there, and `ehosctl server down` removed the server
+> ([the runs](https://github.com/EmpoweredHouse/eh-os/issues/273#issuecomment-7147035053)). The AWS
 > and OVHcloud modules are validated, but no account has run them. The runs that are left are #273.
 > Until they pass, expect to find something only a real cloud shows, and keep an eye on the
 > provider's console for resources left behind. `--provider ovh` needs `ehosctl` 0.19.0 or later.
@@ -864,7 +863,7 @@ installation, who is also an administrator of that database. The
 [glossary](architecture/glossary.md) defines the words of EHOS.
 
 > **For the development of EHOS only.** This version of EHOS offers a database outside the
-> installation for development. Its check is not settled on Cloud SQL and RDS yet. The chart
+> installation for development. Its check passed on Cloud SQL, and is not settled on RDS yet. The chart
 > takes such a database only with the value `dataResources.externalUnderDevelopment: true`, which
 > a later release removes. Do not keep a client's data there yet.
 
@@ -879,9 +878,19 @@ What you need first:
   the roles that EHOS makes for each database connect to that database only. You, the managing
   role and the `administratorRole` can give a role the right to connect to more. Applications on one server share its
   connections, its catalogue and its locks.
-- A route from the server of EHOS to a private address of the database. On GCP, use VPC peering
-  or Private Service Connect. On AWS, use the same VPC. Write down the subnets that the database answers
-  from, each `/20` or narrower. A managed database changes its address when it fails over.
+- A route from the server of EHOS to a private address of the database. On GCP, give the
+  instance a private address on the network of the server, `ehos-<installation>`, with private
+  services access, or use Private Service Connect. On AWS, use the same VPC. Write down the subnets
+  that the database answers from, each `/20` or narrower. A managed database changes its address
+  when it fails over. With private services access, allocate a range of `/20` or narrower, and
+  give that range. Each instance with private services access on that network gets its address
+  from the ranges of the network. A workload that EHOS binds to the database reaches each of these
+  instances on the port of the database. The commands are in
+  [the section below](#set-up-a-cloud-sql-instance).
+- On GCP, `ehosctl server down` removes the network of the server. Remove the instance, its
+  peering, its range and its private zone before you run it, as
+  [the section below](#set-up-a-cloud-sql-instance) says. `ehosctl server up --replace`
+  replaces the server alone, and keeps the network and the database.
 - The certificate of the CA that signed the certificate of the database, in PEM, such as
   `billing-ca.pem`. The provider publishes it: the server CA of a Cloud SQL instance, or the
   certificate bundle of the region on RDS.
@@ -896,7 +905,26 @@ What you need first:
   Below, it is `your_role`.
 - A machine that reaches the database and has `psql`, such as a bastion host in the same network.
 - `ehosctl` 0.45.0 or later, and an installation that runs a release of EHOS later than 0.30.0,
-  with `dataResources.externalUnderDevelopment: true` in its values.
+  with `dataResources.externalUnderDevelopment: true` in its values. `ehosctl` does not set this
+  value. Set it with Helm, through the tunnel. Give Helm the chart of the version that runs.
+  `helm history` shows that version as its `APP VERSION`, and the `chart` of the release's
+  `release.json` names the chart:
+
+  ```bash
+  helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos --max 1
+  gh release download v<the version that runs> -R EmpoweredHouse/eh-os -p release.json
+  jq -r .chart release.json
+  security find-generic-password -s ehos-ghcr-token -w | helm registry login ghcr.io --username <the machine account> --password-stdin
+  helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system upgrade ehos \
+    <the chart that jq printed> --reuse-values --set dataResources.externalUnderDevelopment=true --wait
+  helm registry logout ghcr.io
+  ```
+
+  The machine account is the account of the token ([A token for the cluster](#a-token-for-the-cluster)).
+  On a system without `security`, read the token with `read -rs GHCR_TOKEN`, and give `printf
+  '%s' "$GHCR_TOKEN"` to `helm registry login`. Log out at the end: Helm keeps the token in a file
+  until then. `ehosctl resources add-database`,
+  `ehosctl install` and `ehosctl upgrade` keep the value.
 - A server that `ehosctl server up` made for the installation. `ehosctl resources add-database`
   connects through its tunnel, and does not run against a local cluster.
 
@@ -904,6 +932,35 @@ What you need first:
 
 Do these steps on a Cloud SQL instance before step 1. Run each `gcloud` command as a person who
 may change the instance. Below, the instance is `billing`.
+
+To give an instance a private address on the network of the server, allocate a range for it and
+connect the network to Google's services. Then make the instance with `--network` and
+`--no-assign-ip`:
+
+```bash
+gcloud services enable servicenetworking.googleapis.com --project=<project>
+gcloud compute addresses create billing-range --project=<project> --global --purpose=VPC_PEERING --addresses=10.100.0.0 --prefix-length=20 --network=ehos-<installation>
+gcloud services vpc-peerings connect --project=<project> --service=servicenetworking.googleapis.com --ranges=billing-range --network=ehos-<installation>
+gcloud sql instances create billing --project=<project> --database-version=POSTGRES_17 --region=<region> --network=projects/<project>/global/networks/ehos-<installation> --no-assign-ip
+```
+
+Give the other flags of your instance too, such as `--edition` and `--tier`. Without
+`--edition`, Cloud SQL can choose its Enterprise Plus edition, which costs more. The range
+must not overlap the networks of the cluster: `10.42.0.0/16` and `10.43.0.0/16` on a
+server that `ehosctl` made.
+
+To remove them, delete the instance first. Export its data or take a backup before you delete
+it: a deleted instance loses its data and its automatic backups. Google keeps the connection for
+some time after that, and `gcloud services vpc-peerings delete` fails. Remove the peering from the
+network instead, then the range and the private zone of step 3:
+
+```bash
+gcloud sql instances delete billing --project=<project>
+gcloud compute networks peerings delete servicenetworking-googleapis-com --project=<project> --network=ehos-<installation>
+gcloud compute addresses delete billing-range --project=<project> --global
+gcloud dns record-sets delete <the name> --project=<project> --zone=billing-db --type=A
+gcloud dns managed-zones delete billing-db --project=<project>
+```
 
 1. Make the instance refuse connections without TLS, give it a certificate that names the
    instance, and let Cloud SQL rotate that certificate. Clients that verify the old certificate
@@ -918,18 +975,30 @@ may change the instance. Below, the instance is `billing`.
    updates, rotate it yourself with `gcloud sql ssl server-certs` before it expires. Without a
    valid certificate, EHOS and the applications cannot connect.
 
-2. Read the DNS name that the certificate names:
+2. Read the DNS names that the certificate names:
 
    ```bash
-   gcloud sql instances describe billing --format="value(dnsName)"
+   gcloud sql instances describe billing --format="yaml(dnsName,dnsNames)"
    ```
 
-   The name ends with a dot, such as `a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.`. Give the
-   name with its dot as the host of the entry. Without the dot, EHOS and `psql` do not verify the
-   certificate.
+   Use the name of the connection that EHOS uses. The name of the public address is `dnsName`,
+   such as `a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.`. An instance with a private address
+   only has no `dnsName`. Its name is the entry of `dnsNames` with `connectionType:
+   PRIVATE_SERVICES_ACCESS`, such as `cebe75e94858.3b4b5hiwzwbtj.europe-west3.sql-psa.goog.`.
+   With another connection, use the entry of `dnsNames` with its connection type. The name ends
+   with a dot. Give the name with its dot as the host of the entry. Without the dot,
+   EHOS and `psql` do not verify the certificate.
 3. Make a DNS record for the name that points at the address of the instance. Google publishes
-   no record for it. Make the record where the server of EHOS and your machine look it up, such
-   as a private zone in Cloud DNS.
+   no record for it. Make the record where the server of EHOS and the machine that runs `psql`
+   look it up. For a private address, a private zone in Cloud DNS on the network of the server is
+   enough. The pods on the server then find the name:
+
+   ```bash
+   gcloud services enable dns.googleapis.com --project=<project>
+   gcloud dns managed-zones create billing-db --project=<project> --dns-name=<the name> --visibility=private --networks=ehos-<installation>
+   gcloud dns record-sets create <the name> --project=<project> --zone=billing-db --type=A --ttl=300 --rrdatas=<the private address>
+   ```
+
 4. Write the CA bundle of the instance to a file:
 
    ```bash
@@ -1686,8 +1755,8 @@ Each is an issue, and none of it is needed for a trial:
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).
-- **A server made on AWS or OVHcloud**, which no account has done yet, and a server removed on GCP
-  (#273), and the managed services of AWS, GCP and OVHcloud (#254 to #258).
+- **A server made on AWS or OVHcloud**, which no account has done yet (#273), and the managed
+  services of AWS, GCP and OVHcloud (#254 to #258).
 - **A cluster other than the k3s `ehosctl server` installs.** Its controllers must act under their own
   service accounts (`--use-service-account-credentials`), as k3s, kubeadm, EKS and GKE run them: the
   admission rule that keeps an application's pod labels lets only `replicaset-controller`,

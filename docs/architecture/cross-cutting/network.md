@@ -235,7 +235,7 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
   that SSH refuses other addresses
   ([`server_check.ex`](../../../tools/ehos_dev/lib/ehos/dev/server_check.ex)).
 - **Not every module has made a server.** The modules for AWS and OVHcloud have not made a real
-  server yet, and the one for Google Cloud has not removed one
+  server yet. The one for Google Cloud has made a server and removed it
   ([INSTALLING.md](../../INSTALLING.md)).
 - **The rule of the firewall for SSH follows the administrator's address.** When that address
   changes, SSH stops until the administrator runs `ehosctl server up` again with the new one.
