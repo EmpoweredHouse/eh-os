@@ -7,7 +7,7 @@ consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115,
 
 # D-170 · A PostgreSQL database outside the installation is a resource the chart lists, provisioned by a Job as a managing role that is no superuser, and reached only at the address ranges the chart names
 
-*Amended by [D-200](0200-a-release-offers-a-database-outside-the-installation-once-its-check-has-passed-on-cloud-sql-and-the-run-on-rds-follows-without-holding-it.md) (accepted, 25 November 2026):* a release offers the feature once the check has passed on Cloud SQL; the run on RDS follows without holding it.
+*Amended by [D-201](0201-a-release-offers-a-database-outside-the-installation-once-its-check-has-passed-on-cloud-sql-and-the-run-on-rds-follows-without-holding-it.md) (accepted, 25 November 2026):* a release offers the feature once the check has passed on Cloud SQL; the run on RDS follows without holding it.
 
 Amends: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
 resources have a second provider; [D-55](0055-operator-realises-environments-and-deployments.md),

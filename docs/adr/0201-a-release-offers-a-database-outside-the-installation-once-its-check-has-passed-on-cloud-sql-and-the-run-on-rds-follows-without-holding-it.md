@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: [D-170, D-187, D-189, D-192, D-196, D-198, "docs/plans/a-database-outside-the-installation-as-a-resource.md"]
 ---
 
-# D-200 · A release offers a database outside the installation once its check has passed on Cloud SQL, and the run on RDS follows without holding it
+# D-201 · A release offers a database outside the installation once its check has passed on Cloud SQL, and the run on RDS follows without holding it
 
 Amends: [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md),
 whose "More information" settles the check's list by a run on each cloud before a release offers

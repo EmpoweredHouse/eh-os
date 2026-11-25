@@ -729,15 +729,35 @@ defmodule Ehos.Cluster.ExternalResourceTest do
           &if(&1["name"] == "stand-in-gone", do: Map.put(&1, "gone", true), else: &1)
         )
 
+      # D-100: the teardown of an environment of an application waits for its database. A run that
+      # failed while the deployment's teardown waits for the stopped database marks it gone first,
+      # so the teardown is let go and leaves no deployment held, then lists it again for the next.
       on_exit(fn ->
         outside_eval!(action: "remove", environment: environment)
+
+        held? = fn ->
+          match?({_output, 0}, kubectl(["-n", namespace(), "get", "ehosdeployment", object]))
+        end
+
+        # Up to 10 minutes, as the test waits after its own mark: listed again before the operator
+        # saw the mark, the teardown would wait for the database again.
+        if held?.() do
+          ClusterRelease.upgrade(["-f", values.(gone)])
+
+          Enum.reduce_while(1..120, nil, fn _try, nil ->
+            if held?.(), do: {:cont, Process.sleep(5_000) && nil}, else: {:halt, :let_go}
+          end)
+        end
+
         ClusterRelease.upgrade(["-f", values.(listed)])
       end)
 
       await_fit("stand-in-gone")
 
+      # D-100: only an ephemeral environment of an application has its data dropped, so only its
+      # teardown waits for the database (#1825).
       outside_eval!(
-        action: "deploy",
+        action: "deploy_owned",
         environment: environment,
         resource: "stand-in-gone",
         image: ServerCheck.ledger_image(),

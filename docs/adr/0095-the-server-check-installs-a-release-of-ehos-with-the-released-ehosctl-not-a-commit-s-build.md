@@ -7,6 +7,8 @@ consulted: []
 
 # D-95 · The server check installs a release of EHOS with the released `ehosctl`, not a commit's build
 
+*Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* CI on `main` publishes `sha-<commit>` for each commit that changes code, not for a commit of prose alone; a release's version commit always has one.
+
 Amends [D-85](0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md):
 its fourth driver, "the job runs what an operator runs", and the input it is started with.
 
