@@ -15,8 +15,8 @@ GitHub (`docs/releases.md`).
   installation, such as one on Cloud SQL. List it in `dataResources.external`, or with
   `ehosctl resources add-database`, and bind it in an environment. EHOS checks the database, makes
   each application's schema and roles there, and drops them with an ephemeral environment. EHOS
-  takes no backup of the database and does not restore it: the provider and you do. The chart no
-  longer needs `dataResources.externalUnderDevelopment`, and ignores it. The check passed on Cloud
+  does not back up or restore the database: the administrator of the installation arranges its
+  backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and ignores it. The check passed on Cloud
   SQL; nobody has checked RDS yet (#1859).
   `docs/INSTALLING.md`, "Use a database outside the installation", says how.
 - An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
