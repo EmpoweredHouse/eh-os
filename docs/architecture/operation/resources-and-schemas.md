@@ -251,8 +251,8 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
 - **The check of a database outside the installation has not run on RDS.** It passed on Cloud
   SQL ([#1773](https://github.com/EmpoweredHouse/eh-os/issues/1773)). The run on RDS waits for an
-  account ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)); until then, a line of
-  the check that RDS cannot pass refuses every deployment there.
+  account ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)). Until then, if a line
+  of the check cannot pass on RDS, EHOS refuses every deployment there.
 - **A teardown on a database marked gone can go unrecorded.** An upgrade writes the database's
   object again, empty, and a binding the governance plane deletes before the operator's next pass
   gets no audit event. The environment's removal names its schema, and the roles are named after
