@@ -84,31 +84,41 @@ jobs:
       architecture: ${{ steps.filter.outputs.architecture == 'true' }}
       cluster: ${{ steps.filter.outputs.cluster == 'true' }}
     steps:
-      - id: base
-        if: github.event_name == 'push'
-        name: Find the last commit of main that a push run of CI passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // empty')
-          # No answer fails the job, and every job gated on it runs.
-          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No push run of CI on main passed"; exit 1; }
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-
-      # The whole history, so the filter finds the commit above without a fetch, which would need
-      # credentials.
+      # The whole history, so the steps below read every commit without a fetch, which would need
+      # credentials; trees without file contents, which a list of changed paths does not need.
       - if: github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
+
+      # The newest commit before this one that a push run passed. A rerun of an older run must not
+      # take a later commit as its base: the diff would show nothing, and the rerun would build no
+      # image of its own commit.
+      - id: base
+        if: github.event_name == 'push'
+        name: Find the last commit before this one that a push run of CI passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" \
+            --jq '.workflow_runs[].head_sha'); do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" != "$GITHUB_SHA" ]] || continue
+            if git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          # No answer fails the job, and every job gated on it runs.
+          echo "::error::No push run of CI passed on a commit before $GITHUB_SHA"
+          exit 1
 
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          # On a push, the commit the last passed run checked; on a pull request the API answers.
+          # On a push, the commit found above; on a pull request the API answers.
           base: ${{ steps.base.outputs.sha }}
           # A file matches a filter only when it matches every pattern in it.
           predicate-quantifier: every
@@ -609,8 +619,8 @@ jobs:
   # own: it builds the image again from that architecture's cache, scans what it built, and pushes
   # that by digest alone, without a tag, so what is published was scanned even when the cache
   # missed or this job alone was run again. Publish index then tags the two as one OCI index.
-  # `!cancelled()`: on a push the Changes job is skipped, and a skipped job upstream would otherwise
-  # skip this one too.
+  # `!cancelled()`: when the Changes job fails, Image still runs, and a failed job upstream would
+  # otherwise skip this one too. A push of prose alone skips Image, and so this job (D-200).
   publish:
     name: Publish (${{ matrix.arch }})
     needs: image

@@ -164,14 +164,26 @@ defmodule Ehos.CITest do
   # passed, since GitHub replaces a pending run and its push would otherwise go unchecked.
   test "a push to main runs the code jobs only when it changes code since the last run that passed" do
     changes = jobs()["changes"]
-    [base, checkout, filter] = changes["steps"]
+    [checkout, base, filter] = changes["steps"]
 
     assert changes["if"] == "github.event_name == 'pull_request' || github.event_name == 'push'"
+    assert checkout["if"] == "github.event_name == 'push'"
+
+    assert checkout["with"] == %{
+             "fetch-depth" => 0,
+             "filter" => "blob:none",
+             "persist-credentials" => false
+           }
+
     assert base["if"] == "github.event_name == 'push'"
     assert base["run"] =~ "actions/workflows/ci.yml/runs?branch=main&event=push&status=success"
-    assert base["run"] =~ ~s(|| { echo "::error::No push run of CI on main passed"; exit 1; })
-    assert checkout["if"] == "github.event_name == 'push'"
-    assert checkout["with"] == %{"fetch-depth" => 0, "persist-credentials" => false}
+    # A rerun of an older run takes a commit before its own, never a later one.
+    assert base["run"] =~ ~s("$sha" != "$GITHUB_SHA")
+    assert base["run"] =~ ~s(git merge-base --is-ancestor "$sha" "$GITHUB_SHA")
+
+    assert base["run"] =~
+             ~s(echo "::error::No push run of CI passed on a commit before $GITHUB_SHA"\nexit 1)
+
     assert filter["with"]["base"] == "${{ steps.base.outputs.sha }}"
 
     for job <- ~w(check conformance image) do
