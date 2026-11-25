@@ -850,8 +850,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       kept_settings =
         update_in(external_settings().external_resources, &Map.put(&1, "elsewhere", &1["shared"]))
 
-      for role <- [:owner, :app],
-          do: put(cluster, Binding.password(kept, role, @stopped, "ehos-data", kept_settings))
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role, kept_settings))
 
       assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
 
@@ -1713,9 +1712,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     put_in(kept_password(kept, role), ["metadata", "name"], data_secret(role))
   end
 
-  # A role's password in ehos-data, as the operator wrote it for `binding`.
-  defp kept_password(binding, role),
-    do: Binding.password(binding, role, @stopped, "ehos-data", external_settings())
+  # A role's password in ehos-data, as the operator wrote it for `binding` under `settings`.
+  defp kept_password(binding, role, settings \\ external_settings()),
+    do: Binding.password(binding, role, @stopped, "ehos-data", settings)
 
   # The operator's check of a database marked gone (D-192).
   defp reported_gone(cluster) do

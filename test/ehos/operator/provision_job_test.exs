@@ -72,8 +72,16 @@ defmodule Ehos.Operator.ProvisionJobTest do
              %{"name" => "EHOS_APPLICATION", "value" => "ledger"},
              %{"name" => "EHOS_ENVIRONMENT", "value" => "production"},
              # D-202: named after the resource, the application and the environment apart.
-             secret("EHOS_OWNER_PASSWORD", "ehos-role-billing-db.ledger.production-owner", "password"),
-             secret("EHOS_RUNTIME_PASSWORD", "ehos-role-billing-db.ledger.production-app", "password"),
+             secret(
+               "EHOS_OWNER_PASSWORD",
+               "ehos-role-billing-db.ledger.production-owner",
+               "password"
+             ),
+             secret(
+               "EHOS_RUNTIME_PASSWORD",
+               "ehos-role-billing-db.ledger.production-app",
+               "password"
+             ),
              %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => String.duplicate("c", 64)},
              %{"name" => "EHOS_CHECKED_ROLE", "value" => "ehos_managing"}
            ]

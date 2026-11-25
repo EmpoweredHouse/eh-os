@@ -107,7 +107,7 @@ as on an instance. Their password Secrets in `ehos-data` are named after the res
 environment apart, so a binding does not write over those of another binding of other names whose
 schema has the same name, such as `a` in `b-c` and `a-b` in `c`, kept after its environment was
 removed, nor over those of a resource binding of the same names on another resource ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md), [D-202](../../adr/0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-resource-never-writes-over-a-kept-one.md)); the roles of a
-binding of other names refuse it in the second Job. On one resource the names can still meet, and
+resource binding of other names refuse it in the second Job. On one resource the names can still meet, and
 the threat model's row "A Job of EHOS to that database" says when; a bound session is ended without a role. When an ephemeral environment is
 taken down, the second Job checks that the binding's roles are ones it marked to drop, a Job
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
