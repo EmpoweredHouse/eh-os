@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-25
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-63, D-101, D-170, D-192, D-196, D-198]
 ---
 
