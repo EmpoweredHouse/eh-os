@@ -16,7 +16,7 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
   @network Jason.encode!([%{"IPAM" => %{"Config" => [%{"Subnet" => "172.18.0.0/16"}]}}])
 
   describe "start/1" do
-    test "starts the server, lists it with the development flag, waits for its check, sets its class",
+    test "starts the server, lists it, waits for its check, sets its class",
          %{tmp_dir: dir} do
       calls = mock_programs_recording()
 
@@ -47,7 +47,7 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       assert "--reuse-values" in upgrade
       assert value_of(upgrade, "-f") == Path.join(dir, "values.json")
 
-      assert %{"dataResources" => %{"externalUnderDevelopment" => true, "external" => [entry]}} =
+      assert %{"dataResources" => %{"external" => [entry]}} =
                OutsideDatabase.values(dir)
 
       assert %{

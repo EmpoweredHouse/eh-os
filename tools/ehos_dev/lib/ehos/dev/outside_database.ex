@@ -15,9 +15,8 @@ defmodule Ehos.Dev.OutsideDatabase do
        administrator;
     3. gives pods the server's name through a CoreDNS rule;
     4. writes the managing role's Secret `outside-manager` in `ehos-data`;
-    5. upgrades the release with the checkout's chart and the entry, with
-       `dataResources.externalUnderDevelopment`, which `deploy/1` then keeps
-       (`Ehos.Dev.Cluster`'s values file, while the container is there);
+    5. upgrades the release with the checkout's chart and the entry, which `deploy/1` then
+       keeps (`Ehos.Dev.Cluster`'s values file, while the container is there);
     6. waits until the operator's check finds it fit, and sets its class to non-production with
        the release command, so an environment can be bound to it.
 
@@ -534,7 +533,6 @@ defmodule Ehos.Dev.OutsideDatabase do
   def entry(ca, range) do
     %{
       "dataResources" => %{
-        "externalUnderDevelopment" => true,
         "external" => [
           %{
             "name" => @name,
@@ -554,7 +552,7 @@ defmodule Ehos.Dev.OutsideDatabase do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp listed(runner, progress, cluster, dir, range) do
-    progress.({:step, "Listing #{@name} in the release, with the development flag"})
+    progress.({:step, "Listing #{@name} in the release"})
     values = Path.join(dir, "values.json")
     File.write!(values, Jason.encode!(entry(File.read!(Path.join(dir, "ca.crt")), range)))
 

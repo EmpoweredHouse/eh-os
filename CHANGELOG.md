@@ -11,12 +11,20 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- For the development of EHOS only, behind `dataResources.externalUnderDevelopment`: an entry of
-  `dataResources.external` takes `gone: true` when its database is gone for good. EHOS then checks
-  nothing there, binds nothing new there, and the teardown of an ephemeral environment bound to it
-  drops nothing there. The audit record names what each teardown left (`resource.left`), and the
-  console shows the database as Gone. An upgrade that marks a database gone while an environment
-  that is not removed is bound to it is refused before it changes anything.
+- An application can keep its data in a PostgreSQL database that the company runs outside the
+  installation, such as one on Cloud SQL. List it in `dataResources.external`, or with
+  `ehosctl resources add-database`, and bind it in an environment. EHOS checks the database, makes
+  each application's schema and roles there, and drops them with an ephemeral environment. EHOS
+  does not back up or restore the database: the administrator of the installation arranges its
+  backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and
+  ignores it. The check passed on Cloud SQL; nobody has checked RDS yet (#1859).
+  `docs/INSTALLING.md`, "Use a database outside the installation", says how.
+- An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
+  EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
+  environment bound to it drops nothing there. The audit record names what each teardown left
+  (`resource.left`), and the console shows the database as Gone. An upgrade that marks a database
+  gone while an environment that is not removed is bound to it is refused before it changes
+  anything.
 - The audit record now keeps a tunnel that EHOS refuses for a data session, as
   `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
   ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.

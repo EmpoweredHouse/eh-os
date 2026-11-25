@@ -722,7 +722,6 @@ defmodule Ehos.Dev.ClusterTest do
       assert deploy(ca_file: Path.join(dir, "ca.crt")) == running(Path.join(dir, "ca.crt"))
 
       written = values_file() |> File.read!() |> Jason.decode!() |> Map.fetch!("dataResources")
-      assert written["externalUnderDevelopment"] == true
       assert written["external"] == entry["dataResources"]["external"]
       assert [_ | _] = written["postgres"]
     end

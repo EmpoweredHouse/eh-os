@@ -192,13 +192,11 @@ Cloud SQL or RDS. `dataResources.external` lists each such database, and EHOS re
 resource on each install and upgrade. EHOS checks each database every hour, and every 5 minutes during the first hour that its check fails. It makes each
 bound application's schema and roles there, and drops them when an ephemeral environment is taken
 down.
-EHOS takes no backup of such a database and does not restore it: the provider and you do. This
-version of EHOS offers it for development only, until its check is settled on Cloud SQL and RDS,
-so the chart takes the list only with `dataResources.externalUnderDevelopment: true`.
+EHOS takes no backup of such a database and does not restore it: the provider and you do. The
+check has passed on Cloud SQL. Nobody has checked it on RDS yet.
 
 ```yaml
 dataResources:
-  externalUnderDevelopment: true
   external:
     - name: billing
       version: 17
@@ -324,7 +322,7 @@ makes the schema again, empty, and runs its migrations there.
   `EhosResource` in EHOS's namespace, its CA in `ehos-data` and in a trust-manager `Bundle`, and
   network rules that let the check and provisioning Jobs reach its address ranges on its port.
   With such a database and no instance, `ehos-data` has a rule that denies all traffic beside
-  these. The chart takes the list only with `dataResources.externalUnderDevelopment`. It refuses
+  these. The chart refuses
   an entry that is not correct, with a sentence that names the entry
   ([Databases outside the installation](#databases-outside-the-installation)).
 - For an upgrade, a Job that runs before Helm changes anything and refuses a list that moves a
