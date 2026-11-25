@@ -54,16 +54,18 @@ D-198's names: each later change of the name leaves more of them for a person to
    have.
 3. **A known limit.** Keep D-198's names, say the case in the threat model's row "A Job of EHOS to
    that database", as it says now, and correct D-198's title.
-4. **A claim before the passwords.** D-198's option 2: the provisioning Job first runs once to
-   check its claim, with no password, and the operator writes the passwords only after it passes.
+4. **Option 1 and a claim before the passwords.** Option 1's names, and D-198's option 2: the
+   provisioning Job first runs once to check its claim, with no password, and the operator writes
+   the passwords only after it passes.
 
 ## Decision outcome
 
 Chosen option: **1, the resource's name in the Secret's name**, because it removes the case #1846
 names, two entries of the chart, at the cost of the same small change D-198 made: one function, the
 admission policy's two pinned variables, and the tests that name the Secrets. It does not remove
-every case (below); option 4 would, at the cost D-198 weighed against it. The resource's name comes
-first, so a person who lists `ehos-data` sees each resource's passwords together.
+every case (below), so the first driver is not met in full: option 4 would also close the first of
+those cases, at the cost D-198 weighed against it, and only option 2 closes both. The resource's
+name comes first, so a person who lists `ehos-data` sees each resource's passwords together.
 
 - `Ehos.Operator.Binding.outside_secret_name/2` names a role's Secret in `ehos-data` on a database
   outside the installation `ehos-role-<resource>.<application>.<environment>-<role>`, for example
@@ -87,12 +89,13 @@ it, at the cost #1821 had (the kept roles keep their passwords in PostgreSQL, an
 replaced Secret again):
 
 - The environment is made again on the same entry, but its data is dropped where the kept
-  binding's is kept, or the other way round (a production environment's name used again by an
-  ephemeral one), or the kept roles were made by another managing role. `Data.Passwords` replaces
+  binding's is kept (a production environment's name used again by an ephemeral one), or the other
+  way round, where roles marked to be dropped outlived their teardown; or the kept roles were made
+  by another managing role. `Data.Passwords` replaces
   the Secrets, and only then does the provisioning Job refuse the binding with `DataKept` or
   `RoleTaken` (`Ehos.Operator.Provision`, its claim).
-- The entry is pointed at another database after the kept binding's resource bindings were
-  released: [D-187](0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)'s hook refuses moving an entry only while a resource binding names it.
+- The entry is pointed at another database once no resource binding names it any more, the kept
+  one's released (`Resources.release_bindings/2`): [D-187](0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md)'s hook refuses moving an entry only while a resource binding names it.
   A binding there finds no role, and nothing refuses it.
 
 So D-198's title still does not hold in full: two resource bindings of one schema's name on two
@@ -149,8 +152,9 @@ another writer of the name is a resource binding of the same names on the same e
   development installations until a person deletes them. Mitigation: none is in a release, the
   operator no longer reads or writes them, and the rule above finds them.
 - Bad, because two cases remain on one entry (above), and D-198's title still claims more than
-  holds there. Mitigation: each needs the same names on the same entry and a removal with data
-  kept, and costs what #1821 cost; option 4 would close them, and the threat model names them.
+  holds there. Mitigation: each needs the same names on the same entry and a removal that left
+  roles, and costs what #1821 cost; option 4 would close the first, option 2 both, and the threat
+  model names them.
 - Bad, because the provisioning Job's password variables now depend on its label as well as its
   variables. Mitigation: admission already holds the label to a listed database outside the
   installation, and a test refuses a Job that reads the name without the resource.
@@ -204,10 +208,12 @@ another writer of the name is a resource binding of the same names on the same e
   [#1814](https://github.com/EmpoweredHouse/eh-os/issues/1814) had to.
 - Bad, because D-198's title must then be corrected to say what it does not cover.
 
-### 4. A claim before the passwords
+### 4. Option 1 and a claim before the passwords
 
-- Good, because no password is written before the claim, which closes every case above, on any
-  entry, and the names stay as they are.
+- Good, because no password is written before a claim that would refuse it, which also closes the
+  first case option 1 leaves: another drop mark or managing role on the same entry.
+- Bad, because it does not close the second: on an entry pointed at another database, the claim
+  finds no role and passes, as it does on #1846's second database without option 1's names.
 - Bad, for the reasons [D-198](0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md) gave: each provisioning runs two Jobs, the first a new shape
   the admission policy must admit, so a deployment waits about twice as long; and a binding whose
   claim passed and whose pass stopped before it wrote a password is checked again only by the next
@@ -216,8 +222,8 @@ another writer of the name is a resource binding of the same names on the same e
 ## More information
 
 Decided under [#1846](https://github.com/EmpoweredHouse/eh-os/issues/1846). Amends D-198: its name
-on a database outside the installation, and with it the claim of its title, which this makes true;
-the rest of D-198 stands.
+on a database outside the installation, and with it the claim of its title, which this makes true
+between entries of the chart, though not on one entry (above); the rest of D-198 stands.
 
 Not decided here: on an instance, the `DatabaseRole`s and the password Secrets in `ehos-data` are
 named after the schema alone, so a resource binding of the same application and environment on a
