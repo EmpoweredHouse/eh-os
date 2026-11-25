@@ -40,10 +40,11 @@ named, how a workstation knows which administrator it is, and when `tunnel` stil
   the name stops mistakes, not people, as the CSR check does
   ([ehos-tools#1129](https://github.com/EmpoweredHouse/ehos-tools/issues/1129)).
 - **`tunnel` still copies `k3s.yaml` while the server keeps the shared key**: a line named
-  `shared`, or the provisioning key on a line that names nobody, cloud-init's or GCP's guest
-  agent's. Then a workstation whose key is on no person's line gets the copy, with a warning,
-  so that a person not added yet keeps working. Once the server keeps neither, `tunnel` refuses
-  such a key. This narrows "`ehosctl` never copies it off the server again" (under "k3s's admin
+  `shared`, the provisioning key on a line that names nobody (cloud-init's or GCP's guest
+  agent's) while no person's line holds it, or no person at all. Then a workstation whose key is
+  on no person's line gets the copy, with a warning, so that a person not added yet keeps
+  working. Otherwise `tunnel` refuses such a key. A person who logs in can still read the file
+  with `sudo`: the refusal is what `ehosctl` does, not a limit on the server. This narrows "`ehosctl` never copies it off the server again" (under "k3s's admin
   file stays on the server, for break-glass"), "no copy of k3s's admin file ever leaves it"
   (under "Existing installations") and "`tunnel` stops reading `k3s.yaml`" (Consequences) to a
   server that keeps no shared key. A new server whose `up` named nobody keeps the provisioning
