@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md), [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md), [D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md), [D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md), [D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md)
+**Records:** [D-54](../../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-60](../../adr/0060-ehos-database-apart-and-confined.md), [D-63](../../adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md), [D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md), [D-189](../../adr/0189-on-a-database-outside-the-installation-the-provisioning-job-grants-connect-to-the-roles-it-makes-and-the-check-asks-that-public-may-connect-to-no-database.md), [D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md), [D-196](../../adr/0196-the-operator-provisions-and-removes-a-deployment-s-data-only-where-the-governance-plane-resolved-it-so-a-moved-database-outside-the-installation-is-refused-however-the-chart-was-applied.md), [D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md), [D-200](../../adr/0200-a-release-offers-a-database-outside-the-installation-once-its-check-has-passed-on-cloud-sql-and-the-run-on-rds-follows-without-holding-it.md)
 
 **Known gaps:** [G-23](../../ADR.md#g-23)
 
@@ -19,7 +19,7 @@ binding** that says which resource an environment uses, and the **schema** EHOS 
 
 A **resource** is something real that satisfies a kind of need. Today there is one kind,
 PostgreSQL. The chart's instances run inside the installation, by CloudNativePG; a database outside
-the installation is a second provider, behind a development flag
+the installation is a second provider
 ([below](#a-database-outside-the-installation)). By default the chart installs two instances
 ([D-108](../../adr/0108-the-chart-installs-a-second-postgresql-instance-trial-for-non-production-environments-so-a-candidate-has-a-database-to-run-on.md)):
 
@@ -250,10 +250,10 @@ On a database outside the installation, as decided ([D-170](../../adr/0170-a-pos
   them up against what the instance allows, so a full instance stalls a deployment without saying
   why ([#536](https://github.com/EmpoweredHouse/eh-os/issues/536)). Each instance keeps a number of
   connections that only its applications' roles may take, so people's sessions cannot fill them; the applications are not kept from each other's.
-- **A database outside the installation is behind a development flag**, until its check is
-  settled on RDS, which no run has tried yet. The check passed on Cloud SQL
-  ([#1773](https://github.com/EmpoweredHouse/eh-os/issues/1773)). A released chart takes such a
-  database only with the flag.
+- **The check of a database outside the installation has not run on RDS.** It passed on Cloud
+  SQL ([#1773](https://github.com/EmpoweredHouse/eh-os/issues/1773)). The run on RDS waits for an
+  account ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)); until then, a line of
+  the check that RDS cannot pass refuses every deployment there.
 - **A teardown on a database marked gone can go unrecorded.** An upgrade writes the database's
   object again, empty, and a binding the governance plane deletes before the operator's next pass
   gets no audit event. The environment's removal names its schema, and the roles are named after

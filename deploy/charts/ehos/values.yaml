@@ -403,10 +403,6 @@ dataResources:
   # nothing. The upgrade refuses `gone: true` while an environment that is not removed is bound
   # to it. Take the entry away once no resource binding names it.
   external: []
-  # -- Takes a non-empty `external` list. This version of EHOS offers a database outside the
-  # installation for development only, until its check is settled on Cloud SQL and RDS. Set it
-  # only to develop EHOS.
-  externalUnderDevelopment: false
   ca:
     # -- The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be
     # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and

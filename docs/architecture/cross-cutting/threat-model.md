@@ -103,7 +103,7 @@ admits SSH only from the addresses that `ehosctl server up` is given or finds. W
 is behind the ingress controller, its listeners admit, of the cluster's pods, the ingress
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
 Security, can reach them too. The rows of a database outside the installation are not in the
-picture yet; they run behind a development flag.
+picture yet; the plan's last step adds them.
 
 ### Where people come in
 
@@ -151,8 +151,7 @@ picture yet; they run behind a development flag.
 Decided ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-187](../../adr/0187-a-hook-before-the-upgrade-refuses-moving-a-bound-database-outside-the-installation-the-hourly-check-takes-back-a-former-administrator-role-s-grants-and-the-database-s-administrator-drops-kept-data.md), [D-192](../../adr/0192-a-database-outside-the-installation-that-is-gone-for-good-stays-listed-marked-gone-a-teardown-there-drops-nothing-and-the-governance-plane-records-what-it-left.md)) and built: the check
 of the database, a deployment's schema and roles there, what an ephemeral environment's teardown
 drops there, the refusal of an upgrade that moves a database a resource binding names, the mark of
-a database that is gone for good, and the admission of the rules and Jobs, behind a development flag of the chart until the check is settled
-on Cloud SQL and RDS. The check before an upgrade, which signs in to EHOS's own database as its
+a database that is gone for good, and the admission of the rules and Jobs. The check before an upgrade, which signs in to EHOS's own database as its
 owner, and the operator's right to delete a database's Resource object are in every installation.
 
 | Boundary | What crosses | Guard | Shown by | Open |

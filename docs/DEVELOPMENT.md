@@ -241,9 +241,8 @@ machine, without an account on a cloud. Run it once the cluster runs EHOS. It:
    name;
 3. prepares the server with the statements of `ehosctl resources prepare-sql`: the managing role
    `ehos_manager`, the database `apps`, and the role `dba`, which is the `administratorRole`;
-4. writes the Secret `ehos-data/outside-manager`, upgrades the release with the entry `outside`
-   and `dataResources.externalUnderDevelopment`, waits until the check passes, and sets the class
-   of `outside` to non-production.
+4. writes the Secret `ehos-data/outside-manager`, upgrades the release with the entry `outside`,
+   waits until the check passes, and sets the class of `outside` to non-production.
 
 You can then bind an environment to `outside` and deploy to it. `mix ehos.cluster deploy` keeps the
 entry, and `mix ehos.cluster down` deletes the container with the cluster. The passwords and the CA

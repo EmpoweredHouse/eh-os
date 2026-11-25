@@ -13,7 +13,6 @@ tests:
   - it: makes ehos-data with its deny-everything rule alone for a database outside
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - &billing
           name: billing
@@ -45,22 +44,22 @@ tests:
   - it: makes no ehos-data when neither list has an entry
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external: []
     asserts:
       - hasDocuments:
           count: 0
 
-  # Until the database's check is settled on Cloud SQL and RDS, no released chart offers the list.
-  - it: refuses the list without the development flag
+  # #1773: the list needs no development flag. A value that an earlier release took, and that an
+  # installation still holds, changes nothing.
+  - it: takes the list whatever the former development flag says
     set:
       dataResources.postgres: []
       dataResources.externalUnderDevelopment: false
       dataResources.external:
         - *billing
     asserts:
-      - failedTemplate:
-          errorPattern: "this version of EHOS offers a database outside the installation for development only, until its check is settled on Cloud SQL and RDS"
+      - hasDocuments:
+          count: 2
 
   - it: refuses one name in both lists
     set:
@@ -69,7 +68,6 @@ tests:
           version: 18
           imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
           storageSize: 1Gi
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - *billing
     asserts:
@@ -79,7 +77,6 @@ tests:
   - it: refuses one name twice in the list
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - *billing
         - name: billing
@@ -97,7 +94,6 @@ tests:
   - it: refuses two entries for one database
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - *billing
         - <<: *billing
@@ -111,7 +107,6 @@ tests:
   - it: refuses two entries for one database whose hosts differ by a trailing dot
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - *billing
         - <<: *billing
@@ -125,7 +120,6 @@ tests:
   - it: refuses a version before 16
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           version: 15
@@ -136,7 +130,6 @@ tests:
   - it: refuses an address for the host
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           host: 10.20.0.5
@@ -148,7 +141,6 @@ tests:
   - it: takes a host with one trailing dot, as a certificate may write it
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           host: a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.
@@ -158,7 +150,6 @@ tests:
   - it: refuses a host with two trailing dots
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           host: billing-db.example.com..
@@ -169,7 +160,6 @@ tests:
   - it: refuses a port past 65535
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           port: 70000
@@ -180,7 +170,6 @@ tests:
   - it: refuses a database PostgreSQL would need quoted
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           database: Apps
@@ -191,7 +180,6 @@ tests:
   - it: refuses a ca with no certificate
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           ca: not a certificate
@@ -202,7 +190,6 @@ tests:
   - it: refuses a ca with a private key
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           ca: "-----BEGIN CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----"
@@ -213,7 +200,6 @@ tests:
   - it: refuses a database with no address range
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: []
@@ -224,7 +210,6 @@ tests:
   - it: refuses a range that is not IPv4
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: ["fd00::/64"]
@@ -235,7 +220,6 @@ tests:
   - it: refuses a range in the link-local range
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: ["169.254.169.0/24"]
@@ -246,7 +230,6 @@ tests:
   - it: refuses a loopback range
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: ["127.0.0.0/24"]
@@ -257,7 +240,6 @@ tests:
   - it: refuses a range wider than /20
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: ["10.0.0.0/19"]
@@ -269,7 +251,6 @@ tests:
   - it: refuses a range with address bits after its prefix, and names the range to write
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: ["10.20.17.5/20"]
@@ -280,7 +261,6 @@ tests:
   - it: refuses one range twice
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           addressRanges: ["10.20.0.0/24", "10.20.0.0/24"]
@@ -291,7 +271,6 @@ tests:
   - it: refuses a managing role's Secret under ehos-role-
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: ehos-role-billing
@@ -302,7 +281,6 @@ tests:
   - it: refuses a managing role's Secret under ehos-sessions-
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: ehos-sessions-billing
@@ -313,7 +291,6 @@ tests:
   - it: refuses an administrator's role that starts with ehos_
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           administratorRole: ehos_admin
@@ -324,7 +301,6 @@ tests:
   - it: refuses an administrator's role PostgreSQL could not name unquoted safely
     set:
       dataResources.postgres: []
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           administratorRole: "alice; DROP"
@@ -336,7 +312,6 @@ tests:
   # ehos-data, so the name of an instance listed now is not enough.
   - it: refuses a managing role's Secret named as CloudNativePG names an instance's own
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: removed-superuser
@@ -346,7 +321,6 @@ tests:
 
   - it: refuses a managing role's Secret that ends with -app
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: old-app
@@ -356,7 +330,6 @@ tests:
 
   - it: refuses a managing role's Secret that ends with -replication
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: old-replication
@@ -366,7 +339,6 @@ tests:
 
   - it: refuses a managing role's Secret that ends with -ca
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: old-ca
@@ -376,7 +348,6 @@ tests:
 
   - it: refuses a managing role's Secret that ends with -server
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: old-server
@@ -386,7 +357,6 @@ tests:
 
   - it: refuses a managing role's Secret that ends with -pull-secret
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: old-pull-secret
@@ -396,7 +366,6 @@ tests:
 
   - it: refuses a managing role's Secret that ends with -pooler
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: old-pooler
@@ -407,7 +376,6 @@ tests:
   # ehosctl names the Secret after the entry, and no instance's name starts with ehos-.
   - it: takes the Secret ehosctl names for an entry whose name has one of CloudNativePG's endings
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           name: orders-app
@@ -417,7 +385,6 @@ tests:
 
   - it: takes a managing role's Secret whose name only holds one of CloudNativePG's endings
     set:
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: billing-app-manager
@@ -431,7 +398,6 @@ tests:
           version: 18
           imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
           storageSize: 1Gi
-      dataResources.externalUnderDevelopment: true
       dataResources.external:
         - <<: *billing
           managingRoleSecret: shared-manager

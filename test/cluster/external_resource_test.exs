@@ -77,7 +77,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     File.write!(
       values,
       Jason.encode!(%{
-        "dataResources" => %{"externalUnderDevelopment" => true, "external" => entries}
+        "dataResources" => %{"external" => entries}
       })
     )
 

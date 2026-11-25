@@ -47,7 +47,7 @@ defmodule Ehos.Dev.OutsideDatabaseTest do
       assert "--reuse-values" in upgrade
       assert value_of(upgrade, "-f") == Path.join(dir, "values.json")
 
-      assert %{"dataResources" => %{"externalUnderDevelopment" => true, "external" => [entry]}} =
+      assert %{"dataResources" => %{"external" => [entry]}} =
                OutsideDatabase.values(dir)
 
       assert %{

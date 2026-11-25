@@ -862,10 +862,9 @@ there, and drops them with an ephemeral environment. This section is for the adm
 installation, who is also an administrator of that database. The
 [glossary](architecture/glossary.md) defines the words of EHOS.
 
-> **For the development of EHOS only.** This version of EHOS offers a database outside the
-> installation for development. Its check passed on Cloud SQL, and is not settled on RDS yet. The chart
-> takes such a database only with the value `dataResources.externalUnderDevelopment: true`, which
-> a later release removes. Do not keep a client's data there yet.
+> **Nobody has checked RDS yet.** The check of EHOS passed on a Cloud SQL instance. On RDS, a line
+> of the check that the server cannot pass refuses every deployment there
+> ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)).
 
 EHOS does not take a backup of such a database and does not restore it. EHOS opens no data session
 there either: a person reaches the data with the provider's own means, as
@@ -904,27 +903,7 @@ What you need first:
   must not start with `ehos_` or `pg_`, and must not be `public`: the chart refuses such a name.
   Below, it is `your_role`.
 - A machine that reaches the database and has `psql`, such as a bastion host in the same network.
-- `ehosctl` 0.45.0 or later, and an installation that runs a release of EHOS later than 0.30.0,
-  with `dataResources.externalUnderDevelopment: true` in its values. `ehosctl` does not set this
-  value. Set it with Helm, through the tunnel. Give Helm the chart of the version that runs.
-  `helm history` shows that version as its `APP VERSION`, and the `chart` of the release's
-  `release.json` names the chart:
-
-  ```bash
-  helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos --max 1
-  gh release download v<the version that runs> -R EmpoweredHouse/eh-os -p release.json
-  jq -r .chart release.json
-  security find-generic-password -s ehos-ghcr-token -w | helm registry login ghcr.io --username <the machine account> --password-stdin
-  helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system upgrade ehos \
-    <the chart that jq printed> --reuse-values --set dataResources.externalUnderDevelopment=true --wait
-  helm registry logout ghcr.io
-  ```
-
-  The machine account is the account of the token ([A token for the cluster](#a-token-for-the-cluster)).
-  On a system without `security`, read the token with `read -rs GHCR_TOKEN`, and give `printf
-  '%s' "$GHCR_TOKEN"` to `helm registry login`. Log out at the end: Helm keeps the token in a file
-  until then. `ehosctl resources add-database`,
-  `ehosctl install` and `ehosctl upgrade` keep the value.
+- `ehosctl` 0.45.0 or later, and an installation that runs a release of EHOS later than 0.31.0.
 - A server that `ehosctl server up` made for the installation. `ehosctl resources add-database`
   connects through its tunnel, and does not run against a local cluster.
 
