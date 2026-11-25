@@ -39,7 +39,11 @@ named, how a workstation knows which administrator it is, and when `tunnel` stil
   replaces what a copied folder records, and takes a person's new id when they were removed and
   added again. The login does not prove that the person holds the key in the `.pub` file, so
   the name stops mistakes, not people, as the CSR check does
-  ([ehos-tools#1129](https://github.com/EmpoweredHouse/ehos-tools/issues/1129)).
+  ([ehos-tools#1129](https://github.com/EmpoweredHouse/ehos-tools/issues/1129)). When the
+  server cannot list its administrators, as while k3s restarts, `tunnel` reads no line: it keeps
+  the certificate in the kubeconfig of the administrator that the workstation records, for the
+  key whose line named them, by its fingerprint, while it has an hour left. It issues none, copies
+  no `k3s.yaml`, and warns.
 - **`tunnel` still copies `k3s.yaml` while the server keeps the shared key**: a line named
   `shared`, the provisioning key on a line that names nobody (cloud-init's or GCP's guest
   agent's) while no person's line holds it, or no person at all. Then a workstation whose key is
