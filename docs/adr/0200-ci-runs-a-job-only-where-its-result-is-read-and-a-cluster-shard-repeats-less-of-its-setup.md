@@ -8,6 +8,7 @@ consulted: []
 # D-200 · CI runs a job only where its result is read, and a Cluster shard repeats less of its setup
 
 *Amends [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md),
+[D-95](0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md),
 [D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)
 and [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md).*
 
@@ -35,8 +36,9 @@ Much of it buys a result that no one reads, or the same work again:
   requests went to such runs, about 600 minutes a day.
 - **The code jobs on a push to `main` that changes only prose.** D-74 skips them for a pull request
   of prose alone, but runs them on every push to `main`, about 31 minutes each: Check, Conformance,
-  both Image legs and both Publish legs. 400 of November's 505 commits on `main` changed only
-  documentation (a plan's status, a record, the changelog), about 10,000 minutes.
+  both Image legs and both Publish legs. 399 of November's 505 commits on `main` changed only
+  documentation (a plan's status, a record, the changelog). 342 of them changed `docs/`, which
+  still runs Check (D-107), so the other jobs of those pushes cost about 8,000 minutes.
 - **The other jobs again in a run started for Cluster.** `Cluster on main` (D-176) and the full run
   by hand (D-183) start the whole of `ci.yml`, so Check, Conformance and Image run again on a commit
   its push already checked, about 2,500 minutes. In a run by hand with `commit`, they check `main`'s
@@ -78,7 +80,7 @@ not change.
 
 Chosen option: **1**, because each change removes runs or work whose result no one read, the
 guarantees of D-74, D-176 and D-183 stay, and together they cut, by the November figures, about
-40% of eh-os's minutes.
+a third of eh-os's minutes.
 
 - **Cluster on a pull request.** The Cluster job runs on a pull request on the same condition as
   D-176's gate waits: the filter `cluster` matched, or the pull request has the label
@@ -88,11 +90,12 @@ guarantees of D-74, D-176 and D-183 stay, and together they cut, by the November
   which runs every tier on the commit `main` is on; the author who expects one adds the label
   `cluster-full`.
 - **The code jobs on a push to `main`.** The Changes job runs on a push to `main` too. It compares
-  the push's commit with the head of the last push run of CI on `main` that succeeded, not with
-  the commit before the push: GitHub keeps one pending run per concurrency group and replaces it,
-  so a push whose run was replaced was never checked, and the next run must cover it. It finds
-  that head through the API and reads the commits with `git`, in a checkout with full history and
-  no credentials. Check, Conformance and Image then run on a push as they do on a pull request:
+  the push's commit with the newest commit before it whose push run of CI on `main` succeeded,
+  not with the commit before the push: GitHub keeps one pending run per concurrency group and
+  replaces it, so a push whose run was replaced was never checked, and the next run must cover
+  it. A later commit is never the base, so a rerun of an older run builds its own image again. It
+  finds that commit through the API and reads the commits with `git`, in a checkout with full
+  history, no file contents and no credentials. Check, Conformance and Image then run on a push as they do on a pull request:
   when the push changes code, and Check also when it changes `docs/`. When the filter cannot
   answer, or no earlier run succeeded, every job runs, as before. A push of prose alone publishes
   no image: `sha-<commit>` exists for each commit of `main` that changes code. A release's version
@@ -107,18 +110,24 @@ guarantees of D-74, D-176 and D-183 stay, and together they cut, by the November
   setup less in each run.
 - **The dependencies' build cached.** Check, Conformance and each Cluster shard restore and save
   the build of the dependencies, `_build/<env>/lib` without EHOS's own applications (`ehos`,
-  `ehos_dev`), for the root project and for `tools/ehos_dev`. The key is the runner's system and
-  architecture, the environment, the OTP and Elixir versions and the hash of `mix.lock` and
-  `config/`. EHOS's own code is still compiled from nothing: Check runs `compile --force
+  `ehos_dev`), for the root project and for `tools/ehos_dev`. Each directory under `lib/` is
+  listed on its own, since actions/cache archives a directory it is given whole, whatever a `!`
+  pattern removes below it. The key is the runner's system and architecture, the environment, the
+  OTP and Elixir versions and the hash of `mix.lock` and `config/`. When the key misses, the newest
+  entry of the same system, environment and versions is restored, and Mix rebuilds the
+  dependencies that changed. EHOS's own code is still compiled from nothing: Check runs `compile --force
   --warnings-as-errors` on it as before, so no warning of its own is hidden. A dependency's
   warnings are not shown when it comes from the cache, and `mix check` does not fail on them
   today.
 
 ### Consequences
 
-- Good, because by the November figures the five changes save about 35,000 of about 88,000
-  minutes a month: about 20,000 for Cluster on pull requests, 10,000 for pushes of prose, 2,500
-  for runs for Cluster, and the rest for the shards and the cache.
+- Good, because by the November figures the five changes save about 30,000 of about 88,000
+  minutes a month: about 20,000 for Cluster on pull requests, 8,000 for pushes of prose, 2,500
+  for runs for Cluster, and more for the shards and the cache.
+- Bad, because a push that changes `docs/` alone still runs Check, the largest job after Cluster:
+  the architecture's checks read every document there (D-107). Running only those checks on such a
+  push needs a decision of its own.
 - Good, because a run by hand with `full` and `commit` no longer runs Check on a commit other than
   the one it tests.
 - Bad, because a pull request that changes `lib/` and breaks a cluster test merges, and the

@@ -65,10 +65,11 @@ jobs:
   # D-107: every document under docs/, which `mix ehos.gen.diagrams --check` reads for the
   # architecture's pages and diagrams, what their maturity badges are checked against (D-106), and
   # a Mermaid block anywhere. They start the Check job alone, not Cluster.
-  # D-200: on a push to main too, so a push of prose alone runs no code job and publishes no image.
-  # It compares the push with the head of the last push run of CI on main that succeeded, not with
-  # the commit before the push: GitHub keeps one pending run in the group of main's pushes and
-  # replaces it, so a push whose run was replaced was never checked, and this run covers it.
+  # D-200: on a push to main too, so a push of prose alone runs no code job but Check (for docs/)
+  # and publishes no image. It compares the push with the newest commit before it that a push run
+  # passed, not with the commit before the push: GitHub keeps one pending run in the group of
+  # main's pushes and replaces it, so a push whose run was replaced was never checked, and this
+  # run covers it.
   changes:
     name: Changes
     if: github.event_name == 'pull_request' || github.event_name == 'push'
