@@ -104,8 +104,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" \
-            --jq '.workflow_runs[].head_sha'); do
+          # On its own line, so a failed request stops the step with gh's error.
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" \
+            --jq '.workflow_runs[].head_sha')
+          for sha in $passed; do
             [[ "$sha" =~ ^[0-9a-f]{40}$ && "$sha" != "$GITHUB_SHA" ]] || continue
             if git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
               echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -217,8 +219,10 @@ jobs:
 
       # D-200: the dependencies' build, not EHOS's own applications, which compile from nothing on
       # every run. Each directory under lib/ is listed on its own: a `!` pattern removes only an
-      # entry the list names, and a directory named whole is archived whole. The key holds what a dependency's build depends on; a job of its own keeps its
-      # own entry, since each builds a different set.
+      # entry the list names, and a directory named whole is archived whole. The key holds what a
+      # dependency's build depends on, with no fallback: a change of mix.lock fetches every
+      # dependency again, and Mix then compiles each anew. A job of its own keeps its own entry,
+      # since each builds a different set.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -228,9 +232,6 @@ jobs:
             tools/ehos_dev/_build/test/lib/*
             !tools/ehos_dev/_build/test/lib/ehos_dev
           key: build-check-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
-          # A change of mix.lock or config/ starts from the last build, and Mix rebuilds only
-          # the dependencies that changed.
-          restore-keys: build-check-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # D-159: the developer tools' PLT too, which their own project builds. The mix.exs files name
       # the applications each PLT adds, so a change to one makes the PLTs again.
@@ -348,8 +349,10 @@ jobs:
 
       # D-200: the dependencies' build, not EHOS's own applications, which compile from nothing on
       # every run. Each directory under lib/ is listed on its own: a `!` pattern removes only an
-      # entry the list names, and a directory named whole is archived whole. The key holds what a dependency's build depends on; a job of its own keeps its
-      # own entry, since each builds a different set.
+      # entry the list names, and a directory named whole is archived whole. The key holds what a
+      # dependency's build depends on, with no fallback: a change of mix.lock fetches every
+      # dependency again, and Mix then compiles each anew. A job of its own keeps its own entry,
+      # since each builds a different set.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -357,9 +360,6 @@ jobs:
             !_build/conformance/lib/ehos
             !_build/conformance/lib/ehos_dev
           key: build-conformance-${{ runner.os }}-${{ runner.arch }}-conformance-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
-          # A change of mix.lock or config/ starts from the last build, and Mix rebuilds only
-          # the dependencies that changed.
-          restore-keys: build-conformance-${{ runner.os }}-${{ runner.arch }}-conformance-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
       # token as in the Check job (D-72, D-123).
@@ -1003,8 +1003,10 @@ jobs:
 
       # D-200: the dependencies' build, not EHOS's own applications, which compile from nothing on
       # every run. Each directory under lib/ is listed on its own: a `!` pattern removes only an
-      # entry the list names, and a directory named whole is archived whole. The key holds what a dependency's build depends on; a job of its own keeps its
-      # own entry, since each builds a different set.
+      # entry the list names, and a directory named whole is archived whole. The key holds what a
+      # dependency's build depends on, with no fallback: a change of mix.lock fetches every
+      # dependency again, and Mix then compiles each anew. A job of its own keeps its own entry,
+      # since each builds a different set.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1012,9 +1014,6 @@ jobs:
             !_build/test/lib/ehos
             !_build/test/lib/ehos_dev
           key: build-cluster-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
-          # A change of mix.lock or config/ starts from the last build, and Mix rebuilds only
-          # the dependencies that changed.
-          restore-keys: build-cluster-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
       # token as in the Check job (D-72, D-123). The cluster's image build below reads them too, as

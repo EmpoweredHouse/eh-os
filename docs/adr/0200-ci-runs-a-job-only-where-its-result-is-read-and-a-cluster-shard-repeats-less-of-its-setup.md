@@ -90,16 +90,16 @@ a third of eh-os's minutes.
   which runs every tier on the commit `main` is on; the author who expects one adds the label
   `cluster-full`.
 - **The code jobs on a push to `main`.** The Changes job runs on a push to `main` too. It compares
-  the push's commit with the newest commit before it whose push run of CI on `main` succeeded,
-  not with the commit before the push: GitHub keeps one pending run per concurrency group and
-  replaces it, so a push whose run was replaced was never checked, and the next run must cover
-  it. A later commit is never the base, so a rerun of an older run builds its own image again. It
-  finds that commit through the API and reads the commits with `git`, in a checkout with full
-  history, no file contents and no credentials. Check, Conformance and Image then run on a push as they do on a pull request:
-  when the push changes code, and Check also when it changes `docs/`. When the filter cannot
-  answer, or no earlier run succeeded, every job runs, as before. A push of prose alone publishes
-  no image: `sha-<commit>` exists for each commit of `main` that changes code. A release's version
-  commit changes `mix.exs` and the chart, so it always has one.
+  the push's commit with the newest commit before it whose push run of CI on `main` succeeded, not
+  with the commit before the push: GitHub keeps one pending run per concurrency group and replaces
+  it, so a push whose run was replaced was never checked, and the next run must cover it. A later
+  commit is never the base, so a rerun of an older run builds its own image again. It finds that
+  commit through the API and reads the commits with `git`, in a checkout with full history, no file
+  contents and no credentials. Check, Conformance and Image then run on a push as they do on a pull
+  request: when the push changes code, and Check also when it changes `docs/`. When the filter
+  cannot answer, or no earlier run succeeded, every job runs, as before. A push of prose alone
+  publishes no image: `sha-<commit>` exists for each commit of `main` that changes code. A release's
+  version commit changes `mix.exs` and the chart, so it always has one.
 - **A run for Cluster.** `workflow_dispatch` takes an input `cluster_only`. When it is true, or
   `full` is true, only Cluster plan, Cluster and the job that reports Cluster on `main` run.
   `Cluster on main` starts CI with `cluster_only`. A run by hand without either input still runs
@@ -108,17 +108,16 @@ a third of eh-os's minutes.
   measured times each runs about 29 minutes of tests after its setup, about 40 minutes in all, a
   few minutes more than the longest of the three shards today (35 minutes), for about 13 minutes of
   setup less in each run.
-- **The dependencies' build cached.** Check, Conformance and each Cluster shard restore and save
-  the build of the dependencies, `_build/<env>/lib` without EHOS's own applications (`ehos`,
-  `ehos_dev`), for the root project and for `tools/ehos_dev`. Each directory under `lib/` is
-  listed on its own, since actions/cache archives a directory it is given whole, whatever a `!`
-  pattern removes below it. The key is the runner's system and architecture, the environment, the
-  OTP and Elixir versions and the hash of `mix.lock` and `config/`. When the key misses, the newest
-  entry of the same system, environment and versions is restored, and Mix rebuilds the
-  dependencies that changed. EHOS's own code is still compiled from nothing: Check runs `compile --force
-  --warnings-as-errors` on it as before, so no warning of its own is hidden. A dependency's
-  warnings are not shown when it comes from the cache, and `mix check` does not fail on them
-  today.
+- **The dependencies' build cached.** Check, Conformance and each Cluster shard restore and save the
+  build of the dependencies, `_build/<env>/lib` without EHOS's own applications (`ehos`,
+  `ehos_dev`), for the root project and for `tools/ehos_dev`. Each directory under `lib/` is listed
+  on its own, since actions/cache archives a directory it is given whole, whatever a `!` pattern
+  removes below it. The key is the runner's system and architecture, the environment, the OTP and
+  Elixir versions and the hash of `mix.lock` and `config/`. A key that misses restores nothing: a
+  change of `mix.lock` fetches every dependency again, and Mix then compiles each anew. EHOS's own
+  code is still compiled from nothing: Check runs `compile --force --warnings-as-errors` on it as
+  before, so no warning of its own is hidden. A dependency's warnings are not shown when it comes
+  from the cache, and `mix check` does not fail on them today.
 
 ### Consequences
 

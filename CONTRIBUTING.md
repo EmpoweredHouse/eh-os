@@ -409,9 +409,9 @@ checks the workflows (`actionlint`, `zizmor`).
 - A merge that touches those paths starts CI by hand on `main` (the `Cluster on main` workflow),
   which runs Cluster alone, and a red Cluster there opens the issue "Cluster fails on main". A push
   to `main` runs Conformance and Image only when it changes code since the last commit that CI
-  passed, and Check also when it changes `docs/`. A commit of prose alone publishes no image. When a step ends, Cluster runs
-  once on `main` (`gh workflow run CI --ref main`) if no merge started it on the step's last
-  commit. A failure on `main` is fixed before the next step starts (the user, 12 October 2026).
+  passed, and Check also when it changes `docs/`. A commit of prose alone publishes no image. When
+  a step ends, Cluster runs once on `main` (`gh workflow run CI --ref main`) if no merge started it
+  on the step's last commit. A failure on `main` is fixed before the next step starts (the user, 12 October 2026).
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
   cite commits, and rewriting them breaks the citation.
 

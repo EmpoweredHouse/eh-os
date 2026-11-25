@@ -160,8 +160,9 @@ defmodule Ehos.CITest do
              "contains(github.event.pull_request.labels.*.name, 'cluster-full') && needs.changes.outputs.code == 'true'"
   end
 
-  # D-200: a push of prose alone runs no code job. It is compared with the last push run that
-  # passed, since GitHub replaces a pending run and its push would otherwise go unchecked.
+  # D-200: a push of prose alone runs no code job but Check, for docs/. It is compared with the
+  # newest commit before it that a push run passed, since GitHub replaces a pending run and its
+  # push would otherwise go unchecked.
   test "a push to main runs the code jobs only when it changes code since the last run that passed" do
     changes = jobs()["changes"]
     [checkout, base, filter] = changes["steps"]
@@ -180,6 +181,8 @@ defmodule Ehos.CITest do
     # A rerun of an older run takes a commit before its own, never a later one.
     assert base["run"] =~ ~s("$sha" != "$GITHUB_SHA")
     assert base["run"] =~ ~s(git merge-base --is-ancestor "$sha" "$GITHUB_SHA")
+    # A failed request stops the step with gh's own error, not as "no run passed".
+    assert base["run"] =~ ~s(passed=$(gh api)
 
     assert base["run"] =~
              ~s(echo "::error::No push run of CI passed on a commit before $GITHUB_SHA"\nexit 1)
