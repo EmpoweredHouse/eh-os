@@ -889,8 +889,9 @@ jobs:
       MIX_ENV: test
       # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below), whose
       # locked packages pass the `mix hex.audit` that verify runs from ehosctl 0.29.0 on
-      # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, #17, #18, #19).
-      EHOS_LEDGER_COMMIT: 1b18293b23b3f4eda235c0a2da9ca848f7c05496
+      # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, #17, #18, #19, #21). From #20 on it is built
+      # on ehos_contract 0.16.0, whose tasks `verify` runs from ehosctl 0.49.0 on.
+      EHOS_LEDGER_COMMIT: b387af39385cd0883f39ccc0040a8472779d247a
     steps:
       # #862: the cluster's images filled the runner's disk to 93%; the node then stopped OpenBao
       # starting, pods starting again and the telemetry store taking writes. The toolchains the
@@ -1097,9 +1098,9 @@ jobs:
             ${{ runner.temp }}/ehos-ledger/_build
           key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
 
-      # The commit of ehos-ledger this step runs locks ehos_contract by its address before the
-      # rename, eh-os-contract, which GitHub forwards (#963). `verify`'s own `deps.get
-      # --check-locked` then finds everything at its locked commit and fetches nothing.
+      # The commit of ehos-ledger this step runs locks ehos_contract at its address after the
+      # rename (#963). `verify`'s own `deps.get --check-locked` then finds everything at its locked
+      # commit and fetches nothing.
       # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
         if: matrix.only == 'cluster_full'
