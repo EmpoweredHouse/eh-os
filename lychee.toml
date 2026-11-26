@@ -31,5 +31,7 @@ max_retries = 3
 # A 503 says a server is unavailable for now, not that a link is wrong, and lychee does not retry
 # it: only a 429 among rejected status codes is retried. github.com answers some `blob/` pages with
 # a short 503 now and then, and the job's token cannot help, as lychee checks only a repository,
-# never a file in it, through the API. A moved or deleted page still answers 404 (#1874).
+# never a file in it, through the API. A moved or deleted GitHub page still answers 404. `accept`
+# holds for every host, as lychee cannot narrow it to one, so a page elsewhere that answers 503 for
+# good passes, and the anchor of a link that answers 503 goes unchecked in that run (#1874).
 accept = ["200..=299", "429", "503"]
