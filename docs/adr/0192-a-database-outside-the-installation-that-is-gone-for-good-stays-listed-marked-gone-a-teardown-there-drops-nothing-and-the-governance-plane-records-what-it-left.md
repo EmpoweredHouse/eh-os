@@ -9,8 +9,9 @@ consulted: [D-100, D-101, D-115, D-117, D-170, D-187, "docs/plans/a-database-out
 
 *Amended on 26 November 2026 ([#1820](https://github.com/EmpoweredHouse/eh-os/issues/1820)):* the
 chart gives the operator its Role in `ehos-data` whatever it lists, so the operator may read
-CloudNativePG's objects there also with no instance listed. The outcome holds: for an entry that
-left the list, the instance's path stops before it writes anything, as the instance is not there.
+CloudNativePG's objects there, and create and delete the roles' password Secrets, also with no
+instance and no database outside listed. The outcome holds: for an entry that left the list, the
+instance's path stops before it writes anything, as the instance is not there.
 
 Amends: [D-101](0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md),
 whose schema's name is kept until its data is gone, for a database outside the installation that
