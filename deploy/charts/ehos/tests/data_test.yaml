@@ -469,12 +469,37 @@ tests:
             podSelector: {}
             policyTypes: ["Ingress", "Egress"]
 
-  - it: installs nothing when no instance is listed
+  # #1820: an instance taken out of the list keeps its Cluster and its sessions' roles, which the
+  # operator ends before their time, so it keeps its Role in ehos-data with no instance listed.
+  - it: keeps the namespace, its deny-everything rule and the operator's Role when no instance is listed
     set:
       dataResources.postgres: []
     asserts:
       - hasDocuments:
-          count: 0
+          count: 4
+      - containsDocument:
+          kind: Namespace
+          apiVersion: v1
+          name: ehos-data
+          any: true
+      - containsDocument:
+          kind: NetworkPolicy
+          apiVersion: networking.k8s.io/v1
+          name: ehos-data-default-deny
+          namespace: ehos-data
+          any: true
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: ehos-operator
+          namespace: ehos-data
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: ehos-operator
+          namespace: ehos-data
+          any: true
 
   - it: refuses an image by tag
     set:

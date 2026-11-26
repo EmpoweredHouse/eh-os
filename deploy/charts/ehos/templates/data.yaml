@@ -8,9 +8,11 @@ instance listed here (Ehos.Resources.register/1).
 The namespace carries Helm's managed-by label, never the operator's: it is not an environment.
 
 D-170: a database outside the installation (`dataResources.external`) needs the namespace too,
-for the Secret of its managing role, which the administrator makes there. With no instance, the
-namespace has its deny-everything rule and what data-external.yaml writes: no Cluster, no rule of
-an instance's, and none of this Role's rights on CloudNativePG's objects.
+for the Secret of its managing role, which the administrator makes there. #1820: the namespace,
+its deny-everything rule and the operator's Role here are written whatever the chart lists, since
+an instance taken out of the list keeps its Cluster and its sessions' roles, which the operator
+ends before their time. With no instance, the namespace has those and what data-external.yaml
+writes: no Cluster and no rule of an instance's.
 
 The namespace, each Cluster and the network rules that confine them are kept when Helm would
 delete them: on `helm uninstall`, and when an entry is removed from the list or renamed. Bindings
@@ -18,9 +20,9 @@ may name an instance, and a typo must not delete every application's data, nor l
 the cluster's network. Deleting one is a deliberate `kubectl delete`.
 */ -}}
 {{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
-{{- $external := include "ehos.dataExternal" . | fromJsonArray -}}
+{{- /* Read for its checks, which refuse a list the governance role would refuse at start. */ -}}
+{{- $_ := include "ehos.dataExternal" . | fromJsonArray -}}
 {{- $data := include "ehos.dataNamespace" . -}}
-{{- if or $instances $external }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -49,8 +51,6 @@ metadata:
 spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
-{{- end }}
-{{- if $instances }}
 {{- range $instances }}
 ---
 apiVersion: postgresql.cnpg.io/v1
@@ -206,6 +206,7 @@ subjects:
   - kind: ServiceAccount
     name: {{ $operator }}
     namespace: {{ include "ehos.namespace" . }}
+{{- if $instances }}
 ---
 {{- range $instances }}
 # #523: an instance's pods reach each other and no other instance's: replication, and the join of

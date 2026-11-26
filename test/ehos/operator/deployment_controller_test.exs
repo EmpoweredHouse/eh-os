@@ -989,8 +989,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
     end
 
-    # The chart gives the operator no Role in ehos-data where it lists no instance: no role object
-    # can be there.
+    # A chart from before #1820 gave the operator no Role in ehos-data where it listed no instance:
+    # no role object can be there.
     test "goes on where it may not read role objects", %{cluster: cluster} do
       checked(cluster)
 
@@ -1211,8 +1211,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in volumes
     end
 
-    # The chart gives the operator no Role in ehos-data when it lists no instance, and nothing was
-    # made there for this binding, so its removal neither looks nor waits there.
+    # Nothing was made in ehos-data for this binding, so its removal neither looks nor waits there,
+    # also where the operator may not, as under a chart from before #1820 that listed no instance.
     test "is let go when deleted, without looking in ehos-data", %{cluster: cluster} do
       run(:add, outside())
       mock_list_refused_in_data(cluster)

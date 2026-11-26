@@ -158,7 +158,7 @@ defmodule Ehos.Operator.SessionControllerTest do
         %{Ehos.OperatorSettings.environment() | external_resources: outside}
       end)
 
-      # As for an operator with no Role in ehos-data: nothing there is read for it.
+      # Nothing in ehos-data is read for it.
       stub(KubeMock, :get, fn
         _conn, _api, kind, "ehos-data", _name -> flunk("read #{kind} in ehos-data")
         _conn, _api, "EhosDeployment", _namespace, _name -> {:ok, deployment()}
@@ -178,8 +178,7 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert %{"status" => "False"} = condition(status, "RoleApplied")
     end
 
-    # Every other refusal ends the role in ehos-data, where an operator with no instance listed
-    # has no right to look.
+    # Every other refusal ends the role in ehos-data, where nothing was made for it.
     test "past its end, is ended as outside without reading ehos-data" do
       {session, _axn} = passes(session(end: from_now(-10)), 1)
 

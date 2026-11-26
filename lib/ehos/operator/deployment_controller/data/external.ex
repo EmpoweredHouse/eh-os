@@ -77,8 +77,9 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   # Secret in ehos-data. Their deployments share a name, so the two never run at once; but a
   # removal keeps the roles of a binding on an instance, with their DatabaseRoles and that Secret,
   # which CloudNativePG reloads. A binding here whose roles' objects say another's is refused
-  # before its password replaces theirs. Where the chart lists no instance, the operator may not
-  # look there, and no such object can be. A binding kept here has Secrets of its own names
+  # before its password replaces theirs. An operator that may not look there, under a chart from
+  # before #1820 that listed no instance, finds no such object. A binding kept here has Secrets of
+  # its own names
   # (D-198, D-202), and its claim refuses the other in the provisioning Job.
   defp not_another_bindings(conn, binding) do
     each([:owner, :app], &role_object_ours(conn, binding, &1))
