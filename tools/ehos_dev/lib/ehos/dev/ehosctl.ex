@@ -51,9 +51,10 @@ defmodule Ehos.Dev.Ehosctl do
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
   ehos-tools is public: `token`, a GitHub token or `nil`, only lifts GitHub's limit on requests
-  without one, and one of spaces alone counts as none, which a machine behind a shared address can reach. `opts` may give Req's options,
-  for tests (`:req_options`), `:asset`, the binary's name, for another machine than this one, and
-  `:pinned`, other lines than those pinned here, for tests.
+  without one, which a machine behind a shared address can reach. A token of spaces alone counts
+  as none, and one with a character a GitHub token does not have is refused before any request.
+  `opts` may give Req's options, for tests (`:req_options`), `:asset`, the binary's name, for
+  another machine than this one, and `:pinned`, other lines than those pinned here, for tests.
   """
   @spec binary(Path.t(), String.t() | nil, keyword()) ::
           {:ok, Path.t()} | {:error, String.t()}
@@ -87,7 +88,8 @@ defmodule Ehos.Dev.Ehosctl do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp fetch(path, token, asset, pinned, opts) do
-    with {:ok, assets} <- release(token, opts),
+    with :ok <- well_formed(token),
+         {:ok, assets} <- release(token, opts),
          {:ok, sums} <- download(token, assets, "SHA256SUMS", opts),
          {:ok, binary} <- download(token, assets, asset, opts),
          {:ok, expected} <- listed(sums, asset),
@@ -189,11 +191,8 @@ defmodule Ehos.Dev.Ehosctl do
            ) do
       {:ok, body}
     else
-      {:ok, %Req.Response{status: status}} when status in [401, 403, 429] ->
-        {:error, refused(status, token, "#{name} of v#{@version}")}
-
       {:ok, %Req.Response{status: status}} ->
-        {:error, "#{name} of v#{@version}: GitHub answered #{status}"}
+        {:error, not_downloaded(status, token, "#{name} of v#{@version}")}
 
       {:error, %{__exception__: true} = exception} ->
         {:error, "#{name} of v#{@version}: #{Exception.message(exception)}"}
@@ -219,6 +218,28 @@ defmodule Ehos.Dev.Ehosctl do
         auth(token) ++ Keyword.drop(extra, [:headers]) ++ Keyword.get(opts, :req_options, [])
     )
   end
+
+  # Mint refuses a header value with a control character or one outside ASCII, and its error
+  # prints the value: such a token is refused here, without it, before any request.
+  defp well_formed(token) do
+    if token =~ ~r/\A[\x21-\x7e]*\z/,
+      do: :ok,
+      else:
+        {:error,
+         "EHOSCTL_RELEASE_TOKEN holds a character a GitHub token does not have. Set it again, " <>
+           "or unset it: ehos-tools is public"}
+  end
+
+  # The API redirects a download to the storage that keeps the file, which Req reaches without
+  # the token, so the status may be that storage's rather than GitHub's verdict on the token.
+  defp not_downloaded(status, "", what) when status in [403, 429] do
+    "#{what}: GitHub, or the storage it sends the file from, answered #{status}. Without a " <>
+      "token, GitHub's limit on requests may be reached: set EHOSCTL_RELEASE_TOKEN to a GitHub " <>
+      "token, such as `gh auth token` prints, and run it again"
+  end
+
+  defp not_downloaded(status, _token, what),
+    do: "#{what}: GitHub, or the storage it sends the file from, answered #{status}"
 
   defp auth(""), do: []
   defp auth(token), do: [auth: {:bearer, token}]

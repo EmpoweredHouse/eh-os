@@ -101,8 +101,34 @@ defmodule Ehos.Dev.EhosctlTest do
   test "says to set a token when the limit is reached at the binary's download", %{tmp_dir: dir} do
     github(binary_status: 403)
     assert {:error, message} = binary(dir, "ehosctl_linux_x64", nil)
-    assert message =~ "GitHub answered 403 for ehosctl_linux_x64 of v#{Ehosctl.version()}"
-    assert message =~ "Set EHOSCTL_RELEASE_TOKEN to a GitHub token"
+    assert message =~ "ehosctl_linux_x64 of v#{Ehosctl.version()}: GitHub, or the storage"
+    assert message =~ "answered 403"
+    assert message =~ "set EHOSCTL_RELEASE_TOKEN to a GitHub token"
+  end
+
+  test "says a download refused with a token is the storage's or GitHub's, not the token's", %{
+    tmp_dir: dir
+  } do
+    github(binary_status: 403)
+
+    assert binary(dir) ==
+             {:error,
+              "ehosctl_linux_x64 of v#{Ehosctl.version()}: GitHub, or the storage it sends " <>
+                "the file from, answered 403"}
+  end
+
+  test "refuses a token with a character a GitHub token does not have, without it and unsent", %{
+    tmp_dir: dir
+  } do
+    github()
+
+    for token <- ["gho_a\ngho_b", "gho_a\u00a0b", "gho_é"] do
+      assert {:error, message} = binary(dir, "ehosctl_linux_x64", token)
+      assert message =~ "EHOSCTL_RELEASE_TOKEN holds a character a GitHub token does not have"
+      refute message =~ "gho_"
+    end
+
+    refute_received {:asked, _path, _token}
   end
 
   test "says a token GitHub refuses is worse than none", %{tmp_dir: dir} do
