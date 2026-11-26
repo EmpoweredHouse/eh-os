@@ -15,7 +15,7 @@ EHOS decides it from the person's role bindings, and records its opening and its
 refusal to open, read or end a session is a row up to 60 a minute of each kind for each action
 and person on each node, a session id that names no session included. Someone who may open or
 manage a session nowhere gets one refused row whatever a name or an id names, so their own
-activity does not say what exists. A tunnel refused for a
+activity does not say what exists. A session's own person still reads and ends it. A tunnel refused for a
 session that exists is a row up to 60 a minute of each kind for each session on each node: one
 with another key as nobody's, and also up to 60 a minute for each gateway replica on each node,
 any other as

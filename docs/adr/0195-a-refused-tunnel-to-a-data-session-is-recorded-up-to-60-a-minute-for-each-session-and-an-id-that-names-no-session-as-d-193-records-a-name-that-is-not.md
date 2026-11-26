@@ -149,7 +149,9 @@ are covered now.
 - `test/ehos/data_access_test.exs`, "is recorded as a refusal in the decision, cut short, for
   whoever may open somewhere", "is refused as a missing capability to someone who may open or
   manage nowhere", "is not recorded past the person's bound of refusals in the decision", and
-  "names the session, and not its person, whom the caller may not know".
+  "names the session, and not its person, whom the caller may not know";
+- `test/ehos/data_access_test.exs`, "sees the same refused row in their own activity, whatever the
+  id or name names", and "still reads and ends their own session, once they hold nothing".
 
 ## Pros and cons of the options
 
