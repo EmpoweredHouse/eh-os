@@ -39,9 +39,9 @@ defmodule Ehos.Cluster.Client do
               :ok | {:error, Ehos.Cluster.error()}
 
   @doc """
-  Sends `operation`, a `create` of an object the API server answers in its status and keeps
-  nowhere, such as a `TokenReview`, and answers that object within `timeout` milliseconds, as
-  `run/3` does otherwise. Any other verb raises an `ArgumentError` that names only the verb.
+  Sends `operation`, a `create`, and answers the object the API server returns within `timeout`
+  milliseconds, as `run/3` does otherwise: one it answers in its status and keeps nowhere, such as
+  a `TokenReview`, or one it keeps, with the `resourceVersion` it was created at. Any other verb raises an `ArgumentError` that names only the verb.
   """
   @callback submit(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
               {:ok, map()} | {:error, Ehos.Cluster.error()}

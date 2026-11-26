@@ -7,15 +7,17 @@ defmodule Ehos.Operator.SessionRole do
 
   Each call takes the next step and says where the role stands:
 
-    * `realise/4` writes the Secret, then the `DatabaseRole` (`Ehos.Operator.Session`), and says
-      when CloudNativePG has applied it. Where CloudNativePG says the instance could not read the
-      Secret, it touches the object, at most 3 times, so CloudNativePG reconciles it again rather
-      than after its 30-second interval.
+    * `realise/4` writes the Secret and answers its version, which its caller records, then the
+      `DatabaseRole` (`Ehos.Operator.Session`), and says when CloudNativePG has applied it. Where
+      CloudNativePG says the instance could not read the Secret, it touches the object, at most 3
+      times, so CloudNativePG reconciles it again rather than after its 30-second interval. While
+      the role lives, it moves its `validUntil` earlier with the session's end.
     * `finish/3` changes the object to its end, waits for CloudNativePG to apply it, then deletes
       the object and after it the Secret, so CloudNativePG drops the role.
 
-  The operator cannot read a Secret in `ehos-data`. CloudNativePG says which version of it it
-  applied, so a Secret replaced while the session lives is seen there, and ends the session.
+  The operator cannot read a Secret in `ehos-data`. It keeps the version the API server gave the
+  Secret it created, and CloudNativePG says which version it applied, so a Secret replaced after
+  the operator wrote it is seen there, and ends the session.
   """
 
   require Logger
@@ -27,13 +29,24 @@ defmodule Ehos.Operator.SessionRole do
   @touches 3
 
   @typedoc """
-  Where a session's role stands after `realise/4`: applied, with the version of its Secret
-  CloudNativePG applied; already in its ended shape, or gone after it was applied, each never made
-  to sign in again; its
-  Secret replaced since CloudNativePG first applied it; or waiting.
+  What the session's status keeps of its role (`realise/4`): `applied`, the version of its Secret
+  CloudNativePG first applied, `:applied` when it applied the role with none reported, or nil
+  before it ever applied it; and `written`, the version of the Secret the operator created, or nil
+  before the operator created one it recorded.
+  """
+  @type recorded :: %{applied: String.t() | :applied | nil, written: String.t() | nil}
+
+  @typedoc """
+  Where a session's role stands after `realise/4`: its Secret written, with its version, which the
+  caller records before it calls again; applied, with the version of its Secret CloudNativePG
+  applied; applied, and changing to the session's earlier end; already in its ended shape, or
+  gone after it was applied, each never made to sign in again; its Secret replaced since the
+  operator wrote it; or waiting.
   """
   @type realised ::
-          {:applied, String.t() | nil}
+          {:secret_written, String.t()}
+          | {:applied, String.t() | nil}
+          | {:changing, String.t() | nil, String.t()}
           | :ended
           | :gone
           | {:replaced, String.t()}
@@ -48,24 +61,21 @@ defmodule Ehos.Operator.SessionRole do
           :dropped | {:dropping, String.t()} | {:waits, String.t()} | {:error, String.t()}
 
   @doc """
-  Takes the next step to make `session`'s role on `binding`'s instance: `recorded` is the version
-  of its Secret CloudNativePG first applied, as the session's status keeps it, `:applied` when the
-  role was applied with no version reported, or `nil` before it was ever applied.
+  Takes the next step to make `session`'s role on `binding`'s instance, from what the session's
+  status keeps of it (`t:recorded/0`). The Secret comes first, so the object never names one that
+  is not there, and its version is recorded before the object is written, so a Secret replaced in
+  between is seen once CloudNativePG applies the role.
   """
-  @spec realise(K8s.Conn.t(), Session.t(), Binding.t(), String.t() | :applied | nil) :: realised()
+  @spec realise(K8s.Conn.t(), Session.t(), Binding.t(), recorded()) :: realised()
   def realise(conn, session, binding, recorded) do
     case role_object(conn, session.name) do
       # Applied once and gone since, by someone's deletion: never made again.
-      {:ok, nil} when recorded != nil -> :gone
-      {:ok, nil} -> written(conn, session, binding)
-      {:ok, role} -> standing(conn, role, recorded)
+      {:ok, nil} when recorded.applied != nil -> :gone
+      {:ok, nil} when recorded.written != nil -> role_created(conn, session, binding)
+      {:ok, nil} -> secret_written(conn, session, binding)
+      {:ok, role} -> standing(conn, role, session, recorded)
       {:error, message} -> {:error, message}
     end
-  end
-
-  # The Secret first, so the object never names one that is not there.
-  defp written(conn, session, binding) do
-    with :ok <- secret_written(conn, session, binding), do: role_created(conn, session, binding)
   end
 
   defp role_created(conn, session, binding) do
@@ -78,13 +88,14 @@ defmodule Ehos.Operator.SessionRole do
     end
   end
 
-  # Only before the role's object exists. One left by a pass that stopped after it, which the
-  # operator cannot read, is written again, so the Secret holds this session's verifier.
+  # Only before the role's object exists and its Secret's version is recorded. One left by a pass
+  # that stopped before it recorded the version, which the operator cannot read, is written again,
+  # so the Secret holds this session's verifier at a version the operator knows.
   defp secret_written(conn, session, binding) do
     secret = Session.secret(session, binding)
 
-    case Kube.current().create(conn, secret) do
-      :ok -> :ok
+    case Kube.current().create_returning(conn, secret) do
+      {:ok, created} -> version(created)
       {:error, :already_exists} -> secret_written_again(conn, session, secret)
       {:error, reason} -> {:error, "writing the role's Secret: #{Ehos.Cluster.describe(reason)}"}
     end
@@ -95,36 +106,79 @@ defmodule Ehos.Operator.SessionRole do
   end
 
   defp secret_created_again(conn, secret) do
-    case Kube.current().create(conn, secret) do
-      :ok ->
-        :ok
+    case Kube.current().create_returning(conn, secret) do
+      {:ok, created} ->
+        version(created)
 
       {:error, reason} ->
         {:error, "writing the role's Secret again: #{Ehos.Cluster.describe(reason)}"}
     end
   end
 
-  defp standing(_conn, %{"metadata" => %{"deletionTimestamp" => _at}}, _recorded),
+  defp version(%{"metadata" => %{"resourceVersion" => version}})
+       when is_binary(version) and version != "",
+       do: {:secret_written, version}
+
+  defp version(_created),
+    do: {:error, "writing the role's Secret: the API server answered no resourceVersion"}
+
+  defp standing(_conn, %{"metadata" => %{"deletionTimestamp" => _at}}, _session, _recorded),
     do: {:waits, "CloudNativePG to drop an earlier role of this name"}
 
-  defp standing(conn, role, recorded) do
+  defp standing(conn, role, session, recorded) do
     cond do
-      Session.ended?(role) -> :ended
-      Session.applied?(role) -> applied(role, recorded)
-      Session.secret_unread?(role) -> touched(conn, role)
-      true -> {:waits, "CloudNativePG to apply the role#{refusal(role)}"}
+      Session.ended?(role) ->
+        :ended
+
+      Session.applied?(role) ->
+        applied(conn, role, session, recorded)
+
+      # Applied before: CloudNativePG applies a change to it, such as an earlier end.
+      recorded.applied != nil ->
+        {:changing, nil, "CloudNativePG to apply its change#{refusal(role)}"}
+
+      Session.secret_unread?(role) ->
+        touched(conn, role)
+
+      true ->
+        {:waits, "CloudNativePG to apply the role#{refusal(role)}"}
     end
   end
 
-  defp applied(role, recorded) do
+  defp applied(conn, role, session, recorded) do
     version = get_in(role, ["status", "secretResourceVersion"])
+    expected = expected(recorded)
 
-    if recorded in [nil, :applied, version],
-      do: {:applied, version},
+    # CloudNativePG reports the version it read for a role with a Secret; none reported is taken
+    # as before, as an application with no version to compare.
+    if expected in [nil, version] or version == nil,
+      do: end_moved(conn, role, session, version),
       else:
         {:replaced,
-         "The role's Secret changed after CloudNativePG first applied it (version " <>
-           "#{recorded}, now #{version}); the session is ended."}
+         "The role's Secret is not the one the operator wrote or CloudNativePG first applied " <>
+           "(version #{expected}, now #{version}); the session is ended."}
+  end
+
+  # The version CloudNativePG first applied; before that, the one the operator wrote; none for a
+  # role applied with no version reported, or written before the operator recorded one.
+  defp expected(%{applied: version}) when is_binary(version), do: version
+  defp expected(%{applied: :applied}), do: nil
+  defp expected(%{written: written}), do: written
+
+  # D-171: a session's end only moves earlier. The role follows it while it lives, so it signs in
+  # no later than the session's end with the operator stopped after this pass.
+  defp end_moved(conn, role, session, version) do
+    case Session.moved_end(role, session) do
+      nil -> {:applied, version}
+      changes -> end_merged(conn, role, changes, version)
+    end
+  end
+
+  defp end_merged(conn, role, changes, version) do
+    case Kube.current().merge(conn, role, changes) do
+      :ok -> {:changing, version, "CloudNativePG to apply the session's earlier end"}
+      {:error, reason} -> {:error, "moving the role's end: #{Ehos.Cluster.describe(reason)}"}
+    end
   end
 
   # D-171: the instance read the role before CloudNativePG let it read the Secret, and waits its

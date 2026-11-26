@@ -114,6 +114,16 @@ defmodule Ehos.Operator.SessionControllerTest do
 
   defp role(cluster), do: fetch(cluster, "DatabaseRole", @name)
 
+  # What the pass wrote, in order: the cluster's writes and the status it recorded mid-pass.
+  defp writes do
+    receive do
+      {:wrote, _verb, _key} = write -> [write | writes()]
+      {:status, status} -> [{:recorded, status["writtenSecretResourceVersion"]} | writes()]
+    after
+      0 -> []
+    end
+  end
+
   defp flush_writes do
     receive do
       {:wrote, _verb, _key} -> flush_writes()
@@ -124,8 +134,11 @@ defmodule Ehos.Operator.SessionControllerTest do
 
   defp secret(cluster), do: fetch(cluster, "Secret", @secret)
 
-  # What CloudNativePG reports once it has applied the role's object as it is now.
-  defp applied(cluster, version \\ "100") do
+  # What CloudNativePG reports once it has applied the role's object as it is now, with the
+  # version of the Secret it read: the one there, unless the test says another.
+  defp applied(cluster, version \\ nil) do
+    version = version || secret(cluster)["metadata"]["resourceVersion"]
+
     update(cluster, "DatabaseRole", @name, fn role ->
       Map.put(role, "status", %{
         "applied" => true,
@@ -285,12 +298,12 @@ defmodule Ehos.Operator.SessionControllerTest do
     test "says the role is applied once CloudNativePG has applied it, and keeps its Secret's version",
          %{cluster: cluster} do
       {session, _axn} = passes(session(), 1)
-      applied(cluster, "4242")
+      applied(cluster)
 
       axn = run(:reconcile, session)
 
       assert %{"status" => "True", "reason" => "Applied"} = condition(axn, "RoleApplied")
-      assert axn.status["secretResourceVersion"] == "4242"
+      assert axn.status["secretResourceVersion"] == secret(cluster)["metadata"]["resourceVersion"]
       assert condition(axn, "Ended") == nil
     end
 
@@ -401,6 +414,86 @@ defmodule Ehos.Operator.SessionControllerTest do
     end
   end
 
+  describe "a session's Secret" do
+    # D-171, #1594: its version is in the session's status before its role's object is written.
+    test "has its version recorded before the role's object is written", %{cluster: cluster} do
+      axn = run(:add, session())
+      version = secret(cluster)["metadata"]["resourceVersion"]
+
+      assert writes() == [
+               {:wrote, :create, {"Secret", @secret}},
+               {:recorded, version},
+               {:wrote, :create, {"DatabaseRole", @name}}
+             ]
+
+      assert axn.status["writtenSecretResourceVersion"] == version
+    end
+
+    test "replaced before CloudNativePG first applies the role ends the session", %{
+      cluster: cluster
+    } do
+      {session, _axn} = passes(session(), 1)
+      applied(cluster, "replaced")
+
+      axn = run(:reconcile, session)
+
+      assert %{"status" => "False", "reason" => "SecretReplaced"} = condition(axn, "Ended")
+      assert role(cluster)["spec"]["login"] == false
+      assert axn.status["secretResourceVersion"] == nil
+    end
+
+    test "whose version cannot be recorded gets no role, and is written again", %{
+      cluster: cluster
+    } do
+      expect(KubeMock, :apply_status, fn _conn, _object -> {:error, :timeout} end)
+
+      axn = run(:add, session())
+
+      refute_received {:wrote, :create, {"DatabaseRole", @name}}
+      assert %{"status" => "False", "reason" => "NotApplied"} = condition(axn, "RoleApplied")
+      assert axn.status["writtenSecretResourceVersion"] == nil
+
+      first = secret(cluster)["metadata"]["resourceVersion"]
+      stub(KubeMock, :apply_status, fn _conn, _object -> :ok end)
+      run(:reconcile, Map.put(session(), "status", axn.status))
+
+      assert_received {:wrote, :delete, {"Secret", @secret}}
+      assert role(cluster)
+      refute secret(cluster)["metadata"]["resourceVersion"] == first
+    end
+  end
+
+  describe "an earlier end" do
+    # D-171, #1595: an end moved earlier but still ahead reaches the role while it lives.
+    test "moves the role's validUntil, and the role still signs in until it", %{cluster: cluster} do
+      {session, _axn} = passes(session(), 1)
+      applied(cluster)
+      {session, _axn} = passes(session, 1)
+      earlier = from_now(600)
+      flush_writes()
+
+      axn = run(:reconcile, put_in(session, ["spec", "end"], earlier))
+
+      assert_received {:wrote, :merge, {"DatabaseRole", @name}}
+      assert role(cluster)["spec"]["validUntil"] == earlier
+      assert role(cluster)["spec"]["login"] == true
+      assert %{"status" => "True", "reason" => "Applied"} = condition(axn, "RoleApplied")
+
+      # Until CloudNativePG applies it, the role is still said to sign in, and nothing is written.
+      flush_writes()
+      session = Map.put(put_in(session, ["spec", "end"], earlier), "status", axn.status)
+      axn = run(:reconcile, session)
+      refute_received {:wrote, _verb, _key}
+      assert %{"status" => "True"} = condition(axn, "RoleApplied")
+
+      applied(cluster)
+      axn = run(:reconcile, Map.put(session, "status", axn.status))
+      refute_received {:wrote, _verb, _key}
+      assert %{"status" => "True", "reason" => "Applied"} = condition(axn, "RoleApplied")
+      assert condition(axn, "Ended") == nil
+    end
+  end
+
   describe "the touch" do
     # D-171, #1538: the instance read the role before it could read the Secret, and would wait
     # CloudNativePG's 30-second interval.
@@ -473,9 +566,9 @@ defmodule Ehos.Operator.SessionControllerTest do
 
     test "of a session whose Secret was replaced ends it, and says why", %{cluster: cluster} do
       {session, _axn} = passes(session(), 1)
-      applied(cluster, "100")
+      applied(cluster)
       {session, _axn} = passes(session, 1)
-      applied(cluster, "101")
+      applied(cluster, "another")
 
       axn = run(:reconcile, session)
 
@@ -657,9 +750,13 @@ defmodule Ehos.Operator.SessionControllerTest do
   defp put(cluster, manifest),
     do: Agent.update(cluster, &Map.put(&1, key(manifest), stored(manifest)))
 
+  # Each write gets a version of its own, as the API server gives one.
   defp stored(manifest) do
     manifest
-    |> put_in([Access.key("metadata", %{}), "resourceVersion"], "1")
+    |> put_in(
+      [Access.key("metadata", %{}), "resourceVersion"],
+      Integer.to_string(System.unique_integer([:positive]))
+    )
     |> update_in(["metadata"], &Map.put_new(&1, "generation", 1))
   end
 
@@ -703,6 +800,15 @@ defmodule Ehos.Operator.SessionControllerTest do
       Agent.get_and_update(cluster, &created(&1, manifest))
     end)
 
+    stub(KubeMock, :create_returning, fn _conn, manifest ->
+      send(test, {:wrote, :create, key(manifest)})
+
+      case Agent.get_and_update(cluster, &created(&1, manifest)) do
+        :ok -> {:ok, fetch(cluster, manifest["kind"], manifest["metadata"]["name"])}
+        refused -> refused
+      end
+    end)
+
     stub(KubeMock, :merge, fn _conn, object, changes ->
       send(test, {:wrote, :merge, key(object)})
       # The changes replace a list, as a JSON merge patch does: deep_merge replaces non-maps.
@@ -719,6 +825,9 @@ defmodule Ehos.Operator.SessionControllerTest do
       :ok
     end)
 
-    stub(KubeMock, :apply_status, fn _conn, _object -> :ok end)
+    stub(KubeMock, :apply_status, fn _conn, object ->
+      send(test, {:status, object["status"]})
+      :ok
+    end)
   end
 end

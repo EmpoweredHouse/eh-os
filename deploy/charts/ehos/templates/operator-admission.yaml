@@ -508,9 +508,9 @@ spec:
     # verifier in the Secret named for it, within 3 connections, until a validUntil at most
     # dataAccess.maxSessionTtl after the object's creation when it is made, so a ceiling lowered
     # later still lets its end through, with no other attribute or client certificate, and dropped
-    # with its object. Its only change is its end: no sign-in, no group, and a validUntil no later
-    # than it had; and its object is deleted only once ended, so the role loses its sign-in and its
-    # group before it is dropped. Or it is the keeper's role, ehos_keeper (D-171, #1527), in the one
+    # with its object. Its changes are a validUntil no later than it had, alone, as the session's
+    # end moves earlier, and its end: no sign-in, no group, and such a validUntil; and its object is
+    # deleted only once ended, so the role loses its sign-in and its group before it is dropped. Or it is the keeper's role, ehos_keeper (D-171, #1527), in the one
     # object named for its instance: signing in with the client certificate CloudNativePG issues and
     # no password, within 3 connections, kept when its object goes, a member of pg_signal_backend
     # and pg_use_reserved_connections and, beside them, of at most one session's role, which the
@@ -644,10 +644,13 @@ spec:
            object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster &&
            object.spec.?comment.orValue('') == oldObject.spec.?comment.orValue('') &&
            (object.spec == oldObject.spec ||
-            (!object.spec.?login.orValue(true) &&
-             object.spec.?inRoles.orValue([]).size() == 0 &&
-             has(oldObject.spec.validUntil) &&
-             timestamp(object.spec.validUntil) <= timestamp(oldObject.spec.validUntil))))))
+            (has(oldObject.spec.validUntil) &&
+             timestamp(object.spec.validUntil) <= timestamp(oldObject.spec.validUntil) &&
+             ((!object.spec.?login.orValue(true) &&
+               object.spec.?inRoles.orValue([]).size() == 0) ||
+              (object.spec.?login.orValue(false) == oldObject.spec.?login.orValue(false) &&
+               object.spec.?inRoles.orValue([]) == oldObject.spec.?inRoles.orValue([]) &&
+               object.spec.?inherit.orValue(true) == oldObject.spec.?inherit.orValue(true))))))))
       message: >-
         A database role the operator writes is an application's owner or runtime role in the
         object named for it, logs in with a connection limit, may take its instance's reserved
@@ -658,7 +661,7 @@ spec:
         or it is a session's role, ehos_s_ and 20 characters, a member of one group of the schema
         its label names, signing in within 3 connections until at most
         dataAccess.maxSessionTtl after its object's creation, dropped with its object, changed
-        only to its end and deleted only once ended (D-171); or it is its instance's
+        only to an earlier end or to its end, and deleted only once ended (D-171); or it is its instance's
         ehos_keeper, with a client certificate and no password, within 3 connections, kept, a
         member of pg_signal_backend and pg_use_reserved_connections and of at most one session's
         role, and never deleted (D-171).

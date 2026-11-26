@@ -18,8 +18,9 @@ defmodule Ehos.Operator.SessionController do
       an ended session stays ended;
     * `RoleDropped`: `True` once the role's object is gone.
 
-  It keeps in `status.secretResourceVersion` the version of the role's Secret CloudNativePG first
-  applied. An `EhosSession` carries the operator's finalizer, so one deleted before its end is
+  It keeps in `status.writtenSecretResourceVersion` the version of the role's Secret it created,
+  written before the role's object, and in `status.secretResourceVersion` the version
+  CloudNativePG first applied; another ends the session. An `EhosSession` carries the operator's finalizer, so one deleted before its end is
   ended and its role's object deleted before it goes.
   """
 
@@ -44,6 +45,7 @@ defmodule Ehos.Operator.SessionController do
 
   @finalizer "ehos.empowered.house/session"
   @outside "OutsideInstallation"
+  @written "writtenSecretResourceVersion"
 
   step(:finalize)
   step(:handle_event)
@@ -112,15 +114,14 @@ defmodule Ehos.Operator.SessionController do
 
   defp made(axn, session, binding) do
     case SessionRole.realise(axn.conn, session, binding, recorded(axn.resource)) do
+      {:secret_written, version} ->
+        secret_recorded(axn, session, binding, version)
+
       {:applied, version} ->
-        axn
-        |> Axn.update_status(&maybe_put(&1, "secretResourceVersion", version))
-        |> condition(
-          "RoleApplied",
-          "True",
-          "Applied",
-          "The session's role signs in until its end."
-        )
+        applied(axn, version, "The session's role signs in until its end.")
+
+      {:changing, version, what} ->
+        applied(axn, version, "The session's role signs in until its end; it waits for #{what}.")
 
       :ended ->
         finished(axn, "Ended", "The session's role was found ended.")
@@ -136,6 +137,35 @@ defmodule Ehos.Operator.SessionController do
 
       {:error, message} ->
         condition(axn, "RoleApplied", "False", "NotApplied", message)
+    end
+  end
+
+  defp applied(axn, version, message) do
+    axn
+    |> Axn.update_status(&maybe_put(&1, "secretResourceVersion", version))
+    |> condition("RoleApplied", "True", "Applied", message)
+  end
+
+  # D-171: the Secret's version is in the session's status before its role's object is written,
+  # so the version CloudNativePG first applies is compared with the one the operator wrote. Not
+  # recorded, no object is written, and the next pass writes the Secret again.
+  defp secret_recorded(axn, session, binding, version) do
+    axn = Axn.update_status(axn, &Map.put(&1, @written, version))
+    resource = Map.put(axn.resource, "status", axn.status)
+
+    case Kube.current().apply_status(axn.conn, resource) do
+      :ok ->
+        made(%{axn | resource: resource}, session, binding)
+
+      {:error, reason} ->
+        axn
+        |> Axn.update_status(&Map.delete(&1, @written))
+        |> condition(
+          "RoleApplied",
+          "False",
+          "NotApplied",
+          "Recording the version of the role's Secret: #{Ehos.Cluster.describe(reason)}"
+        )
     end
   end
 
@@ -198,7 +228,7 @@ defmodule Ehos.Operator.SessionController do
     message =
       "The session's database is outside the installation, where EHOS opens no data session."
 
-    if recorded(axn.resource) != nil,
+    if made?(axn.resource),
       do: finished(axn, @outside, message),
       else: none_made(axn, message)
   end
@@ -348,15 +378,27 @@ defmodule Ehos.Operator.SessionController do
     end
   end
 
-  # The version CloudNativePG first applied, or that it applied the role with none reported.
+  # What the status keeps of the role (`t:Ehos.Operator.SessionRole.recorded/0`): the version
+  # CloudNativePG first applied, or that it applied the role with none reported; and the version
+  # of the Secret the operator wrote.
   defp recorded(resource) do
     applied = condition_of(resource["status"], "RoleApplied")
 
-    cond do
-      version = get_in(resource, ["status", "secretResourceVersion"]) -> version
-      applied && applied["status"] == "True" -> :applied
-      true -> nil
-    end
+    %{
+      applied:
+        cond do
+          version = get_in(resource, ["status", "secretResourceVersion"]) -> version
+          applied && applied["status"] == "True" -> :applied
+          true -> nil
+        end,
+      written: get_in(resource, ["status", @written])
+    }
+  end
+
+  # Something was written in ehos-data for the session: its Secret, and maybe its role.
+  defp made?(resource) do
+    recorded = recorded(resource)
+    recorded.applied != nil or recorded.written != nil
   end
 
   defp hold(%Axn{resource: resource} = axn) do
@@ -377,7 +419,7 @@ defmodule Ehos.Operator.SessionController do
   defp removed(%Axn{resource: resource, conn: conn} = axn) do
     name = resource["metadata"]["name"]
 
-    if outside_ended?(resource) or (recorded(resource) == nil and outside_now?(conn, resource)),
+    if outside_ended?(resource) or (not made?(resource) and outside_now?(conn, resource)),
       do: released(axn),
       else: role_removed(axn, conn, name)
   end

@@ -152,6 +152,26 @@ defmodule Ehos.Cluster.SessionRoleTest do
     {:ok, held} = connect(context, session.login)
     assert q(held, "SELECT count(*) FROM #{context.table}") == "ok: #{rows}"
 
+    # #1594: the operator recorded the Secret's version before it wrote the role, and
+    # CloudNativePG first applied that one.
+    assert status_field(session.name, "writtenSecretResourceVersion") ==
+             status_field(session.name, "secretResourceVersion")
+
+    # #1595: an end moved earlier, still ahead, reaches the role while it lives, which still signs
+    # in until it.
+    earlier = DateTime.utc_now() |> DateTime.add(1200) |> DateTime.truncate(:second)
+    end_session(session.name, earlier)
+
+    await("#{session.role}'s earlier end was not applied", 120, fn ->
+      superuser!(
+        "SELECT rolvaliduntil = #{sql_literal(DateTime.to_iso8601(earlier))}::timestamptz " <>
+          "FROM pg_roles WHERE rolname = #{sql_literal(session.role)}"
+      ) == "t"
+    end)
+
+    assert condition(session.name, "RoleApplied") == "True"
+    assert {_output, 0} = sql(context, session.login, "SELECT 1")
+
     ended_at = os_now()
     end_session(session.name, DateTime.utc_now())
 
@@ -394,8 +414,21 @@ defmodule Ehos.Cluster.SessionRoleTest do
 
     assert {:denied, @writes} = delete_as(operator, live)
 
+    # #1595: an earlier end alone, as the session's end moves earlier while it lives.
+    assert patch_as(operator, live, %{"spec" => %{"validUntil" => iso(in_seconds(600))}}) ==
+             :allowed
+
     for {why, patch} <- [
           later: %{"spec" => %{"validUntil" => iso(in_seconds(7200))}},
+          earlier_with_another_group: %{
+            "spec" => %{
+              "validUntil" => iso(in_seconds(600)),
+              "inRoles" => ["#{context.schema}_write"]
+            }
+          },
+          earlier_without_inheriting: %{
+            "spec" => %{"validUntil" => iso(in_seconds(600)), "inherit" => false}
+          },
           another_group: %{"spec" => %{"inRoles" => ["#{context.schema}_write"]}},
           ended_with_a_group: %{"spec" => %{"login" => false}},
           signing_in_without_a_group: %{"spec" => %{"inRoles" => []}},
@@ -471,6 +504,22 @@ defmodule Ehos.Cluster.SessionRoleTest do
   ## Reading what the operator says
 
   defp condition(name, type), do: condition_field(name, type, "status")
+
+  defp status_field(name, field) do
+    {output, _status} =
+      kubectl([
+        "-n",
+        namespace(),
+        "get",
+        "ehossession",
+        name,
+        "-o",
+        "jsonpath={.status.#{field}}"
+      ])
+
+    last_line(output)
+  end
+
   defp condition_reason(name, type), do: condition_field(name, type, "reason")
 
   defp condition_field(name, type, field) do
