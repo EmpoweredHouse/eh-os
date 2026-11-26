@@ -1170,11 +1170,11 @@ jobs:
             ${{ runner.temp }}/ehos-ledger/_build
           key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
 
-      # ehos-ledger depends on ehos_contract and ehos-tools, both private, so this step reads
-      # them with the token above, and runs ehos-ledger's
+      # ehos-ledger depends on ehos_contract and ehos-tools, so this step reads them with the token
+      # above, and runs ehos-ledger's
       # `mix.exs` and those it locks with it: the same people may change them. The commit it runs
-      # locks ehos_contract by its address before the rename, eh-os-contract, which GitHub forwards
-      # (#963), so that is the address the token is given for here. `verify`'s own
+      # locks ehos_contract at its address after the rename (#963), so that is the address the
+      # token is given for here. `verify`'s own
       # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
       # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
@@ -1182,8 +1182,8 @@ jobs:
         working-directory: ${{ runner.temp }}/ehos-ledger
         env:
           GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos_contract
           GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
           GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
         run: mise exec -- mix deps.get --only test --check-locked
