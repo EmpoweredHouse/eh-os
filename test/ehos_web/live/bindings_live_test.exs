@@ -214,7 +214,7 @@ defmodule EhosWeb.BindingsLiveTest do
       )
       |> render_submit()
 
-      assert has_element?(view, "#binding-ends", "Give a reason.")
+      assert has_element?(view, "#binding_reason-errors", "Give a reason.")
       assert Repo.get_by(RoleBinding, principal_id: grace.id) == nil
     end
 
