@@ -246,13 +246,11 @@ defmodule Ehos.DataAccess do
 
   defp named_environment(_name), do: nil
 
-  # D-195: whoever may open or manage sessions nowhere is refused before anything is looked up,
-  # with one row whatever the name or id names: `ehos.data.read`, no scope, and what they sent. So
-  # their own activity tells them nothing of what exists (#1827).
+  # D-195: whoever may open or manage sessions nowhere is refused with one row whatever the name
+  # or id names: `ehos.data.read`, no scope, and what they sent. So their own activity tells them
+  # nothing of what exists (#1827).
   defp somewhere(scope, action, given) do
-    principal = principal(scope)
-
-    if Enum.any?([@read, @manage], &(Authority.scopes(principal, &1) != [])),
+    if Authority.holds_any?(principal(scope), [@read, @manage]),
       do: :ok,
       else: refused(scope, action, capability: @read, details: given)
   end

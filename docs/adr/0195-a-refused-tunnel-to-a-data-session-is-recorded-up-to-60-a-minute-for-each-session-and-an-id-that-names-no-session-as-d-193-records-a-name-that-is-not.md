@@ -8,14 +8,14 @@ consulted: []
 # D-195 · A refused tunnel to a data session is recorded up to 60 a minute for each session, and an id that names no session as D-193 records a name that is not
 
 *Amended on 26 November 2026 ([#1827](https://github.com/EmpoweredHouse/eh-os/issues/1827)), as Emil
-decided:* someone who may open or manage data sessions nowhere is refused before EHOS looks anything
-up, with one row whatever the name or id names: `ehos.data.read`, no scope, and what they sent, cut
-by `Ehos.Audit.given/1`. Before, their own activity showed `ehos.role_binding.manage` for a session
-or an application that exists and `ehos.data.read` for one that does not, so it told them which
-existed. A session's own person still reads and ends it whatever they hold now, as before. An agent
-that asks to open one is refused as not a person before that, also whatever the name names. The test
-is `test/ehos/data_access_test.exs`, "sees the same refused row in their own activity, whatever the
-id or name names", and "still reads and ends their own session, once they hold nothing".
+decided:* someone who may open or manage data sessions nowhere is refused with one row whatever the
+name or id names: `ehos.data.read`, no scope, and what they sent, cut by `Ehos.Audit.given/1`.
+Before, their own activity showed `ehos.role_binding.manage` for a session or an application that
+exists and `ehos.data.read` for one that does not, so it told them which existed. A session's own
+person still reads and ends it whatever they hold now, as before. An agent that asks to open one is
+refused as not a person before that, also whatever the name names. The test is
+`test/ehos/data_access_test.exs`, "sees the same refused row in their own activity, whatever the id
+or name names", and "still reads and ends their own session, once they hold nothing".
 
 ## Context and problem statement
 
