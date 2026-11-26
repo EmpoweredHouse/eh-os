@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-11-26
+
 ### Added
 
 - An application can keep its data in a PostgreSQL database that the company runs outside the
@@ -17,16 +19,18 @@ GitHub (`docs/releases.md`).
   each application's schema and roles there, and drops them with an ephemeral environment. EHOS
   does not back up or restore the database: the administrator of the installation arranges its
   backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and
-  ignores it. The check passed on Cloud SQL; nobody has checked RDS yet (#1859).
-  `docs/INSTALLING.md`, "Use a database outside the installation", says how.
+  ignores it. It ran on Cloud SQL, at a public and at a private address. It has not run on
+  Amazon RDS yet (#1859). The commands of `ehosctl` for it need `ehosctl` 0.50.0 or later. `docs/INSTALLING.md`, "Use a database outside the installation", says how.
 - An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
   EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
   environment bound to it drops nothing there. The audit record names what each teardown left
   (`resource.left`), and the console shows the database as Gone. An upgrade that marks a database
   gone while an environment that is not removed is bound to it is refused before it changes
-  anything.
+  anything. The cluster tests of EHOS check the mark; nobody has used it, or
+  `ehosctl resources mark-gone` and `remove-database`, on a real server yet.
 - The answer that opens or reads a data session now names the schema of the application in
-  `database.schema`. `ehosctl db connect` uses it to set the `search_path` of `psql` (#1656).
+  `database.schema`. `ehosctl db connect` can use it to set the `search_path` of `psql`, but no
+  release of `ehosctl` does that yet (#1656).
 - The audit record now keeps a tunnel that EHOS refuses for a data session, as
   `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
   ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
