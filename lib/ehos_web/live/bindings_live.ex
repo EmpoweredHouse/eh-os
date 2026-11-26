@@ -152,13 +152,13 @@ defmodule EhosWeb.BindingsLive do
           Choose a place. The roles that you can bind there show here.
         </p>
         <div
-          :if={@production_place? and Enum.any?(@chosen, &(&1 in expiring_roles()))}
+          :if={@production_place? and Enum.any?(@chosen, &RoleBindings.expiring_role?/1)}
           id="binding-ends"
           class="space-y-2 pt-1"
         >
           <p class="text-sm text-fg-secondary">
             In a production environment, a role binding of ehos.data_reader or ehos.data_writer
-            ends, and needs a reason. Bind it again before it ends to keep the access.
+            ends after the duration that you choose, and needs a reason.
           </p>
           <.input
             field={@bind_form[:duration]}
@@ -172,6 +172,7 @@ defmodule EhosWeb.BindingsLive do
             label="Reason"
             placeholder="Check the invoices of support ticket 4711"
             maxlength="500"
+            phx-debounce="300"
           />
         </div>
         <ResourceComponents.outside_notice
@@ -301,6 +302,7 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:principal, nil)
      |> assign(held: MapSet.new(), held_for: nil)
      |> assign(scopes: %{}, role_groups: [], places: [], roles_here: [], chosen: [])
+     |> assign(:production_scopes, MapSet.new())
      |> assign(:binding?, false)
      # D-170: where a data role opens nothing in the place chosen, said when one is chosen.
      |> assign(:outside_environments, [])
@@ -425,8 +427,15 @@ defmodule EhosWeb.BindingsLive do
     scope_options = RoleBindings.scope_options(scope)
     application_roles = application_roles(scope_options)
 
+    production = production_ids()
+
     role_groups =
-      role_groups(scope, scope_options, socket.assigns.platform_roles, application_roles)
+      role_groups(
+        scope,
+        {scope_options, production},
+        socket.assigns.platform_roles,
+        application_roles
+      )
 
     # The places where some role can be bound, in the order the binder's scopes come.
     places =
@@ -437,6 +446,16 @@ defmodule EhosWeb.BindingsLive do
 
     socket
     |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
+    # D-203: the production environments among them, read once with the places, not per event.
+    |> assign(
+      :production_scopes,
+      for(
+        {_label, {:application, _app, environment_id} = s} <- scope_options,
+        MapSet.member?(production, environment_id),
+        into: MapSet.new(),
+        do: encode(s)
+      )
+    )
     |> assign(:role_groups, role_groups)
     |> assign(:places, places)
     |> assign(
@@ -614,7 +633,7 @@ defmodule EhosWeb.BindingsLive do
      socket
      |> assign(:bind_form, bind_form(draft))
      |> assign(:outside_environments, outside_in(socket.assigns.scopes, draft["scope"]))
-     |> assign(:production_place?, production_place?(socket.assigns.scopes, draft["scope"]))
+     |> assign(:production_place?, draft["scope"] in socket.assigns.production_scopes)
      |> chosen_held(draft["principal_id"])
      |> assign(:chosen, keys(binding))
      |> roles_here()}
@@ -648,7 +667,7 @@ defmodule EhosWeb.BindingsLive do
 
       true ->
         terms =
-          if production_place?(socket.assigns.scopes, encoded), do: terms(params), else: %{}
+          if encoded in socket.assigns.production_scopes, do: terms(params), else: %{}
 
         bound(socket, params, decide(socket, principal_id, binding_scope, keys, terms))
     end
@@ -676,7 +695,7 @@ defmodule EhosWeb.BindingsLive do
   defp decide(socket, principal_id, binding_scope, keys, terms) do
     Enum.reduce_while(keys, [], fn key, decided ->
       role = role_name(socket, key)
-      terms = if role in expiring_roles(), do: terms, else: %{}
+      terms = if RoleBindings.expiring_role?(role), do: terms, else: %{}
 
       result =
         RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope, terms)
@@ -739,18 +758,6 @@ defmodule EhosWeb.BindingsLive do
     case Integer.parse(hours) do
       {hours, ""} -> hours * 3_600
       _other -> hours
-    end
-  end
-
-  defp expiring_roles, do: ["ehos.data_reader", "ehos.data_writer"]
-
-  defp production_place?(scopes, encoded) do
-    case Map.fetch(scopes, encoded) do
-      {:ok, {:application, _application_id, environment_id}} ->
-        MapSet.member?(production_ids(), environment_id)
-
-      _other ->
-        false
     end
   end
 
@@ -888,9 +895,8 @@ defmodule EhosWeb.BindingsLive do
   # alone), and each application's roles in the environments where the version in force has them.
   # A role described differently in two environments, by two versions, is a row for each. A role
   # with nowhere to bind it is not offered.
-  defp role_groups(scope, scope_options, platform_roles, application_roles) do
+  defp role_groups(scope, {scope_options, production}, platform_roles, application_roles) do
     within_binder = RoleBindings.within_binder(scope && scope.person)
-    production = production_ids()
 
     platform =
       for {name, _capabilities} <- platform_roles,
@@ -1099,8 +1105,9 @@ defmodule EhosWeb.BindingsLive do
 
   def refusal(:invalid_duration, _role),
     do:
-      "The duration is not valid. Give a whole number of seconds, from 1 hour to the longest " <>
-        "time the installation allows (#{div(RoleBindings.production_durations().max_duration, 3_600)} hours)."
+      "The duration is not valid. Choose a duration from 1 hour to " <>
+        "#{div(RoleBindings.production_durations().max_duration, 3_600)} hours, the longest " <>
+        "time the installation allows."
 
   def refusal(:not_expiring, role),
     do:

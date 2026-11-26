@@ -16,9 +16,9 @@ GitHub (`docs/releases.md`).
   give how long the role binding lasts: from 1 hour to 7 days, or 24 hours if you give no time.
   The chart sets these two times in `dataAccess.productionBinding.defaultDuration` and
   `dataAccess.productionBinding.maxDuration`; the longest is 90 days. EHOS refuses such a role
-  binding without a reason. To extend or shorten one, bind the same role to the same person there
-  again. The role bindings page and `POST /api/v1/role-bindings` ask for both. Other role bindings
-  are as before.
+  binding without a reason. The role bindings page and `POST /api/v1/role-bindings` ask for
+  both. To extend or shorten one through the API, bind the same role to the same person there
+  again. Other role bindings are as before.
 
 ## [0.32.0] - 2026-11-26
 

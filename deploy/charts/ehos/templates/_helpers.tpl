@@ -287,8 +287,9 @@ so they are 24h and 168h.
 */}}
 {{- define "ehos.productionBindingDurations" -}}
 {{- $binding := (.Values.dataAccess | default dict).productionBinding | default dict -}}
-{{- $max := toString ($binding.maxDuration | default "168h") -}}
-{{- $default := toString ($binding.defaultDuration | default "24h") -}}
+{{- /* hasKey, not default: default would take 0, which the application refuses, for unset. */ -}}
+{{- $max := ternary (toString $binding.maxDuration) "168h" (hasKey $binding "maxDuration") -}}
+{{- $default := ternary (toString $binding.defaultDuration) "24h" (hasKey $binding "defaultDuration") -}}
 {{- if not (regexMatch "^[1-9][0-9]*h$" $max) -}}
 {{- fail (printf "dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not %q (D-203)" $max) -}}
 {{- end -}}
