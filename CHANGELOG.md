@@ -78,6 +78,10 @@ GitHub (`docs/releases.md`).
   A pod that gets the address of a stopped relay pod passes until CloudNativePG updates the rules
   of the instance, and it still needs the password of the session. During the upgrade to this
   version, a new data session can fail for about a minute, until the instances admit the relay.
+- The chart now always makes the namespace `ehos-data`, with its rule that denies all traffic and
+  the operator's rights there, also when it lists no database instance. Before, when an upgrade
+  took the last instance out of the list, the operator could not end the database role of a data
+  session on that instance before the role expired.
 - A data session's database role now ends when its session's end moves earlier, also when the
   new end is still ahead. Before, the role kept its first end until the operator saw the new end
   pass, so with the operator stopped it signed in until the first end.
@@ -95,9 +99,7 @@ GitHub (`docs/releases.md`).
   a person's refusals at a data session. The keeper ends a connection that is open on such an
   instance after the end of its session, as on a listed instance, while the Cluster of the
   instance is kept. Each `helm upgrade` finds these instances. If you render the chart without the
-  cluster, as `helm template` or Argo CD does, the keeper reaches only the listed instances. If
-  the chart lists no instance at all, the keeper ends such a connection at the original end of the
-  session, not when EHOS ends the session.
+  cluster, as `helm template` or Argo CD does, the keeper reaches only the listed instances.
 - An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
   the operator only in the object named for that role. Before, a stolen operator account could make
   a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop

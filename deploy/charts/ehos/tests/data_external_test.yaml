@@ -10,7 +10,7 @@ set:
 tests:
   # D-170: the namespace holds the managing role's Secret, and denies everything; nothing of an
   # instance's is made for a database outside the installation.
-  - it: makes ehos-data with its deny-everything rule alone for a database outside
+  - it: makes ehos-data with its deny-everything rule and the operator's Role, and nothing of an instance's, for a database outside
     set:
       dataResources.postgres: []
       dataResources.external:
@@ -28,7 +28,7 @@ tests:
           administratorRole: alice@example.com
     asserts:
       - hasDocuments:
-          count: 2
+          count: 4
       - containsDocument:
           kind: Namespace
           apiVersion: v1
@@ -41,13 +41,15 @@ tests:
           namespace: ehos-data
           any: true
 
-  - it: makes no ehos-data when neither list has an entry
+  # #1820: ehos-data and the operator's Role there are kept when neither list has an entry, for an
+  # instance taken out of the list, whose Cluster and sessions' roles stay.
+  - it: keeps ehos-data, its deny-everything rule and the operator's Role when neither list has an entry
     set:
       dataResources.postgres: []
       dataResources.external: []
     asserts:
       - hasDocuments:
-          count: 0
+          count: 4
 
   # #1773: the list needs no development flag. A value that an earlier release took, and that an
   # installation still holds, changes nothing.
@@ -59,7 +61,7 @@ tests:
         - *billing
     asserts:
       - hasDocuments:
-          count: 2
+          count: 4
 
   - it: takes the list with the former development flag that an installation still holds
     set:
@@ -69,7 +71,7 @@ tests:
         - *billing
     asserts:
       - hasDocuments:
-          count: 2
+          count: 4
 
   - it: refuses one name in both lists
     set:

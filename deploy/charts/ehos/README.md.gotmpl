@@ -309,7 +309,9 @@ makes the schema again, empty, and runs its migrations there.
   each instance's server certificate, an admission policy that lets nobody outside `ehos-data`
   be issued a certificate from it, and trust-manager `Bundle`s that copy its certificate, and
   `environments.caCertificate` when given, into every environment's namespace (D-59).
-- The namespace `ehos-data` and each data resource `dataResources.postgres` lists, as a
+- The namespace `ehos-data`, with a rule that denies all traffic beside the rules below, and the
+  operator's rights there, whatever the two lists hold, so the operator ends a data session's
+  role on an instance taken out of the list. Each data resource `dataResources.postgres` lists, as a
   CloudNativePG `Cluster` with no superuser, whose `pg_hba` admits application roles to the
   database `apps` only, over TLS; network rules there admit EHOS's environment namespaces on 5432
   and CloudNativePG's operator, and let the instances reach DNS and the Kubernetes API. The
@@ -321,8 +323,7 @@ makes the schema again, empty, and runs its migrations there.
 - For each database outside the installation that `dataResources.external` lists: its
   `EhosResource` in EHOS's namespace, its CA in `ehos-data` and in a trust-manager `Bundle`, and
   network rules that let the check and provisioning Jobs reach its address ranges on its port.
-  With such a database and no instance, `ehos-data` has a rule that denies all traffic beside
-  these. The chart refuses
+  The chart refuses
   an entry that is not correct, with a sentence that names the entry
   ([Databases outside the installation](#databases-outside-the-installation)).
 - For an upgrade, a Job that runs before Helm changes anything and refuses a list that moves a

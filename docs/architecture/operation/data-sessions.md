@@ -40,9 +40,10 @@ there too, recorded, and ends a session open there, as revoked, at the next pass
 there, as on a listed instance, while the instance's Cluster and its headless Service are kept:
 each upgrade of the chart gives the keeper those instances after the listed ones
 ([#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604)). A chart rendered without the
-cluster cannot find them, and its keeper reaches the listed instances only. While the chart lists
-no instance at all, the operator has no right on the database roles of the data's namespace, and
-cannot end a session's role there, so the keeper ends such a connection only when the role's own time runs out.
+cluster cannot find them, and its keeper reaches the listed instances only. The chart gives the
+operator its rights on the database roles of the data's namespace also when it lists no instance
+at all, so the operator ends a session's role there as on a listed instance
+([#1820](https://github.com/EmpoweredHouse/eh-os/issues/1820), `deploy/charts/ehos/tests/data_test.yaml`).
 
 ## A session's own role
 

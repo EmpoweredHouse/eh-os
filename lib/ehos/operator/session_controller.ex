@@ -170,9 +170,9 @@ defmodule Ehos.Operator.SessionController do
   end
 
   # D-170: the chart's settings, never the deployment's spec, say the database is outside. Asked
-  # before any other refusal, each of which ends the session's role in ehos-data, where an operator
-  # with no instance listed may not look. A deployment that cannot be read says nothing here: the
-  # binding's own refusal follows.
+  # before any other refusal, each of which ends the session's role in ehos-data, where nothing was
+  # made for a session outside. A deployment that cannot be read says nothing here: the binding's
+  # own refusal follows.
   defp in_installation(conn, session) do
     with %{external_resources: external} = settings when external != %{} <-
            Settings.current().environment(),
@@ -220,8 +220,7 @@ defmodule Ehos.Operator.SessionController do
   end
 
   # D-170: no role is made and none is looked for, so the session is ended and dropped at once,
-  # and stays ended: an operator with no Role in ehos-data, where the chart lists no instance,
-  # never reads there for it.
+  # and stays ended: the operator never reads in ehos-data for it.
   # A session whose role was made before its resource was listed outside has it ended and
   # dropped as any other.
   defp outside(axn) do

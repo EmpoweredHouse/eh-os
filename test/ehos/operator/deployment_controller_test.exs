@@ -989,9 +989,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
     end
 
-    # The chart gives the operator no Role in ehos-data where it lists no instance: no role object
-    # can be there.
-    test "goes on where it may not read role objects", %{cluster: cluster} do
+    # #1820: the chart gives the operator its Role in ehos-data whatever it lists, so a refused
+    # read of the role objects is no proof that none is there.
+    test "writes no password where it may not read role objects, and waits", %{cluster: cluster} do
       checked(cluster)
 
       stub(KubeMock, :get, fn
@@ -999,7 +999,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         _conn, _api, kind, namespace, name -> found(fetch(cluster, kind, namespace, name))
       end)
 
-      assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
+      assert %{"reason" => "RoleNotApplied"} = data_ready(run(:add, outside()))
+      refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
     end
 
     test "waits for the grants Job once it is there, and runs no provisioning again", %{
@@ -1211,8 +1212,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in volumes
     end
 
-    # The chart gives the operator no Role in ehos-data when it lists no instance, and nothing was
-    # made there for this binding, so its removal neither looks nor waits there.
+    # Nothing was made in ehos-data for this binding, so its removal neither looks nor waits there,
+    # also where the operator may not, as under a chart from before #1820 that listed no instance.
     test "is let go when deleted, without looking in ehos-data", %{cluster: cluster} do
       run(:add, outside())
       mock_list_refused_in_data(cluster)

@@ -9,6 +9,14 @@ consulted: [D-54, D-55, D-56, D-57, D-59, D-60, D-63, D-87, D-100, D-101, D-115,
 
 *Amended by [D-201](0201-a-release-offers-a-database-outside-the-installation-once-its-check-has-passed-on-cloud-sql-and-the-run-on-rds-follows-without-holding-it.md) (accepted, 25 November 2026):* a release offers the feature once the check has passed on Cloud SQL; the run on RDS follows without holding it.
 
+*Amended on 26 November 2026 ([#1820](https://github.com/EmpoweredHouse/eh-os/issues/1820)), as Emil
+decided:* the chart writes `ehos-data`, its deny-everything rule and the operator's Role there
+whatever it lists, also with no instance and no database outside the installation. An instance taken
+out of the list keeps its `Cluster` and its sessions' roles, and the operator ends such a role
+before its time only with that Role. The cost: an installation with no data has an empty namespace
+and a Role that nothing uses. The test is `deploy/charts/ehos/tests/data_test.yaml`, "keeps the
+namespace, its deny-everything rule and the operator's Role when no instance is listed".
+
 Amends: [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), whose
 resources have a second provider; [D-55](0055-operator-realises-environments-and-deployments.md),
 whose operator writes one more kind of Job and realises one more object;
