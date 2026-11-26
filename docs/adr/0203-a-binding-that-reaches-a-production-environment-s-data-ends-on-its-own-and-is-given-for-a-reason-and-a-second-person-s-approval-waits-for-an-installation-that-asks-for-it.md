@@ -312,8 +312,11 @@ Tests to write with the plan, under P-6 in [TESTING.md](../TESTING.md#a1-the-nin
 
 ### An end and a reason, a second person as an option off by default
 
-- Good, because it meets every driver, and a second person can be added without changing what is
-  stored.
+- Good, because it meets drivers 1 to 5, and a second person can be added without changing what
+  is stored.
+- Bad, because it meets driver 6 only in part: the upgrade gives the data roles' bindings time
+  before they end, but a wider role bound at production stops opening the data at once, and its
+  open sessions end.
 - Bad, because a binder still decides alone, and people who reach the data often bind again.
 
 ### A second person's approval always
