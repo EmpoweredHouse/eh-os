@@ -203,20 +203,18 @@ defmodule EhosWeb.BindingsLiveTest do
       )
       |> render_change()
 
-      html =
-        view
-        |> form("#bind-form",
-          binding: %{
-            principal_id: grace.id,
-            scope: c.live_scope,
-            roles: ["ehos.data_reader"],
-            reason: ""
-          }
-        )
-        |> render_submit()
+      view
+      |> form("#bind-form",
+        binding: %{
+          principal_id: grace.id,
+          scope: c.live_scope,
+          roles: ["ehos.data_reader"],
+          reason: ""
+        }
+      )
+      |> render_submit()
 
-      assert html =~ "Give a reason."
-      assert has_element?(view, "#binding-ends")
+      assert has_element?(view, "#binding-ends", "Give a reason.")
       assert Repo.get_by(RoleBinding, principal_id: grace.id) == nil
     end
 
