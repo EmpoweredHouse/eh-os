@@ -21,7 +21,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its
   migrations run over the release's data (D-92). The release is read with `EHOS_RELEASE_TOKEN`,
-  else the token the build takes, which must read EmpoweredHouse/eh-os; it is pulled with
+  else `GITHUB_TOKEN`, else `gh auth token`, which must read EmpoweredHouse/eh-os; it is pulled with
   `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token with `read:packages` alone, since it becomes the
   pull credential every environment is given. In CI, all are the job's own token.
 

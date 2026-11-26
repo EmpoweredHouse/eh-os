@@ -448,8 +448,8 @@ considers the others in the same session:
   ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to
   its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`, and a session
   picks it up after `/reload-plugins` or a restart. On a machine
-  without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` and store a credential with
-  `gh auth setup-git`, since the repository is private.
+  without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. The repository is public, so
+  Git needs no credential to read it.
 - The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which
   `.claude/settings.json` also enables for the `ehos-dev:diagrams` skill. If you have it from its own
   marketplace as well, disable that copy, or a session may use another version.
