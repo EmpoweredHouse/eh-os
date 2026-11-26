@@ -845,7 +845,6 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")} in env
       assert {"EHOSCTL_INSTALLATION", nil} in env
       assert {"EHOSCTL_INSTALL_DIR", "/bin/unpacked"} in env
-      assert {"EHOSCTL_RELEASE_TOKEN", nil} in env
     end
   end
 

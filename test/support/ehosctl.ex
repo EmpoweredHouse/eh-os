@@ -5,8 +5,7 @@ defmodule Ehos.Ehosctl do
 
   `binary!/0` is the release's binary for this machine, the one eh-os's tooling pins
   (`Ehos.Dev.Ehosctl`), in `Ehos.Dev.Ehosctl.dir/0`: the one there already when its SHA-256 is the
-  pinned one, or downloaded, with the token in `EHOSCTL_RELEASE_TOKEN` when one is set, and
-  checked against its release's `SHA256SUMS` and that SHA-256. Every test module of a run shares
+  pinned one, or downloaded and checked against its release's `SHA256SUMS` and that SHA-256. Every test module of a run shares
   it, and CI's Cluster job brings it from its cache (#867). `EHOSCTL_TEST_BINARY` names a binary
   to run instead, built by hand before the release exists.
 
@@ -70,24 +69,9 @@ defmodule Ehos.Ehosctl do
     end
   end
 
-  @doc """
-  Takes the token `EHOSCTL_RELEASE_TOKEN` holds out of the process's environment, keeping it for
-  `binary!/0` alone. test/test_helper.exs calls it before any test runs, so no process a test
-  starts (kubectl, docker, `mix`, `ehosctl` and what they run) inherits the token.
-  """
-  @spec take_release_token() :: :ok
-  def take_release_token do
-    :persistent_term.put(
-      {__MODULE__, :release_token},
-      System.get_env("EHOSCTL_RELEASE_TOKEN", "")
-    )
-
-    System.delete_env("EHOSCTL_RELEASE_TOKEN")
-  end
-
   # GitHub is asked only when no binary of the pinned build is there yet.
   defp release! do
-    case Ehosctl.binary(Ehosctl.dir(), :persistent_term.get({__MODULE__, :release_token}, "")) do
+    case Ehosctl.binary(Ehosctl.dir()) do
       {:ok, path} -> path
       {:error, message} -> flunk(message)
     end
@@ -138,8 +122,7 @@ defmodule Ehos.Ehosctl do
         {"EHOSCTL_NO_UPDATE_NOTICE", "1"},
         {"EHOSCTL_INSTALL_DIR", runtime},
         # The terminal's own choice of installation is its configuration's, and no token of the
-        # job's reaches the binary or what it runs (the release's is out of the environment
-        # already, take_release_token/0).
+        # job's reaches the binary or what it runs.
         {"EHOSCTL_INSTALLATION", nil},
         {"EHOSCTL_TEST_BINARY", nil},
         {"GITHUB_TOKEN", nil},

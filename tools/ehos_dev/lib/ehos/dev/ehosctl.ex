@@ -5,8 +5,8 @@ defmodule Ehos.Dev.Ehosctl do
   (`Ehos.Ehosctl`).
 
   `binary/2` is the release's binary for this machine, `ehosctl_<os>_<arch>` of the ehos-tools
-  release `version/0` names, downloaded through GitHub's API, and checked against the release's
-  `SHA256SUMS` and against the SHA-256 pinned here for it.
+  release `version/0` names, downloaded from the release's page on GitHub, and checked against the
+  release's `SHA256SUMS` and against the SHA-256 pinned here for it.
   """
 
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
@@ -29,7 +29,7 @@ defmodule Ehos.Dev.Ehosctl do
   ffdd8b038feaa375d6df382695a7c5e9dd6fd6dea750a821b1f9beb8dc7f5635  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
-  @api "https://api.github.com/repos/#{@repository}"
+  @downloads "https://github.com/#{@repository}/releases/download/v#{@version}"
   # A binary is about ten megabytes; one far larger is not one.
   @max_bytes 100 * 1024 * 1024
 
@@ -50,24 +50,19 @@ defmodule Ehos.Dev.Ehosctl do
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
-  `token`, a GitHub token or `nil`, lifts GitHub's limit on requests, which a machine behind a
-  shared address can reach without one. A token of spaces alone counts
-  as none, and one with a character a GitHub token does not have is refused before any request.
-  `opts` may give Req's options, for tests (`:req_options`), `:asset`, the binary's name, for
-  another machine than this one, and `:pinned`, other lines than those pinned here, for tests.
+  `opts` may give `:plug`, a `Req.Test` plug that answers in GitHub's place, for tests, `:asset`,
+  the binary's name, for another machine than this one, and `:pinned`, other lines than those
+  pinned here, for tests.
   """
-  @spec binary(Path.t(), String.t() | nil, keyword()) ::
-          {:ok, Path.t()} | {:error, String.t()}
-  def binary(dir, token, opts \\ []) do
+  @spec binary(Path.t(), keyword()) :: {:ok, Path.t()} | {:error, String.t()}
+  def binary(dir, opts \\ []) do
     path = Path.join(dir, "ehosctl")
-    # A value from a file of variables may end with a newline; one of spaces alone is none.
-    token = if is_binary(token), do: String.trim(token), else: ""
 
     with {:ok, asset} <- Keyword.get_lazy(opts, :asset, &asset/0) |> asset_name(),
          {:ok, pinned} <- pinned(Keyword.get(opts, :pinned, @pinned_sha256sums), asset) do
       if kept?(path, pinned),
         do: {:ok, path},
-        else: fetch(path, token, asset, pinned, opts)
+        else: fetch(path, asset, pinned, opts)
     end
   end
 
@@ -87,11 +82,9 @@ defmodule Ehos.Dev.Ehosctl do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp fetch(path, token, asset, pinned, opts) do
-    with :ok <- well_formed(token),
-         {:ok, assets} <- release(token, opts),
-         {:ok, sums} <- download(token, assets, "SHA256SUMS", opts),
-         {:ok, binary} <- download(token, assets, asset, opts),
+  defp fetch(path, asset, pinned, opts) do
+    with {:ok, sums} <- download("SHA256SUMS", opts),
+         {:ok, binary} <- download(asset, opts),
          {:ok, expected} <- listed(sums, asset),
          :ok <- matches(binary, expected, pinned, asset) do
       # Written beside it and renamed over it, so a link at the path is replaced, not followed,
@@ -119,22 +112,6 @@ defmodule Ehos.Dev.Ehosctl do
 
       sum ->
         {:ok, sum}
-    end
-  end
-
-  defp release(token, opts) do
-    case github(token, "#{@api}/releases/tags/v#{@version}", [], opts) do
-      {:ok, %Req.Response{status: 200, body: %{"assets" => assets}}} when is_list(assets) ->
-        {:ok, assets}
-
-      {:ok, %Req.Response{status: status}} when status in [401, 403, 429] ->
-        {:error, refused(status, token, "#{@repository}'s release v#{@version}")}
-
-      {:ok, %Req.Response{status: status}} ->
-        {:error, "#{@repository}'s release v#{@version} was not found: GitHub answered #{status}"}
-
-      {:error, exception} ->
-        {:error, "GitHub could not be reached: #{Exception.message(exception)}"}
     end
   end
 
@@ -170,98 +147,44 @@ defmodule Ehos.Dev.Ehosctl do
     end)
   end
 
-  # The API answers with a redirect to the file's storage, which Req follows without the token:
-  # it sends credentials on a redirect to the same host only.
-  defp download(token, assets, name, opts) do
-    url =
-      Enum.find_value(assets, fn asset ->
-        is_map(asset) and asset["name"] == name and is_integer(asset["size"]) and
-          asset["size"] <= @max_bytes and asset["url"]
-      end)
+  # GitHub answers with a redirect to the storage that keeps the file, whose signed address stays
+  # out of the log. The body is read in chunks and dropped once it passes the bound.
+  defp download(name, opts) do
+    {:ok, _apps} = Application.ensure_all_started(:req)
 
-    with true <-
-           (is_binary(url) and String.starts_with?(url, @api <> "/releases/assets/")) ||
-             {:error, "#{@repository}'s release v#{@version} has no #{name} to download"},
-         {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) <-
-           github(
-             token,
-             url,
-             [headers: [{"accept", "application/octet-stream"}], decode_body: false],
-             opts
-           ) do
-      {:ok, body}
-    else
+    request =
+      [
+        url: "#{@downloads}/#{name}",
+        retry: :transient,
+        receive_timeout: 60_000,
+        redirect_log_level: false,
+        into: &bounded/2
+      ] ++ Keyword.take(opts, [:plug])
+
+    case Req.get(request) do
+      {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) ->
+        {:ok, body}
+
+      {:ok, %Req.Response{status: 200}} ->
+        {:error, "#{name} of v#{@version} is larger than a binary of ehosctl"}
+
+      {:ok, %Req.Response{status: 404}} ->
+        {:error, "#{@repository}'s release v#{@version} has no #{name} to download"}
+
       {:ok, %Req.Response{status: status}} ->
-        {:error, not_downloaded(status, token, "#{name} of v#{@version}")}
+        {:error, "#{name} of v#{@version}: GitHub answered #{status}"}
 
-      {:error, %{__exception__: true} = exception} ->
+      {:error, exception} ->
         {:error, "#{name} of v#{@version}: #{Exception.message(exception)}"}
-
-      {:error, message} ->
-        {:error, message}
     end
   end
 
-  defp github(token, url, extra, opts) do
-    {:ok, _apps} = Application.ensure_all_started(:req)
-    headers = [{"x-github-api-version", "2022-11-28"} | Keyword.get(extra, :headers, [])]
+  defp bounded({:data, data}, {request, response}) do
+    body = if is_binary(response.body), do: response.body <> data, else: data
 
-    Req.get(
-      [
-        url: url,
-        headers: headers,
-        retry: :transient,
-        receive_timeout: 60_000,
-        # A redirect's address is a signed link to an asset: not for the log.
-        redirect_log_level: false
-      ] ++
-        auth(token) ++ Keyword.drop(extra, [:headers]) ++ Keyword.get(opts, :req_options, [])
-    )
-  end
-
-  # Mint refuses a header value with a control character or one outside ASCII, and its error
-  # prints the value: such a token is refused here, without it, before any request.
-  defp well_formed(token) do
-    if token =~ ~r/\A[\x21-\x7e]*\z/,
-      do: :ok,
-      else:
-        {:error,
-         "EHOSCTL_RELEASE_TOKEN holds a character a GitHub token does not have. Set it again, " <>
-           "or unset it"}
-  end
-
-  # The API redirects a download to the storage that keeps the file, which Req reaches without
-  # the token, so the status may be that storage's rather than GitHub's verdict on the token.
-  defp not_downloaded(status, "", what) when status in [403, 429] do
-    "#{what}: GitHub, or the storage it sends the file from, answered #{status}. Without a " <>
-      "token, GitHub's limit on requests may be reached: set EHOSCTL_RELEASE_TOKEN to a GitHub " <>
-      "token, such as `gh auth token` prints, and run it again"
-  end
-
-  defp not_downloaded(status, _token, what),
-    do: "#{what}: GitHub, or the storage it sends the file from, answered #{status}"
-
-  defp auth(""), do: []
-  defp auth(token), do: [auth: {:bearer, token}]
-
-  # What to say when GitHub refuses a request: a token only lifts the limit on requests, so one
-  # GitHub refuses is worse than none.
-  defp refused(401, "", what), do: "GitHub answered 401 for #{what}"
-
-  defp refused(401, _token, what) do
-    "GitHub refused EHOSCTL_RELEASE_TOKEN for #{what} (401). Unset EHOSCTL_RELEASE_TOKEN, " <>
-      "or set it to a GitHub token that is still valid, and run it again"
-  end
-
-  defp refused(status, "", what) do
-    "GitHub answered #{status} for #{what}: its limit on requests may be reached. Set " <>
-      "EHOSCTL_RELEASE_TOKEN to a GitHub token, such as `gh auth token` prints, and run it again"
-  end
-
-  defp refused(status, _token, what) do
-    "GitHub answered #{status} for #{what} with EHOSCTL_RELEASE_TOKEN: its limit on requests " <>
-      "may be reached, or the token may not be allowed. Wait, or set EHOSCTL_RELEASE_TOKEN to " <>
-      "another token, and run it again"
+    if byte_size(body) > @max_bytes,
+      do: {:halt, {request, %{response | body: :too_large}}},
+      else: {:cont, {request, %{response | body: body}}}
   end
 
   # The release's name for this machine's binary.

@@ -141,10 +141,8 @@ jobs:
           PROVIDER: ${{ inputs.provider }}
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USERNAME: ${{ github.actor }}
-          # The job's token reads eh-os's releases, which ehosctl and the task read, and lifts
-          # GitHub's limit on requests where ehosctl is downloaded from.
+          # The job's token reads eh-os's releases, which ehosctl and the task read.
           GITHUB_TOKEN: ${{ github.token }}
-          EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -n "$UPGRADE_TO" ]; then
@@ -165,7 +163,6 @@ jobs:
           OCI_FINGERPRINT: ${{ inputs.provider == 'oci' && secrets.OCI_FINGERPRINT || '' }}
           OCI_REGION: ${{ inputs.provider == 'oci' && secrets.OCI_REGION || '' }}
           OCI_PRIVATE_KEY: ${{ inputs.provider == 'oci' && secrets.OCI_PRIVATE_KEY || '' }}
-          EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
           # An `up` cut off before it kept its release's modules leaves `down` to read them again
           # from eh-os's release, with the job's token, by the version the check made it from.
           GITHUB_TOKEN: ${{ github.token }}

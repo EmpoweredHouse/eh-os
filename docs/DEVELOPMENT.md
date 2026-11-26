@@ -275,8 +275,7 @@ the API leaves, and refused the installation's reading, compared with the consol
   against `SHA256SUMS` and the SHA-256 `Ehos.Dev.Ehosctl` pins for it. It is kept in
   `_build/ehosctl/<version>`, which the server check shares, and run from there while its SHA-256
   is the pinned one. `mix ehos.ehosctl.fetch` puts it there ahead of the tests, as CI's Cluster job
-  does. If GitHub refuses the download for its limit on requests, set `EHOSCTL_RELEASE_TOKEN` to a
-  GitHub token (`gh auth token` prints one); or
+  does; or
   `EHOSCTL_TEST_BINARY`, a binary of your own to run instead, such as one built in ehos-tools'
   `packages/ehosctl` with `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release`;
 - `EHOS_LEDGER_CHECKOUT`, a checkout of `ehos-ledger` of its own, since `verify` builds and tests it

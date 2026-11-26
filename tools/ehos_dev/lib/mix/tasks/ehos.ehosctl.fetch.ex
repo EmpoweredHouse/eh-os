@@ -13,8 +13,6 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
   CI's Cluster job runs it once, before the cluster is made, over the copy its cache restored, so
   the tests download nothing.
 
-  `EHOSCTL_RELEASE_TOKEN`, a GitHub token, is optional: it lifts GitHub's limit on requests.
-
   ## Options
 
     * `--dir` — another directory to keep it in, for tests.
@@ -24,7 +22,6 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
   use Boundary, classify_to: Ehos.Dev
 
   alias Ehos.Dev.Ehosctl
-  alias Ehos.Dev.EnvironmentImpl
 
   @impl Mix.Task
   def run(args), do: run(args, [])
@@ -34,19 +31,14 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
 
   ## Options
 
-    * `:environment` — the `Ehos.Dev.Environment` the token is read from. Defaults to
-      `Ehos.Dev.EnvironmentImpl`; for tests.
     * `:plug` — a `Req.Test` plug that answers in GitHub's place; for tests.
   """
   @spec run([String.t()], keyword()) :: :ok
   def run(args, opts) do
-    environment = Keyword.get(opts, :environment, EnvironmentImpl)
     {switches, _rest} = OptionParser.parse!(args, strict: [dir: :string])
     dir = switches |> Keyword.get(:dir, Ehosctl.dir()) |> Path.expand()
 
-    case Ehosctl.binary(dir, environment.get("EHOSCTL_RELEASE_TOKEN"),
-           req_options: Keyword.take(opts, [:plug])
-         ) do
+    case Ehosctl.binary(dir, Keyword.take(opts, [:plug])) do
       {:ok, path} ->
         Mix.shell().info(path)
 

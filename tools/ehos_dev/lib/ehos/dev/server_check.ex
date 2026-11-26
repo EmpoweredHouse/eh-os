@@ -328,9 +328,7 @@ defmodule Ehos.Dev.ServerCheck do
         {"EHOSCTL_INSTALLATION", nil},
         # Unpacked beside the binary, never into the user's application data, where another
         # build of the same version could run instead of the one checked.
-        {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")},
-        # The token that downloaded it is the task's alone, not for what ehosctl runs.
-        {"EHOSCTL_RELEASE_TOKEN", nil}
+        {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")}
       ]
 
       ehosctl_output(runner, binary, args, env)
