@@ -133,7 +133,6 @@ defmodule Ehos.Operator.SessionControllerTest do
     end
   end
 
-
   defp secret(cluster), do: fetch(cluster, "Secret", @secret)
 
   # What CloudNativePG reports once it has applied the role's object as it is now, with the
