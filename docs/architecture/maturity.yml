@@ -75,7 +75,7 @@ concepts:
     area: agreement
     title: What a contract declares
     badge: built
-    records: [D-15, D-18, D-21, D-43, D-73]
+    records: [D-15, D-18, D-21, D-43, D-73, D-204]
     stages: [4, 5, 6]
     gaps: [G-9, G-15, G-16]
   generated-outputs:
@@ -118,7 +118,7 @@ concepts:
     area: application
     title: How a command runs
     badge: built
-    records: [D-03, D-34, D-43]
+    records: [D-03, D-34, D-43, D-204]
     stages: [4]
     gaps: [G-2, G-3, G-9]
   given-at-start:
