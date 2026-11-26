@@ -3,7 +3,7 @@ name: CI token
 # D-197 (#1394): the one workflow that holds the CI GitHub App's private key. A job of CI that reads
 # ehos-ledger, which is private, starts this workflow on `main` with `.github/actions/ci-token`, and
 # gets back a token that may only read it, for an hour, encrypted to a key pair the job made for
-# that one request. ehos-tools and ehos_contract are public and need no token (#1876).
+# that one request.
 #
 # A pull request runs its own copy of every other workflow, so its jobs never name the key. It can
 # start this workflow only on a branch: a dispatch runs the copy on the ref it names, and only

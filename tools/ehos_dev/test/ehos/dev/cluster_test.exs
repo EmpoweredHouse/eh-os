@@ -724,7 +724,7 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "up/1 without a release to upgrade from" do
-    test "asks GitHub for no token: the image's dependencies are public" do
+    test "asks the GitHub CLI for no token" do
       calls = mock_programs_recording(exists: false)
 
       assert up() == running(ca_file())

@@ -46,8 +46,6 @@ ENV MIX_ENV="prod"
 
 # install mix dependencies
 COPY mix.exs mix.lock ./
-# ehos_design (D-72) and ehos_tunnel come from ehos-tools, and ehos_contract_graph (D-123) from
-# ehos_contract: public repositories, read with no token, at the commits mix.lock pins.
 RUN mix deps.get --only $MIX_ENV
 RUN mkdir config
 

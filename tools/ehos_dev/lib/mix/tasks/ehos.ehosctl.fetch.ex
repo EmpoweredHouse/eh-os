@@ -13,8 +13,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
   CI's Cluster job runs it once, before the cluster is made, over the copy its cache restored, so
   the tests download nothing.
 
-  `EHOSCTL_RELEASE_TOKEN`, a GitHub token, is optional: EmpoweredHouse/ehos-tools is public, and
-  the token only lifts GitHub's limit on requests without one.
+  `EHOSCTL_RELEASE_TOKEN`, a GitHub token, is optional: it lifts GitHub's limit on requests.
 
   ## Options
 

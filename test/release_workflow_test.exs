@@ -23,9 +23,8 @@ defmodule Ehos.ReleaseWorkflowTest do
   end
 
   # The job that fetches the dependencies, whose `mix.exs` files it evaluates, compiles nothing and
-  # holds read access alone; Prepare compiles them. ehos-tools and ehos_contract are public, so it
-  # asks for no token.
-  test "the job that fetches the dependencies compiles nothing and holds no token", %{
+  # holds read access alone; Prepare compiles them.
+  test "the job that fetches the dependencies compiles nothing and holds read access alone", %{
     workflow: workflow
   } do
     assert permissions(workflow, "dependencies") == %{"contents" => "read"}

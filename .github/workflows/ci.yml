@@ -243,8 +243,6 @@ jobs:
           # brings up to date in place of making them anew.
           restore-keys: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
-      # ehos_design (D-72) and ehos_tunnel come from ehos-tools, and ehos_contract_graph (D-123)
-      # from ehos_contract: public repositories, which need no token.
       - name: Fetch the dependencies
         run: mix deps.get
 
@@ -267,8 +265,8 @@ jobs:
           lookup-only: true
 
       # Best effort: a download that stalls ends the step within minutes and leaves main's Check
-      # green, since `mix check` passed; the next Cluster run fetches it itself. ehos-tools is
-      # public; the job's own token only lifts GitHub's limit on requests without one.
+      # green, since `mix check` passed; the next Cluster run fetches it itself. The job's own token
+      # lifts GitHub's limit on requests.
       - id: ehosctl-fetch
         name: Fetch the ehosctl release eh-os pins
         if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
@@ -950,8 +948,6 @@ jobs:
             !_build/test/lib/ehos_dev
           key: build-cluster-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
-      # ehos_design (D-72) and ehos_tunnel come from ehos-tools, and ehos_contract_graph (D-123)
-      # from ehos_contract: public repositories, which need no token.
       - name: Fetch the dependencies
         run: mix deps.get
 
@@ -989,9 +985,9 @@ jobs:
       # missed it saves it for its own reruns as soon as it is fetched. The cache is not
       # trusted: `mix ehos.ehosctl.fetch` keeps a restored binary only when its SHA-256 is the
       # pinned one and downloads it otherwise, checked against the release's SHA256SUMS and the
-      # pin. ehos-tools is public; the job's own token only lifts GitHub's limit on requests
-      # without one. The project is compiled first, so no dependency's build runs in this step. A
-      # download that stalls ends the step within minutes rather than the job after its hour.
+      # pin. The job's own token lifts GitHub's limit on requests. The project is compiled first, so
+      # no dependency's build runs in this step. A download that stalls ends the step within
+      # minutes rather than the job after its hour.
       - name: Compile
         run: mix compile
 
@@ -1098,11 +1094,10 @@ jobs:
             ${{ runner.temp }}/ehos-ledger/_build
           key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
 
-      # ehos-ledger depends on ehos_contract and ehos-tools, which are public, so this step needs no
-      # token. The commit it runs locks ehos_contract by its address before the rename,
-      # eh-os-contract, which GitHub forwards (#963). `verify`'s own `deps.get --check-locked` then
-      # finds everything at its locked commit and fetches nothing. --check-locked here too: a lock
-      # this step rewrote would be the one `verify` checks.
+      # The commit of ehos-ledger this step runs locks ehos_contract by its address before the
+      # rename, eh-os-contract, which GitHub forwards (#963). `verify`'s own `deps.get
+      # --check-locked` then finds everything at its locked commit and fetches nothing.
+      # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
         if: matrix.only == 'cluster_full'
         working-directory: ${{ runner.temp }}/ehos-ledger

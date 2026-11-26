@@ -21,10 +21,9 @@ mix setup
 (`mix ehos.chart.setup`), starts PostgreSQL from `docker-compose.yml` on port 5434, and prepares
 the database and assets.
 
-The console's design system, `ehos_design`, comes from the public repository
+The console's design system, `ehos_design`, comes from
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
-([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)), so
-`mix deps.get` needs no credentials for it.
+([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)).
 The code that installs EHOS, into the local cluster or onto a server, comes from there too, as
 `ehos_platform`
 ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)),
@@ -32,7 +31,7 @@ which `ehosctl` shares. To try a change to it before it is released, point eh-os
 ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
 `mix` command after it. A relative path is read from the root of the eh-os checkout. Never commit `mix.lock` written so.
 
-The canvas that draws contracts' graphs, `ehos_contract_graph`, comes from the public
+The canvas that draws contracts' graphs, `ehos_contract_graph`, comes from
 [ehos_contract](https://github.com/EmpoweredHouse/ehos_contract)
 ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)). In development, `/dev/graph` draws its example documents
 under the console's content security policy.
@@ -107,9 +106,6 @@ node and no CPU to spare, so the local cluster asks for less CPU too:
   container that already runs keeps the old request until it starts again.
 
 An installation keeps the numbers of the chart.
-
-Building the image fetches `ehos_design` from ehos-tools and `ehos_contract_graph` from
-ehos_contract inside Docker, with no token: both repositories are public.
 
 `up` takes a few minutes from nothing. When it finishes, EHOS answers on
 [https://ehos.localhost](https://ehos.localhost), on this machine and, under the same name, inside
@@ -318,8 +314,7 @@ or runs, or has the label `cluster-full`. It never runs on a push to `main`
 [D-200](adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
 `mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
-fetches EHOS's own dependencies and the ehosctl release, from public repositories, with no token
-from the App. In the full tier it also checks out `ehos-ledger`, which is private, with a token that
+fetches EHOS's own dependencies and the ehosctl release. In the full tier it also checks out `ehos-ledger`, which is private, with a token that
 the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App.
 The token can read only `ehos-ledger`, for 1 hour. A job gets it through `.github/actions/ci-token`.
 No other workflow names the key of the App.
@@ -354,7 +349,7 @@ EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 For Stage 7's closing test, the job checks out `ehos-ledger` with that token, at a pinned commit and moves out of eh-os's checkout. It installs mise without any
 tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
 ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
-dependencies from the public `ehos_contract` and `ehos-tools`, its dependencies and build cached
+dependencies, its dependencies and build cached
 for its commit and the toolchain; and starts PostgreSQL for its tests in a container, the tag
 `docker-compose.yml` names pinned by a digest, on `127.0.0.1:5432`. The App must be installed on
 `ehos-ledger` for the job to pass.

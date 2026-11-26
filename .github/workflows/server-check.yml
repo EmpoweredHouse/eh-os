@@ -85,8 +85,6 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # ehos_design and ehos_contract_graph, from ehos-tools and ehos_contract, public repositories
-      # (D-72, D-123).
       - name: Fetch the dependencies
         run: mix deps.get
 
@@ -143,8 +141,8 @@ jobs:
           PROVIDER: ${{ inputs.provider }}
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USERNAME: ${{ github.actor }}
-          # The job's token reads eh-os's releases, which ehosctl and the task read. ehos-tools,
-          # where ehosctl is downloaded from, is public; the token only lifts GitHub's limit there.
+          # The job's token reads eh-os's releases, which ehosctl and the task read, and lifts
+          # GitHub's limit on requests where ehosctl is downloaded from.
           GITHUB_TOKEN: ${{ github.token }}
           EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
         run: |

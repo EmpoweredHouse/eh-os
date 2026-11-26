@@ -135,7 +135,7 @@ defmodule Ehos.Dev.EhosctlTest do
     Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 401, ""))
     assert {:error, message} = binary(dir, "ehosctl_linux_x64", "an-expired-token")
     assert message =~ "GitHub refused EHOSCTL_RELEASE_TOKEN"
-    assert message =~ "unset EHOSCTL_RELEASE_TOKEN"
+    assert message =~ "Unset EHOSCTL_RELEASE_TOKEN"
   end
 
   test "sends a token of spaces alone as none", %{tmp_dir: dir} do

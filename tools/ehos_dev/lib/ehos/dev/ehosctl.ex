@@ -50,8 +50,8 @@ defmodule Ehos.Dev.Ehosctl do
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
-  ehos-tools is public: `token`, a GitHub token or `nil`, only lifts GitHub's limit on requests
-  without one, which a machine behind a shared address can reach. A token of spaces alone counts
+  `token`, a GitHub token or `nil`, lifts GitHub's limit on requests, which a machine behind a
+  shared address can reach without one. A token of spaces alone counts
   as none, and one with a character a GitHub token does not have is refused before any request.
   `opts` may give Req's options, for tests (`:req_options`), `:asset`, the binary's name, for
   another machine than this one, and `:pinned`, other lines than those pinned here, for tests.
@@ -227,7 +227,7 @@ defmodule Ehos.Dev.Ehosctl do
       else:
         {:error,
          "EHOSCTL_RELEASE_TOKEN holds a character a GitHub token does not have. Set it again, " <>
-           "or unset it: ehos-tools is public"}
+           "or unset it"}
   end
 
   # The API redirects a download to the storage that keeps the file, which Req reaches without
@@ -244,13 +244,13 @@ defmodule Ehos.Dev.Ehosctl do
   defp auth(""), do: []
   defp auth(token), do: [auth: {:bearer, token}]
 
-  # What to say when GitHub refuses a request: ehos-tools is public, so a token only lifts the
-  # limit on requests, and a token GitHub refuses is worse than none.
+  # What to say when GitHub refuses a request: a token only lifts the limit on requests, so one
+  # GitHub refuses is worse than none.
   defp refused(401, "", what), do: "GitHub answered 401 for #{what}"
 
   defp refused(401, _token, what) do
-    "GitHub refused EHOSCTL_RELEASE_TOKEN for #{what} (401). ehos-tools is public: unset " <>
-      "EHOSCTL_RELEASE_TOKEN, or set it to a GitHub token that is still valid, and run it again"
+    "GitHub refused EHOSCTL_RELEASE_TOKEN for #{what} (401). Unset EHOSCTL_RELEASE_TOKEN, " <>
+      "or set it to a GitHub token that is still valid, and run it again"
   end
 
   defp refused(status, "", what) do

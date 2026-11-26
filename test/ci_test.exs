@@ -343,7 +343,6 @@ defmodule Ehos.CITest do
 
     assert check_request(tmp_dir, "ehos-ledger", public_key) == {0, "repositories=ehos-ledger"}
 
-    # ehos-tools and ehos_contract are public, so a token for them is refused with the rest.
     for refused <- [
           "ehos-ledger\nrepositories=eh-os",
           "ehos-ledger,eh-os",
