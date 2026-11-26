@@ -158,10 +158,25 @@ defmodule Ehos.DataAccess do
 
   defp access!(value) do
     case Jason.decode(value || "{}") do
-      {:ok, access} when is_map(access) -> access
-      _other -> raise ArgumentError, "EHOS_DATA_ACCESS must be a JSON object"
+      {:ok, access} when is_map(access) and map_size(access) <= 2 ->
+        unknown!(Map.keys(access) -- ["maxSessionTtl", "productionBinding"])
+        access
+
+      _other ->
+        raise ArgumentError,
+              "EHOS_DATA_ACCESS must be a JSON object of maxSessionTtl and productionBinding"
     end
   end
+
+  # A key misspelled would leave its setting at the default with no word.
+  defp unknown!([]), do: :ok
+
+  defp unknown!(_keys),
+    do:
+      raise(
+        ArgumentError,
+        "EHOS_DATA_ACCESS must be a JSON object of maxSessionTtl and productionBinding"
+      )
 
   defp max_ttl!(nil), do: @default_max_ttl
   defp max_ttl!(ttl) when is_integer(ttl) and ttl in 3_600..@default_max_ttl//1, do: ttl

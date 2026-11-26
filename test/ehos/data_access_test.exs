@@ -943,6 +943,15 @@ defmodule Ehos.DataAccessTest do
         end
       end
     end
+
+    # A misspelled key would otherwise leave its setting at the default without a word.
+    test "refuses a key it does not know" do
+      for access <- [~s({"maxSesionTtl":3600}), ~s({"productionBindings":{}}), ~s([])] do
+        assert_raise ArgumentError, fn ->
+          DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => access})
+        end
+      end
+    end
   end
 
   # #1686: a session whose person lost the right is ended at the watch's next pass, with no

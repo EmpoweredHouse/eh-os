@@ -63,6 +63,7 @@ defmodule Ehos.RoleBindings do
   # D-203: a role binding to production data lasts at least an hour, and its reason is one line.
   @min_duration 3_600
   @reason_length 10..500
+  @reason_max_bytes 2_000
   @not_one_line ~r/[\p{C}\x{2028}\x{2029}]/u
 
   @type refusal ::
@@ -309,7 +310,14 @@ defmodule Ehos.RoleBindings do
   """
   @spec expiring?(String.t(), Environment.t()) :: boolean()
   def expiring?(role, %Environment{type: type}),
-    do: type == :production and role in @expiring_roles
+    do: type == :production and expiring_role?(role)
+
+  @doc """
+  Whether `role` is one whose role binding in a production environment ends and has a reason
+  (D-203): `ehos.data_reader` or `ehos.data_writer`.
+  """
+  @spec expiring_role?(String.t()) :: boolean()
+  def expiring_role?(role), do: role in @expiring_roles
 
   # D-203: only these two roles, bound in one production environment, end and have a reason.
   defp expiring_at?(role, {:application, _application, %Environment{} = environment}),
@@ -336,11 +344,14 @@ defmodule Ehos.RoleBindings do
 
   defp reason(reason) when is_binary(reason) do
     trimmed = String.trim(reason)
-    length = trimmed |> String.codepoints() |> length()
 
     cond do
       trimmed == "" -> {:error, :reason_required}
-      length not in @reason_length -> {:error, :invalid_reason}
+      # Bounded before it is counted: 500 code points are at most 2000 bytes, and a request may
+      # carry megabytes, counted under D-47's lock.
+      byte_size(trimmed) > @reason_max_bytes -> {:error, :invalid_reason}
+      # Code points, as D-203 counts them, not graphemes.
+      length(String.to_charlist(trimmed)) not in @reason_length -> {:error, :invalid_reason}
       Regex.match?(@not_one_line, trimmed) -> {:error, :invalid_reason}
       true -> {:ok, trimmed}
     end

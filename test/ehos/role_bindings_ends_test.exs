@@ -110,6 +110,16 @@ defmodule Ehos.RoleBindingsEndsTest do
                "#{inspect(reason)} was not refused"
       end
 
+      # A reason of megabytes is refused before it is counted.
+      assert RoleBindings.bind(c.admin, c.person.id, "ehos.data_reader", at(c), %{
+               reason: String.duplicate("a", 8_000_000)
+             }) == {:error, :invalid_reason}
+
+      # Code points are counted, not letters: an e and its combining accent are two of them.
+      assert RoleBindings.bind(c.admin, c.person.id, "ehos.data_reader", at(c), %{
+               reason: String.duplicate("e\u0301", 251)
+             }) == {:error, :invalid_reason}
+
       # 10 and 500 code points are both taken, an accented letter counted once.
       assert {:ok, _binding} =
                RoleBindings.bind(c.admin, c.person.id, "ehos.data_reader", at(c), %{
@@ -232,6 +242,30 @@ defmodule Ehos.RoleBindingsEndsTest do
                at(c),
                %{reason: @reason}
              ) == {:error, :escalation}
+    end
+
+    test "bound again is decided as a first binding is: a binder who could not make it changes nothing",
+         c do
+      {:ok, writer} =
+        RoleBindings.bind(c.admin, c.person.id, "ehos.data_writer", at(c), %{reason: @reason})
+
+      application_administrator = person_fixture()
+
+      bind_role(
+        application_administrator,
+        "ehos.application_administrator",
+        {:application, c.app}
+      )
+
+      assert RoleBindings.bind(
+               Scope.for_person(application_administrator),
+               c.person.id,
+               "ehos.data_writer",
+               at(c),
+               %{duration: 3_600, reason: "Cut this access short today"}
+             ) == {:error, :escalation}
+
+      assert Repo.get!(RoleBinding, writer.id) == %{writer | sign_in_links_ended: 0}
     end
   end
 
