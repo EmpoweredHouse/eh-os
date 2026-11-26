@@ -34,6 +34,10 @@ A **process** is declared in a module of its own: the stages it runs through, ac
 contracts, the promises it keeps and by when, and the role accountable for it
 ([who gets told](../evidence/who-gets-told.md)).
 
+Planned, in a proposed record: the domain declares once the actor its seed acts as, and what it may
+not issue, so that no command names that actor among who may issue it; it adds no capability
+([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-do-what-a-person-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
+
 ## What EHOS takes from it
 
 EHOS takes the **capabilities** and **roles**, through the
