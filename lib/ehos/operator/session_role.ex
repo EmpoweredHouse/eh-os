@@ -149,9 +149,9 @@ defmodule Ehos.Operator.SessionRole do
     version = get_in(role, ["status", "secretResourceVersion"])
     expected = expected(recorded)
 
-    # CloudNativePG reports the version it read for a role with a Secret; none reported is taken
-    # as before, as an application with no version to compare.
-    if expected in [nil, version] or version == nil,
+    # CloudNativePG 1.30.1 reports the version it read for a role with a Secret: none reported,
+    # where one is expected, is not the one expected.
+    if expected in [nil, version],
       do: end_moved(conn, role, session, version),
       else:
         {:replaced,
@@ -159,10 +159,9 @@ defmodule Ehos.Operator.SessionRole do
            "(version #{expected}, now #{version}); the session is ended."}
   end
 
-  # The version CloudNativePG first applied; before that, the one the operator wrote; none for a
-  # role applied with no version reported, or written before the operator recorded one.
+  # The version CloudNativePG first applied; else the one the operator wrote; none for a role
+  # written before the operator recorded one.
   defp expected(%{applied: version}) when is_binary(version), do: version
-  defp expected(%{applied: :applied}), do: nil
   defp expected(%{written: written}), do: written
 
   # D-171: a session's end only moves earlier. The role follows it while it lives, so it signs in
@@ -176,8 +175,13 @@ defmodule Ehos.Operator.SessionRole do
 
   defp end_merged(conn, role, changes, version) do
     case Kube.current().merge(conn, role, changes) do
-      :ok -> {:changing, version, "CloudNativePG to apply the session's earlier end"}
-      {:error, reason} -> {:error, "moving the role's end: #{Ehos.Cluster.describe(reason)}"}
+      :ok ->
+        {:changing, version, "CloudNativePG to apply the session's earlier end"}
+
+      # The role still signs in as it was applied; the next pass moves its end.
+      {:error, reason} ->
+        {:changing, version,
+         "the operator to move its end, which failed: #{Ehos.Cluster.describe(reason)}"}
     end
   end
 

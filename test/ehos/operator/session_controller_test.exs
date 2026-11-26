@@ -127,10 +127,12 @@ defmodule Ehos.Operator.SessionControllerTest do
   defp flush_writes do
     receive do
       {:wrote, _verb, _key} -> flush_writes()
+      {:status, _status} -> flush_writes()
     after
       0 -> :ok
     end
   end
+
 
   defp secret(cluster), do: fetch(cluster, "Secret", @secret)
 
@@ -463,6 +465,51 @@ defmodule Ehos.Operator.SessionControllerTest do
     end
   end
 
+  describe "a session's Secret, against what was recorded" do
+    test "applied with no version reported, where one was written, ends the session", %{
+      cluster: cluster
+    } do
+      {session, _axn} = passes(session(), 1)
+
+      update(cluster, "DatabaseRole", @name, fn role ->
+        Map.put(role, "status", %{"applied" => true, "observedGeneration" => 1})
+      end)
+
+      axn = run(:reconcile, session)
+
+      assert %{"status" => "False", "reason" => "SecretReplaced"} = condition(axn, "Ended")
+    end
+
+    # Deleted by someone before CloudNativePG applied it: made again, naming the Secret whose
+    # version was recorded, which CloudNativePG's first application is then compared with.
+    test "whose role was deleted before it was applied has its role made again", %{
+      cluster: cluster
+    } do
+      {session, _axn} = passes(session(), 1)
+      Agent.update(cluster, &Map.delete(&1, {"DatabaseRole", @name}))
+      flush_writes()
+
+      run(:reconcile, session)
+
+      assert writes() == [{:wrote, :create, {"DatabaseRole", @name}}]
+      applied(cluster)
+      axn = run(:reconcile, session)
+      assert %{"status" => "True", "reason" => "Applied"} = condition(axn, "RoleApplied")
+    end
+
+    test "of a session written before the version was recorded is taken as CloudNativePG applies it",
+         %{cluster: cluster} do
+      {session, _axn} = passes(session(), 1)
+      session = update_in(session["status"], &Map.delete(&1, "writtenSecretResourceVersion"))
+      applied(cluster, "any")
+
+      axn = run(:reconcile, session)
+
+      assert %{"status" => "True", "reason" => "Applied"} = condition(axn, "RoleApplied")
+      assert axn.status["secretResourceVersion"] == "any"
+    end
+  end
+
   describe "an earlier end" do
     # D-171, #1595: an end moved earlier but still ahead reaches the role while it lives.
     test "moves the role's validUntil, and the role still signs in until it", %{cluster: cluster} do
@@ -491,6 +538,25 @@ defmodule Ehos.Operator.SessionControllerTest do
       refute_received {:wrote, _verb, _key}
       assert %{"status" => "True", "reason" => "Applied"} = condition(axn, "RoleApplied")
       assert condition(axn, "Ended") == nil
+    end
+
+    test "that cannot be written yet leaves the role said to sign in, and is tried again", %{
+      cluster: cluster
+    } do
+      {session, _axn} = passes(session(), 1)
+      applied(cluster)
+      {session, _axn} = passes(session, 1)
+      earlier = put_in(session, ["spec", "end"], from_now(600))
+      expect(KubeMock, :merge, fn _conn, _object, _changes -> {:error, :conflict} end)
+
+      axn = run(:reconcile, earlier)
+
+      assert %{"status" => "True", "message" => message} = condition(axn, "RoleApplied")
+      assert message =~ "failed"
+
+      mock_cluster(cluster, self())
+      run(:reconcile, Map.put(earlier, "status", axn.status))
+      assert role(cluster)["spec"]["validUntil"] == earlier["spec"]["end"]
     end
   end
 
@@ -605,8 +671,10 @@ defmodule Ehos.Operator.SessionControllerTest do
       assert %{"reason" => "RoleDeleted"} = condition(axn, "Ended")
     end
 
+    # A session written before the operator recorded the Secret's version.
     test "applied with no Secret version reported is not made again either", %{cluster: cluster} do
       {session, _axn} = passes(session(), 1)
+      session = update_in(session["status"], &Map.delete(&1, "writtenSecretResourceVersion"))
 
       update(cluster, "DatabaseRole", @name, fn role ->
         Map.put(role, "status", %{"applied" => true, "observedGeneration" => 1})
