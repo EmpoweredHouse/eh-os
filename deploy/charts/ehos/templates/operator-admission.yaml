@@ -510,10 +510,11 @@ spec:
     # later still lets its end through, with no other attribute or client certificate, and dropped
     # with its object. Its changes are a validUntil no later than it had, alone, as the session's
     # end moves earlier, and its end: no sign-in, no group, and such a validUntil; and its object is
-    # deleted only once ended, so the role loses its sign-in and its group before it is dropped. Or it is the keeper's role, ehos_keeper (D-171, #1527), in the one
-    # object named for its instance: signing in with the client certificate CloudNativePG issues and
-    # no password, within 3 connections, kept when its object goes, a member of pg_signal_backend
-    # and pg_use_reserved_connections and, beside them, of at most one session's role, which the
+    # deleted only once ended, so the role loses its sign-in and its group before it is dropped. Or
+    # it is the keeper's role, ehos_keeper (D-171, #1527), in the one object named for its
+    # instance: signing in with the client certificate CloudNativePG issues and no password, within
+    # 3 connections, kept when its object goes, a member of pg_signal_backend and
+    # pg_use_reserved_connections and, beside them, of at most one session's role, which the
     # operator lends it to drop what that role owns; no other attribute. No other branch admits a
     # client certificate or the name ehos_keeper, and no DELETE branch admits its object.
     - expression: >-

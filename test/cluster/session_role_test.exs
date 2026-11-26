@@ -154,8 +154,9 @@ defmodule Ehos.Cluster.SessionRoleTest do
 
     # #1594: the operator recorded the Secret's version before it wrote the role, and
     # CloudNativePG first applied that one.
-    assert status_field(session.name, "writtenSecretResourceVersion") ==
-             status_field(session.name, "secretResourceVersion")
+    written = status_field(session.name, "writtenSecretResourceVersion")
+    assert written != "", "the operator recorded no version of #{session.role}'s Secret"
+    assert written == status_field(session.name, "secretResourceVersion")
 
     # #1595: an end moved earlier, still ahead, reaches the role while it lives, which still signs
     # in until it.

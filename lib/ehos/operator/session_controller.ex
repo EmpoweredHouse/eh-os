@@ -20,8 +20,8 @@ defmodule Ehos.Operator.SessionController do
 
   It keeps in `status.writtenSecretResourceVersion` the version of the role's Secret it created,
   written before the role's object, and in `status.secretResourceVersion` the version
-  CloudNativePG first applied; another ends the session. An `EhosSession` carries the operator's finalizer, so one deleted before its end is
-  ended and its role's object deleted before it goes.
+  CloudNativePG first applied; another ends the session. An `EhosSession` carries the operator's
+  finalizer, so one deleted before its end is ended and its role's object deleted before it goes.
   """
 
   use Bonny.ControllerV2
