@@ -18,6 +18,12 @@ defmodule Ehos.Operator.Kube do
   @doc "Creates `manifest`. An object of that name already there is `{:error, :already_exists}`."
   @callback create(K8s.Conn.t(), manifest :: map()) :: :ok | {:error, error()}
 
+  @doc """
+  Creates `manifest`, as `create/2` does, and answers the object the API server created, whose
+  `resourceVersion` a later read is compared with: a session's role's Secret (D-171).
+  """
+  @callback create_returning(K8s.Conn.t(), manifest :: map()) :: {:ok, map()} | {:error, error()}
+
   @doc "Applies `manifest` server-side, as the operator's field manager, taking over any conflict."
   @callback apply(K8s.Conn.t(), manifest :: map()) :: :ok | {:error, error()}
 
@@ -115,6 +121,10 @@ defmodule Ehos.Operator.KubeImpl do
 
   @impl true
   def create(conn, manifest), do: manifest |> K8s.Client.create() |> run(conn)
+
+  @impl true
+  def create_returning(conn, manifest),
+    do: Client.current().submit(conn, K8s.Client.create(manifest), Kube.timeout())
 
   @impl true
   def apply(conn, manifest),

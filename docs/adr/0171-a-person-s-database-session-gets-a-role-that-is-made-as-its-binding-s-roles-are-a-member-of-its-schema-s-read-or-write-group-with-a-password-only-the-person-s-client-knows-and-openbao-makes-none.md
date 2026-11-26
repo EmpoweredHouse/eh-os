@@ -17,6 +17,16 @@ consulted: [D-54, D-55, D-99, D-104, D-115, D-116, D-149, D-150, D-167, D-170, "
 
 *Amended by [D-194](0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md) (accepted, 23 November 2026):* `pg_hba` admits a session's role, by its name's pattern, from the data relay's pods alone, as it admits `ehos_keeper` from the keeper's.
 
+*Amended on 26 November 2026 ([#1594](https://github.com/EmpoweredHouse/eh-os/issues/1594),
+[#1595](https://github.com/EmpoweredHouse/eh-os/issues/1595)):* the operator keeps, in the session's
+status, the version the API server gave the Secret it created, before it writes the role's
+`DatabaseRole`, and ends the session when CloudNativePG first applies another; before, a Secret
+replaced before that first application was not noticed. And a live session's role takes its
+session's end moved earlier: the admission policy admits a `validUntil` no later than the one the
+role has, with its sign-in, group and inheritance unchanged, and the operator writes it.
+CloudNativePG 1.30.1 applies a changed object with `ALTER ROLE … VALID UNTIL`, and the keeper
+follows `rolvaliduntil`.
+
 Supersedes
 [D-150](0150-the-operator-makes-each-instance-s-managing-role-through-cloudnativepg-once-then-lets-go-of-its-object-so-the-roles-it-makes-stay-its-own.md)
 and

@@ -153,6 +153,9 @@ spec:
                 secretResourceVersion:
                   description: The version of the role's Secret CloudNativePG first applied; a later one ends the session.
                   type: string
+                writtenSecretResourceVersion:
+                  description: The version of the role's Secret the operator created, kept before it wrote the role; CloudNativePG must first apply this one.
+                  type: string
               type: object
           required:
             - spec

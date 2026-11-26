@@ -82,6 +82,11 @@ GitHub (`docs/releases.md`).
   the operator's rights there, also when it lists no database instance. Before, when an upgrade
   took the last instance out of the list, the operator could not end the database role of a data
   session on that instance before the role expired.
+- A data session's database role now ends when its session's end moves earlier, also when the
+  new end is still ahead. Before, the role kept its first end until the operator saw the new end
+  pass, so with the operator stopped it signed in until the first end.
+- The operator now ends a data session whose password verifier in the cluster was replaced before
+  CloudNativePG first applied its role. Before, it saw only a replacement after that.
 - A person who may open or manage data sessions in no place now sees one refused row in their own
   activity, whatever the session id or application name that they sent. Before, the row named
   another capability when the session or the application existed, so the person could find out

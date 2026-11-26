@@ -13,7 +13,8 @@ defmodule Ehos.Operator.Session do
     * the `DatabaseRole` `ehos-s-k3v9q0w2m7d1x8c4b6na`, a member of `ehos_ledger_production_read`.
 
   Its end is the same object without sign-in, without the group, and `validUntil` the moment it
-  ended (`ending/1`). The admission policy admits a session's role in these two shapes alone.
+  ended (`ending/2`). While it lives, its `validUntil` moves earlier with the session's end
+  (`moved_end/2`). The admission policy admits a session's role in these shapes alone.
   """
 
   alias Ehos.Operator.Binding
@@ -196,6 +197,24 @@ defmodule Ehos.Operator.Session do
       end
 
     %{"spec" => %{"login" => false, "inRoles" => [], "validUntil" => timestamp(until)}}
+  end
+
+  @doc """
+  The change that moves `role`'s `validUntil` to `session`'s end, when the session ends earlier
+  than the role does, or nil. The admission policy admits a live session's role no other change
+  but its end (D-171).
+  """
+  @spec moved_end(map(), t()) :: map() | nil
+  def moved_end(role, %__MODULE__{end: ends}) do
+    ends = DateTime.truncate(ends, :second)
+
+    with {:ok, until, _offset} <-
+           DateTime.from_iso8601(get_in(role, ["spec", "validUntil"]) || ""),
+         true <- DateTime.before?(ends, until) do
+      %{"spec" => %{"validUntil" => timestamp(ends)}}
+    else
+      _same_later_or_none -> nil
+    end
   end
 
   @doc "Whether a session's `DatabaseRole` is in its ended shape: no sign-in and no group."
