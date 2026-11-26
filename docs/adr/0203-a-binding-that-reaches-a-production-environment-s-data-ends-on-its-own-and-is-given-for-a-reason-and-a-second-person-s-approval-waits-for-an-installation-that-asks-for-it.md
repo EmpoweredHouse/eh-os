@@ -29,15 +29,15 @@ or a binding that expires.
 Today `role_bindings` has no end and no reason
 ([`lib/ehos/authority/role_binding.ex`](../../lib/ehos/authority/role_binding.ex)), and one binding
 exists per principal, role and scope (a unique index). A data session lasts one hour by default
-and at most the chart's `dataAccess.maxSessionTtl`, eight hours at most (D-116); it is not
+and at most the chart's `dataAccess.maxSessionTtl`, eight hours at most ([D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)); it is not
 renewed. When the right that admitted a session goes, the governance plane's watch ends it as
 `revoked` within one pass, and the data gateway closes its tunnels within fifteen seconds (D-149).
 When a session reaches its own end, nothing in the governance plane has to act: the role's
 `VALID UNTIL` refuses a new sign-in, the keeper ends its open connections, and the gateway closes
 its tunnels (D-171).
 
-Two more facts shape the answer. An installation can have one administrator: D-37 keeps at least
-one, never two, and D-128 turned four eyes on promotions off by default for that reason. And D-149's
+Two more facts shape the answer. An installation can have one administrator: [D-37](0037-principals-share-one-key.md) keeps at least
+one, never two, and [D-128](0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md) turned four eyes on promotions off by default for that reason. And D-149's
 rule as built counts every role that holds `ehos.data.read` or `ehos.data.write`
 (`Ehos.Authority.allowed_by_name?/3`), so `ehos.application_administrator` or
 `ehos.administrator` bound at a production environment opens its data too, with no end.
@@ -48,7 +48,7 @@ rule as built counts every role that holds `ehos.data.read` or `ehos.data.write`
    access ends unless someone gives it again.
 2. Each grant says why it was made, in the record a reviewer reads later.
 3. An installation of one administrator keeps reaching its own data. No new control locks it out.
-4. A session never outlives the binding it holds from, and it ends at that time with the
+4. A session never outlives the end its binding was given, and it ends at that time with the
    governance plane stopped, as it ends at its own end today.
 5. The console, the API and `ehosctl` ask for and show the same things.
 6. An upgrade does not cut off access that people use, and does not keep a binding that never ends.
@@ -76,14 +76,16 @@ given, and asks for no second account an installation may not have. The user cho
   other bindings is a later decision.
 - **Only these two roles hold the data capabilities at production.** In a production environment,
   `ehos.data.read` and `ehos.data.write` hold only from a binding of `ehos.data_reader` or
-  `ehos.data_writer` at that application × environment that has not ended. A binding of
+  `ehos.data_writer` at that application × environment whose end has not passed. Such a binding
+  with no end, which nothing makes once this is built, grants nothing: a read fails closed rather
+  than trusting that the upgrade ran. A binding of
   `ehos.application_administrator` or `ehos.administrator`, at the platform, at the application or
   at that environment by name, holds neither there. D-149 already refused the wider scopes; this
   record adds the wider roles bound by name, which would otherwise reach the data with no end and
   no reason. The binder's check (D-31's escalation rule) is unchanged: it counts what the binder
   holds before this rule, so who may bind the two roles at production is as D-149 says.
 - **Nothing else makes them.** An environment template binds only in ephemeral environments
-  (D-161), an application's grant binds only its own roles (D-112), and the release command binds
+  ([D-161](0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)), an application's grant binds only its own roles ([D-112](0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), and the release command binds
   only the first administrator (D-37). None of them makes a binding at production that needs an end.
 
 ### How long, and who sets it
@@ -93,18 +95,24 @@ given, and asks for no second account an installation may not have. The user cho
   `dataAccess.productionBinding.maxDuration`, 7 days unless set. Each is a whole number of hours;
   the maximum is from 1 hour to 90 days, and the default from 1 hour to the maximum. The chart
   refuses anything else, as it refuses a `maxSessionTtl` past eight hours.
-- **The binder chooses a duration**, the default when they give none, never more than the
+- **The binder chooses a duration**, the default when they give none, from 1 hour to the
   maximum. The governance plane counts it from its own clock when it makes the binding, so a
   client's clock does not move the end.
+- **A lowered maximum** applies to bindings made after it. A binding already made keeps its end.
 - **Binding again extends or shortens it.** A binding of the same role to the same principal at the
-  same environment that has not ended is not refused as `already_bound`: it gets the new end and the
-  new reason, decided and recorded as a binding is, with the end it had in the record's details.
-  The unique index stays. A shorter end is the way to cut an access short without removing it.
+  same environment is not refused as `already_bound`, whether its end has passed or not: the same
+  row gets the new end, the new reason and the new binder (`granted_by_id`), under D-47's lock, and
+  is decided as a first binding is, D-31's escalation rule included. Its record keeps the end, the
+  reason and the binder the row had. The unique index stays, and a binding that ended and is not
+  removed yet never blocks a new one. A shorter end is the way to cut an access short without
+  removing it.
 
 ### The reason
 
-- **Required** for these bindings, and refused for every other: from 10 to 500 characters after
-  trimming, one line, with no control characters.
+- **Required** for these bindings, and refused for every other: from 10 to 500 characters
+  (graphemes) after trimming, one line, with no character of Unicode's category C: no control
+  character, no format character such as a bidirectional override or a zero-width space, and no
+  private-use, surrogate or unassigned one.
 - **Kept** on the binding (`role_bindings.reason`) and in the details of the `role_binding.bind`
   record, so the audit keeps it after the binding is gone.
 - **Shown** on the bindings page, by `ehosctl role-bindings list`, and in the record of each data
@@ -117,25 +125,43 @@ given, and asks for no second account an installation may not have. The user cho
 
 - **From its end, a binding holds nothing.** Every read of bindings that decides a capability
   leaves out one whose `expires_at` has passed, so the end needs no process to run.
-- **The governance plane's watch removes an ended binding** on its next pass and records
-  `role_binding.expire` for it, scoped to its application × environment, with its role, principal
-  and reason. An ended binding is not on the bindings page.
+- **The governance plane's watch removes an ended binding** on its ten-second pass. It reads
+  whether any binding has ended without a lock; when one has, it takes D-47's lock and deletes
+  only the rows whose end has still passed, returning them, so a binding extended meanwhile is
+  kept and two servers record each removal once. For each row removed it records
+  `role_binding.expire`, scoped to its application × environment, with its role, principal, end
+  and reason. An ended binding is not on the bindings page. A partial index on `expires_at` keeps
+  the read cheap.
 - **A session never outlives the bindings it holds from.** A session holds from the bindings of
   its level at its application × environment: `ehos.data_writer` for a write session, either role
   for a read session.
   - *Opening.* Its end is the earliest of the time asked for, the installation's session maximum
-    and the latest end among those bindings, less the clock margin a session already has. When
+    and the latest end among those bindings. The ten-second clock margin a session has against
+    the session maximum today applies to the binding's end too, against a skew between the
+    governance plane's clock and the instance's, which judges `VALID UNTIL`; a larger skew is
+    the installation's to prevent, as it is for sessions today. When
     that leaves less than the shortest session, one minute, the session is refused with
     `binding_ends`, which says when the binding ends and how to extend it.
   - *While it is open.* Each pass of the watch compares a session's end with the latest end of the
-    bindings it holds from. When that is earlier, the session's end moves to it: the operator writes
+    bindings it holds from, read by the same query that decides whether they hold it, so a pass
+    makes no query more per session. When that is earlier, the session's end moves to it: the operator writes
     the earlier `validUntil`, CloudNativePG 1.30.1 applies it with `ALTER ROLE … VALID UNTIL`, and
     the keeper follows `rolvaliduntil` (D-171, amended on 26 November 2026). When no binding holds
     it, the session ends as `revoked`, as today.
-  - *At the binding's end.* The session's end is that time or earlier, so it ends as `expired`, by
+  - *At the binding's end.* For an end the binding was given when it was made, the session's end
+    is that time or earlier, so it ends as `expired`, by
     the same parts that end it at its own end, with the governance plane stopped: PostgreSQL 18.6
     refuses a new sign-in past `rolvaliduntil`, the keeper ends the open connections, and the
     gateway closes the tunnels.
+  - *A binding shortened under an open session.* Until the watch has moved the session's end, the
+    operator has written it and CloudNativePG has applied it, the keeper keeps the session's
+    connections to the end it had. The gateway arms a tunnel's timer once, when it opens
+    (`Ehos.Gateway.Tunnel`); its fifteen-second check will return the session's end and the
+    tunnel re-arms its timer to it, so a gateway that reaches the governance plane follows a moved
+    end. One that cannot keeps its tunnels to the end it knew, carrying nothing once the keeper has
+    ended the connection behind it. With all three running, that is a few passes of the watch; with any
+    of them stopped, the session lasts to its own end, at most the session maximum. Removing the
+    binding is no faster: it ends the session through the same parts, as `revoked`.
 - **A binding removed early**, by someone who manages it, ends its sessions as `revoked` within one
   pass of the watch, and the gateway closes their tunnels within fifteen seconds, as D-149 says.
   The removal's record keeps the binding's end and reason.
@@ -150,16 +176,20 @@ given, and asks for no second account an installation may not have. The user cho
 - **The bindings page.** When the role is `ehos.data_reader` or `ehos.data_writer` and the
   environment is a production one, the form asks for a duration, filled with the installation's
   default and offering no more than its maximum, and for the reason, which it requires. The list
-  shows each such binding's end and reason, and offers to extend it, which binds again. The roles'
-  descriptions say that at production a binding ends.
+  shows each such binding's end and reason, and offers to extend it, which binds again. The two
+  roles' descriptions say that at production a binding ends; those of
+  `ehos.application_administrator` and `ehos.administrator`, and the capabilities', say that at
+  production the data is reached only through the two data roles.
 - **A data session.** The console's data page and `ehosctl db connect` and `ehosctl db tunnel` say
-  when the session ends and, when the binding ends it, that the binding ends then and who can
-  extend it.
+  when the session ends and, when the binding ends it, that the binding ends then and that
+  someone who manages role bindings at that environment can extend it. It names no person: a
+  holder of `ehos.data_reader` may not read the directory.
 - **The API.** `POST /api/v1/role-bindings` takes `duration`, in seconds, and `reason`. A binding
-  at production of the two roles without a reason is refused `reason_required`, a duration past the
-  maximum `duration_too_long`, and a reason or a duration on any other binding `not_expiring`. A
+  at production of the two roles without a reason is refused `reason_required`, a duration that is
+  not a whole number of seconds from 1 hour to the maximum `invalid_duration`, and a reason or a duration on any other binding `not_expiring`. A
   binding's JSON carries `expires_at` and `reason`, `null` where it has none.
-- **`ehosctl`.** `ehosctl role-bindings bind … --for <duration> --reason <text>`: it asks for the
+- **`ehosctl`.** `ehosctl role-bindings bind … --for <duration> --reason <text>`, the duration
+  in hours or days (`4h`, `7d`), which `ehosctl` sends in seconds: it asks for the
   reason when it is missing and a terminal is attached, and otherwise says which flag the refusal
   wants. `ehosctl role-bindings list` shows the end and the reason. The routes' rows in
   [`docs/ehosctl.md`](../ehosctl.md) change with the code, and the `ehosctl` part is an issue in
@@ -171,11 +201,16 @@ given, and asks for no second account an installation may not have. The user cho
   installation's default counted from the moment the release command migrates, and the reason
   "Bound before bindings at production had an end (D-203)". The release command does it, since it
   reads the chart's default, and records `role_binding.expire_set` for each, so a reviewer sees which
-  bindings got an end they were not given. Whoever still needs one binds it again, with a reason of
+  bindings got an end they were not given. It runs on every `migrate`, which each governance
+  plane's pod runs when it starts, and touches only such bindings with no end: once given, an end
+  is never moved forward by a restart, and a binding an older pod made without one during a
+  rolling upgrade, which grants nothing meanwhile, gets one at the next start. Whoever still needs one binds it again, with a reason of
   their own, before it ends. Open sessions keep their ends, which the watch moves earlier if a
   binding ends first.
 - **A binding of a wider role at a production environment** keeps its other capabilities and stops
-  opening the data there. Its holder binds `ehos.data_reader` or `ehos.data_writer` to reach it.
+  opening the data there; a session open through it ends as `revoked` at the watch's first pass
+  after the upgrade. Its holder binds `ehos.data_reader` or `ehos.data_writer` to reach it. The
+  bindings page stops showing a data role's binding at production as included in a wider one.
 - **The changelog says both**, with the setting's name, since an installation whose people
   reached production's data now sees that access end.
 
@@ -210,8 +245,8 @@ given, and asks for no second account an installation may not have. The user cho
   binding it held from.
 - Good, because an installation of one administrator loses nothing it can do today, and an
   installation of several can later turn a second person on without a change of data model.
-- Good, because a binding's end ends its sessions with the governance plane stopped: the session's
-  end is never later than the binding's.
+- Good, because the end a binding was given ends its sessions with the governance plane stopped:
+  a session's end is never later than it.
 - Good, because a wider role no longer reaches production's data by a binding by name that never
   ends.
 - Bad, because a person who reaches production's data every week, for support, binds again each
@@ -224,10 +259,10 @@ given, and asks for no second account an installation may not have. The user cho
 - Bad, because an upgrade ends existing access after the default, and stops a wider role's access
   at once. Mitigated: the changelog says so, and the record of each end set at the upgrade shows
   whose.
-- Bad, because the watch now moves sessions' ends as well as ending them, one more thing a pass
-  does; with the watch stopped, a session can outlive a binding that was shortened, until its own
-  end.
-- Neutral: what a governance plane taken over reaches is unchanged (D-115): it can make a binding
+- Bad, because the watch now moves sessions' ends and removes ended bindings as well as ending
+  sessions. With the watch, the operator or CloudNativePG stopped, a session outlives a binding
+  that was shortened or removed, until its own end, as it outlives a removed binding today.
+- Neutral: what a governance plane taken over reaches is unchanged ([D-115](0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md)): it can make a binding
   with any end, or none.
 
 ### Confirmation
@@ -245,9 +280,18 @@ Tests to write with the plan, under P-6 in [TESTING.md](../TESTING.md#a1-the-nin
   asked; one opened with less than a minute left is refused `binding_ends`; a binding shortened
   under an open session moves the session's end, and its `EhosSession`'s, earlier; a binding
   removed ends it `revoked` (`test/ehos/data_access_test.exs`).
-- Binding again extends the end and records the end it replaced.
-- The release command gives each binding of the two roles at production the default end and its
-  reason, and records each.
+- Binding again extends the end, sets the new binder and records the end, reason and binder it
+  replaced; binding again over a binding whose end passed and that the watch has not removed
+  succeeds.
+- The watch's removal keeps a binding extended between its read and its delete, and records one
+  `role_binding.expire` per binding with two passes at once.
+- A gateway's tunnel whose session's end moved earlier closes at the new end
+  (`test/ehos/gateway/`).
+- A reason with a bidirectional override or a zero-width space is refused, and so is a duration
+  under one hour.
+- A binding of the two roles at production with no end grants nothing. The release command gives
+  each such binding the default end and its reason and records each; run twice, it changes
+  nothing the second time.
 - The chart refuses a maximum past 90 days and a default past the maximum
   (`deploy/charts/ehos/tests/`).
 - On the cluster, in CI only: a session whose binding ends has its connection ended by the keeper
