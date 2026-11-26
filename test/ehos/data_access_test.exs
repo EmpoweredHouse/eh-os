@@ -846,6 +846,28 @@ defmodule Ehos.DataAccessTest do
                DataAccess.list(Scope.api(manager), c.application.name, c.staging.name)
     end
 
+    # #1656: a client sets its search_path to the schema whose groups the role joins.
+    test "names the schema of the application's binding on the session's instance", c do
+      session = insert_session(c, reader(c))
+      other = Repo.insert!(%Application{name: "other#{System.unique_integer([:positive])}"})
+      used_binding(other, c.staging, c.resource)
+      binding = binding(c.application, c.staging)
+
+      assert DataAccess.connection(session).database == %{
+               host: DataAccess.instance_host(c.resource),
+               port: 5432,
+               name: "apps",
+               user: session.role,
+               schema: binding.schema
+             }
+
+      # A binding gone, or one on another instance, is not the schema the role's groups are of.
+      Repo.update!(Ecto.Changeset.change(binding, resource_id: resource_fixture(serves: nil).id))
+      assert DataAccess.connection(session).database.schema == nil
+      Repo.delete!(binding)
+      assert DataAccess.connection(session).database.schema == nil
+    end
+
     @tag evidence: "FM-21"
     test "does not record a refused read or list past the person's bound, and records another's",
          c do
@@ -1103,6 +1125,14 @@ defmodule Ehos.DataAccessTest do
       used_at: DateTime.utc_now(:second)
     })
   end
+
+  defp binding(application, environment),
+    do:
+      Repo.get_by!(Binding,
+        application_id: application.id,
+        environment_id: environment.id,
+        kind: "postgres"
+      )
 
   defp share_of(resource, connections),
     do: Repo.update!(Ecto.Changeset.change(resource, session_connections: connections))

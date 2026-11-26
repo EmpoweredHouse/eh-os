@@ -1414,6 +1414,22 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  The schema of the used binding of `application_id` in `environment_id` for a need of `kind` on
+  the resource `resource_id`, or nil when there is none there: the schema whose groups a database
+  session's role on that resource joins, which a client sets as its `search_path` (D-171).
+  """
+  @spec used_schema(Ecto.UUID.t(), Ecto.UUID.t(), String.t(), Ecto.UUID.t()) :: String.t() | nil
+  def used_schema(environment_id, application_id, kind, resource_id) do
+    Repo.one(
+      from b in Binding,
+        where:
+          b.environment_id == ^environment_id and b.application_id == ^application_id and
+            b.kind == ^kind and b.resource_id == ^resource_id and not is_nil(b.used_at),
+        select: b.schema
+    )
+  end
+
+  @doc """
   `application`'s own binding for a need of `kind` in `environment` that a deployment has used,
   with its resource, or nil: where a person's database session on its data goes (D-171).
   """
