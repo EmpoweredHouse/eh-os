@@ -13,21 +13,23 @@ defmodule Ehos.Dev.Ehosctl do
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
   # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
-  @version "0.46.0"
+  @version "0.50.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.46.0 on 22 November 2026: from 0.45.0 on, `ehosctl env template
-  # service-entry` manages a template's service entries (EmpoweredHouse/ehos-tools#1008), which the
-  # cluster test of D-188 runs (#1789). It runs the OpenTofu, Helm and kubectl that .tool-versions
-  # names, as v0.37.0 did.
+  # here. Copied from v0.50.0 on 26 November 2026: from 0.49.0 on, `ehosctl verify` runs the
+  # tasks of ehos_contract 0.16.0 (`mix ehos_contract.*`), which the ehos-ledger that Stage 7's
+  # closing test verifies is built on. From 0.45.0 on, `ehosctl env template service-entry`
+  # manages a template's service entries (EmpoweredHouse/ehos-tools#1008), which the cluster test
+  # of D-188 runs (#1789). It runs the OpenTofu, Helm and kubectl that .tool-versions names, as
+  # v0.37.0 did.
   @pinned_sha256sums """
-  20852708c169d1e61583482ae0ae2d5e57c719f6db61c50085352c827a8c5c7f  ehosctl_linux_arm64
-  34b55ffff2ac547a1824743730348cfd5a360f9a755309892a77542b8a28c590  ehosctl_linux_x64
-  27959faf24d404856057266902c2b0147d792f0dbe49903103a70314bf15e4c9  ehosctl_macos_arm64
-  ffdd8b038feaa375d6df382695a7c5e9dd6fd6dea750a821b1f9beb8dc7f5635  ehosctl_macos_x64
+  4adb9d50c485206dbf8ffb30fa3b6b0da36dc64aefd451e184129667fd64a040  ehosctl_linux_arm64
+  d2e17bf557740fbf77fc8ef2d2380381e92639ff0b3543de3b46094e99b60538  ehosctl_linux_x64
+  5364e31a58287e641f4dc44e8b9259603260f6429a1086b5775811208ab66295  ehosctl_macos_arm64
+  b4843d277f81ae9ef918a78d27ff4968f104733cef7a0fdb10d4bfacd8dc837f  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @api "https://api.github.com/repos/#{@repository}"
