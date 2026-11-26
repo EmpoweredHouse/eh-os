@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-26
-decision-makers: []
+decision-makers: [Emil]
 consulted: ["EmpoweredHouse/ehos_contract#683", "EmpoweredHouse/ehos-tools#631", "EmpoweredHouse/ehos-tools#476", D-43, D-73, D-98, D-118, D-134]
 ---
 
