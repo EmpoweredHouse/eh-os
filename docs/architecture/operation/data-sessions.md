@@ -98,8 +98,9 @@ bound there by name to `ehos.data_reader` or `ehos.data_writer`, which a holder 
 themselves (a holder of `ehos.application_administrator` only to read), with a role binding that ends on its own
 and is given for a reason; a session never outlives the latest end, at its opening, of the role
 bindings it holds from. A second person's approval is an option no installation has yet
-([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Not built yet: today any role that holds the
-capability, bound there by name, reaches the data, and no role binding has an end or a reason. `ehosctl` keeps the data CA from a
+([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Built in part, by [the plan that builds it](../../plans/production-data-access-ends.md): such a role binding is
+made with an end and a reason, but it still reaches the data after its end, a session does not
+end with it, and any role that holds the capability, bound there by name, still reaches the data. `ehosctl` keeps the data CA from a
 person's first login on a machine, so a later false one is refused; a session's role never takes
 the connections kept for the applications; and a deployment ends every open database session on
 its application × environment before it runs. Port sessions, which D-116 also decided, wait for a
