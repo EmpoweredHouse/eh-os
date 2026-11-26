@@ -153,8 +153,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
-      actions: write
     env:
       MIX_ENV: test
     steps:
@@ -245,28 +243,9 @@ jobs:
           # brings up to date in place of making them anew.
           restore-keys: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
-      # D-72: the console's design system, ehos_design, is fetched from ehos-tools, which is private,
-      # and D-123's graph canvas, ehos_contract_graph, from ehos_contract, which is too. The
-      # ehos-tools CI GitHub App mints a token that may only read those two repositories and expires
-      # within the hour, as for ehos_contract in the Cluster job, whose comment says who may read
-      # with it. Git reads it from the next step's environment alone, so mix.lock keeps the plain URL.
-      # D-197 (#1394): no job here holds the App's key. The token comes from ci-token.yml on main,
-      # through .github/actions/ci-token, the same way in every job that reads a private repository.
-      # Pull requests from forks and from Dependabot cannot start that workflow, so every job that
-      # fetches the dependencies fails for them, this one included.
-      - id: ehos-tools
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools,ehos_contract
-          github-token: ${{ github.token }}
-
+      # ehos_design (D-72) and ehos_tunnel come from ehos-tools, and ehos_contract_graph (D-123)
+      # from ehos_contract: public repositories, which need no token.
       - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       # The helm-unittest plugin, at the version Ehos.Dev.Chart pins.
@@ -288,17 +267,15 @@ jobs:
           lookup-only: true
 
       # Best effort: a download that stalls ends the step within minutes and leaves main's Check
-      # green, since `mix check` passed; the next Cluster run fetches it itself. With the job's one
-      # token (D-197), asked for before any code ran: a step that loaded the action after `mix
-      # check` would run a file that code could have rewritten, with this job's `actions: write`.
-      # A `mix check` that outlasts the token's hour fails this step alone.
+      # green, since `mix check` passed; the next Cluster run fetches it itself. ehos-tools is
+      # public; the job's own token only lifts GitHub's limit on requests without one.
       - id: ehosctl-fetch
         name: Fetch the ehosctl release eh-os pins
         if: github.event_name == 'push' && steps.ehosctl-cache.outputs.cache-hit != 'true'
         timeout-minutes: 10
         continue-on-error: true
         env:
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehos-tools.outputs.token }}
+          EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
         run: mix ehos.ehosctl.fetch
 
       - if: github.event_name == 'push' && steps.ehosctl-fetch.outcome == 'success'
@@ -319,8 +296,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
-      actions: write
     env:
       MIX_ENV: conformance
     steps:
@@ -361,21 +336,7 @@ jobs:
             !_build/conformance/lib/ehos_dev
           key: build-conformance-${{ runner.os }}-${{ runner.arch }}-conformance-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
-      # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
-      # token as in the Check job (D-72, D-123).
-      - id: ehos-tools
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools,ehos_contract
-          github-token: ${{ github.token }}
-
       - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       # The conformance build, with config/conformance.exs and so Ehos.SignIn's branch where the
@@ -456,8 +417,6 @@ jobs:
     # Publish job below does, and only on main (#188).
     permissions:
       contents: read
-      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
-      actions: write
     env:
       # A new value per run makes the image take Debian's fixes again (the Dockerfile's final
       # stage).
@@ -475,16 +434,6 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # The Dockerfile fetches ehos_design and ehos_contract_graph from the private ehos-tools and
-      # ehos_contract with a token from the build secret `github_token`, minted as in the Check job
-      # (D-72, D-123). The secret reaches that one step
-      # and no layer of the image, nor the cache.
-      - id: ehos-tools
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools,ehos_contract
-          github-token: ${{ github.token }}
-
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -495,7 +444,6 @@ jobs:
           build-args: |
             APT_REFRESH=${{ env.APT_REFRESH }}
             EHOS_COMMIT=${{ github.sha }}
-          secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           # A scope per architecture, so neither leg's cache overwrites the other's.
           cache-from: type=gha,scope=image-${{ matrix.arch }}
           # Written on main only, where Publish reads it: a pull request's layers would only take
@@ -640,8 +588,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
-      actions: write
     env:
       APT_REFRESH: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -650,15 +596,6 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # As in the Image job: the Dockerfile fetches ehos_design and ehos_contract_graph from the
-      # private ehos-tools and ehos_contract (D-72, D-123).
-      # Without it, both builds below pass only while the Image job's cache holds that layer.
-      - id: ehos-tools
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools,ehos_contract
-          github-token: ${{ github.token }}
 
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -670,7 +607,6 @@ jobs:
           build-args: |
             APT_REFRESH=${{ env.APT_REFRESH }}
             EHOS_COMMIT=${{ github.sha }}
-          secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
 
       - name: Scan what is pushed
@@ -710,7 +646,6 @@ jobs:
           build-args: |
             APT_REFRESH=${{ env.APT_REFRESH }}
             EHOS_COMMIT=${{ github.sha }}
-          secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
 
       # The digest goes to Publish index as a file named by it, Docker's pattern for builds spread
@@ -1015,53 +950,46 @@ jobs:
             !_build/test/lib/ehos_dev
           key: build-cluster-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
-      # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, with a
-      # token as in the Check job (D-72, D-123). The cluster's image build below reads them too, as
-      # `mix ehos.cluster` does, from GITHUB_TOKEN. D-197: the job asks once, for every repository
-      # its steps read: the ehosctl release below is ehos-tools', and the `:cluster_full` shard's
-      # ehos-ledger steps read ehos-ledger too.
-      # D-197: the action as this run's own commit has it. The checkout above may be of another
-      # commit, which may lack it or ask in another way.
+      # ehos_design (D-72) and ehos_tunnel come from ehos-tools, and ehos_contract_graph (D-123)
+      # from ehos_contract: public repositories, which need no token.
+      - name: Fetch the dependencies
+        run: mix deps.get
+
+      # D-197: the `:cluster_full` shard's ehos-ledger steps read ehos-ledger, which is private, with
+      # a token from ci-token.yml; no other shard asks for one. The action as this run's own commit
+      # has it: the checkout above may be of another commit, which may lack it or ask in another way.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.only == 'cluster_full'
         with:
           ref: ${{ github.sha }}
           path: .ci-token
           sparse-checkout: .github/actions/ci-token
           persist-credentials: false
 
-      - id: ehos-tools
+      - id: ehos-ledger
+        if: matrix.only == 'cluster_full'
         uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ${{ matrix.only == 'cluster_full' && 'ehos-tools,ehos_contract,ehos-ledger' || 'ehos-tools,ehos_contract' }}
+          repositories: ehos-ledger
           github-token: ${{ github.token }}
 
       # Loaded by the step above, so no longer needed: left in the checkout, it is a change that
       # `git status` reports, and an image built from it names no commit (D-91).
       - name: Remove the action's checkout
+        if: matrix.only == 'cluster_full'
         run: rm -rf .ci-token
 
-      - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
-        run: mix deps.get
-
       # #867: Stage 7's and Stage 16's closing tests run the ehosctl release eh-os pins
-      # (Ehos.Dev.Ehosctl), from ehos-tools, which is private. Each module downloaded it on every
+      # (Ehos.Dev.Ehosctl), from ehos-tools' releases. Each module downloaded it on every
       # run, and GitHub's release asset stalled past every retry often enough to fail the job after
       # its hour. It is fetched here, before anything is made, into _build/ehosctl, where the tests
-      # find it and need no token: from this cache, keyed on the module that pins its version and
+      # find it: from this cache, keyed on the module that pins its version and
       # SHA-256s, which the Check job saves on main, where every pull request reads it; a run that
       # missed it saves it for its own reruns as soon as it is fetched. The cache is not
       # trusted: `mix ehos.ehosctl.fetch` keeps a restored binary only when its SHA-256 is the
       # pinned one and downloads it otherwise, checked against the release's SHA256SUMS and the
-      # pin. The token is the job's one (D-197), which also reads ehos_contract, and ehos-ledger in
-      # the full tier. The project is compiled first, so no dependency's build runs in this step;
-      # the fetch's `mix` still runs the pull request's code and evaluates the `mix.exs` files it
-      # locks, as the deps step above does with the same token. A
+      # pin. ehos-tools is public; the job's own token only lifts GitHub's limit on requests
+      # without one. The project is compiled first, so no dependency's build runs in this step. A
       # download that stalls ends the step within minutes rather than the job after its hour.
       - name: Compile
         run: mix compile
@@ -1075,7 +1003,7 @@ jobs:
       - name: Fetch the ehosctl release eh-os pins
         timeout-minutes: 10
         env:
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehos-tools.outputs.token }}
+          EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
         run: mix ehos.ehosctl.fetch
 
       - if: steps.ehosctl-cache.outputs.cache-hit != 'true'
@@ -1087,11 +1015,11 @@ jobs:
       # D-183: ehos-ledger's steps, to `ehosctl verify` it, run in the shard of `:cluster_full` alone,
       # where test/cluster/ehosctl_test.exs is: no other shard's token reads ehos-ledger.
       # Stage 7's closing test runs `ehosctl verify` on ehos-ledger, a real application, built on
-      # ehos_contract and ehos-tools, which are private; the App must be installed on it. The job's
-      # token reads all three and expires within the hour. The step that fetches ehos-ledger's
+      # ehos_contract and ehos-tools. ehos-ledger is private; the App must be installed on it. The
+      # shard's token reads it alone and expires within the hour. The step that fetches ehos-ledger's
       # dependencies runs `mix.exs` files it locks, so whoever publishes a dependency it locks may
-      # read the three with it. Pull requests from forks and from Dependabot cannot start
-      # ci-token.yml (D-197), and this job fails for them.
+      # read ehos-ledger with it. Pull requests from forks and from Dependabot cannot start
+      # ci-token.yml (D-197), and this shard fails for them.
       # At a commit, as every other input of this job is pinned: a change to ehos-ledger reaches
       # eh-os's CI when this line moves, not on a pull request about something else.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1099,7 +1027,7 @@ jobs:
         with:
           repository: EmpoweredHouse/ehos-ledger
           ref: ${{ env.EHOS_LEDGER_COMMIT }}
-          token: ${{ steps.ehos-tools.outputs.token }}
+          token: ${{ steps.ehos-ledger.outputs.token }}
           path: ehos-ledger
           persist-credentials: false
 
@@ -1169,22 +1097,14 @@ jobs:
             ${{ runner.temp }}/ehos-ledger/_build
           key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
 
-      # ehos-ledger depends on ehos_contract and ehos-tools, both private, so this step reads
-      # them with the token above, and runs ehos-ledger's
-      # `mix.exs` and those it locks with it: the same people may change them. The commit it runs
-      # locks ehos_contract by its address before the rename, eh-os-contract, which GitHub forwards
-      # (#963), so that is the address the token is given for here. `verify`'s own
-      # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
-      # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
+      # ehos-ledger depends on ehos_contract and ehos-tools, which are public, so this step needs no
+      # token. The commit it runs locks ehos_contract by its address before the rename,
+      # eh-os-contract, which GitHub forwards (#963). `verify`'s own `deps.get --check-locked` then
+      # finds everything at its locked commit and fetches nothing. --check-locked here too: a lock
+      # this step rewrote would be the one `verify` checks.
       - name: Fetch ehos-ledger's dependencies
         if: matrix.only == 'cluster_full'
         working-directory: ${{ runner.temp }}/ehos-ledger
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
         run: mise exec -- mix deps.get --only test --check-locked
 
       # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
@@ -1213,17 +1133,14 @@ jobs:
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
-      # (EHOS_RELEASE_TOKEN; GITHUB_TOKEN is the job's read token from ci-token.yml, for
-      # ehos-tools and ehos_contract, and ehos-ledger in the full tier) and its packages
-      # (`packages: read` above), and is the cluster's pull credential, written before the release
+      # (EHOS_RELEASE_TOKEN) and its packages (`packages: read` above), and is the cluster's pull credential, written before the release
       # is installed, so the build's deploy gives it to the operator; the step below checks it reads
       # ehos-ledger's package too. The pull request's code that `mix` runs here holds it, as the
-      # step below explains it may anyway. D-197: it also holds `actions: write`, which the token's
-      # step needs, so whatever reads it until the job ends can start ci-token.yml for a read token
+      # step below explains it may anyway. D-197: it also holds `actions: write`, which the
+      # `:cluster_full` shard's token step needs, so whatever reads it until the job ends can start ci-token.yml for a read token
       # of its own, and start, cancel or delete runs, caches and artifacts of this repository.
       - name: Bring up the cluster from the newest release
         env:
-          GITHUB_TOKEN: ${{ steps.ehos-tools.outputs.token }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
           EHOS_RELEASE_TOKEN: ${{ github.token }}

@@ -41,7 +41,6 @@ jobs:
     runs-on: ubuntu-24.04
     # The bound on what a run can cost: setting up (about ten minutes, without a build cache), the
     # check's 60, then the 25 `down` may need, with room so the job's bound never cuts `down` off.
-    # Each of the three tokens may wait up to 5 minutes for ci-token.yml (D-197).
     timeout-minutes: 120
     # D-85: the cloud's credentials and the state passphrase are this environment's secrets, so
     # its protection rules (reviewers, the branches it may run from) gate them.
@@ -51,8 +50,6 @@ jobs:
       # The job's token pulls EHOS's image and ehos-ledger's, as the Cluster job's does; it is the
       # server's pull credential, and ends with the job.
       packages: read
-      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,21 +85,9 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # ehos_design and ehos_contract_graph, from the private ehos-tools and ehos_contract, as in
-      # CI's jobs (D-72, D-123).
-      - id: ehos-tools
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools,ehos_contract
-          github-token: ${{ github.token }}
-
+      # ehos_design and ehos_contract_graph, from ehos-tools and ehos_contract, public repositories
+      # (D-72, D-123).
       - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get
 
       - run: mix compile
@@ -137,14 +122,6 @@ jobs:
             "helm@$(awk '$1 == "helm" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")" \
             "kubectl@$(awk '$1 == "kubectl" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")"
 
-      # ehosctl is downloaded from ehos-tools' release, private, with a token that reads it alone,
-      # minted here: the check starts within minutes, and the token lives an hour.
-      - id: ehosctl-release
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools
-          github-token: ${{ github.token }}
-
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
       # job's. It starts no step after 35 minutes and bounds every wait, so it ends, with its
       # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut
@@ -166,10 +143,10 @@ jobs:
           PROVIDER: ${{ inputs.provider }}
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USERNAME: ${{ github.actor }}
-          # The job's token reads eh-os's releases, which ehosctl and the task read; the App's
-          # reads ehos-tools', where ehosctl is downloaded from.
+          # The job's token reads eh-os's releases, which ehosctl and the task read. ehos-tools,
+          # where ehosctl is downloaded from, is public; the token only lifts GitHub's limit there.
           GITHUB_TOKEN: ${{ github.token }}
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -n "$UPGRADE_TO" ]; then
@@ -177,15 +154,6 @@ jobs:
           else
             mix ehos.server.check --version "$VERSION" --provider "$PROVIDER"
           fi
-
-      # A fresh token for `down`, whose ehosctl is downloaded again: the first may have lived out
-      # its hour by now.
-      - id: ehosctl-release-down
-        if: always()
-        uses: ./.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools
-          github-token: ${{ github.token }}
 
       # Whatever happened above, cancellation and the bound included.
       - name: Remove the server and everything made with it
@@ -199,7 +167,7 @@ jobs:
           OCI_FINGERPRINT: ${{ inputs.provider == 'oci' && secrets.OCI_FINGERPRINT || '' }}
           OCI_REGION: ${{ inputs.provider == 'oci' && secrets.OCI_REGION || '' }}
           OCI_PRIVATE_KEY: ${{ inputs.provider == 'oci' && secrets.OCI_PRIVATE_KEY || '' }}
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release-down.outputs.token }}
+          EHOSCTL_RELEASE_TOKEN: ${{ github.token }}
           # An `up` cut off before it kept its release's modules leaves `down` to read them again
           # from eh-os's release, with the job's token, by the version the check made it from.
           GITHUB_TOKEN: ${{ github.token }}

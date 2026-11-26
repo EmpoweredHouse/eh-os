@@ -338,28 +338,26 @@ defmodule Ehos.CITest do
   end
 
   @tag :tmp_dir
-  test "the CI token workflow mints for ehos-tools, ehos_contract and ehos-ledger alone", %{
-    tmp_dir: tmp_dir
-  } do
+  test "the CI token workflow mints for ehos-ledger alone", %{tmp_dir: tmp_dir} do
     public_key = rsa_public_key(3072)
 
-    assert check_request(tmp_dir, "ehos-tools,ehos_contract,ehos-ledger", public_key) ==
-             {0, "repositories=ehos-tools,ehos_contract,ehos-ledger"}
+    assert check_request(tmp_dir, "ehos-ledger", public_key) == {0, "repositories=ehos-ledger"}
 
+    # ehos-tools and ehos_contract are public, so a token for them is refused with the rest.
     for refused <- [
-          "ehos-tools\nrepositories=eh-os",
-          "ehos-tools,eh-os",
-          "ehos-tools,",
-          "ehos-tools, ehos_contract",
-          "ehos-tools,ehos-contract",
-          # #963: ehos_contract's name before its v0.16.0, for which GitHub gives no token.
-          "ehos-tools,eh-os-contract",
+          "ehos-ledger\nrepositories=eh-os",
+          "ehos-ledger,eh-os",
+          "ehos-ledger,",
+          "ehos-ledger,ehos-tools",
+          "ehos-tools",
+          "ehos_contract",
+          "eh-os",
           ""
         ] do
       assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
     end
 
-    assert check_request(tmp_dir, "ehos-tools", rsa_public_key(2048)) == {1, nil}
+    assert check_request(tmp_dir, "ehos-ledger", rsa_public_key(2048)) == {1, nil}
   end
 
   # Runs the workflow's own check of a request and answers its exit status and the repositories it
