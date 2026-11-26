@@ -94,10 +94,10 @@ person's first login as it keeps the data CA ([D-181](../../adr/0181-the-data-ga
 proving its session in TLS with the key it sent when the session opened
 ([D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)). The client's side of that wire is one package, which the gateway and EHOS's
 tests share with `ehosctl` ([D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md)). A production environment's data is reached only by someone
-bound there by name to `ehos.data_reader` or `ehos.data_writer`, which an administrator may do for
+bound there by name to `ehos.data_reader` or `ehos.data_writer`, which an installation administrator may do for
 themselves (an application's administrator only to read), with a role binding that ends on its own
 and is given for a reason; a session never outlives the latest end, at its opening, of the role
-bindings it holds from. A second person's consent is an option no installation has yet
+bindings it holds from. A second person's approval is an option no installation has yet
 ([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Not built yet: today any role that holds the
 capability, bound there by name, reaches the data, and no role binding has an end or a reason. `ehosctl` keeps the data CA from a
 person's first login on a machine, so a later false one is refused; a session's role never takes
