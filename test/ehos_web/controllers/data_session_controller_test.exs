@@ -49,19 +49,20 @@ defmodule EhosWeb.DataSessionControllerTest do
     staging = environment_fixture(%{type: "ephemeral"})
     resource = resource_fixture(serves: nil)
 
-    Repo.insert!(%Binding{
-      environment_id: staging.id,
-      kind: "postgres",
-      resource_id: resource.id,
-      application_id: application.id,
-      schema: "ehos_#{System.unique_integer([:positive])}",
-      used_at: DateTime.utc_now(:second)
-    })
+    binding =
+      Repo.insert!(%Binding{
+        environment_id: staging.id,
+        kind: "postgres",
+        resource_id: resource.id,
+        application_id: application.id,
+        schema: "ehos_#{System.unique_integer([:positive])}",
+        used_at: DateTime.utc_now(:second)
+      })
 
     person = person_fixture()
     bind_role(person, "ehos.data_reader", {:application, application.id})
 
-    %{application: application, staging: staging, person: person}
+    %{application: application, staging: staging, person: person, schema: binding.schema}
   end
 
   test "opens a session, shows it, lists it, and ends it", %{conn: conn} = c do
@@ -86,12 +87,16 @@ defmodule EhosWeb.DataSessionControllerTest do
              session["database"]
 
     assert user == session["role"]
+    # #1656: the schema of the application's binding, for the client's search_path.
+    assert session["database"]["schema"] == c.schema
     assert host =~ ~r/-rw\.ehos-data\.svc\z/
     assert %{"certificate" => _, "keySha256" => _} = session["dataCa"]
     assert %{"certificate" => _, "keySha256" => _} = session["gatewayCa"]
 
-    assert %{"session" => %{"id" => ^id, "state" => "open"}} =
+    assert %{"session" => %{"id" => ^id, "state" => "open", "database" => database}} =
              conn |> as(c.person) |> get("/api/v1/sessions/#{id}") |> json_response(200)
+
+    assert database == session["database"]
 
     assert %{"sessions" => [%{"id" => ^id}]} =
              conn |> as(c.person) |> get(base(c)) |> json_response(200)
