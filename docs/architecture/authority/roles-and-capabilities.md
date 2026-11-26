@@ -67,7 +67,7 @@ of `ehos.data_reader` or `ehos.data_writer` at that environment, which ends on i
 for a reason ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md),
 [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md);
 [reaching an application's data](../operation/data-sessions.md)). Not built yet: today any role that
-holds them, bound at that environment, grants them there, and no role binding has an end. A role the version in force no longer
+holds them, bound at that environment, grants them there, and no role binding has an end or a reason. A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 

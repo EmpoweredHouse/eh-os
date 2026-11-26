@@ -94,11 +94,12 @@ person's first login as it keeps the data CA ([D-181](../../adr/0181-the-data-ga
 proving its session in TLS with the key it sent when the session opened
 ([D-179](../../adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)). The client's side of that wire is one package, which the gateway and EHOS's
 tests share with `ehosctl` ([D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md)). A production environment's data is reached only by someone
-bound there by name, which an administrator may do for themselves (an application's administrator
-only to read), with a role binding that ends on its own and is given for a reason; a session never
-outlives the end its role binding had when it opened. A second person's consent is an option no
-installation has yet ([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Not built yet: today such a
-role binding has no end and no reason. `ehosctl` keeps the data CA from a
+bound there by name to `ehos.data_reader` or `ehos.data_writer`, which an administrator may do for
+themselves (an application's administrator only to read), with a role binding that ends on its own
+and is given for a reason; a session never outlives the latest end, at its opening, of the role
+bindings it holds from. A second person's consent is an option no installation has yet
+([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Not built yet: today any role that holds the
+capability, bound there by name, reaches the data, and no role binding has an end or a reason. `ehosctl` keeps the data CA from a
 person's first login on a machine, so a later false one is refused; a session's role never takes
 the connections kept for the applications; and a deployment ends every open database session on
 its application × environment before it runs. Port sessions, which D-116 also decided, wait for a
@@ -204,7 +205,7 @@ the lock it writes the session's object and waits, through one watch per server,
 operator says the role is applied, and ends the session when that does not come in time or
 the cluster does not take its object
 (`Ehos.DataAccess`, `test/ehos/data_access_test.exs`). In a production environment only a role
-binding there opens one. An instance's sessions, each counted at its role's three connections,
+binding there opens one, today of any role that holds the capability. An instance's sessions, each counted at its role's three connections,
 stay within its share; the instance can still refuse a sign-in when its applications hold every
 other connection, since the share is a limit and no reservation ([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). Ending a session moves
 its object's end to now; the governance plane deletes the object once the role is dropped. A
