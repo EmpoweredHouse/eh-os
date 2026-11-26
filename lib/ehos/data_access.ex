@@ -860,10 +860,9 @@ defmodule Ehos.DataAccess do
   @doc """
   What a client needs to reach `session` (D-179), none of it a secret: the gateway's URL for its
   tunnels and their subprotocol, and the instance's host name, port and database, with the
-  session's role as its user and the schema of the application's own binding, whose groups the
-  role joins, for the client's `search_path`. A binding does not move once used; the schema is
-  `nil` only when the binding is gone. `session`'s resource, application and environment are
-  loaded here when they are not.
+  session's role as its user and the schema of the application's own binding on that instance,
+  whose groups the role joins, for the client's `search_path`. The schema is `nil` when that
+  binding is gone. `session` has its resource loaded or is loaded here.
   """
   @spec connection(Session.t()) :: %{
           tunnel: %{url: String.t(), protocol: String.t()},
@@ -876,8 +875,7 @@ defmodule Ehos.DataAccess do
           }
         }
   def connection(%Session{} = session) do
-    %Session{resource: resource, application: app, environment: env} =
-      Repo.preload(session, [:resource, :application, :environment])
+    %Session{resource: resource} = Repo.preload(session, :resource)
 
     %{
       tunnel: %{
@@ -889,16 +887,15 @@ defmodule Ehos.DataAccess do
         port: @instance_port,
         name: @database,
         user: session.role,
-        schema: schema(env, app)
+        schema:
+          Resources.used_schema(
+            session.environment_id,
+            session.application_id,
+            "postgres",
+            session.resource_id
+          )
       }
     }
-  end
-
-  defp schema(env, app) do
-    case Resources.used_binding(env, app, "postgres") do
-      %{schema: schema} -> schema
-      nil -> nil
-    end
   end
 
   # D-179: the gateway answers at `data.<host>`, the console's host.
