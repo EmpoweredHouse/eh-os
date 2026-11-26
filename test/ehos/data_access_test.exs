@@ -14,7 +14,7 @@ defmodule Ehos.DataAccessTest do
   alias Ehos.Audit.Event
   alias Ehos.DataAccess
   alias Ehos.DataAccess.{ClusterMock, Session, Watch}
-  alias Ehos.{RateLimits, Repo}
+  alias Ehos.{Principals, RateLimits, Repo}
   alias Ehos.Resources.Binding
   alias Ehos.RoleBindings
 
@@ -700,6 +700,75 @@ defmodule Ehos.DataAccessTest do
 
       assert_received {:hit, ^in_decision, 60_000, 60, 1}
       assert events("data.session.read") == []
+    end
+  end
+
+  describe "someone who may open or manage sessions nowhere" do
+    @tag evidence: "FM-21"
+    test "sees the same refused row in their own activity, whatever the id or name names", c do
+      member = person_fixture()
+      bind_role(member, "ehos.member", :platform)
+      scope = Scope.api(member)
+      ids = [insert_session(c, reader(c)).id, Ecto.UUID.generate()] |> Enum.map(&String.upcase/1)
+      names = [c.application.name, "nowhere"]
+      write = Map.put(request(), "level", "write")
+
+      for id <- ids do
+        assert DataAccess.get(scope, id) == {:error, :forbidden}
+        assert DataAccess.end_session(scope, id) == {:error, :forbidden}
+      end
+
+      for name <- names do
+        assert DataAccess.list(scope, name, c.staging.name) == {:error, :forbidden}
+
+        assert DataAccess.open(scope, name, c.staging.name, write, watch: c.watch) ==
+                 {:error, :forbidden}
+      end
+
+      rows =
+        for %{event: event} <- Principals.list_own_events(scope),
+            do:
+              {event.action, event.capability, event.reason, event.application_id,
+               event.environment_id, event.subject_id, event.details}
+
+      sessions =
+        for id <- ids,
+            action <- ["data.session.read", "data.session.end"],
+            do: {action, %{"session" => id}}
+
+      applications =
+        for name <- names,
+            {action, level} <- [
+              {"data.session.read", %{}},
+              {"data.session.open", %{"level" => "write"}}
+            ],
+            do:
+              {action,
+               Map.merge(%{"application" => name, "environment" => c.staging.name}, level)}
+
+      assert Enum.sort(rows) ==
+               Enum.sort(
+                 for {action, details} <- sessions ++ applications,
+                     do: {action, "ehos.data.read", "missing_capability", nil, nil, nil, details}
+               )
+    end
+
+    @tag evidence: "FM-21"
+    test "still reads and ends their own session, once they hold nothing", c do
+      person = person_fixture()
+      binding = bind_role(person, "ehos.data_reader", {:application, c.application.id})
+      session = insert_session(c, person)
+      Repo.delete!(binding)
+
+      assert {:ok, read} = DataAccess.get(Scope.api(person), session.id)
+      assert {read.id, read.person_id} == {session.id, person.id}
+      assert events("data.session.read") == []
+
+      assert {:ok, ended} = DataAccess.end_session(Scope.api(person), session.id)
+      assert {ended.id, ended.end_reason} == {session.id, :ended}
+
+      assert [%Event{outcome: :allowed, actor_id: actor_id}] = events("data.session.end")
+      assert actor_id == person.id
     end
   end
 

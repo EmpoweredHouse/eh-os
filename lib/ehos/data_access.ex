@@ -179,8 +179,10 @@ defmodule Ehos.DataAccess do
     watch = Keyword.get(opts, :watch, Watch)
     given = given(application, environment, request)
 
-    with {:ok, app, env} <- found(scope, application, environment, "data.session.open", given),
-         {:ok, person} <- person(scope, "data.session.open", given),
+    # An agent first, then someone who may open nowhere: neither is told whether a name exists.
+    with {:ok, person} <- person(scope, "data.session.open", given),
+         :ok <- somewhere(scope, "data.session.open", given),
+         {:ok, app, env} <- found(scope, application, environment, "data.session.open", given),
          at = {:application, app.id, env.id},
          # The capability first: a level that is not one is told only to whoever may open there.
          :ok <- may(scope, person, asked_capability(request), env, at, given),
@@ -244,20 +246,23 @@ defmodule Ehos.DataAccess do
 
   defp named_environment(_name), do: nil
 
-  # Whoever may open or manage sessions somewhere is told what is missing; anyone else is refused,
-  # so a name is not confirmed to someone who may see nothing of it.
+  # D-195: whoever may open or manage sessions nowhere is refused with one row whatever the name
+  # or id names: `ehos.data.read`, no scope, and what they sent. So their own activity tells them
+  # nothing of what exists (#1827).
+  defp somewhere(scope, action, given) do
+    if Authority.holds_any?(principal(scope), [@read, @manage]),
+      do: :ok,
+      else: refused(scope, action, capability: @read, details: given)
+  end
+
+  # Asked after `somewhere/3`: the caller may open or manage sessions somewhere, so is told what is
+  # missing.
   defp unknown(scope, action, given) do
-    principal = principal(scope)
+    _recorded =
+      Audit.recordable_refusal?(scope, action, :decision) and
+        Audit.refused(scope, action, :not_found, details: given)
 
-    if Enum.any?([@read, @manage], &(Authority.scopes(principal, &1) != [])) do
-      _recorded =
-        Audit.recordable_refusal?(scope, action, :decision) and
-          Audit.refused(scope, action, :not_found, details: given)
-
-      {:error, :not_found}
-    else
-      refused(scope, action, capability: @read, details: given)
-    end
+    {:error, :not_found}
   end
 
   # D-116: a session is a person's; an agent or a deployment identity is refused.
@@ -577,7 +582,8 @@ defmodule Ehos.DataAccess do
   def list(scope, application, environment) do
     given = given(application, environment, %{})
 
-    with {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
+    with :ok <- somewhere(scope, "data.session.read", given),
+         {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
       listed(scope, open_sessions(scope, app, env), {:application, app.id, env.id}, given)
     end
   end
@@ -650,13 +656,29 @@ defmodule Ehos.DataAccess do
     end
   end
 
-  # D-195: an id that names no session is refused as a name that is not (`unknown/3`).
-  defp session(scope, id, action) do
-    case session(id) do
-      %Session{} = session -> {:ok, session}
-      nil -> unknown(scope, action, %{"session" => Audit.given(id)})
-    end
+  # D-195: a session's own person is given it, whatever they hold now. Anyone else is asked
+  # `somewhere/3` first, so a session that is not theirs and an id that names no session are one
+  # refusal to someone who may open or manage sessions nowhere; to anyone else, an id that names
+  # no session is refused as a name that is not (`unknown/3`).
+  defp session(scope, id, action),
+    do: looked_up(scope, session(id), action, %{"session" => Audit.given(id)})
+
+  defp looked_up(scope, %Session{} = session, action, given) do
+    if own?(scope, session),
+      do: {:ok, session},
+      else: someone_elses(scope, session, action, given)
   end
+
+  defp looked_up(scope, nil, action, given) do
+    with :ok <- somewhere(scope, action, given), do: unknown(scope, action, given)
+  end
+
+  defp someone_elses(scope, session, action, given) do
+    with :ok <- somewhere(scope, action, given), do: {:ok, session}
+  end
+
+  defp own?(scope, %Session{person_id: person_id}),
+    do: match?(%Person{id: ^person_id}, principal(scope))
 
   # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
   defp session(id) when is_binary(id) and byte_size(id) == 36 do
