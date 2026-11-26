@@ -55,6 +55,11 @@ defmodule Ehos.DataAccess do
 
   # D-116: eight hours at most, unless the chart sets less.
   @default_max_ttl 28_800
+  # D-203: a role binding to a production environment's data lasts a day unless its binder gives
+  # another time, at most 7 days unless the chart sets another, and never more than 90 days.
+  @default_binding_duration 86_400
+  @default_max_binding_duration 604_800
+  @max_binding_duration 7_776_000
   # D-116: a session lasts an hour unless asked otherwise, and at least a minute.
   @default_ttl 3_600
   @min_ttl 60
@@ -122,41 +127,72 @@ defmodule Ehos.DataAccess do
     do: :ehos |> Elixir.Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:max_session_ttl)
 
   @doc """
-  The settings the chart gives: `EHOS_DATA_ACCESS`, `{"maxSessionTtl": <seconds>}`, from one hour
-  to eight, eight when it is unset; `EHOS_DATA_NAMESPACE`, the instances' namespace, `ehos-data`
-  when unset; and `EHOS_DATA_CA_FILE`, the data CA's certificate the chart mounts, none when unset
-  (D-179). Raises `ArgumentError` on a ceiling it cannot read, so the governance plane does not
-  start on one.
+  The settings the chart gives: `EHOS_DATA_ACCESS`, `{"maxSessionTtl": <seconds>,
+  "productionBinding": {"defaultDuration": <seconds>, "maxDuration": <seconds>}}`: the longest a
+  session lasts, from one hour to eight, eight when it is unset; and how long a role binding of
+  `ehos.data_reader` or `ehos.data_writer` in a production environment lasts when its binder gives
+  no time, and at most, each whole hours, the maximum from one hour to 90 days and the default from
+  one hour to the maximum, 24 hours and 7 days when unset (D-203). `EHOS_DATA_NAMESPACE`, the
+  instances' namespace, `ehos-data` when unset; and `EHOS_DATA_CA_FILE`, the data CA's certificate
+  the chart mounts, none when unset (D-179). Raises `ArgumentError` on a value it cannot read, so
+  the governance plane does not start on one.
   """
   @spec from_env!(%{String.t() => String.t()}) :: [
           max_session_ttl: pos_integer(),
+          production_binding: Settings.production_binding(),
           data_namespace: String.t(),
           data_ca_file: String.t() | nil,
           gateway_ca_file: String.t() | nil
         ]
   def from_env!(env) do
+    access = access!(env["EHOS_DATA_ACCESS"])
+
     [
-      max_session_ttl: max_ttl!(env["EHOS_DATA_ACCESS"]),
+      max_session_ttl: max_ttl!(access["maxSessionTtl"]),
+      production_binding: production_binding!(access["productionBinding"]),
       data_namespace: present(env["EHOS_DATA_NAMESPACE"]) || "ehos-data",
       data_ca_file: present(env["EHOS_DATA_CA_FILE"]),
       gateway_ca_file: present(env["EHOS_GATEWAY_CA_FILE"])
     ]
   end
 
-  defp max_ttl!(value) do
+  defp access!(value) do
     case Jason.decode(value || "{}") do
-      {:ok, %{"maxSessionTtl" => ttl}}
-      when is_integer(ttl) and ttl in 3_600..@default_max_ttl//1 ->
-        ttl
-
-      {:ok, map} when map == %{} ->
-        @default_max_ttl
-
-      _other ->
-        raise ArgumentError,
-              "EHOS_DATA_ACCESS: maxSessionTtl must be a whole number of seconds from 3600 to 28800"
+      {:ok, access} when is_map(access) -> access
+      _other -> raise ArgumentError, "EHOS_DATA_ACCESS must be a JSON object"
     end
   end
+
+  defp max_ttl!(nil), do: @default_max_ttl
+  defp max_ttl!(ttl) when is_integer(ttl) and ttl in 3_600..@default_max_ttl//1, do: ttl
+
+  defp max_ttl!(_ttl),
+    do:
+      raise(
+        ArgumentError,
+        "EHOS_DATA_ACCESS: maxSessionTtl must be a whole number of seconds from 3600 to 28800"
+      )
+
+  defp production_binding!(nil),
+    do: %{
+      default_duration: @default_binding_duration,
+      max_duration: @default_max_binding_duration
+    }
+
+  defp production_binding!(%{"defaultDuration" => default, "maxDuration" => max} = given)
+       when map_size(given) == 2 and is_integer(max) and max in 3_600..@max_binding_duration//1 and
+              rem(max, 3_600) == 0 and is_integer(default) and default in 3_600..max//1 and
+              rem(default, 3_600) == 0,
+       do: %{default_duration: default, max_duration: max}
+
+  defp production_binding!(_given),
+    do:
+      raise(
+        ArgumentError,
+        "EHOS_DATA_ACCESS: productionBinding must give defaultDuration and maxDuration in " <>
+          "whole hours as seconds, maxDuration from 3600 to 7776000 and defaultDuration from " <>
+          "3600 to maxDuration"
+      )
 
   defp present(""), do: nil
   defp present(value), do: value

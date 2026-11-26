@@ -65,13 +65,19 @@ password_set = fn person, password, name ->
   end
 end
 
-# A person bound nothing keeps what an invitation binds.
+# A person bound nothing keeps what an invitation binds. D-203: a data role in a production
+# environment is given the installation's default end and a reason.
 bound = fn
-  _admin, _person, nil, _where ->
+  _admin, _person, nil, _where, _environment ->
     :ok
 
-  admin, person, role, where ->
-    case RoleBindings.bind(admin, person.id, role, where) do
+  admin, person, role, where, environment ->
+    terms =
+      if RoleBindings.expiring?(role, environment),
+        do: %{reason: "The cluster test of closing data sessions"},
+        else: %{}
+
+    case RoleBindings.bind(admin, person.id, role, where, terms) do
       {:ok, _binding} -> :ok
       {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
     end
@@ -107,7 +113,15 @@ end
 
               :ok = password_set.(person, password, name)
               environment = if name in given.elsewhere, do: other, else: production
-              :ok = bound.(admin, person, role, {:application, ledger.id, environment.id})
+
+              :ok =
+                bound.(
+                  admin,
+                  person,
+                  role,
+                  {:application, ledger.id, environment.id},
+                  environment
+                )
 
               {name, %{id: person.id, email: person.email, password: password}}
             end

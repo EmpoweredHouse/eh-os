@@ -131,8 +131,8 @@ words, starting with "None:".
 | GET | /api/v1/resources | `ehosctl resources list` |
 | GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
-| GET | /api/v1/role-bindings | `ehosctl role-bindings list` |
-| POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
+| GET | /api/v1/role-bindings | `ehosctl role-bindings list`; the end and the reason of a role binding to a production environment's data, `expires_at` and `reason`, wait for EmpoweredHouse/ehos-tools#1164 (D-203) |
+| POST | /api/v1/role-bindings | `ehosctl role-bindings bind`; `duration` and `reason`, for a role binding to a production environment's data, wait for `--for` and `--reason` in EmpoweredHouse/ehos-tools#1164 (D-203) |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
 | GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
 | GET | /api/v1/role-bindings/roles | `ehosctl role-bindings roles` |

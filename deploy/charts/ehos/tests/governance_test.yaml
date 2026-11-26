@@ -1055,7 +1055,7 @@ tests:
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
             - name: EHOS_DATA_ACCESS
-              value: '{"maxSessionTtl":28800}'
+              value: '{"maxSessionTtl":28800,"productionBinding":{"defaultDuration":86400,"maxDuration":604800}}'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -1465,3 +1465,48 @@ tests:
           content:
             name: EHOS_DATA_RESOURCES
             value: "[]"
+
+  # D-203: how long a role binding to a production environment's data lasts, in seconds, given
+  # to the server and to the migration, which gives the role bindings made before it an end.
+  - it: gives the server and the migration how long a role binding to production data lasts
+    set:
+      dataAccess.productionBinding.defaultDuration: 4h
+      dataAccess.productionBinding.maxDuration: 2160h
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_DATA_ACCESS")].value
+          pattern: '"productionBinding":\{"defaultDuration":14400,"maxDuration":7776000\}'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].env[?(@.name == "EHOS_DATA_ACCESS")].value
+          pattern: '"productionBinding":\{"defaultDuration":14400,"maxDuration":7776000\}'
+
+  - it: refuses a role binding's longest time to production data past 90 days
+    set:
+      dataAccess.productionBinding.maxDuration: 2161h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not "2161h" (D-203)'
+
+  - it: refuses a role binding's longest time to production data that is not whole hours
+    set:
+      dataAccess.productionBinding.maxDuration: 7d
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not "7d" (D-203)'
+
+  - it: refuses a role binding's default time to production data past its longest
+    set:
+      dataAccess.productionBinding.defaultDuration: 200h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "200h" (D-203)'
+
+  - it: refuses a role binding's default time to production data of no hours
+    set:
+      dataAccess.productionBinding.defaultDuration: 0h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "0h" (D-203)'

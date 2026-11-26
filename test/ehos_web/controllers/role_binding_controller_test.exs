@@ -75,7 +75,9 @@ defmodule EhosWeb.RoleBindingControllerTest do
                "granted_by" => nil,
                "rule" => nil,
                "through" => nil,
-               "from_template" => nil
+               "from_template" => nil,
+               "expires_at" => nil,
+               "reason" => nil
              } in listed
     end
 
@@ -216,6 +218,77 @@ defmodule EhosWeb.RoleBindingControllerTest do
                c.conn |> bind(c.administrator, body) |> json_response(201)
 
       assert %RoleBinding{application_id: nil, environment_id: nil} = Repo.get!(RoleBinding, id)
+    end
+
+    # D-203: a role binding to a production environment's data, with its duration and reason.
+    @tag evidence: "D-203"
+    test "binds a data role in production for the duration and the reason given, and lists both",
+         c do
+      production = environment_fixture(%{type: "production"})
+      before = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      body = %{
+        principal: c.ada.id,
+        role: "ehos.data_reader",
+        application: "office",
+        environment: production.name,
+        duration: 4 * 3_600,
+        reason: "Check the invoices of support ticket 4711"
+      }
+
+      assert %{"role_binding" => made} =
+               c.conn |> bind(c.administrator, body) |> json_response(201)
+
+      assert %{"reason" => "Check the invoices of support ticket 4711", "expires_at" => ends} =
+               made
+
+      {:ok, ends, 0} = DateTime.from_iso8601(ends)
+      assert DateTime.diff(ends, before) in 14_400..14_402
+
+      assert %{"role_bindings" => listed} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/role-bindings")
+               |> json_response(200)
+
+      assert [
+               %{
+                 "reason" => "Check the invoices of support ticket 4711",
+                 "expires_at" => listed_end
+               }
+             ] =
+               Enum.filter(listed, &(&1["id"] == made["id"]))
+
+      assert listed_end == made["expires_at"]
+    end
+
+    @tag evidence: "D-203"
+    test "refuses a data role in production without a reason or past the maximum, and terms elsewhere",
+         c do
+      production = environment_fixture(%{type: "production"})
+      at = %{principal: c.ada.id, application: "office", environment: production.name}
+
+      for {body, code} <- [
+            {Map.put(at, :role, "ehos.data_reader"), "reason_required"},
+            {Map.merge(at, %{role: "ehos.data_reader", reason: "Too short"}), "invalid_reason"},
+            {Map.merge(at, %{
+               role: "ehos.data_reader",
+               reason: "Check ticket 4711",
+               duration: 8 * 86_400
+             }), "invalid_duration"},
+            {Map.merge(at, %{
+               role: "ehos.data_reader",
+               reason: "Check ticket 4711",
+               duration: "4h"
+             }), "invalid_duration"},
+            {%{principal: c.ada.id, role: "ehos.people_reader", reason: "Check ticket 4711"},
+             "not_expiring"}
+          ] do
+        assert %{"error" => ^code, "message" => message} =
+                 c.conn |> bind(c.administrator, body) |> json_response(422)
+
+        assert is_binary(message)
+      end
     end
 
     # #714

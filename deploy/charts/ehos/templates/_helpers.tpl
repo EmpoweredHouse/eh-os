@@ -280,6 +280,33 @@ to 8h. A chart before it has no dataAccess, so it is 8h.
 {{- end -}}
 
 {{/*
+D-203: how long a role binding of ehos.data_reader or ehos.data_writer in a production environment
+lasts, in seconds, as JSON: its default and its maximum, each a whole number of hours, the maximum
+from 1h to 2160h (90 days) and the default from 1h to the maximum. A chart before it has neither,
+so they are 24h and 168h.
+*/}}
+{{- define "ehos.productionBindingDurations" -}}
+{{- $binding := (.Values.dataAccess | default dict).productionBinding | default dict -}}
+{{- $max := toString ($binding.maxDuration | default "168h") -}}
+{{- $default := toString ($binding.defaultDuration | default "24h") -}}
+{{- if not (regexMatch "^[1-9][0-9]*h$" $max) -}}
+{{- fail (printf "dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not %q (D-203)" $max) -}}
+{{- end -}}
+{{- $maxHours := int64 (trimSuffix "h" $max) -}}
+{{- if gt $maxHours 2160 -}}
+{{- fail (printf "dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not %q (D-203)" $max) -}}
+{{- end -}}
+{{- if not (regexMatch "^[1-9][0-9]*h$" $default) -}}
+{{- fail (printf "dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not %q (D-203)" $default) -}}
+{{- end -}}
+{{- $defaultHours := int64 (trimSuffix "h" $default) -}}
+{{- if gt $defaultHours $maxHours -}}
+{{- fail (printf "dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not %q (D-203)" $default) -}}
+{{- end -}}
+{{- dict "defaultDuration" (mul $defaultHours 3600) "maxDuration" (mul $maxHours 3600) | toJson -}}
+{{- end -}}
+
+{{/*
 D-170: the names of the Secrets a pod of EHOS's image in ehos-data pulls with, as the keeper does:
 imagePullSecrets, whose copies there the installer makes. A JSON list, which is also a CEL list.
 */}}

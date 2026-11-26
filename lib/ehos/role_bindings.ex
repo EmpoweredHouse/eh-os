@@ -16,6 +16,10 @@ defmodule Ehos.RoleBindings do
   - **An agent** is never bound a role that grants a capability its owner does not hold in that
     scope, platform or application alike (FM-18).
 
+  - **A role binding to a production environment's data**, of `ehos.data_reader` or
+    `ehos.data_writer` in a production environment, has an end and its binder's reason, and no
+    other role binding has either (D-203). Bound again, it gets the new end, reason and binder.
+
   A binding names a role, and an application role means what the version in force says. When a
   later version drops the role, the binding stays and grants nothing, and it is listed as gone.
 
@@ -29,6 +33,7 @@ defmodule Ehos.RoleBindings do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.DataAccess,
       Ehos.Environments,
       Ehos.Repo
     ]
@@ -45,12 +50,20 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Authority
   alias Ehos.Authority.Principal
   alias Ehos.Authority.RoleBinding
+  alias Ehos.DataAccess.Settings
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Repo
 
   @manage "ehos.role_binding.manage"
   @administrator "ehos.administrator"
+
+  # D-203: the roles whose role binding in a production environment ends and has a reason.
+  @expiring_roles ["ehos.data_reader", "ehos.data_writer"]
+  # D-203: a role binding to production data lasts at least an hour, and its reason is one line.
+  @min_duration 3_600
+  @reason_length 10..500
+  @not_one_line ~r/[\p{C}\x{2028}\x{2029}]/u
 
   @type refusal ::
           :forbidden
@@ -68,6 +81,17 @@ defmodule Ehos.RoleBindings do
           | :environment_only
           | :not_its_environment
           | :not_found
+          | :reason_required
+          | :invalid_reason
+          | :invalid_duration
+          | :not_expiring
+
+  @typedoc """
+  What a role binding to a production environment's data is given (D-203): `duration`, in
+  seconds, the installation's default when absent, and `reason`, its binder's words. Each is what
+  the caller sent, checked by the decision; neither is given for any other role binding.
+  """
+  @type terms :: %{optional(:duration) => term(), optional(:reason) => term()}
 
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
@@ -101,14 +125,22 @@ defmodule Ehos.RoleBindings do
   origin is cleared, the binder becomes who granted it, and the audit row names the template, so
   it is a rule to grant by from now on (D-161, rule 5). Bound already by hand, it is refused
   `:already_bound`.
-  """
-  @spec bind(Scope.t() | nil, String.t(), String.t(), Authority.scope()) ::
-          {:ok, RoleBinding.t()} | {:error, refusal()}
-  def bind(scope, principal_id, role, binding_scope) when is_binary(role),
-    # D-46: until it is found to be a role, it is only what the console sent.
-    do: bind(scope, principal_id, role, binding_scope, %{"role" => Audit.given(role)})
 
-  defp bind(scope, principal_id, role, binding_scope, details) do
+  A role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment takes
+  `terms` (D-203): its reason is required (`:reason_required`), from 10 to 500 code points after
+  trimming, on one line and with no character of Unicode's category C (`:invalid_reason`); its
+  duration is the installation's default when none is given, or a whole number of seconds from an
+  hour to the installation's maximum (`:invalid_duration`), and its end counts from now. Bound
+  again, the same row gets the new end, reason and binder, and the audit row the ones it replaced.
+  Terms given for any other role binding are refused `:not_expiring`.
+  """
+  @spec bind(Scope.t() | nil, String.t(), String.t(), Authority.scope(), terms()) ::
+          {:ok, RoleBinding.t()} | {:error, refusal()}
+  def bind(scope, principal_id, role, binding_scope, terms \\ %{}) when is_binary(role),
+    # D-46: until it is found to be a role, it is only what the console sent.
+    do: decide(scope, principal_id, role, binding_scope, terms, %{"role" => Audit.given(role)})
+
+  defp decide(scope, principal_id, role, binding_scope, terms, details) do
     entry = [
       capability: @manage,
       scope: binding_scope,
@@ -119,23 +151,29 @@ defmodule Ehos.RoleBindings do
     Audit.decide(scope, "role_binding.bind", entry, fn ->
       # D-47: taken before any check, so the binder's own bindings cannot go while they are relied on.
       :ok = Authority.lock_bindings()
-      bind_decided(scope && scope.person, principal_id, role, binding_scope)
+      bind_decided(scope && scope.person, principal_id, role, binding_scope, terms)
     end)
   end
 
   @doc """
   As `bind/4`, with the scope named as EHOS's API names it (Stage 7, step 9, #340): an application
   and an environment by their names, the environment only with the application, and neither for
-  the whole platform.
+  the whole platform. `terms` are as `bind/5` takes them.
 
   Someone who manages bindings nowhere is refused before any name is looked up, and recorded with
   what they gave (D-46). A name that names nothing is told apart from a refusal only for someone
   who manages bindings at the whole platform, as the application page tells an unknown name only
   to someone who could see every application.
   """
-  @spec bind_named(Scope.t() | nil, String.t(), String.t(), String.t() | nil, String.t() | nil) ::
-          {:ok, RoleBinding.t()} | {:error, refusal()}
-  def bind_named(scope, principal_id, role, application, environment)
+  @spec bind_named(
+          Scope.t() | nil,
+          String.t(),
+          String.t(),
+          String.t() | nil,
+          String.t() | nil,
+          terms()
+        ) :: {:ok, RoleBinding.t()} | {:error, refusal()}
+  def bind_named(scope, principal_id, role, application, environment, terms \\ %{})
       when is_binary(role) and (is_binary(application) or is_nil(environment)) do
     given =
       %{
@@ -150,7 +188,7 @@ defmodule Ehos.RoleBindings do
     with :ok <- may_manage(scope, "role_binding.bind", given),
          {:ok, binding_scope} <- named_scope(scope, principal_id, application, environment, given) do
       # #1689: recorded as a name that is none is, so the binder's own record does not tell which.
-      bind(scope, principal_id, role, binding_scope, given)
+      decide(scope, principal_id, role, binding_scope, terms, given)
     end
   end
 
@@ -218,13 +256,13 @@ defmodule Ehos.RoleBindings do
 
   defp manages_anywhere?(scope), do: Authority.scopes(scope && scope.person, @manage) != []
 
-  defp bind_decided(binder, principal_id, role, binding_scope) do
+  defp bind_decided(binder, principal_id, role, binding_scope, terms) do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
          {:ok, principal} <- fetch_principal(principal_id),
          {:ok, kind, capabilities, in_force} <- role_capabilities(role, binding_scope) do
       binder
-      |> bind_role(principal, role, kind, capabilities, binding_scope, in_force)
+      |> bind_role(principal, role, {kind, capabilities, in_force}, binding_scope, terms)
       |> whole_role(role)
     end
   end
@@ -237,16 +275,138 @@ defmodule Ehos.RoleBindings do
 
   defp whole_role({:error, reason}, role), do: {:error, reason, details: %{"role" => role}}
 
-  defp bind_role(binder, principal, role, kind, capabilities, binding_scope, in_force) do
+  defp bind_role(binder, principal, role, {kind, capabilities, in_force}, binding_scope, terms) do
     with :ok <- not_escalating(binder, kind, capabilities, binding_scope),
-         :ok <- within_owner(principal, kind, capabilities, binding_scope, in_force) do
-      {application_id, environment_id} = ids(binding_scope)
-
-      principal.id
-      |> from_template(role, application_id, environment_id)
-      |> by_hand(binder, principal, role, {application_id, environment_id})
+         :ok <- within_owner(principal, kind, capabilities, binding_scope, in_force),
+         {:ok, ends} <- ends(expiring_at?(role, binding_scope), terms) do
+      place(ends, binder, principal, role, ids(binding_scope))
     end
   end
+
+  defp place(nil, binder, principal, role, {application_id, environment_id} = ids) do
+    principal.id
+    |> from_template(role, application_id, environment_id)
+    |> by_hand(binder, principal, role, ids)
+  end
+
+  defp place(ends, binder, principal, role, ids) do
+    principal.id
+    |> bound_already(role, ids)
+    |> expiring(binder, principal, role, ids, ends)
+    |> with_ends(ends)
+  end
+
+  @doc """
+  How long a role binding to a production environment's data lasts, in seconds, as the chart
+  says: when its binder gives no time, and at most (D-203).
+  """
+  @spec production_durations() :: Settings.production_binding()
+  def production_durations, do: Settings.current().production_binding()
+
+  @doc """
+  Whether a role binding of `role` in `environment` ends and has a reason: `ehos.data_reader` or
+  `ehos.data_writer` in a production environment (D-203).
+  """
+  @spec expiring?(String.t(), Environment.t()) :: boolean()
+  def expiring?(role, %Environment{type: type}),
+    do: type == :production and role in @expiring_roles
+
+  # D-203: only these two roles, bound in one production environment, end and have a reason.
+  defp expiring_at?(role, {:application, _application, %Environment{} = environment}),
+    do: expiring?(role, environment)
+
+  defp expiring_at?(_role, _binding_scope), do: false
+
+  # The end and the reason a role binding is given, or nil for one that has neither.
+  defp ends(false, terms) do
+    if Map.get(terms, :duration) == nil and Map.get(terms, :reason) == nil,
+      do: {:ok, nil},
+      else: {:error, :not_expiring}
+  end
+
+  defp ends(true, terms) do
+    with {:ok, reason} <- reason(Map.get(terms, :reason)),
+         {:ok, duration} <- duration(Map.get(terms, :duration), production_durations()) do
+      expires_at =
+        DateTime.utc_now() |> DateTime.add(duration, :second) |> DateTime.truncate(:second)
+
+      {:ok, %{expires_at: expires_at, reason: reason}}
+    end
+  end
+
+  defp reason(reason) when is_binary(reason) do
+    trimmed = String.trim(reason)
+    length = trimmed |> String.codepoints() |> length()
+
+    cond do
+      trimmed == "" -> {:error, :reason_required}
+      length not in @reason_length -> {:error, :invalid_reason}
+      Regex.match?(@not_one_line, trimmed) -> {:error, :invalid_reason}
+      true -> {:ok, trimmed}
+    end
+  end
+
+  defp reason(nil), do: {:error, :reason_required}
+  defp reason(_reason), do: {:error, :invalid_reason}
+
+  defp duration(nil, %{default_duration: default}), do: {:ok, default}
+
+  defp duration(duration, %{max_duration: max})
+       when is_integer(duration) and duration in @min_duration..max//1,
+       do: {:ok, duration}
+
+  defp duration(_duration, _settings), do: {:error, :invalid_duration}
+
+  # The role binding of the same principal, role and environment, whether its end has passed or
+  # not: one that ended and is not removed yet never blocks binding again.
+  defp bound_already(principal_id, role, {application_id, environment_id}) do
+    Repo.one(
+      from b in RoleBinding,
+        where:
+          b.principal_id == ^principal_id and b.role == ^role and
+            b.application_id == ^application_id and b.environment_id == ^environment_id
+    )
+  end
+
+  defp expiring(nil, binder, principal, role, {application_id, environment_id}, ends) do
+    %RoleBinding{
+      principal_id: principal.id,
+      role: role,
+      application_id: application_id,
+      environment_id: environment_id,
+      granted_by_id: binder.id,
+      expires_at: ends.expires_at,
+      reason: ends.reason
+    }
+    |> Repo.insert!()
+    |> ended(expire_pending_links(principal))
+  end
+
+  # D-203: bound again, the same row gets the new end, reason and binder, matched by the row read
+  # under D-47's lock: the removal of its environment deletes it under the environment's row alone,
+  # so a row gone since it was read is refused, not raised.
+  defp expiring(%RoleBinding{} = binding, binder, _principal, _role, _ids, ends) do
+    Repo.update_all(
+      from(b in RoleBinding, where: b.id == ^binding.id),
+      set: [expires_at: ends.expires_at, reason: ends.reason, granted_by_id: binder.id]
+    )
+    |> taken_over(
+      %{binding | expires_at: ends.expires_at, reason: ends.reason, granted_by_id: binder.id},
+      %{
+        "replaced_expires_at" => binding.expires_at && DateTime.to_iso8601(binding.expires_at),
+        "replaced_reason" => binding.reason,
+        "replaced_granted_by" => binding.granted_by_id
+      }
+    )
+  end
+
+  # The audit row keeps the end and the reason, so they outlive the role binding.
+  defp with_ends({:ok, binding, more}, ends) do
+    said = %{"expires_at" => DateTime.to_iso8601(ends.expires_at), "reason" => ends.reason}
+    {:ok, binding, Keyword.update(more, :details, said, &Map.merge(&1, said))}
+  end
+
+  defp with_ends(refused, _ends), do: refused
 
   # D-161, rule 5: the role binding a template's role entry made for the same principal, role and
   # environment, which a binding by hand takes over. Only an environment has one.

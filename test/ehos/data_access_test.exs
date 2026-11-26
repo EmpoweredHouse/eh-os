@@ -901,19 +901,22 @@ defmodule Ehos.DataAccessTest do
       assert DataAccess.from_env!(%{}) ==
                [
                  max_session_ttl: 28_800,
+                 production_binding: %{default_duration: 86_400, max_duration: 604_800},
                  data_namespace: "ehos-data",
                  data_ca_file: nil,
                  gateway_ca_file: nil
                ]
 
       assert DataAccess.from_env!(%{
-               "EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":7200}),
+               "EHOS_DATA_ACCESS" =>
+                 ~s({"maxSessionTtl":7200,"productionBinding":{"defaultDuration":14400,"maxDuration":7776000}}),
                "EHOS_DATA_NAMESPACE" => "data",
                "EHOS_DATA_CA_FILE" => "/etc/ehos/data-ca/ca.crt",
                "EHOS_GATEWAY_CA_FILE" => "/etc/ehos/gateway-ca/ca.crt"
              }) ==
                [
                  max_session_ttl: 7_200,
+                 production_binding: %{default_duration: 14_400, max_duration: 7_776_000},
                  data_namespace: "data",
                  data_ca_file: "/etc/ehos/data-ca/ca.crt",
                  gateway_ca_file: "/etc/ehos/gateway-ca/ca.crt"
@@ -921,6 +924,23 @@ defmodule Ehos.DataAccessTest do
 
       assert_raise ArgumentError, fn ->
         DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => ~s({"maxSessionTtl":60})})
+      end
+    end
+
+    # D-203: a maximum past 90 days, a default past the maximum, or a time that is not whole hours
+    # stops the governance plane at boot, as the chart refuses them earlier.
+    test "reads how long a role binding to production data lasts, and refuses another" do
+      for binding <- [
+            ~s({"defaultDuration":86400,"maxDuration":7779600}),
+            ~s({"defaultDuration":90000,"maxDuration":86400}),
+            ~s({"defaultDuration":5400,"maxDuration":86400}),
+            ~s({"defaultDuration":0,"maxDuration":86400}),
+            ~s({"maxDuration":86400}),
+            ~s("24h")
+          ] do
+        assert_raise ArgumentError, fn ->
+          DataAccess.from_env!(%{"EHOS_DATA_ACCESS" => ~s({"productionBinding":#{binding}})})
+        end
       end
     end
   end
@@ -1060,11 +1080,17 @@ defmodule Ehos.DataAccessTest do
                  Scope.for_person(administrator),
                  person.id,
                  "ehos.data_reader",
-                 at
+                 at,
+                 %{reason: "Check the invoices of ticket 4711"}
                )
 
-      assert RoleBindings.bind(Scope.for_person(administrator), person.id, "ehos.data_writer", at) ==
-               {:error, :escalation}
+      assert RoleBindings.bind(
+               Scope.for_person(administrator),
+               person.id,
+               "ehos.data_writer",
+               at,
+               %{reason: "Check the invoices of ticket 4711"}
+             ) == {:error, :escalation}
     end
 
     test "a reader bound in an environment is not said to add nothing beside a wider binding",

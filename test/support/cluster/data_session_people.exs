@@ -43,7 +43,9 @@ alias Ehos.RoleBindings
             admin,
             reader.id,
             "ehos.data_reader",
-            {:application, ledger.id, production.id}
+            {:application, ledger.id, production.id},
+            # D-203: in production a data role's role binding needs a reason.
+            %{reason: "The cluster test of data sessions"}
           )
 
         token.(reader)

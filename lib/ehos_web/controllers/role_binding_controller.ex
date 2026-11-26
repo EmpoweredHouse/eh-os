@@ -67,7 +67,11 @@ defmodule EhosWeb.RoleBindingController do
     end
   end
 
-  @doc "`POST /api/v1/role-bindings`: binds a role to a principal."
+  @doc """
+  `POST /api/v1/role-bindings`: binds a role to a principal. A role binding of `ehos.data_reader`
+  or `ehos.data_writer` in a production environment also takes `duration`, in seconds, and
+  `reason`, which the decision checks as they were sent (D-203).
+  """
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     with {:ok, principal, role, application, environment} <- given(params),
@@ -77,7 +81,8 @@ defmodule EhosWeb.RoleBindingController do
              principal,
              role,
              application,
-             environment
+             environment,
+             %{duration: params["duration"], reason: params["reason"]}
            ) do
       conn |> put_status(:created) |> json(%{role_binding: made(binding)})
     else
@@ -129,7 +134,9 @@ defmodule EhosWeb.RoleBindingController do
       granted_by: listed.granted_by,
       rule: listed.grant && listed.grant.rule,
       through: listed.grant && listed.grant.through,
-      from_template: listed.from_template
+      from_template: listed.from_template,
+      expires_at: binding.expires_at,
+      reason: binding.reason
     }
   end
 
@@ -155,7 +162,9 @@ defmodule EhosWeb.RoleBindingController do
       id: binding.id,
       role: binding.role,
       principal: binding.principal_id,
-      sign_in_links_ended: binding.sign_in_links_ended
+      sign_in_links_ended: binding.sign_in_links_ended,
+      expires_at: binding.expires_at,
+      reason: binding.reason
     }
   end
 
@@ -188,7 +197,11 @@ defmodule EhosWeb.RoleBindingController do
               :production_only,
               :environment_only,
               :needs_environment,
-              :wrong_application
+              :wrong_application,
+              :reason_required,
+              :invalid_reason,
+              :invalid_duration,
+              :not_expiring
             ],
        do: :unprocessable_entity
 
