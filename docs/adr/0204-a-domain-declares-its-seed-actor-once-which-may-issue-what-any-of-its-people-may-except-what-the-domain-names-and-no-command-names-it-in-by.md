@@ -38,7 +38,7 @@ that list. Today the only thing that keeps an application's code from issuing an
 1. What the seed may issue is said in the contract, where its process owner sees it, and what it
    may never issue is refused by the engine, not by the seed module.
 2. `by:` and the graph say who acts in the business, and nothing else.
-3. A fact the seed wrote stays told apart from a person's, in the log, forever.
+3. A fact the seed wrote stays told apart from a person's.
 4. No credential EHOS never issued, and no write around the contract (the seed skill's rules).
 5. One change for an application to make, which a check can hold.
 
@@ -68,14 +68,19 @@ what the seed must not do. It pays for that with a wider standing permit, below.
    it for a command, and `record/3` for an event, that some `:human` actor of the domain may use
    (it has a capability, [D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md)) and
    that `not_seeded` does not name. That is more than any one person may: no credential is asked,
-   so no scope narrows it, and it acts in every scope, as a `:system` actor does. It is refused:
+   so no scope narrows it, and it acts in every scope, as a `:system` actor does. It is refused
+   `:not_declared`, before the dispatch's transaction and with no row, as a declaration it may not
+   use:
    - a query, and a declaration only `:system` actors use;
    - a command whose `actor_is:` keeps it for the person its unit names: the seed is nobody,
-     where a `:system` actor passes that check today.
+     where a `:system` actor passes that check today. Such a command counts as not seeded with no
+     entry in `not_seeded`, so the list and the engine cannot disagree.
 3. **What the log holds.** The actor's label stays `system:<name>` (`Actor.label/1`), so a seed
    that ran before the move finds its earlier commands by the same idempotency key and label, and
-   a replay adds nothing. The seed's facts are told apart by the actor's name, which the domain
-   declares `:seed`.
+   a replay adds nothing. The seed's facts are told apart by the actor's name, as the domain
+   declares it `:seed` in the contract's version each event carries. A domain that drops or
+   renames its seed actor leaves its earlier facts marked only by that version; the seed's facts
+   exist only where the seed ran, in an ephemeral environment or on a developer's database.
 4. **What the host receives.** `Supplier.supply/2` and `Entities.fetch/4` receive the seed actor
    as they do any other. Each host says what it supplies and reads for it; the template's
    implementations and both behaviours' documentation say so.
@@ -83,7 +88,8 @@ what the seed must not do. It pays for that with a wider standing permit, below.
    command's or a query's) or `recorded_by:`, a second seed actor, and a `not_seeded` name that is
    no declaration of the domain.
 6. **What the graph draws.** No edge from the seed actor. The domain's panel names it once, with
-   its `not_seeded` list and the reasons; a command's panel says whether the seed may issue it.
+   its `not_seeded` list and the reasons, and says that what reactions issue after a seeded fact
+   is not held to the list; a command's panel says whether the seed may issue it.
    The graph document gives the actor `actor_kind: "seed"`, a value the format's schema gains.
 7. **The seed's own guard stays.** EHOS runs the seed only in an ephemeral environment (D-98), and
    the seed module refuses where `EHOS_ENVIRONMENT` names a production environment. The engine does
@@ -109,7 +115,7 @@ what the seed must not do. It pays for that with a wider standing permit, below.
   Commands kept for one named person are refused (point 2).
 - Bad, because `not_seeded` limits what the seed issues, not what follows its facts: a policy or a
   process manager that reacts to a seeded event issues what it declares, a listed command
-  included. The same holds today. The domain's panel says so beside the list.
+  included. The same holds today. The domain's panel says so beside the list (point 6).
 - Bad, because every `Supplier` and `Entities` implementation receives a kind it was not written
   for. One whose catch-all treats it as `:system` reads every tenant's rows for it; one with no
   matching clause raises. Mitigated by the template's implementations and the library's
@@ -119,8 +125,10 @@ what the seed must not do. It pays for that with a wider standing permit, below.
   it, as wanted; an older renderer in an application's own pages draws it among the people.
   Mitigated by eh-os and the application taking the `ehos_contract_graph` that knows it.
 - Bad, because every application made before moves once: the actor's kind, `:sample_data` out of
-  each `by:` and `recorded_by:`, `@not_seeded` into the domain. Once the actor's kind is `:seed`,
-  the check names each `by:` and `recorded_by:` to change; the list is moved by hand.
+  each `by:` and `recorded_by:`, `@not_seeded` into the domain, and every seed step that issues a
+  command with `actor_is:` out of the seed, since the engine now refuses it. Once the actor's kind
+  is `:seed`, the check names each `by:` and `recorded_by:` to change; the list and the steps are
+  moved by hand, and the seed's test fails a step left behind.
 - Neutral: a contract's version changes, as for any change to `by:`; its pages and graph change with
   it.
 
@@ -130,12 +138,13 @@ None exists yet; eh-os-contract writes, in ehos_contract#683:
 
 - dispatch tests: a seed actor issues a command a `:human` actor may issue, in any scope; it is
   refused `:not_declared` for a command `not_seeded` names, for a command only `:system` actors
-  issue, and for a query; it is refused a command whose `actor_is:` names a person; its label is
+  issue, for a command whose `actor_is:` names a person, and for a query; its label is
   `system:<name>`, and a step seeded as a `:system` actor of the same name is not issued again once
   the kind is `:seed`;
 - check tests: a seed actor in a command's or a query's `by:`, in `recorded_by:`, a second seed
   actor, and an unknown `not_seeded` name are each a finding;
-- a graph test: no edge leaves a seed actor, and the domain's panel lists `not_seeded`.
+- a graph test: no edge leaves a seed actor, and the domain's panel lists `not_seeded` and says
+  that reactions to seeded facts are not held to it.
 
 ehos-tools then changes the seed's test in the template to read `not_seeded` from the domain, so a
 new command that is neither seeded nor listed fails it.
@@ -145,7 +154,7 @@ new command that is neither seeded nor listed fails it.
 ### 1. A seed actor declared once in the domain
 
 - Good, because what the seed may never do is in the contract and refused by the engine, `by:` is
-  the business, and the log tells the seed apart.
+  the business, and the seed's facts are told apart by the actor the contract declares.
 - Bad, because it is a change to the library's model, its check, its graph document, its hosts'
   callbacks and every application's seed, and the permit is wider and standing (above).
 

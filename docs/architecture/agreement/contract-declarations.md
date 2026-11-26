@@ -37,7 +37,7 @@ contracts, the promises it keeps and by when, and the role accountable for it
 Planned, in a proposed record: the domain declares once the actor its seed acts as, and what it may
 not issue, so that no command names that actor among who may issue it. It adds no capability, and
 lets the application's own code, acting as that actor, issue every other command or recording a
-person may
+person may, in every scope, never one kept for the person its unit names
 ([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
 
 ## What EHOS takes from it
