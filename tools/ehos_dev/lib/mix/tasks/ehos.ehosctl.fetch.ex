@@ -37,7 +37,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
 
     * `:environment` — the `Ehos.Dev.Environment` the token is read from. Defaults to
       `Ehos.Dev.EnvironmentImpl`; for tests.
-    * `:req_options` — Req's options for the requests to GitHub; for tests.
+    * `:plug` — a `Req.Test` plug that answers in GitHub's place; for tests.
   """
   @spec run([String.t()], keyword()) :: :ok
   def run(args, opts) do
@@ -46,7 +46,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
     dir = switches |> Keyword.get(:dir, Ehosctl.dir()) |> Path.expand()
 
     case Ehosctl.binary(dir, environment.get("EHOSCTL_RELEASE_TOKEN"),
-           req_options: Keyword.get(opts, :req_options, [])
+           req_options: Keyword.take(opts, [:plug])
          ) do
       {:ok, path} ->
         Mix.shell().info(path)

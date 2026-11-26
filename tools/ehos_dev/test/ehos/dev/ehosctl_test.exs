@@ -15,6 +15,7 @@ defmodule Ehos.Dev.EhosctlTest do
     sums = Keyword.get(opts, :sums, sha256(@binary) <> "  ehosctl_linux_x64\n")
     binary_url = Keyword.get(opts, :binary_url, @api <> "/releases/assets/2")
     size = Keyword.get(opts, :size, byte_size(@binary))
+    binary_status = Keyword.get(opts, :binary_status, 200)
 
     Req.Test.stub(__MODULE__, fn conn ->
       send(test, {:asked, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
@@ -32,7 +33,7 @@ defmodule Ehos.Dev.EhosctlTest do
           Plug.Conn.send_resp(conn, 200, sums)
 
         "/repos/EmpoweredHouse/ehos-tools/releases/assets/2" ->
-          Plug.Conn.send_resp(conn, 200, @binary)
+          Plug.Conn.send_resp(conn, binary_status, @binary)
 
         _other ->
           Plug.Conn.send_resp(conn, 404, "")
@@ -95,6 +96,26 @@ defmodule Ehos.Dev.EhosctlTest do
     assert {:error, message} = binary(dir, "ehosctl_linux_x64", nil)
     assert message =~ "GitHub answered 403"
     assert message =~ "Set EHOSCTL_RELEASE_TOKEN to a GitHub token"
+  end
+
+  test "says to set a token when the limit is reached at the binary's download", %{tmp_dir: dir} do
+    github(binary_status: 403)
+    assert {:error, message} = binary(dir, "ehosctl_linux_x64", nil)
+    assert message =~ "GitHub answered 403 for ehosctl_linux_x64 of v#{Ehosctl.version()}"
+    assert message =~ "Set EHOSCTL_RELEASE_TOKEN to a GitHub token"
+  end
+
+  test "says a token GitHub refuses is worse than none", %{tmp_dir: dir} do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 401, ""))
+    assert {:error, message} = binary(dir, "ehosctl_linux_x64", "an-expired-token")
+    assert message =~ "GitHub refused EHOSCTL_RELEASE_TOKEN"
+    assert message =~ "unset EHOSCTL_RELEASE_TOKEN"
+  end
+
+  test "sends a token of spaces alone as none", %{tmp_dir: dir} do
+    github()
+    assert pinned_binary(dir, " \n") == {:ok, Path.join(dir, "ehosctl")}
+    assert_received {:asked, "/repos/EmpoweredHouse/ehos-tools/releases/assets/2", []}
   end
 
   test "runs again a binary downloaded before whose SHA-256 is pinned, asking GitHub nothing", %{

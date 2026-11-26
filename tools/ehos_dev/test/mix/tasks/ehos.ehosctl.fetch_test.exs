@@ -32,7 +32,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.FetchTest do
   end
 
   test "asks GitHub with no token when EHOSCTL_RELEASE_TOKEN is not set", %{tmp_dir: dir} do
-    mock_github(429)
+    mock_github(403)
     mock_get(%{})
 
     error = assert_raise Mix.Error, fn -> fetch(dir) end
@@ -44,7 +44,7 @@ defmodule Mix.Tasks.Ehos.Ehosctl.FetchTest do
   defp fetch(dir) do
     Fetch.run(["--dir", dir],
       environment: EnvironmentMock,
-      req_options: [plug: {Req.Test, __MODULE__}, retry: false]
+      plug: {Req.Test, __MODULE__}
     )
   end
 

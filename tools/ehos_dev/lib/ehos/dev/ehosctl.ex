@@ -51,7 +51,7 @@ defmodule Ehos.Dev.Ehosctl do
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
   ehos-tools is public: `token`, a GitHub token or `nil`, only lifts GitHub's limit on requests
-  without one, which a machine behind a shared address can reach. `opts` may give Req's options,
+  without one, and one of spaces alone counts as none, which a machine behind a shared address can reach. `opts` may give Req's options,
   for tests (`:req_options`), `:asset`, the binary's name, for another machine than this one, and
   `:pinned`, other lines than those pinned here, for tests.
   """
@@ -59,6 +59,8 @@ defmodule Ehos.Dev.Ehosctl do
           {:ok, Path.t()} | {:error, String.t()}
   def binary(dir, token, opts \\ []) do
     path = Path.join(dir, "ehosctl")
+    # A value from a file of variables may end with a newline; one of spaces alone is none.
+    token = if is_binary(token), do: String.trim(token), else: ""
 
     with {:ok, asset} <- Keyword.get_lazy(opts, :asset, &asset/0) |> asset_name(),
          {:ok, pinned} <- pinned(Keyword.get(opts, :pinned, @pinned_sha256sums), asset) do
@@ -123,11 +125,8 @@ defmodule Ehos.Dev.Ehosctl do
       {:ok, %Req.Response{status: 200, body: %{"assets" => assets}}} when is_list(assets) ->
         {:ok, assets}
 
-      {:ok, %Req.Response{status: status}} when status in [403, 429] ->
-        {:error,
-         "GitHub answered #{status} for #{@repository}'s release v#{@version}: its limit on " <>
-           "requests may be reached. Set EHOSCTL_RELEASE_TOKEN to a GitHub token, such as " <>
-           "`gh auth token` prints, and run it again"}
+      {:ok, %Req.Response{status: status}} when status in [401, 403, 429] ->
+        {:error, refused(status, token, "#{@repository}'s release v#{@version}")}
 
       {:ok, %Req.Response{status: status}} ->
         {:error, "#{@repository}'s release v#{@version} was not found: GitHub answered #{status}"}
@@ -190,6 +189,9 @@ defmodule Ehos.Dev.Ehosctl do
            ) do
       {:ok, body}
     else
+      {:ok, %Req.Response{status: status}} when status in [401, 403, 429] ->
+        {:error, refused(status, token, "#{name} of v#{@version}")}
+
       {:ok, %Req.Response{status: status}} ->
         {:error, "#{name} of v#{@version}: GitHub answered #{status}"}
 
@@ -218,8 +220,28 @@ defmodule Ehos.Dev.Ehosctl do
     )
   end
 
-  defp auth(token) when token in [nil, ""], do: []
+  defp auth(""), do: []
   defp auth(token), do: [auth: {:bearer, token}]
+
+  # What to say when GitHub refuses a request: ehos-tools is public, so a token only lifts the
+  # limit on requests, and a token GitHub refuses is worse than none.
+  defp refused(401, "", what), do: "GitHub answered 401 for #{what}"
+
+  defp refused(401, _token, what) do
+    "GitHub refused EHOSCTL_RELEASE_TOKEN for #{what} (401). ehos-tools is public: unset " <>
+      "EHOSCTL_RELEASE_TOKEN, or set it to a GitHub token that is still valid, and run it again"
+  end
+
+  defp refused(status, "", what) do
+    "GitHub answered #{status} for #{what}: its limit on requests may be reached. Set " <>
+      "EHOSCTL_RELEASE_TOKEN to a GitHub token, such as `gh auth token` prints, and run it again"
+  end
+
+  defp refused(status, _token, what) do
+    "GitHub answered #{status} for #{what} with EHOSCTL_RELEASE_TOKEN: its limit on requests " <>
+      "may be reached, or the token may not be allowed. Wait, or set EHOSCTL_RELEASE_TOKEN to " <>
+      "another token, and run it again"
+  end
 
   # The release's name for this machine's binary.
   defp asset do

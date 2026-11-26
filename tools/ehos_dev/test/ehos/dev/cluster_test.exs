@@ -475,12 +475,31 @@ defmodule Ehos.Dev.ClusterTest do
                        ["Bearer gho_from_gh"]}
     end
 
-    test "refuses without a token for eh-os's release before making the cluster" do
-      calls = mock_programs_recording(exists: false, gh: {"", 1})
+    test "takes the GitHub CLI's token from among the warnings it prints" do
+      mock_latest_release()
+      output = "! a warning first\ngho_abc123\nA new release of gh is available: 2.0.0\n"
+      mock_programs_recording(exists: false, gh: {output, 0})
 
-      assert {:error, message} = from_release()
-      assert message =~ "Set EHOS_RELEASE_TOKEN to a GitHub token that reads it"
-      assert calls.() == [{"gh", ["auth", "token"]}]
+      assert from_release() == running(ca_file())
+
+      assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest",
+                       ["Bearer gho_abc123"]}
+    end
+
+    test "refuses without a token for eh-os's release before making the cluster" do
+      for gh <- [
+            {"", 1},
+            {"no oauth token found for github.com\n", 1},
+            {"\n", 0},
+            {"not a token\n", 0},
+            {:error, :not_found}
+          ] do
+        calls = mock_programs_recording(exists: false, gh: gh)
+
+        assert {:error, message} = from_release()
+        assert message =~ "Set EHOS_RELEASE_TOKEN to a GitHub token that reads it"
+        assert calls.() == [{"gh", ["auth", "token"]}]
+      end
     end
 
     # #890's review: ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846).
