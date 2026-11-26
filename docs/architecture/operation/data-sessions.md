@@ -96,7 +96,7 @@ proving its session in TLS with the key it sent when the session opened
 tests share with `ehosctl` ([D-180](../../adr/0180-the-data-tunnel-s-wire-is-one-package-in-ehos-tools-ehos-tunnel-that-the-data-gateway-eh-os-s-tests-and-ehosctl-share.md)). A production environment's data is reached only by someone
 bound there by name, which an administrator may do for themselves (an application's administrator
 only to read): a record of who, not a second person's consent
-([#1072](https://github.com/EmpoweredHouse/eh-os/issues/1072)). That such a binding ends on its
+([#1072](https://github.com/EmpoweredHouse/eh-os/issues/1072)). That such a role binding ends on its
 own and is given for a reason is planned, in [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) (proposed). `ehosctl` keeps the data CA from a
 person's first login on a machine, so a later false one is refused; a session's role never takes
 the connections kept for the applications; and a deployment ends every open database session on

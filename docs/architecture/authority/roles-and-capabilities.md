@@ -66,7 +66,7 @@ environments, and one to an environment holds only there. `ehos.data.read` and `
 that environment, whatever the role ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md);
 [reaching an application's data](../operation/data-sessions.md)). Planned, in
 [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) (proposed): only
-`ehos.data_reader` and `ehos.data_writer` hold them there, each binding with an end and a reason. A role the version in force no longer
+`ehos.data_reader` and `ehos.data_writer` hold them there, each role binding with an end and a reason. A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 
