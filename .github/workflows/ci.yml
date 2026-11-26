@@ -232,16 +232,25 @@ jobs:
           key: build-check-${{ runner.os }}-${{ runner.arch }}-test-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'config/**') }}
 
       # D-159: the developer tools' PLT too, which their own project builds. The mix.exs files name
-      # the applications each PLT adds, so a change to one makes the PLTs again.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the applications each PLT adds, so a change to one makes the PLTs again. eh-os's PLT holds
+      # ehos_dev, a path dependency, whose code the key names too.
+      - id: plts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             priv/plts
             tools/ehos_dev/priv/plts
-          key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'tools/ehos_dev/mix.exs') }}
+          key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'tools/ehos_dev/mix.exs', 'tools/ehos_dev/lib/**') }}
           # A change of a mix.exs, such as a version bump, starts from the last PLTs, which dialyxir
           # brings up to date in place of making them anew.
           restore-keys: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
+
+      # dialyxir takes a PLT as current while mix.lock and the applications are the same, so a
+      # change in ehos_dev alone would leave its old functions in eh-os's PLT. Without its hash,
+      # dialyxir checks the PLT against the compiled code and updates what changed.
+      - name: Check the restored PLT against ehos_dev
+        if: steps.plts.outputs.cache-hit != 'true'
+        run: rm -f priv/plts/*.hash
 
       - name: Fetch the dependencies
         run: mix deps.get

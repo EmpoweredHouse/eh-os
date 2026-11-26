@@ -23,7 +23,7 @@ RUN mix local.hex --force \
 ENV MIX_ENV="prod"
 
 COPY mix.exs mix.lock ./
-RUN mix deps.get --only $MIX_ENV
+RUN mix deps.get --only $MIX_ENV --check-locked
 RUN mkdir config
 COPY config/config.exs config/
 RUN mix deps.compile

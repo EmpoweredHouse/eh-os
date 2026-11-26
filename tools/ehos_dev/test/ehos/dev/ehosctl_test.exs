@@ -3,6 +3,8 @@ defmodule Ehos.Dev.EhosctlTest do
   # build, since no test can make one whose SHA-256 is pinned. What is refused is.
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+
   alias Ehos.Dev.Ehosctl
 
   @moduletag :tmp_dir
@@ -23,12 +25,40 @@ defmodule Ehos.Dev.EhosctlTest do
 
     Req.Test.stub(__MODULE__, fn conn ->
       send(test, {:asked, conn.host, conn.request_path})
+      send(test, {:authorization, Plug.Conn.get_req_header(conn, "authorization")})
 
       case conn.request_path do
         ^sums_path -> Plug.Conn.send_resp(conn, 200, sums)
         ^binary_path -> Plug.Conn.send_resp(conn, binary_status, binary)
         _other -> Plug.Conn.send_resp(conn, 404, "")
       end
+    end)
+  end
+
+  # As GitHub answers: a redirect to the storage that keeps the file, at a signed address, which
+  # sends the body in `chunks`.
+  defp github_by_storage(chunks) do
+    test = self()
+    sums = sha256(Enum.join(chunks)) <> "  ehosctl_linux_x64\n"
+
+    Req.Test.stub(__MODULE__, fn
+      %{host: "github.com"} = conn ->
+        name = conn.request_path |> Path.basename()
+
+        conn
+        |> Plug.Conn.put_resp_header("location", "https://storage.test/#{name}?sig=secret")
+        |> Plug.Conn.send_resp(302, "")
+
+      %{host: "storage.test", request_path: "/SHA256SUMS"} = conn ->
+        Plug.Conn.send_resp(conn, 200, sums)
+
+      %{host: "storage.test"} = conn ->
+        send(test, {:storage, conn.query_string})
+
+        Enum.reduce(chunks, Plug.Conn.send_chunked(conn, 200), fn chunk, conn ->
+          {:ok, conn} = Plug.Conn.chunk(conn, chunk)
+          conn
+        end)
     end)
   end
 
@@ -55,6 +85,37 @@ defmodule Ehos.Dev.EhosctlTest do
     binary_path = downloads() <> "/ehosctl_linux_x64"
     assert_received {:asked, "github.com", ^sums_path}
     assert_received {:asked, "github.com", ^binary_path}
+    assert_received {:authorization, []}
+    assert_received {:authorization, []}
+  end
+
+  test "follows GitHub's redirect to the storage, keeping its signed address out of the log, " <>
+         "and joins the chunks it sends",
+       %{tmp_dir: dir} do
+    chunks = ["not the ", "pinned ", "build"]
+    github_by_storage(chunks)
+
+    log =
+      capture_log([level: :debug], fn ->
+        assert Ehosctl.binary(dir,
+                 asset: "ehosctl_linux_x64",
+                 pinned: sha256(Enum.join(chunks)) <> "  ehosctl_linux_x64\n",
+                 plug: {Req.Test, __MODULE__}
+               ) == {:ok, Path.join(dir, "ehosctl")}
+      end)
+
+    assert File.read!(Path.join(dir, "ehosctl")) == Enum.join(chunks)
+    assert_received {:storage, "sig=secret"}
+    refute log =~ "sig="
+  end
+
+  test "stops reading chunks once they pass the size of a binary", %{tmp_dir: dir} do
+    chunk = :binary.copy("x", 40 * 1024 * 1024)
+    github_by_storage([chunk, chunk, chunk])
+
+    assert binary(dir) ==
+             {:error,
+              "ehosctl_linux_x64 of v#{Ehosctl.version()} is larger than a binary of ehosctl"}
   end
 
   test "refuses a build other than the one pinned, though SHA256SUMS names it, and writes nothing",

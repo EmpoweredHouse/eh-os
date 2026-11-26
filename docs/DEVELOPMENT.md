@@ -219,8 +219,7 @@ that stops a part of EHOS, such as `test/cluster/governance_stopped_test.exs`, i
 core, as `test/cluster/keeper_test.exs` does.
 
 `mix ehos.cluster ledger` builds and deploys `ledger`, a minimal application on `ehos_contract` in
-`test/apps/ledger`. The task fetches its packages from `ehos_contract` on this machine before it
-builds the image.
+`test/apps/ledger`.
 
 ### A database outside the installation
 
