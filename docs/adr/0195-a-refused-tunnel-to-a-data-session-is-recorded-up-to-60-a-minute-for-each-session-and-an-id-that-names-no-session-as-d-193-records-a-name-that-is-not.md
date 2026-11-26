@@ -7,6 +7,15 @@ consulted: []
 
 # D-195 · A refused tunnel to a data session is recorded up to 60 a minute for each session, and an id that names no session as D-193 records a name that is not
 
+*Amended on 26 November 2026 ([#1827](https://github.com/EmpoweredHouse/eh-os/issues/1827)), as
+Emil decided:* someone who may open or manage data sessions nowhere is refused before EHOS looks
+anything up, with one row whatever the name or id names: `ehos.data.read`, no scope, and what
+they sent, cut by `Ehos.Audit.given/1`. Before, their own activity showed `ehos.role_binding.manage`
+for a session or an application that exists and `ehos.data.read` for one that does not, so it
+told them which existed. An agent that asks to open one is refused as not a person before that,
+also whatever the name names. The test is `test/ehos/data_access_test.exs`, "sees the same refused row in their own
+activity, whatever the id or name names".
+
 ## Context and problem statement
 
 [FM-21](../TESTING.md#authority) says that any refusal leaves an audit record.
@@ -91,8 +100,8 @@ loop on one session hides no refusal in the decision at another.
   `<action>_refused_in_decision:<principal>`; anyone else is refused as a missing capability,
   counted against `<action>_refused:<principal>`. The id is kept in `details` cut to 64 code
   points. The person is known here, only the object is not, so this is not D-46's case.
-- **A read or end refused because the caller may not see the session** keeps the session's id in
-  its details, and names no subject: a refused row shows in the caller's own activity, with its
+- **A read or end refused because the caller may not see the session**, to someone who may open
+  or manage sessions somewhere, keeps the session's id in its details, and names no subject: a refused row shows in the caller's own activity, with its
   subject's label, and the caller may not know whose the session is. The session's id leads to its
   person, and the row of the session's opening names them.
 - **An end that passed that check** names the session's person as its subject, as before, whether
