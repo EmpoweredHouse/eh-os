@@ -16,7 +16,7 @@ defmodule EhosWeb.DataSessionController do
 
   Opening one and reading one also answer how to reach it (D-179): the data gateway's URL for its
   tunnels, the instance's host, port and database with the role as its user and the schema of
-  the application's binding, for the client's `search_path` (#1656), and the data CA.
+  the application's binding, for the client's `search_path`, and the data CA.
 
   No request or answer carries a password: the body carries the verifier of a password the
   person's client made, and no answer carries even that.
