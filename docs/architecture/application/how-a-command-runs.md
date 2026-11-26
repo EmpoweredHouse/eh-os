@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)
 
 **Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-9](../../ADR.md#g-9)
 
@@ -61,12 +61,23 @@ A command from the application's own code, a reaction or a system the domain nam
 the credential: it is held to what the contract says that actor may issue, and a refusal leaves no
 row.
 
+The target is that the actor an application's seed acts as is held instead to its domain's list
+of what it may not issue. It may issue every other command or recording a person may, in every
+scope, never one kept for the person its unit names
+([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
+
 ## What it does not protect against
 
 - **The application's own code.** The engine trusts the caller the host hands it: code inside the
   application can make up any caller and pass the gate. The decision rows are the application's to
   change
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
+- **The seed's permit, once built.** It holds in every environment, production included, and any of
+  the application's code can act as the seed. It covers every command a person may issue that the
+  list leaves out, one added later included. Only the application's own seed test keeps the list
+  complete. What reactions to a seeded fact issue is not held to the list. A host that treats the
+  seed as a system actor reads every tenant's rows for it
+  ([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
 - **A credential copied.** It is a bearer token: whoever holds it acts as its person, in that
   application and environment, until it expires.
 - **A flood of commands.** Nothing limits how many a caller sends ([G-19](../../ADR.md#g-19)).
@@ -78,6 +89,10 @@ row.
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
 - **No application calls another as itself**, and acting for a person in another application is
   not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
+- **The seed's actor is not built yet.** The seed still acts as a system actor that each command
+  it issues names, and what it may not issue is kept in the seed module, which the engine never
+  reads
+  ([EmpoweredHouse/ehos_contract#683](https://github.com/EmpoweredHouse/ehos_contract/issues/683)).
 - **What is published reaches nowhere** outside the application yet
   ([how an event crosses a boundary](../system/event-delivery.md)).
 - **The application's log as what is published from** is the shape of
