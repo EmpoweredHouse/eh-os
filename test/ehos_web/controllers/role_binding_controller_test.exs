@@ -289,6 +289,16 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
         assert is_binary(message)
       end
+
+      # In the API's own unit: the page offers hours, the API takes seconds.
+      body = Map.merge(at, %{role: "ehos.data_reader", reason: "Check ticket 4711", duration: 24})
+
+      assert c.conn |> bind(c.administrator, body) |> json_response(422) == %{
+               "error" => "invalid_duration",
+               "message" =>
+                 "The duration is not valid. Give a whole number of seconds from 3600 (1 hour) " <>
+                   "to 604800, the longest time the installation allows."
+             }
     end
 
     # #714

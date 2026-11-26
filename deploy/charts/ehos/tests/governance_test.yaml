@@ -1517,3 +1517,10 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not "0" (D-203)'
+
+  - it: refuses a role binding's default time to production data of 0, not taking it for unset
+    set:
+      dataAccess.productionBinding.defaultDuration: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "0" (D-203)'

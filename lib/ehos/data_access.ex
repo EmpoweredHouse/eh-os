@@ -60,6 +60,8 @@ defmodule Ehos.DataAccess do
   @default_binding_duration 86_400
   @default_max_binding_duration 604_800
   @max_binding_duration 7_776_000
+  # Fixed, never the value: the variable may hold more than this module reads.
+  @access_shape "EHOS_DATA_ACCESS must be a JSON object of maxSessionTtl and productionBinding"
   # D-116: a session lasts an hour unless asked otherwise, and at least a minute.
   @default_ttl 3_600
   @min_ttl 60
@@ -158,25 +160,19 @@ defmodule Ehos.DataAccess do
 
   defp access!(value) do
     case Jason.decode(value || "{}") do
-      {:ok, access} when is_map(access) and map_size(access) <= 2 ->
+      {:ok, access} when is_map(access) ->
         unknown!(Map.keys(access) -- ["maxSessionTtl", "productionBinding"])
         access
 
       _other ->
-        raise ArgumentError,
-              "EHOS_DATA_ACCESS must be a JSON object of maxSessionTtl and productionBinding"
+        raise ArgumentError, @access_shape
     end
   end
 
   # A key misspelled would leave its setting at the default with no word.
   defp unknown!([]), do: :ok
 
-  defp unknown!(_keys),
-    do:
-      raise(
-        ArgumentError,
-        "EHOS_DATA_ACCESS must be a JSON object of maxSessionTtl and productionBinding"
-      )
+  defp unknown!(_keys), do: raise(ArgumentError, @access_shape)
 
   defp max_ttl!(nil), do: @default_max_ttl
   defp max_ttl!(ttl) when is_integer(ttl) and ttl in 3_600..@default_max_ttl//1, do: ttl

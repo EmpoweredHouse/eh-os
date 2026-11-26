@@ -183,6 +183,18 @@ defmodule EhosWeb.RoleBindingController do
   defp refused(conn, :unknown_principal, _role),
     do: refuse(conn, :not_found, :not_found, "No person or agent has that id.")
 
+  # D-203: the API takes a duration in seconds, where the page offers hours.
+  defp refused(conn, :invalid_duration, _role),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid_duration,
+        "The duration is not valid. Give a whole number of seconds from 3600 (1 hour) to " <>
+          "#{RoleBindings.production_durations().max_duration}, the longest time the " <>
+          "installation allows."
+      )
+
   defp refused(conn, reason, role),
     do: refuse(conn, status(reason), reason, BindingsLive.refusal(reason, role))
 
