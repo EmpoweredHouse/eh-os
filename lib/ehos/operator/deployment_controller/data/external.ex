@@ -77,10 +77,10 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   # Secret in ehos-data. Their deployments share a name, so the two never run at once; but a
   # removal keeps the roles of a binding on an instance, with their DatabaseRoles and that Secret,
   # which CloudNativePG reloads. A binding here whose roles' objects say another's is refused
-  # before its password replaces theirs. An operator that may not look there, under a chart from
-  # before #1820 that listed no instance, finds no such object. A binding kept here has Secrets of
-  # its own names
-  # (D-198, D-202), and its claim refuses the other in the provisioning Job.
+  # before its password replaces theirs. The chart gives the operator its Role there whatever it
+  # lists (#1820), so a refused read is retried, never taken as no object. A binding kept here has
+  # Secrets of its own names (D-198, D-202), and its claim refuses the other in the provisioning
+  # Job.
   defp not_another_bindings(conn, binding) do
     each([:owner, :app], &role_object_ours(conn, binding, &1))
   end
@@ -91,7 +91,6 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
     case Kube.current().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
       {:ok, %{"metadata" => metadata}} -> ours(metadata["labels"] || %{}, binding)
       {:error, :not_found} -> :ok
-      {:error, {:forbidden, _message}} -> :ok
       {:error, reason} -> {:error, "RoleNotApplied", describe(reason)}
     end
   end
