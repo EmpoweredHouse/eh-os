@@ -25,6 +25,8 @@ GitHub (`docs/releases.md`).
   (`resource.left`), and the console shows the database as Gone. An upgrade that marks a database
   gone while an environment that is not removed is bound to it is refused before it changes
   anything.
+- The answer that opens or reads a data session now names the schema of the application in
+  `database.schema`. `ehosctl db connect` uses it to set the `search_path` of `psql` (#1656).
 - The audit record now keeps a tunnel that EHOS refuses for a data session, as
   `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
   ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.

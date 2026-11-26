@@ -32,7 +32,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
-| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel` |
+| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel`; its answer names the schema of the application, which `ehosctl` sets as `search_path` |
 | GET | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions` |
 | GET | /api/v1/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions --mine` |
 | GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening |

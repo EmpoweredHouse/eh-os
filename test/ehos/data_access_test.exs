@@ -777,6 +777,21 @@ defmodule Ehos.DataAccessTest do
                DataAccess.list(Scope.api(manager), c.application.name, c.staging.name)
     end
 
+    # #1656: a client sets its search_path to the schema whose groups the role joins.
+    test "names the schema of the application's binding in the session's environment", c do
+      session = insert_session(c, reader(c))
+
+      %Binding{schema: schema} =
+        Repo.get_by!(Binding,
+          application_id: c.application.id,
+          environment_id: c.staging.id,
+          kind: "postgres"
+        )
+
+      assert %{database: %{schema: ^schema, user: user}} = DataAccess.connection(session)
+      assert user == session.role
+    end
+
     @tag evidence: "FM-21"
     test "does not record a refused read or list past the person's bound, and records another's",
          c do
