@@ -94,6 +94,8 @@ defmodule Ehos.Dev.EhosctlTest do
        %{tmp_dir: dir} do
     chunks = ["not the ", "pinned ", "build"]
     github_by_storage(chunks)
+    # Req logs a redirect at :debug; this process logs at that level, whatever the configuration.
+    Logger.put_process_level(self(), :debug)
 
     log =
       capture_log([level: :debug], fn ->
