@@ -507,8 +507,8 @@ defmodule Ehos.Cluster.SessionRoleTest do
   defp condition(name, type), do: condition_field(name, type, "status")
 
   defp status_field(name, field) do
-    {output, _status} =
-      kubectl([
+    output =
+      kubectl!([
         "-n",
         namespace(),
         "get",
