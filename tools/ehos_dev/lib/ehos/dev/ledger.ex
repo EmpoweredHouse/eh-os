@@ -46,7 +46,6 @@ defmodule Ehos.Dev.Ledger do
 
     with :ok <- Cluster.require_cluster(opts),
          {:ok, ca} <- Cluster.ca_certificate(opts),
-         :ok <- fetch_dependencies(runner, progress),
          {:ok, digest} <-
            Cluster.build_and_push(cluster, "ledger", Ehos.Dev.path(@source),
              runner: runner,
@@ -181,25 +180,6 @@ defmodule Ehos.Dev.Ledger do
 
   defp set_container_images(other, _count, _image),
     do: throw({:refused, "has containers that are not a list: #{inspect(other)}"})
-
-  # `ehos_contract` is a private repository, so its packages are fetched here, with this
-  # machine's Git credentials, and the image is built from them without reaching GitHub. When
-  # they are already fetched at the locked commits, nothing is fetched. CI does not build
-  # test/apps/ledger; its Cluster job builds ehos-ledger, a repository of its own.
-  defp fetch_dependencies(runner, progress) do
-    progress.({:step, "Fetching ledger's dependencies (#{@source})"})
-
-    case runner.run_in(Ehos.Dev.path(@source), "mix", ["deps.get", "--only", "prod"]) do
-      {_output, 0} ->
-        :ok
-
-      {:error, :not_found} ->
-        {:error, "`mix` is not on the PATH"}
-
-      {output, status} ->
-        {:error, "`mix deps.get` failed with exit status #{status}:\n" <> output}
-    end
-  end
 
   defp image(cluster, digest), do: "#{cluster.registry}:#{cluster.registry_port}/ledger@#{digest}"
 

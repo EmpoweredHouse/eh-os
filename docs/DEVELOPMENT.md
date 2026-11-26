@@ -452,8 +452,7 @@ Found while building Stages 3 and 4, each once at least.
   symlink `cli-plugins` to `~/.docker/cli-plugins`, without touching `~/.docker`.
 - **`ledger`'s dependencies.** `test/apps/ledger` has its own `mix.lock`, pinned to one commit of
   `ehos_contract`. To move it, change `@ehos_contract` in its `mix.exs`, then run
-  `mix deps.update ehos_contract ehos_contract_auth` there. Its image is built from
-  `test/apps/ledger/deps`, fetched on the host, so the build needs no GitHub credentials. A
+  `mix deps.update ehos_contract ehos_contract_auth` there. A
   version of the engine that no migration reaches from the database's own, such as the move from
   before its 0.3.0, stops ledger's migration: delete the CloudNativePG cluster `ledger-db` in
   `ledger-staging`, and run `mix ehos.cluster ledger` again.
