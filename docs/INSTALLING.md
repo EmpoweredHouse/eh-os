@@ -903,7 +903,7 @@ What you need first:
   must not start with `ehos_` or `pg_`, and must not be `public`: the chart refuses such a name.
   Below, it is `your_role`.
 - A machine that reaches the database and has `psql`, such as a bastion host in the same network.
-- `ehosctl` 0.45.0 or later, and an installation that runs a release of EHOS later than 0.31.0.
+- `ehosctl` 0.50.0 or later, and an installation that runs a release of EHOS later than 0.31.0.
 - A server that `ehosctl server up` made for the installation. `ehosctl resources add-database`
   connects through its tunnel, and does not run against a local cluster.
 
