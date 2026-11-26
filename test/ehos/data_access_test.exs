@@ -752,6 +752,19 @@ defmodule Ehos.DataAccessTest do
                      do: {action, "ehos.data.read", "missing_capability", nil, nil, nil, details}
                )
     end
+
+    test "still reads and ends their own session, once they hold nothing", c do
+      person = person_fixture()
+      binding = bind_role(person, "ehos.data_reader", {:application, c.application.id})
+      session = insert_session(c, person)
+      Repo.delete!(binding)
+
+      assert {:ok, %Session{id: id}} = DataAccess.get(Scope.api(person), session.id)
+      assert id == session.id
+
+      assert {:ok, %Session{id: ^id, end_reason: :ended}} =
+               DataAccess.end_session(Scope.api(person), session.id)
+    end
   end
 
   describe "a refused read or end of a session" do

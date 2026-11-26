@@ -652,21 +652,35 @@ defmodule Ehos.DataAccess do
   """
   @spec get(Scope.t() | nil, term()) :: {:ok, Session.t()} | {:error, :forbidden | :not_found}
   def get(scope, id) do
-    with :ok <- somewhere(scope, "data.session.read", %{"session" => Audit.given(id)}),
-         {:ok, session} <- session(scope, id, "data.session.read"),
+    with {:ok, session} <- session(scope, id, "data.session.read"),
          :ok <- may_see(scope, session, "data.session.read") do
       {:ok, Repo.preload(session, [:application, :environment])}
     end
   end
 
-  # D-195: an id that names no session is refused as a name that is not (`unknown/3`), to someone
-  # `somewhere/3` let through.
-  defp session(scope, id, action) do
-    case session(id) do
-      %Session{} = session -> {:ok, session}
-      nil -> unknown(scope, action, %{"session" => Audit.given(id)})
-    end
+  # D-195: a session's own person is given it, whatever they hold now. Anyone else is asked
+  # `somewhere/3` first, so a session that is not theirs and an id that names no session are one
+  # refusal to someone who may open or manage sessions nowhere; to anyone else, an id that names
+  # no session is refused as a name that is not (`unknown/3`).
+  defp session(scope, id, action),
+    do: looked_up(scope, session(id), action, %{"session" => Audit.given(id)})
+
+  defp looked_up(scope, %Session{} = session, action, given) do
+    if own?(scope, session),
+      do: {:ok, session},
+      else: someone_elses(scope, session, action, given)
   end
+
+  defp looked_up(scope, nil, action, given) do
+    with :ok <- somewhere(scope, action, given), do: unknown(scope, action, given)
+  end
+
+  defp someone_elses(scope, session, action, given) do
+    with :ok <- somewhere(scope, action, given), do: {:ok, session}
+  end
+
+  defp own?(scope, %Session{person_id: person_id}),
+    do: match?(%Person{id: ^person_id}, principal(scope))
 
   # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
   defp session(id) when is_binary(id) and byte_size(id) == 36 do
@@ -709,8 +723,7 @@ defmodule Ehos.DataAccess do
   """
   @spec end_session(Scope.t() | nil, term()) :: {:ok, Session.t()} | {:error, refusal()}
   def end_session(scope, id) do
-    with :ok <- somewhere(scope, "data.session.end", %{"session" => Audit.given(id)}),
-         {:ok, session} <- session(scope, id, "data.session.end"),
+    with {:ok, session} <- session(scope, id, "data.session.end"),
          :ok <- may_see(scope, session, "data.session.end") do
       at = {:application, session.application_id, session.environment_id}
 
