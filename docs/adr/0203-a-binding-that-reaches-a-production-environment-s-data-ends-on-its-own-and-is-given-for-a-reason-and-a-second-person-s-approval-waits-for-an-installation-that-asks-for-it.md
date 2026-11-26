@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-26
-decision-makers: []
+decision-makers: [Emil]
 consulted: ["#1072", "#1070", "#570", "#574", "#1594", "#1595", D-31, D-37, D-47, D-116, D-128, D-149, D-171, "PostgreSQL 18.6's VALID UNTIL", "CloudNativePG 1.30.1's DatabaseRole"]
 ---
 
