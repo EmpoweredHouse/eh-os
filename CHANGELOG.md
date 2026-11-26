@@ -78,6 +78,11 @@ GitHub (`docs/releases.md`).
   A pod that gets the address of a stopped relay pod passes until CloudNativePG updates the rules
   of the instance, and it still needs the password of the session. During the upgrade to this
   version, a new data session can fail for about a minute, until the instances admit the relay.
+- A data session's database role now ends when its session's end moves earlier, also when the
+  new end is still ahead. Before, the role kept its first end until the operator saw the new end
+  pass, so with the operator stopped it signed in until the first end.
+- The operator now ends a data session whose password verifier in the cluster was replaced before
+  CloudNativePG first applied its role. Before, it saw only a replacement after that.
 - A person who may open or manage data sessions in no place now sees one refused row in their own
   activity, whatever the session id or application name that they sent. Before, the row named
   another capability when the session or the application existed, so the person could find out

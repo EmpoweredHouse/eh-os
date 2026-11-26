@@ -161,6 +161,18 @@ defmodule Ehos.Operator.SessionTest do
                "2026-11-13T11:00:00Z"
     end
 
+    test "moved earlier while the session lives moves the role's validUntil, never later" do
+      {:ok, session} = Session.from_object(object(%{"end" => "2026-11-13T10:30:00Z"}))
+      role = fn until -> %{"spec" => %{"validUntil" => until}} end
+
+      assert Session.moved_end(role.("2026-11-13T11:00:00Z"), session) ==
+               %{"spec" => %{"validUntil" => "2026-11-13T10:30:00Z"}}
+
+      assert Session.moved_end(role.("2026-11-13T10:30:00Z"), session) == nil
+      assert Session.moved_end(role.("2026-11-13T10:00:00Z"), session) == nil
+      assert Session.moved_end(%{"spec" => %{}}, session) == nil
+    end
+
     test "is seen in the role's object" do
       assert Session.ended?(%{"spec" => %{"login" => false, "inRoles" => []}})
       refute Session.ended?(%{"spec" => %{"login" => false, "inRoles" => ["g"]}})

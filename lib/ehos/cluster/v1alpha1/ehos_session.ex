@@ -116,6 +116,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosSession do
               type: :string,
               description:
                 "The version of the role's Secret CloudNativePG first applied; a later one ends the session."
+            },
+            writtenSecretResourceVersion: %{
+              type: :string,
+              description:
+                "The version of the role's Secret the operator created, kept before it wrote the role; CloudNativePG must first apply this one."
             }
           })
           |> Map.put(:"x-kubernetes-validations", [

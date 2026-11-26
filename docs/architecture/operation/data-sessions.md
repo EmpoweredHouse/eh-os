@@ -218,21 +218,23 @@ out again, ends them too (`Ehos.DataAccess.end_for_deployment/4`,
 `Ehos.Operator.DeploymentController.SessionsFirst`). A session whose end cannot be applied holds
 the rollout, which says so in its status.
 
-A session's role is made from that object. The governance plane writes it only with an end
-within the installation's ceiling and no mark of the operator's, and changes only its end
-(`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). The object's
-schema refuses a value that is not, whole, a verifier, and any change but an earlier end. From it the operator writes, on the instance its
-deployment's binding names, the role's verifier and then the role: it signs in until the
-session's end, within three connections, as a member of one group of the schema, and is dropped
-with its object. At the end, when the object is deleted, when the deployment goes, or when the
-verifier's copy in the cluster changes after CloudNativePG first applied the role, the operator
-takes the role's sign-in and group first, then drops it; a copy replaced before that is not
-seen; a role whose session is gone is ended the same way, and a role deleted after it was
-applied ends its session and is never made again. Admission admits a session's
-role only in that shape and that end, its lifetime bounded by the installation's ceiling from its
-creation, and its deletion only once ended (`deploy/charts/ehos/templates/operator-admission.yaml`,
-`test/cluster/session_role_test.exs`). After the end a new sign-in is refused, and a new statement
-over a connection still open has no privilege through the group.
+A session's role is made from that object. The governance plane writes it only with an end within
+the installation's ceiling and no mark of the operator's, and changes only its end
+(`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). The object's schema
+refuses a value that is not, whole, a verifier, and any change but an earlier end. From it the
+operator writes, on the instance its deployment's binding names, the role's verifier, keeps the
+version the cluster gave that copy in the session's status, and then writes the role: it signs in
+until the session's end, within three connections, as a member of one group of the schema, and is
+dropped with its object. An end moved earlier while the session lives moves the role's end with it.
+At the end, when the object is deleted, when the deployment goes, or when the version of the
+verifier's copy that CloudNativePG applies is not the one the operator wrote, the operator takes the
+role's sign-in and group first, then drops it; a role whose session is gone is ended the same way,
+and a role deleted after it was applied ends its session and is never made again. Admission admits a
+session's role only in that shape, an earlier end and that end, its lifetime bounded by the
+installation's ceiling from its creation, and its deletion only once ended
+(`deploy/charts/ehos/templates/operator-admission.yaml`, `test/cluster/session_role_test.exs`).
+After the end a new sign-in is refused, and a new statement over a connection still open has no
+privilege through the group.
 
 The keeper runs in the data's namespace, with no access to the cluster's API and no port
 (`deploy/charts/ehos/templates/keeper.yaml`). It reaches every pod of each instance through a
