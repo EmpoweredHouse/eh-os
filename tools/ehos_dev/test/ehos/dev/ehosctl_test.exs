@@ -90,6 +90,13 @@ defmodule Ehos.Dev.EhosctlTest do
     assert message =~ "release v#{Ehosctl.version()} was not found: GitHub answered 404"
   end
 
+  test "says to set a token when GitHub answers that its limit is reached", %{tmp_dir: dir} do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 403, ""))
+    assert {:error, message} = binary(dir, "ehosctl_linux_x64", nil)
+    assert message =~ "GitHub answered 403"
+    assert message =~ "Set EHOSCTL_RELEASE_TOKEN to a GitHub token"
+  end
+
   test "runs again a binary downloaded before whose SHA-256 is pinned, asking GitHub nothing", %{
     tmp_dir: dir
   } do
@@ -105,13 +112,14 @@ defmodule Ehos.Dev.EhosctlTest do
   # #867's review: the binary is kept in _build, which CI restores from a cache; a link there is
   # not run, even to the pinned build, since what it points to can change after the check.
   test "keeps no link at the binary's path, even to the pinned build", %{tmp_dir: dir} do
+    github()
     elsewhere = Path.join(dir, "elsewhere")
     File.write!(elsewhere, @binary)
     File.ln_s!(elsewhere, Path.join(dir, "ehosctl"))
-    pinned = sha256(@binary) <> "  ehosctl_linux_x64\n"
 
-    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
-             {:error, :no_token}
+    assert pinned_binary(dir) == {:ok, Path.join(dir, "ehosctl")}
+    assert_received {:asked, "/repos/EmpoweredHouse/ehos-tools/releases/assets/2", []}
+    assert {:ok, %File.Stat{type: :regular}} = File.lstat(Path.join(dir, "ehosctl"))
   end
 
   test "reads no file at the binary's path larger than a binary", %{tmp_dir: dir} do
@@ -121,10 +129,17 @@ defmodule Ehos.Dev.EhosctlTest do
     {:ok, _position} = :file.position(file, 100 * 1024 * 1024 + 1)
     :ok = :file.truncate(file)
     :ok = :file.close(file)
-    pinned = sha256(File.read!(path)) <> "  ehosctl_linux_x64\n"
+    github(sums: sha256(File.read!(path)) <> "  ehosctl_linux_x64\n")
 
-    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
-             {:error, :no_token}
+    assert {:error, message} =
+             Ehosctl.binary(dir, nil,
+               asset: "ehosctl_linux_x64",
+               pinned: sha256(File.read!(path)) <> "  ehosctl_linux_x64\n",
+               req_options: [plug: {Req.Test, __MODULE__}]
+             )
+
+    assert message =~ "is not the one SHA256SUMS names"
+    assert_received {:asked, "/repos/EmpoweredHouse/ehos-tools/releases/assets/2", []}
   end
 
   test "replaces a binary that is not the pinned one with the download, writing through no link",
@@ -148,13 +163,23 @@ defmodule Ehos.Dev.EhosctlTest do
     assert Bitwise.band(mode, 0o777) == 0o700
   end
 
-  test "without a token takes only a binary already there, and says there is none", %{
-    tmp_dir: dir
-  } do
-    for token <- [nil, ""] do
-      assert binary(dir, "ehosctl_linux_x64", token) == {:error, :no_token}
-    end
+  test "without a token downloads with no authorization header", %{tmp_dir: dir} do
+    github()
 
-    refute_received {:asked, _path, _token}
+    for token <- [nil, ""] do
+      assert pinned_binary(dir, token) == {:ok, Path.join(dir, "ehosctl")}
+      File.rm!(Path.join(dir, "ehosctl"))
+
+      assert_received {:asked, "/repos/EmpoweredHouse/ehos-tools/releases/tags/v" <> _version, []}
+      assert_received {:asked, "/repos/EmpoweredHouse/ehos-tools/releases/assets/2", []}
+    end
+  end
+
+  defp pinned_binary(dir, token \\ nil) do
+    Ehosctl.binary(dir, token,
+      asset: "ehosctl_linux_x64",
+      pinned: sha256(@binary) <> "  ehosctl_linux_x64\n",
+      req_options: [plug: {Req.Test, __MODULE__}]
+    )
   end
 end

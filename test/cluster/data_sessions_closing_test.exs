@@ -33,7 +33,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   # then types `\q` on the terminal, since a `\q` in the file ends only the file. psql 16 or
   # later is needed for `require_auth` (CI's runner has 16).
   #
-  # What it needs, besides Stage 7's closing test's (EHOSCTL_RELEASE_TOKEN, ehos.localhost
+  # What it needs, besides Stage 7's closing test's (ehosctl's release, ehos.localhost
   # resolving to 127.0.0.1): data.ehos.localhost resolving to 127.0.0.1, `script`, psql 16 or
   # later and `java` 11 or later on the PATH (CI's runner has psql 16 and Java 17), and Maven
   # Central, where point 6 downloads PostgreSQL's JDBC driver.

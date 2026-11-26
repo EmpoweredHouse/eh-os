@@ -5,8 +5,7 @@ defmodule Ehos.Dev.Ehosctl do
   (`Ehos.Ehosctl`).
 
   `binary/2` is the release's binary for this machine, `ehosctl_<os>_<arch>` of the ehos-tools
-  release `version/0` names, downloaded through GitHub's API with a token that reads ehos-tools'
-  releases, and checked against the release's `SHA256SUMS` and against the SHA-256 pinned here
+  release `version/0` names, downloaded through GitHub's API, and checked against the release's `SHA256SUMS` and against the SHA-256 pinned here
   for it.
   """
 
@@ -46,40 +45,30 @@ defmodule Ehos.Dev.Ehosctl do
   @spec dir() :: Path.t()
   def dir, do: Path.join(Ehos.Dev.root(), "_build/ehosctl/#{@version}")
 
-  @doc "What to say when `binary/3` needs a token to download the release and was given none."
-  @spec no_token_message() :: String.t()
-  def no_token_message do
-    "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>
-      "releases, where ehosctl #{@version} is downloaded from"
-  end
-
   @doc """
   Downloads the pinned release's binary for this machine into `dir` as `ehosctl`, executable by
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
-  `token` reads ehos-tools' releases; without one, only a binary already there is taken, and
-  `{:error, :no_token}` says none is. `opts` may give Req's options, for tests (`:req_options`),
+  ehos-tools is public: `token`, a GitHub token or `nil`, only lifts GitHub's limit on requests
+  without one, which a machine behind a shared address can reach. `opts` may give Req's options, for tests (`:req_options`),
   `:asset`, the binary's name, for another machine than this one, and `:pinned`, other lines than
   those pinned here, for tests.
   """
   @spec binary(Path.t(), String.t() | nil, keyword()) ::
-          {:ok, Path.t()} | {:error, :no_token | String.t()}
+          {:ok, Path.t()} | {:error, String.t()}
   def binary(dir, token, opts \\ []) do
     path = Path.join(dir, "ehosctl")
 
     with {:ok, asset} <- Keyword.get_lazy(opts, :asset, &asset/0) |> asset_name(),
          {:ok, pinned} <- pinned(Keyword.get(opts, :pinned, @pinned_sha256sums), asset) do
-      cond do
-        kept?(path, pinned) -> {:ok, path}
-        token in [nil, ""] -> {:error, :no_token}
-        true -> fetch(path, token, asset, pinned, opts)
-      end
+      if kept?(path, pinned),
+        do: {:ok, path},
+        else: fetch(path, token, asset, pinned, opts)
     end
   end
 
-  # One downloaded before whose SHA-256 is still the pinned one is run again, with no token and
-  # no request: `down` after a check, on the same machine, needs neither. The path is in the
+  # One downloaded before whose SHA-256 is still the pinned one is run again, with no request: `down` after a check, on the same machine, needs neither. The path is in the
   # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's. CI restores
   # that directory from a cache (#867), so only a file of a binary's size is read: the binary's
   # own path is never a link, whose target could change after the check, nor a device or a pipe.
@@ -133,10 +122,14 @@ defmodule Ehos.Dev.Ehosctl do
       {:ok, %Req.Response{status: 200, body: %{"assets" => assets}}} when is_list(assets) ->
         {:ok, assets}
 
-      {:ok, %Req.Response{status: status}} ->
+      {:ok, %Req.Response{status: status}} when status in [403, 429] ->
         {:error,
-         "#{@repository}'s release v#{@version} was not found: GitHub answered #{status}; the " <>
-           "token must read its releases"}
+         "GitHub answered #{status} for #{@repository}'s release v#{@version}: its limit on " <>
+           "requests may be reached. Set EHOSCTL_RELEASE_TOKEN to a GitHub token, such as " <>
+           "`gh auth token` prints, and run it again"}
+
+      {:ok, %Req.Response{status: status}} ->
+        {:error, "#{@repository}'s release v#{@version} was not found: GitHub answered #{status}"}
 
       {:error, exception} ->
         {:error, "GitHub could not be reached: #{Exception.message(exception)}"}
@@ -214,15 +207,18 @@ defmodule Ehos.Dev.Ehosctl do
     Req.get(
       [
         url: url,
-        auth: {:bearer, token},
         headers: headers,
         retry: :transient,
         receive_timeout: 60_000,
-        # A redirect's address is a signed link to a private asset: not for the log.
+        # A redirect's address is a signed link to an asset: not for the log.
         redirect_log_level: false
-      ] ++ Keyword.drop(extra, [:headers]) ++ Keyword.get(opts, :req_options, [])
+      ] ++
+        auth(token) ++ Keyword.drop(extra, [:headers]) ++ Keyword.get(opts, :req_options, [])
     )
   end
+
+  defp auth(token) when token in [nil, ""], do: []
+  defp auth(token), do: [auth: {:bearer, token}]
 
   # The release's name for this machine's binary.
   defp asset do

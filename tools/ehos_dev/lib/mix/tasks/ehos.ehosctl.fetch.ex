@@ -8,13 +8,13 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
   otherwise it is downloaded and checked against the release's `SHA256SUMS` and the pinned
   SHA-256.
 
-      $ EHOSCTL_RELEASE_TOKEN=$(gh auth token) mix ehos.ehosctl.fetch
+      $ mix ehos.ehosctl.fetch
 
   CI's Cluster job runs it once, before the cluster is made, over the copy its cache restored, so
   the tests download nothing.
 
-  It needs `EHOSCTL_RELEASE_TOKEN`, a GitHub token that reads EmpoweredHouse/ehos-tools' releases,
-  only when there is no binary of the pinned build there yet.
+  `EHOSCTL_RELEASE_TOKEN`, a GitHub token, is optional: EmpoweredHouse/ehos-tools is public, and
+  the token only lifts GitHub's limit on requests without one.
 
   ## Options
 
@@ -47,9 +47,6 @@ defmodule Mix.Tasks.Ehos.Ehosctl.Fetch do
     case Ehosctl.binary(dir, environment.get("EHOSCTL_RELEASE_TOKEN")) do
       {:ok, path} ->
         Mix.shell().info(path)
-
-      {:error, :no_token} ->
-        Mix.raise(Ehosctl.no_token_message())
 
       {:error, message} ->
         Mix.raise(message)

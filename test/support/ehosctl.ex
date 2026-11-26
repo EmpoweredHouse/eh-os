@@ -5,8 +5,8 @@ defmodule Ehos.Ehosctl do
 
   `binary!/0` is the release's binary for this machine, the one eh-os's tooling pins
   (`Ehos.Dev.Ehosctl`), in `Ehos.Dev.Ehosctl.dir/0`: the one there already when its SHA-256 is the
-  pinned one, or downloaded with the token in `EHOSCTL_RELEASE_TOKEN` and checked against its
-  release's `SHA256SUMS` and that SHA-256. Every test module of a run shares it, and CI's Cluster
+  pinned one, or downloaded, with the token in `EHOSCTL_RELEASE_TOKEN` when one is set, and
+  checked against its release's `SHA256SUMS` and that SHA-256. Every test module of a run shares it, and CI's Cluster
   job brings it from its cache (#867). `EHOSCTL_TEST_BINARY` names a binary to run instead, built
   by hand before the release exists.
 
@@ -85,21 +85,11 @@ defmodule Ehos.Ehosctl do
     System.delete_env("EHOSCTL_RELEASE_TOKEN")
   end
 
-  # The token is asked for only when no binary of the pinned build is there yet.
+  # GitHub is asked only when no binary of the pinned build is there yet.
   defp release! do
     case Ehosctl.binary(Ehosctl.dir(), :persistent_term.get({__MODULE__, :release_token}, "")) do
-      {:ok, path} ->
-        path
-
-      {:error, :no_token} ->
-        flunk(
-          "EHOSCTL_RELEASE_TOKEN is not set: it is a GitHub token that reads " <>
-            "EmpoweredHouse/ehos-tools' releases, or set EHOSCTL_TEST_BINARY to an ehosctl " <>
-            "binary to run instead"
-        )
-
-      {:error, message} ->
-        flunk(message)
+      {:ok, path} -> path
+      {:error, message} -> flunk(message)
     end
   end
 
