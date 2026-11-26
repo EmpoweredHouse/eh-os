@@ -133,7 +133,7 @@ defmodule Ehos.Dev.ServerCheck do
     * `:upgrade_to` — a later release to upgrade it to, after the checks; none unless given.
     * `:name` — the installation. Defaults to `#{@default_name}`, so a person's own `trial` is
       never touched.
-    * `:binary` — the `ehosctl` binary to run, as `Ehos.Dev.Ehosctl.binary/3` downloaded it, or
+    * `:binary` — the `ehosctl` binary to run, as `Ehos.Dev.Ehosctl.binary/2` downloaded it, or
       a function that downloads it, `{:ok, path}` or `{:error, message}`, when it is needed. It
       takes `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `GHCR_USERNAME` and the GitHub token that reads
       eh-os's releases from this process's environment.
@@ -328,9 +328,7 @@ defmodule Ehos.Dev.ServerCheck do
         {"EHOSCTL_INSTALLATION", nil},
         # Unpacked beside the binary, never into the user's application data, where another
         # build of the same version could run instead of the one checked.
-        {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")},
-        # The token that downloaded it is the task's alone, not for what ehosctl runs.
-        {"EHOSCTL_RELEASE_TOKEN", nil}
+        {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")}
       ]
 
       ehosctl_output(runner, binary, args, env)

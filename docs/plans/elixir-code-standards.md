@@ -278,7 +278,7 @@ first excludes the path `test/support/cluster/` for good, with its reason: those
 release rather than in the test's VM. The second names each file written before a rule, with the
 rule it breaks; a file leaves it when its area moves, a file not on it fails, and the list is empty
 at the end. The first list also excludes `test/apps/`, the applications a cluster test deploys,
-which are not EHOS's tests. A third list holds the one exception the user allowed in #1260, which
-stays: `take_release_token/0` of `test/support/ehosctl.ex` deletes `EHOSCTL_RELEASE_TOKEN`.
+which are not EHOS's tests. A third list holds the exceptions the user allows for good; the one
+allowed in #1260 went with the token it removed (#1876), and the list is empty.
 Depends on steps 2 to 6. Ends with the test in `mix check`, the second list empty, and the plan's
 evidence on its issue.

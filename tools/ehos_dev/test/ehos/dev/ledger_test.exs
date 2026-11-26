@@ -17,13 +17,12 @@ defmodule Ehos.Dev.LedgerTest do
   @ca_pem "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
 
   describe "deploy/1" do
-    test "fetches the dependencies on this machine, builds the image, and applies it by digest" do
+    test "builds the image, and applies it by digest" do
       calls = mock_programs_recording()
 
       assert {:ok, "ledger is running in ledger-staging (image #{@digest})"} == deploy()
 
       assert [
-               {:run_in, @source, "mix", ["deps.get", "--only", "prod"]},
                {"docker", ["build", "--tag", "localhost:5111/ledger:dev", @source]},
                {"docker", ["push", "localhost:5111/ledger:dev"]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", _dir]},
@@ -33,7 +32,7 @@ defmodule Ehos.Dev.LedgerTest do
              ] =
                calls.()
                |> Enum.reject(&match?({:applied, _files}, &1))
-               |> Enum.drop_while(&(not match?({:run_in, _, _, _}, &1)))
+               |> Enum.drop_while(&(not match?({"docker", ["build" | _]}, &1)))
     end
 
     test "applies the manifest with the image it pushed, and the CA's certificate beside it" do
@@ -61,18 +60,6 @@ defmodule Ehos.Dev.LedgerTest do
       calls = mock_programs_recording(exists: false)
 
       assert deploy() == {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"}
-      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
-    end
-
-    test "stops, with Mix's output, when the dependencies cannot be fetched" do
-      calls =
-        mock_programs_recording(deps: {"could not read Username for 'https://github.com'\n", 1})
-
-      assert deploy() ==
-               {:error,
-                "`mix deps.get` failed with exit status 1:\n" <>
-                  "could not read Username for 'https://github.com'\n"}
-
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
 
@@ -263,17 +250,11 @@ defmodule Ehos.Dev.LedgerTest do
   # the files a `kubectl apply -f <dir>` found there, read before the directory is deleted.
   #
   #   * `:exists` — whether `k3d cluster get` finds the cluster (by default, it does);
-  #   * `:deps` — what `mix deps.get` returns;
   #   * `:rollout` — what `kubectl rollout status` returns.
   defp mock_programs_recording(opts \\ []) do
     {:ok, agent} = Agent.start_link(fn -> [] end)
     record = fn call -> Agent.update(agent, &[call | &1]) end
     exists? = Keyword.get(opts, :exists, true)
-
-    stub(CommandRunnerMock, :run_in, fn dir, program, args ->
-      record.({:run_in, dir, program, args})
-      Keyword.get(opts, :deps, {"", 0})
-    end)
 
     stub(CommandRunnerMock, :run, fn program, args ->
       record.({program, args})

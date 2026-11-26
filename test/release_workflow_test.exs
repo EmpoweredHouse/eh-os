@@ -22,25 +22,23 @@ defmodule Ehos.ReleaseWorkflowTest do
     assert permissions(workflow, "prepare") == %{"contents" => "read"}
   end
 
-  # D-197: asking for a token takes `actions: write`, so the job that asks compiles nothing: it
-  # fetches the dependencies, which Prepare compiles with read access only.
-  test "the job that asks for a token fetches the dependencies and compiles nothing", %{
+  # The job that fetches the dependencies, whose `mix.exs` files it evaluates, compiles nothing and
+  # holds read access alone; Prepare compiles them.
+  test "the job that fetches the dependencies compiles nothing and holds read access alone", %{
     workflow: workflow
   } do
-    assert permissions(workflow, "dependencies") == %{"actions" => "write", "contents" => "read"}
+    assert permissions(workflow, "dependencies") == %{"contents" => "read"}
 
     steps = workflow["jobs"]["dependencies"]["steps"]
     # The whole of every script, so no command beside these can run, however it is quoted.
     assert steps |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) |> Enum.map(&String.trim/1) ==
              [
-               "rm -rf .ci-token",
                "mix deps.get --only prod",
                ~s(tar -czf "$RUNNER_TEMP/deps.tar.gz" deps)
              ]
 
     assert steps |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
-             ~w(actions/checkout erlef/setup-beam actions/checkout
-                ./.ci-token/.github/actions/ci-token actions/upload-artifact)
+             ~w(actions/checkout erlef/setup-beam actions/upload-artifact)
 
     assert "dependencies" in workflow["jobs"]["prepare"]["needs"]
   end

@@ -15,9 +15,8 @@ name: Release
 # the chart, the modules, the notes, or the fields that name them:
 #   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
 #     archives the modules and takes the notes, and says what each one is.
-#   - Dependencies, with `actions: write` to ask ci-token.yml for a token (D-197), fetches the
-#     private and public dependencies and compiles nothing; fetching evaluates the `mix.exs` of EHOS
-#     and of each dependency.
+#   - Dependencies, with read access only, fetches the dependencies and compiles nothing;
+#     fetching evaluates the `mix.exs` of EHOS and of each dependency.
 #   - Prepare, with read access only, compiles EHOS, with those dependencies, to write
 #     `release.json`.
 #   - Publish chart may push packages, and Publish may write the repository; each holds only its
@@ -266,20 +265,16 @@ jobs:
           # Longer than an approval is expected to wait in the environment `release`.
           retention-days: 7
 
-  # D-197, D-92: the production dependencies, fetched in a job of their own, so that Prepare, which
-  # compiles EHOS, holds read access only. Asking for a token needs `actions: write`. This job
-  # compiles nothing, though fetching evaluates the `mix.exs` of EHOS and of each dependency, and
-  # it hands the dependencies to Prepare as an artifact that lasts a day.
+  # D-92: the production dependencies, fetched in a job of their own. This job compiles nothing,
+  # though fetching evaluates the `mix.exs` of EHOS and of each dependency, and it hands the
+  # dependencies to Prepare as an artifact that lasts a day.
   dependencies:
     name: Dependencies
     needs: package
     runs-on: ubuntu-24.04
-    # Up to 5 minutes wait for the token.
     timeout-minutes: 15
     permissions:
       contents: read
-      # D-197: starts the CI token workflow on main and deletes its artifact (.github/actions/ci-token).
-      actions: write
     env:
       MIX_ENV: prod
     steps:
@@ -293,35 +288,7 @@ jobs:
           version-file: .tool-versions
           version-type: strict
 
-      # D-72, D-123: ehos_design comes from ehos-tools and ehos_contract_graph from ehos_contract,
-      # which are private; see ci.yml's Check job.
-      # D-197: the action as this run's own commit has it. The checkout above may be of another
-      # commit, which may lack it or ask in another way.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: .ci-token
-          sparse-checkout: .github/actions/ci-token
-          persist-credentials: false
-
-      - id: ehos-tools
-        uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          repositories: ehos-tools,ehos_contract
-          github-token: ${{ github.token }}
-
-      # Loaded by the step above, so no longer needed: left in the checkout, it is a change that
-      # `git status` reports, and an image built from it names no commit (D-91).
-      - name: Remove the action's checkout
-        run: rm -rf .ci-token
-
       - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos_contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos_contract
         run: mix deps.get --only prod
 
       # As a tarball, which keeps each file's mode and the hidden files Mix reads to know a
@@ -379,8 +346,7 @@ jobs:
           version-file: .tool-versions
           version-type: strict
 
-      # D-72, D-123: ehos_design and ehos_contract_graph, from the private ehos-tools and
-      # ehos_contract, as the Dependencies job fetched them.
+      # The dependencies, as the Dependencies job fetched them.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: deps

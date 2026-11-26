@@ -21,9 +21,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   Nothing is asked and nothing read from a keychain. It needs, in its environment:
 
-    * `EHOSCTL_RELEASE_TOKEN`, a GitHub token that reads EmpoweredHouse/ehos-tools' releases,
-      where `ehosctl` is downloaded from, and `GITHUB_TOKEN`, one that reads eh-os's, which
-      `ehosctl` reads its releases with;
+    * `GITHUB_TOKEN`, a GitHub token that reads eh-os's releases, which `ehosctl` reads its
+      releases with;
     * `EHOS_STATE_PASSPHRASE`, which encrypts OpenTofu's state;
     * `GHCR_TOKEN`, a token that reads both EHOS's and ehos-ledger's packages, and
       `GHCR_USERNAME`, its user;
@@ -148,21 +147,13 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   end
 
   # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256: the one
-  # there already, as after a check on this machine, or downloaded with EHOSCTL_RELEASE_TOKEN.
-  defp ehosctl(environment) do
-    case Ehosctl.binary(Ehosctl.dir(), environment.get("EHOSCTL_RELEASE_TOKEN")) do
-      {:error, :no_token} ->
-        {:error, Ehosctl.no_token_message()}
+  # there already, as after a check on this machine, or downloaded.
+  defp ehosctl, do: Ehosctl.binary(Ehosctl.dir())
 
-      result ->
-        result
-    end
-  end
-
-  # The binary only when a server was made, so `down` after a run that made nothing needs no
-  # token.
-  defp command(["down"], _options, opts, environment) do
-    binary = fn -> ehosctl(environment) end
+  # The binary only when a server was made, so `down` after a run that made nothing downloads
+  # nothing.
+  defp command(["down"], _options, opts, _environment) do
+    binary = fn -> ehosctl() end
 
     with {:ok, message} <- ServerCheck.down(Keyword.put(opts, :binary, binary)),
          do: Mix.shell().info(message)
@@ -173,7 +164,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     token = environment.get("GITHUB_TOKEN") || ""
 
     with :ok <- given(token),
-         {:ok, binary} <- ehosctl(environment),
+         {:ok, binary} <- ehosctl(),
          {:ok, opts} <- releases(opts, token),
          {:ok, key} <- ServerCheck.ssh_key(key) do
       {outcome, steps} = ServerCheck.run(Keyword.merge(opts, ssh_key: key, binary: binary))

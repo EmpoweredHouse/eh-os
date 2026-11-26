@@ -25,10 +25,10 @@ defmodule Ehos.Cluster.EhosctlTest do
   #
   # What it needs (Ehos.Ehosctl):
   #
-  # - EHOSCTL_RELEASE_TOKEN, a GitHub token that reads ehos-tools' releases: the binary is that
-  #   release's for this machine, checked against its SHA256SUMS, and kept in _build/ehosctl for
-  #   the next module and run, which need no token while it is there. On a machine where it is not
-  #   released yet, or with a binary built by hand, EHOSCTL_TEST_BINARY names the binary instead:
+  # - ehosctl's release, downloaded from ehos-tools: the binary is that release's for this
+  #   machine, checked against its SHA256SUMS, and kept in _build/ehosctl for the next module and
+  #   run. On a machine where it is not released yet, or with a binary built by hand,
+  #   EHOSCTL_TEST_BINARY names the binary instead:
   #   `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release` in ehos-tools' packages/ehosctl, then
   #   `EHOSCTL_TEST_BINARY=.../burrito_out/ehosctl_macos_arm64`.
   # - EHOS_LEDGER_CHECKOUT, ehos-ledger's checkout, for `verify`: its dependencies fetched, mise on

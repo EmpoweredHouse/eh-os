@@ -162,13 +162,13 @@ defmodule Ehos.MixProject do
        depth: 1},
       # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
       # and its mail layout (D-122), and (D-157) the EmpoweredHouse icon. Not on Hex: from
-      # ehos-tools, which is private, pinned to the commit tagged `ehos_design-v0.6.0`.
+      # ehos-tools, pinned to the commit tagged `ehos_design-v0.6.0`.
       {:ehos_design, "~> 0.6.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
        ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
       # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
-      # Hex: from ehos-tools, which is private, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
+      # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
       {:ehos_tunnel, "~> 0.2.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_tunnel",
@@ -178,8 +178,8 @@ defmodule Ehos.MixProject do
       # in :dev and :test only, so its tasks run from this root and the release never has them.
       {:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
-      # same one an application's dashboard draws with. Not on Hex: from ehos_contract, which is
-      # private, pinned to the commit tagged `v0.16.0`, which releases it as 0.11.0. It carries the
+      # same one an application's dashboard draws with. Not on Hex: from ehos_contract,
+      # pinned to the commit tagged `v0.16.0`, which releases it as 0.11.0. It carries the
       # schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
       {:ehos_contract_graph, "~> 0.11.0",
        github: "EmpoweredHouse/ehos_contract",

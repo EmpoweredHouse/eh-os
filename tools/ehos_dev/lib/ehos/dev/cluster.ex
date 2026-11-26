@@ -62,7 +62,6 @@ defmodule Ehos.Dev.Cluster do
   # in the chart. The cluster tests leave about ten applications running on CI's one node, most
   # asking for none, and the node ran out. The local cluster alone gives such a container this.
   @environment_cpu "10m"
-  @secret_dir "_build/ehos-build"
   @host "ehos.localhost"
   @namespace "ehos-system"
   # The address the cluster tests act as the platform's administrator with
@@ -236,32 +235,25 @@ defmodule Ehos.Dev.Cluster do
     * `:values_file` — where `deploy/1` writes the chart values that size the instance `shared`
       and the CPU requests of the keeper and of environments' containers for the cluster tests.
       Defaults to `#{@values_file}`.
-    * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools and
-      EmpoweredHouse/ehos_contract, which the image's build fetches `ehos_design` (D-72) and
-      `ehos_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
-      the GitHub CLI, from `gh auth token`.
-    * `:secret_dir` — where the token is written for `docker build`, while it runs. Defaults to
-      `#{@secret_dir}`.
     * `:from_release` — an EHOS release, `"newest"` or a version, installed before the build, so
       that `deploy/1` upgrades it and its migrations run over that release's data (D-92, #422).
-      Its `release.json` is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build
-      takes, and its image and chart are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`,
-      `read:packages` alone, which goes into every environment as their pull credential; the
-      person it invites as the platform's administrator is
-      `#{@administrator}`, whom the cluster tests act as. Only for a new cluster: one where EHOS
-      is installed is refused, since installing a release over it could go down.
+      Its `release.json` is read from EmpoweredHouse/eh-os with `EHOS_RELEASE_TOKEN`, else
+      `GITHUB_TOKEN`, else the token of the GitHub CLI, from `gh auth token`. Its image and chart
+      are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`, `read:packages` alone, which
+      goes into every environment as their pull credential; the person it invites as the
+      platform's administrator is `#{@administrator}`, whom the cluster tests act as. Only for a
+      new cluster: one where EHOS is installed is refused, since installing a release over it
+      could go down.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
 
-    # The token is looked up first, so that its absence is said before minutes of installing.
     # D-79: what follows creating k3d is the installation every cluster gets.
     target = target(cluster, runner, progress)
 
-    with {:ok, token} <- github_token(opts, runner),
-         {:ok, release} <- from_release(opts, token),
+    with {:ok, release} <- from_release(opts, runner),
          :ok <- create(cluster, runner, progress, port_free?),
          :ok <- new_for_release(release, target),
          :ok <- own_traefik(cluster, target),
@@ -270,33 +262,33 @@ defmodule Ehos.Dev.Cluster do
          :ok <- Install.certificate_authority(target),
          :ok <- Install.name_in_cluster(target),
          :ok <- install_release(release, cluster, target, opts) do
-      deploy(Keyword.put(opts, :github_token, token))
+      deploy(opts)
     end
   end
 
   # The release `--from-release` names, and the credential it is pulled with, read before the
   # cluster is made, so a missing token or release is said before minutes of installing. The
-  # release is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build takes, and pulled
-  # with GHCR_TOKEN alone: the pull credential goes into every environment (D-55), so it needs
-  # `read:packages` and nothing more. CI's Cluster job gives it its job token, which also holds
-  # `actions: write` (D-197).
-  defp from_release(opts, github_token) do
+  # release is read with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else the GitHub CLI's token,
+  # since eh-os is private, and pulled with GHCR_TOKEN alone: the pull credential goes into every
+  # environment (D-55), so it needs `read:packages` and nothing more. CI's Cluster job gives it
+  # its job token, which also holds `actions: write` (D-197).
+  defp from_release(opts, runner) do
     case Keyword.get(opts, :from_release) do
       nil ->
         {:ok, nil}
 
       version ->
-        release_and_credential(version, opts, github_token)
+        release_and_credential(version, opts, runner)
     end
   end
 
-  defp release_and_credential(version, opts, github_token) do
+  defp release_and_credential(version, opts, runner) do
     env = Keyword.get(opts, :env, &System.get_env/1)
-    release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
 
     # ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846), so
     # such a release is refused here, before anything is installed.
     with {:ok, credential} <- ghcr_credential(env),
+         {:ok, release_token} <- release_token(env, runner),
          {:ok, release} <- find_release(version, release_token, opts),
          :ok <- EhosPlatform.Install.traefik_serves(%{"version" => release.version}),
          do: {:ok, {release, credential}}
@@ -310,6 +302,19 @@ defmodule Ehos.Dev.Cluster do
       result ->
         result
     end
+  end
+
+  defp release_token(env, runner) do
+    token =
+      present(env.("EHOS_RELEASE_TOKEN")) || present(env.("GITHUB_TOKEN")) || gh_token(runner)
+
+    if token,
+      do: {:ok, token},
+      else:
+        {:error,
+         "--from-release reads EHOS's release from EmpoweredHouse/eh-os, which is private. " <>
+           "Set EHOS_RELEASE_TOKEN to a GitHub token that reads it, or sign in with " <>
+           "`gh auth login`"}
   end
 
   defp ghcr_credential(env) do
@@ -431,15 +436,7 @@ defmodule Ehos.Dev.Cluster do
     ca_file = Keyword.get_lazy(opts, :ca_file, &ca_file/0)
 
     with :ok <- require_cluster(cluster, runner),
-         {:ok, token} <- github_token(opts, runner),
-         {:ok, digest} <-
-           build_ehos(
-             cluster,
-             runner,
-             progress,
-             token,
-             Keyword.get_lazy(opts, :secret_dir, fn -> Ehos.Dev.path(@secret_dir) end)
-           ),
+         {:ok, digest} <- build_ehos(cluster, runner, progress),
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
          target = target(cluster, runner, progress),
@@ -765,34 +762,12 @@ defmodule Ehos.Dev.Cluster do
       progress: progress
     }
 
-  # D-72: the Dockerfile reads the token from the build secret `github_token`. It is handed to
-  # `docker build` as a file only this user may read, never as an argument, and deleted after the
-  # build. The file is in the project's `_build`, which is this user's and outside the image's
-  # build context: in a shared temporary directory, another user could name the path first.
-  # The token is taken out of whatever the build printed, which a failure shows.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp build_ehos(cluster, runner, progress, token, dir) do
-    File.mkdir_p!(dir)
-    File.chmod!(dir, 0o700)
-    secret = Path.join(dir, "github_token")
-    _ = File.rm(secret)
-    File.touch!(secret)
-    File.chmod!(secret, 0o600)
-    File.write!(secret, token)
-
-    try do
-      case build_and_push(cluster, "ehos", Ehos.Dev.path("."),
-             runner: runner,
-             progress: progress,
-             secrets: ["id=github_token,src=#{secret}"],
-             build_args: commit_args(runner, progress)
-           ) do
-        {:error, message} -> {:error, String.replace(message, token, "[the GitHub token]")}
-        ok -> ok
-      end
-    after
-      _ = File.rm(secret)
-    end
+  defp build_ehos(cluster, runner, progress) do
+    build_and_push(cluster, "ehos", Ehos.Dev.path("."),
+      runner: runner,
+      progress: progress,
+      build_args: commit_args(runner, progress)
+    )
   end
 
   # D-91: the image says the commit it is built from, as CI's images do, so `GET /api/v1` and
@@ -821,24 +796,6 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp github_token(opts, runner) do
-    token =
-      case Keyword.get_lazy(opts, :github_token, fn -> System.get_env("GITHUB_TOKEN") end) do
-        nil -> gh_token(runner)
-        # A value from a file of variables may end with a newline, which the build would send.
-        token -> if String.trim(token) == "", do: gh_token(runner), else: String.trim(token)
-      end
-
-    if token,
-      do: {:ok, token},
-      else:
-        {:error,
-         "Building EHOS's image needs a GitHub token that may read EmpoweredHouse/ehos-tools " <>
-           "and EmpoweredHouse/ehos_contract, where ehos_design (D-72) and " <>
-           "ehos_contract_graph (D-123) come from. Set GITHUB_TOKEN, or sign in with " <>
-           "`gh auth login`"}
-  end
-
   # The runner merges stderr into the output, so a warning of gh's may come before or after the
   # token: the token is the last line that looks like one.
   defp gh_token(runner) do
@@ -860,8 +817,8 @@ defmodule Ehos.Dev.Cluster do
   registry. Returns its digest, by which the cluster pulls it as
   `<registry>:<port>/<name>@<digest>`.
 
-  Options: `:runner` and `:progress`, as for `up/1`, `:secrets`, each passed to `docker build`
-  as a `--secret`, and `:build_args`, each `NAME=value` passed as a `--build-arg`.
+  Options: `:runner` and `:progress`, as for `up/1`, and `:build_args`, each `NAME=value` passed
+  as a `--build-arg`.
   """
   @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()}
@@ -874,11 +831,10 @@ defmodule Ehos.Dev.Cluster do
     tag = "localhost:#{cluster.registry_port}/#{name}:dev"
     progress.({:step, "Building the image #{tag}"})
 
-    secrets = opts |> Keyword.get(:secrets, []) |> Enum.flat_map(&["--secret", &1])
     build_args = opts |> Keyword.get(:build_args, []) |> Enum.flat_map(&["--build-arg", &1])
 
     with :ok <-
-           run(runner, "docker", ["build", "--tag", tag | secrets ++ build_args] ++ [context]) do
+           run(runner, "docker", ["build", "--tag", tag | build_args] ++ [context]) do
       progress.({:step, "Pushing it to the cluster's registry"})
       pushed_digest(runner, tag)
     end

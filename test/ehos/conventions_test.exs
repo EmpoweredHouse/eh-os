@@ -22,11 +22,7 @@ defmodule Ehos.ConventionsTest do
   @before_the_rule %{}
 
   # What the user allowed for good, apart from the calls written before a rule.
-  @allowed %{
-    {"test/support/ehosctl.ex", :test_setting, {System, :delete_env}} =>
-      "`take_release_token/0` deletes `EHOSCTL_RELEASE_TOKEN` once, before any test runs, so no " <>
-        "process a test starts inherits the token; allowed by the user on 7 November 2026 (#1260)."
-  }
+  @allowed %{}
 
   @lib_rules [:program, :network, :dns, :environment, :mail]
 
