@@ -79,8 +79,10 @@ what the seed must not do. It pays for that with a wider standing permit, below.
    that ran before the move finds its earlier commands by the same idempotency key and label, and
    a replay adds nothing. The seed's facts are told apart by the actor's name, as the domain
    declares it `:seed` in the contract's version each event carries. A domain that drops or
-   renames its seed actor leaves its earlier facts marked only by that version; the seed's facts
-   exist only where the seed ran, in an ephemeral environment or on a developer's database.
+   renames its seed actor leaves its earlier facts marked only by that version. An event the seed
+   recorded before the move carries a version that declares the actor `:system`, and is not marked
+   as the seed's; no mapping marks it later. The seed's facts exist only where the seed ran, in an
+   ephemeral environment or on a developer's database.
 4. **What the host receives.** `Supplier.supply/2` and `Entities.fetch/4` receive the seed actor
    as they do any other. Each host says what it supplies and reads for it; the template's
    implementations and both behaviours' documentation say so.
@@ -147,7 +149,8 @@ None exists yet; eh-os-contract writes, in ehos_contract#683:
   that reactions to seeded facts are not held to it.
 
 ehos-tools then changes the seed's test in the template to read `not_seeded` from the domain, so a
-new command that is neither seeded nor listed fails it.
+new command that is neither seeded nor listed fails it. A command whose `actor_is:` names a person
+counts as not seeded and passes, as point 2 says.
 
 ## Pros and cons of the options
 
