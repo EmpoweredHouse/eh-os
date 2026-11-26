@@ -76,6 +76,10 @@ GitHub (`docs/releases.md`).
   A pod that gets the address of a stopped relay pod passes until CloudNativePG updates the rules
   of the instance, and it still needs the password of the session. During the upgrade to this
   version, a new data session can fail for about a minute, until the instances admit the relay.
+- A person who may open or manage data sessions in no place now sees one refused row in their own
+  activity, whatever the session id or application name that they sent. Before, the row named
+  another capability when the session or the application existed, so the person could find out
+  that it existed.
 - EHOS opens no data session on a database instance that the chart no longer lists, and refuses
   it with `not_listed`. Such an instance keeps the rules for sign-in that its last listing wrote,
   and these can admit a session's role from any application pod. EHOS also ends a data session

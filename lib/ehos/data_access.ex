@@ -179,8 +179,10 @@ defmodule Ehos.DataAccess do
     watch = Keyword.get(opts, :watch, Watch)
     given = given(application, environment, request)
 
-    with {:ok, app, env} <- found(scope, application, environment, "data.session.open", given),
-         {:ok, person} <- person(scope, "data.session.open", given),
+    # An agent first, then someone who may open nowhere: neither is told whether a name exists.
+    with {:ok, person} <- person(scope, "data.session.open", given),
+         :ok <- somewhere(scope, "data.session.open", given),
+         {:ok, app, env} <- found(scope, application, environment, "data.session.open", given),
          at = {:application, app.id, env.id},
          # The capability first: a level that is not one is told only to whoever may open there.
          :ok <- may(scope, person, asked_capability(request), env, at, given),
@@ -244,20 +246,25 @@ defmodule Ehos.DataAccess do
 
   defp named_environment(_name), do: nil
 
-  # Whoever may open or manage sessions somewhere is told what is missing; anyone else is refused,
-  # so a name is not confirmed to someone who may see nothing of it.
-  defp unknown(scope, action, given) do
+  # D-195: whoever may open or manage sessions nowhere is refused before anything is looked up,
+  # with one row whatever the name or id names: `ehos.data.read`, no scope, and what they sent. So
+  # their own activity tells them nothing of what exists (#1827).
+  defp somewhere(scope, action, given) do
     principal = principal(scope)
 
-    if Enum.any?([@read, @manage], &(Authority.scopes(principal, &1) != [])) do
-      _recorded =
-        Audit.recordable_refusal?(scope, action, :decision) and
-          Audit.refused(scope, action, :not_found, details: given)
+    if Enum.any?([@read, @manage], &(Authority.scopes(principal, &1) != [])),
+      do: :ok,
+      else: refused(scope, action, capability: @read, details: given)
+  end
 
-      {:error, :not_found}
-    else
-      refused(scope, action, capability: @read, details: given)
-    end
+  # Asked after `somewhere/3`: the caller may open or manage sessions somewhere, so is told what is
+  # missing.
+  defp unknown(scope, action, given) do
+    _recorded =
+      Audit.recordable_refusal?(scope, action, :decision) and
+        Audit.refused(scope, action, :not_found, details: given)
+
+    {:error, :not_found}
   end
 
   # D-116: a session is a person's; an agent or a deployment identity is refused.
@@ -577,7 +584,8 @@ defmodule Ehos.DataAccess do
   def list(scope, application, environment) do
     given = given(application, environment, %{})
 
-    with {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
+    with :ok <- somewhere(scope, "data.session.read", given),
+         {:ok, app, env} <- found(scope, application, environment, "data.session.read", given) do
       listed(scope, open_sessions(scope, app, env), {:application, app.id, env.id}, given)
     end
   end
@@ -644,13 +652,15 @@ defmodule Ehos.DataAccess do
   """
   @spec get(Scope.t() | nil, term()) :: {:ok, Session.t()} | {:error, :forbidden | :not_found}
   def get(scope, id) do
-    with {:ok, session} <- session(scope, id, "data.session.read"),
+    with :ok <- somewhere(scope, "data.session.read", %{"session" => Audit.given(id)}),
+         {:ok, session} <- session(scope, id, "data.session.read"),
          :ok <- may_see(scope, session, "data.session.read") do
       {:ok, Repo.preload(session, [:application, :environment])}
     end
   end
 
-  # D-195: an id that names no session is refused as a name that is not (`unknown/3`).
+  # D-195: an id that names no session is refused as a name that is not (`unknown/3`), to someone
+  # `somewhere/3` let through.
   defp session(scope, id, action) do
     case session(id) do
       %Session{} = session -> {:ok, session}
@@ -699,7 +709,8 @@ defmodule Ehos.DataAccess do
   """
   @spec end_session(Scope.t() | nil, term()) :: {:ok, Session.t()} | {:error, refusal()}
   def end_session(scope, id) do
-    with {:ok, session} <- session(scope, id, "data.session.end"),
+    with :ok <- somewhere(scope, "data.session.end", %{"session" => Audit.given(id)}),
+         {:ok, session} <- session(scope, id, "data.session.end"),
          :ok <- may_see(scope, session, "data.session.end") do
       at = {:application, session.application_id, session.environment_id}
 
