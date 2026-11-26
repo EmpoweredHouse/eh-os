@@ -150,7 +150,7 @@ None exists yet; eh-os-contract writes, in ehos_contract#683:
 
 ehos-tools then changes the seed's test in the template to read `not_seeded` from the domain, so a
 new command that is neither seeded nor listed fails it. A command whose `actor_is:` names a person
-counts as not seeded and passes, as point 2 says.
+counts as named in `not_seeded`, as point 2 says, so the test passes it with no entry in the list.
 
 ## Pros and cons of the options
 
