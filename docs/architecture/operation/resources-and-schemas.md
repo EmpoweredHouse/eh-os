@@ -103,10 +103,12 @@ with where it is, and the operator takes from the chart which resources are outs
 checks each one with a Job, every hour, more often for an hour after a check fails, and when its entry changes, and keeps what the check found
 in its object. A deployment bound to one waits until the check passes, then gets its schema, its
 two roles and its two group roles from a second Job, a rule to the listed ranges, and its grants
-as on an instance. Their password Secrets in `ehos-data` are named after the application and the
+as on an instance. Their password Secrets in `ehos-data` are named after the resource, the application and the
 environment apart, so a binding does not write over those of another binding of other names whose
 schema has the same name, such as `a` in `b-c` and `a-b` in `c`, kept after its environment was
-removed; the roles of that binding refuse it in the second Job ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md)); a resource binding of the same application and environment on another resource still gets the same Secret names, and replaces the kept one's passwords; [D-202](../../adr/0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-resource-never-writes-over-a-kept-one.md) adds the resource's name to them, which the operator does not do yet; even then, the same names stay on one resource, as the threat model's row "A Job of EHOS to that database" says; a bound session is ended without a role. When an ephemeral environment is
+removed, nor over those of a resource binding of the same names on another resource ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md), [D-202](../../adr/0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-resource-never-writes-over-a-kept-one.md)); the roles of a
+resource binding of other names refuse it in the second Job. On one resource the names can still meet, and
+the threat model's row "A Job of EHOS to that database" says when; a bound session is ended without a role. When an ephemeral environment is
 taken down, the second Job checks that the binding's roles are ones it marked to drop, a Job
 drops the schema as the owner role, the second Job then drops the two roles and the two groups,
 and the operator deletes their passwords; production keeps its data, as on an

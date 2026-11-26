@@ -203,13 +203,13 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   The name of a role's password Secret in `ehos-data`: on an instance, the copy's
-  (`secret_name/2`); on a database outside the installation, the application's and the
-  environment's names apart, which no binding of other names shares (D-198). `a` in `b-c` and `a-b` in `c`
-  name one schema, and the operator may not read a Secret there to see whose it is.
+  (`secret_name/2`); on a database outside the installation, `outside_secret_name/2`'s. `a` in
+  `b-c` and `a-b` in `c` name one schema, and the operator may not read a Secret there to see
+  whose it is.
 
       iex> binding = %Ehos.Operator.Binding{application: "a", environment: "b-c", resource: "billing", schema: "ehos_a_b_c"}
       iex> Ehos.Operator.Binding.data_secret_name(binding, :owner, %{external_resources: %{"billing" => %{}}})
-      "ehos-role-a.b-c-owner"
+      "ehos-role-billing.a.b-c-owner"
       iex> Ehos.Operator.Binding.data_secret_name(binding, :owner, %{external_resources: %{}})
       "ehos-role-ehos-a-b-c-owner"
   """
@@ -222,15 +222,17 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   The name of a role's password Secret in `ehos-data` on a database outside the installation,
-  which the provisioning Job reads (D-198): neither name holds a `.`, so no two bindings of other
-  names share it.
+  which the provisioning Job reads: the resource's, the application's and the environment's names
+  apart (D-198, D-202). None of them holds a `.`, so only a binding of the same names on the same
+  resource shares it, never one on another resource or of other names whose schema has the same
+  name.
 
       iex> Ehos.Operator.Binding.outside_secret_name(%Ehos.Operator.Binding{application: "a-b", environment: "c", resource: "billing", schema: "ehos_a_b_c"}, :app)
-      "ehos-role-a-b.c-app"
+      "ehos-role-billing.a-b.c-app"
   """
   @spec outside_secret_name(t(), role()) :: String.t()
   def outside_secret_name(binding, role),
-    do: "ehos-role-#{binding.application}.#{binding.environment}-#{role}"
+    do: "ehos-role-#{binding.resource}.#{binding.application}.#{binding.environment}-#{role}"
 
   @doc "The name of the rule that lets the application's pods reach the instance."
   @spec network_policy_name(t()) :: String.t()

@@ -533,7 +533,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         object: object,
         schema: schema,
         env_namespace: "ehos-env-#{environment}",
-        passwords: for(role <- ["owner", "app"], do: data_password(app, environment, role))
+        passwords:
+          for(role <- ["owner", "app"], do: data_password("stand-in-fit", app, environment, role))
       }
     end
 
@@ -547,7 +548,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
          } do
       owner = {"#{schema}_owner", password!(ns, schema, "owner")}
 
-      # D-198: each named after its application and environment, which no binding of other names shares.
+      # D-198, D-202: each named after its resource, application and environment, which no
+      # binding on another resource or of other names shares.
       for name <- passwords,
           do: assert({_output, 0} = kubectl(["-n", @data, "get", "secret", name]))
 
@@ -768,9 +770,10 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         data_ready(object) == "Provisioned"
       end)
 
-      # D-198: the passwords in ehos-data, named after the application and the environment.
+      # D-202: the passwords in ehos-data, named after the resource, the application and the
+      # environment.
       for role <- ["owner", "app"] do
-        name = data_password("ledger", environment, role)
+        name = data_password("stand-in-gone", "ledger", environment, role)
         assert({_output, 0} = kubectl(["-n", @data, "get", "secret", name]), name)
       end
 
@@ -810,7 +813,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
                )
 
       for role <- ["owner", "app"] do
-        name = data_password("ledger", environment, role)
+        name = data_password("stand-in-gone", "ledger", environment, role)
         assert {_output, status} = kubectl(["-n", @data, "get", "secret", name])
         assert status != 0, "#{name} is still in #{@data}"
       end
@@ -927,8 +930,26 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         # D-198: the name after the schema, which `a` in `b-c` and `a-b` in `c` share.
         set.(job, "EHOS_OWNER_PASSWORD", fn variable ->
           update_in(variable, ["valueFrom", "secretKeyRef", "name"], fn name ->
-            name |> String.replace("ehos-role-", "ehos-role-ehos-") |> String.replace(".", "-")
+            name
+            |> String.replace("ehos-role-stand-in-fit.", "ehos-role-ehos-")
+            |> String.replace(".", "-")
           end)
+        end),
+        # D-202: the name without the resource, which the same names on another resource share,
+        # and the name on another resource.
+        set.(job, "EHOS_OWNER_PASSWORD", fn variable ->
+          update_in(
+            variable,
+            ["valueFrom", "secretKeyRef", "name"],
+            &String.replace(&1, "ehos-role-stand-in-fit.", "ehos-role-")
+          )
+        end),
+        set.(job, "EHOS_RUNTIME_PASSWORD", fn variable ->
+          update_in(
+            variable,
+            ["valueFrom", "secretKeyRef", "name"],
+            &String.replace(&1, "ehos-role-stand-in-fit.", "ehos-role-stand-in-gone.")
+          )
         end),
         # Another binding's names, whose passwords are not the ones it names.
         set.(job, "EHOS_APPLICATION", &%{&1 | "value" => "other"}),
@@ -1138,9 +1159,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     |> last_line()
   end
 
-  # A role's password in ehos-data on a database outside the installation (D-198).
-  defp data_password(application, environment, role),
-    do: "ehos-role-#{application}.#{environment}-#{role}"
+  # A role's password in ehos-data on a database outside the installation (D-198, D-202).
+  defp data_password(resource, application, environment, role),
+    do: "ehos-role-#{resource}.#{application}.#{environment}-#{role}"
 
   # The copy in the environment's namespace, which the workload is given.
   defp password!(ns, schema, role) do

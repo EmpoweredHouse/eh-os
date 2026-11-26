@@ -7,7 +7,7 @@ consulted: []
 
 # D-198 · On a database outside the installation, a role's password Secret in `ehos-data` is named after its application and environment, so two bindings of one schema name never share one
 
-*Amended by [D-202](0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-resource-never-writes-over-a-kept-one.md) (accepted, 25 November 2026, not built yet):* on a database outside the installation, the Secret's name is to carry the resource's name too, `ehos-role-<resource>.<application>.<environment>-<role>`. Two resource bindings of one schema's name on different entries of the chart then never share a Secret; on one entry they still may, so this record's title holds only between entries.
+*Amended by [D-202](0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-resource-never-writes-over-a-kept-one.md) (accepted, 25 November 2026):* on a database outside the installation, the Secret's name carries the resource's name too, `ehos-role-<resource>.<application>.<environment>-<role>`. Two resource bindings of one schema's name on different entries of the chart then never share a Secret; on one entry they still may, so this record's title holds only between entries.
 
 ## Context and problem statement
 

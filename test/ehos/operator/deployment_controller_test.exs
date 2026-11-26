@@ -32,9 +32,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   }
 
   @app_secret "ehos-role-ehos-ledger-production-app"
-  # D-198: on a database outside the installation, the password in ehos-data is named after the
-  # application and the environment.
-  @data_app_secret "ehos-role-ledger.production-app"
+  # D-198, D-202: on a database outside the installation, the password in ehos-data is named after
+  # the resource, the application and the environment.
+  @data_app_secret "ehos-role-shared.ledger.production-app"
   # The uid of the environment's namespace, which names its addresses (D-117, #828).
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
   # D-172: the uid of the EhosEnvironment its namespace was made for.
@@ -838,6 +838,33 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
     end
 
+    # #1846: ledger in production was bound to another database outside the installation, and its
+    # environment removed with its data, roles and passwords in ehos-data kept. The environment
+    # made again binds ledger to this one: the same names, and no role here for the claim to
+    # refuse. Its deployment writes its own passwords, and leaves the kept binding's as they were.
+    test "leaves the passwords in ehos-data of a kept binding of the same names on another database outside",
+         %{cluster: cluster} do
+      checked(cluster)
+      kept = %{@binding | resource: "elsewhere"}
+
+      kept_settings =
+        update_in(external_settings().external_resources, &Map.put(&1, "elsewhere", &1["shared"]))
+
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role, kept_settings))
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
+
+      for role <- [:owner, :app] do
+        name = Binding.data_secret_name(kept, role, kept_settings)
+
+        assert %{"data" => %{"password" => password}} =
+                 fetch(cluster, "Secret", "ehos-data", name)
+
+        assert Base.decode64!(password) == @stopped
+        assert fetch(cluster, "Secret", "ehos-data", data_secret(role))
+      end
+    end
+
     test "runs the grants Job against the database outside once the provisioning succeeded",
          %{cluster: cluster} do
       checked(cluster)
@@ -1416,7 +1443,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                "The installation's values mark shared gone for good: the schema " <>
                  "ehos_ledger_production and its roles there are left as they are. Each " <>
                  "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
-                 "deleted, and any other stays, as does one under the name of the schema, if there is one."
+                 "deleted, and any other stays, as does one under an earlier name, if there is one."
     end
 
     # #1814: a binding whose check never passed wrote no password, so a Secret of its name in
@@ -1685,9 +1712,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     put_in(kept_password(kept, role), ["metadata", "name"], data_secret(role))
   end
 
-  # A role's password in ehos-data, as the operator wrote it for `binding`.
-  defp kept_password(binding, role),
-    do: Binding.password(binding, role, @stopped, "ehos-data", external_settings())
+  # A role's password in ehos-data, as the operator wrote it for `binding` under `settings`.
+  defp kept_password(binding, role, settings \\ external_settings()),
+    do: Binding.password(binding, role, @stopped, "ehos-data", settings)
 
   # The operator's check of a database marked gone (D-192).
   defp reported_gone(cluster) do

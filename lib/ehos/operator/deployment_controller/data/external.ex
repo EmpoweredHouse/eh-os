@@ -79,7 +79,7 @@ defmodule Ehos.Operator.DeploymentController.Data.External do
   # which CloudNativePG reloads. A binding here whose roles' objects say another's is refused
   # before its password replaces theirs. Where the chart lists no instance, the operator may not
   # look there, and no such object can be. A binding kept here has Secrets of its own names
-  # (D-198), and its claim refuses the other in the provisioning Job.
+  # (D-198, D-202), and its claim refuses the other in the provisioning Job.
   defp not_another_bindings(conn, binding) do
     each([:owner, :app], &role_object_ours(conn, binding, &1))
   end
