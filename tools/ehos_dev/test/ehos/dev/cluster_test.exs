@@ -439,7 +439,7 @@ defmodule Ehos.Dev.ClusterTest do
                Enum.find_index(calls, &match?({"docker", ["build" | _]}, &1))
     end
 
-    test "reads the release with EHOS_RELEASE_TOKEN, else GITHUB_TOKEN, else gh's, and pulls with GHCR_TOKEN" do
+    test "reads the release with the first token set, and pulls with GHCR_TOKEN" do
       mock_latest_release()
       calls = mock_programs_recording(exists: false)
 

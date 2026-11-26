@@ -241,8 +241,9 @@ defmodule Ehos.Dev.Cluster do
       `GITHUB_TOKEN`, else the token of the GitHub CLI, from `gh auth token`. Its image and chart
       are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`, `read:packages` alone, which
       goes into every environment as their pull credential; the person it invites as the
-      platform's administrator is `#{@administrator}`, whom the cluster tests act as. Only for a new cluster: one where EHOS
-      is installed is refused, since installing a release over it could go down.
+      platform's administrator is `#{@administrator}`, whom the cluster tests act as. Only for a
+      new cluster: one where EHOS is installed is refused, since installing a release over it
+      could go down.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
@@ -268,9 +269,9 @@ defmodule Ehos.Dev.Cluster do
   # The release `--from-release` names, and the credential it is pulled with, read before the
   # cluster is made, so a missing token or release is said before minutes of installing. The
   # release is read with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else the GitHub CLI's token,
-  # since eh-os is private, and pulled with GHCR_TOKEN alone: the pull credential goes into every environment (D-55), so it needs
-  # `read:packages` and nothing more. CI's Cluster job gives it its job token, which also holds
-  # `actions: write` (D-197).
+  # since eh-os is private, and pulled with GHCR_TOKEN alone: the pull credential goes into every
+  # environment (D-55), so it needs `read:packages` and nothing more. CI's Cluster job gives it
+  # its job token, which also holds `actions: write` (D-197).
   defp from_release(opts, runner) do
     case Keyword.get(opts, :from_release) do
       nil ->

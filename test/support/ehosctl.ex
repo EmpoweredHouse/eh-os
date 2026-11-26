@@ -6,9 +6,9 @@ defmodule Ehos.Ehosctl do
   `binary!/0` is the release's binary for this machine, the one eh-os's tooling pins
   (`Ehos.Dev.Ehosctl`), in `Ehos.Dev.Ehosctl.dir/0`: the one there already when its SHA-256 is the
   pinned one, or downloaded, with the token in `EHOSCTL_RELEASE_TOKEN` when one is set, and
-  checked against its release's `SHA256SUMS` and that SHA-256. Every test module of a run shares it, and CI's Cluster
-  job brings it from its cache (#867). `EHOSCTL_TEST_BINARY` names a binary to run instead, built
-  by hand before the release exists.
+  checked against its release's `SHA256SUMS` and that SHA-256. Every test module of a run shares
+  it, and CI's Cluster job brings it from its cache (#867). `EHOSCTL_TEST_BINARY` names a binary
+  to run instead, built by hand before the release exists.
 
   Each person runs it in a terminal of their own (`terminal!/3`): its configuration and its
   sign-in in a directory of the test's, the sign-in's refresh token in a file there rather than

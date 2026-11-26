@@ -5,8 +5,8 @@ defmodule Ehos.Dev.Ehosctl do
   (`Ehos.Ehosctl`).
 
   `binary/2` is the release's binary for this machine, `ehosctl_<os>_<arch>` of the ehos-tools
-  release `version/0` names, downloaded through GitHub's API, and checked against the release's `SHA256SUMS` and against the SHA-256 pinned here
-  for it.
+  release `version/0` names, downloaded through GitHub's API, and checked against the release's
+  `SHA256SUMS` and against the SHA-256 pinned here for it.
   """
 
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
@@ -51,9 +51,9 @@ defmodule Ehos.Dev.Ehosctl do
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
   ehos-tools is public: `token`, a GitHub token or `nil`, only lifts GitHub's limit on requests
-  without one, which a machine behind a shared address can reach. `opts` may give Req's options, for tests (`:req_options`),
-  `:asset`, the binary's name, for another machine than this one, and `:pinned`, other lines than
-  those pinned here, for tests.
+  without one, which a machine behind a shared address can reach. `opts` may give Req's options,
+  for tests (`:req_options`), `:asset`, the binary's name, for another machine than this one, and
+  `:pinned`, other lines than those pinned here, for tests.
   """
   @spec binary(Path.t(), String.t() | nil, keyword()) ::
           {:ok, Path.t()} | {:error, String.t()}
@@ -68,10 +68,11 @@ defmodule Ehos.Dev.Ehosctl do
     end
   end
 
-  # One downloaded before whose SHA-256 is still the pinned one is run again, with no request: `down` after a check, on the same machine, needs neither. The path is in the
-  # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's. CI restores
-  # that directory from a cache (#867), so only a file of a binary's size is read: the binary's
-  # own path is never a link, whose target could change after the check, nor a device or a pipe.
+  # One downloaded before whose SHA-256 is still the pinned one is run again, with no request:
+  # `down` after a check, on the same machine, makes none. The path is in the caller's directory,
+  # `_build/ehosctl/<version>` or a test's own; never a request's. CI restores that directory from
+  # a cache (#867), so only a file of a binary's size is read: the binary's own path is never a
+  # link, whose target could change after the check, nor a device or a pipe.
   # sobelow_skip ["Traversal.FileModule"]
   defp kept?(path, pinned) do
     with {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_bytes <- File.lstat(path),
