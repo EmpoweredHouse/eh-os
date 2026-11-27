@@ -38,7 +38,8 @@ event crosses between two applications on EHOS.
   ([dependencies and collisions](dependencies-and-collisions.md)).
 - **What carries it.** A bus proxy EHOS runs beside each application, not in the governance
   plane, accepts only a publication approved for the publisher, with its approved fields, delivers only where
-  `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
+  `<published name>.subscribe` is granted, and keeps doing so on what is in force while EHOS is
+  down, a grant dropped meanwhile taking effect when the operator runs again
   ([what carries the events](event-bus.md)).
 - **What a person sees.** The [landscape](landscape.md) adds what is in force: whether each
   subscription is granted; for a publisher the reader may open, whether each of its publications is

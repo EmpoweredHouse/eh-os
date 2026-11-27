@@ -43,7 +43,8 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   consumer of its own.
 - **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
   each environment, in `ehos-bus`. Its network rule admits that application's pods, with the
-  limits below, and of the workloads only it holds the application's NATS user: it publishes only
+  limits below. No workload of the application holds its NATS user; the proxy does, issued by the
+  operator. It publishes only
   approved names with approved fields, and fetches only from that application's own durable
   consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP.
 - **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
@@ -61,7 +62,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     controllers that read every secret in the cluster, and whoever holds a backup of the cluster's
     store with its key.
   - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
-    administrator, the node and any copy of the disk can read them; they carry no field declared
+    installation administrator, the node and any copy of the disk can read them; they carry no field declared
     personal, but may carry identifiers of people and confidential amounts. They travel in the
     clear from a workload to its proxy, which in a cluster of three can cross between servers.
 

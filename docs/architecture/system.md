@@ -34,7 +34,8 @@ drawn from what each declares it publishes and subscribes to, is decided and not
 - **A change that breaks a reader.** EHOS knows only that one application's pages call another, not
   what they call or read, so it cannot see what a change breaks ([dependencies and collisions](system/dependencies-and-collisions.md)).
 - **An event published as another application, once events cross.** In the decided design, not built,
-  whoever can make a pod labelled as an application's workload can publish as it, and whoever reads
+  whoever can make a pod labelled as an application's workload, or reaches the node's network, and for
+  a moment any pod ([G-23](../ADR.md#g-23)), can publish as it, and whoever reads
   the operator's NATS signing keys can read and forge every event ([what carries the events](system/event-bus.md)).
 
 ## Concepts
