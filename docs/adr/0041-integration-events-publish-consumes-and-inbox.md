@@ -157,8 +157,13 @@ contracts, never by hand, sorted:
   `<name without version>.subscribe` is derived from each. It is a capability of the subscribing
   **application** in one environment, never part of a role and never bound to a person.
 
-`Ehos.Applications.Manifest.V2` marks both `:authority`, so both are part of the authority form and
-its digest. The manifest carries no fields a subscriber reads: that check is D-16's.
+Both are part of the authority form and its digest: `Ehos.Applications.Manifest.V2` marks
+`needs.subscribes` `:authority`, and the authority form takes `offers.publishes` beside
+`capabilities` and `roles`. EHOS refuses a manifest whose `offers.publishes` holds a name that does
+not begin with the application's name followed by a dot, as D-123 refuses such a document, since a
+manifest can be written without the library. A utility service has no contract and offers nothing
+([D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)),
+so it publishes nothing. The manifest carries no fields a subscriber reads: that check is D-16's.
 
 **Approving.** A deployment or promotion that adds a publication, adds or retypes a field of one,
 adds a subscription, or moves to another version of a name changes the authority digest. It waits
@@ -174,10 +179,11 @@ applications, never in the governance plane. EHOS gives it, per environment, the
 and the publications and subscriptions each has in force.
 
 - It accepts a publish from an application only under a versioned name its version in force
-  publishes there. Such a name always begins with the application's name followed by a dot, the
-  rule D-123 holds a domain's documents to, so `my` never publishes under
-  `my-shop.order_placed.v1`. The adapter is the one check that sees every message: D-123 checks
-  only the documents a deployment chooses to carry.
+  publishes there, and only with the fields approved for that name. A message that carries
+  another field is refused. EHOS refuses such a name outside the application's own when the
+  manifest arrives, so `my` never publishes under `my-shop.order_placed.v1`. The adapter is the one
+  check that sees every message: D-123 checks only the documents a deployment chooses to carry.
+  It checks a message's field names, not their values.
 - It delivers a message to an application's durable consumer only if that application holds
   `<name>.subscribe` in that environment, and only under the versioned names its version in force
   lists. A grant for `v1` does not deliver `v2`, which the approver did not see.
@@ -195,13 +201,19 @@ that identity is depends on the transport.
 **What a person sees.** The landscape (D-123) draws what applications declare. It adds, for one
 environment, what is in force there, from the manifests in force:
 
-- for each publication, its fields, and whether it is in force or only declared;
+- for each publication, whether it is in force or only declared, and its fields when the reader
+  may open the publishing application;
 - for each arrow to a subscriber, whether its subscription is granted or only declared;
 - for a publisher, the applications granted its names there, also those whose deployments carry no
   documents and are not drawn.
 
 Who sees which application follows D-123 and [D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md):
-a reader learns how many it may not see, and not their names. `ehosctl landscape` shows the same.
+a reader learns how many applications it may not see, and not their names. A publisher's reader
+sees by name only the granted readers it may open. For each of the publisher's own names, it also
+learns how many applications it may not open are granted that name, and none of their names. That
+count is more than D-137 tells today, which says a reader is not told that its event is subscribed
+to outside what it sees; if this record is accepted, D-137 gets a note that says so. `ehosctl
+landscape` shows the same.
 
 **Restricted publications, later.** A publication can carry data that even another application of
 the company may read only with its owner's consent. For such a publication, marked in the contract,
@@ -244,8 +256,8 @@ application, with the record that chooses the transport.
 
 ### Consequences
 
-- Good, because nothing leaves an application that its owner's side did not approve, field by
-  field, in each environment.
+- Good, because no integration event leaves an application under a name or with a field names
+  its owner's side did not approve, in each environment. The values are not checked.
 - Good, because G-16 gets an enforcement point that is not a convention, for publishing and for
   subscribing.
 - Good, because a publication and a subscription are changes of authority like any other: in the
@@ -263,11 +275,15 @@ application, with the record that chooses the transport.
   that publishes often feels it.
 - Bad, because the manifest names publications and subscriptions that the domain documents name
   too. Both are generated from the same contracts of the same commit, so they cannot differ by
-  hand; the checks of D-123 and D-132 stay on the documents, and nothing is checked twice.
+  hand, but a deployment can carry the manifest without the documents. Then D-132, which reads
+  only documents, does not see that application as a reader, and a promotion of its publisher can
+  stop publishing what it is granted with no refusal. Mitigation: once grants exist, D-132 takes
+  the readers from the subscriptions in force too; if this record is accepted, D-132 gets a note
+  that says so.
 - Bad, because an approved publication can be read by any application whose own side grants it the
   subscription. A publication cannot be restricted to some readers until restricted publications
   are built. Mitigation: the publisher's side approves only fields any reader there may see, and
-  sees the applications granted its names.
+  sees how many applications are granted each of its names, by name those it may open.
 - Bad, because the adapter is a new data-plane component that EHOS owns and ships, and it has to
   pass the library's shared adapter suite.
 - Bad, because a reader can depend on a field the publisher may drop, and nothing in the open
@@ -287,16 +303,19 @@ application, with the record that chooses the transport.
   subscribes on production's bus. The adapter refuses it.
 - A test of the adapter:
   - a publish under a name the application's version in force does not publish there is refused,
-    and so is one under another application's name, including one by `my` under `my-shop.…`;
+    and so is one under another application's name, including one by `my` under `my-shop.…`, and
+    one that carries a field not approved for its name;
   - an application without `<name>.subscribe` in an environment is delivered nothing under that
     name, and one granted `v1` is delivered nothing under `v2`.
 - [P-7](../TESTING.md#a1-the-nine-properties): with the governance plane stopped, a message is still
   published and delivered along what was in force before.
 - A test of the manifest: `offers.publishes` and `needs.subscribes` are in the authority form, so a
-  version that adds a publication, a field of one or a subscription has another authority digest.
-- A test of the landscape: a publication shows its fields and whether it is in force, an arrow
-  whether its subscription is granted, and a publisher the applications granted its names that
-  carry no documents.
+  version that adds a publication, a field of one or a subscription has another authority digest;
+  and a manifest of `my` that publishes `my-shop.order_placed.v1` is refused.
+- A test of the landscape: a publication shows whether it is in force, and its fields only to a
+  reader who may open its publisher; an arrow shows whether its subscription is granted; a
+  publisher sees the readers it may open by name, also those with no documents, and a count of the
+  others.
 - [P-1](../TESTING.md#a1-the-nine-properties) is restated for applications on `ehos_contract`.
   Either the state change and its fact exist, or neither does. There is no outbox row to assert.
 - [FM-04](../TESTING.md#between-applications) and [FM-08](../TESTING.md#between-applications): a

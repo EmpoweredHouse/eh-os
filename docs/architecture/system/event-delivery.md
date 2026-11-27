@@ -35,12 +35,13 @@ event crosses between two applications on EHOS.
   authority, and is approved as any such change is. What a promotion checks between a publisher and
   its readers is not part of this design ([dependencies and collisions](dependencies-and-collisions.md)).
 - **What carries it.** A bus adapter EHOS runs beside the applications, not in the governance
-  plane, accepts only a publication approved for the publisher, delivers only where
+  plane, accepts only a publication approved for the publisher, with its approved fields, delivers only where
   `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
-- **What a person sees.** The [landscape](landscape.md) would add what is in force: each
-  publication's fields and whether it is approved, whether each subscription is granted, and, for a
-  publisher, the applications granted its names.
+- **What a person sees.** The [landscape](landscape.md) would add what is in force: whether each
+  publication is approved, and its fields for a reader who may open its publisher; whether each
+  subscription is granted; and, for a publisher, the readers it may open by name and a count of the
+  others.
 
 ## What runs in an application
 
