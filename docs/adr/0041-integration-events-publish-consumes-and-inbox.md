@@ -247,8 +247,9 @@ the answer, and it gets its own record before the roadmap's second application. 
   so that the receiver knows the sender ([G-2](../ADR.md#g-2), unbuilt). It also needs a checkpoint
   per subscriber in each publisher, and retries. That is a broker's work, written by hand.
 - **NATS JetStream.** It has durable consumers, deduplication on the message id, and per-account
-  subject permissions. Those permissions are the enforcement point for both delivering and
-  publishing, and separate accounts per environment give FM-22. The cost is a stateful component in
+  subject permissions. Those permissions can enforce which subjects, and so which names, an
+  application may publish to and consume; they do not read a payload, so the check of field names
+  stays the adapter's. Separate accounts per environment give FM-22. The cost is a stateful component in
   the distribution chart and its operation.
 
 **Cross-application runs.** A run that spans two applications is correlated by `correlation_id` and

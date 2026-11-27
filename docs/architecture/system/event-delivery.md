@@ -11,7 +11,7 @@
 An event recorded by one application, a visit booked, is something another, billing, may need to act
 on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
 versioned name, another application subscribes to that name, and EHOS lets the event through only
-where the receiving application is granted `<published name>.subscribe`, a capability of its own
+where the receiving application is granted `<published name>.subscribe`, the name taken without its version, a capability of its own
 ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
 Whatever carries it, an event is delivered at least once at every step, and its contract declares
