@@ -89,7 +89,6 @@ defmodule EhosWeb.PeopleLive do
             :if={@mail?}
             id="resend-instead"
             phx-click="resend_invitation"
-            phx-value-email={@confirming.email}
           >
             Send the invitation of the application again
           </.button>
@@ -425,7 +424,7 @@ defmodule EhosWeb.PeopleLive do
   def handle_event("resend_invitation", params, socket) do
     scope = socket.assigns.current_scope
 
-    with {:ok, id} <- person_id(params),
+    with {:ok, id} <- person_id(params, socket.assigns.confirming),
          {:ok, person} <- Accounts.person_to_manage(scope, "person.invitation_resend", id),
          {:ok, person} <-
            People.resend_invitation(scope, person, &url(~p"/people/log-in/#{&1}")) do
@@ -579,17 +578,19 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  # From a person's view by id, or from the warning by the address it named.
-  defp person_id(%{"id" => id}) when is_binary(id), do: {:ok, id}
+  # From a person's view by id, or from the warning by the address it named, which only a people
+  # manager's refused invitation sets: an address an event sends would tell a reader who exists,
+  # the disabled included, before the capability is asked (D-80).
+  defp person_id(%{"id" => id}, _confirming) when is_binary(id), do: {:ok, id}
 
-  defp person_id(%{"email" => email}) when is_binary(email) do
+  defp person_id(_params, %{email: email}) do
     case Accounts.get_person_by_email(email) do
       %Person{id: id} -> {:ok, id}
       nil -> {:error, :not_found}
     end
   end
 
-  defp person_id(_malformed), do: {:error, :not_found}
+  defp person_id(_malformed, nil), do: {:error, :not_found}
 
   # The person changed: on their own view if it is theirs that is open, and in the list only while
   # it is shown, since it is read again on the way back to it.

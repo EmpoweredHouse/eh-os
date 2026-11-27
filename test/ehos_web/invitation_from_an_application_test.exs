@@ -73,6 +73,20 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
       assert subject == "Your invitation to #{c.application}"
     end
 
+    test "tells someone who only reads the people nothing of an address an event names", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      {:ok, {disabled, _tokens}} = Accounts.disable_person(Scope.for_person(c.admin), c.client)
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/people")
+
+      known = render_click(view, "resend_invitation", %{"email" => disabled.email})
+      unknown = render_click(view, "resend_invitation", %{"email" => unique_person_email()})
+
+      assert known =~ "That person no longer exists."
+      assert unknown =~ "That person no longer exists."
+      assert events("person.invitation_resend", c) == []
+    end
+
     test "asks nothing for a person who may open the console", c do
       bind_role(c.client, Authority.member_role())
 
