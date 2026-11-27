@@ -439,11 +439,13 @@ defmodule Ehos.AuthorityTest do
       end
     end
 
-    test "holds by name no capability but the data's", c do
+    test "is the only thing asked by name: another capability is refused", c do
       person = person_fixture()
       bind_role(person, "ehos.log_reader", c.at)
 
-      refute Authority.allowed_by_name?(person, "ehos.telemetry.read", c.at)
+      assert_raise ArgumentError, ~r/not held by name in production/, fn ->
+        Authority.allowed_by_name?(person, "ehos.telemetry.read", c.at)
+      end
     end
   end
 

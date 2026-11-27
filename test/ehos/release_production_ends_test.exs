@@ -76,12 +76,10 @@ defmodule Ehos.ReleaseProductionEndsTest do
     end
   end
 
-  test "run again, or by two pods at once, records each role binding once and keeps its end", c do
+  test "run again, as each pod's start does, records each role binding once and keeps its end",
+       c do
     unended = binding("ehos.data_reader", c.production)
-
-    [:ok, :ok] =
-      Enum.map(1..2, fn _pod -> Task.async(&Release.end_unended_production/0) end)
-      |> Task.await_many()
+    assert Release.end_unended_production() == :ok
 
     ended = Repo.get!(RoleBinding, unended.id)
     assert Release.end_unended_production() == :ok

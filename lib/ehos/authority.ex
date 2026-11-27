@@ -441,8 +441,9 @@ defmodule Ehos.Authority do
   def environment_only?(role), do: role in @environment_only_roles
 
   @doc """
-  The capabilities that, in a production environment, a principal holds only from a binding at
-  that application × environment, whatever they hold at a wider scope (D-149).
+  The capabilities that, in a production environment, a principal holds only from a role binding
+  of `ehos.data_reader` or `ehos.data_writer` at that application × environment, until it ends,
+  whatever they hold at a wider scope or from another role (D-149, D-203).
   """
   @spec by_name_in_production() :: [capability()]
   def by_name_in_production, do: @by_name_in_production
@@ -469,7 +470,7 @@ defmodule Ehos.Authority do
         ) ::
           boolean()
   def allowed_by_name?(nil, capability, _scope) do
-    _ = capability!(capability)
+    _ = by_name!(capability)
     false
   end
 
@@ -479,7 +480,7 @@ defmodule Ehos.Authority do
         {:application, application_id, environment_id} = scope
       )
       when is_binary(application_id) and is_binary(environment_id) do
-    roles = Map.get(@roles_by_name, capability!(capability), [])
+    roles = Map.fetch!(@roles_by_name, by_name!(capability))
 
     Delegate.impl_for(principal) == nil and
       Repo.exists?(
@@ -487,6 +488,13 @@ defmodule Ehos.Authority do
           where: b.application_id == ^application_id and b.environment_id == ^environment_id,
           where: not is_nil(b.expires_at)
       ) and owner_by_name?(principal, capability, scope)
+  end
+
+  defp by_name!(capability) when capability in @by_name_in_production, do: capability
+
+  defp by_name!(capability) do
+    raise ArgumentError,
+          "#{inspect(capability)} is not held by name in production; ask allowed?/3"
   end
 
   # An agent holds a capability by name only where its owner holds it by name too (D-47).

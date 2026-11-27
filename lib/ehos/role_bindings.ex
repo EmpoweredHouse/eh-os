@@ -308,8 +308,10 @@ defmodule Ehos.RoleBindings do
   Gives each role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment
   that has no end the installation's default end, counted from now, and a reason that says why,
   and records `role_binding.expire_set` for each (D-203). The release command runs it after the
-  migrations, on every start of a governance plane, so a role binding made before ends existed, or
-  by an older pod during a rolling upgrade, gets one.
+  migrations, on every start of a governance plane, so a role binding made before ends existed gets
+  one. One that an older pod makes during a rolling upgrade, after the last new pod started, gets
+  one at the next start; until then it grants nothing, since `Ehos.Authority.allowed_by_name?/3`
+  counts no role binding without an end.
 
   It is one update under D-47's lock with its records in the same transaction: two pods starting
   together record each role binding once, and a role binding that has an end keeps it. Returns how
@@ -322,7 +324,9 @@ defmodule Ehos.RoleBindings do
     Repo.transact(fn ->
       :ok = Authority.lock_bindings()
       expires_at = DateTime.add(DateTime.utc_now(:second), duration, :second)
-      production = from e in Environment, where: e.type == :production, select: e.id
+
+      production =
+        for %Environment{type: :production, id: id} <- Environments.list_environments(), do: id
 
       # An update_all, not a changeset per row: its `where` decides against a pod doing the same.
       {count, ended} =
@@ -330,7 +334,7 @@ defmodule Ehos.RoleBindings do
           from(b in RoleBinding,
             where: b.role in ^Authority.production_data_roles(),
             where: is_nil(b.expires_at),
-            where: b.environment_id in subquery(production),
+            where: b.environment_id in ^production,
             select: b
           ),
           set: [expires_at: expires_at, reason: @upgrade_reason]

@@ -5,7 +5,8 @@ defmodule Ehos.DataAccess do
 
   Opening one decides it in D-116's order: the caller is a person; they hold `ehos.data.read`, or
   `ehos.data.write` for writing, at the application × environment, and in a production
-  environment from a binding there by name (D-149); they have no other session open there; they
+  environment from a role binding there of `ehos.data_reader` or `ehos.data_writer` whose end has
+  not passed (D-149, D-203); they have no other session open there; they
   opened fewer than 10 in the last hour; and the instance's sessions, with this one, take no
   more than its sessions' share of connections, each counted at its role's limit of 3 (D-149).
   It keeps the session and records it as `data.session.open` under one lock, then, outside it,

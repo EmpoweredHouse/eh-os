@@ -151,8 +151,8 @@ defmodule EhosWeb.DataSessionController do
   def message(:forbidden, application, environment),
     do:
       "You cannot open a data session on #{application} in #{environment}. Ask a person who " <>
-        "manages role bindings for ehos.data_reader there. In production, the role binding " <>
-        "must be in that environment."
+        "manages role bindings for ehos.data_reader there. In production, only ehos.data_reader " <>
+        "or ehos.data_writer bound in that environment opens it, until that role binding ends."
 
   def message(:forbidden_write, application, environment),
     do:
