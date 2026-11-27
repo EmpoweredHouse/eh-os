@@ -70,11 +70,13 @@ defmodule EhosWeb.PeopleController do
     # to the bindings up; the invitation asks again under the lock.
     with :ok <- Accounts.may_manage_people(conn.assigns.current_scope, "person.invite"),
          {:ok, email} <- given_text(params, "email", required: true),
-         {:ok, name} <- given_text(params, "name") do
+         {:ok, name} <- given_text(params, "name"),
+         {:ok, confirm} <- given_confirm(params) do
       conn.assigns.current_scope
       |> People.invite_person(email, &url(~p"/people/log-in/#{&1}"),
         name: name,
-        hand_link: false
+        hand_link: false,
+        confirm: confirm
       )
       |> invited(conn)
     else
@@ -163,6 +165,40 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
+  @doc """
+  `POST /api/v1/people/:id/invitation-resend`: has EHOS mail an invited person the invitation link
+  of their application again, as the people page does (D-206), and answers `202` with the person
+  and `"delivery": "mailed"`. It binds nothing and ends no link. Without mail it is refused as
+  `mail_required`.
+  """
+  @spec resend_invitation(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def resend_invitation(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.invitation_resend", id),
+         {:ok, person} <- People.resend_invitation(scope, person, &url(~p"/people/log-in/#{&1}")) do
+      conn |> put_status(:accepted) |> json(%{person: person(person), delivery: "mailed"})
+    else
+      {:error, reason}
+      when reason in [:mail_required, :joined, :no_application_invitation, :disabled] ->
+        refuse(conn, :conflict, code(reason), PeopleLive.resend_refusal(reason))
+
+      {:error, :too_many_links} ->
+        refuse(
+          conn,
+          :too_many_requests,
+          :too_many_links,
+          PeopleLive.resend_refusal(:too_many_links)
+        )
+
+      {:error, :not_mailed} ->
+        refuse(conn, :bad_gateway, :not_mailed, PeopleLive.resend_refusal(:not_mailed))
+
+      error ->
+        refused(conn, error)
+    end
+  end
+
   defp reset_refused(conn, :mail_required),
     do: refuse(conn, :conflict, :mail_required, PeopleLive.reset_refusal(:mail_required))
 
@@ -230,6 +266,13 @@ defmodule EhosWeb.PeopleController do
        "That is the last administrator of the platform. " <>
          "Bind ehos.administrator to another person first."}
 
+  # D-206: what the console's warning says, and how to confirm it here.
+  defp refusal(:confirmation_required),
+    do:
+      {:unprocessable_entity,
+       PeopleLive.invite_confirmation(nil) <>
+         " To invite them into the installation, send the request again with \"confirm\": true."}
+
   defp refusal(:not_mailed),
     do: {:bad_gateway, "EHOS invited them, but could not send the email. Invite them again."}
 
@@ -239,6 +282,14 @@ defmodule EhosWeb.PeopleController do
        "You cannot invite them without email. They hold roles that you do not hold, and their " <>
          "sign-in link would let you act as them. Ask a people manager who holds those roles, " <>
          "or the installation administrator, to invite them."}
+
+  # D-206: true confirms an invitation of a person an application brought in; absent or false asks.
+  defp given_confirm(params) do
+    case Map.get(params, "confirm", false) do
+      confirm when is_boolean(confirm) -> {:ok, confirm}
+      _other -> {:error, "confirm must be true or false"}
+    end
+  end
 
   defp new_name(%{"name" => nil}), do: {:ok, ""}
   defp new_name(body), do: given_text(body, "name", required: true)

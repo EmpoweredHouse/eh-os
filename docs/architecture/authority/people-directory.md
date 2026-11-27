@@ -91,4 +91,9 @@ are shown only to those who hold a platform capability that registers or deploys
 approves a promotion or runs the platform, at any scope; holding one at one application shows the
 whole installation's.
 
+Proposed, not yet the target: an invitation into the installation of a person an application
+brought in would ask the inviter first, and a people manager could have EHOS mail the application's
+invitation link again, binding nothing
+([D-206](../../adr/0206-an-invitation-into-the-installation-of-a-person-an-application-brought-in-asks-first-and-a-people-manager-may-mail-the-application-s-link-again.md), proposed).
+
 Part of [Authority](../authority.md).

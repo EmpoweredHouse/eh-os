@@ -425,6 +425,18 @@ defmodule Ehos.Authority do
     end
   end
 
+  @doc """
+  Whether `principal` holds a role in an application, as a grant through one binds (D-112): with
+  `console?/1`, what tells a person an application brought in (D-206).
+  """
+  @spec application_role?(%{:id => Ecto.UUID.t(), optional(atom()) => term()}) :: boolean()
+  def application_role?(%{id: principal_id}) do
+    Repo.exists?(
+      from b in RoleBinding,
+        where: b.principal_id == ^principal_id and not is_nil(b.application_id)
+    )
+  end
+
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()
   def platform_only?(role), do: role in @platform_only_roles

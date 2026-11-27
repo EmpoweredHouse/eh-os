@@ -731,6 +731,11 @@ defmodule Ehos.Accounts do
   Every invitation ends the person's earlier sign-in and invitation links (#446, D-163),
   `hand_link: false` included,
   which then leaves them none until they are given another.
+
+  A person an application brought in (D-206) is not invited until the caller confirms it with
+  `confirm: true`: the invitation binds `ehos.member`, so they may open the console, and ends the
+  link the application sent, so the new one takes them to the console. Unconfirmed, it is refused
+  as `:confirmation_required`; `resend_invitation/4` mails the application's link again instead.
   """
   @spec invite_person(
           Scope.t() | nil,
@@ -741,7 +746,13 @@ defmodule Ehos.Accounts do
         ) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
-             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
+             :forbidden
+             | :joined
+             | :confirmation_required
+             | :beyond_inviter
+             | :disabled
+             | :not_mailed
+             | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun, covers, opts)
       when is_binary(email) and is_function(magic_link_url_fun, 1) and is_function(covers, 2) do
     delivery =
@@ -760,6 +771,7 @@ defmodule Ehos.Accounts do
 
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
+             :ok <- confirmed(email, Keyword.get(opts, :confirm, false)),
              {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person, covers) do
@@ -870,6 +882,130 @@ defmodule Ehos.Accounts do
     case get_person_by_email(email) do
       %Person{confirmed_at: %DateTime{}, disabled_at: nil} -> {:error, :joined}
       _ -> :ok
+    end
+  end
+
+  # D-206: inviting a person an application brought in binds ehos.member and ends the application's
+  # link, so it waits until the inviter says they mean it. A disabled person is refused after.
+  defp confirmed(_email, true), do: :ok
+
+  defp confirmed(email, _not_confirmed) do
+    with %Person{disabled_at: nil} = person <- get_person_by_email(email),
+         true <- brought_in_by_application?(person) do
+      {:error, :confirmation_required, subject_id: person.id}
+    else
+      _ -> :ok
+    end
+  end
+
+  # D-206: someone who may not open the console and holds an application's role, or a link one sent.
+  defp brought_in_by_application?(person) do
+    not Authority.console?(person) and
+      (Authority.application_role?(person) or application_invitation(person) != nil)
+  end
+
+  @doc """
+  Whether `person` has not joined and holds an invitation link made through an application that no
+  later invitation ended, expired or not: whom a people manager can send it again (D-206).
+  """
+  @spec invited_through_application?(Person.t()) :: boolean()
+  def invited_through_application?(%Person{confirmed_at: nil} = person),
+    do: application_invitation(person) != nil
+
+  def invited_through_application?(%Person{}), do: false
+
+  # D-163: the application environment of the latest invitation link made through an application
+  # that no later invitation ended, expired or not.
+  defp application_invitation(%Person{id: person_id, email: email}) do
+    Repo.one(
+      from t in PersonToken,
+        where:
+          t.person_id == ^person_id and t.context == "invitation" and t.sent_to == ^email and
+            not is_nil(t.application_id) and not is_nil(t.environment_id),
+        order_by: [desc: t.inserted_at],
+        limit: 1,
+        select: {t.application_id, t.environment_id}
+    )
+  end
+
+  @doc """
+  Mails `person`, invited through an application and not joined, that application's invitation link
+  again, for a caller who holds `ehos.people.manage` (D-206), and records the decision
+  `person.invitation_resend`.
+
+  The new link is made for the application environment of the person's latest invitation link made
+  through an application, so it lands where that one did (D-163), and the mail names the
+  application, which `application_name` gives from its id. It binds nothing and ends no link: the
+  one the application sent still works.
+
+  The link goes to the person only, so without mail the resend is refused (`:mail_required`). It is
+  refused for a person who has joined, is disabled, or has no such link
+  (`:no_application_invitation`), and, past three an hour for one person, as `:too_many_links`.
+  """
+  @spec resend_invitation(
+          Scope.t() | nil,
+          Person.t(),
+          (String.t() -> String.t()),
+          (Ecto.UUID.t() -> String.t() | nil)
+        ) ::
+          {:ok, Person.t()}
+          | {:error,
+             :forbidden
+             | :mail_required
+             | :disabled
+             | :not_found
+             | :joined
+             | :no_application_invitation
+             | :too_many_links
+             | :not_mailed}
+  def resend_invitation(scope, %Person{} = person, url_fun, application_name)
+      when is_function(url_fun, 1) and is_function(application_name, 1) do
+    entry = [capability: @manage, subject_id: person.id]
+
+    decided =
+      Audit.decide(scope, "person.invitation_resend", entry, fn ->
+        # D-47: before the manager's own bindings are read. Shared, as a reset's is: it binds
+        # nothing, and is ordered still against a disabling or an enabling.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- authorize_manager(scope),
+             :ok <- mail_enabled(),
+             {:ok, current} <- enabled_now(person.id),
+             :ok <- invited_only(current),
+             {:ok, target} <- resendable(current),
+             do: resent(current, target)
+      end)
+
+    with {:ok, {person, application_id, token}} <- decided do
+      person
+      |> PersonNotifier.deliver_invitation(
+        url_fun.(token),
+        nil,
+        application_name.(application_id)
+      )
+      |> mailed(person)
+    end
+  end
+
+  defp invited_only(%Person{confirmed_at: nil}), do: :ok
+  defp invited_only(%Person{}), do: {:error, :joined}
+
+  defp resendable(person) do
+    case application_invitation(person) do
+      {_application_id, _environment_id} = target -> {:ok, target}
+      nil -> {:error, :no_application_invitation}
+    end
+  end
+
+  # D-206: a resend's limit is its own, apart from a reset's; it ends no link (D-163 point 1).
+  defp resent(person, {application_id, environment_id} = target) do
+    case link_hit("accounts:invitation_resends:#{person.id}") do
+      {:allow, _count} ->
+        {:ok, {person, application_id, invitation_token!(person, target)},
+         details: %{"application_id" => application_id, "environment_id" => environment_id}}
+
+      {:deny, _retry_after_ms} ->
+        {:error, :too_many_links}
     end
   end
 

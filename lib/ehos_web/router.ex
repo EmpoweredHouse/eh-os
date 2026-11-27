@@ -459,6 +459,8 @@ defmodule EhosWeb.Router do
       post "/:id/enable", PeopleController, :enable
       # D-163: a link that sets a new password, mailed to the person only.
       post "/:id/password-reset", PeopleController, :reset_password
+      # D-206: the invitation link of an application again, mailed to the person only.
+      post "/:id/invitation-resend", PeopleController, :resend_invitation
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
