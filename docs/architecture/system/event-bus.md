@@ -37,27 +37,39 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   for an installation that asks for them. Each environment is an account of its own, with limits
   on its storage, streams and consumers, so one environment can neither see nor fill another's.
 - **Streams and consumers.** Each publishing application has a stream in each environment, which
-  keeps messages for a maximum age and size and drops the oldest first, so a subscriber that does
-  not acknowledge never stops its publisher. Each engine consumer granted a name has a durable
+  keeps messages for a maximum age and size, 7 days and 1 GiB by default, and drops the oldest
+  first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
+  misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
   consumer of its own.
 - **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
-  each environment, in `ehos-bus`. Only that application's pods reach it, and it alone holds the
-  application's NATS credential: it publishes only approved names with approved fields, and fetches
-  only from that application's own consumers. The application's adapter reaches it over HTTP.
+  each environment, in `ehos-bus`. Its network rule admits that application's pods, with the
+  limits below, and of the workloads only it holds the application's NATS user: it publishes only
+  approved names with approved fields, and fetches only from that application's own durable
+  consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP.
 - **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
   stream and consumer from what is in force. The governance plane never reaches NATS. With EHOS
-  down, events keep moving on what is in force.
-- **What it does not protect.** Whoever can make a pod labelled as an application's workload, or
-  reaches the node's network, can publish as that application; whoever reads the operator's
-  signing keys can read and forge every event. Events are kept in the clear on the server's disk,
-  and travel in the clear from a workload to its proxy.
+  down, events keep moving on what is in force, and a publication or grant dropped meanwhile takes
+  effect only when the operator runs again ([G-20](../../ADR.md#g-20)).
+- **What it does not protect.**
+  - Whoever can make a pod labelled as an application's workload, or reaches the node's network,
+    can publish as that application, and so put a fact into another application's inbox: the
+    operator, the installation administrator, and a compromised governance plane through the
+    operator. For a moment after a new proxy pod starts, any pod can ([G-23](../../ADR.md#g-23)).
+    Every workload of the application, its migrations among them, counts as the application.
+  - Whoever reads the operator's signing keys can read and forge every event of every environment:
+    the operator, a compromised governance plane through it, the installation administrator, the
+    controllers that read every secret in the cluster, and whoever holds a backup of the cluster's
+    store with its key.
+  - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
+    administrator, the node and any copy of the disk can read them; they carry no field declared
+    personal, but may carry identifiers of people and confidential amounts. They travel in the
+    clear from a workload to its proxy, which in a cluster of three can cross between servers.
 
 ## What is open
 
 - **Where a run across applications is seen.** Each application keeps its own log, and a run across
   several is followed by its correlation; how EHOS would assemble that view without any application's
   data crossing to it is open ([G-14](../../ADR.md#g-14)).
-- **How long an event is kept**, and what happens to one no subscriber has taken.
 
 ## Where the detail is
 

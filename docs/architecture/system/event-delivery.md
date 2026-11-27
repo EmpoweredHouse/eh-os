@@ -36,7 +36,7 @@ event crosses between two applications on EHOS.
   authority, and is approved as any such change is. What a promotion refuses stays D-132's; this
   design adds the readers granted a subscription to those it checks
   ([dependencies and collisions](dependencies-and-collisions.md)).
-- **What carries it.** A bus adapter EHOS runs beside the applications, not in the governance
+- **What carries it.** A bus proxy EHOS runs beside each application, not in the governance
   plane, accepts only a publication approved for the publisher, with its approved fields, delivers only where
   `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
@@ -62,10 +62,10 @@ ehos_contract has the application's half:
 - **In EHOS**: nothing of it. The manifest carries no publications or subscribed events, EHOS
   approves no publication and grants no `<published name>.subscribe`, the landscape shows nothing
   of either, and no bus adapter runs. An application's relay that has no bus waits.
-- **Who may publish under a name.** The design gives the bus adapter that check, outside each
-  application, but how the adapter knows which application is publishing waits for the bus itself
-  ([#201](https://github.com/EmpoweredHouse/eh-os/issues/201)); [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)
-  makes the adapter a proxy of each application's own, not built yet.
+- **Who may publish under a name.** The design gives that check to a bus proxy of each
+  application's own, which takes a request as its application's by its network rule, with the
+  limits [what carries the events](event-bus.md) names
+  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)); none of it is built.
 - **How long an inbox keeps what it received**: for good, today.
 
 ## Where the detail is

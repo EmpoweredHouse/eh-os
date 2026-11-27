@@ -8,7 +8,7 @@ decision-makers: [Emil]
 
 *Amended by [D-206](0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (accepted, 27 November 2026, not built yet):* the image also
 runs as `bus-proxy`, an application's proxy to NATS in `ehos-bus`, with that application's NATS
-credential, no service account token and no access to the database, OpenBao or the cluster's API.
+credential, no service account token, and a network rule that lets it reach only NATS.
 
 *Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* the image has one more role, the keeper, which ends a person's database session's connections on each instance and has no access to the cluster's API.
 

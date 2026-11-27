@@ -11,8 +11,9 @@ consulted: [ehos_contract's contract-v2 §16 (D11, D12) and its `EhosContract.Bu
 [#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892). Nothing of EHOS's half is built.
 
 *Amended by [D-206](0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (accepted, 27 November 2026, not built yet):* the transport is
-NATS JetStream, and the bus adapter is a proxy of each application's own, run by the operator in
-`ehos-bus`. `needs.subscribes` also names, for each versioned name, the engine consumers of the
+NATS JetStream. The bus adapter's check runs in a bus proxy of each application's own, run by the
+operator in `ehos-bus`; the application's implementation of `EhosContract.Bus` is a client of that
+proxy over HTTP. `needs.subscribes` also names, for each versioned name, the engine consumers of the
 application that take it, so that each gets a durable consumer of its own.
 
 Amends [D-03](../ADR.md#d-03): there is no outbox table. Amends
