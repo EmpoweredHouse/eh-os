@@ -7,6 +7,8 @@ consulted: []
 
 # D-205 · A release is one pull request a workflow opens from changelog fragments and tags on its merge; `main` keeps the last released version, and between releases a component pins another by a commit
 
+*Amended by [T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md) (ehos-tools, accepted, 27 November 2026, not built yet):* the maintainer raises a release's version with the release workflow's input `version`, not in the release pull request, since only the App may push to `release/*`, and a pull request with the wrong version is closed and the release started again; two jobs, the one that opens the pull request and the one that tags, each mint the App's token; a caller runs its costly checks between the workflow's stages, and the tag waits for those checks, not for CI on `main`; and ehos-tools calls its own copy of the workflow, at the commit its caller workflow runs on.
+
 ## Context and problem statement
 
 [D-91](0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)

@@ -18,18 +18,30 @@ linked from the step's issue here.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The settings D-205 needs first | ☑ | [#1901](https://github.com/EmpoweredHouse/eh-os/issues/1901) |
-| 1 · ehos-tools records how the shared workflow is built | ◐ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191) |
+| 1 · ehos-tools records how the shared workflow is built | ☑ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191), [EmpoweredHouse/ehos-tools#1198](https://github.com/EmpoweredHouse/ehos-tools/pull/1198) |
 | 2 · The release workflow in ehos-tools | ☐ | |
 | 3 · ehos-tools releases through it | ☐ | |
 | 4 · eh-os releases through it | ☐ | |
 | 5 · ehos_contract releases through it | ☐ | |
 | 6 · A month later, measured | ☐ | |
 
-**Current:** step 0 is done: eh-os's `main` requires a pull request and its checks, and lets only
-administrators past it; every package tag in ehos-tools is protected. Step 1 is a `T-xx` record in
-ehos-tools.
+**Current:** steps 0 and 1 are done. eh-os's `main` requires a pull request and its checks, with no
+approval, and lets only administrators past it; every package tag in ehos-tools is protected.
+ehos-tools' [T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)
+is accepted, with six decisions; the ones that shape the next steps:
 
-**Next:** step 2, once the record of step 1 is accepted. Ask the user before a step starts.
+- the logic is a package, `ehos_release`, released by its own tag;
+- a repository's caller workflow calls `ehos-release.yml` in stages (`open`, `merged`, `tag`), and
+  runs its own costly checks between `merged` and `tag`; a second workflow, `ehos-pins.yml`, checks
+  pins on every pull request;
+- eh-os and ehos_contract pin both by the commit an `ehos_release-v*` tag names; ehos-tools calls
+  its own copy;
+- ehos-tools' `e2e` runs once in the release run, and a `v*` tag publishes the binaries that run
+  tested;
+- each repository has an App whose key is in an environment `release-app` on `main`.
+
+**Next:** step 2. Before its first tag, `ehos_release-v*` goes into ehos-tools' two tag rulesets and
+into the tag patterns of its environment `release`. Ask the user before a step starts.
 
 Steps 0 and 1 run side by side. Step 2 needs step 1's record. Step 3 needs step 2, and ends in a
 release of ehos-tools through the workflow, which steps 4 and 5 pin. Step 4 also needs step 0, since
@@ -73,11 +85,11 @@ a pull request too, until step 4.
 ### 1 · ehos-tools records how the shared workflow is built
 
 A `T-xx` in ehos-tools decides what D-205 leaves to it: where the code that collects fragments,
-computes the version and reads every pin runs (Mix is the only entry point, so likely a package
-that is never released); how a caller chains its costly checks to the workflow on the merge commit;
-which tag callers pin the workflow by; how `ci.yml` runs `e2e` on the merge commit and publishes those
-binaries on the tag; each repository's App, its environment and the `release/*` ruleset; and
-changie's configuration for a repository of several packages.
+computes the version and reads every pin runs (Mix is the only entry point); how a caller chains its
+costly checks to the workflow on the merge commit; which tag callers pin the workflow by; how
+`ci.yml` runs `e2e` on the merge commit and publishes those binaries on the tag; each repository's
+App, its environment and the `release/*` ruleset; and changie's configuration for a repository of
+several packages.
 
 Ends when the maintainer accepts the record and it is merged.
 
