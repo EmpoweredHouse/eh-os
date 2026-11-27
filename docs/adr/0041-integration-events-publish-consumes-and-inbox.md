@@ -1,11 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos_contract's contract-v2 §16 (D11, D12) and its `EhosContract.Bus`, D-52, D-98, D-105, D-119, D-123, D-132, D-137, "#96", "#201"]
 ---
 
 # D-41 · An event leaves an application only through a publication its environment approved, reaches another only along a subscription its environment granted, both enforced by the bus adapter, and the domain log is the outbox
+
+*Accepted, 27 November 2026,* by Emil, after the revision in
+[#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892). Nothing of EHOS's half is built.
 
 Amends [D-03](../ADR.md#d-03): there is no outbox table. Amends
 [D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md),
@@ -208,22 +211,22 @@ that identity is depends on the transport.
 **What a person sees.** The landscape (D-123) draws what applications declare. It adds, for one
 environment, what is in force there, from the manifests in force:
 
-- for each publication, whether it is in force or only declared, and its fields when the reader
-  may open the publishing application;
+- for each publication of an application the reader may open, whether it is in force or only
+  declared, and its fields;
 - for each arrow to a subscriber, whether its subscription is granted or only declared;
-- for a publisher, the granted readers it may open, also those whose deployments carry no
+- for a publisher the reader may open, the granted readers it may open, also those whose deployments carry no
   documents and are not drawn, and a count of the others for each of its names.
 
 Who sees which application follows D-123 and [D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md):
 a reader learns how many applications it may not see, and not their names. A publisher's reader
-sees by name only the granted readers it may open. For each of the publisher's own names, it also
+sees by name only the granted readers it may open. For each name of a publisher it may open, it also
 learns how many applications it may not open are granted that name, and none of their names. That
 count is more than D-137 tells today, which says a reader is not told that its event is subscribed
 to outside what it sees, and names anonymous boxes as its next step. A count for each of one's own
 names says less than a box: no application, no other name, no edge between hidden applications,
-only how many read what the reader's application already publishes. If this record is accepted,
-D-137 is amended to say so. `ehosctl
-landscape` shows the same.
+only how many read what the reader's application already publishes. D-137 is amended to say so,
+and that a publication's state and fields are shown only to a reader who may open its publisher.
+`ehosctl landscape` shows the same.
 
 **Restricted publications, later.** A publication can carry data that even another application of
 the company may read only with its owner's consent. For such a publication, marked in the contract,
@@ -292,8 +295,7 @@ application, with the record that chooses the transport.
   hand, but a deployment can carry the manifest without the documents. Then D-132, which reads
   only documents, does not see that application as a reader, and a promotion of its publisher can
   stop publishing what it is granted with no refusal. Mitigation: once grants exist, D-132 takes
-  the readers from the subscriptions in force too; if this record is accepted, D-132 is amended
-  to say so.
+  the readers from the subscriptions in force too; D-132 is amended to say so.
 - Bad, because an approved publication can be read by any application whose own side grants it the
   subscription. A publication cannot be restricted to some readers until restricted publications
   are built. Mitigation: the publisher's side approves only fields any reader there may see, and
@@ -327,10 +329,11 @@ application, with the record that chooses the transport.
   version that adds a publication, a field of one or a subscription has another authority digest;
   a manifest of `my` that publishes `my-shop.order_placed.v1` is refused, and so is a utility
   service's manifest with either key.
-- A test of the landscape: a publication shows whether it is in force, and its fields only to a
-  reader who may open its publisher; an arrow shows whether its subscription is granted; a
-  publisher sees the readers it may open by name, also those with no documents, and a count of the
-  others.
+- A test of the landscape: a publication shows whether it is in force, and its fields, only to a
+  reader who may open its publisher; an arrow shows whether its subscription is granted; for a
+  publisher the reader may open, the reader sees the readers it may open by name, also those with
+  no documents, and a count of the others for each name, and for any other publisher nothing of
+  the kind.
 - [P-1](../TESTING.md#a1-the-nine-properties) is restated for applications on `ehos_contract`.
   Either the state change and its fact exist, or neither does. There is no outbox row to assert.
 - [FM-04](../TESTING.md#between-applications) and [FM-08](../TESTING.md#between-applications): a
@@ -409,6 +412,7 @@ landscape what is in force.
   `bus/suite.ex`.
 - JetStream from Elixir: `gnat`, named by contract-v2 as the library for EHOS's adapter. Not
   verified here. It is verified in the record that chooses the transport.
+
 - Revisit when the transport is chosen, when a client needs a restricted publication, when a
   consumer needs history rather than reaction (that would reopen [D-03](../ADR.md#d-03)'s "history
   comes from the owner's API"), or when D-16's build stage checks fields.

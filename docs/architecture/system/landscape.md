@@ -81,6 +81,11 @@ pipeline writes every document, which `ehosctl graph` reads
   application publishes it, as the subscribing application's own document already says. Of the
   other applications running there the reader learns only how many there are
   ([D-137](../../adr/0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md)).
+  Once EHOS approves publications and grants subscriptions, which it does not yet, the landscape
+  also shows what is in force: whether each subscription is granted; for a publisher the reader
+  may open, whether each of its publications is approved and its fields; and, for each name such a
+  publisher publishes, how many applications the reader may not open are granted it
+  ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has a box
   all the same, empty and saying how many contracts it has, so an application that sent its
   domain's document is drawn and its domain can be opened from it

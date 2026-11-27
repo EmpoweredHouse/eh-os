@@ -95,9 +95,6 @@ scope, never one kept for the person its unit names
   ([EmpoweredHouse/ehos_contract#683](https://github.com/EmpoweredHouse/ehos_contract/issues/683)).
 - **What is published reaches nowhere** outside the application yet
   ([how an event crosses a boundary](../system/event-delivery.md)).
-- **The application's log as what is published from** is the shape of
-  [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed, not of
-  D-03's separate outbox.
 
 ## Where the detail is
 
