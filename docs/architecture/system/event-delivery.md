@@ -33,16 +33,17 @@ event crosses between two applications on EHOS.
   and which published names it subscribes to. The
   `<published name>.subscribe` capability is the application's, in one environment, never part of a person's role.
   A version that adds a publication, a field of one or a subscription changes the application's
-  authority, and is approved as any such change is. What a promotion checks between a publisher and
-  its readers is not part of this design ([dependencies and collisions](dependencies-and-collisions.md)).
+  authority, and is approved as any such change is. What a promotion refuses stays D-132's; this
+  design adds the readers granted a subscription to those it checks
+  ([dependencies and collisions](dependencies-and-collisions.md)).
 - **What carries it.** A bus adapter EHOS runs beside the applications, not in the governance
   plane, accepts only a publication approved for the publisher, with its approved fields, delivers only where
   `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
 - **What a person sees.** The [landscape](landscape.md) adds what is in force: whether each
-  publication is approved, and its fields for a reader who may open its publisher; whether each
-  subscription is granted; and, for a publisher, the readers it may open by name and a count of the
-  others.
+  subscription is granted; for a publisher the reader may open, whether each of its publications is
+  approved and its fields; and the readers of such a publisher's names, by name where the reader
+  may open them and as a count for each name otherwise.
 
 ## What runs in an application
 

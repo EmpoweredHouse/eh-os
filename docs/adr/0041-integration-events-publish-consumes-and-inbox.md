@@ -7,6 +7,9 @@ consulted: [ehos_contract's contract-v2 §16 (D11, D12) and its `EhosContract.Bu
 
 # D-41 · An event leaves an application only through a publication its environment approved, reaches another only along a subscription its environment granted, both enforced by the bus adapter, and the domain log is the outbox
 
+*Accepted, 27 November 2026,* by Emil, after the revision in
+[#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892). Nothing of EHOS's half is built.
+
 Amends [D-03](../ADR.md#d-03): there is no outbox table. Amends
 [D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md),
 which takes readers from the subscriptions in force too, and
@@ -208,8 +211,8 @@ that identity is depends on the transport.
 **What a person sees.** The landscape (D-123) draws what applications declare. It adds, for one
 environment, what is in force there, from the manifests in force:
 
-- for each publication, whether it is in force or only declared, and its fields when the reader
-  may open the publishing application;
+- for each publication of an application the reader may open, whether it is in force or only
+  declared, and its fields;
 - for each arrow to a subscriber, whether its subscription is granted or only declared;
 - for a publisher, the granted readers it may open, also those whose deployments carry no
   documents and are not drawn, and a count of the others for each of its names.
@@ -221,8 +224,9 @@ learns how many applications it may not open are granted that name, and none of 
 count is more than D-137 tells today, which says a reader is not told that its event is subscribed
 to outside what it sees, and names anonymous boxes as its next step. A count for each of one's own
 names says less than a box: no application, no other name, no edge between hidden applications,
-only how many read what the reader's application already publishes. D-137 is amended to say so. `ehosctl
-landscape` shows the same.
+only how many read what the reader's application already publishes. D-137 is amended to say so,
+and that a publication's state and fields are shown only to a reader who may open its publisher.
+`ehosctl landscape` shows the same.
 
 **Restricted publications, later.** A publication can carry data that even another application of
 the company may read only with its owner's consent. For such a publication, marked in the contract,
@@ -407,8 +411,6 @@ landscape what is in force.
   `bus/suite.ex`.
 - JetStream from Elixir: `gnat`, named by contract-v2 as the library for EHOS's adapter. Not
   verified here. It is verified in the record that chooses the transport.
-*Accepted, 27 November 2026,* by Emil, after the revision in
-[#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892). Nothing of EHOS's half is built.
 
 - Revisit when the transport is chosen, when a client needs a restricted publication, when a
   consumer needs history rather than reaction (that would reopen [D-03](../ADR.md#d-03)'s "history
