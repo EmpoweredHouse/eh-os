@@ -17,7 +17,9 @@ graph of who depends on what, and refuses it, naming both sides: [D-16](../../AD
 checks. At a promotion,
 [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) refuses a candidate that would stop publishing a name another application in
 that environment subscribes to, read from the graph documents deployments carry, unless someone who
-may approve both sides breaks it on purpose. D-20 draws the line between EHOS's two editions here:
+may approve both sides breaks it on purpose; once EHOS grants subscriptions, it also takes the
+readers from the subscriptions in force, which it does not yet
+([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)). D-20 draws the line between EHOS's two editions here:
 the registry of what exists, what one application needs, and that guard at a promotion are in the
 open one; reasoning across applications beyond it, a field a reader uses and the impact of a change
 before it is promoted, is in the one for an organization ([D-20](../../ADR.md#d-20)).

@@ -7,10 +7,10 @@ decision-makers: [Emil]
 # D-32 · An application tells EHOS what it offers in a manifest generated from its contracts, and each environment runs one version of it
 
 *Extended by [D-40](0040-queries-in-the-contract-with-scope.md) and
-[D-41](0041-integration-events-publish-consumes-and-inbox.md) (proposed, 25 September 2026):*
+[D-41](0041-integration-events-publish-consumes-and-inbox.md) (D-40 proposed, 25 September 2026; D-41 accepted, 27 November 2026):*
 `ehos.manifest/v2` carries queries ([D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md));
-D-40 would add scope dimensions. D-41, revised on 27 November 2026, would add `offers.publishes`
-and `needs.subscribes`, in a later version. Roles are the
+D-40 would add scope dimensions. D-41 adds `offers.publishes` and `needs.subscribes`, in a later
+version, not built yet. Roles are the
 contract's actors, which replaces the separate `role` declaration proposed below.
 
 ## Context and problem statement

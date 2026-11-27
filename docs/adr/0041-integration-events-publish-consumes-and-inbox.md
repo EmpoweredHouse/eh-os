@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos_contract's contract-v2 §16 (D11, D12) and its `EhosContract.Bus`, D-52, D-98, D-105, D-119, D-123, D-132, D-137, "#96", "#201"]
 ---
 
@@ -221,8 +221,7 @@ learns how many applications it may not open are granted that name, and none of 
 count is more than D-137 tells today, which says a reader is not told that its event is subscribed
 to outside what it sees, and names anonymous boxes as its next step. A count for each of one's own
 names says less than a box: no application, no other name, no edge between hidden applications,
-only how many read what the reader's application already publishes. If this record is accepted,
-D-137 is amended to say so. `ehosctl
+only how many read what the reader's application already publishes. D-137 is amended to say so. `ehosctl
 landscape` shows the same.
 
 **Restricted publications, later.** A publication can carry data that even another application of
@@ -292,8 +291,7 @@ application, with the record that chooses the transport.
   hand, but a deployment can carry the manifest without the documents. Then D-132, which reads
   only documents, does not see that application as a reader, and a promotion of its publisher can
   stop publishing what it is granted with no refusal. Mitigation: once grants exist, D-132 takes
-  the readers from the subscriptions in force too; if this record is accepted, D-132 is amended
-  to say so.
+  the readers from the subscriptions in force too; D-132 is amended to say so.
 - Bad, because an approved publication can be read by any application whose own side grants it the
   subscription. A publication cannot be restricted to some readers until restricted publications
   are built. Mitigation: the publisher's side approves only fields any reader there may see, and
@@ -409,6 +407,9 @@ landscape what is in force.
   `bus/suite.ex`.
 - JetStream from Elixir: `gnat`, named by contract-v2 as the library for EHOS's adapter. Not
   verified here. It is verified in the record that chooses the transport.
+*Accepted, 27 November 2026,* by Emil, after the revision in
+[#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892). Nothing of EHOS's half is built.
+
 - Revisit when the transport is chosen, when a client needs a restricted publication, when a
   consumer needs history rather than reaction (that would reopen [D-03](../ADR.md#d-03)'s "history
   comes from the owner's API"), or when D-16's build stage checks fields.

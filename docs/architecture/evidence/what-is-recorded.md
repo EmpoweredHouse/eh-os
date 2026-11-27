@@ -103,7 +103,7 @@ stays and its personal fields cannot be read.
 - **A person's activity page leaves out what a pipeline did for them**
   ([#555](https://github.com/EmpoweredHouse/eh-os/issues/555)).
 - **The application's log as the source of what is published** is the shape of
-  [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed, not of
+  [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), not of
   D-03's separate outbox.
 
 ## Where the detail is

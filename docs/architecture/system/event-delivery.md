@@ -2,16 +2,17 @@
 
 <!-- generated: concept event-delivery -->
 
-**Maturity:** [Planned](../../ROADMAP.md#after-that-in-rough-order) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Decided](../../ADR.md#d-04) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-04](../../ADR.md#d-04), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed)
+**Records:** [D-04](../../ADR.md#d-04), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)
 
 <!-- /generated -->
 
 An event recorded by one application, a visit booked, is something another, billing, may need to act
-on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
-versioned name, another application subscribes to that name, and EHOS lets the event through only
-where the receiving application is granted `<published name>.subscribe`, the name taken without its version, a capability of its own
+on. The target is that the application publishes it under a versioned name its environment
+approved, another application subscribes to that name, and EHOS lets the event through only where
+the receiving application is granted `<published name>.subscribe`, the name taken without its
+version, a capability of its own
 ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
 Whatever carries it, an event is delivered at least once at every step, and its contract declares
@@ -21,7 +22,7 @@ which of its fields make two occurrences the same event, so the receiver drops a
 What runs today: the application's half is built in ehos_contract; EHOS's half is not started, so no
 event crosses between two applications on EHOS.
 
-## The design proposed
+## The design
 
 - **Publishing.** A contract declares each integration event it publishes, under a name that
   starts with the application's followed by a dot and carries a version, with the fields, if any, that make a repeat recognisable.
@@ -38,7 +39,7 @@ event crosses between two applications on EHOS.
   plane, accepts only a publication approved for the publisher, with its approved fields, delivers only where
   `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
-- **What a person sees.** The [landscape](landscape.md) would add what is in force: whether each
+- **What a person sees.** The [landscape](landscape.md) adds what is in force: whether each
   publication is approved, and its fields for a reader who may open its publisher; whether each
   subscription is granted; and, for a publisher, the readers it may open by name and a count of the
   others.
@@ -58,9 +59,10 @@ ehos_contract has the application's half:
 ## What is not built
 
 - **In EHOS**: nothing of it. The manifest carries no publications or subscribed events, EHOS
-  grants no `<published name>.subscribe`, and no bus adapter runs. An application's relay that has no bus waits.
-- **Who may publish under a name.** The design gives the bus adapter that check, but how the
-  adapter knows which application is publishing waits for the bus itself
+  approves no publication and grants no `<published name>.subscribe`, the landscape shows nothing
+  of either, and no bus adapter runs. An application's relay that has no bus waits.
+- **Who may publish under a name.** The design gives the bus adapter that check, outside each
+  application, but how the adapter knows which application is publishing waits for the bus itself
   ([#96](https://github.com/EmpoweredHouse/eh-os/issues/96),
   [#201](https://github.com/EmpoweredHouse/eh-os/issues/201)).
 - **How long an inbox keeps what it received**: for good, today.
