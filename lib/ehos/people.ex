@@ -118,7 +118,7 @@ defmodule Ehos.People do
 
   @doc """
   Mails an invited person their application's invitation link again, for a caller who holds
-  `ehos.people.manage` (D-206): `Ehos.Accounts.resend_invitation/4`, with the application's name
+  `ehos.people.manage` (D-207): `Ehos.Accounts.resend_invitation/4`, with the application's name
   for the mail.
   """
   @spec resend_invitation(Scope.t() | nil, Person.t(), (String.t() -> String.t())) ::

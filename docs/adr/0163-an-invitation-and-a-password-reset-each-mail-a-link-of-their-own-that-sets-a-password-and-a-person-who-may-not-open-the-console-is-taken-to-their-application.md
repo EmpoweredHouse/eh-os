@@ -9,7 +9,7 @@ consulted: [the pre-PR review of the record: a correctness review and a security
 
 *Accepted by Emil on 6 November 2026, after the pre-PR review of the record changed it.*
 
-*Extended by [D-206](0206-an-invitation-into-the-installation-of-a-person-an-application-brought-in-asks-first-and-a-people-manager-may-mail-the-application-s-link-again.md) (accepted, 27 November 2026):* a people manager's resend makes one more invitation link, for the application environment of the person's latest one made through an application, and ends no link.
+*Extended by [D-207](0207-an-invitation-into-the-installation-of-a-person-an-application-brought-in-asks-first-and-a-people-manager-may-mail-the-application-s-link-again.md) (accepted, 27 November 2026):* a people manager's resend makes one more invitation link, for the application environment of the person's latest one made through an application, and ends no link.
 
 Extends [D-35](0035-people-join-by-invitation.md), whose invitation it changes, and
 [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), whose rules for ending and

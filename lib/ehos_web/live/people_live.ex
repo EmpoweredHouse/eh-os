@@ -78,7 +78,7 @@ defmodule EhosWeb.PeopleLive do
         </.button>
       </.form>
 
-      <%!-- D-206: the invitation of a person an application brought in waits until it is confirmed. --%>
+      <%!-- D-207: the invitation of a person an application brought in waits until it is confirmed. --%>
       <.notice :if={@inviting? and @confirming} id="invite-confirmation">
         <p>{invite_confirmation(@confirming.email)}</p>
         <div class="mt-3 flex flex-wrap gap-3">
@@ -196,7 +196,7 @@ defmodule EhosWeb.PeopleLive do
           >
             Reset password
           </.button>
-          <%!-- D-206: the application's link again, which binds nothing and ends no link. --%>
+          <%!-- D-207: the application's link again, which binds nothing and ends no link. --%>
           <.button
             :if={@mail? and @resendable?}
             id={"resend-invitation-#{@person.id}"}
@@ -417,7 +417,7 @@ defmodule EhosWeb.PeopleLive do
     invite(socket, email, name, false)
   end
 
-  # D-206: confirmed only for the address the warning named.
+  # D-207: confirmed only for the address the warning named.
   def handle_event("confirm_invite", _params, %{assigns: %{confirming: %{} = given}} = socket),
     do: invite(socket, given.email, given.name, true)
 
@@ -566,7 +566,7 @@ defmodule EhosWeb.PeopleLive do
          |> assign(:invite_form, invite_form())
          |> assign(:invitation_link, %{email: person.email, url: url})}
 
-      # D-206: the form keeps what was typed, and the warning asks beside it.
+      # D-207: the form keeps what was typed, and the warning asks beside it.
       {:error, :confirmation_required} ->
         {:noreply,
          socket
@@ -716,7 +716,7 @@ defmodule EhosWeb.PeopleLive do
 
   @doc """
   What the console and the API say when an invitation of a person an application brought in waits
-  to be confirmed (D-206), naming the person when the caller gave their address.
+  to be confirmed (D-207), naming the person when the caller gave their address.
   """
   @spec invite_confirmation(String.t() | nil) :: String.t()
   def invite_confirmation(email) do
@@ -730,7 +730,7 @@ defmodule EhosWeb.PeopleLive do
 
   @doc """
   What the console and the API say when a people manager's resend of an invitation is refused
-  (D-206).
+  (D-207).
   """
   @spec resend_refusal(atom()) :: String.t()
   def resend_refusal(:forbidden), do: manage_refusal()
@@ -764,7 +764,7 @@ defmodule EhosWeb.PeopleLive do
 
   def resend_refusal(:not_found), do: "That person no longer exists."
 
-  @doc "What the console says once EHOS sent the person their application's link again (D-206)."
+  @doc "What the console says once EHOS sent the person their application's link again (D-207)."
   @spec resend_sent(Person.t()) :: String.t()
   def resend_sent(%Person{} = person),
     do: "EHOS sent #{person.email} the invitation link of their application again."

@@ -1,5 +1,5 @@
 defmodule EhosWeb.InvitationFromAnApplicationTest do
-  # D-206: an invitation into the installation of a person an application brought in asks first,
+  # D-207: an invitation into the installation of a person an application brought in asks first,
   # and a people manager may mail that application's invitation link again, which binds nothing
   # and keeps where the link lands.
   use EhosWeb.ConnCase, async: true
@@ -17,7 +17,7 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
 
-  @moduletag evidence: "D-206"
+  @moduletag evidence: "D-207"
 
   setup do
     administrator = person_fixture()

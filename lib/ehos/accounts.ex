@@ -732,7 +732,7 @@ defmodule Ehos.Accounts do
   `hand_link: false` included,
   which then leaves them none until they are given another.
 
-  A person an application brought in (D-206) is not invited until the caller confirms it with
+  A person an application brought in (D-207) is not invited until the caller confirms it with
   `confirm: true`: the invitation binds `ehos.member`, so they may open the console, and ends the
   link the application sent, so the new one takes them to the console. Unconfirmed, it is refused
   as `:confirmation_required`; `resend_invitation/4` mails the application's link again instead.
@@ -885,7 +885,7 @@ defmodule Ehos.Accounts do
     end
   end
 
-  # D-206: inviting a person an application brought in binds ehos.member and ends the application's
+  # D-207: inviting a person an application brought in binds ehos.member and ends the application's
   # link, so it waits until the inviter says they mean it. A disabled person is refused after.
   defp confirmed(_email, true), do: :ok
 
@@ -898,7 +898,7 @@ defmodule Ehos.Accounts do
     end
   end
 
-  # D-206: someone who may not open the console and holds an application's role, or a link one sent.
+  # D-207: someone who may not open the console and holds an application's role, or a link one sent.
   defp brought_in_by_application?(person) do
     not Authority.console?(person) and
       (Authority.application_role?(person) or application_invitation(person) != nil)
@@ -906,7 +906,7 @@ defmodule Ehos.Accounts do
 
   @doc """
   Whether `person` has not joined and holds an invitation link made through an application that no
-  later invitation ended, expired or not: whom a people manager can send it again (D-206).
+  later invitation ended, expired or not: whom a people manager can send it again (D-207).
   """
   @spec invited_through_application?(Person.t()) :: boolean()
   def invited_through_application?(%Person{confirmed_at: nil} = person),
@@ -930,7 +930,7 @@ defmodule Ehos.Accounts do
 
   @doc """
   Mails `person`, invited through an application and not joined, that application's invitation link
-  again, for a caller who holds `ehos.people.manage` (D-206), and records the decision
+  again, for a caller who holds `ehos.people.manage` (D-207), and records the decision
   `person.invitation_resend`.
 
   The new link is made for the application environment of the person's latest invitation link made
@@ -997,7 +997,7 @@ defmodule Ehos.Accounts do
     end
   end
 
-  # D-206: a resend's limit is its own, apart from a reset's; it ends no link (D-163 point 1).
+  # D-207: a resend's limit is its own, apart from a reset's; it ends no link (D-163 point 1).
   defp resent(person, {application_id, environment_id} = target) do
     case link_hit("accounts:invitation_resends:#{person.id}") do
       {:allow, _count} ->

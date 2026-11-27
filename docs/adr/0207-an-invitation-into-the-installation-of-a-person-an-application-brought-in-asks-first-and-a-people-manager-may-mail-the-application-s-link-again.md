@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-206 · An invitation into the installation of a person an application brought in asks first, and a people manager may mail the application's link again
+# D-207 · An invitation into the installation of a person an application brought in asks first, and a people manager may mail the application's link again
 
 *Accepted by Emil on 27 November 2026.*
 
@@ -196,8 +196,8 @@ To be written with the code, as tests:
 Decided under #1470, step 7 of [Bugs before features](../plans/bugs-before-features.md). The
 discussion is on the issue.
 
-The rows of D-131 and D-163 in [the index](README.md) say "amended by D-206" and "extended by
-D-206".
+The rows of D-131 and D-163 in [the index](README.md) say "amended by D-207" and "extended by
+D-207".
 
 Revisit if an application's link should ever land somewhere else than the application that made
 it, or if people managers come to change a person's address, which D-163 says revisits a reset and

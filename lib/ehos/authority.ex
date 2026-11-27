@@ -427,7 +427,7 @@ defmodule Ehos.Authority do
 
   @doc """
   Whether `principal` holds a role in an application, as a grant through one binds (D-112): with
-  `console?/1`, what tells a person an application brought in (D-206).
+  `console?/1`, what tells a person an application brought in (D-207).
   """
   @spec application_role?(%{:id => Ecto.UUID.t(), optional(atom()) => term()}) :: boolean()
   def application_role?(%{id: principal_id}) do

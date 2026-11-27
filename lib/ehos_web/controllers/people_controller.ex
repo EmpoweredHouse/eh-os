@@ -167,7 +167,7 @@ defmodule EhosWeb.PeopleController do
 
   @doc """
   `POST /api/v1/people/:id/invitation-resend`: has EHOS mail an invited person the invitation link
-  of their application again, as the people page does (D-206), and answers `202` with the person
+  of their application again, as the people page does (D-207), and answers `202` with the person
   and `"delivery": "mailed"`. It binds nothing and ends no link. Without mail it is refused as
   `mail_required`.
   """
@@ -266,7 +266,7 @@ defmodule EhosWeb.PeopleController do
        "That is the last administrator of the platform. " <>
          "Bind ehos.administrator to another person first."}
 
-  # D-206: what the console's warning says, and how to confirm it here.
+  # D-207: what the console's warning says, and how to confirm it here.
   defp refusal(:confirmation_required),
     do:
       {:unprocessable_entity,
@@ -283,7 +283,7 @@ defmodule EhosWeb.PeopleController do
          "sign-in link would let you act as them. Ask a people manager who holds those roles, " <>
          "or the installation administrator, to invite them."}
 
-  # D-206: true confirms an invitation of a person an application brought in; absent, null or false
+  # D-207: true confirms an invitation of a person an application brought in; absent, null or false
   # asks, as an optional field left out or null is in this body.
   defp given_confirm(params) do
     case Map.get(params, "confirm") do
