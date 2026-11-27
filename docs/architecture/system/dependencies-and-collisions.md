@@ -14,8 +14,7 @@ When one application depends on another, a change to one can break the other: a 
 removed, an event it subscribes to no longer published, a name another already uses. The target is that
 EHOS sees what a change breaks in the applications that depend on it before it is deployed, from a
 graph of who depends on what, and refuses it, naming both sides: [D-16](../../ADR.md#d-16) decides the
-checks, and [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), proposed,
-designs them for published events. At a promotion,
+checks. At a promotion,
 [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) refuses a candidate that would stop publishing a name another application in
 that environment subscribes to, read from the graph documents deployments carry, unless someone who
 may approve both sides breaks it on purpose. D-20 draws the line between EHOS's two editions here:
