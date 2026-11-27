@@ -58,8 +58,8 @@ pipeline writes every document, which `ehosctl graph` reads
   what each deployment declared. EHOS asks no running application for them.
 - **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size, depth,
   the length of every list and the keys of every object; refused with its reasons, with the
-  deployment that carries it or the build that registers it, when a document is past a bound, not JSON, holds a NUL, has no `schema` of the
-  format's form, or, of version 1, is not a domain's, is a second for one domain, fails the format's
+  deployment that carries it or the build that registers it, when a document is past a bound, not
+  JSON, holds a NUL, has no `schema` of the format's form, or, of version 1, is not a domain's, is a second for one domain, fails the format's
   schema, or is published by a domain other than the application's or under a name that is
   not its application's. A well-formed document of another version of the format, such as a future
   `graph.v2`, is skipped and the deployment goes on, so a newer ehos_contract does not stop one by
