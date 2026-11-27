@@ -18,18 +18,21 @@ linked from the step's issue here.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The settings D-205 needs first | ☑ | [#1901](https://github.com/EmpoweredHouse/eh-os/issues/1901) |
-| 1 · ehos-tools records how the shared workflow is built | ◐ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191) |
+| 1 · ehos-tools records how the shared workflow is built | ☑ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191), [EmpoweredHouse/ehos-tools#1198](https://github.com/EmpoweredHouse/ehos-tools/pull/1198) |
 | 2 · The release workflow in ehos-tools | ☐ | |
 | 3 · ehos-tools releases through it | ☐ | |
 | 4 · eh-os releases through it | ☐ | |
 | 5 · ehos_contract releases through it | ☐ | |
 | 6 · A month later, measured | ☐ | |
 
-**Current:** step 0 is done: eh-os's `main` requires a pull request and its checks, and lets only
-administrators past it; every package tag in ehos-tools is protected. Step 1 is a `T-xx` record in
-ehos-tools.
+**Current:** steps 0 and 1 are done. eh-os's `main` requires a pull request and its checks, and lets
+only administrators past it; every package tag in ehos-tools is protected. ehos-tools'
+[T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)
+is accepted: the package `ehos_release`, a reusable workflow `ehos-release.yml` pinned by an
+`ehos_release-v*` tag, and an App per repository with its key in an environment `release-app`.
 
-**Next:** step 2, once the record of step 1 is accepted. Ask the user before a step starts.
+**Next:** step 2, which also adds `ehos_release-v*` to ehos-tools' two tag rulesets. Ask the user
+before a step starts.
 
 Steps 0 and 1 run side by side. Step 2 needs step 1's record. Step 3 needs step 2, and ends in a
 release of ehos-tools through the workflow, which steps 4 and 5 pin. Step 4 also needs step 0, since
