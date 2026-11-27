@@ -83,22 +83,25 @@ defmodule Ehos.RoleBindingsExpireLockTest do
 
   test "two removals at once remove a role binding and record it once", c do
     now = DateTime.utc_now(:second)
-    holder = Ehos.Unboxed.hold(fn -> :ok = Authority.lock_bindings() end)
+    test = self()
 
-    removals =
-      for _node <- 1..2 do
-        {removal, backend} = Ehos.Unboxed.async(fn -> RoleBindings.expire_ended(now) end)
-        await_waiting_on_lock(removal, backend)
-        removal
-      end
+    # The first removal holds the lock until its transaction commits; the second waits for it.
+    # Three connections at most, as the pool in CI has room for.
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, removed} = RoleBindings.expire_ended(now)
+        send(test, {:first, removed})
+      end)
 
+    {second, backend} = Ehos.Unboxed.async(fn -> RoleBindings.expire_ended(now) end)
+
+    await_waiting_on_lock(second, backend)
     Ehos.Unboxed.commit(holder)
 
-    assert removals
-           |> Task.await_many()
-           |> Enum.flat_map(fn {:ok, removed} -> removed end)
-           |> Enum.count(&(&1.id == c.binding.id)) == 1
+    assert_received {:first, first}
+    assert {:ok, again} = Task.await(second)
 
+    assert Enum.count(first ++ again, &(&1.id == c.binding.id)) == 1
     assert {[], [%Event{outcome: :allowed}]} = state(c.binding)
   end
 
