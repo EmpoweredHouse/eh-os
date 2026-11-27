@@ -39,7 +39,11 @@ defmodule Ehos.Applications.Manifest.Subscription do
     |> validate_not_own(application)
     |> validate_length(:consumers, min: 1, max: @max_consumers)
     |> Strict.refuse_null(:consumers)
-    |> Strict.validate_each_length(:consumers, "a consumer", @max_consumer)
+    # Ecto casts null into a list of strings as nil, which `refuse_null/2` has refused.
+    |> Strict.if_field_valid(
+      :consumers,
+      &Strict.validate_each_length(&1, :consumers, "a consumer", @max_consumer)
+    )
     |> Strict.if_field_valid(:consumers, &validate_consumers(&1, application))
     |> Strict.validate_unique(:consumers)
   end

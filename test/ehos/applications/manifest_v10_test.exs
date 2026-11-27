@@ -309,6 +309,9 @@ defmodule Ehos.Applications.ManifestV10Test do
       assert refused(events(v10(), [], [none])) ==
                ["needs.subscribes[0].consumers: should have at least 1 item(s)"]
 
+      assert refused(events(v10(), [], [%{@subscribed | "consumers" => [nil]}])) ==
+               ["needs.subscribes[0].consumers: must not contain null"]
+
       assert refused(events(v10(), [], [twice])) == [
                "needs.subscribes[0].consumers: lists ledger.entries:inbox:invoice_issued twice"
              ]
