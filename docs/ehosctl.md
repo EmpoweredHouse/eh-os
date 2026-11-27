@@ -32,7 +32,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
-| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel`; its answer names the schema of the application, which `ehosctl` sets as `search_path` |
+| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel`; its answer names the schema of the application, which `ehosctl` sets as `search_path`, and says in `ends_with_role_binding` whether the end of a role binding in production sets the session's end, which `ehosctl` says after EmpoweredHouse/ehos-tools#1164 |
 | GET | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions` |
 | GET | /api/v1/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions --mine` |
 | GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening; its answer names the schema of the application, as the answer that opens it does |
@@ -241,6 +241,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
 | role_binding.bind | `POST /api/v1/role-bindings` |
 | role_binding.bind_from_template | None of its own: the consequence of `POST /api/v1/deployments` that first puts a version in force in an ephemeral environment (D-161) |
+| role_binding.expire | None: the governance plane's own decision, removing a role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment once its end has passed (D-203) |
 | role_binding.expire_set | None: the release command's own decision at an upgrade, giving a role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment that has no end the installation's default end (D-203) |
 | role_binding.grant | `POST /api/v1/role-bindings/grants`, a workload's with a person's credential it exchanged; a person grants only through their application, never from `ehosctl` (#798); `ehosctl role-bindings list` shows who granted a binding, the rule and the application (D-112) |
 | role_binding.revoke | `DELETE /api/v1/role-bindings/grants/:person/:role`, as the grant (D-112) |

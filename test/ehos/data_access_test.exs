@@ -1132,6 +1132,120 @@ defmodule Ehos.DataAccessTest do
     end
   end
 
+  describe "a session in production and the end of its role binding" do
+    # D-203: a session never outlives the role binding it is held through.
+    @describetag evidence: "D-203"
+
+    setup c do
+      mock_create_session(c.watch, :applied, self())
+      person = person_fixture()
+
+      binding =
+        bind_role(person, "ehos.data_reader", {:application, c.application.id, c.production.id})
+
+      %{person: person, binding: binding}
+    end
+
+    test "ends at its role binding's end, less the clock margin, whatever it asked, and says so",
+         c do
+      binding_end = ends_in(c.binding, 1_800)
+
+      assert {:ok, %Session{} = session} =
+               open(c, c.person, c.production, %{"ttl" => 3_600})
+
+      assert session.expires_at == bound(binding_end)
+      assert session.ends_with_role_binding
+
+      assert [%Event{outcome: :allowed, details: details}] = events("data.session.open")
+      assert details["role_binding"] == c.binding.id
+      assert details["role_binding_expires_at"] == DateTime.to_iso8601(binding_end)
+      assert details["role_binding_reason"] == c.binding.reason
+    end
+
+    test "keeps the time it asked when its role binding ends later", c do
+      _binding_end = ends_in(c.binding, 7_200)
+
+      assert {:ok, %Session{} = session} = open(c, c.person, c.production, %{"ttl" => 600})
+
+      assert DateTime.diff(session.expires_at, session.opened_at) == 600
+      refute session.ends_with_role_binding
+    end
+
+    test "is refused when its role binding ends in less than a minute, and recorded", c do
+      binding_end = ends_in(c.binding, 69)
+
+      assert open(c, c.person, c.production) == {:error, {:binding_ends, binding_end}}
+
+      assert [%Event{outcome: :refused, reason: "binding_ends", details: details}] =
+               events("data.session.open")
+
+      assert details["role_binding_expires_at"] == DateTime.to_iso8601(binding_end)
+      assert Repo.all(Session) == []
+    end
+
+    test "has its end, and its object's, moved earlier when its role binding is shortened", c do
+      session = insert_session(c, c.person, environment_id: c.production.id)
+      kept = insert_session(c, reader(c))
+      binding_end = ends_in(c.binding, 600)
+      bound = bound(binding_end)
+      test = self()
+
+      Hammox.expect(ClusterMock, :end_session, fn name, at ->
+        send(test, {:moved, name, at})
+        :ok
+      end)
+
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{ended_at: nil, expires_at: ^bound, ends_with_role_binding: true} =
+               Repo.get!(Session, session.id)
+
+      assert_received {:moved, name, ^bound}
+      assert name == Session.object_name(session)
+      assert Repo.get!(Session, kept.id).expires_at == kept.expires_at
+
+      # A second pass finds nothing later than the role binding, and moves nothing.
+      assert :ok = DataAccess.revoke_unheld()
+      refute_received {:moved, _name, _at}
+    end
+
+    test "has its object's end moved again by the watch when the move failed", c do
+      session = insert_session(c, c.person, environment_id: c.production.id)
+      binding_end = ends_in(c.binding, 600)
+      bound = bound(binding_end)
+      test = self()
+
+      Hammox.expect(ClusterMock, :end_session, fn _name, _at -> {:error, :timeout} end)
+      assert :ok = DataAccess.revoke_unheld()
+
+      Hammox.expect(ClusterMock, :end_session, fn name, at ->
+        send(test, {:moved, name, at})
+        :ok
+      end)
+
+      assert :ok =
+               DataAccess.observed(%{
+                 "metadata" => %{"name" => Session.object_name(session)},
+                 "spec" => %{
+                   "role" => session.role,
+                   "end" => DateTime.to_iso8601(session.expires_at)
+                 },
+                 "status" => %{"conditions" => [condition("RoleApplied", "True")]}
+               })
+
+      assert_received {:moved, _name, ^bound}
+    end
+
+    test "ends as revoked once its role binding is removed", c do
+      session = insert_session(c, c.person, environment_id: c.production.id)
+      Repo.delete!(c.binding)
+
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{end_reason: :revoked} = Repo.get!(Session, session.id)
+    end
+  end
+
   describe "binding the data roles" do
     @tag evidence: "P-6"
     test "an application's administrator binds the reader in production, never the writer", c do
@@ -1196,6 +1310,16 @@ defmodule Ehos.DataAccessTest do
         Map.merge(request(), overrides),
         watch: c.watch
       )
+
+  # A role binding's end less the clock margin, as a session's end is kept.
+  defp bound(binding_end), do: DateTime.add(binding_end, -10_000_000, :microsecond)
+
+  # The role binding's end moved to `seconds` from now, to the second, as the database keeps it.
+  defp ends_in(binding, seconds) do
+    binding_end = DateTime.add(DateTime.utc_now(:second), seconds, :second)
+    binding |> Ecto.Changeset.change(expires_at: binding_end) |> Repo.update!()
+    binding_end
+  end
 
   defp request, do: %{"level" => "read", "verifier" => verifier(), "publicKey" => @public_key}
 

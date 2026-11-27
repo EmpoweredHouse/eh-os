@@ -469,12 +469,29 @@ defmodule Ehos.Authority do
           {:application, Ecto.UUID.t(), Ecto.UUID.t()}
         ) ::
           boolean()
-  def allowed_by_name?(nil, capability, _scope) do
+  def allowed_by_name?(principal, capability, scope),
+    do: holding_by_name(principal, capability, scope) != nil
+
+  @doc """
+  The role binding through which `principal` holds `capability` in a production environment,
+  `scope`, as `allowed_by_name?/3` decides it: of the role bindings that hold it there, the one
+  whose end is latest, or nil when none holds it. One query decides both whether the principal
+  holds it and when that ends: a data session in production ends with it (D-203).
+
+  For an agent, the agent's own role binding, held only where its owner holds the capability by
+  name too; a data session is a person's, so no session ends with an agent's.
+  """
+  @spec holding_by_name(
+          principal() | nil,
+          capability(),
+          {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+        ) :: RoleBinding.t() | nil
+  def holding_by_name(nil, capability, _scope) do
     _ = by_name!(capability)
-    false
+    nil
   end
 
-  def allowed_by_name?(
+  def holding_by_name(
         principal,
         capability,
         {:application, application_id, environment_id} = scope
@@ -482,12 +499,15 @@ defmodule Ehos.Authority do
       when is_binary(application_id) and is_binary(environment_id) do
     roles = Map.fetch!(@roles_by_name, by_name!(capability))
 
-    Delegate.impl_for(principal) == nil and
-      Repo.exists?(
+    if Delegate.impl_for(principal) == nil and owner_by_name?(principal, capability, scope) do
+      Repo.one(
         from b in granting_roles(principal, roles),
           where: b.application_id == ^application_id and b.environment_id == ^environment_id,
-          where: not is_nil(b.expires_at)
-      ) and owner_by_name?(principal, capability, scope)
+          where: not is_nil(b.expires_at),
+          order_by: [desc: b.expires_at],
+          limit: 1
+      )
+    end
   end
 
   defp by_name!(capability) when capability in @by_name_in_production, do: capability

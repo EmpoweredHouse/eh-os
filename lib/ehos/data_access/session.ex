@@ -7,6 +7,9 @@ defmodule Ehos.DataAccess.Session do
 
   `gone_at` is when its `EhosSession` was gone from the cluster: until then it counts in its
   instance's sessions' share (D-149).
+
+  `ends_with_role_binding` says that its end is the end of the role binding it is held through,
+  less the clock margin, earlier than what it asked or the session maximum (D-203).
   """
 
   use Ecto.Schema
@@ -44,6 +47,7 @@ defmodule Ehos.DataAccess.Session do
     field :opened_at, :utc_datetime_usec
     field :applied_at, :utc_datetime_usec
     field :expires_at, :utc_datetime_usec
+    field :ends_with_role_binding, :boolean, default: false
     field :ended_at, :utc_datetime_usec
     field :end_reason, Ecto.Enum, values: @end_reasons
     belongs_to :ended_by, Principal

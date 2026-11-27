@@ -131,6 +131,7 @@ defmodule EhosWeb.DataSessionController do
       state: Session.state(session),
       opened_at: session.opened_at,
       expires_at: session.expires_at,
+      ends_with_role_binding: session.ends_with_role_binding,
       ended_at: session.ended_at,
       end_reason: session.end_reason
     }
@@ -213,6 +214,12 @@ defmodule EhosWeb.DataSessionController do
   def message({:session_refused, said}, _application, _environment),
     do: "The operator ended the session before it opened: #{said}"
 
+  def message({:binding_ends, binding_end}, _application, _environment),
+    do:
+      "Your role binding there ends at #{DateTime.to_iso8601(binding_end)}, in less than a " <>
+        "minute, so EHOS opens no data session. Ask a person who manages role bindings there " <>
+        "to extend it."
+
   def message(:cluster_refused, _application, _environment),
     do: "The cluster did not take the data session. Try again later."
 
@@ -231,6 +238,9 @@ defmodule EhosWeb.DataSessionController do
 
   defp refused(conn, {:session_refused, _said} = reason, application, environment),
     do: refuse(conn, :conflict, :session_refused, message(reason, application, environment))
+
+  defp refused(conn, {:binding_ends, _end} = reason, application, environment),
+    do: refuse(conn, :conflict, :binding_ends, message(reason, application, environment))
 
   defp refused(conn, :forbidden_write, application, environment),
     do: refuse(conn, :forbidden, :forbidden, message(:forbidden_write, application, environment))

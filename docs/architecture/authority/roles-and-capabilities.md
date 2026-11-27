@@ -69,7 +69,8 @@ for a reason ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-ins
 [reaching an application's data](../operation/data-sessions.md)). Built in part, by [the plan that builds it](../../plans/production-data-access-ends.md): such
 a role binding is made with an end and grants nothing past it (`Ehos.Authority.unended/0`,
 `allowed_by_name?/3`), and a role binding that existed before gets the installation's default end at
-the upgrade, but the watch does not yet remove one past its end. A role the version in force no longer
+the upgrade; a role binding past its end is removed within a minute (`Ehos.RoleBindings.Expirer`),
+but the bindings page does not yet show its end and reason. A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 
