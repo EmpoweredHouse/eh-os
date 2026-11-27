@@ -433,7 +433,8 @@ defmodule Ehos.Authority do
   def application_role?(%{id: principal_id}) do
     Repo.exists?(
       from b in RoleBinding,
-        where: b.principal_id == ^principal_id and not is_nil(b.application_id)
+        where: b.principal_id == ^principal_id and not is_nil(b.application_id),
+        where: ^unended()
     )
   end
 

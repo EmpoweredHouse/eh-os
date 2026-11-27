@@ -94,6 +94,27 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
       assert [%{application_id: nil}] = invitations(c.client)
     end
 
+    test "asks for a person who holds an application's role, and no link from it", c do
+      person = unconfirmed_person_fixture()
+      bind_application_role(person, c, {"#{c.application}.client", nil})
+
+      assert invite(c, person.email, []) == {:error, :confirmation_required}
+    end
+
+    test "asks for a person who holds a link from an application, and no role", c do
+      {:ok, person, _token} = Accounts.invite_person_by_mail(unique_person_email(), c.target)
+
+      assert invite(c, person.email, []) == {:error, :confirmation_required}
+    end
+
+    # D-203: only a role binding to a production environment's data has an end.
+    test "asks nothing for a person whose role binding in an application has ended", c do
+      person = unconfirmed_person_fixture()
+      bind_application_role(person, c, {"ehos.data_reader", ~U[2026-01-01 00:00:00Z]})
+
+      assert {:ok, _person, :mailed} = invite(c, person.email, [])
+    end
+
     test "asks nothing for a new address", c do
       assert {:ok, _person, :mailed} = invite(c, unique_person_email(), [])
     end
@@ -266,6 +287,19 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
     })
 
     person
+  end
+
+  defp bind_application_role(person, c, {role, expires_at}) do
+    {application_id, environment_id} = c.target
+
+    Repo.insert!(%RoleBinding{
+      principal_id: person.id,
+      role: role,
+      application_id: application_id,
+      environment_id: environment_id,
+      expires_at: expires_at,
+      reason: if(expires_at, do: "a reason")
+    })
   end
 
   defp invite(c, email, opts) do
