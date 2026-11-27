@@ -21,30 +21,30 @@ either loses work without a word or lets someone in who should not be.
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
 | 6 · No one person puts unreviewed code into a release | Parked | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
-| 8 · OpenAPI describes no query the Plug cannot read | ☐ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618) |
+| 8 · OpenAPI describes no query the Plug cannot read | ☑ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618); [EmpoweredHouse/ehos_contract#695](https://github.com/EmpoweredHouse/ehos_contract/pull/695) |
 
-**Current:** steps 1, 2 and 3 are done. Step 1's two parts are done too: `eh_os_contract` warns at
+**Current:** steps 1, 2, 3 and 8 are done. Step 1's two parts are done too: `eh_os_contract` warns at
 boot when no `events` queue runs ([EmpoweredHouse/eh-os-contract#672](https://github.com/EmpoweredHouse/eh-os-contract/pull/672)), released in
 eh-os-contract 0.16.0, and the change reached applications in `ehos_app` 0.38.0. Step 4's code is on
 `main` in eh-os, ehos-tools, eh-os-contract and ehos-ledger, D-197 is accepted, and no repository
 secret holds the key any more; the key is only in eh-os's `ci-app` environment.
 
 **Next:** step 4 closes when an administrator of the organization revokes the three old keys of the
-App and narrows the App to the repositories that CI still reads, as #1394 lists. Step 8 needs no
-decision and may start. Steps 5 and 7 wait for a decision of the user; step 6 stays parked.
+App and narrows the App to the repositories that CI still reads, as #1394 lists. Steps 5 and 7
+wait for a decision of the user; on 27 November 2026 the user chose not to turn on immutable
+releases yet (#1392). Step 6 stays parked.
 
 **To continue in a new session**, on 27 November 2026 every change of this plan is on `main` in its
 repository, and no branch holds unmerged work. Do these in order:
 
 1. Read this table, then #1394's last comment for the administrator's steps of step 4. When they
    are done, close #1394, mark step 4 ☑ here, and archive the sessions of step 4.
-2. Start step 8 in eh-os-contract from its section below and
-   [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618).
-3. Ask the user for the decisions of steps 5 and 7. The questions are in their sections below and on
+2. Ask the user for the decisions of steps 5 and 7. The questions are in their sections below and on
    #1392 and #1470.
-4. Two things are left outside the table. Steps 2 and 3 reach installations only with the next
-   release of EHOS, which is after 0.31.0 (`docs/releases.md`). Nobody saw the keeper's pod pull
-   EHOS's image from GHCR on a real installation yet.
+3. Three things are left outside the table. Steps 2 and 3 reach installations only with the next
+   release of EHOS, which is after 0.31.0 (`docs/releases.md`). Step 8's refusal reaches
+   applications only with the next release of `eh_os_contract`, after 0.16.0. Nobody saw the
+   keeper's pod pull EHOS's image from GHCR on a real installation yet.
 
 The plan closes when steps 1 to 5, 7 and 8 are ☑, or when the user drops one of them.
 
