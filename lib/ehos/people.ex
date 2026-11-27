@@ -122,7 +122,16 @@ defmodule Ehos.People do
   for the mail.
   """
   @spec resend_invitation(Scope.t() | nil, Person.t(), (String.t() -> String.t())) ::
-          {:ok, Person.t()} | {:error, atom()}
+          {:ok, Person.t()}
+          | {:error,
+             :forbidden
+             | :mail_required
+             | :disabled
+             | :not_found
+             | :joined
+             | :no_application_invitation
+             | :too_many_links
+             | :not_mailed}
   def resend_invitation(scope, %Person{} = person, url_fun),
     do: Accounts.resend_invitation(scope, person, url_fun, &application_name/1)
 

@@ -283,9 +283,11 @@ defmodule EhosWeb.PeopleController do
          "sign-in link would let you act as them. Ask a people manager who holds those roles, " <>
          "or the installation administrator, to invite them."}
 
-  # D-206: true confirms an invitation of a person an application brought in; absent or false asks.
+  # D-206: true confirms an invitation of a person an application brought in; absent, null or false
+  # asks, as an optional field left out or null is in this body.
   defp given_confirm(params) do
-    case Map.get(params, "confirm", false) do
+    case Map.get(params, "confirm") do
+      nil -> {:ok, false}
       confirm when is_boolean(confirm) -> {:ok, confirm}
       _other -> {:error, "confirm must be true or false"}
     end

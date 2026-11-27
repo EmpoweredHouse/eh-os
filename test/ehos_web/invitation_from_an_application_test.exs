@@ -141,6 +141,13 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
       assert [%{application_id: nil}] = invitations(c.client)
     end
 
+    test "asks for a confirm of null, as for none", c do
+      conn =
+        c.conn |> as(c.admin) |> post("/api/v1/people", %{email: c.client.email, confirm: nil})
+
+      assert json_response(conn, 422)["error"] == "confirmation_required"
+    end
+
     test "answers 422 for a confirm that is not true or false", c do
       conn =
         c.conn |> as(c.admin) |> post("/api/v1/people", %{email: c.client.email, confirm: "yes"})
@@ -182,6 +189,13 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
       {:ok, view, _html} = c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
 
       refute has_element?(view, "#resend-invitation-#{person.id}")
+    end
+
+    test "is not offered for a disabled person", c do
+      {:ok, {disabled, _tokens}} = Accounts.disable_person(Scope.for_person(c.admin), c.client)
+      {:ok, view, _html} = c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{disabled.id}")
+
+      refute has_element?(view, "#resend-invitation-#{disabled.id}")
     end
 
     test "through the API answers 202 with the person, and never the link", c do
