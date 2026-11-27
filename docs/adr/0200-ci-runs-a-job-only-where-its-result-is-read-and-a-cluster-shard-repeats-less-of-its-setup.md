@@ -12,6 +12,8 @@ consulted: []
 [D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)
 and [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md).*
 
+*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* Cluster does not run on a pull request into an integration branch; it runs on the pull request that merges that branch into `main`.
+
 ## Context and problem statement
 
 The repository is private, so every minute CI runs is paid (D-74). From 1 to 25 November 2026
