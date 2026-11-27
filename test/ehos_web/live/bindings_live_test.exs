@@ -343,6 +343,31 @@ defmodule EhosWeb.BindingsLiveTest do
       assert_patch(view, ~p"/bindings/#{grace.id}")
     end
 
+    test "says that it extended a role binding past its end that EHOS has not removed yet", c do
+      grace = person_fixture()
+      ended = live_binding(c, grace, "ehos.data_reader", DateTime.add(DateTime.utc_now(), -60))
+      view = open_principal(c.conn, c.administrator, grace)
+
+      view |> element("#extend-#{ended.id}") |> render_click()
+
+      html =
+        view
+        |> form("#bind-form",
+          binding: %{
+            scope: c.live_scope,
+            roles: ["ehos.data_reader"],
+            duration: "1",
+            reason: "Close support ticket 4711 after the refund"
+          }
+        )
+        |> render_submit()
+
+      # The same row, given a new end: the role binding was extended, not made.
+      %RoleBinding{expires_at: ends} = Repo.get!(RoleBinding, ended.id)
+      assert html =~ "You extended the role binding ehos.data_reader. It ends #{Format.at(ends)}."
+      refute html =~ "You bound"
+    end
+
     test "opens the form with nothing chosen for a place the binder does not manage", c do
       grace = person_fixture()
       reader = live_binding(c, grace, "ehos.data_reader", DateTime.add(DateTime.utc_now(), 600))
@@ -367,7 +392,9 @@ defmodule EhosWeb.BindingsLiveTest do
       application_id: c.app,
       environment_id: c.live.id,
       expires_at: expires_at && DateTime.truncate(expires_at, :second),
-      reason: if(expires_at, do: "Check the invoices of support ticket 4711")
+      reason: if(expires_at, do: "Check the invoices of support ticket 4711"),
+      # Bound earlier than the test's own bind, as a role binding to extend is.
+      inserted_at: DateTime.add(DateTime.utc_now(:second), -3_600)
     })
   end
 
