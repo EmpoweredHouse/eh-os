@@ -9,7 +9,7 @@ consulted: []
 
 *Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* in eh-os, the release job also stops when no run of CI on `main` passed every tier of the cluster tests on the release's commit.
 
-*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* `main` keeps the last released version, with no `-dev`, and a build says what it is by its commit; a workflow opens one release pull request from changelog fragments, which replace `## [Unreleased]`, and tags its merge; each repository's release job stays.
+*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* `main` keeps the last released version, with no `-dev`, and a build says what it is by its commit, which `GET /api/v1` reports beside its `version`; `requires.ehosctl` names a released `ehosctl`, released before EHOS raises it; a workflow opens one release pull request from changelog fragments, which replace `## [Unreleased]`, and tags its merge; each repository's release job stays.
 
 ## Context and problem statement
 

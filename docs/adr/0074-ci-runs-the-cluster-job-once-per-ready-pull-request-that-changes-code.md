@@ -19,10 +19,10 @@ Cluster passed on its head, and a merge that touches those paths starts Cluster 
 
 *Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* Cluster on a pull request runs only when D-176's gate waits for it, and on a push to `main` the code jobs run only when the push changes code, as on a pull request.
 
+*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* Cluster does not run on a pull request into an integration branch; it runs on the pull request that merges that branch into `main`.
+
 Takes up what [D-25](0025-one-repository-for-specification-and-code.md) left open: "CI can skip
 code jobs for changes under `docs/` alone".
-
-*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* Cluster does not run on a pull request into an integration branch, only on the pull request that merges that branch into `main`.
 
 ## Context and problem statement
 
