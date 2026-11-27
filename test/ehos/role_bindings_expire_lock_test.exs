@@ -75,7 +75,9 @@ defmodule Ehos.RoleBindingsExpireLockTest do
     await_waiting_on_lock(expiring, backend)
     Ehos.Unboxed.commit(holder)
 
-    assert Task.await(expiring) == {:ok, []}
+    # Only this test's role binding counts: the removal takes every ended one it finds.
+    assert {:ok, removed} = Task.await(expiring)
+    refute Enum.any?(removed, &(&1.id == c.binding.id))
     assert {[%RoleBinding{}], []} = state(c.binding)
   end
 
@@ -94,8 +96,8 @@ defmodule Ehos.RoleBindingsExpireLockTest do
 
     assert removals
            |> Task.await_many()
-           |> Enum.map(fn {:ok, removed} -> length(removed) end)
-           |> Enum.sort() == [0, 1]
+           |> Enum.flat_map(fn {:ok, removed} -> removed end)
+           |> Enum.count(&(&1.id == c.binding.id)) == 1
 
     assert {[], [%Event{outcome: :allowed}]} = state(c.binding)
   end
