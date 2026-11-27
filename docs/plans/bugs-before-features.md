@@ -40,8 +40,10 @@ repository, and no branch holds unmerged work. Do these in order:
    are done, close #1394, mark step 4 ☑ here, and archive the sessions of step 4.
 2. Ask the user for step 5's decision when they take it up again (#1392).
 3. Three things are left outside the table. Steps 2, 3 and 7 reach installations only with the
-   next release of EHOS, which is after 0.31.0, and step 7's `ehosctl people resend-invitation`
-   only with the next release of `ehosctl` (`docs/releases.md`). Step 8's refusal reaches
+   next release of EHOS. It is 0.33.0, since the tag `v0.32.0` exists without a release, and on 27
+   November 2026 the user held it until the production data access plan and
+   [EmpoweredHouse/ehos-tools#1164](https://github.com/EmpoweredHouse/ehos-tools/issues/1164) are
+   done. Step 7's side of `ehosctl` is in `ehosctl` 0.51.0 already. Step 8's refusal reaches
    applications only with the next release of `eh_os_contract`, after 0.16.0. Nobody saw the
    keeper's pod pull EHOS's image from GHCR on a real installation yet.
 
