@@ -179,7 +179,11 @@ receive those names there. A version that drops a name drops it.
 
 **The enforcement point.** The bus adapter is EHOS's code. It runs in the data plane, beside the
 applications, never in the governance plane. EHOS gives it, per environment, the applications there
-and the publications and subscriptions each has in force.
+and the publications and subscriptions each has in force. It runs outside each application, on the
+path of every message: a workload never holds a credential that publishes to the transport or
+consumes from it directly, so a defect in an application, or a relay it writes itself, cannot
+pass around it. Whatever part of it a library loads into the application's program only hands
+messages to it and checks nothing. The record that chooses the transport says how it is placed so.
 
 - It accepts a publish from an application only under a versioned name its version in force
   publishes there, and only with the fields approved for that name. A message that carries
@@ -247,9 +251,10 @@ the answer, and it gets its own record before the roadmap's second application. 
   so that the receiver knows the sender ([G-2](../ADR.md#g-2), unbuilt). It also needs a checkpoint
   per subscriber in each publisher, and retries. That is a broker's work, written by hand.
 - **NATS JetStream.** It has durable consumers, deduplication on the message id, and per-account
-  subject permissions. Those permissions can enforce which subjects, and so which names, an
-  application may publish to and consume; they do not read a payload, so the check of field names
-  stays the adapter's. Separate accounts per environment give FM-22. The cost is a stateful component in
+  subject permissions. Those permissions can enforce which subjects, and so which names, a client
+  may publish to and consume, if the JetStream API subjects that create consumers are limited too or
+  only the adapter creates them. They do not read a payload, so the check of field names stays the
+  adapter's, which holds the credentials. Separate accounts per environment give FM-22. The cost is a stateful component in
   the distribution chart and its operation.
 
 **Cross-application runs.** A run that spans two applications is correlated by `correlation_id` and
