@@ -23,15 +23,15 @@ either loses work without a word or lets someone in who should not be.
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
 | 8 · OpenAPI describes no query the Plug cannot read | ☐ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618) |
 
-**Current:** steps 1, 2 and 3 are done. Step 1 left two parts, listed on
-[EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424): the
-engine's warning at boot in eh-os-contract waits for the user's go, and the change reaches
-applications with the next release of `ehos_app` and `ehosctl`.
+**Current:** steps 1, 2 and 3 are done. Step 1's two parts are done too: `eh_os_contract` warns at
+boot when no `events` queue runs ([EmpoweredHouse/eh-os-contract#672](https://github.com/EmpoweredHouse/eh-os-contract/pull/672)), released in
+eh-os-contract 0.16.0, and the change reached applications in `ehos_app` 0.38.0. Step 4's code is on
+`main` in eh-os, ehos-tools, eh-os-contract and ehos-ledger, D-197 is accepted, and no repository
+secret holds the key any more; the key is only in eh-os's `ci-app` environment.
 
-**Next:** step 4's code is on `main`, and D-197 is accepted. It stays ◐ until an administrator
-of the organization moves the key into the `ci-app` environment, narrows the App and rotates its
-key, as #1394 lists; ehos-tools, eh-os-contract and ehos-ledger hold the same key and need the same
-change before the rotation protects anything.
+**Next:** step 4 closes when an administrator of the organization revokes the three old keys of the
+App and narrows the App to the repositories that CI still reads, as #1394 lists. Step 8 needs no
+decision and may start. Steps 5 and 7 wait for a decision of the user; step 6 stays parked.
 
 The steps fall in four groups:
 
