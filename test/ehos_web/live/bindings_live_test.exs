@@ -186,6 +186,8 @@ defmodule EhosWeb.BindingsLiveTest do
       |> render_submit()
 
       assert_patch(view, ~p"/bindings")
+      assert has_element?(view, "#flash-info", "You bound ehos.data_reader.")
+      refute has_element?(view, "#flash-info", "You extended")
 
       assert %RoleBinding{reason: "Check the invoices of support ticket 4711", expires_at: ends} =
                Repo.get_by!(RoleBinding, principal_id: grace.id)
@@ -426,9 +428,7 @@ defmodule EhosWeb.BindingsLiveTest do
       application_id: c.app,
       environment_id: c.live.id,
       expires_at: expires_at && DateTime.truncate(expires_at, :second),
-      reason: if(expires_at, do: "Check the invoices of support ticket 4711"),
-      # Bound earlier than the test's own bind, as a role binding to extend is.
-      inserted_at: DateTime.add(DateTime.utc_now(:second), -3_600)
+      reason: if(expires_at, do: "Check the invoices of support ticket 4711")
     })
   end
 

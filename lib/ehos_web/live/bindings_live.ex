@@ -719,10 +719,7 @@ defmodule EhosWeb.BindingsLive do
         terms =
           if encoded in socket.assigns.production_scopes, do: terms(params), else: %{}
 
-        # D-203: a role binding made before this second was there already, so it was extended.
-        started = DateTime.utc_now(:second)
-        decided = decide(socket, principal_id, binding_scope, keys, terms)
-        bound(socket, params, decided, started)
+        bound(socket, params, decide(socket, principal_id, binding_scope, keys, terms))
     end
   end
 
@@ -852,16 +849,14 @@ defmodule EhosWeb.BindingsLive do
 
   # What was bound is said, and why the rest was refused, each sentence once; what was refused or
   # not asked stays chosen. Once nothing was, back to where the form was opened from.
-  defp bound(socket, params, decided, started) do
+  defp bound(socket, params, decided) do
     made = for {_key, role, {:ok, binding}} <- decided, do: {role, binding}
     refused = for {key, role, {:error, reason}} <- decided, do: {key, role, reason}
     not_asked = for {key, _role, :not_asked} <- decided, do: key
     scope = socket.assigns.current_scope
 
-    # D-203: what the decision did, not what the form read before it: a role binding that ends
-    # and was there before this bind was extended.
-    {extended, made} =
-      Enum.split_with(made, fn {_role, binding} -> extended?(binding, started) end)
+    # D-203: what the decision did, not what the form read before it.
+    {extended, made} = Enum.split_with(made, fn {_role, binding} -> binding.extended end)
 
     socket = flash_bound(socket, scope, made, extended)
 
@@ -918,11 +913,6 @@ defmodule EhosWeb.BindingsLive do
 
   defp reason_field(_socket, :invalid_duration), do: :duration
   defp reason_field(_socket, _reason), do: :roles
-
-  defp extended?(%{expires_at: nil}, _started), do: false
-
-  defp extended?(%{inserted_at: inserted_at}, started),
-    do: DateTime.compare(inserted_at, started) == :lt
 
   # D-203: a role binding bound again was extended; its new end is said.
   defp extended_said(extended) do

@@ -75,10 +75,12 @@ The roles bound to the caller and to their agents, as My roles lists them:
   entry ([D-161](adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)),
   `{"template", "by"}`: the template's name, marked `(removed)` when it is removed, and who set the
   entry, or null for someone EHOS no longer names; null otherwise. Such a role gives no right to grant roles through the application.
-- `expires_at`: when a role binding of `ehos.data_reader` or `ehos.data_writer` in a production
-  environment ends; null for every other role binding, which has no end. One past its end grants
-  nothing, and EHOS removes it within a minute. The reason that it was given for shows only where
-  role bindings are managed ([D-203](adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)).
+- `expires_at`: when the role binding ends, in ISO 8601 UTC, or null if it has no end. Only a
+  role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment has an end.
+  Such a role binding with no end opens no data. A role binding past its end grants nothing, and
+  EHOS removes it within a minute. The response does not give the reason for the role binding: the
+  role bindings page shows it to a person who manages role bindings there
+  ([D-203](adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)).
 
 ## `GET /api/v1/me/applications`
 

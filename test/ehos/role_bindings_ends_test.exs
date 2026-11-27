@@ -187,6 +187,8 @@ defmodule Ehos.RoleBindingsEndsTest do
                )
 
       assert again.id == first.id
+      # The console says which one it extended, and which one it made.
+      assert {first.extended, again.extended} == {false, true}
       assert again.granted_by_id == other.id
       assert again.reason == "Close the audit of the year 2026"
       assert_ends_in(again, before, 2 * @day)

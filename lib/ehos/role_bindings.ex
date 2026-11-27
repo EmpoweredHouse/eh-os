@@ -510,7 +510,13 @@ defmodule Ehos.RoleBindings do
       set: [expires_at: ends.expires_at, reason: ends.reason, granted_by_id: binder.id]
     )
     |> taken_over(
-      %{binding | expires_at: ends.expires_at, reason: ends.reason, granted_by_id: binder.id},
+      %{
+        binding
+        | expires_at: ends.expires_at,
+          reason: ends.reason,
+          granted_by_id: binder.id,
+          extended: true
+      },
       %{
         "replaced_expires_at" => binding.expires_at && DateTime.to_iso8601(binding.expires_at),
         "replaced_reason" => binding.reason,

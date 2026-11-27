@@ -62,11 +62,11 @@ GitHub (`docs/releases.md`).
   both. To extend or shorten one through the API, bind the same role to the same person there
   again. Other role bindings are as before.
 - The role bindings page shows when a role binding of `ehos.data_reader` or `ehos.data_writer` in
-  a production environment ends, and its reason. **My roles** and `GET /api/v1/me/roles`, in
-  `expires_at`, show when it ends. Such a role binding with no end shows that it opens no data, and
-  one past its end that it grants nothing. To extend one, select **Extend role binding** in its row,
-  then choose a new duration and reason. The data sessions pages say when a session ends with its
-  role binding.
+  a production environment ends, and its reason. **My roles** shows when such a role binding ends,
+  and `GET /api/v1/me/roles` gives its end in `expires_at`. If such a role binding has no end, it
+  opens no data. If its end has passed, it grants nothing. To extend one, select **Extend role
+  binding** in its row, then choose a new duration and reason. The data sessions pages say when a
+  session ends with its role binding.
 - **Breaking:** In a production environment, only a role binding of `ehos.data_reader` or
   `ehos.data_writer` there opens the data of an application, and only until its end. A role
   binding past its end opens nothing. `ehos.administrator` and `ehos.application_administrator`
