@@ -32,7 +32,8 @@ defmodule Ehos.Release do
 
   @doc """
   Runs every pending migration for every repository, then registers the chart's data resources
-  (`register_resources/0`) and records the version of EHOS that runs (`record_installed/0`).
+  (`register_resources/0`), gives role bindings to production data that have no end one
+  (`end_unended_production/0`), and records the version of EHOS that runs (`record_installed/0`).
 
   It first waits, for up to three minutes, until the database answers, so an init container that
   starts beside a new database waits for it instead of crashing into the kubelet's back-off.
@@ -63,6 +64,7 @@ defmodule Ehos.Release do
 
     if repo == Ehos.Repo do
       :ok = register_resources()
+      :ok = end_unended_production()
       :ok = record_installed()
     end
 
@@ -180,6 +182,22 @@ defmodule Ehos.Release do
     "The chart marks #{Ehos.Resources.listed(names)} gone, which resource bindings of " <>
       "environments that are not removed name. Remove each such environment, or unbind it, " <>
       "first: its data there is kept. Then upgrade again."
+  end
+
+  @doc """
+  Gives each role binding to a production environment's data that has no end the installation's
+  default end, and says how many got one (`Ehos.RoleBindings.end_unended_production/0`, D-203).
+  `bin/migrate` runs it after the migrations, so an upgrade does not keep a role binding that never
+  ends, and a role binding that already has an end keeps it.
+  """
+  @spec end_unended_production() :: :ok
+  def end_unended_production do
+    case Ehos.RoleBindings.end_unended_production() do
+      {:ok, 0} -> :ok
+      {:ok, count} -> Logger.info("Role bindings to production data given an end: #{count}")
+    end
+
+    :ok
   end
 
   @doc """

@@ -137,6 +137,44 @@ defmodule Ehos.DataAccessTest do
       assert {:ok, %Session{}} = open(c, named, c.production)
     end
 
+    @tag evidence: "D-203"
+    test "in production, never from a wider role bound there, which still opens one elsewhere",
+         c do
+      mock_create_session(c.watch, :applied, self())
+
+      for role <- ["ehos.administrator", "ehos.application_administrator"] do
+        person = person_fixture()
+        bind_role(person, role, {:application, c.application.id, c.production.id})
+        bind_role(person, role, {:application, c.application.id, c.staging.id})
+
+        assert open(c, person, c.production) == {:error, :forbidden}, role
+        assert {:ok, %Session{}} = open(c, person, c.staging)
+      end
+    end
+
+    @tag evidence: "D-203"
+    test "in production, never from a data role's role binding past its end or with none", c do
+      ended = person_fixture()
+      unended = person_fixture()
+
+      for {person, expires_at, reason} <- [
+            {ended, DateTime.utc_now(:second), "Check the invoices of ticket 4711"},
+            {unended, nil, nil}
+          ] do
+        Repo.insert!(%Ehos.Authority.RoleBinding{
+          principal_id: person.id,
+          role: "ehos.data_reader",
+          application_id: c.application.id,
+          environment_id: c.production.id,
+          expires_at: expires_at,
+          reason: reason
+        })
+      end
+
+      assert open(c, ended, c.production) == {:error, :forbidden}
+      assert open(c, unended, c.production) == {:error, :forbidden}
+    end
+
     test "in production, an agent holds by name only where its owner holds by name too", c do
       owner = person_fixture()
       bind_role(owner, "ehos.data_reader", {:application, c.application.id})
@@ -985,6 +1023,24 @@ defmodule Ehos.DataAccessTest do
       assert %Session{ended_at: nil} = Repo.get!(Session, kept.id)
     end
 
+    @tag evidence: "D-203"
+    test "in production, is ended as revoked once its role binding's end has passed", c do
+      person = person_fixture()
+
+      binding =
+        bind_role(person, "ehos.data_reader", {:application, c.application.id, c.production.id})
+
+      session = insert_session(c, person, environment_id: c.production.id)
+
+      assert :ok = DataAccess.revoke_unheld()
+      assert %Session{ended_at: nil} = Repo.get!(Session, session.id)
+
+      binding |> Ecto.Changeset.change(expires_at: DateTime.utc_now(:second)) |> Repo.update!()
+      assert :ok = DataAccess.revoke_unheld()
+
+      assert %Session{end_reason: :revoked} = Repo.get!(Session, session.id)
+    end
+
     test "is ended once its person is disabled", c do
       person = reader(c)
       session = insert_session(c, person)
@@ -1108,6 +1164,11 @@ defmodule Ehos.DataAccessTest do
 
       assert RoleBindings.included_by([{:platform, "ehos.administrator"}], at, "ehos.data_reader") ==
                nil
+
+      # D-203: nor beside a wider role, or the writer, bound there by name.
+      for role <- ["ehos.administrator", "ehos.application_administrator", "ehos.data_writer"] do
+        assert RoleBindings.included_by([{at, role}], at, "ehos.data_reader") == nil, role
+      end
 
       assert RoleBindings.included_by([{:platform, "ehos.administrator"}], at, "ehos.log_reader") ==
                {:platform, "ehos.administrator"}

@@ -58,13 +58,13 @@ defmodule Ehos.RoleBindings do
   @manage "ehos.role_binding.manage"
   @administrator "ehos.administrator"
 
-  # D-203: the roles whose role binding in a production environment ends and has a reason.
-  @expiring_roles ["ehos.data_reader", "ehos.data_writer"]
   # D-203: a role binding to production data lasts at least an hour, and its reason is one line.
   @min_duration 3_600
   @reason_length 10..500
   @reason_max_bytes 2_000
   @not_one_line ~r/[\p{C}\x{2028}\x{2029}]/u
+  # D-203: the reason of an end the release command gives a role binding made before ends existed.
+  @upgrade_reason "Bound before bindings at production had an end (D-203)"
 
   @type refusal ::
           :forbidden
@@ -305,6 +305,55 @@ defmodule Ehos.RoleBindings do
   def production_durations, do: Settings.current().production_binding()
 
   @doc """
+  Gives each role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment
+  that has no end the installation's default end, counted from now, and a reason that says why,
+  and records `role_binding.expire_set` for each (D-203). The release command runs it after the
+  migrations, on every start of a governance plane, so a role binding made before ends existed, or
+  by an older pod during a rolling upgrade, gets one.
+
+  It is one update under D-47's lock with its records in the same transaction: two pods starting
+  together record each role binding once, and a role binding that has an end keeps it. Returns how
+  many got one.
+  """
+  @spec end_unended_production() :: {:ok, non_neg_integer()}
+  def end_unended_production do
+    %{default_duration: duration} = production_durations()
+
+    Repo.transact(fn ->
+      :ok = Authority.lock_bindings()
+      expires_at = DateTime.add(DateTime.utc_now(:second), duration, :second)
+      production = from e in Environment, where: e.type == :production, select: e.id
+
+      # An update_all, not a changeset per row: its `where` decides against a pod doing the same.
+      {count, ended} =
+        Repo.update_all(
+          from(b in RoleBinding,
+            where: b.role in ^Authority.production_data_roles(),
+            where: is_nil(b.expires_at),
+            where: b.environment_id in subquery(production),
+            select: b
+          ),
+          set: [expires_at: expires_at, reason: @upgrade_reason]
+        )
+
+      for binding <- ended do
+        _event =
+          Audit.allowed!(Scope.release(), "role_binding.expire_set",
+            scope: scope_of(binding),
+            subject_id: binding.principal_id,
+            details: %{
+              "role" => binding.role,
+              "expires_at" => DateTime.to_iso8601(expires_at),
+              "reason" => @upgrade_reason
+            }
+          )
+      end
+
+      {:ok, count}
+    end)
+  end
+
+  @doc """
   Whether a role binding of `role` in `environment` ends and has a reason: `ehos.data_reader` or
   `ehos.data_writer` in a production environment (D-203).
   """
@@ -317,7 +366,7 @@ defmodule Ehos.RoleBindings do
   (D-203): `ehos.data_reader` or `ehos.data_writer`.
   """
   @spec expiring_role?(String.t()) :: boolean()
-  def expiring_role?(role), do: role in @expiring_roles
+  def expiring_role?(role), do: role in Authority.production_data_roles()
 
   # D-203: only these two roles, bound in one production environment, end and have a reason.
   defp expiring_at?(role, {:application, _application, %Environment{} = environment}),
@@ -1030,7 +1079,8 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   Which roles the principal `principal_id` holds where, inside every scope where the caller manages
-  bindings: only the scope and the role, for a form that shows them as bound (#715).
+  bindings: only the scope and the role, for a form that shows them as bound (#715). A role
+  binding past its end holds nothing, so it is left out (D-203).
   """
   @spec held_roles(Scope.t() | nil, Ecto.UUID.t()) :: [{Authority.scope(), String.t()}]
   def held_roles(scope, principal_id) do
@@ -1043,6 +1093,7 @@ defmodule Ehos.RoleBindings do
           from b in RoleBinding,
             where: b.principal_id == ^principal_id,
             where: ^within,
+            where: ^Authority.unended(),
             select: {b.application_id, b.environment_id, b.role}
         )
         |> Enum.map(fn {application_id, environment_id, role} ->
@@ -1057,9 +1108,9 @@ defmodule Ehos.RoleBindings do
   grants all that `role` grants at `place`: a role that includes `role` (`Ehos.Authority.included_roles/1`),
   held at `place` or at a scope that contains it, or `role` itself held at a scope that contains
   `place`. A binding of `role` at `place` then adds nothing. A role that reads or writes data,
-  bound at an environment, is included only by one held there: production counts no wider
-  binding for it (D-149), and this function does not know which environments are production, so
-  it says so of every environment.
+  bound at an environment, is included by none: production counts no wider binding for it
+  (D-149), nor another role bound there, and its own role binding there ends (D-203). This
+  function does not know which environments are production, so it says so of every environment.
   The nearest place wins, then the first role by name; nil when none, as for every role of an
   application.
   """
@@ -1071,23 +1122,22 @@ defmodule Ehos.RoleBindings do
       {outer, other} != {place, role} and
         (other == role or role in Authority.included_roles(other)) and
         Authority.contains?(outer, place) and
-        not by_name?(role, place, outer)
+        not by_name?(role, place)
     end)
     |> Enum.min_by(fn {outer, other} -> {-depth(outer), other} end, fn -> nil end)
   end
 
-  # D-149: a role that reads or writes data, bound at an environment, holds in production only
-  # from a binding there. Which environment is production is not known here, so a wider binding
-  # never makes it redundant in any environment.
-  defp by_name?(role, {:application, _application_id, _environment_id} = place, outer)
-       when outer != place,
-       do:
-         Enum.any?(
-           Authority.by_name_in_production(),
-           &(&1 in Map.get(Authority.roles(), role, []))
-         )
+  # D-149, D-203: a role that reads or writes data, bound at an environment, holds in production
+  # only from its own role binding there, until it ends. Which environment is production is not
+  # known here, so no other role binding makes it redundant in any environment.
+  defp by_name?(role, {:application, _application_id, _environment_id}),
+    do:
+      Enum.any?(
+        Authority.by_name_in_production(),
+        &(&1 in Map.get(Authority.roles(), role, []))
+      )
 
-  defp by_name?(_role, _place, _outer), do: false
+  defp by_name?(_role, _place), do: false
 
   defp depth(:platform), do: 0
   defp depth({:application, _application_id}), do: 1

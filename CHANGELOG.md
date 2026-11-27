@@ -61,6 +61,15 @@ GitHub (`docs/releases.md`).
   binding without a reason. The role bindings page and `POST /api/v1/role-bindings` ask for
   both. To extend or shorten one through the API, bind the same role to the same person there
   again. Other role bindings are as before.
+- **Breaking:** In a production environment, only a role binding of `ehos.data_reader` or
+  `ehos.data_writer` there opens the data of an application, and only until its end. A role
+  binding past its end opens nothing. `ehos.administrator` and `ehos.application_administrator`
+  bound in a production environment stop opening its data at once, and keep their other
+  capabilities. To reach the data, bind one of the two data roles with a reason. At the upgrade,
+  EHOS gives each role binding of the two data roles in production that has no end the default
+  end, `dataAccess.productionBinding.defaultDuration`, counted from the upgrade. The audit record
+  shows each one as `role_binding.expire_set`. Bind the role again before that end to keep the
+  access.
 
 ### Fixed
 

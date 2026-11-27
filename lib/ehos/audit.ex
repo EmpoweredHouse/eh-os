@@ -76,6 +76,9 @@ defmodule Ehos.Audit do
     "role_binding.read" => "Read the role bindings (recorded only when refused)",
     "role_binding.bind" => "Bind a role",
     "role_binding.unbind" => "Remove a role binding",
+    "role_binding.expire_set" =>
+      "Give a role binding to a production environment's data that had no end the " <>
+        "installation's default end, at an upgrade (D-203)",
     "role_binding.bind_from_template" =>
       "Bind roles in an ephemeral environment from its environment template's role entries",
     "manifest.read" => "Read an application's versions (recorded only when refused)",

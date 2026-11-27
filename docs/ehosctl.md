@@ -241,6 +241,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
 | role_binding.bind | `POST /api/v1/role-bindings` |
 | role_binding.bind_from_template | None of its own: the consequence of `POST /api/v1/deployments` that first puts a version in force in an ephemeral environment (D-161) |
+| role_binding.expire_set | None: the release command's own decision at an upgrade, giving a role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment that has no end the installation's default end (D-203) |
 | role_binding.grant | `POST /api/v1/role-bindings/grants`, a workload's with a person's credential it exchanged; a person grants only through their application, never from `ehosctl` (#798); `ehosctl role-bindings list` shows who granted a binding, the rule and the application (D-112) |
 | role_binding.revoke | `DELETE /api/v1/role-bindings/grants/:person/:role`, as the grant (D-112) |
 | role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |

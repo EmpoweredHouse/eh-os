@@ -19,13 +19,32 @@ defmodule Ehos.AuthorityFixtures do
         {:application, application_id, environment_id} -> {application_id, environment_id}
       end
 
-    Ehos.Repo.insert!(%RoleBinding{
-      principal_id: principal.id,
-      role: role,
-      application_id: application_id,
-      environment_id: environment_id
-    })
+    Ehos.Repo.insert!(
+      struct!(
+        %RoleBinding{
+          principal_id: principal.id,
+          role: role,
+          application_id: application_id,
+          environment_id: environment_id
+        },
+        ends(role, environment_id)
+      )
+    )
   end
+
+  # D-203: a data role bound in a production environment ends, as binding it in the console makes
+  # it; a day from now, so a test reads it as in force. A test of one with no end inserts it.
+  defp ends(role, environment_id) when is_binary(environment_id) do
+    if role in Ehos.Authority.production_data_roles() and
+         Ehos.Repo.get!(Environments.Environment, environment_id).type == :production,
+       do: [
+         expires_at: DateTime.add(DateTime.utc_now(:second), 86_400),
+         reason: "Bound by a test fixture"
+       ],
+       else: []
+  end
+
+  defp ends(_role, nil), do: []
 
   @doc """
   A person who may open the platform's environments and resources (D-82) and do nothing there:

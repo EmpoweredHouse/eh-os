@@ -67,8 +67,9 @@ of `ehos.data_reader` or `ehos.data_writer` at that environment, which ends on i
 for a reason ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md),
 [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md);
 [reaching an application's data](../operation/data-sessions.md)). Built in part, by [the plan that builds it](../../plans/production-data-access-ends.md): such
-a role binding is made with an end and a reason, but it still grants after its end, and any role
-that holds them, bound at that environment, still grants them there. A role the version in force no longer
+a role binding is made with an end and grants nothing past it (`Ehos.Authority.unended/0`,
+`allowed_by_name?/3`), and a role binding that existed before gets the installation's default end at
+the upgrade, but the watch does not yet remove one past its end. A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 
