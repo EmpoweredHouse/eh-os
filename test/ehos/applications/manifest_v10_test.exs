@@ -372,10 +372,8 @@ defmodule Ehos.Applications.ManifestV10Test do
       assert refused(put_in(v9, ["offers", "publishes"], [@published])) ==
                [~s(offers: "publishes" is not a field of ehos.manifest/v9)]
 
-      assert Enum.any?(
-               refused(put_in(v9, ["needs", "subscribes"], [@subscribed])),
-               &(&1 =~ "subscribes")
-             )
+      assert refused(put_in(v9, ["needs", "subscribes"], [@subscribed])) ==
+               ["needs.subscribes: is not a field of ehos.yaml/v1"]
     end
 
     test "a utility service publishes and subscribes to nothing" do

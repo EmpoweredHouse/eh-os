@@ -44,32 +44,27 @@ defmodule Ehos.Applications.Manifest.Offers do
     |> cast(params, [])
     |> Strict.refuse_unknown(params, keys(schema), schema)
     |> cast_declarations(application, schema)
-    |> cast_publications(application, schema)
+    |> publications(application, schema)
+  end
+
+  defp publications(changeset, application, schema) do
+    if Strict.events?(schema),
+      do:
+        Strict.cast_at_most(
+          changeset,
+          changeset.params,
+          :publishes,
+          @max_publications,
+          "publications",
+          &cast_publications(&1, application, schema)
+        ),
+      else: changeset
   end
 
   defp cast_publications(changeset, application, schema) do
-    if Strict.events?(schema) do
-      changeset
-      |> cast_embed(:publishes, with: &Publication.changeset(&1, &2, application, schema))
-      |> Strict.validate_unique_names(:publishes)
-      |> validate_publications_count()
-    else
-      changeset
-    end
-  end
-
-  defp validate_publications_count(changeset) do
-    case changeset |> get_field(:publishes) |> length() do
-      count when count > @max_publications ->
-        add_error(
-          changeset,
-          :publishes,
-          "lists #{count} publications; at most #{@max_publications} are accepted"
-        )
-
-      _count ->
-        changeset
-    end
+    changeset
+    |> cast_embed(:publishes, with: &Publication.changeset(&1, &2, application, schema))
+    |> Strict.validate_unique_names(:publishes)
   end
 
   @doc false

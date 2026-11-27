@@ -105,6 +105,26 @@ defmodule Ehos.Applications.Manifest.Strict do
     end)
   end
 
+  # A list of declarations longer than `max` is refused by its length, and none of its entries is
+  # cast: a 1 MiB document can hold tens of thousands of them.
+  @spec cast_at_most(
+          Ecto.Changeset.t(),
+          map(),
+          atom(),
+          pos_integer(),
+          String.t(),
+          (Ecto.Changeset.t() -> Ecto.Changeset.t())
+        ) :: Ecto.Changeset.t()
+  def cast_at_most(changeset, params, field, max, what, cast) do
+    case Map.get(params, Atom.to_string(field)) do
+      list when is_list(list) and length(list) > max ->
+        add_error(changeset, field, "lists #{length(list)} #{what}; at most #{max} are accepted")
+
+      _within ->
+        cast.(changeset)
+    end
+  end
+
   # D-41: the first manifest version that names the events an application publishes and
   # subscribes to.
   @events_from 10

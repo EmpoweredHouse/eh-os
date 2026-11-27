@@ -439,7 +439,7 @@ A publication:
 | `name` | yes | The versioned name: the application's name, dotted segments of lowercase letters, digits and underscores, and `.v` with a version from 1, such as `clinic.visit_closed.v1`. At most 255 characters |
 | `fields` | yes | The fields the event carries, each `{"name", "type"}`. At most 100, no name twice. It may be empty |
 | `fields[].name` | yes | Lowercase letters, digits and underscores, starting with a letter. At most 63 characters |
-| `fields[].type` | yes | The field's type as the contract declares it, such as `id` or `timestamp`. Printable ASCII characters, at most 255. EHOS compares and shows the type, and does not read it |
+| `fields[].type` | yes | The field's type as the contract declares it, such as `id` or `timestamp`. Printable ASCII characters with no space at either end, at most 255. EHOS compares and shows the type, and does not read it |
 | `idempotent_on` | no | The fields that make two deliveries of the event one fact. Each is one of `fields`, once |
 
 A subscription:

@@ -253,18 +253,17 @@ defmodule Ehos.Applications.Manifest.V2 do
   # D-41: from v10, `needs` also holds keys the contracts add, which `ehos.yaml` does not have and
   # `read_subscribes/1` reads. A `needs` left with nothing is no `needs`. In an earlier version they
   # stay, and `ehos.yaml` refuses them as keys it does not have.
-  defp without_contract_needs(%{"needs" => %{} = needs} = data, schema) do
-    if Strict.events?(schema) do
-      case Map.drop(needs, @contract_needs) do
-        empty when empty == %{} -> Map.delete(data, "needs")
-        rest -> Map.put(data, "needs", rest)
-      end
-    else
-      data
+  defp without_contract_needs(data, schema),
+    do: if(Strict.events?(schema), do: drop_contract_needs(data), else: data)
+
+  defp drop_contract_needs(%{"needs" => %{} = needs} = data) do
+    case Map.drop(needs, @contract_needs) do
+      empty when empty == %{} -> Map.delete(data, "needs")
+      rest -> Map.put(data, "needs", rest)
     end
   end
 
-  defp without_contract_needs(data, _schema), do: data
+  defp drop_contract_needs(data), do: data
 
   @doc """
   Reads `needs.subscribes` of a v10 or later manifest (D-41), as

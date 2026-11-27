@@ -50,24 +50,18 @@ defmodule Ehos.Applications.Manifest.Subscriptions do
         )
   end
 
-  defp cast_subscriptions(changeset, _params, application, schema, false = _service?) do
-    changeset
-    |> cast_embed(:subscribes, with: &Subscription.changeset(&1, &2, application, schema))
-    |> Strict.validate_unique_names(:subscribes)
-    |> validate_count()
-  end
-
-  defp validate_count(changeset) do
-    case changeset |> get_field(:subscribes) |> length() do
-      count when count > @max_subscriptions ->
-        add_error(
-          changeset,
-          :subscribes,
-          "lists #{count} subscriptions; at most #{@max_subscriptions} are accepted"
-        )
-
-      _count ->
+  defp cast_subscriptions(changeset, params, application, schema, false = _service?) do
+    Strict.cast_at_most(
+      changeset,
+      params,
+      :subscribes,
+      @max_subscriptions,
+      "subscriptions",
+      fn changeset ->
         changeset
-    end
+        |> cast_embed(:subscribes, with: &Subscription.changeset(&1, &2, application, schema))
+        |> Strict.validate_unique_names(:subscribes)
+      end
+    )
   end
 end

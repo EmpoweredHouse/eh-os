@@ -1195,7 +1195,7 @@ defmodule Ehos.Applications do
   defp publications_changed(from, to) do
     for {name, now} <- Enum.sort(to),
         was = from[name],
-        was != nil and was != now,
+        was != now,
         do: publication_change(name, was, now)
   end
 

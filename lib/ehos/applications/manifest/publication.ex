@@ -38,13 +38,18 @@ defmodule Ehos.Applications.Manifest.Publication do
     |> Strict.refuse_unknown(params, ~w(name fields idempotent_on), schema)
     |> validate_required([:name])
     |> Strict.validate_event_name(:name, application)
-    |> cast_embed(:fields, with: &PublishedField.changeset(&1, &2, schema))
+    |> Strict.cast_at_most(params, :fields, @max_fields, "fields", &cast_fields(&1, schema))
     |> validate_fields_given(params)
-    |> Strict.validate_unique_names(:fields)
-    |> validate_at_most(:fields, @max_fields, "fields")
+    |> validate_length(:idempotent_on, max: @max_fields)
     |> Strict.refuse_null(:idempotent_on)
     |> Strict.validate_unique(:idempotent_on)
-    |> validate_carried()
+    |> Strict.if_field_valid(:fields, &validate_carried/1)
+  end
+
+  defp cast_fields(changeset, schema) do
+    changeset
+    |> cast_embed(:fields, with: &PublishedField.changeset(&1, &2, schema))
+    |> Strict.validate_unique_names(:fields)
   end
 
   # An event may carry no field, so `[]` is given; Ecto's `required` would refuse it as missing.
@@ -57,16 +62,6 @@ defmodule Ehos.Applications.Manifest.Publication do
         :fields,
         "is required: the fields the event carries, which may be none"
       )
-
-  defp validate_at_most(changeset, field, max, what) do
-    case changeset |> get_field(field) |> length() do
-      count when count > max ->
-        add_error(changeset, field, "lists #{count} #{what}; at most #{max} are accepted")
-
-      _count ->
-        changeset
-    end
-  end
 
   # D-04: the fields that make two deliveries one fact are among those the event carries.
   defp validate_carried(changeset) do

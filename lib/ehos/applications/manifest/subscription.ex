@@ -17,6 +17,8 @@ defmodule Ehos.Applications.Manifest.Subscription do
 
   @max_consumers 20
   @max_consumer 255
+  # `<contract id>:inbox:<name>`, a contract id being a namespace and dotted snake_case segments.
+  @consumer ~r/\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*\z/
 
   @primary_key false
   embedded_schema do
@@ -61,14 +63,14 @@ defmodule Ehos.Applications.Manifest.Subscription do
 
   # A consumer is an inbox of one of the application's contracts, whose id is under its namespace.
   defp validate_consumers(changeset, application) when is_binary(application) do
-    format = ~r/\A#{Regex.escape(application)}(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*\z/
-
-    Strict.validate_each_format(
-      changeset,
-      :consumers,
-      format,
-      "is not <contract id>:inbox:<name>, with a contract id under #{application}"
-    )
+    validate_change(changeset, :consumers, fn :consumers, consumers ->
+      for consumer <- consumers,
+          not (String.starts_with?(consumer, application <> ".") and consumer =~ @consumer),
+          do:
+            {:consumers,
+             "#{consumer} is not <contract id>:inbox:<name>, with a contract id under " <>
+               application}
+    end)
   end
 
   defp validate_consumers(changeset, _application), do: changeset
