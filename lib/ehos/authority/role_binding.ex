@@ -43,6 +43,8 @@ defmodule Ehos.Authority.RoleBinding do
     field :expires_at, :utc_datetime
     field :reason, :string
     field :sign_in_links_ended, :integer, virtual: true, default: 0
+    # D-203: set when a bind gave an existing role binding a new end and reason.
+    field :extended, :boolean, virtual: true, default: false
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
