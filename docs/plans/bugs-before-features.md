@@ -17,7 +17,7 @@ either loses work without a word or lets someone in who should not be.
 | 1 · A generated project runs the queue of its effects and timers | ☑ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424); [EmpoweredHouse/ehos-tools#1104](https://github.com/EmpoweredHouse/ehos-tools/pull/1104) |
 | 2 · The log-in form limits failed attempts | ☑ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385); [#1833](https://github.com/EmpoweredHouse/eh-os/pull/1833) |
 | 3 · The keeper pulls a private image and sweeps every instance | ☑ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604); [#1830](https://github.com/EmpoweredHouse/eh-os/pull/1830) |
-| 4 · A branch cannot read the key of the CI GitHub App | ◐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394); [#1841](https://github.com/EmpoweredHouse/eh-os/pull/1841), [#1842](https://github.com/EmpoweredHouse/eh-os/pull/1842), [#1844](https://github.com/EmpoweredHouse/eh-os/pull/1844), [#1849](https://github.com/EmpoweredHouse/eh-os/pull/1849); waits for an administrator to move and rotate the key |
+| 4 · A branch cannot read the key of the CI GitHub App | ◐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394); [#1841](https://github.com/EmpoweredHouse/eh-os/pull/1841), [#1842](https://github.com/EmpoweredHouse/eh-os/pull/1842), [#1844](https://github.com/EmpoweredHouse/eh-os/pull/1844), [#1849](https://github.com/EmpoweredHouse/eh-os/pull/1849); waits for an administrator to revoke the old keys and narrow the App |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
 | 6 · No one person puts unreviewed code into a release | Parked | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
 | 7 · A console invitation does not end an application's invitation without a word | ☐ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470) |
@@ -32,6 +32,21 @@ secret holds the key any more; the key is only in eh-os's `ci-app` environment.
 **Next:** step 4 closes when an administrator of the organization revokes the three old keys of the
 App and narrows the App to the repositories that CI still reads, as #1394 lists. Step 8 needs no
 decision and may start. Steps 5 and 7 wait for a decision of the user; step 6 stays parked.
+
+**To continue in a new session**, on 27 November 2026 every change of this plan is on `main` in its
+repository, and no branch holds unmerged work. Do these in order:
+
+1. Read this table, then #1394's last comment for the administrator's steps of step 4. When they
+   are done, close #1394, mark step 4 ☑ here, and archive the sessions of step 4.
+2. Start step 8 in eh-os-contract from its section below and
+   [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618).
+3. Ask the user for the decisions of steps 5 and 7. The questions are in their sections below and on
+   #1392 and #1470.
+4. Two things are left outside the table. Steps 2 and 3 reach installations only with the next
+   release of EHOS, which is after 0.31.0 (`docs/releases.md`). Nobody saw the keeper's pod pull
+   EHOS's image from GHCR on a real installation yet.
+
+The plan closes when steps 1 to 5, 7 and 8 are ☑, or when the user drops one of them.
 
 The steps fall in four groups:
 
