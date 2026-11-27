@@ -26,6 +26,7 @@ defmodule Ehos.People do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.People.Agreements
@@ -105,9 +106,41 @@ defmodule Ehos.People do
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
-             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
+             :forbidden
+             | :joined
+             | :confirmation_required
+             | :beyond_inviter
+             | :disabled
+             | :not_mailed
+             | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun, opts \\ []),
     do: Accounts.invite_person(scope, email, magic_link_url_fun, &RoleBindings.covers?/2, opts)
+
+  @doc """
+  Mails an invited person their application's invitation link again, for a caller who holds
+  `ehos.people.manage` (D-207): `Ehos.Accounts.resend_invitation/4`, with the application's name
+  for the mail.
+  """
+  @spec resend_invitation(Scope.t() | nil, Person.t(), (String.t() -> String.t())) ::
+          {:ok, Person.t()}
+          | {:error,
+             :forbidden
+             | :mail_required
+             | :disabled
+             | :not_found
+             | :joined
+             | :no_application_invitation
+             | :too_many_links
+             | :not_mailed}
+  def resend_invitation(scope, %Person{} = person, url_fun),
+    do: Accounts.resend_invitation(scope, person, url_fun, &application_name/1)
+
+  defp application_name(application_id) do
+    case Applications.get_applications([application_id]) do
+      [application] -> application.name
+      [] -> nil
+    end
+  end
 
   # D-81: an application's workload reads what a holder of ehos.people.read does (D-80): it is
   # never listed the disabled, which needs ehos.people.manage, and reads one by id as a reader does;

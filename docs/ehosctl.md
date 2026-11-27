@@ -125,6 +125,7 @@ words, starting with "None:".
 | POST | /api/v1/people/:id/disable | `ehosctl people disable` |
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
 | POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844) |
+| POST | /api/v1/people/:id/invitation-resend | `ehosctl people resend-invitation` (D-207, eh-os#1470) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
@@ -222,6 +223,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | person.email_change | None: an address changes by the link mailed to it, opened in the browser |
 | person.email_change_request | None: an address changes in the browser, with the link mailed to it |
 | person.enable | `POST /api/v1/people/:id/enable` |
+| person.invitation_resend | `POST /api/v1/people/:id/invitation-resend` |
 | person.invite | `POST /api/v1/people` |
 | person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | person.password_reset | `POST /api/v1/people/:id/password-reset` |

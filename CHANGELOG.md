@@ -11,6 +11,12 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A people manager can send the invitation of an application again, from the page of an invited
+  person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
+  `ehosctl people resend-invitation`. EHOS mails a new link that opens the same application. The
+  roles of the person do not change, and the link before it still works. `ehosctl` needs a
+  release with the command.
+
 - An application can keep its data in a PostgreSQL database that the company runs outside the
   installation, such as one on Cloud SQL. List it in `dataResources.external`, or with
   `ehosctl resources add-database`, and bind it in an environment. EHOS checks the database, makes
@@ -39,6 +45,11 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- **Breaking:** if an application invited a person, an invitation of them from the console or
+  the API now asks first. EHOS says that the person can then open the console, and that the link
+  from the application stops working. Before, EHOS did both without a word (#1470). The API refuses as
+  `confirmation_required` until the request sends `"confirm": true`. `ehosctl people invite` asks,
+  and takes `--yes`, in a release with the change.
 - **Breaking:** `GET` and `DELETE /api/v1/sessions/:id` now answer 403, not 404, for an id that
   names no session when the caller may open or manage data sessions nowhere, as for an application
   that does not exist. A caller who may open or manage a session somewhere still gets 404.

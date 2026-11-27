@@ -57,6 +57,8 @@ defmodule Ehos.Audit do
     "person.password_change" => "Change one's own password",
     "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
+    "person.invitation_resend" =>
+      "Have EHOS mail an invited person the invitation link of their application again",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",

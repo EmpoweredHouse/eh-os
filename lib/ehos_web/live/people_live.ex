@@ -78,6 +78,23 @@ defmodule EhosWeb.PeopleLive do
         </.button>
       </.form>
 
+      <%!-- D-207: the invitation of a person an application brought in waits until it is confirmed. --%>
+      <.notice :if={@inviting? and @confirming} id="invite-confirmation">
+        <p>{invite_confirmation(@confirming.email)}</p>
+        <div class="mt-3 flex flex-wrap gap-3">
+          <.button variant="primary" id="confirm-invite" phx-click="confirm_invite">
+            Invite into the installation
+          </.button>
+          <.button
+            :if={@mail?}
+            id="resend-instead"
+            phx-click="resend_invitation"
+          >
+            Send the invitation of the application again
+          </.button>
+        </div>
+      </.notice>
+
       <.notice :if={@inviting? and @invitation_link} id="invitation-link">
         <p>
           This installation does not send email. Give this link to {@invitation_link.email}. The
@@ -92,6 +109,7 @@ defmodule EhosWeb.PeopleLive do
         name_form={@name_form}
         self?={@editing.id == @current_scope.person.id}
         mail?={@mail?}
+        resendable?={@resendable?}
       />
 
       <.table :if={not @inviting? and is_nil(@editing)} id="people" rows={@streams.people}>
@@ -121,6 +139,7 @@ defmodule EhosWeb.PeopleLive do
   attr :name_form, Phoenix.HTML.Form, required: true
   attr :self?, :boolean, required: true
   attr :mail?, :boolean, required: true
+  attr :resendable?, :boolean, required: true
 
   # One person, for a people manager: their name, then their terminals and their sign-in. One's own
   # sign-in is not offered: disabling oneself is refused.
@@ -153,6 +172,10 @@ defmodule EhosWeb.PeopleLive do
           If you reset the password of this person, EHOS sends them a link that sets a new one.
           Their password works until they use the link.
         <% end %>
+        <%= if @mail? and @resendable? do %>
+          An application invited this person. If you send the invitation again, EHOS sends them a
+          new link to that application. Their roles do not change.
+        <% end %>
         If you sign out the terminals of this person, their commands stop within 10 minutes. They
         can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
         included. They cannot sign in until a people manager enables them again.
@@ -172,6 +195,15 @@ defmodule EhosWeb.PeopleLive do
             data-confirm={"Send #{@person.email} a link that sets a new password? Their password works until they set a new one."}
           >
             Reset password
+          </.button>
+          <%!-- D-207: the application's link again, which binds nothing and ends no link. --%>
+          <.button
+            :if={@mail? and @resendable?}
+            id={"resend-invitation-#{@person.id}"}
+            phx-click="resend_invitation"
+            phx-value-id={@person.id}
+          >
+            Send invitation again
           </.button>
           <%!-- D-89: a person's terminals signed out, without disabling them. --%>
           <.button
@@ -270,6 +302,8 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:name_form, name_form(%Person{}))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
+     |> assign(:confirming, nil)
+     |> assign(:resendable?, false)
      |> assign(:inviting?, false)
      |> assign(:claims, 0)
      # D-163: a password reset is mailed only, so it is offered only with mail.
@@ -293,13 +327,19 @@ defmodule EhosWeb.PeopleLive do
       :inviting ->
         {:noreply,
          socket
-         |> assign(inviting?: true, page_title: "Invite a person", invitation_link: nil)
+         |> assign(
+           inviting?: true,
+           page_title: "Invite a person",
+           invitation_link: nil,
+           confirming: nil
+         )
          |> assign(:invite_form, invite_form())}
 
       {:editing, %Person{} = person} ->
         {:noreply,
          socket
          |> assign(editing: person, page_title: person.email)
+         |> assign(:resendable?, Accounts.invited_through_application?(person))
          |> assign(:name_form, name_form(person))}
 
       {:editing, nil} ->
@@ -374,28 +414,27 @@ defmodule EhosWeb.PeopleLive do
         _none -> nil
       end
 
+    invite(socket, email, name, false)
+  end
+
+  # D-207: confirmed only for the address the warning named.
+  def handle_event("confirm_invite", _params, %{assigns: %{confirming: %{} = given}} = socket),
+    do: invite(socket, given.email, given.name, true)
+
+  def handle_event("resend_invitation", params, socket) do
     scope = socket.assigns.current_scope
-    socket = assign(socket, :invitation_link, nil)
 
-    case People.invite_person(scope, email, &url(~p"/people/log-in/#{&1}"), name: name) do
-      {:ok, person, :mailed} ->
-        {:noreply,
-         socket
-         |> put_flash(
-           :info,
-           "You invited #{person.email}. EHOS sent them a sign-in link by email."
-         )
-         |> push_patch(to: ~p"/people")}
-
-      # The link is shown once, on the form, for the person inviting to pass on.
-      {:ok, person, {:link, url}} ->
-        {:noreply,
-         socket
-         |> assign(:invite_form, invite_form())
-         |> assign(:invitation_link, %{email: person.email, url: url})}
-
-      {:error, reason} ->
-        {:noreply, invite_refused(socket, reason, %{"email" => email, "name" => name})}
+    with {:ok, id} <- person_id(params, socket.assigns.confirming),
+         {:ok, person} <- Accounts.person_to_manage(scope, "person.invitation_resend", id),
+         {:ok, person} <-
+           People.resend_invitation(scope, person, &url(~p"/people/log-in/#{&1}")) do
+      {:noreply,
+       socket
+       |> assign(:confirming, nil)
+       |> put_flash(:info, resend_sent(person))
+       |> push_patch(to: ~p"/people")}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, resend_refusal(reason))}
     end
   end
 
@@ -504,6 +543,54 @@ defmodule EhosWeb.PeopleLive do
 
   # D-39: an event without an id, as a crafted one can be, changes nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp invite(socket, email, name, confirm) do
+    scope = socket.assigns.current_scope
+    socket = assign(socket, invitation_link: nil, confirming: nil)
+    opts = [name: name, confirm: confirm]
+
+    case People.invite_person(scope, email, &url(~p"/people/log-in/#{&1}"), opts) do
+      {:ok, person, :mailed} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "You invited #{person.email}. EHOS sent them a sign-in link by email."
+         )
+         |> push_patch(to: ~p"/people")}
+
+      # The link is shown once, on the form, for the person inviting to pass on.
+      {:ok, person, {:link, url}} ->
+        {:noreply,
+         socket
+         |> assign(:invite_form, invite_form())
+         |> assign(:invitation_link, %{email: person.email, url: url})}
+
+      # D-207: the form keeps what was typed, and the warning asks beside it.
+      {:error, :confirmation_required} ->
+        {:noreply,
+         socket
+         |> assign(:invite_form, invite_form(%{"email" => email, "name" => name}))
+         |> assign(:confirming, %{email: email, name: name})}
+
+      {:error, reason} ->
+        {:noreply, invite_refused(socket, reason, %{"email" => email, "name" => name})}
+    end
+  end
+
+  # From a person's view by id, or from the warning by the address it named, which only a people
+  # manager's refused invitation sets: an address an event sends would tell a reader who exists,
+  # the disabled included, before the capability is asked (D-80).
+  defp person_id(%{"id" => id}, _confirming) when is_binary(id), do: {:ok, id}
+
+  defp person_id(_params, %{email: email}) do
+    case Accounts.get_person_by_email(email) do
+      %Person{id: id} -> {:ok, id}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp person_id(_malformed, nil), do: {:error, :not_found}
 
   # The person changed: on their own view if it is theirs that is open, and in the list only while
   # it is shown, since it is read again on the way back to it.
@@ -626,6 +713,61 @@ defmodule EhosWeb.PeopleLive do
 
   def reset_sent(%Person{} = person),
     do: "EHOS sent #{person.email} a link that sets a new password."
+
+  @doc """
+  What the console and the API say when an invitation of a person an application brought in waits
+  to be confirmed (D-207), naming the person when the caller gave their address.
+  """
+  @spec invite_confirmation(String.t() | nil) :: String.t()
+  def invite_confirmation(email) do
+    who = email || "this person"
+
+    "An application invited #{who}. If you invite them into the installation, they can open " <>
+      "the EHOS console. The link from the application stops working, and their new link opens " <>
+      "the console. To keep the link to the application, send the invitation of the " <>
+      "application again."
+  end
+
+  @doc """
+  What the console and the API say when a people manager's resend of an invitation is refused
+  (D-207).
+  """
+  @spec resend_refusal(atom()) :: String.t()
+  def resend_refusal(:forbidden), do: manage_refusal()
+
+  def resend_refusal(:mail_required),
+    do:
+      "EHOS did not send the invitation again. This installation does not send email, and the " <>
+        "link goes only to the person."
+
+  def resend_refusal(:disabled),
+    do: "EHOS did not send the invitation again. The person is disabled. Enable them first."
+
+  def resend_refusal(:joined),
+    do:
+      "EHOS did not send the invitation again. The person has joined already. They can ask " <>
+        "for a sign-in link on the sign-in page."
+
+  def resend_refusal(:no_application_invitation),
+    do:
+      "EHOS did not send the invitation again. No application invited this person, or a later " <>
+        "invitation ended its link. Invite the person, or ask the application to give them " <>
+        "their role again."
+
+  def resend_refusal(:too_many_links),
+    do:
+      "EHOS did not send the invitation again. People managers sent it 3 times in the last " <>
+        "hour. Try again later."
+
+  def resend_refusal(:not_mailed),
+    do: "EHOS did not send the link. The email server did not take it. Send the invitation again."
+
+  def resend_refusal(:not_found), do: "That person no longer exists."
+
+  @doc "What the console says once EHOS sent the person their application's link again (D-207)."
+  @spec resend_sent(Person.t()) :: String.t()
+  def resend_sent(%Person{} = person),
+    do: "EHOS sent #{person.email} the invitation link of their application again."
 
   defp refusal(:forbidden, _email), do: manage_refusal()
 
