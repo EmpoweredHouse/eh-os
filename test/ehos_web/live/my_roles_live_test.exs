@@ -10,7 +10,9 @@ defmodule EhosWeb.MyRolesLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Format
 
   @moduletag evidence: "D-31"
 
@@ -62,7 +64,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     ends = DateTime.add(DateTime.utc_now(:second), 3_600)
 
     reader =
-      Repo.insert!(%Ehos.Authority.RoleBinding{
+      Repo.insert!(%RoleBinding{
         principal_id: grace.id,
         role: "ehos.data_reader",
         application_id: version.application_id,
@@ -72,7 +74,7 @@ defmodule EhosWeb.MyRolesLiveTest do
       })
 
     writer =
-      Repo.insert!(%Ehos.Authority.RoleBinding{
+      Repo.insert!(%RoleBinding{
         principal_id: grace.id,
         role: "ehos.data_writer",
         application_id: version.application_id,
@@ -84,7 +86,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(
              view,
              "#binding-ends-#{reader.id}",
-             "Ends #{EhosWeb.ApplicationLive.Format.at(ends)}."
+             "Ends #{Format.at(ends)}."
            )
 
     assert has_element?(view, "#binding-ends-#{reader.id}", "Check the invoices of support")
