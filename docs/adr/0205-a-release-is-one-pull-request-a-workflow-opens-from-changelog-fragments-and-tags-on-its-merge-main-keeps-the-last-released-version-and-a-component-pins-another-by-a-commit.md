@@ -5,7 +5,7 @@ decision-makers: []
 consulted: []
 ---
 
-# D-205 · A release is one pull request a workflow opens from changelog fragments, its merge tags it and moves to the next `-dev`, and between releases a component pins another by a commit of `main`
+# D-205 · A release is one pull request a workflow opens from changelog fragments and tags on its merge; `main` keeps the last released version, and between releases a component pins another by a commit
 
 ## Context and problem statement
 
@@ -38,9 +38,11 @@ show where it breaks:
 
 D-91 drivers 2 (true during development), 3 (one way across the three repositories) and 4 (the
 changelog is written by hand and reviewed with the change) still hold, and this record keeps them.
-D-91 rejected a shared workflow because ehos-tools would have to open its workflows to the other
-repositories; ehos-tools has since become public, and its `ehos-service.yml` is already called from
-other repositories at `ehosctl`'s tag
+Driver 2 does not need `-dev` to hold: a build already carries its commit (EHOS's image as
+`EHOS_COMMIT`, `ehosctl --version` beside its version), and what an installation accepts is
+computed from interfaces, not from versions. D-91 rejected a shared workflow because ehos-tools
+would have to open its workflows to the other repositories; ehos-tools has since become public, and
+its `ehos-service.yml` is already called from other repositories at `ehosctl`'s tag
 ([T-27](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0027-a-utility-service-s-pipeline-is-a-workflow-of-ehos-tools-released-by-ehosctl-s-tag-which-installs-the-ehosctl-of-that-tag.md)).
 D-91's own "Revisit" names the case where the job "written three times, starts to differ between
 repositories": ehosctl's is part of `ci.yml`, the other ehos-tools packages' is
@@ -54,30 +56,30 @@ repositories": ehosctl's is part of `ci.yml`, the other ehos-tools packages' is
 2. **A release carries finished work, or says before the tag what is not finished.**
 3. **A component reaches another between releases without a release.**
 4. **Parallel pull requests do not edit the same lines for bookkeeping.**
-5. **D-91's drivers hold:** builds between releases say what they are (`-dev`), the changelog is
-   written by hand for its reader and reviewed with the change, Keep a Changelog stays the format,
-   and the three repositories release one way.
+5. **D-91's drivers hold:** a build between releases says what it is, the changelog is written by
+   hand for its reader and reviewed with the change, Keep a Changelog stays the format, and the
+   three repositories release one way.
 6. **The costliest checks run once per release**, on the commit that is tagged.
-7. **Standard tools before our own.**
+7. **Standard tools before our own**, and no automation that writes to `main`.
 
 ## Considered options
 
 **How a changelog line is kept until its release**
 
 1. **A fragment per pull request**, a small file written by hand with its kind, the issue it
-   belongs to and its text, collected into the changelog by [changie](https://changie.dev) when a
-   release is made.
+   belongs to and its text, from which [changie](https://changie.dev) generates the changelog's
+   section when a release is made.
 2. **`## [Unreleased]` as today.**
-3. **release-please**, the changelog written from Conventional Commits.
+3. **A changelog generated from history**: release-please or git-cliff from Conventional Commits,
+   or GitHub's generated notes from pull request titles.
 4. **Fragments collected by a Mix task of our own.**
 
 **What the version is between releases**
 
-1. **The next minor's `-dev`, written by the release workflow right after the tag.**
+1. **The last released version; a build outside a release tag adds its commit as SemVer build
+   metadata** (`0.50.0+a1b2c3d`).
 2. **The next minor's `-dev`, written by hand after the tag** (today).
-3. **No `-dev`:** `main` keeps the last released version, and a build adds its commit as SemVer
-   build metadata (`0.50.0+a1b2c3d`).
-4. **A version derived from git when the package is built.**
+3. **The next minor's `-dev`, written by the release workflow after the tag.**
 
 **How a release is started and tagged**
 
@@ -106,13 +108,14 @@ repositories": ehosctl's is part of `ci.yml`, the other ehos-tools packages' is
 
 ## Decision outcome
 
-Chosen options: **"A fragment per pull request, collected by changie"**, **"`-dev` written by the
-release workflow"**, **"A workflow opens the release pull request, and its merge tags it"**, **"A
-pin to a commit of the producer's `main`"**, **"An integration branch"** and **"One reusable
-workflow in ehos-tools"**. Together they make a release one pull request the maintainer merges
-(drivers 1 and 6), let a consumer take a producer's change without a release (driver 3), keep
-lines out of each other's way (driver 4), and show unfinished work before the tag (driver 2), with
-D-91's `-dev`, hand-written changelog and single way kept (driver 5).
+Chosen options: **"A fragment per pull request, from which changie generates the changelog"**,
+**"The last released version, with the commit as build metadata"**, **"A workflow opens the release
+pull request, and its merge tags it"**, **"A pin to a commit of the producer's `main`"**, **"An
+integration branch"** and **"One reusable workflow in ehos-tools"**. Together they make a release
+one pull request the maintainer merges and nothing else (drivers 1 and 6), let a consumer take a
+producer's change without a release (driver 3), keep lines out of each other's way (driver 4), and
+show unfinished work before the tag (driver 2), with D-91's hand-written changelog, honest builds
+and single way kept (driver 5).
 
 ### The changelog
 
@@ -126,7 +129,7 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
   - its text, written for the reader as D-91 says.
 - **A pull request with no fragment** says `No changelog: <why>` in its description, and each
   repository's changelog check fails it otherwise, as it does today.
-- **`CHANGELOG.md` is written only by a release.** changie collects the fragments into
+- **`CHANGELOG.md` is generated, and only by a release.** `changie batch` writes the fragments into
   `## [X.Y.Z] - YYYY-MM-DD` and its subsections, a breaking line starting with `**Breaking:**`, so
   the file, parse-changelog and the GitHub release's notes stay as D-91 describes them.
   `## [Unreleased]` leaves the files.
@@ -135,16 +138,21 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
 
 ### Versions
 
-- **SemVer and `-dev` stay as D-91 says:** between releases a package is the next minor's `-dev`,
-  so a requirement `>= 0.51.0-dev` matches the builds on the way to 0.51.0, and a build says what
-  it is.
+- **`main` holds the version of the last release.** A feature's pull request never changes it; the
+  release pull request alone does. There is no `-dev`, and nothing to write after a tag.
+- **A build outside a release tag says so with its commit as build metadata**: `0.50.0+a1b2c3d`.
+  Each component's build adds it where it is built: EHOS's image from `EHOS_COMMIT`, `ehosctl`'s
+  binary in its `mix.exs` when its commit has no release tag. A build on a release tag has none.
+  "Has build metadata" replaces "ends in `-dev`" wherever code asks whether it runs a release:
+  `Ehosctl.InitService`, `EhosWeb.Docs.url/3`, `Ehosctl.Api.running/1`.
+- **A requirement names a released version** (`requires: {"ehosctl": ">= 0.50.0"}`, `~> 0.21` on
+  a git dependency). SemVer ignores build metadata when it orders versions, so a build between
+  releases meets what its last release met. A requirement on a version not yet released is never
+  needed: a release waits for the components it pins (below), so the producer is released first.
 - **The version a release takes is computed** from its fragments: a breaking one makes a minor
   release before 1.0 and a major one after it; `Added`, `Changed`, `Deprecated` and `Removed` a
   minor; `Fixed` and `Security` alone a patch. The maintainer may set another in the release pull
   request before merging it.
-- **The next `-dev` is a commit the release workflow pushes to `main` right after the tag**, with
-  `No changelog: the next -dev after X.Y.Z`. It changes the version alone, and the workflow checks
-  that before it pushes.
 
 ### A release
 
@@ -159,13 +167,12 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
    on `main` pass, it tags that commit `vX.Y.Z` or `<package>-vX.Y.Z`, as D-91's table says. The
    release jobs D-91 describes then run unchanged, refuse what they refuse today, and do not repeat
    those checks.
-5. **The workflow pushes the next `-dev`.**
 
 ### Between releases
 
-- **A consumer may pin a producer to a commit of the producer's `main`**, with a requirement on its
-  `-dev` (`{:ehos_platform, "~> 0.21.0-dev", github: …, ref: "<commit>", sparse: …}`), and move the
-  pin in its own pull request.
+- **A consumer may pin a producer to a commit of the producer's `main`**
+  (`{:ehos_platform, "~> 0.21", github: …, ref: "<commit>", sparse: …}`), and move the pin in its
+  own pull request.
 - **A release refuses a pin that no release tag names.** The release workflow checks every git
   dependency on the three repositories, and `ehosctl`'s pin of `ehos_app`, before it opens the pull
   request. A component is therefore released after the components it pins, in that order.
@@ -189,15 +196,15 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
   `ehosctl`'s tag.
 - **What differs stays in the caller:** eh-os's wait for its image and the full cluster run,
   `ehosctl`'s binaries, ehos_contract's packages under one tag.
-- **It writes with a GitHub App of its own**, in an environment whose deployment branch is `main`
+- **It tags with a GitHub App of its own**, in an environment whose deployment branch is `main`
   alone, allowed past the "Only admins create release tags" ruleset. A tag pushed with the job's
-  `GITHUB_TOKEN` starts no workflow, so the App's token pushes it.
+  `GITHUB_TOKEN` starts no workflow, so the App's token pushes it. The App never pushes a commit.
 
 ### Consequences
 
 - Good, because a release needs one act of the maintainer, the merge, instead of two pull requests
   and a pushed tag; at the pace above that is about 175 pull requests or commits fewer in seven
-  weeks.
+  weeks, and no `-dev` to remember.
 - Good, because a consumer takes a producer's change the day it merges, and releases follow users
   rather than other repositories' needs. Fewer releases also mean fewer runs of `e2e` and of the
   full cluster tests.
@@ -209,10 +216,15 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
 - Bad, because changie is one more tool in three repositories, and a fragment one more thing a
   contributor or an assistant learns. Mitigations: `changie new` takes flags, `ehos-dev:release`
   and `pre-pr-review` say when to write one, and the changelog check names what is missing.
-- Bad, because a GitHub App now creates tags and pushes to `main`. Mitigations: its key lives in
-  one environment that only `main`'s workflow reaches; it tags only a merge commit of a release
-  pull request whose CI passed; its push to `main` changes the version alone, and the workflow
-  checks that before pushing; the release jobs keep every check D-91 gave them.
+- Bad, because the code that reads `-dev` changes, in eh-os and `ehosctl`, and `ehosctl`'s
+  `mix.exs` computes its build metadata from git. Mitigation: one test per component that a build
+  outside a tag carries its commit and a build on its tag does not.
+- Bad, because `0.50.0+a1b2c3d` orders equal to `0.50.0`, so a requirement cannot tell a build
+  between releases from the release before it. The order of releases (producer first) makes that
+  distinction unnecessary, and the commit beside the version still tells a reader which build runs.
+- Bad, because a GitHub App now creates tags. Mitigations: its key lives in one environment that
+  only `main`'s workflow reaches; it tags only a merge commit of a release pull request whose
+  checks passed; it pushes no commits; the release jobs keep every check D-91 gave them.
 - Bad, because a pin to a commit says less than a tag: a consumer's `main` may run a producer's
   code no release has described. That is the point between releases, and the release check stops
   it from reaching a user.
@@ -227,11 +239,12 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
 ### Confirmation
 
 - Each repository's changelog check fails a pull request that changes a package's code with
-  neither a fragment nor a `No changelog:` reason, and fails one that edits a `CHANGELOG.md`
-  outside a release pull request.
+  neither a fragment nor a `No changelog:` reason, and fails one that edits a `CHANGELOG.md` or a
+  version outside a release pull request.
 - The release workflow refuses, in a test of its own, to open a release pull request whose
   component pins a commit no release tag names.
-- The release workflow refuses to push a `-dev` commit that changes anything but the version.
+- EHOS's and `ehosctl`'s tests show a build outside a release tag carrying its commit as build
+  metadata, and a build on its tag carrying none.
 - A month after the change, the billing API shows the release count, `e2e`'s macOS minutes and
   the full cluster runs per release, measured against October and November 2026.
 
@@ -239,7 +252,7 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
 
 ### How a changelog line is kept
 
-#### A fragment per pull request, collected by changie
+#### A fragment per pull request, from which changie generates the changelog
 
 - Good, because each pull request writes its own file, so no two conflict.
 - Good, because the line is written by hand and reviewed with the change (D-91 driver 4), and a
@@ -255,11 +268,16 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
 - Good, because nothing changes.
 - Bad, because every pull request edits the same section, and no line says what work it belongs to.
 
-#### release-please
+#### A changelog generated from history
 
-- Good, because it is the standard tool for release pull requests, and names a monorepo's tags
-  `<component>-v<version>` as ehos-tools does.
-- Bad, because it writes the changelog from Conventional Commits, which D-91 rejected (driver 4).
+- Good, because no one writes a line: release-please and git-cliff read Conventional Commits,
+  GitHub's generated notes read pull request titles and labels. release-please also names a
+  monorepo's tags `<component>-v<version>` as ehos-tools does.
+- Bad, because the changelog becomes a list of commits or titles, written for a reviewer rather
+  than for the user who upgrades, which D-91 rejected (driver 4); all three repositories would also
+  change how they write commits.
+- Bad, because GitHub's generated notes are per repository, not per package, and ehos-tools
+  releases six packages.
 
 #### Fragments collected by a Mix task of our own
 
@@ -268,29 +286,26 @@ D-91's `-dev`, hand-written changelog and single way kept (driver 5).
 
 ### What the version is between releases
 
-#### `-dev`, written by the release workflow
+#### The last released version, with the commit as build metadata
 
-- Good, because builds between releases say what they are and requirements on `-dev` keep working
-  (D-91 driver 2), and no one writes the commit by hand.
-- Bad, because a workflow pushes to `main`.
+- Good, because nothing is written after a release, and a version changes only in the pull
+  request that releases it.
+- Good, because the commit says exactly which build runs, which `-dev` never did.
+- Bad, because the code that asks "is this a release?" changes, and a version alone no longer
+  orders a build between releases after the release before it.
 
 #### `-dev`, written by hand
 
+- Good, because SemVer orders `0.51.0-dev` after `0.50.0`.
 - Bad, because it is a pull request or commit per release that changes no behaviour.
 
-#### No `-dev`
+#### `-dev`, written by the release workflow
 
-- Good, because there is nothing to write after a release.
-- Bad, because a build between releases carries the last release's version: a requirement such as
-  eh-os's `requires.ehosctl` on a version not yet released matches no build, and SemVer ignores
-  build metadata when it orders versions.
-- Bad, because a Burrito binary built from `main` would carry a released version and reuse that
-  release's unpacked payload (ehos-tools' AGENTS.md, "Burrito binaries run stale code").
-
-#### A version derived from git
-
-- Bad, because Mix reads a git dependency's version from its `mix.exs`, in a sparse checkout, where
-  computing it from git is fragile and unusual.
+- Good, because no one writes it by hand.
+- Bad, because a workflow then pushes to `main`, against driver 7.
+- Bad, because a Burrito binary built between releases still shares one `-dev` version, and reuses
+  the payload of another build (ehos-tools' AGENTS.md, "Burrito binaries run stale code"); build
+  metadata from the commit ends that too.
 
 ### How a release is started and tagged
 
@@ -361,13 +376,14 @@ Not decided under an issue. The numbers come from GitHub's billing and Actions A
 repositories' releases and history, read on 27 November 2026.
 
 It amends [D-91](0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md):
-"Versions" (who writes the `-dev`), "The release job" (one workflow, opened and tagged by it), and
-"The changelog" (fragments in place of `## [Unreleased]`). It amends
+"Versions" (no `-dev`; build metadata instead, and `GET /api/v1`'s `version` and `requires` with
+it), "The release job" (one workflow, which opens the pull request and tags), and "The changelog"
+(fragments in place of `## [Unreleased]`). It amends
 [D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)
 in where the Cluster gate applies: a pull request into an integration branch does not wait for it.
 Once accepted, D-91 and D-176 each get the line under their title, [releases](../releases.md) and
-`ehos-dev:release` are rewritten to it, and ehos-tools decides in a `T-xx` where `ehosctl`'s `e2e`
-runs on the release pull request.
+`ehos-dev:release` are rewritten to it, and ehos-tools decides in a `T-xx` how `ehosctl`'s
+`mix.exs` computes its build metadata and where its `e2e` runs.
 
 Revisit:
 
