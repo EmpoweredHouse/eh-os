@@ -1,11 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-03, D-04, D-23, D-26, D-41, D-56, D-64, D-68, D-94, D-98, D-99, D-135, G-23, "#201", "ehos_contract's EhosContract.Bus"]
 ---
 
 # D-206 · Events between applications travel over NATS JetStream, which the chart installs, through a bus proxy of each application's own that holds its credential and checks what it publishes
+
+*Accepted, 27 November 2026,* by Emil, after
+[#1898](https://github.com/EmpoweredHouse/eh-os/pull/1898). Nothing of it is built.
 
 Chooses the transport [D-41](0041-integration-events-publish-consumes-and-inbox.md) left open, and
 where its bus adapter runs. Amends [D-26](0026-one-image-two-roles.md), whose image gains a role,

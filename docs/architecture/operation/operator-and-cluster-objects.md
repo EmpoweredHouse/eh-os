@@ -22,7 +22,9 @@ Squid, through which the governance plane reaches the hosts it names on the inte
 ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 Its fourth role, the keeper, decides nothing and holds no account's token either: in the data's
 namespace, it ends a database session's connections on each instance at the session's end
-([reaching an application's data](data-sessions.md)).
+([reaching an application's data](data-sessions.md)). A further role, the bus proxy, is decided and
+not built: the operator runs one for each application that publishes or subscribes, and holds the
+NATS signing keys from which their users come ([what carries the events](../system/event-bus.md)).
 
 Neither calls the other. What crosses between them is the objects, in EHOS's namespace, and
 secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
