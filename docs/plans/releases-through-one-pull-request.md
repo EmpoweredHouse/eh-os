@@ -25,8 +25,9 @@ linked from the step's issue here.
 | 5 · ehos_contract releases through it | ☐ | |
 | 6 · A month later, measured | ☐ | |
 
-**Current:** step 0 is done: eh-os's `main` requires a pull request and its checks, and every package tag in ehos-tools is protected. Step 1
-is a `T-xx` record in ehos-tools.
+**Current:** step 0 is done: eh-os's `main` requires a pull request and its checks, and lets only
+administrators past it; every package tag in ehos-tools is protected. Step 1 is a `T-xx` record in
+ehos-tools.
 
 **Next:** step 2, once the record of step 1 is accepted. Ask the user before a step starts.
 
