@@ -27,8 +27,9 @@ database role may add a kept document and what a deployment carried, never chang
 [the test](../../../test/ehos/repo/runtime_role_test.exs)), though the database's owner, who runs
 the migrations, still may. EHOS's API takes the documents beside the manifest of a deployment, and the API
 and the console's page answer and draw an environment's landscape joined from them for what the
-reader may see; no pipeline writes or sends them yet
-([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). ehos_contract
+reader may see ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)); the
+application template's pipeline sends the documents with each deployment, as the next paragraph
+says. ehos_contract
 writes the graph documents and draws them, one application at a time, in the dashboard an
 application may mount.
 
