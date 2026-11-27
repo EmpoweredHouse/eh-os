@@ -11,7 +11,7 @@
 An event recorded by one application, a visit booked, is something another, billing, may need to act
 on. The design proposed in D-41, not yet accepted, is that the application publishes it under a
 versioned name, another application subscribes to that name, and EHOS lets the event through only
-where the receiving application is granted `<published name>.subscribe`, a capability of its own
+where the receiving application is granted `<published name>.subscribe`, the name taken without its version, a capability of its own
 ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
 Whatever carries it, an event is delivered at least once at every step, and its contract declares
@@ -24,17 +24,24 @@ event crosses between two applications on EHOS.
 ## The design proposed
 
 - **Publishing.** A contract declares each integration event it publishes, under a name that
-  starts with the application's and carries a version, with the fields, if any, that make a repeat recognisable.
-  No field declared personal is published.
+  starts with the application's followed by a dot and carries a version, with the fields, if any, that make a repeat recognisable.
+  ehos_contract refuses to publish a field declared personal, when the publisher compiles.
 - **Subscribing.** Another application's contract declares the name it subscribes to and the policy
   that reacts to it.
-- **What EHOS keeps.** The manifest says what an application publishes and subscribes to; the
-  `<published name>.subscribe` capability is the application's, in one environment, never part of a person's role;
-  putting a version in force, and promoting it, check that what one side reads the other still
-  publishes ([dependencies and collisions](dependencies-and-collisions.md)).
+- **What EHOS keeps.** The manifest says which events an application publishes, with their fields,
+  and which published names it subscribes to. The
+  `<published name>.subscribe` capability is the application's, in one environment, never part of a person's role.
+  A version that adds a publication, a field of one or a subscription changes the application's
+  authority, and is approved as any such change is. What a promotion checks between a publisher and
+  its readers is not part of this design ([dependencies and collisions](dependencies-and-collisions.md)).
 - **What carries it.** A bus adapter EHOS runs beside the applications, not in the governance
-  plane, delivers only where `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
+  plane, accepts only a publication approved for the publisher, with its approved fields, delivers only where
+  `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
+- **What a person sees.** The [landscape](landscape.md) would add what is in force: whether each
+  publication is approved, and its fields for a reader who may open its publisher; whether each
+  subscription is granted; and, for a publisher, the readers it may open by name and a count of the
+  others.
 
 ## What runs in an application
 
@@ -52,8 +59,9 @@ ehos_contract has the application's half:
 
 - **In EHOS**: nothing of it. The manifest carries no publications or subscribed events, EHOS
   grants no `<published name>.subscribe`, and no bus adapter runs. An application's relay that has no bus waits.
-- **Who may publish under a name.** Nothing would stop an application publishing under another's
-  name on a bus ([#96](https://github.com/EmpoweredHouse/eh-os/issues/96),
+- **Who may publish under a name.** The design gives the bus adapter that check, but how the
+  adapter knows which application is publishing waits for the bus itself
+  ([#96](https://github.com/EmpoweredHouse/eh-os/issues/96),
   [#201](https://github.com/EmpoweredHouse/eh-os/issues/201)).
 - **How long an inbox keeps what it received**: for good, today.
 

@@ -22,7 +22,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   receiving application drops repeats;
 - **run beside the applications, not in the governance plane**, so an event keeps moving while EHOS is
   down, and EHOS configures the path without being on it;
-- **refuse a subscriber that is not granted**, since an adapter that cannot refuse grants every one;
+- **refuse a subscriber that is not granted**, since an adapter that cannot refuse grants every one,
+  and, as the design proposed in D-41 would have it, a publication that is not approved for its
+  publisher, which a receiver cannot check itself;
 - **keep environments apart**, so an event published in one never reaches another;
 - **never be EHOS's own database**, which would put EHOS on the path.
 
