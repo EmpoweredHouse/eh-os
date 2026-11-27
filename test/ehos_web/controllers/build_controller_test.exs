@@ -309,6 +309,22 @@ defmodule EhosWeb.BuildControllerTest do
       assert reason =~ "manifest:"
     end
 
+    test "is refused, and keeps nothing, for a graph document that is not JSON", c do
+      conn = register(credential(c), parts(graph: [ledger_graph(), "not json"]))
+
+      assert json_response(conn, 422) == %{
+               "error" => "invalid",
+               "message" => "The build is refused.",
+               "reasons" => [
+                 "graph document 2: the graph document is not JSON: " <>
+                   ~s(unexpected byte at position 0: 0x6E \("n"\))
+               ]
+             }
+
+      assert Repo.all(Build) == []
+      assert Repo.all(GraphDocument) == []
+    end
+
     test "is refused for an image not pinned by digest", c do
       conn = register(credential(c), parts(image: "ghcr.io/empoweredhouse/ledger:latest"))
       assert %{"error" => "invalid_image"} = json_response(conn, 422)
