@@ -20,14 +20,14 @@ steps 1, 3 and 4 feed.
 | 0 · The decision | ☑ | D-203, accepted on 26 November 2026, in [#1877](https://github.com/EmpoweredHouse/eh-os/pull/1877) |
 | 1 · A role binding to production data is made with an end and a reason | ☑ | [#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882), [#1886](https://github.com/EmpoweredHouse/eh-os/pull/1886) |
 | 2 · Only an unended role binding of the two data roles opens production's data | ☑ | [#1887](https://github.com/EmpoweredHouse/eh-os/issues/1887), [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888) |
-| 3 · Ended role bindings are removed, and a session never outlives its role binding | ◐ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
+| 3 · Ended role bindings are removed, and a session never outlives its role binding | ☑ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
 | 4 · The console | ☐ | |
 | 5 · The cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** step 2 is done, in [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888). A role binding past its end, or a data role in production with no end, opens nothing, and only the two data roles open production's data; the upgrade gives old role bindings the default end.
+**Current:** step 3 is done, in [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890). EHOS removes an ended role binding within a minute and records it, and a data session in production ends 10 seconds before the role binding it is held through; D-203 is amended to say an expirer of its own removes ended role bindings.
 
-**Next:** step 3, started in [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889). Steps 1 to 3 go into one release, so release nothing before step 3 is merged. Ask the user before a step starts: this plan may run on another computer.
+**Next:** step 4, not started. Steps 1 to 3 are merged and can go into one release of EHOS. Ask the user before a step starts: this plan may run on another computer.
 
 Steps 1, 2 and 3 each depend on the one before, and go into one release of EHOS: after step 2 alone,
 a session can outlive its role binding's end by up to one check of the data gateway, and after
