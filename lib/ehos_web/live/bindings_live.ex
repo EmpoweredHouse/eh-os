@@ -23,6 +23,7 @@ defmodule EhosWeb.BindingsLive do
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.RoleBindings
+  alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.Forms
   alias EhosWeb.ResourceComponents
 
@@ -133,6 +134,13 @@ defmodule EhosWeb.BindingsLive do
                 <span class="text-fg">{role.title}</span>
                 <span :if={role.held?} class="ml-1.5 text-xs text-fg-tertiary">bound already</span>
                 <span
+                  :if={role.extends?}
+                  id={"binding-role-#{role.key}-extends"}
+                  class="block text-xs text-fg-secondary"
+                >
+                  Bound already. Choose it to give the role binding a new end and reason.
+                </span>
+                <span
                   :if={not role.held? and role.covered_by}
                   id={"binding-role-#{role.key}-included"}
                   class="block text-xs text-fg-secondary"
@@ -220,7 +228,7 @@ defmodule EhosWeb.BindingsLive do
               class="flex items-center justify-between gap-3 border-b border-line-faint px-4 py-2.5 last:border-b-0"
             >
               <span>
-                <.binding_role listed={listed} />
+                <.binding_role listed={listed} reason? extend?={@principal.bindable?} />
                 <span
                   :if={listed.covered_by}
                   id={"bindings-#{listed.binding.id}-included"}
@@ -229,15 +237,25 @@ defmodule EhosWeb.BindingsLive do
                   Adds nothing: {listed.covered_by} includes this role. You can remove it.
                 </span>
               </span>
-              <.link
-                id={"unbind-#{listed.binding.id}"}
-                phx-click="unbind"
-                phx-value-id={listed.binding.id}
-                data-confirm={unbind_confirmation(listed)}
-                class="text-sm underline"
-              >
-                Remove role binding
-              </.link>
+              <span class="flex items-center gap-4">
+                <.link
+                  :if={@principal.bindable? and RoleBindings.ends(listed.binding) != :never}
+                  id={"extend-#{listed.binding.id}"}
+                  patch={extend_path(@principal, listed.binding)}
+                  class="text-sm underline"
+                >
+                  Extend role binding
+                </.link>
+                <.link
+                  id={"unbind-#{listed.binding.id}"}
+                  phx-click="unbind"
+                  phx-value-id={listed.binding.id}
+                  data-confirm={unbind_confirmation(listed)}
+                  class="text-sm underline"
+                >
+                  Remove role binding
+                </.link>
+              </span>
             </div>
           </div>
         </section>
@@ -343,7 +361,7 @@ defmodule EhosWeb.BindingsLive do
             {:noreply, push_patch(socket, to: socket.assigns.back)}
 
           binding? ->
-            {:noreply, socket |> offer_form(principal) |> roles_here()}
+            {:noreply, socket |> offer_form(principal) |> chosen_in(params) |> roles_here()}
 
           true ->
             {:noreply, load(socket)}
@@ -399,6 +417,29 @@ defmodule EhosWeb.BindingsLive do
 
   defp offer_form(socket, principal),
     do: socket |> assign(held: held(socket, principal.id), held_for: principal.id) |> offer()
+
+  # D-203: "Extend role binding" opens the form at the role binding's place with its role chosen.
+  # The address can name anything: a place the binder does not manage, or a role it does not offer,
+  # is left out, as roles_here/1 leaves out a role the place does not offer.
+  defp chosen_in(socket, %{"scope" => encoded, "role" => role})
+       when is_binary(encoded) and is_binary(role) do
+    if Map.has_key?(socket.assigns.scopes, encoded) do
+      socket
+      |> assign(:bind_form, bind_form(%{"scope" => encoded}))
+      |> assign(:production_place?, encoded in socket.assigns.production_scopes)
+      |> assign(:outside_environments, outside_in(socket.assigns.scopes, encoded))
+      |> assign(:chosen, [role])
+    else
+      socket
+    end
+  end
+
+  defp chosen_in(socket, _params), do: socket
+
+  defp extend_path(principal, binding) do
+    place = encode({:application, binding.application_id, binding.environment_id})
+    ~p"/bindings/#{principal.id}?#{[new: "", scope: place, role: binding.role]}"
+  end
 
   # What the principal holds where the viewer manages bindings, by place and role.
   defp held(socket, id) do
@@ -485,6 +526,7 @@ defmodule EhosWeb.BindingsLive do
   defp offered_at(socket, encoded) do
     held = socket.assigns.held
     place = Map.get(socket.assigns.scopes, encoded)
+    production = socket.assigns.production_scopes
 
     for {group, roles} <- socket.assigns.role_groups,
         roles =
@@ -493,11 +535,19 @@ defmodule EhosWeb.BindingsLive do
             here?(role, encoded),
             do:
               role
-              |> Map.put(:held?, MapSet.member?(held, {place, role.name}))
+              |> held_there(held, place, encoded in production)
               |> Map.put(:covered_by, covered_by(held, place, role.name))
           ),
         roles != [],
         do: {group, roles}
+  end
+
+  # D-203: a data role's role binding in a production environment is bound again to extend it, so
+  # held there it stays a choice.
+  defp held_there(role, held, place, production?) do
+    held? = MapSet.member?(held, {place, role.name})
+    extends? = held? and production? and RoleBindings.expiring_role?(role.name)
+    Map.merge(role, %{held?: held? and not extends?, extends?: extends?})
   end
 
   # EhosWeb.Authorize has let only someone who manages bindings somewhere this far. The list reads
@@ -805,7 +855,10 @@ defmodule EhosWeb.BindingsLive do
     not_asked = for {key, _role, :not_asked} <- decided, do: key
     scope = socket.assigns.current_scope
 
-    socket = if made == [], do: socket, else: put_flash(socket, :info, bound_said(scope, made))
+    # D-203: what the decision did, not what the form read before it.
+    {extended, made} = Enum.split_with(made, fn {_role, binding} -> binding.extended end)
+
+    socket = flash_bound(socket, scope, made, extended)
 
     case refused do
       [] ->
@@ -831,6 +884,16 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
+  defp flash_bound(socket, _scope, [], []), do: socket
+
+  defp flash_bound(socket, scope, made, extended),
+    do:
+      put_flash(
+        socket,
+        :info,
+        String.trim_leading(bound_said(scope, made) <> extended_said(extended))
+      )
+
   defp flash_refused(socket, []), do: socket
 
   defp flash_refused(socket, flashed),
@@ -851,7 +914,16 @@ defmodule EhosWeb.BindingsLive do
   defp reason_field(_socket, :invalid_duration), do: :duration
   defp reason_field(_socket, _reason), do: :roles
 
+  # D-203: a role binding bound again was extended; its new end is said.
+  defp extended_said(extended) do
+    Enum.map_join(extended, fn {role, binding} ->
+      " You extended the role binding #{role}. It ends #{Format.at(binding.expires_at)}."
+    end)
+  end
+
   # What was bound, and once whether a sign-in link ended with it.
+  defp bound_said(_scope, []), do: ""
+
   defp bound_said(scope, made) do
     note =
       Enum.find_value(made, "", fn {_role, binding} ->

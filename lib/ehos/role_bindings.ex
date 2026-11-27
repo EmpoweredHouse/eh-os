@@ -406,6 +406,21 @@ defmodule Ehos.RoleBindings do
     do: type == :production and expiring_role?(role)
 
   @doc """
+  When `binding` ends (D-203): `:never` for one that has no end and needs none; `:no_end` for a
+  data role's in a production environment that has none, and so opens no data; otherwise its end,
+  `:ended` once it has passed as `Ehos.Authority.ended?/1` decides. Its environment is preloaded.
+  """
+  @spec ends(RoleBinding.t()) ::
+          :never | :no_end | {:ends, DateTime.t()} | {:ended, DateTime.t()}
+  def ends(%RoleBinding{expires_at: nil, environment: %Environment{} = environment} = binding),
+    do: if(expiring?(binding.role, environment), do: :no_end, else: :never)
+
+  def ends(%RoleBinding{expires_at: nil}), do: :never
+
+  def ends(%RoleBinding{expires_at: at}),
+    do: if(Authority.ended?(at), do: {:ended, at}, else: {:ends, at})
+
+  @doc """
   Whether `role` is one whose role binding in a production environment ends and has a reason
   (D-203): `ehos.data_reader` or `ehos.data_writer`.
   """
@@ -495,7 +510,13 @@ defmodule Ehos.RoleBindings do
       set: [expires_at: ends.expires_at, reason: ends.reason, granted_by_id: binder.id]
     )
     |> taken_over(
-      %{binding | expires_at: ends.expires_at, reason: ends.reason, granted_by_id: binder.id},
+      %{
+        binding
+        | expires_at: ends.expires_at,
+          reason: ends.reason,
+          granted_by_id: binder.id,
+          extended: true
+      },
       %{
         "replaced_expires_at" => binding.expires_at && DateTime.to_iso8601(binding.expires_at),
         "replaced_reason" => binding.reason,

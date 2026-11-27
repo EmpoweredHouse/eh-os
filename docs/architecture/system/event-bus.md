@@ -4,7 +4,7 @@
 
 **Maturity:** [Open](../../ADR.md#g-16) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-205](../../adr/0205-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (proposed)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (proposed)
 
 **Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 
@@ -30,7 +30,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
 
 ## What is open
 
-- **The bus adapter.** [D-205](../../adr/0205-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), proposed, would choose NATS
+- **The bus adapter.** [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), proposed, would choose NATS
   JetStream, installed by the chart, reached by each application only through a bus proxy of its
   own that holds the transport credential and checks each message. Until it is accepted, the
   transport is open.
@@ -41,7 +41,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
 
 ## Where the detail is
 
-The candidates and what each costs: [D-205](../../adr/0205-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), which is proposed. What a bus must do:
+The candidates and what each costs: [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), which is proposed. What a bus must do:
 [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [The system of applications](../system.md).

@@ -101,8 +101,8 @@ bindings it holds from. A second person's approval is an option no installation 
 ([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Built in part, by [the plan that builds it](../../plans/production-data-access-ends.md): such a role binding is
 made with an end and a reason, opens nothing past that end, and is the only one that opens the
 data there (`Ehos.Authority.allowed_by_name?/3`), and a session ends at its end
-(`Ehos.DataAccess.open/5`, `revoke_unheld/1`), but the console's data pages and `ehosctl` do not
-yet say when the role binding ends a session. `ehosctl` keeps the data CA from a
+(`Ehos.DataAccess.open/5`, `revoke_unheld/1`), and the console's data pages say when the role
+binding ends a session, but `ehosctl` does not yet say it. `ehosctl` keeps the data CA from a
 person's first login on a machine, so a later false one is refused; a session's role never takes
 the connections kept for the applications; and a deployment ends every open database session on
 its application × environment before it runs. Port sessions, which D-116 also decided, wait for a

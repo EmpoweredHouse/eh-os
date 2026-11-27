@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-03, D-04, D-23, D-26, D-41, D-56, D-64, D-68, D-94, D-98, D-99, D-135, G-23, "#201", "ehos_contract's EhosContract.Bus"]
 ---
 
-# D-205 · Events between applications travel over NATS JetStream, which the chart installs, through a bus proxy of each application's own that holds its credential and checks what it publishes
+# D-206 · Events between applications travel over NATS JetStream, which the chart installs, through a bus proxy of each application's own that holds its credential and checks what it publishes
 
 Chooses the transport [D-41](0041-integration-events-publish-consumes-and-inbox.md) left open, and
 where its bus adapter runs. Amends [D-26](0026-one-image-two-roles.md), whose image gains a role,

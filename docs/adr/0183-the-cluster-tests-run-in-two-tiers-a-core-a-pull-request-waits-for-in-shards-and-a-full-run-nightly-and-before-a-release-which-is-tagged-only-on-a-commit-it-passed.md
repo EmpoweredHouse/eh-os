@@ -15,6 +15,8 @@ and [releases.md](../releases.md) ([D-91](0091-every-component-releases-the-same
 
 *Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* the core runs in two shards, a run with `full` runs Cluster alone, and each shard restores the dependencies' build from a cache.
 
+*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* the release's version comes through a pull request, and the release workflow starts the full run on its merge commit.
+
 ## Context and problem statement
 
 CI's Cluster job took 24 minutes a run when D-74 was written, 48 to 58 minutes on 15 October 2026

@@ -64,7 +64,7 @@ ehos_contract has the application's half:
   of either, and no bus adapter runs. An application's relay that has no bus waits.
 - **Who may publish under a name.** The design gives the bus adapter that check, outside each
   application, but how the adapter knows which application is publishing waits for the bus itself
-  ([#201](https://github.com/EmpoweredHouse/eh-os/issues/201)); [D-205](../../adr/0205-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md),
+  ([#201](https://github.com/EmpoweredHouse/eh-os/issues/201)); [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md),
   proposed, would make the adapter a proxy of each application's own.
 - **How long an inbox keeps what it received**: for good, today.
 

@@ -10,7 +10,9 @@ defmodule EhosWeb.MyRolesLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Format
 
   @moduletag evidence: "D-31"
 
@@ -50,6 +52,52 @@ defmodule EhosWeb.MyRolesLiveTest do
     {:ok, view, _html} = conn |> log_in_person(linus) |> live(~p"/me")
 
     assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office3']")
+  end
+
+  @tag evidence: "D-203"
+  test "shows when a data role's role binding in production ends", %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "office3"))
+    live = environment_fixture(%{name: "live", type: "production"})
+    grace = person_fixture()
+    ends = DateTime.add(DateTime.utc_now(:second), 3_600)
+
+    reader =
+      Repo.insert!(%RoleBinding{
+        principal_id: grace.id,
+        role: "ehos.data_reader",
+        application_id: version.application_id,
+        environment_id: live.id,
+        expires_at: ends,
+        reason: "Check the invoices of support ticket 4711"
+      })
+
+    writer =
+      Repo.insert!(%RoleBinding{
+        principal_id: grace.id,
+        role: "ehos.data_writer",
+        application_id: version.application_id,
+        environment_id: live.id
+      })
+
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+
+    assert has_element?(
+             view,
+             "#binding-ends-#{reader.id}",
+             "Ends #{Format.at(ends)}."
+           )
+
+    # The reason is the binder's words about them, shown where role bindings are managed.
+    refute has_element?(view, "#binding-ends-#{reader.id} .binding-reason")
+
+    assert has_element?(
+             view,
+             "#binding-ends-#{writer.id}",
+             "It has no end, so it opens no data. A person who manages role bindings here " <>
+               "can give it an end."
+           )
   end
 
   # D-131: what an invitation binds, and nothing else.
