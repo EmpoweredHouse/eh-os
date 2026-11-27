@@ -11,9 +11,9 @@ consulted: []
 
 [D-91](0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)
 made eh-os, ehos-tools and ehos_contract release the same way: a line under `## [Unreleased]` in
-each pull request; a change that sets `X.Y.Z` and moves the lines under it, a release pull request
-in ehos-tools and ehos_contract and a direct commit to `main` in eh-os; a tag the maintainer pushes;
-and a second change, again a pull request or a direct commit, that moves to the next `-dev`. Eight
+each pull request; a release pull request that sets `X.Y.Z` and moves the lines under it; a tag the
+maintainer pushes; and a second pull request that moves to the next `-dev`. In eh-os both are
+direct commits to `main` since the user chose so on 12 October 2026 (`CONTRIBUTING.md`). Eight
 weeks of it show where it breaks:
 
 - **Releases are how a change gets from one repository to another.** eh-os pins `ehos_design`,
@@ -31,9 +31,9 @@ weeks of it show where it breaks:
   finished work of one and half of another, with its changelog lines, and nothing shows which line
   belongs to unfinished work.
 - **The bookkeeping is a large share of the work.** In ehos-tools, 300 pull requests merged from
-  30 October to 27 November; 219 of the 282 that merged with a merge commit changed a
-  `CHANGELOG.md`, most of them the same `## [Unreleased]` section, and 78 were a release or the
-  move to `-dev` after one.
+  30 October to 27 November (`gh pr list --state merged`); 233 of them changed a `CHANGELOG.md`,
+  most of them the same `## [Unreleased]` section, and 105 were a release (81, from `release/*`
+  branches) or a move to `-dev` from another branch (24).
 - **The costliest checks run more than once per release.** `ehosctl`'s `e2e` runs on macOS, at ten
   times the price of Linux, when CI is started by hand on `main` to preview a release, and again on
   the tag: $167 of macOS minutes in October.
@@ -84,10 +84,10 @@ ehos-tools packages' is `release-package.yml`, and eh-os's waits for an image an
 
 **What the version is between releases**
 
-1. **The last released version; a build outside a release tag adds its commit as SemVer build
-   metadata** (`0.50.0+a1b2c3d`).
+1. **The last released version**; a build says which it is by the commit it reports beside it.
 2. **The next minor's `-dev`, written by hand after the tag** (today).
 3. **The next minor's `-dev`, written by the release workflow after the tag.**
+4. **The last released version, with the commit as SemVer build metadata** (`0.50.0+a1b2c3d`).
 
 **How a release is started and tagged**
 
@@ -117,7 +117,7 @@ ehos-tools packages' is `release-package.yml`, and eh-os's waits for an image an
 ## Decision outcome
 
 Chosen options: **"A fragment per pull request, from which changie assembles the changelog"**,
-**"The last released version, with the commit as build metadata"**, **"A workflow opens the release
+**"The last released version, with the commit beside it"**, **"A workflow opens the release
 pull request, and its merge tags it"**, **"A pin to a commit of the producer's `main`"**, **"An
 integration branch"** and **"One reusable workflow in ehos-tools"**. Together they make a release
 two acts of the maintainer, starting it and merging it (drivers 1 and 6), let a consumer take a
@@ -144,27 +144,34 @@ and single way kept (driver 5).
 - **Each package is a changie project** with its own changelog, in every repository that has more
   than one. changie is installed through mise, pinned like every other tool.
 - **The plugins keep their own rule**: `ehos-dev`, `ehos-app` and ehos_contract's plugin raise
-  their version in the pull request that changes them, as `docs/releases.md` says today.
+  their version in the pull request that changes them, and the maintainer tags them, as
+  `docs/releases.md` says today. ehos-tools' `review` package, never released, keeps no fragments.
+- **ehos_contract** keeps one tag for all its packages, following the engine's version: each package
+  is a changie project with its own section, the engine's computed version names the tag, and a
+  fragment field `Moves a verdict` writes the line's `**Moves a verdict:**` mark and raises the
+  minor, as its rule asks.
 
 ### Versions
 
 - **`main` holds the version of the last release.** A feature's pull request never changes it; the
   release pull request alone does. There is no `-dev`, and nothing to write after a tag.
-- **A build outside a release tag says so with its commit as build metadata**: `0.50.0+a1b2c3d`.
-  EHOS's image takes it from `EHOS_COMMIT`; `ehosctl`'s `mix.exs` adds it when its commit has no
-  release tag, and **fails the build when it cannot tell** (no git, a checkout without tags), rather
-  than produce a bare version that reads as a release. A build on a release tag has none.
-- **"Has build metadata" replaces "has a pre-release part" wherever code asks whether it runs a
-  release:** `Ehosctl.InitService`, `Ehosctl.Versions.dev?/1`, `Ehosctl.Api.running/1`,
-  `Ehosctl.GitHub`'s reading of a release, and `EhosWeb.Docs.url/3`. A release tag never carries
-  build metadata.
+- **A build says which it is by its commit**, which every build already reports beside its version:
+  EHOS's image as `EHOS_COMMIT` and `GET /api/v1`'s `commit`, `ehosctl` through `Ehosctl.Build`.
+  The version stays bare, so the image a release names and the binaries `e2e` tested, both built
+  from the merge commit before its tag exists, are the release as they are.
+- **Code that decided from `-dev` decides from the commit**, which is right for a release and a
+  build between releases alike: `EhosWeb.Docs.url/3` links the docs at the commit,
+  `Ehosctl.InitService` pins a utility service's pipeline to the commit `ehosctl` was built from,
+  and `ehosctl versions` prints the commit beside every version. A build that knows no commit (a
+  test, a local build from a changed checkout) says so, as today. `Ehos.Version`, eh-os's
+  `release.yml` and the changelog checks drop what they read of `-dev` and `## [Unreleased]`.
 - **A requirement names a released version**, and the component it names is released before the
   requirement is raised. For a pin, that is the order below: producer first. For
   `requires.ehosctl`, which points from EHOS to the `ehosctl` that calls it: a change to EHOS that
   breaks a route `ehosctl` uses waits for an `ehosctl` release that no longer uses it, and raises
   `requires.ehosctl` to that release in the same pull request (D-91 raises it in the breaking pull
-  request too, then to a `-dev`). SemVer ignores build metadata when it orders versions, so a build
-  between releases meets what its last release met.
+  request too, then to a `-dev`). A build between releases carries its last release's version, so
+  it meets what that release met.
 - **The version a release takes is computed** from its fragments: a breaking one makes a minor
   release before 1.0 and a major one after it; `Added`, `Changed`, `Deprecated` and `Removed` a
   minor; `Fixed` and `Security` alone a patch. It is a floor: the maintainer raises it in the
@@ -174,9 +181,11 @@ and single way kept (driver 5).
 ### A release
 
 1. **The maintainer starts the release workflow** for a component, by hand or through
-   `ehos-dev:release`. A job that holds no key and no write token collects the fragments, sets the
-   version, checks the pins (below), and hands the change on as an artifact; fragment text and
-   issue data reach its scripts through `env:` and files alone, never through `${{ }}`. A second
+   `ehos-dev:release`; the component is a `choice` input. A job that holds no key and no write token
+   collects the fragments, sets the version, checks the pins (below), reads each named issue's
+   state with a read-only token (an issue it cannot read is listed as unknown), and hands the change
+   on as an artifact; the input, fragment text and issue data reach its scripts through `env:` and
+   files alone, never through `${{ }}`. A second
    job, which runs nothing from the fragments, pushes the branch `release/<component>-X.Y.Z` and
    opens the pull request with the release App's token, so that the pull request's checks run. Its
    description holds the notes and, for each issue a fragment names, the issue's state; a fragment
@@ -184,15 +193,23 @@ and single way kept (driver 5).
 2. **The pull request runs the repository's ordinary checks.** In eh-os, a pull request that
    changes only versions, the chart's version, changelogs and fragments runs no Cluster: the full
    run on its merge commit is its cluster run, and its merge does not start Cluster on `main`.
-3. **The maintainer merges it.** That merge is the release decision; no one pushes a tag by hand.
-   The tagging job tags only when the pull request was merged by an admin of the repository, the
-   people the tag ruleset admits today.
-4. **The workflow runs the costly checks once, on the merge commit**: `ehosctl`'s `e2e` in
-   ehos-tools, D-183's full cluster run in eh-os, which also waits for the image. When they and CI
-   on `main` pass, a job that reads only the merge commit and the version tags it `vX.Y.Z` or
-   `<package>-vX.Y.Z`, as D-91's table says. Each repository's release job then runs on the tag as
-   D-91 describes, refuses what it refuses today, and does not repeat those checks: `ci.yml`'s
-   `e2e` no longer runs on a tag whose commit passed it.
+3. **The maintainer merges it.** That merge is the release decision; no one pushes a component's
+   tag by hand. Only the App may push to `release/*`, by a ruleset, so what was opened is what is
+   merged.
+4. **The workflow runs on the push of that merge to `main`**, finds its pull request through the
+   commit, and goes on only when an admin of the repository merged it (`merged_by` and the
+   permission API), the people the tag ruleset admits today. It checks the merge commit again: the
+   pins, and that no fragment of the component is left, which a pull request merged meanwhile would
+   leave. Then it runs the costly checks once, on that commit: `ehosctl`'s `e2e` in ehos-tools,
+   D-183's full cluster run in eh-os, which also waits for the image, chained by `needs:` rather
+   than polled. When they and CI on `main` pass, a job that reads only the merge commit and the
+   version tags it `vX.Y.Z` or `<package>-vX.Y.Z`, as D-91's table says.
+5. **Each repository's release job runs on the tag** as D-91 describes, and refuses what it refuses
+   today. It publishes what step 4 tested: EHOS's image of that commit, as today, and `ehosctl`'s
+   binaries that `e2e` ran, not new ones, so the tag does not repeat `e2e`.
+6. **When step 4 refuses**, the job fails and opens an issue saying why. `main` then holds a version
+   no tag names. An admin either starts the tagging for that merge commit by hand, which runs the
+   same checks, or reverts the release pull request.
 
 ### Between releases
 
@@ -201,12 +218,19 @@ and single way kept (driver 5).
   own pull request. CI on every pull request checks that each such pin names a commit `main`
   contains (`compare/main...<commit>` is `behind` or `identical`): GitHub serves a fork's commit,
   or an unmerged branch's, under the parent repository's name.
-- **A release refuses a pin that no protected release tag names.** Before it opens the pull
-  request, the workflow reads every pin into the three repositories: the git dependencies of every
-  `mix.exs` (`tools/ehos_dev` included), the refs `ehos_app` writes into a new project
-  (`ehos_contract`, `ehos_design`, the plugins' marketplace), `ehosctl`'s pin of `ehos_app`, and
-  the workflows' `uses:`. The tag must be one the "Release tags stay what they were" ruleset
-  protects. A component is therefore released after the components it pins, in that order.
+- **A release refuses a pin that no protected release tag of the pinned package names.** Before it
+  opens the pull request, and again on the merge commit, the workflow reads every pin into the three
+  repositories: the git dependencies of every `mix.exs` (`tools/ehos_dev` included), each read from
+  `mix.lock`, so a `branch:` dependency is caught too; the refs `ehos_app` writes into a new project
+  (`ehos_contract`, `ehos_design`, the plugins' marketplace); `ehosctl`'s pin of `ehos_app`; the
+  workflows' `uses:`; and `.claude/settings.json`'s marketplace refs. The tag must carry the pinned
+  package's own prefix (`ehos_platform-v*` for `ehos_platform`), and the "Release tags stay what
+  they were" ruleset must protect it. A component is therefore released after the components it
+  pins, in that order.
+- **What runs a released `ehosctl` still waits for its release**: eh-os's cluster tests and server
+  check run the `ehosctl` release `Ehos.Dev.Ehosctl` pins
+  ([D-95](0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md)),
+  so a change those tests need from `ehosctl` is released first, as today.
 
 ### Unfinished work
 
@@ -230,21 +254,25 @@ and single way kept (driver 5).
   repository keeps its own release job**, run by the tag (parse-changelog, `release.json`,
   `gh release create`, eh-os's chart and modules), and what only it waits for: eh-os's image and
   full cluster run, `ehosctl`'s binaries, ehos_contract's packages under one tag.
-- **Each repository has a GitHub App of its own**, installed on that repository alone. Its key is in
-  an environment whose deployment branch is `main` alone, and a test, as D-197's does for `ci-app`,
-  holds that only the release workflow names it. Its token is minted for that repository with
+- **Each repository has a GitHub App of its own**, installed on that repository alone, with no
+  `workflows` permission. Its key is in an environment whose deployment branch is `main` alone, and
+  is passed only to the pinned release workflow, whose jobs name the environment. A test in each
+  repository, as D-197's does for `ci-app`, holds that one workflow calls the release workflow, on
+  which events, and that no other passes the key. Its token is minted for that repository with
   `contents` and `pull_requests` write, for one job.
 - **The App may create release tags and push `release/*` branches, never `main`.** It is in the
-  bypass list of "Only admins create release tags" and of no other ruleset. A ruleset on `main` in
-  each repository requires a pull request and its required checks, the Cluster gate among them in
-  eh-os, with admins alone allowed past it. eh-os's `main` has no such ruleset today; it comes
-  before this workflow does.
+  bypass list of "Only admins create release tags" and of the ruleset that keeps `release/*` to it,
+  and of no other. `main` in each repository requires a pull request and its required checks, the
+  Cluster gate among them in eh-os, refuses force pushes and deletion, and lets admins alone past
+  it: by branch protection, as ehos-tools and ehos_contract have today, or by a ruleset. eh-os's
+  `main` has neither today; it comes before this workflow and before the integration branches'
+  skip of Cluster, which both rely on the gate.
 
 ### Consequences
 
 - Good, because a release is two acts of the maintainer, starting it and merging it, instead of two
-  changes and a pushed tag; at the pace above that is 175 changes fewer in eight weeks, and no
-  `-dev` to remember.
+  changes and a pushed tag; in ehos-tools alone that removes the 24 moves to `-dev` of the four
+  weeks above, and the `-dev` half of many of its 81 release pull requests.
 - Good, because a consumer takes a producer's change the day it merges, and releases follow users
   rather than other repositories' needs. Fewer releases also mean fewer runs of `e2e` and of the
   full cluster tests, and each release runs them once.
@@ -256,12 +284,11 @@ and single way kept (driver 5).
 - Bad, because changie is one more tool in three repositories, and a fragment one more thing a
   contributor or an assistant learns. Mitigations: `changie new` takes flags, `ehos-dev:release`
   and `pre-pr-review` say when to write one, and the changelog check names what is missing.
-- Bad, because the code that reads `-dev` changes, in eh-os and `ehosctl`, and `ehosctl`'s
-  `mix.exs` reads git to build. Mitigations: one test per component that a build outside a tag
-  carries its commit and a build on its tag does not, and a build that cannot tell fails.
-- Bad, because `0.50.0+a1b2c3d` orders equal to `0.50.0`, so a version alone cannot tell a build
-  between releases from the release before it. The commit beside it does, and the order of
-  releases makes the difference unnecessary for requirements.
+- Bad, because the code that reads `-dev` changes, in eh-os and `ehosctl`, to read the commit.
+- Bad, because a version alone no longer tells a build between releases from the release before
+  it. The commit beside it does, and the order of releases makes the difference unnecessary for
+  requirements. Burrito binaries between two releases still share a version, as they share a
+  `-dev` today.
 - Bad, because a change to EHOS that breaks a route `ehosctl` uses now waits for an `ehosctl`
   release first. A release moving a change between repositories is what this record removes
   elsewhere; it stays here, for a breaking change of the API alone.
@@ -272,8 +299,10 @@ and single way kept (driver 5).
   check D-91 gave it. The threat model gains this boundary
   ([D-164](0164-eh-os-keeps-a-threat-model-in-its-architecture-reviews-a-change-that-touches-a-trust-boundary-against-it-and-audits-the-whole-system-against-it-on-a-schedule.md)).
 - Bad, because a pin to a commit says less than a tag: a consumer's `main`, its CI and the images
-  it publishes run a producer's code no release has described. CI holds the commit to the
-  producer's reviewed `main`, and the release check stops it from reaching a user.
+  it publishes run a producer's code no release has described, and that an admin did not tag.
+  Before, only an admin's tag moved code between repositories; now a merge to the producer's
+  `main` and a pin in the consumer do, and neither repository requires an approval today. CI holds
+  the commit to the producer's `main`, and the release check stops it from reaching a user.
 - Bad, because integration branches live longer than a pull request, take merges of `main`, and
   find a break with `main` at their last pull request, where Cluster runs. Mitigation: one per
   issue, merged as soon as the issue's work is done, and `main` merged into it as it moves.
@@ -292,12 +321,14 @@ and single way kept (driver 5).
   package's version outside a release pull request; a plugin's version is the exception.
 - CI fails a pull request whose pin into the three repositories names a commit the producer's
   `main` does not contain.
-- The release workflow's tests: it refuses to open a release pull request whose component pins a
-  commit no protected release tag names; it does not tag a pull request merged by anyone but an
+- The release workflow's tests: it refuses to open a release pull request, and to tag its merge,
+  when the component pins a commit no protected tag of the pinned package names, or a fragment of
+  the component is left on the merge commit; it does not tag a pull request merged by anyone but an
   admin; its collecting job holds no key.
-- A test in each repository holds that only the release workflow names the App's environment.
-- EHOS's and `ehosctl`'s tests show a build outside a release tag carrying its commit as build
-  metadata, a build on its tag carrying none, and a build that cannot tell failing.
+- A test in each repository holds that one workflow calls the release workflow, on which events,
+  and that no other passes the App's key.
+- `ehosctl`'s tests show `versions`, the docs' links and a utility service's pipeline naming the
+  commit a build reports.
 - A month after the change, the billing API shows the release count, `e2e`'s macOS minutes and
   the full cluster runs per release, measured against October and November 2026.
 
@@ -339,14 +370,20 @@ and single way kept (driver 5).
 
 ### What the version is between releases
 
-#### The last released version, with the commit as build metadata
+#### The last released version, with the commit beside it
 
 - Good, because nothing is written after a release, and a version changes only in the pull
   request that releases it.
-- Good, because the commit says exactly which build runs, which `-dev` never did, and Burrito
-  binaries of different commits no longer share one version.
+- Good, because what is tested before the tag (EHOS's image, `ehosctl`'s binaries) is the release
+  as built, with no version to rewrite.
 - Bad, because the code that asks "is this a release?" changes, and a version alone no longer
   orders a build between releases after the release before it.
+
+#### The last released version with the commit as build metadata (`0.50.0+a1b2c3d`)
+
+- Good, because the version string alone tells a build between releases.
+- Bad, because EHOS's image and `ehosctl`'s tested binaries are built from the merge commit before
+  the tag exists, so the release would carry the metadata too, or be built again untested.
 
 #### `-dev`, written by hand
 
@@ -358,9 +395,6 @@ and single way kept (driver 5).
 
 - Good, because no one writes it by hand.
 - Bad, because a workflow then pushes to `main`, against driver 7.
-- Bad, because every build between two releases shares one `-dev` version, and a Burrito binary
-  reuses the payload another build unpacked (ehos-tools' AGENTS.md, "Burrito binaries run stale
-  code").
 
 ### How a release is started and tagged
 
@@ -434,7 +468,7 @@ the three repositories' releases and history, read on 27 November 2026.
 It amends:
 
 - [D-91](0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md):
-  driver 4's last clause, "Versions" (no `-dev`, build metadata, `GET /api/v1`'s `version` and when
+  driver 4's last clause, "Versions" (no `-dev`, the commit beside the version, `GET /api/v1`'s `version` and when
   `requires.ehosctl` is raised), "What every release publishes" (one workflow opens and tags; each
   repository's job stays), and "The changelog" (fragments in place of `## [Unreleased]`);
 - [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md) and
@@ -448,14 +482,15 @@ It amends:
   merge commit.
 
 Once accepted, each gets the line under its title; [releases](../releases.md), eh-os's
-`CONTRIBUTING.md` and `.claude/review.md`, ehos-tools' `AGENTS.md` and `CONTRIBUTING.md`, and
-`ehos-dev:release` are rewritten to it; the threat model gains the App's boundary; and ehos-tools
-decides in a `T-xx` how `ehosctl`'s `mix.exs` computes its build metadata and how `ci.yml`'s `e2e`
-moves to the merge commit.
+`CONTRIBUTING.md`, `.claude/review.md`, pull request template and `changelog.yml`, ehos-tools'
+`AGENTS.md` and `CONTRIBUTING.md`, ehos_contract's `CONTRIBUTING.md` and the rule atop its engine's
+changelog, and `ehos-dev:release` and `ehos-dev:pre-pr-review` are rewritten to it; the threat
+model gains the App's boundary; and ehos-tools decides in a `T-xx` how `ci.yml` runs `e2e` on the
+merge commit and publishes those binaries on the tag.
 
-Two gaps this record depends on exist today, outside it: eh-os's `main` has no ruleset, though
-D-176 says the Cluster gate is required; and ehos-tools' tag rulesets do not cover `ehos_tunnel-v*`
-and `ehos_diagrams-v*`, so those tags can be moved.
+Two gaps this record depends on exist today, outside it, and are closed before it is built: eh-os's
+`main` has no protection, though D-176 says the Cluster gate is required; and ehos-tools' tag
+rulesets do not cover `ehos_tunnel-v*` and `ehos_diagrams-v*`, so those tags can be moved.
 
 Revisit:
 
