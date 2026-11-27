@@ -119,20 +119,23 @@ defmodule Ehos.Authority do
       stage: 15
     },
     # D-116: a person's database session on an application's data, reading its rows or writing
-    # them too, never changing its structure. D-149: in a production environment each holds only
-    # from a binding at that application × environment (`allowed_by_name?/3`).
+    # them too, never changing its structure. D-149, D-203: in a production environment each holds
+    # only from a role binding of the two data roles at that application × environment, until it
+    # ends (`allowed_by_name?/3`).
     %{
       name: "ehos.data.read",
       description:
         "Open a database session that reads an application's data in an environment. The data " <>
-          "can contain personal data of its users.",
+          "can contain personal data of its users. In production, only ehos.data_reader and " <>
+          "ehos.data_writer bound in that environment give it, until their role binding ends.",
       stage: 14
     },
     %{
       name: "ehos.data.write",
       description:
         "Open a database session that also inserts, updates and deletes an application's rows " <>
-          "in an environment. It never changes the tables.",
+          "in an environment. It never changes the tables. In production, only ehos.data_writer " <>
+          "bound in that environment gives it, until its role binding ends.",
       stage: 14
     },
     # D-140: how far an application may send mail through EHOS, per environment. Mail to any
@@ -203,7 +206,7 @@ defmodule Ehos.Authority do
     # someone who deploys.
     "ehos.registrar" => ["ehos.application.register"],
     # D-116: reading an application's data, bound on purpose. In production it holds only from a
-    # binding there (D-149).
+    # binding there (D-149), until that binding ends (D-203).
     "ehos.data_reader" => ["ehos.data.read"],
     # D-116: writing an application's rows, bound only at one application × environment, so no
     # binding grants it in more than one environment.
@@ -219,10 +222,12 @@ defmodule Ehos.Authority do
   @role_descriptions %{
     "ehos.administrator" =>
       "Grants every platform capability, so it includes every other platform role. " <>
-        "Bind it at the whole platform to the people who run the installation.",
+        "Bind it at the whole platform to the people who run the installation. " <>
+        "In production it does not open the data: bind ehos.data_reader or ehos.data_writer there.",
     "ehos.application_administrator" =>
       "Runs an application: deploys it, manages its secrets and role bindings, and reads its " <>
-        "logs. It cannot approve a promotion to production.",
+        "logs. It cannot approve a promotion to production. In production it does not open the " <>
+        "data: bind ehos.data_reader there.",
     "ehos.platform_operator" =>
       "Runs the platform: environments, resources and deployments. " <>
         "It reads the logs of EHOS, not the logs of an application.",
@@ -236,10 +241,12 @@ defmodule Ehos.Authority do
         "needs it to approve a promotion that changes the roles of the application.",
     "ehos.data_reader" =>
       "Opens database sessions that read the data of an application. The data can contain " <>
-        "personal data. In production it applies only when it is bound in that environment.",
+        "personal data. In production it applies only when it is bound in that environment, " <>
+        "and that role binding ends.",
     "ehos.data_writer" =>
       "Opens database sessions that read and write the rows of an application in one " <>
-        "environment. It applies only in one environment of one application.",
+        "environment. It applies only in one environment of one application. In production its " <>
+        "role binding ends.",
     "ehos.people_reader" =>
       "Sees the people of the installation. It applies only at the whole platform.",
     "ehos.member" =>
@@ -278,10 +285,20 @@ defmodule Ehos.Authority do
   # D-149: the capabilities that, in a production environment, hold only from a binding there.
   @by_name_in_production ["ehos.data.read", "ehos.data.write"]
 
+  # D-203: the only roles that hold them there, and only from a role binding whose end has not
+  # passed. A wider role bound there by name holds neither.
+  @production_data_roles ["ehos.data_reader", "ehos.data_writer"]
+
   # The roles that grant each capability, for allowed?/3.
   @roles_granting Map.new(@capability_names, fn capability ->
                     {capability, for({role, caps} <- @roles, capability in caps, do: role)}
                   end)
+
+  # D-203: of the roles that grant each of them, the two that hold it in production.
+  @roles_by_name Map.new(@by_name_in_production, fn capability ->
+                   {capability,
+                    Enum.filter(@roles_granting[capability], &(&1 in @production_data_roles))}
+                 end)
 
   @administrator "ehos.administrator"
   @member "ehos.member"
@@ -424,17 +441,27 @@ defmodule Ehos.Authority do
   def environment_only?(role), do: role in @environment_only_roles
 
   @doc """
-  The capabilities that, in a production environment, a principal holds only from a binding at
-  that application × environment, whatever they hold at a wider scope (D-149).
+  The capabilities that, in a production environment, a principal holds only from a role binding
+  of `ehos.data_reader` or `ehos.data_writer` at that application × environment, until it ends,
+  whatever they hold at a wider scope or from another role (D-149, D-203).
   """
   @spec by_name_in_production() :: [capability()]
   def by_name_in_production, do: @by_name_in_production
 
   @doc """
-  Whether `principal` holds `capability` from a binding at exactly `scope`, an application ×
-  environment: a binding at the whole platform or at the application counts for nothing. What
-  D-149 asks of reading or writing a production environment's data. A delegate holds nothing so;
-  an agent holds it only where its owner holds it too (D-47).
+  The roles whose role binding in a production environment ends and has a reason, and the only
+  ones that hold `by_name_in_production/0` there (D-203): `ehos.data_reader` and `ehos.data_writer`.
+  """
+  @spec production_data_roles() :: [role()]
+  def production_data_roles, do: @production_data_roles
+
+  @doc """
+  Whether `principal` holds `capability` in a production environment, `scope`, as D-149 and D-203
+  ask of reading or writing its data: from a role binding of `ehos.data_reader` or
+  `ehos.data_writer` at exactly that application × environment whose end is set and has not
+  passed. A role binding at the whole platform or at the application counts for nothing, and so
+  does a wider role bound there, or one of the two with no end. A delegate holds nothing so; an
+  agent holds it only where its owner holds it too (D-47).
   """
   @spec allowed_by_name?(
           principal() | nil,
@@ -443,7 +470,7 @@ defmodule Ehos.Authority do
         ) ::
           boolean()
   def allowed_by_name?(nil, capability, _scope) do
-    _ = capability!(capability)
+    _ = by_name!(capability)
     false
   end
 
@@ -453,11 +480,21 @@ defmodule Ehos.Authority do
         {:application, application_id, environment_id} = scope
       )
       when is_binary(application_id) and is_binary(environment_id) do
+    roles = Map.fetch!(@roles_by_name, by_name!(capability))
+
     Delegate.impl_for(principal) == nil and
       Repo.exists?(
-        from b in granting(principal, capability),
-          where: b.application_id == ^application_id and b.environment_id == ^environment_id
+        from b in granting_roles(principal, roles),
+          where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+          where: not is_nil(b.expires_at)
       ) and owner_by_name?(principal, capability, scope)
+  end
+
+  defp by_name!(capability) when capability in @by_name_in_production, do: capability
+
+  defp by_name!(capability) do
+    raise ArgumentError,
+          "#{inspect(capability)} is not held by name in production; ask allowed?/3"
   end
 
   # An agent holds a capability by name only where its owner holds it by name too (D-47).
@@ -598,7 +635,8 @@ defmodule Ehos.Authority do
   The principals bound a role that grants `capability` at `scope`, or at a scope that contains it,
   each by id with the scopes of those role bindings, the nearest first: a binding on the whole
   platform, on the application or on the environment itself. It reads role bindings alone, so it
-  keeps agents and disabled people: `Ehos.Accounts.people_holding/2` leaves them out.
+  keeps agents and disabled people: `Ehos.Accounts.people_holding/2` leaves them out. A role
+  binding past its end is left out (D-203).
   """
   @spec holding(capability(), scope()) :: [{Ecto.UUID.t(), [scope()]}]
   def holding(capability, scope) do
@@ -607,6 +645,7 @@ defmodule Ehos.Authority do
     from(b in RoleBinding,
       where: b.role in ^roles,
       where: ^containing(scope),
+      where: ^unended(),
       distinct: true,
       select: {b.principal_id, b.application_id, b.environment_id}
     )
@@ -680,8 +719,24 @@ defmodule Ehos.Authority do
 
     Holder.counting(
       holder,
-      from(b in RoleBinding, where: b.principal_id == ^principal_id and b.role in ^roles)
+      from(b in RoleBinding,
+        where: b.principal_id == ^principal_id and b.role in ^roles,
+        where: ^unended()
+      )
     )
+  end
+
+  @doc """
+  The condition, on a query of `RoleBinding`, that a role binding's end has not passed: one with
+  no end, or with an end later than the governance plane's clock, to the second (D-203). Every
+  read that decides what a principal holds asks it, so a role binding past its end grants nothing
+  before the watch removes it.
+  """
+  @spec unended() :: Ecto.Query.dynamic_expr()
+  def unended do
+    # Truncated, an end in the current second has passed: a read fails closed.
+    now = DateTime.utc_now(:second)
+    dynamic([b], is_nil(b.expires_at) or b.expires_at > ^now)
   end
 
   # The bindings whose scope contains `scope`: the whole platform always; the application for the
