@@ -175,6 +175,28 @@ defmodule EhosWeb.DataSessionsLiveTest do
       assert %Session{end_reason: :ended} = Repo.get!(Session, own.id)
     end
 
+    @tag evidence: "D-203"
+    test "says of a session that its role binding ends it, and who can extend that", c do
+      reader = reader(c)
+      bound = insert_session(c, reader, ends_with_role_binding: true)
+      # One open session per person there: another person's asked its own end.
+      asked = insert_session(c, reader(c))
+
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/me/sessions")
+
+      assert has_element?(
+               view,
+               "#data-session-binding-ends-#{bound.id}",
+               "It ends with its role binding. If a person who manages role bindings there " <>
+                 "extends the role binding, a new data session can last longer."
+             )
+
+      tab = tab(c, c.manager)
+      assert has_element?(tab, "#data-session-binding-ends-#{bound.id}")
+      assert has_element?(tab, "#data-session-#{asked.id}")
+      refute has_element?(tab, "#data-session-binding-ends-#{asked.id}")
+    end
+
     test "refuses to end a session that is not theirs, and records the refusal", c do
       stranger = person_fixture()
       session = insert_session(c, reader(c))

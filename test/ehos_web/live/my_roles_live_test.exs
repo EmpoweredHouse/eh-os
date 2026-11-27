@@ -52,6 +52,51 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office3']")
   end
 
+  @tag evidence: "D-203"
+  test "shows when a data role's role binding in production ends, and why", %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "office3"))
+    live = environment_fixture(%{name: "live", type: "production"})
+    grace = person_fixture()
+    ends = DateTime.add(DateTime.utc_now(:second), 3_600)
+
+    reader =
+      Repo.insert!(%Ehos.Authority.RoleBinding{
+        principal_id: grace.id,
+        role: "ehos.data_reader",
+        application_id: version.application_id,
+        environment_id: live.id,
+        expires_at: ends,
+        reason: "Check the invoices of support ticket 4711"
+      })
+
+    writer =
+      Repo.insert!(%Ehos.Authority.RoleBinding{
+        principal_id: grace.id,
+        role: "ehos.data_writer",
+        application_id: version.application_id,
+        environment_id: live.id
+      })
+
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+
+    assert has_element?(
+             view,
+             "#binding-ends-#{reader.id}",
+             "Ends #{EhosWeb.ApplicationLive.Format.at(ends)}."
+           )
+
+    assert has_element?(view, "#binding-ends-#{reader.id}", "Check the invoices of support")
+
+    assert has_element?(
+             view,
+             "#binding-ends-#{writer.id}",
+             "It has no end, so it grants nothing. A person who manages role bindings here " <>
+               "can give it an end."
+           )
+  end
+
   # D-131: what an invitation binds, and nothing else.
   test "someone invited and bound nothing more sees ehos.member alone", %{conn: conn} do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")

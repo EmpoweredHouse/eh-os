@@ -61,6 +61,11 @@ GitHub (`docs/releases.md`).
   binding without a reason. The role bindings page and `POST /api/v1/role-bindings` ask for
   both. To extend or shorten one through the API, bind the same role to the same person there
   again. Other role bindings are as before.
+- The role bindings page and **My roles** show when a role binding of `ehos.data_reader` or
+  `ehos.data_writer` in a production environment ends, and its reason. Such a role binding with no
+  end, or past its end, shows that it grants nothing. To extend one, select **Extend role binding**
+  in its row, then choose a new duration and reason. The data sessions pages say when a session
+  ends with its role binding.
 - **Breaking:** In a production environment, only a role binding of `ehos.data_reader` or
   `ehos.data_writer` there opens the data of an application, and only until its end. A role
   binding past its end opens nothing. `ehos.administrator` and `ehos.application_administrator`
