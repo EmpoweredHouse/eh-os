@@ -20,14 +20,14 @@ steps 1, 3 and 4 feed.
 | 0 · The decision | ☑ | D-203, accepted on 26 November 2026, in [#1877](https://github.com/EmpoweredHouse/eh-os/pull/1877) |
 | 1 · A role binding to production data is made with an end and a reason | ☑ | [#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882), [#1886](https://github.com/EmpoweredHouse/eh-os/pull/1886) |
 | 2 · Only an unended role binding of the two data roles opens production's data | ☑ | [#1887](https://github.com/EmpoweredHouse/eh-os/issues/1887), [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888) |
-| 3 · The watch removes ended role bindings, and a session never outlives its role binding | ☐ | |
+| 3 · Ended role bindings are removed, and a session never outlives its role binding | ◐ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
 | 4 · The console | ☐ | |
 | 5 · The cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
 **Current:** step 2 is done, in [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888). A role binding past its end, or a data role in production with no end, opens nothing, and only the two data roles open production's data; the upgrade gives old role bindings the default end.
 
-**Next:** step 3. Steps 1 to 3 go into one release, so release nothing before step 3 is merged. Ask the user before a step starts: this plan may run on another computer.
+**Next:** step 3, started in [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889). Steps 1 to 3 go into one release, so release nothing before step 3 is merged. Ask the user before a step starts: this plan may run on another computer.
 
 Steps 1, 2 and 3 each depend on the one before, and go into one release of EHOS: after step 2 alone,
 a session can outlive its role binding's end by up to one check of the data gateway, and after
@@ -129,13 +129,15 @@ production are refused a session and still open one in an ephemeral environment
 (`test/ehos/authority_test.exs`, `test/ehos/data_access_test.exs`); the release command's step run
 twice, and by two at once, records each role binding once (`test/ehos/release_test.exs`).
 
-### 3 · The watch removes ended role bindings, and a session never outlives its role binding
+### 3 · Ended role bindings are removed, and a session never outlives its role binding
 
-**Removal.** On each pass, the watch reads without a lock whether any role binding has ended; when
-one has, `Ehos.RoleBindings` takes D-47's lock and, in one transaction, deletes only the rows whose
+**Removal.** Every minute, an expirer of its own on each governance node
+(`Ehos.RoleBindings.Expirer`, as `Ehos.Builds.Expirer` is; the data sessions' watch cannot call
+`Ehos.RoleBindings`, which depends on `Ehos.DataAccess`) reads without a lock whether any role
+binding has ended; when one has, `Ehos.RoleBindings` takes D-47's lock and, in one transaction, deletes only the rows whose
 end has still passed, returning them, with a `role_binding.expire` record for each, scoped to its
 application × environment, with its role, principal, end and reason. A role binding extended between
-the read and the delete stays. `docs/ehosctl.md` gets the record's row (none: the watch makes it).
+the read and the delete stays. `docs/ehosctl.md` gets the record's row (none: the expirer makes it).
 
 **Opening.** `Ehos.DataAccess.open/5` reads the latest end of the role bindings the session holds
 from (`ehos.data_writer` for a write session, either role for a read session) with the query that

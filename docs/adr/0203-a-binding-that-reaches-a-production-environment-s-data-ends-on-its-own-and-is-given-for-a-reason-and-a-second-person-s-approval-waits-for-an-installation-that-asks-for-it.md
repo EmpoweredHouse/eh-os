@@ -7,6 +7,17 @@ consulted: ["#1072", "#1070", "#570", "#574", "#1594", "#1595", D-31, D-37, D-47
 
 # D-203 · A binding that reaches a production environment's data ends on its own and is given for a reason, and a second person's approval waits for an installation that asks for it
 
+*Amended on 27 November 2026 ([#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889)):* an
+ended binding is removed by an expirer of its own on each governance node,
+`Ehos.RoleBindings.Expirer`, every minute, rather than by the data sessions' watch on its ten-second
+pass. The watch belongs to `Ehos.DataAccess`, and `Ehos.RoleBindings`, which removes and records a
+binding, depends on `Ehos.DataAccess` for the installation's durations, so the watch cannot call it
+without a cycle between the two. The removal reads, locks, deletes and records as "When it ends"
+says. Nothing waits on the removal: from its end a binding holds nothing, and each pass of the watch
+still moves sessions' ends and ends those no binding holds, so the minute bounds only how long an
+ended binding stays listed. "The watch removes" below, in "When it ends", "Consequences" and
+"Confirmation", reads as this expirer.
+
 Amends [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)
 (it settles the later decision of "Who may reach a production environment", and narrows which
 roles hold the data capabilities there by name) and

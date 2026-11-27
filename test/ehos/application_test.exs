@@ -42,6 +42,8 @@ defmodule Ehos.ApplicationTest do
             Ehos.Deployments.Poller,
             Ehos.EnvironmentLifecycle.Expirer,
             Ehos.Builds.Expirer,
+            # D-203: the removal of role bindings past their end.
+            Ehos.RoleBindings.Expirer,
             Ehos.Installation.Domain.Checker,
             Ehos.Domains.Checker,
             Ehos.SignIn.Pruner,

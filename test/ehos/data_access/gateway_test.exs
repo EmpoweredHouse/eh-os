@@ -510,6 +510,32 @@ defmodule Ehos.DataAccess.GatewayTest do
       assert %Session{end_reason: :revoked} = Repo.get(Session, c.session.id)
     end
 
+    @tag evidence: "D-203"
+    test "ends a session in production at the check after its role binding's end, with no watch",
+         c do
+      production = environment_fixture(%{type: "production"})
+      at = {:application, c.application.id, production.id}
+      binding = bind_role(c.person, "ehos.data_reader", at)
+      session = insert_session(c, c.person, environment_id: production.id)
+      Hammox.expect(ClusterMock, :end_session, fn _name, _at -> :ok end)
+      {:ok, _} = DataAccess.resolve_tunnel(request(c, session: session.id))
+      [slot] = slots(session)
+
+      # Shortened to now: the session's own end is still an hour away.
+      binding
+      |> Ecto.Changeset.change(expires_at: DateTime.utc_now(:second))
+      |> Repo.update!()
+
+      assert check(%{
+               "replica" => "gateway-0",
+               "open" => [tunnel(slot.id, session)],
+               "closed" => []
+             }) ==
+               {:ok, %{close: [%{session: session.id, end_reason: :revoked}], acknowledged: []}}
+
+      assert %Session{end_reason: :revoked} = Repo.get(Session, session.id)
+    end
+
     test "refuses a report it cannot read", c do
       for report <- [
             %{},

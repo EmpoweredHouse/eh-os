@@ -70,6 +70,12 @@ GitHub (`docs/releases.md`).
   end, `dataAccess.productionBinding.defaultDuration`, counted from the upgrade. The audit record
   shows each one as `role_binding.expire_set`. Bind the role again before that end to keep the
   access.
+- A data session in a production environment now ends at the end of the role binding it is held
+  through, 10 seconds before it, whatever time it asked. EHOS refuses a session with
+  `binding_ends` when that role binding ends in less than a minute. If someone shortens the role
+  binding, the open session's end moves earlier with it. The session's JSON says in
+  `ends_with_role_binding` whether the role binding sets its end. EHOS removes a role binding
+  within a minute after its end, and records it as `role_binding.expire`.
 
 ### Fixed
 

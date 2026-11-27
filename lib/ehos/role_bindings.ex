@@ -33,6 +33,7 @@ defmodule Ehos.RoleBindings do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Clock,
       Ehos.DataAccess,
       Ehos.Environments,
       Ehos.Repo
@@ -303,6 +304,45 @@ defmodule Ehos.RoleBindings do
   """
   @spec production_durations() :: Settings.production_binding()
   def production_durations, do: Settings.current().production_binding()
+
+  @doc """
+  Removes every role binding whose end is `now` or earlier, and records `role_binding.expire` for
+  each, as the governance plane's own decision (D-203). It reads first, without a lock, whether
+  any has ended; only then does it take D-47's lock and delete, in one transaction, the rows whose
+  end has still passed, so a role binding extended between the read and the delete stays, and two
+  nodes remove and record each one once. `Ehos.RoleBindings.Expirer` calls it every minute.
+  Returns the role bindings it removed.
+  """
+  @spec expire_ended(DateTime.t()) :: {:ok, [RoleBinding.t()]}
+  def expire_ended(now) do
+    now = DateTime.truncate(now, :second)
+    ended = from b in RoleBinding, where: not is_nil(b.expires_at) and b.expires_at <= ^now
+
+    if Repo.exists?(ended),
+      do: Repo.transact(fn -> removed(ended) end),
+      else: {:ok, []}
+  end
+
+  defp removed(ended) do
+    :ok = Authority.lock_bindings()
+    {_count, removed} = Repo.delete_all(from(b in ended, select: b))
+
+    for binding <- removed do
+      _event =
+        Audit.allowed!(Scope.governance(), "role_binding.expire",
+          scope: scope_of(binding),
+          subject_id: binding.principal_id,
+          details: %{
+            "binding_id" => binding.id,
+            "role" => binding.role,
+            "expires_at" => DateTime.to_iso8601(binding.expires_at),
+            "reason" => binding.reason
+          }
+        )
+    end
+
+    {:ok, removed}
+  end
 
   @doc """
   Gives each role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment

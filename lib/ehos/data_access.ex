@@ -43,6 +43,7 @@ defmodule Ehos.DataAccess do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Authority.RoleBinding
   alias Ehos.DataAccess.{Cluster, Session, Settings, Tunnel, Watch}
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -105,6 +106,7 @@ defmodule Ehos.DataAccess do
           | :ehos_unavailable
           | {:session_refused, String.t()}
           | {:invalid, String.t(), String.t()}
+          | {:binding_ends, DateTime.t()}
 
   @typedoc """
   What opening a session asks for, as the API's body says it: `"level"`, `"read"` or `"write"`;
@@ -257,23 +259,65 @@ defmodule Ehos.DataAccess do
   defp open_decided(person, app, env, capability, asked) do
     at = {:application, app.id, env.id}
 
-    with :ok <- still_may(person, capability, env, at),
+    with {:ok, binding} <- still_may(person, capability, env, at),
+         {:ok, bound} <- within_end(binding, DateTime.utc_now()),
          :ok <- locked(app.id, env.id, person.id),
          {:ok, resource} <- instance(env, app),
          :ok <- locked_instance(resource),
          :ok <- none_open(person, app, env),
          :ok <- within_hour(person),
          :ok <- room(resource) do
-      session = inserted(person, app, env, resource, asked)
+      session = inserted(person, app, env, resource, asked, bound)
 
       {:ok, session,
-       details: %{
-         "role" => session.role,
-         "resource" => resource.name,
-         "expires_at" => DateTime.to_iso8601(session.expires_at)
-       }}
+       details:
+         Map.merge(
+           %{
+             "role" => session.role,
+             "resource" => resource.name,
+             "expires_at" => DateTime.to_iso8601(session.expires_at)
+           },
+           binding_details(binding)
+         )}
     end
   end
+
+  # D-203: the latest end the role binding a session is held through allows it, its own end less
+  # the margin, or nil where no role binding sets an end. Less than a minute of it left is
+  # refused, recorded with the role binding.
+  defp within_end(nil, _now), do: {:ok, nil}
+
+  defp within_end(%RoleBinding{expires_at: binding_end} = binding, now) do
+    bound = within_binding(binding_end)
+
+    if DateTime.diff(bound, now, :second) < @min_ttl,
+      do: {:error, {:binding_ends, binding_end}, details: binding_details(binding)},
+      else: {:ok, bound}
+  end
+
+  # The earliest of the time asked, the session maximum less its margin, and `bound`, as
+  # `{expires_at, ends_with_role_binding}`.
+  defp session_end(now, ttl, bound) do
+    asked = DateTime.add(now, min(ttl, max_ttl() - @clock_margin), :second)
+
+    if bound && DateTime.compare(bound, asked) == :lt,
+      do: {bound, true},
+      else: {asked, false}
+  end
+
+  # A role binding's end less the clock margin, to the microsecond as a session's end is kept.
+  defp within_binding(binding_end),
+    do: DateTime.add(binding_end, -@clock_margin * 1_000_000, :microsecond)
+
+  # D-203: the record of an opening in production names the role binding it is held through.
+  defp binding_details(nil), do: %{}
+
+  defp binding_details(%RoleBinding{} = binding),
+    do: %{
+      "binding_id" => binding.id,
+      "role_binding_expires_at" => DateTime.to_iso8601(binding.expires_at),
+      "role_binding_reason" => binding.reason
+    }
 
   defp found(scope, application, environment, action, given) do
     with %Application{} = app <- named_application(application),
@@ -346,15 +390,27 @@ defmodule Ehos.DataAccess do
   defp still_may(person, capability, env, at) do
     :ok = Authority.lock_bindings(:shared)
 
-    if holds?(person, capability, env, at), do: :ok, else: {:error, :missing_capability}
+    case held_through(person, capability, env, at) do
+      {:held, binding} -> {:ok, binding}
+      :none -> {:error, :missing_capability}
+    end
   end
 
-  # D-149: in production, only a binding at that application × environment counts.
-  defp holds?(person, capability, %Environment{type: :production}, at),
-    do: Authority.allowed_by_name?(person, capability, at)
+  defp holds?(person, capability, env, at), do: held_through(person, capability, env, at) != :none
 
-  defp holds?(person, capability, %Environment{}, at),
-    do: Authority.allowed?(person, capability, at)
+  # D-149, D-203: in production, only a role binding of the two data roles at that application ×
+  # environment counts, and the one whose end is latest is the one the session is held through.
+  # Elsewhere no role binding sets an end.
+  defp held_through(person, capability, %Environment{type: :production}, at) do
+    case Authority.holding_by_name(person, capability, at) do
+      %RoleBinding{} = binding -> {:held, binding}
+      nil -> :none
+    end
+  end
+
+  defp held_through(person, capability, %Environment{}, at) do
+    if Authority.allowed?(person, capability, at), do: {:held, nil}, else: :none
+  end
 
   defp valid(scope, entry, request, level) do
     with {:ok, ttl} <- ttl(request["ttl"]),
@@ -504,8 +560,9 @@ defmodule Ehos.DataAccess do
       else: {:error, :instance_full}
   end
 
-  defp inserted(person, app, env, resource, asked) do
+  defp inserted(person, app, env, resource, asked, bound) do
     now = DateTime.utc_now()
+    {expires_at, ends_with_role_binding} = session_end(now, asked.ttl, bound)
 
     Repo.insert!(%Session{
       person_id: person.id,
@@ -517,7 +574,8 @@ defmodule Ehos.DataAccess do
       verifier: asked.verifier,
       public_key: asked.public_key,
       opened_at: now,
-      expires_at: DateTime.add(now, min(asked.ttl, max_ttl() - @clock_margin), :second)
+      expires_at: expires_at,
+      ends_with_role_binding: ends_with_role_binding
     })
   end
 
@@ -1189,13 +1247,17 @@ defmodule Ehos.DataAccess do
     if holds_now?(session), do: :ok, else: {:error, {:revoke, session}}
   end
 
-  defp holds_now?(%Session{} = session) do
+  defp holds_now?(%Session{} = session), do: held_now(session) != :none
+
+  # What `held_through/4` answers for the session's person, level and place now: `:none` when the
+  # person or the environment is gone.
+  defp held_now(%Session{} = session) do
     with %Person{} = person <- Ehos.Accounts.get_person(session.person_id),
          %Environment{} = env <- Environments.get_environment(session.environment_id) do
       capability = if session.level == :write, do: @write, else: @read
-      holds?(person, capability, env, {:application, session.application_id, env.id})
+      held_through(person, capability, env, {:application, session.application_id, env.id})
     else
-      _gone -> false
+      _gone -> :none
     end
   end
 
@@ -1576,6 +1638,17 @@ defmodule Ehos.DataAccess do
     end
   end
 
+  # D-203: an open row its role binding's end moved earlier, whose object still ends later.
+  defp moved_again(
+         %Session{ended_at: nil, ends_with_role_binding: true} = session,
+         %{"spec" => %{"end" => ends}}
+       ) do
+    with {:ok, at, _offset} <- DateTime.from_iso8601(ends),
+         true <- DateTime.diff(at, session.expires_at) > 1 do
+      moved_object(session, session.expires_at)
+    end
+  end
+
   defp moved_again(_session, _object), do: :ok
 
   defp deleted(session) do
@@ -1628,6 +1701,11 @@ defmodule Ehos.DataAccess do
   object's end moves to now, so the operator ends its role, whether or not a tunnel is open. Each
   of the watch's passes calls it, so a session ends about one pass after the right that admitted
   it, not when it expires; its role then ends as any ended session's does.
+
+  In production, a session held through a role binding whose end, less the clock margin, is
+  earlier than its own has its row's end and its object's moved to it, still open (D-203). The
+  role binding is read with the query that decides whether the person holds it, once per group of
+  sessions of one person, place and level.
   """
   @spec revoke_unheld(DateTime.t()) :: :ok
   def revoke_unheld(now \\ DateTime.utc_now()) do
@@ -1644,9 +1722,50 @@ defmodule Ehos.DataAccess do
 
     open
     |> Enum.group_by(&{&1.person_id, &1.application_id, &1.environment_id, &1.level})
-    |> Enum.reject(fn {_key, [session | _same]} -> holds_now?(session) end)
-    |> Enum.flat_map(fn {_key, sessions} -> sessions end)
-    |> Enum.each(&finish(&1, :revoked, Scope.governance(), %{}))
+    |> Enum.each(fn {_key, [session | _same] = sessions} -> kept(held_now(session), sessions) end)
+  end
+
+  # D-203: a group no role binding holds ends; one held through a role binding that ends has each
+  # session that would outlive it moved to that end, less the margin, still open.
+  defp kept(:none, sessions),
+    do: Enum.each(sessions, &finish(&1, :revoked, Scope.governance(), %{}))
+
+  defp kept({:held, nil}, _sessions), do: :ok
+
+  defp kept({:held, %RoleBinding{expires_at: binding_end}}, sessions) do
+    bound = within_binding(binding_end)
+
+    sessions
+    |> Enum.filter(&(DateTime.compare(&1.expires_at, bound) == :gt))
+    |> Enum.each(&shortened(&1, bound))
+  end
+
+  # The row's end first, then its object's, as `finish/4` moves an end; the row only while it is
+  # open and ends later, so a pass that read it before it ended or was moved changes nothing.
+  defp shortened(%Session{id: id} = session, bound) do
+    {count, _rows} =
+      Repo.update_all(
+        from(s in Session,
+          where: s.id == ^id and is_nil(s.ended_at) and s.expires_at > ^bound
+        ),
+        set: [expires_at: bound, ends_with_role_binding: true, updated_at: DateTime.utc_now()]
+      )
+
+    if count == 1, do: moved_object(session, bound), else: :ok
+  end
+
+  defp moved_object(%Session{} = session, at) do
+    case Cluster.current().end_session(Session.object_name(session), at) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        # The watch's next pass moves the object's end again (`moved_again/2`).
+        Logger.warning(
+          "Moving the end of the session #{session.role}'s object failed: " <>
+            Ehos.Cluster.describe(reason)
+        )
+    end
   end
 
   @doc """
