@@ -28,15 +28,19 @@ event crosses between two applications on EHOS.
   ehos_contract refuses to publish a field declared personal, when the publisher compiles.
 - **Subscribing.** Another application's contract declares the name it subscribes to and the policy
   that reacts to it.
-- **What EHOS keeps.** The manifest says which published names an application subscribes to. The
+- **What EHOS keeps.** The manifest says which events an application publishes, with their fields,
+  and which published names it subscribes to. The
   `<published name>.subscribe` capability is the application's, in one environment, never part of a person's role.
-  A version that adds a subscription changes the application's authority, and is approved as any
-  such change is. What a promotion checks between a publisher and its readers is not part of this
-  design ([dependencies and collisions](dependencies-and-collisions.md)).
+  A version that adds a publication, a field of one or a subscription changes the application's
+  authority, and is approved as any such change is. What a promotion checks between a publisher and
+  its readers is not part of this design ([dependencies and collisions](dependencies-and-collisions.md)).
 - **What carries it.** A bus adapter EHOS runs beside the applications, not in the governance
-  plane, delivers only where `<published name>.subscribe` is granted, accepts a publication only
-  under the publisher's own name, and keeps doing so while EHOS is down
+  plane, accepts only a publication approved for the publisher, delivers only where
+  `<published name>.subscribe` is granted, and keeps doing so while EHOS is down
   ([what carries the events](event-bus.md)).
+- **What a person sees.** The [landscape](landscape.md) would add what is in force: each
+  publication's fields and whether it is approved, whether each subscription is granted, and, for a
+  publisher, the applications granted its names.
 
 ## What runs in an application
 
