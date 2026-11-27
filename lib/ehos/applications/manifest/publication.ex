@@ -39,12 +39,24 @@ defmodule Ehos.Applications.Manifest.Publication do
     |> validate_required([:name])
     |> Strict.validate_event_name(:name, application)
     |> cast_embed(:fields, with: &PublishedField.changeset(&1, &2, schema))
+    |> validate_fields_given(params)
     |> Strict.validate_unique_names(:fields)
     |> validate_at_most(:fields, @max_fields, "fields")
     |> Strict.refuse_null(:idempotent_on)
     |> Strict.validate_unique(:idempotent_on)
     |> validate_carried()
   end
+
+  # An event may carry no field, so `[]` is given; Ecto's `required` would refuse it as missing.
+  defp validate_fields_given(changeset, %{"fields" => _given}), do: changeset
+
+  defp validate_fields_given(changeset, _params),
+    do:
+      add_error(
+        changeset,
+        :fields,
+        "is required: the fields the event carries, which may be none"
+      )
 
   defp validate_at_most(changeset, field, max, what) do
     case changeset |> get_field(field) |> length() do

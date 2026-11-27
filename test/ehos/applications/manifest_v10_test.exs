@@ -268,6 +268,17 @@ defmodule Ehos.Applications.ManifestV10Test do
       bad_field = %{@published | "fields" => [%{"name" => "Entry", "type" => "id\n"}]}
       unknown = Map.put(@published, "label", "Entry recorded")
 
+      assert refused(
+               events(
+                 v10(),
+                 [Map.delete(@published, "fields") |> Map.delete("idempotent_on")],
+                 []
+               )
+             ) ==
+               [
+                 "offers.publishes[0].fields: is required: the fields the event carries, which may be none"
+               ]
+
       assert refused(events(v10(), [twice], [])) ==
                ["offers.publishes[0].fields: lists recorded_at twice"]
 
