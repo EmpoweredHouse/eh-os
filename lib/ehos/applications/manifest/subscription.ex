@@ -40,6 +40,12 @@ defmodule Ehos.Applications.Manifest.Subscription do
     |> Strict.validate_event_name(:name, nil)
     |> validate_not_own(application)
     |> validate_length(:consumers, min: 1, max: @max_consumers)
+    # Past its bound, the list is refused by its length alone, not once for each of its entries.
+    |> Strict.if_field_valid(:consumers, &validate_each_consumer(&1, application))
+  end
+
+  defp validate_each_consumer(changeset, application) do
+    changeset
     |> Strict.refuse_null(:consumers)
     # Ecto casts null into a list of strings as nil, which `refuse_null/2` has refused.
     |> Strict.if_field_valid(

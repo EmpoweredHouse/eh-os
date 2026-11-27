@@ -41,6 +41,12 @@ defmodule Ehos.Applications.Manifest.Publication do
     |> Strict.cast_at_most(params, :fields, @max_fields, "fields", &cast_fields(&1, schema))
     |> validate_fields_given(params)
     |> validate_length(:idempotent_on, max: @max_fields)
+    # Past its bound, the list is refused by its length alone, not once for each of its entries.
+    |> Strict.if_field_valid(:idempotent_on, &validate_idempotent_on/1)
+  end
+
+  defp validate_idempotent_on(changeset) do
+    changeset
     |> Strict.refuse_null(:idempotent_on)
     |> Strict.validate_unique(:idempotent_on)
     |> Strict.if_field_valid(:fields, &validate_carried/1)

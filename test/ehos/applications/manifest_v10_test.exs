@@ -353,8 +353,14 @@ defmodule Ehos.Applications.ManifestV10Test do
       consumers =
         for n <- 1..(Subscription.max_consumers() + 1), do: "ledger.entries:inbox:c#{n}"
 
-      assert refused(events(v10(), publications, [])) ==
+      # Past the bound no entry is read, so a refused entry among them gives no reason of its own.
+      assert refused(events(v10(), [%{"name" => "Bad"} | tl(publications)], [])) ==
                ["offers.publishes: lists 101 publications; at most 100 are accepted"]
+
+      many = for n <- 1..(Publication.max_fields() + 1), do: "not_carried_#{n}"
+
+      assert refused(events(v10(), [%{@published | "idempotent_on" => many}], [])) ==
+               ["offers.publishes[0].idempotent_on: should have at most 100 item(s)"]
 
       assert refused(events(v10(), [%{"name" => "ledger.big.v1", "fields" => fields}], [])) ==
                ["offers.publishes[0].fields: lists 101 fields; at most 100 are accepted"]
@@ -363,6 +369,11 @@ defmodule Ehos.Applications.ManifestV10Test do
                ["needs.subscribes: lists 101 subscriptions; at most 100 are accepted"]
 
       assert refused(events(v10(), [], [%{@subscribed | "consumers" => consumers}])) ==
+               ["needs.subscribes[0].consumers: should have at most 20 item(s)"]
+
+      repeated = List.duplicate("ledger.entries:inbox:c", Subscription.max_consumers() + 1)
+
+      assert refused(events(v10(), [], [%{@subscribed | "consumers" => repeated}])) ==
                ["needs.subscribes[0].consumers: should have at most 20 item(s)"]
     end
 
