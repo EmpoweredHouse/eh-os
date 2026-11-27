@@ -9,8 +9,9 @@ consulted: [D-03, D-04, D-23, D-26, D-41, D-56, D-64, D-68, D-94, D-98, D-99, D-
 
 Chooses the transport [D-41](0041-integration-events-publish-consumes-and-inbox.md) left open, and
 where its bus adapter runs. Amends [D-26](0026-one-image-two-roles.md), whose image gains a role,
-and [D-56](0056-what-a-workload-is-given-at-start.md), whose workload is given its bus proxy's
-address. Answers the transport half of [G-16](../ADR.md#g-16), and for the bus the identity
+[D-56](0056-what-a-workload-is-given-at-start.md), whose workload is given its bus proxy's
+address, and D-41, whose `needs.subscribes` also names the engine consumers that take each name.
+Answers the transport half of [G-16](../ADR.md#g-16), and for the bus the identity
 [#201](https://github.com/EmpoweredHouse/eh-os/issues/201) asks for.
 
 ## Context and problem statement
@@ -119,21 +120,29 @@ application pod ─HTTP─▶ bus proxy ─TLS─▶ NATS JetStream ◀─ the o
   the operator and, in a cluster, its peers; its monitoring port is off. Connections to it use TLS
   under the installation's data CA.
 - **Who administers it.** NATS runs in operator mode, with accounts and users as signed JWTs. The
-  EHOS operator holds the signing keys, in a Secret of `ehos-system` that no other pod reads, and
-  is the only one that changes NATS: it makes an account when it makes an environment, with JetStream
-  limits for storage, streams and consumers that are chart values (production's set apart from the
-  ephemeral environments' share), and removes the account, its streams and its consumers as a step
-  of removing the environment. The governance plane holds no NATS key and never reaches NATS; it
+  EHOS operator holds the signing keys, in a Secret of `ehos-system`, and is the only part of EHOS
+  that changes NATS: it makes an account when it makes an environment, with JetStream limits for
+  storage, streams and consumers, and removes the account, its streams and its consumers as a step
+  of removing the environment. The limits hold two sums: an account's storage is at least its
+  stream limit times a stream's maximum size, so a full account still discards its oldest; and every
+  account's storage together fits the server's store, which fits its volume. The operator refuses to
+  make an ephemeral environment's account that would break the second sum, and the environment then
+  waits, as it waits for other resources it lacks. The governance plane holds no NATS key and never reaches NATS; it
   records what is in force, as it does today, and the operator realises it.
 - **Streams.** In an environment, the operator makes one stream per publishing application, of its
   subjects `<application>.>`, with file storage, kept by limits: a maximum age and size, chart
   values with a default of 7 days and 1 GiB, the oldest message discarded first. A subscriber that
   does not acknowledge therefore never stops its publisher or another subscriber; what it misses
   past the limits it gets again only when its publisher's relay is reset.
-- **Consumers.** The operator makes one durable pull consumer per subscribing application and
-  versioned name it is granted there, when the grant is in force, delivering what is published
-  from then on, with a bound on unacknowledged messages. It deletes the consumer when the grant is
-  dropped. EHOS names each, so the permissions below can name each exactly.
+- **Consumers.** The manifest's `needs.subscribes` names, for each versioned name, the engine
+  consumers of the application that take it (`<contract id>:inbox:<name>`), which
+  `mix ehos_contract.manifest` writes from the contracts. The operator makes one durable pull
+  consumer per subscribing application, versioned name and engine consumer granted there, when the
+  grant is in force, delivering what is published from then on, with a bound on unacknowledged
+  messages. It deletes the consumer when the grant is dropped. Its NATS name encodes the three
+  parts so that two different triples never share a name, as `EhosContract.Bus` asks of a name with
+  dots. Each engine consumer therefore has a position of its own, and one that is down or stuck
+  holds back no other.
 - **The bus proxy.** The operator runs, for each application that publishes or subscribes in an
   environment, a proxy in `ehos-bus`: EHOS's image in a new role, `bus-proxy`, beside the governance
   plane, the operator and the egress proxy (D-26). Like the egress proxy it has no service account
@@ -141,33 +150,40 @@ application pod ─HTTP─▶ bus proxy ─TLS─▶ NATS JetStream ◀─ the o
   application's workloads in its environment, and out only NATS. It is given, in a configuration
   the operator writes, the application's publications and subscriptions in force there, with
   approved field names and consumer names, and its NATS credential. A change of either is a new
-  proxy pod, and the operator puts it in force before it rolls out a workload that needs it, so an
-  approved publication is never refused by a proxy that has not yet learned of it.
-- **Publishing.** The application's adapter sends its relay's batch, at most 100 messages of at most
-  1 MiB each, to its proxy. The proxy refuses the whole batch, as an error a new try does not
-  correct, when a message carries a name not approved for the application there or a field name not
-  approved for that name. Otherwise it publishes each with `Nats-Msg-Id` set to the message's id and
-  answers when JetStream has acknowledged each.
+  proxy pod. During a rollout the proxy holds the union of the old and the new version's
+  publications and fields; the operator puts the new configuration in force before the new pods
+  start, and narrows it to the new version's only once no old pod runs. So a proxy never refuses
+  what a running pod of either version publishes lawfully.
+- **Publishing.** The application's adapter sends its relay's batch, at most 100 messages, to its
+  proxy. The proxy refuses the whole batch, as an error a new try does not correct, when a message
+  carries a name not approved for the application there, a field name not approved for that name,
+  or more than 256 KiB, well under NATS's 1 MiB payload with its headers; it reads no body larger
+  than 100 such messages, and its memory is sized for that. A stream that is missing, or a server
+  that does not answer, is an error a new try corrects. Otherwise the proxy publishes each message
+  with `Nats-Msg-Id` set to the message's id and answers when JetStream has acknowledged each.
 - **Consuming.** The application's adapter asks its proxy for the next messages of an engine
   consumer, with a long poll of at most 30 seconds, one at a time per consumer. The proxy fetches
-  from the durable consumers of the names that engine consumer takes, and refuses a name its
-  configuration does not grant. When two engine consumers of the application take one name, the
-  proxy gives each message to both and acknowledges it to NATS once both have; a repeat this causes is
-  dropped by the inbox. The adapter acknowledges each message, or not, after its inbox commits.
+  from that engine consumer's durable consumers only, and refuses an engine consumer or a name its
+  configuration does not hold, so the number of polls and the messages held are bounded by what the
+  operator made. The adapter acknowledges each message, or not, after its inbox commits, and the
+  proxy passes that to NATS.
 - **Each proxy's NATS user** may publish only on its application's approved subjects, may request
   the next messages and send acknowledgements only for its own durable consumers, each by its exact
   name, and receives replies only on an inbox prefix of its own. It may not create, change, list or
   delete a stream or a consumer, nor get a message by its sequence. A defect in a proxy reaches no
-  more than its application's own grants.
+  more than its application's own grants. When the operator narrows a proxy's rights it revokes the
+  old user in the account; every user also expires after 30 days and is issued again, so a copied
+  credential does not outlive both.
 - **The application's adapter.** A module that implements `EhosContract.Bus` over HTTP to the proxy,
   in a package of ehos-tools that `ehos_app`'s template configures. A workload is given its proxy's
   address at start, as `EHOS_BUS_URL` (D-56). The workload reaches its proxy over plain HTTP inside
-  the installation, as it reaches its egress proxy.
+  the installation.
 - **While EHOS is down.** NATS, the proxies and their configuration need neither the governance plane
   nor the operator to carry what is in force (P-7). A publication or grant dropped while EHOS is
   down takes effect when the operator runs again ([G-20](../ADR.md#g-20)).
-- **When the volume is lost.** The operator finds the streams and consumers it expects missing,
-  makes them again, and records that it did, so that a person resets the publishers' relays, which
+- **When the volume is lost.** The bus stops until the operator runs: it pushes the accounts to the
+  server again, finds the streams and consumers it expects missing, makes them again, and records
+  that it did, so that a person resets the publishers' relays, which
   publish their logs again under the same ids, and the inboxes drop what they took. Positions and
   lag are lost with the volume.
 - **The Elixir client.** The proxy and the operator talk to NATS with `gnat`, the Elixir client that
@@ -180,11 +196,16 @@ application: the operator, the installation administrator, a compromised governa
 the operator, and, for a moment after a new proxy pod starts, any pod ([G-23](../ADR.md#g-23)).
 Every workload of the application, its migrations among them, is the application. Through the
 egress proxy such a pod only reaches the application's hosts; here it can put a fact into another
-application's inbox, so the operator and the governance plane each reach every application's events,
-to read and to forge.
+application's inbox. Whoever holds the NATS signing keys reads and forges every application's
+events in every environment: the operator, a compromised governance plane through it, and whoever
+reads the operator's Secret, which includes the installation administrator, the controllers that
+read every secret in the cluster (cert-manager, CloudNativePG's operator, k3s's volume provisioner)
+and whoever holds a backup of the cluster's store with its key.
 
 **What is not protected.** Events are not encrypted at rest: the administrator, the node and any
-copy of the server's disk can read what the streams hold, for up to their maximum age. The
+copy of the server's disk can read what the streams hold, for up to their maximum age. Between a
+workload and its proxy they travel in the clear, unlike the TLS an egress proxy carries; in a
+cluster of three that hop can cross between servers, readable on the network between them. The
 publications carry no field declared personal, but may carry identifiers of people and confidential
 amounts (D-41).
 
@@ -206,8 +227,9 @@ operator's NATS keys and the NATS volume, and the operator's new reach to
   the inboxes drop what they took.
 - Good, because the application's side is the same code with `Bus.Local` in tests and the proxy in
   an installation.
-- Bad, because the operator gains the NATS signing keys: it, and a compromised governance plane
-  through it, can read and forge every application's events. It already reads every secret.
+- Bad, because the operator gains the NATS signing keys: it, a compromised governance plane through
+  it, and everyone who reads its Secret can read and forge every application's events. The operator
+  already reads every secret, and the same holders already read every secret's value.
 - Bad, because the chart gains a stateful server to upgrade and watch. Mitigation: it is one program,
   and its state can be rebuilt from the logs.
 - Bad, because each application that publishes or subscribes costs a proxy pod per environment, a
@@ -224,16 +246,20 @@ operator's NATS keys and the NATS volume, and the operator's new reach to
 
 ### Confirmation
 
-- `EhosContract.Bus.Suite` runs against the proxy's NATS side with a configuration of the test that
-  approves the suite's names and fields, in CI's Cluster job; the application's HTTP adapter and the
-  proxy's checks are tested on their own.
+- `EhosContract.Bus.Suite` runs against the application's HTTP adapter, through a proxy, against
+  NATS, in CI's Cluster job, with a test's configuration that approves the suite's names and fields
+  and makes its consumers as the operator would for a grant.
 - [FM-22](../TESTING.md#environments-and-promotion): a workload of an ephemeral environment
   publishes nothing to production's account and consumes nothing from it.
 - A test of the network rule: a pod of application B, a pod in another namespace and a pod in
   `ehos-egress` cannot reach A's proxy; a pod in `ehos-bus` cannot reach another proxy; a workload
   cannot reach NATS.
-- A test of the proxy: a batch with a name not approved for its application, or a field name not
-  approved for that name, is refused whole; a fetch for a name not granted is refused.
+- A test of the proxy: a batch with a name not approved for its application, a field name not
+  approved for that name, or a message over 256 KiB is refused whole; a fetch for a name or an engine
+  consumer not granted is refused; during a rollout that removes a field, an old pod's message with
+  it is still published.
+- A test of two engine consumers of one name: while one is stopped, the other keeps receiving, and
+  the stopped one gets what it missed when it comes back.
 - A test of the NATS user: A's credential cannot publish on B's subjects, fetch from or acknowledge
   B's consumers, receive B's deliveries, get a message by sequence, or create, list or delete a
   stream or a consumer.
