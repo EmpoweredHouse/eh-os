@@ -108,8 +108,9 @@ Someone who has joined is not invited again (409, `joined`); a disabled person i
 An application can invite a person too. If a person has a role in an application, or an invitation
 link from one, and cannot open the console, EHOS asks before it invites them (422,
 `confirmation_required`). The invitation binds `ehos.member`, so the person can open the console.
-It also ends the link from the application, and the new link opens the console. To invite them,
-send the request again with `"confirm": true`. To keep the link to the application, send the
+It also ends the link from the application, and the new link opens the console. EHOS records this
+refusal as a refused `person.invite`. To invite them, send the request again with
+`"confirm": true`. To keep the link to the application, send the
 invitation of the application again instead.
 
 ### Changing a name
