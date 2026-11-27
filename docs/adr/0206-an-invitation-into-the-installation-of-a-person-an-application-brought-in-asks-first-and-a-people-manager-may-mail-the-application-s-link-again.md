@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
 # D-206 · An invitation into the installation of a person an application brought in asks first, and a people manager may mail the application's link again
+
+*Accepted by Emil on 27 November 2026.*
 
 Amends [D-131](0131-opening-the-console-is-a-capability-bound-to-everyone-invited-into-the-installation-and-to-no-one-a-process-brought-in-through-an-application.md):
 an invitation into the installation of a person an application brought in waits for the inviter to
@@ -195,7 +197,7 @@ Decided under #1470, step 7 of [Bugs before features](../plans/bugs-before-featu
 discussion is on the issue.
 
 The rows of D-131 and D-163 in [the index](README.md) say "amended by D-206" and "extended by
-D-206" once this record is accepted.
+D-206".
 
 Revisit if an application's link should ever land somewhere else than the application that made
 it, or if people managers come to change a person's address, which D-163 says revisits a reset and

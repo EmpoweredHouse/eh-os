@@ -9,6 +9,8 @@ consulted: []
 
 *Amended by [D-163](0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md) (accepted, 6 November 2026):* a log-in that returns nowhere takes a person who may not open the console to the application their invitation was made for, or to their one application, so the bare page is what they get after a sign-in only to choose between applications or to learn there is none; it still answers a console address, and no longer names the console.
 
+*Amended by [D-206](0206-an-invitation-into-the-installation-of-a-person-an-application-brought-in-asks-first-and-a-people-manager-may-mail-the-application-s-link-again.md) (accepted, 27 November 2026):* an invitation into the installation of a person a process brought in through an application waits until the inviter confirms it, and a people manager may instead mail that application's invitation link again, which binds nothing.
+
 Amends three records:
 
 - [D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md): its "everyone else sees only their own access in the console" now holds for those who
