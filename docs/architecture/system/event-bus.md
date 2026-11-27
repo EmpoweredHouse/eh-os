@@ -41,7 +41,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
 
 ## Where the detail is
 
-The two candidates and what each costs: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md). What a bus must do:
+The candidates and what each costs: [D-205](../../adr/0205-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), which is proposed. What a bus must do:
 [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [The system of applications](../system.md).

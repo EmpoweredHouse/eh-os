@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-27
 decision-makers: []
-consulted: [D-03, D-04, D-26, D-41, D-56, D-94, D-98, D-99, D-135, "#201", "ehos_contract's EhosContract.Bus"]
+consulted: [D-03, D-04, D-23, D-26, D-41, D-56, D-64, D-68, D-94, D-98, D-99, D-135, G-23, "#201", "ehos_contract's EhosContract.Bus"]
 ---
 
 # D-205 · Events between applications travel over NATS JetStream, which the chart installs, through a bus proxy of each application's own that holds its credential and checks what it publishes
@@ -30,9 +30,10 @@ What the application side expects is built, in `ehos_contract`'s `EhosContract.B
   acknowledges a message only after the inbox commits;
 - the transport delivers at least once and promises no order; the inbox drops a repeat by its key.
 
-An adapter for a real transport is not in the library: "the transport adapters are EHOS's". The
-library ships `EhosContract.Bus.Local` and `EhosContract.Bus.Suite`, the tests every adapter must
-pass.
+The library ships `EhosContract.Bus.Local`, which works inside one program, and
+`EhosContract.Bus.Suite`, the tests an adapter must pass; an adapter for a real transport is not in
+it, and its inbox expects the durable consumer between nodes to be the transport's, created when
+EHOS grants the capability.
 
 EHOS already runs things of this shape. The chart installs stateful servers it depends on, OpenBao
 ([D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md))
@@ -40,8 +41,10 @@ and a single-node VictoriaLogs ([D-94](0094-victorialogs-keeps-the-logs-and-ever
 The operator runs, for each application that names a host outside, an egress proxy of its own in
 `ehos-egress` ([D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)):
 EHOS's image, a network rule that admits only that application's pods, and no service account
-token. A workload mounts no service account token at all (`Ehos.Operator.Workload`), so nothing in
-a workload today can prove which application it is to a shared service.
+token. A workload mounts no service account token (`Ehos.Operator.Workload`). Some workloads hold a
+client key of their own, a JWK under `EHOS_CLIENT_ID` ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md),
+[D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)), but only those that
+sign people in, read the people or send mail.
 
 ## Decision drivers
 
@@ -50,17 +53,16 @@ a workload today can prove which application it is to a shared service.
 3. One installation is often one server. What the chart adds has to fit there, and grow to three
    servers without a change of design.
 4. The publisher's log is the record of every event (D-03, D-41). The transport only carries; its
-   loss must cost a delay, never a fact.
-5. A standard, community-proven server and client, not a broker written by hand.
-6. The fewest new kinds of thing to operate: EHOS already runs Postgres, OpenBao, VictoriaLogs and
-   per-application proxies.
+   loss costs a delay and a person's reset, never a fact.
+5. One environment, and one slow subscriber, cannot take delivery away from another.
+6. A standard, community-proven server and client, not a broker written by hand.
 
 ## Considered options
 
 For what carries a message:
 
 1. **NATS JetStream**, one server per installation, installed by the chart.
-2. **RabbitMQ**, with quorum queues or streams.
+2. **RabbitMQ**, with a durable quorum queue per subscriber.
 3. **Kafka or Redpanda.**
 4. **A database of the bus**: a Postgres instance per installation, run by CloudNativePG, with a
    table of messages and a position per consumer, written by EHOS's code.
@@ -73,7 +75,8 @@ For where the adapter runs:
 1. **A bus proxy of each application's own**, run by the operator in `ehos-bus`, as the egress proxy
    is: it holds that application's transport credential, admits only that application's pods, and
    checks every message.
-2. **One bus gateway per environment**, which tells applications apart by a workload identity.
+2. **One bus gateway per environment**, which tells applications apart by a credential each
+   workload presents.
 3. **A module in the application**, with a transport credential of the application's own.
 
 ## Decision outcome
@@ -82,114 +85,166 @@ Chosen: **NATS JetStream**, reached only through **a bus proxy of each applicati
 
 **JetStream** wins because it already does what `EhosContract.Bus` asks: durable consumers that get
 what was published while they were down, explicit acknowledgement with redelivery, and a store on
-disk. Its accounts keep environments apart, and its subject permissions can hold each proxy's
-credential to its own names. It is one Go program with a small footprint at our scale, and it runs
-as one server or as a cluster of three with the same configuration. RabbitMQ would carry the events
-as well, but it is a heavier server whose durable replay (streams) came later than its queues, and
-nothing else in EHOS needs it. Kafka is far too much to run on one server. A database of the bus,
-and HTTP between relays, each write a broker's work by hand: positions, redelivery, retention. A
-feed read from each publisher's log needs no broker, but a subscriber then receives nothing while
-its publisher is down, each subscriber polls the publisher's database, and it replaces the relay
-and the `Bus` behaviour that `ehos_contract` already built and tested.
+disk. Its accounts, each with its own limits, keep environments apart; its users, signed by a key
+EHOS holds, carry exact subject permissions. It is one Go program, small at our scale, and runs as
+one server or a cluster of three with the same configuration. RabbitMQ would carry the events as
+well, with a quorum queue per subscriber; it loses on weight and on being a second messaging stack
+with its own clustering, for nothing EHOS needs beyond what JetStream gives. Kafka is far too much
+to run on one server. A database of the bus, and HTTP between relays, each write a broker's work by
+hand: positions, redelivery, retention. A feed read from each publisher's log needs no broker, but a
+subscriber then receives nothing while its publisher is down, each subscriber polls the publisher's
+database, and it replaces the relay and the `Bus` behaviour `ehos_contract` already built.
 
-**A proxy of each application's own** wins because it gives the bus an identity without a workload
-identity: the proxy's network rule admits only its application's pods in its environment, as the
-egress proxy's does, so a request that reaches it comes from that application. The proxy, not the
-application, holds the transport credential. A gateway per environment would need every workload to
-prove which application it is (G-2, unbuilt), and a module in the application is the application
-checking itself, which D-41 rejected.
+**A proxy of each application's own** wins because it needs no credential in the workload: its
+network rule admits only its application's pods, and it alone holds that application's NATS
+credential. A gateway per environment would have every workload present a credential, which only
+some have today (the client key), would need the clients' keys to verify them, and would be one
+pod whose compromise reaches every application's events. A module in the application is the
+application checking itself, with a credential that reaches past the check, which D-41 rejected.
 
 ### What runs where
 
 ```text
-application pod ──HTTP──▶ bus proxy (ehos-bus, one per application and environment) ──▶ NATS JetStream
-  relay: publish            checks name and field names, publishes, waits for the ack     (ehos-system, chart)
-  inbox: fetch, ack         owns the application's durable consumers, pulls, acks
+application pod ─HTTP─▶ bus proxy ─TLS─▶ NATS JetStream ◀─ the operator: accounts, users, streams,
+ relay: publish          (ehos-bus, one    (ehos-system,                consumers, from what is
+ inbox: fetch, ack        per application   from the chart)              in force
+                          and environment)
 ```
 
-- **The server.** The chart installs one NATS server with JetStream on a volume, in `ehos-system`,
-  from the official image pinned by digest, as it pins VictoriaLogs. A chart value makes it a
-  cluster of three. Its resources are chart values, set from a measurement on k3d before the first
-  release that carries it; NATS's own guidance of 2 CPU and 8 GiB is for production clusters, far
-  above an installation's first applications.
-- **Environments apart.** Each environment is a NATS account of its own, so a subject of one is never
-  seen in another (FM-22). An ephemeral environment's account is removed with it.
-- **Streams.** In an environment, each publishing application has one stream, of its subjects
-  `<application>.>`, with file storage. A message is kept until every consumer interested in it has
-  acknowledged it, and at most a maximum age and size, chart values with a default of 7 days and
-  1 GiB per stream. A subscriber down longer than that misses what aged out; its publisher's relay,
-  reset by a person, publishes the log again under the same ids, and the inbox drops what it took.
+- **The server.** The chart installs NATS with JetStream on a volume, in `ehos-system`, from the
+  official image pinned by digest, as it pins VictoriaLogs. A chart value makes it a cluster of
+  three. Its resources and its volume's size are chart values, set from a measurement on k3d before
+  the first release that carries it; NATS's guidance of 2 CPU and 8 GiB is for production clusters,
+  far above an installation's first applications. Its network rule admits in only the bus proxies,
+  the operator and, in a cluster, its peers; its monitoring port is off. Connections to it use TLS
+  under the installation's data CA.
+- **Who administers it.** NATS runs in operator mode, with accounts and users as signed JWTs. The
+  EHOS operator holds the signing keys, in a Secret of `ehos-system` that no other pod reads, and
+  is the only one that changes NATS: it makes an account when it makes an environment, with JetStream
+  limits for storage, streams and consumers that are chart values (production's set apart from the
+  ephemeral environments' share), and removes the account, its streams and its consumers as a step
+  of removing the environment. The governance plane holds no NATS key and never reaches NATS; it
+  records what is in force, as it does today, and the operator realises it.
+- **Streams.** In an environment, the operator makes one stream per publishing application, of its
+  subjects `<application>.>`, with file storage, kept by limits: a maximum age and size, chart
+  values with a default of 7 days and 1 GiB, the oldest message discarded first. A subscriber that
+  does not acknowledge therefore never stops its publisher or another subscriber; what it misses
+  past the limits it gets again only when its publisher's relay is reset.
+- **Consumers.** The operator makes one durable pull consumer per subscribing application and
+  versioned name it is granted there, when the grant is in force, delivering what is published
+  from then on, with a bound on unacknowledged messages. It deletes the consumer when the grant is
+  dropped. EHOS names each, so the permissions below can name each exactly.
 - **The bus proxy.** The operator runs, for each application that publishes or subscribes in an
   environment, a proxy in `ehos-bus`: EHOS's image in a new role, `bus-proxy`, beside the governance
   plane, the operator and the egress proxy (D-26). Like the egress proxy it has no service account
-  token, a read-only root, and a network rule that admits in only its application's pods in that
-  environment and out only the NATS server. It is given, in a configuration the operator writes,
-  the application's publications and subscriptions in force there, with their approved field
-  names, and the NATS credential of that application in that environment. A change of either is a
-  new pod.
-- **Publishing.** The application's adapter sends a batch to its proxy. The proxy refuses the whole
-  batch, as an error a new try does not correct, when a message carries a name not approved for the
-  application there or a field name not approved for that name. Otherwise it publishes each message
-  with `Nats-Msg-Id` set to the message's id and answers when JetStream has acknowledged each.
-- **Consuming.** The proxy creates and owns the application's durable pull consumers, one per
-  consumer the engine names, filtered on the versioned names granted. The application's adapter
-  fetches from its proxy with a long poll, and acknowledges each message, or not, after its inbox
-  commits. The proxy creates no consumer on a name not granted.
-- **The NATS credential.** Each proxy's NATS user may publish only on its application's approved
-  subjects and use only the JetStream API of its own consumers. The proxy is the check that sees every
-  message; the credential limits what a defect in the proxy could reach. EHOS writes the users and
-  their permissions, keeps the credentials in OpenBao, and the operator gives each to its proxy.
+  token, a read-only root, and a network rule that admits in only pods labelled as that
+  application's workloads in its environment, and out only NATS. It is given, in a configuration
+  the operator writes, the application's publications and subscriptions in force there, with
+  approved field names and consumer names, and its NATS credential. A change of either is a new
+  proxy pod, and the operator puts it in force before it rolls out a workload that needs it, so an
+  approved publication is never refused by a proxy that has not yet learned of it.
+- **Publishing.** The application's adapter sends its relay's batch, at most 100 messages of at most
+  1 MiB each, to its proxy. The proxy refuses the whole batch, as an error a new try does not
+  correct, when a message carries a name not approved for the application there or a field name not
+  approved for that name. Otherwise it publishes each with `Nats-Msg-Id` set to the message's id and
+  answers when JetStream has acknowledged each.
+- **Consuming.** The application's adapter asks its proxy for the next messages of an engine
+  consumer, with a long poll of at most 30 seconds, one at a time per consumer. The proxy fetches
+  from the durable consumers of the names that engine consumer takes, and refuses a name its
+  configuration does not grant. When two engine consumers of the application take one name, the
+  proxy gives each message to both and acknowledges it to NATS once both have; a repeat this causes is
+  dropped by the inbox. The adapter acknowledges each message, or not, after its inbox commits.
+- **Each proxy's NATS user** may publish only on its application's approved subjects, may request
+  the next messages and send acknowledgements only for its own durable consumers, each by its exact
+  name, and receives replies only on an inbox prefix of its own. It may not create, change, list or
+  delete a stream or a consumer, nor get a message by its sequence. A defect in a proxy reaches no
+  more than its application's own grants.
 - **The application's adapter.** A module that implements `EhosContract.Bus` over HTTP to the proxy,
   in a package of ehos-tools that `ehos_app`'s template configures. A workload is given its proxy's
-  address at start, as `EHOS_BUS_URL` (D-56). It passes `EhosContract.Bus.Suite`.
-- **While EHOS is down.** NATS, the proxies and their configuration do not need the governance plane
-  (P-7). A publication or grant dropped while EHOS is down takes effect when the operator writes the
-  proxy again ([G-20](../ADR.md#g-20)).
-- **The Elixir client.** The proxy talks to NATS with `gnat`, the Elixir client that carries the
-  JetStream API. Its version is the newest when the proxy is built, checked then.
+  address at start, as `EHOS_BUS_URL` (D-56). The workload reaches its proxy over plain HTTP inside
+  the installation, as it reaches its egress proxy.
+- **While EHOS is down.** NATS, the proxies and their configuration need neither the governance plane
+  nor the operator to carry what is in force (P-7). A publication or grant dropped while EHOS is
+  down takes effect when the operator runs again ([G-20](../ADR.md#g-20)).
+- **When the volume is lost.** The operator finds the streams and consumers it expects missing,
+  makes them again, and records that it did, so that a person resets the publishers' relays, which
+  publish their logs again under the same ids, and the inboxes drop what they took. Positions and
+  lag are lost with the volume.
+- **The Elixir client.** The proxy and the operator talk to NATS with `gnat`, the Elixir client that
+  carries the JetStream API. Its version is the newest when they are built, checked then.
+
+**What the network rule does not stop.** The proxy takes a request as its application's when it
+comes from a pod labelled as that application's workload in its environment, or from the node's
+network. Whoever can make such a pod, or reach the node's network, can publish as that
+application: the operator, the installation administrator, a compromised governance plane through
+the operator, and, for a moment after a new proxy pod starts, any pod ([G-23](../ADR.md#g-23)).
+Every workload of the application, its migrations among them, is the application. Through the
+egress proxy such a pod only reaches the application's hosts; here it can put a fact into another
+application's inbox, so the operator and the governance plane each reach every application's events,
+to read and to forge.
+
+**What is not protected.** Events are not encrypted at rest: the administrator, the node and any
+copy of the server's disk can read what the streams hold, for up to their maximum age. The
+publications carry no field declared personal, but may carry identifiers of people and confidential
+amounts (D-41).
 
 **When it is built.** With the roadmap's second application, after D-41's manifest keys and grants.
+The same work adds the threat model's rows for a workload to its bus proxy, a bus proxy to NATS, the
+operator's NATS keys and the NATS volume, and the operator's new reach to
+[the governance plane's trust](../architecture/cross-cutting/governance-plane-trust.md). It asks
+`ehos_contract` to say that its adapter in an installation is a client of EHOS's proxy.
 
 ### Consequences
 
 - Good, because no workload holds a transport credential, and every message passes a check outside
   its application (D-41).
 - Good, because the bus needs no workload identity: the network rule to an application's own proxy
-  is the identity, as it already is for egress.
-- Good, because the broker is not the record: losing its volume loses in-flight messages, which the
-  relays publish again from the logs, and the inboxes drop what they took.
-- Good, because the application's side is the same code with `Bus.Local` in tests and the proxy in an
-  installation.
+  is the identity, as it already is for egress, with the limits stated above.
+- Good, because one slow subscriber, or one environment's storage, cannot stop another's delivery:
+  streams discard the oldest, and each account has its own limits.
+- Good, because the broker is not the record: losing its volume costs a reset of the relays, and
+  the inboxes drop what they took.
+- Good, because the application's side is the same code with `Bus.Local` in tests and the proxy in
+  an installation.
+- Bad, because the operator gains the NATS signing keys: it, and a compromised governance plane
+  through it, can read and forge every application's events. It already reads every secret.
 - Bad, because the chart gains a stateful server to upgrade and watch. Mitigation: it is one program,
-  its state is a cache of the logs, and the installation's backups need not hold it.
+  and its state can be rebuilt from the logs.
 - Bad, because each application that publishes or subscribes costs a proxy pod per environment, a
-  preview included. Mitigation: none runs for an application with neither, and a proxy is small;
-  its limits are measured with the server's.
-- Bad, because every message makes one more hop, through the proxy. Mitigation: the proxy and NATS
-  are in the same installation, and the relay already batches.
-- Bad, because a subscriber away longer than a stream's maximum age misses messages until its
-  publisher's relay is reset. Mitigation: the age and size are chart values, and the subscription's
-  lag is reported.
-- Bad, because `ehos_contract`'s promise of no order now has a real transport: a redelivered message
-  arrives after later ones. That was always the contract; this is where it shows.
+  preview included. Mitigation: none runs for an application with neither, and its limits are
+  measured with the server's.
+- Bad, because every message makes one more hop, through the proxy. Mitigation: both are in the
+  installation, and the relay batches.
+- Bad, because a subscriber away longer than a stream's limits misses messages until a person resets
+  its publisher's relay. Mitigation: the limits are chart values, and each consumer's lag is
+  reported.
+- Bad, because events are kept in the clear on the server's disk, for up to 7 days by default.
 - Neutral: the seam stays `EhosContract.Bus`; another transport is another proxy and another server
   ([the replaceable seams](../architecture/cross-cutting/replaceable-seams.md)).
 
 ### Confirmation
 
-- `EhosContract.Bus.Suite` runs against the application's adapter, through a proxy, against a NATS
-  server, in CI's Cluster job.
+- `EhosContract.Bus.Suite` runs against the proxy's NATS side with a configuration of the test that
+  approves the suite's names and fields, in CI's Cluster job; the application's HTTP adapter and the
+  proxy's checks are tested on their own.
 - [FM-22](../TESTING.md#environments-and-promotion): a workload of an ephemeral environment
   publishes nothing to production's account and consumes nothing from it.
-- A test of the network rule: a pod of application B cannot reach A's proxy.
+- A test of the network rule: a pod of application B, a pod in another namespace and a pod in
+  `ehos-egress` cannot reach A's proxy; a pod in `ehos-bus` cannot reach another proxy; a workload
+  cannot reach NATS.
 - A test of the proxy: a batch with a name not approved for its application, or a field name not
-  approved for that name, is refused whole; a consumer is never created on a name not granted.
-- A test of the NATS user: A's credential cannot publish on B's subjects or create a consumer on a
-  name A is not granted.
-- [P-7](../TESTING.md#a1-the-nine-properties): with the governance plane stopped, a message
-  published by A reaches B's inbox.
-- A test of loss: with the NATS volume emptied, a reset relay publishes again, and B's inbox takes
-  each event once ([FM-04](../TESTING.md#between-applications)).
+  approved for that name, is refused whole; a fetch for a name not granted is refused.
+- A test of the NATS user: A's credential cannot publish on B's subjects, fetch from or acknowledge
+  B's consumers, receive B's deliveries, get a message by sequence, or create, list or delete a
+  stream or a consumer.
+- A test of limits: a stream full of unacknowledged messages still accepts its publisher's messages
+  and delivers to its other subscribers; an ephemeral environment that fills its storage leaves
+  production's relays publishing.
+- [P-7](../TESTING.md#a1-the-nine-properties): with the governance plane and the operator stopped,
+  a message published by A reaches B's inbox.
+- A test of loss: with the NATS volume emptied, the operator makes the streams and consumers again,
+  a reset relay publishes again, and B's inbox takes each event once
+  ([FM-04](../TESTING.md#between-applications), [FM-08](../TESTING.md#between-applications)).
 - The server's and a proxy's resources, measured on k3d with two applications, are the chart's
   defaults.
 
@@ -197,16 +252,17 @@ application pod ──HTTP──▶ bus proxy (ehos-bus, one per application and
 
 ### NATS JetStream
 
-- Good, because durable consumers, acknowledgement, redelivery and deduplication by id are built in.
-- Good, because accounts and subject permissions fit environments and per-application credentials.
-- Bad, because it is a new server for the chart, and JetStream's permissions for filtered consumers
-  need care, which the proxy's ownership of consumers reduces.
+- Good, because durable consumers, acknowledgement, redelivery, deduplication by id, accounts with
+  limits and signed users with exact permissions are built in.
+- Bad, because it is a new server for the chart, and its permissions for consumers need care, which
+  EHOS's naming of every consumer makes exact.
 
 ### RabbitMQ
 
-- Good, because it is mature, with per-vhost permissions and a long record in operations.
-- Bad, because it is heavier, and a durable consumer that catches up on what it missed is its
-  streams' feature, newer than its queues.
+- Good, because it is mature, with durable quorum queues, per-vhost permissions and topic
+  authorisation.
+- Bad, because it is a heavier server and a second messaging stack, with its own clustering, for
+  nothing JetStream does not give.
 
 ### Kafka or Redpanda
 
@@ -239,7 +295,8 @@ application pod ──HTTP──▶ bus proxy (ehos-bus, one per application and
 ### One bus gateway per environment
 
 - Good, because it is one pod per environment.
-- Bad, because it must tell applications apart, which needs a workload identity EHOS does not have.
+- Bad, because every workload would need a credential, which only some have, the gateway would need
+  their keys, and its compromise would reach every application.
 
 ### A module in the application
 
@@ -258,5 +315,5 @@ No issue holds the decision. It answers, for the bus, the identity
   [the Helm chart](https://github.com/nats-io/k8s), [creating a consumer](https://docs.nats.io/reference/jetstream/api/consumer/create).
 - `gnat` on Hex: [hex.pm/packages/gnat](https://hex.pm/packages/gnat).
 - Revisit when an installation needs more than one NATS server's throughput, when a client asks for
-  a managed broker of its cloud, or when workloads get an identity of their own (G-2), which would
-  allow one gateway per environment.
+  a managed broker of its cloud, when events must be encrypted at rest, or when workloads get an
+  identity of their own (G-2), which would allow one gateway per environment.
