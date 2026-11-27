@@ -44,16 +44,17 @@ end
 
 - **A `publish`** names a versioned integration event under the publisher's domain name, the
   domain event it comes from, a subset of that event's fields and the fields that make two
-  deliveries one fact. A personal field is refused, because a copy on a transport cannot be
-  crypto-shredded. The publisher never names a subscriber.
+  deliveries one fact. The library refuses a personal field when the publisher compiles, because a
+  copy on a transport cannot be crypto-shredded. The publisher never names a subscriber.
 - **A `subscribe`** names another application's published event and the fields the subscriber
   reads. For an event a policy handles, the library derives the capability
   `clinic.visit.closed.subscribe`: the name without its version. (`consumes` is another
   declaration: it names a sibling contract of the same application.)
 - **The relay** is one more ordered subscription over the domain log, with a checkpoint. The log is
   the outbox, so there is no outbox table. A message's id is `<source event id>/<publish name>`.
-- **The inbox.** In one transaction the receiver writes `(name, message id)` to its inbox, runs the
-  policy and commits the resulting fact. That fact carries the message as its cause and the
+- **The inbox.** In one transaction the receiver writes the message's key to its inbox, runs the
+  policy and commits the resulting fact. The key is a hash of the name and the `idempotent_on`
+  values, or the message id when there are none. That fact carries the message as its cause and the
   message's correlation. The acknowledgement goes out after the commit. A duplicate is acknowledged
   and dropped. A foreign event never enters the receiver's domain log.
 - **`EhosContract.Bus`** is a behaviour: publish a batch with ids, run a named durable consumer,
@@ -126,16 +127,19 @@ authority, with a digest, versions and an activation that is audited. The domain
 optional and describe; D-123 says nothing is granted from them. A separate document would be a
 second thing to version and activate.
 
-The subscriber's side wins because what is published is already offered to the company: the
-publisher chose the fields, and none is personal. A publisher that accepts each reader turns every
-new reader into a request to another team, which D-132 rejected for the same reason (its option
-III).
+The subscriber's side wins because a publication is offered to the company: the publisher chose
+its fields, and decides what any reader in that environment can see by what it publishes. A
+publisher that accepts each reader turns every new reader into a request to another team, and a
+team that is gone holds every new reader back. D-132 did not take this option either (its option
+III), for its own reasons. The cost is stated under the consequences: a publication cannot be
+restricted to some readers.
 
 The adapter wins because the receiver's own check is the application checking itself, which a
 defect in that application bypasses. Declaring the surface ungoverned is the claim G-16 says must
 not be made to a client.
 
-**What the manifest carries.** `ehos.manifest/v2` takes `needs.subscribes`: the versioned names the
+**What the manifest carries.** A new `ehos.manifest` version takes `needs.subscribes`, as each
+key added under `needs` came with a version of its own: the versioned names the
 application subscribes to, sorted, written by `mix ehos_contract.manifest` from the contracts and
 never by hand. `Ehos.Applications.Manifest.V2` marks the key `:authority`, so it is part of the
 authority form and its digest. The capability `<name without version>.subscribe` is derived from
@@ -144,7 +148,7 @@ part of a role and never bound to a person. The manifest carries no fields read,
 what is published: the right to publish follows from the application's name, below.
 
 **Granting.** A deployment or promotion whose `needs.subscribes` adds a name changes the authority
-digest. It waits for whoever may put that authority in force, as D-52 and D-119 say for any change
+digest, and so does one that moves to another version of a name. It waits for whoever may put that authority in force, as D-52 and D-119 say for any change
 of authority, and the console shows the new subscription before it is confirmed. Once that version
 is in force in an environment, the application holds `<name>.subscribe` there. A version that drops
 the name drops the grant.
@@ -154,10 +158,13 @@ applications, never in the governance plane. EHOS gives it, per environment, the
 and the subscriptions each holds.
 
 - It delivers a message to an application's durable consumer only if that application holds
-  `<name>.subscribe` in that environment.
-- It accepts a publish under a name only from the application whose name begins it. The right to
-  publish needs no capability of its own: D-123 already holds a domain's published names to the
-  application's name.
+  `<name>.subscribe` in that environment, and only under the versioned names its version in force
+  lists. A grant for `v1` does not deliver `v2`, which the approver did not see.
+- It accepts a publish under a name only from the application whose name, followed by a dot,
+  begins it: the rule D-123 holds a domain's documents to, so `my` cannot publish under
+  `my-shop.order_placed.v1`. The right to publish needs no capability of its own. The adapter is
+  the one check that sees every message: D-123 checks only the documents a deployment chooses to
+  carry.
 - Each environment has its own routes, and a workload of one environment never reaches another's
   (FM-22).
 - It keeps the last routing it was given, so with EHOS stopped, delivery continues on the grants in
@@ -212,12 +219,16 @@ the record that chooses the transport.
 - Good, because there is no outbox table to prune. One fewer store per application, and the
   publisher can no longer diverge from its log.
 - Good, because an integration event without personal fields keeps crypto-shredding meaningful. An
-  erased person does not survive on a transport.
+  erased person does not survive on a transport. Limit: the library refuses a personal field when
+  the publisher compiles; EHOS and the adapter do not check a payload.
 - Bad, because the adapter is a new data-plane component that EHOS owns and ships, and it has to
   pass the library's shared adapter suite.
-- Bad, because the publisher does not see a new reader before the reader is delivered its events.
-  Mitigation: the landscape (D-123) shows each application's readers, and D-132 tells the
-  publisher at a promotion whom it would break.
+- Bad, because whoever may approve an application's authority in an environment can grant it
+  every integration event published there. The publisher's process owner is not asked, and a
+  publication cannot be restricted to some readers. A field that is not personal can still be
+  confidential, such as an amount; [G-14](../ADR.md#g-14)'s per-event read concern stays open.
+  Mitigation: a publisher publishes only what any reader there may see, and the landscape (D-123)
+  shows each application's readers.
 - Bad, because a reader can depend on a field the publisher may drop, and nothing in the open
   edition refuses that (C-3). Mitigation: a versioned name changes when a field a reader may use
   changes, and the promotion page says the check covers names, not fields.
@@ -234,7 +245,8 @@ the record that chooses the transport.
 - [FM-22](../TESTING.md#environments-and-promotion): an ephemeral workload neither publishes to nor
   subscribes on production's bus. The adapter refuses it.
 - A test of the adapter: an application without `<name>.subscribe` in an environment is delivered
-  nothing under that name, and a publish under another application's name is refused.
+  nothing under that name; one granted `v1` is delivered nothing under `v2`; a publish under
+  another application's name is refused, and so is one by `my` under `my-shop.…`.
 - [P-7](../TESTING.md#a1-the-nine-properties): with the governance plane stopped, a message is still
   delivered along a route granted before.
 - A test of the manifest: `needs.subscribes` is in the authority form, so a version that adds a name

@@ -24,8 +24,8 @@ event crosses between two applications on EHOS.
 ## The design proposed
 
 - **Publishing.** A contract declares each integration event it publishes, under a name that
-  starts with the application's and carries a version, with the fields, if any, that make a repeat recognisable.
-  No field declared personal is published.
+  starts with the application's followed by a dot and carries a version, with the fields, if any, that make a repeat recognisable.
+  ehos_contract refuses to publish a field declared personal, when the publisher compiles.
 - **Subscribing.** Another application's contract declares the name it subscribes to and the policy
   that reacts to it.
 - **What EHOS keeps.** The manifest says which published names an application subscribes to. The
