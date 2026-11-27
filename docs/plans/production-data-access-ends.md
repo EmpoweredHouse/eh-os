@@ -21,13 +21,13 @@ steps 1, 3 and 4 feed.
 | 1 · A role binding to production data is made with an end and a reason | ☑ | [#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882), [#1886](https://github.com/EmpoweredHouse/eh-os/pull/1886) |
 | 2 · Only an unended role binding of the two data roles opens production's data | ☑ | [#1887](https://github.com/EmpoweredHouse/eh-os/issues/1887), [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888) |
 | 3 · Ended role bindings are removed, and a session never outlives its role binding | ☑ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
-| 4 · The console | ☐ | |
+| 4 · The console | ◐ | [#1891](https://github.com/EmpoweredHouse/eh-os/issues/1891) |
 | 5 · The cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
 **Current:** step 3 is done, in [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890). EHOS removes an ended role binding within a minute and records it, and a data session in production ends 10 seconds before the role binding it is held through; D-203 is amended to say an expirer of its own removes ended role bindings.
 
-**Next:** step 4, not started. Steps 1 to 3 are merged and can go into one release of EHOS. Ask the user before a step starts: this plan may run on another computer.
+**Next:** step 4, started in [#1891](https://github.com/EmpoweredHouse/eh-os/issues/1891). Steps 1 to 3 are merged and can go into one release of EHOS. Ask the user before a step starts: this plan may run on another computer.
 
 Steps 1, 2 and 3 each depend on the one before, and go into one release of EHOS: after step 2 alone,
 a session can outlive its role binding's end by up to one check of the data gateway, and after
@@ -166,7 +166,7 @@ session within one check of the data gateway after the new end, with the watch s
 
 ### 4 · The console
 
-The bindings page (`EhosWeb.BindingsLive`): the form's duration and reason came with step 1, so
+The bindings page (`EhosWeb.BindingsLive`) and "My roles", through the row they share (`EhosWeb.BindingComponents.binding_role/1`): the form's duration and reason came with step 1, so
 the console never loses a way to bind the two roles at production ([#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882)). The
 list shows each such role binding's end and reason, offers to extend it (binding again, with a new
 duration and reason), and shows a role binding of the two roles at production with no end as
