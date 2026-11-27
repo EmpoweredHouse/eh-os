@@ -89,8 +89,8 @@ The events it publishes are read from its log; there is no second table of them
 - **No graph of which application depends on which** is kept, so nothing can say what a change
   would break ([dependencies and collisions](../system/dependencies-and-collisions.md)). The
   [landscape](../system/landscape.md) decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) keeps each domain's graph document
-  as deployed, as far as the format holds it, and will join them only when read; no pipeline
-  sends the documents yet.
+  as deployed, as far as the format holds it, and joins them only when read; the application
+  template's pipeline registers them with each [build](../operation/builds.md).
 
 ## Where the detail is
 
