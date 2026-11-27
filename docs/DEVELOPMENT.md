@@ -316,8 +316,8 @@ fetches EHOS's own dependencies and the ehosctl release. In the full tier it als
 the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App.
 The token can read only `ehos-ledger`, for 1 hour. A job gets it through `.github/actions/ci-token`.
 No other workflow names the key of the App.
-The key is still a secret of the repository, which every workflow can read, until an administrator
-moves it into the `ci-app` environment
+The key is only in the `ci-app` environment, which admits `main` alone; its three older keys are
+not revoked yet
 ([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the

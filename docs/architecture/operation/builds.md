@@ -65,7 +65,8 @@ and a manifest someone paired
   names the installation.
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
   an accepted ref can register any digest. A build provenance attestation would close it.
-- **`main`'s builds lean on a ruleset EHOS does not check**: a trust that accepts pull requests
-  cannot also require the branch beside them to be protected, so only a GitHub ruleset keeps
-  anything but a merged pull request off `main`
-  ([#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088)).
+- **`main`'s builds lean on branch protection EHOS does not check**: a trust that accepts pull
+  requests cannot also require the branch beside them to be protected, so only GitHub's branch
+  protection keeps anything but a merged pull request, or an administrator's direct push, off
+  `main` ([#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393),
+  [#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088)).
