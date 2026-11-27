@@ -5,6 +5,9 @@ defmodule EhosWeb.BindingComponents do
 
   use Phoenix.Component
 
+  alias Ehos.RoleBindings
+  alias EhosWeb.ApplicationLive.Format
+
   @doc "The binding's scope: the whole platform, one application, or one in one environment."
   attr :binding, :map, required: true, doc: "a role binding with its application and environment"
 
@@ -29,8 +32,20 @@ defmodule EhosWeb.BindingComponents do
   application under their role's rule says so, who made it, through which application and under
   which rule (D-112). One an environment template's role entry made names the template and who
   set the entry, and says it is no rule to grant by (D-161).
+
+  A role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment shows
+  when it ends, and to whoever manages it why it was given; past its end, that it grants nothing,
+  and with no end, that it opens no data (D-203).
   """
   attr :listed, :map, required: true
+
+  attr :reason?, :boolean,
+    default: false,
+    doc: "whether to show why it was given: only to a reader who manages role bindings there"
+
+  attr :extend?, :boolean,
+    default: false,
+    doc: "whether the page offers to extend it; if not, it says who can"
 
   @spec binding_role(map()) :: Phoenix.LiveView.Rendered.t()
   def binding_role(assigns) do
@@ -66,6 +81,25 @@ defmodule EhosWeb.BindingComponents do
       data-template={@listed.from_template}
     >
       {"from the environment template #{@listed.from_template}#{if @listed.granted_by, do: ", set by #{@listed.granted_by}"}. It gives no right to grant roles through the application."}
+    </span>
+    <span
+      :if={RoleBindings.ends(@listed.binding) != :never}
+      id={"binding-ends-#{@listed.binding.id}"}
+      class="binding-ends block text-[12.5px] text-fg-tertiary"
+    >
+      <%= case RoleBindings.ends(@listed.binding) do %>
+        <% {:ends, at} -> %>
+          Ends {Format.at(at)}.
+        <% {:ended, at} -> %>
+          Ended {Format.at(at)}. It grants nothing. EHOS removes it within a minute.
+        <% :no_end -> %>
+          It has no end, so it opens no data.{if @extend?,
+            do: " Extend it to give it an end and a reason.",
+            else: " A person who manages role bindings here can give it an end."}
+      <% end %>
+      <span :if={@reason? and @listed.binding.reason} class="binding-reason block">
+        Reason: {@listed.binding.reason}
+      </span>
     </span>
     """
   end

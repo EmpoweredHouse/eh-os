@@ -32,7 +32,8 @@ defmodule EhosWeb.DataSessionComponents do
   @doc """
   The sessions, newest first as they are given, each with its level, its state, its database role,
   when it opened and when it ends, and "End data session", which sends `end_data_session` with its
-  id. Every session listed is one the reader may end, as `Ehos.DataAccess` lists them.
+  id. Every session listed is one the reader may end, as `Ehos.DataAccess` lists them. A session
+  whose role binding sets its end says so, and who can extend the role binding (D-203).
   """
   @spec data_sessions(map()) :: Phoenix.LiveView.Rendered.t()
   def data_sessions(assigns) do
@@ -59,6 +60,14 @@ defmodule EhosWeb.DataSessionComponents do
       </:col>
       <:col :let={session} label="Ends">
         <span class="whitespace-nowrap">{Format.at(session.expires_at)}</span>
+        <span
+          :if={session.ends_with_role_binding}
+          id={"data-session-binding-ends-#{session.id}"}
+          class="block max-w-64 text-xs text-fg-tertiary"
+        >
+          It ends with its role binding. If a person who manages role bindings there extends the
+          role binding, a new data session can last longer.
+        </span>
       </:col>
       <:col :let={session} label="">
         <.button

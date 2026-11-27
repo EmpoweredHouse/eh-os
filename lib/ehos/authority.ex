@@ -766,10 +766,20 @@ defmodule Ehos.Authority do
   """
   @spec unended() :: Ecto.Query.dynamic_expr()
   def unended do
-    # Truncated, an end in the current second has passed: a read fails closed.
-    now = DateTime.utc_now(:second)
+    now = ended_by()
     dynamic([b], is_nil(b.expires_at) or b.expires_at > ^now)
   end
+
+  @doc """
+  Whether a role binding's end `expires_at` has passed, as `unended/0` decides it in a query: one
+  with no end never has.
+  """
+  @spec ended?(DateTime.t() | nil) :: boolean()
+  def ended?(nil), do: false
+  def ended?(%DateTime{} = expires_at), do: DateTime.compare(expires_at, ended_by()) != :gt
+
+  # Truncated, an end in the current second has passed: a read fails closed.
+  defp ended_by, do: DateTime.utc_now(:second)
 
   # The bindings whose scope contains `scope`: the whole platform always; the application for the
   # application and its environments; the environment for itself.

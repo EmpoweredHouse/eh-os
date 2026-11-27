@@ -13,6 +13,8 @@ consulted: []
 
 *Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* a pull request outside the list gets no Cluster run, and `Cluster on main` starts CI with `cluster_only`, so the run after a merge runs Cluster alone.
 
+*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* a release pull request that changes only versions and changelogs passes the gate without Cluster, and its merge does not start Cluster on `main`.
+
 ## Context and problem statement
 
 [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md) runs CI's

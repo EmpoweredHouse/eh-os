@@ -10,6 +10,7 @@ defmodule EhosWeb.BindingsLiveTest do
   alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Format
 
   @moduletag evidence: "D-31"
 
@@ -185,6 +186,8 @@ defmodule EhosWeb.BindingsLiveTest do
       |> render_submit()
 
       assert_patch(view, ~p"/bindings")
+      assert has_element?(view, "#flash-info", "You bound ehos.data_reader.")
+      refute has_element?(view, "#flash-info", "You extended")
 
       assert %RoleBinding{reason: "Check the invoices of support ticket 4711", expires_at: ends} =
                Repo.get_by!(RoleBinding, principal_id: grace.id)
@@ -240,6 +243,193 @@ defmodule EhosWeb.BindingsLiveTest do
       assert %RoleBinding{reason: nil, expires_at: nil} =
                Repo.get_by!(RoleBinding, principal_id: grace.id)
     end
+
+    test "refuses a duration that the form did not offer, under the duration", c do
+      grace = person_fixture()
+      view = open_form(c.conn, c.administrator)
+      place(view, grace, c.live_scope)
+
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: grace.id, scope: c.live_scope, roles: ["ehos.data_reader"]}
+      )
+      |> render_change()
+
+      # A crafted event: the select offers no such duration.
+      render_submit(view, "bind", %{
+        "binding" => %{
+          "principal_id" => grace.id,
+          "scope" => c.live_scope,
+          "roles" => ["ehos.data_reader"],
+          "duration" => "100000",
+          "reason" => "Check the invoices of support ticket 4711"
+        }
+      })
+
+      assert has_element?(view, "#binding_duration-errors", "The duration is not valid.")
+      assert Repo.get_by(RoleBinding, principal_id: grace.id) == nil
+    end
+
+    test "lists the end and the reason, and leaves them out of a role binding that has none", c do
+      grace = person_fixture()
+      ends = DateTime.add(DateTime.utc_now(:second), 3_600)
+      reader = live_binding(c, grace, "ehos.data_reader", ends)
+      operator = bind_role(grace, "ehos.log_reader", {:application, c.app, c.live.id})
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#binding-ends-#{reader.id}", "Ends #{Format.at(ends)}.")
+
+      assert has_element?(
+               view,
+               "#binding-ends-#{reader.id} .binding-reason",
+               "Reason: Check the invoices of support ticket 4711"
+             )
+
+      assert has_element?(view, "#extend-#{reader.id}")
+      refute has_element?(view, "#binding-ends-#{operator.id}")
+      refute has_element?(view, "#extend-#{operator.id}")
+    end
+
+    test "says that a role binding with no end opens no data, and one past its end grants nothing",
+         c do
+      grace = person_fixture()
+      unended = live_binding(c, grace, "ehos.data_reader", nil)
+      ended = live_binding(c, grace, "ehos.data_writer", DateTime.add(DateTime.utc_now(), -60))
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(
+               view,
+               "#binding-ends-#{unended.id}",
+               "It has no end, so it opens no data. Extend it to give it an end and a reason."
+             )
+
+      assert has_element?(view, "#binding-ends-#{ended.id}", "It grants nothing.")
+      assert has_element?(view, "#extend-#{unended.id}")
+    end
+
+    test "offers no extension of a disabled person's role binding, and says who can", c do
+      grace = person_fixture()
+      unended = live_binding(c, grace, "ehos.data_reader", nil)
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), grace)
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(
+               view,
+               "#binding-ends-#{unended.id}",
+               "It has no end, so it opens no data. A person who manages role bindings here " <>
+                 "can give it an end."
+             )
+
+      refute has_element?(view, "#extend-#{unended.id}")
+    end
+
+    test "keeps a held data role outside production, and another role in it, as bound", c do
+      grace = person_fixture()
+      bind_role(grace, "ehos.data_reader", {:application, c.app, c.staging.id})
+      bind_role(grace, "ehos.log_reader", {:application, c.app, c.live.id})
+      view = open_principal(c.conn, c.administrator, grace)
+
+      place(view, grace, staging(c))
+      assert has_element?(view, checkbox("ehos.data_reader") <> "[disabled]")
+      refute has_element?(view, "[id='binding-role-ehos.data_reader-extends']")
+
+      place(view, grace, c.live_scope)
+      assert has_element?(view, checkbox("ehos.log_reader") <> "[disabled]")
+      assert has_element?(view, checkbox("ehos.data_reader") <> ":not([disabled])")
+    end
+
+    test "extends a role binding from the list with a new duration and reason", c do
+      grace = person_fixture()
+      reader = live_binding(c, grace, "ehos.data_reader", DateTime.add(DateTime.utc_now(), 600))
+      view = open_principal(c.conn, c.administrator, grace)
+
+      view |> element("#extend-#{reader.id}") |> render_click()
+
+      assert_patch(
+        view,
+        ~p"/bindings/#{grace.id}?#{[new: "", scope: c.live_scope, role: "ehos.data_reader"]}"
+      )
+
+      assert has_element?(view, "#{checkbox("ehos.data_reader")}[checked]:not([disabled])")
+      assert has_element?(view, "[id='binding-role-ehos.data_reader-extends']")
+      assert has_element?(view, "#binding-ends input[name='binding[reason]']")
+
+      before = DateTime.utc_now(:second)
+
+      html =
+        view
+        |> form("#bind-form",
+          binding: %{
+            scope: c.live_scope,
+            roles: ["ehos.data_reader"],
+            duration: "8",
+            reason: "Close support ticket 4711 after the refund"
+          }
+        )
+        |> render_submit()
+
+      %RoleBinding{expires_at: ends} = extended = Repo.get!(RoleBinding, reader.id)
+      assert extended.reason == "Close support ticket 4711 after the refund"
+      assert DateTime.diff(ends, before) in 28_800..28_802
+      assert html =~ "You extended the role binding ehos.data_reader. It ends #{Format.at(ends)}."
+      assert_patch(view, ~p"/bindings/#{grace.id}")
+    end
+
+    test "says that it extended a role binding past its end that EHOS has not removed yet", c do
+      grace = person_fixture()
+      ended = live_binding(c, grace, "ehos.data_reader", DateTime.add(DateTime.utc_now(), -60))
+      view = open_principal(c.conn, c.administrator, grace)
+
+      view |> element("#extend-#{ended.id}") |> render_click()
+
+      html =
+        view
+        |> form("#bind-form",
+          binding: %{
+            scope: c.live_scope,
+            roles: ["ehos.data_reader"],
+            duration: "1",
+            reason: "Close support ticket 4711 after the refund"
+          }
+        )
+        |> render_submit()
+
+      # The same row, given a new end: the role binding was extended, not made.
+      %RoleBinding{expires_at: ends} = Repo.get!(RoleBinding, ended.id)
+      assert html =~ "You extended the role binding ehos.data_reader. It ends #{Format.at(ends)}."
+      refute html =~ "You bound"
+    end
+
+    test "opens the form with nothing chosen for a place the binder does not manage", c do
+      grace = person_fixture()
+      reader = live_binding(c, grace, "ehos.data_reader", DateTime.add(DateTime.utc_now(), 600))
+      operator = person_fixture()
+      bind_role(operator, "ehos.application_administrator", {:application, c.app, c.staging.id})
+
+      {:ok, view, _html} =
+        c.conn
+        |> log_in_person(operator)
+        |> live(~p"/bindings/#{grace.id}?#{[new: "", scope: c.live_scope, role: reader.role]}")
+
+      refute has_element?(view, "#{checkbox("ehos.data_reader")}[checked]")
+      refute has_element?(view, "#binding_scope option[selected]")
+      refute has_element?(view, "#binding-ends")
+    end
+  end
+
+  # D-203: a data role's role binding in the production environment `c.live`, as step 1 makes it.
+  defp live_binding(c, principal, role, expires_at) do
+    Repo.insert!(%RoleBinding{
+      principal_id: principal.id,
+      role: role,
+      application_id: c.app,
+      environment_id: c.live.id,
+      expires_at: expires_at && DateTime.truncate(expires_at, :second),
+      reason: if(expires_at, do: "Check the invoices of support ticket 4711")
+    })
   end
 
   # #703: several roles in one place, each its own binding, decided and recorded as one is.

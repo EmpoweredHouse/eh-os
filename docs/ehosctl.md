@@ -113,7 +113,7 @@ words, starting with "None:".
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
 | GET | /api/v1/me/applications | `ehosctl apps`, `ehosctl call`, `ehosctl credential` |
-| GET | /api/v1/me/roles | `ehosctl roles` |
+| GET | /api/v1/me/roles | `ehosctl roles`; the end of a role binding to a production environment's data, `expires_at`, waits for EmpoweredHouse/ehos-tools#1164 (D-203) |
 | GET | /api/v1/me/terminals | `ehosctl terminals` |
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
