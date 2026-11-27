@@ -28,10 +28,12 @@ exclude = [
 exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
 include_fragments = "anchor-only"
 max_retries = 3
-# A 503 says a server is unavailable for now, not that a link is wrong, and lychee does not retry
-# it: only a 429 among rejected status codes is retried. github.com answers some `blob/` pages with
-# a short 503 now and then, and the job's token cannot help, as lychee checks only a repository,
-# never a file in it, through the API. A moved or deleted GitHub page still answers 404. `accept`
-# holds for every host, as lychee cannot narrow it to one, so a page elsewhere that answers 503 for
-# good passes, and the anchor of a link that answers 503 goes unchecked in that run (#1874).
-accept = ["200..=299", "429", "503"]
+# 502, 503 and 504 say that a gateway or server cannot answer now, not that a link is wrong, and
+# lychee does not retry them: only a 429 among rejected status codes is retried. github.com answers
+# some `blob/` pages with a short 503 now and then (#1874), and some issue and pull request pages of
+# ehos-tools with a 502 or 504 (#1905), and the job's token cannot help, as lychee checks only a
+# repository, never a page in it, through the API. A moved or deleted GitHub page still answers 404,
+# and a 500 still fails. `accept` holds for every host, as lychee cannot narrow it to one, so a page
+# elsewhere that answers 502, 503 or 504 for good passes, and the anchor of a link that answers one
+# of them goes unchecked in that run.
+accept = ["200..=299", "429", "502..=504"]
