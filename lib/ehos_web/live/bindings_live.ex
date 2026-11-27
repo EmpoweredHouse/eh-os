@@ -228,7 +228,7 @@ defmodule EhosWeb.BindingsLive do
               class="flex items-center justify-between gap-3 border-b border-line-faint px-4 py-2.5 last:border-b-0"
             >
               <span>
-                <.binding_role listed={listed} />
+                <.binding_role listed={listed} reason? extend?={@principal.bindable?} />
                 <span
                   :if={listed.covered_by}
                   id={"bindings-#{listed.binding.id}-included"}
@@ -239,7 +239,7 @@ defmodule EhosWeb.BindingsLive do
               </span>
               <span class="flex items-center gap-4">
                 <.link
-                  :if={@principal.bindable? and ends(listed.binding) != :never}
+                  :if={@principal.bindable? and RoleBindings.ends(listed.binding) != :never}
                   id={"extend-#{listed.binding.id}"}
                   patch={extend_path(@principal, listed.binding)}
                   class="text-sm underline"

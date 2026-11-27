@@ -289,7 +289,8 @@ defmodule EhosWeb.BindingsLiveTest do
       refute has_element?(view, "#extend-#{operator.id}")
     end
 
-    test "says that a role binding with no end, or past its end, grants nothing", c do
+    test "says that a role binding with no end opens no data, and one past its end grants nothing",
+         c do
       grace = person_fixture()
       unended = live_binding(c, grace, "ehos.data_reader", nil)
       ended = live_binding(c, grace, "ehos.data_writer", DateTime.add(DateTime.utc_now(), -60))
@@ -299,11 +300,43 @@ defmodule EhosWeb.BindingsLiveTest do
       assert has_element?(
                view,
                "#binding-ends-#{unended.id}",
-               "It has no end, so it grants nothing. Extend it to give it an end and a reason."
+               "It has no end, so it opens no data. Extend it to give it an end and a reason."
              )
 
       assert has_element?(view, "#binding-ends-#{ended.id}", "It grants nothing.")
       assert has_element?(view, "#extend-#{unended.id}")
+    end
+
+    test "offers no extension of a disabled person's role binding, and says who can", c do
+      grace = person_fixture()
+      unended = live_binding(c, grace, "ehos.data_reader", nil)
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(c.administrator), grace)
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(
+               view,
+               "#binding-ends-#{unended.id}",
+               "It has no end, so it opens no data. A person who manages role bindings here " <>
+                 "can give it an end."
+             )
+
+      refute has_element?(view, "#extend-#{unended.id}")
+    end
+
+    test "keeps a held data role outside production, and another role in it, as bound", c do
+      grace = person_fixture()
+      bind_role(grace, "ehos.data_reader", {:application, c.app, c.staging.id})
+      bind_role(grace, "ehos.log_reader", {:application, c.app, c.live.id})
+      view = open_principal(c.conn, c.administrator, grace)
+
+      place(view, grace, staging(c))
+      assert has_element?(view, checkbox("ehos.data_reader") <> "[disabled]")
+      refute has_element?(view, "[id='binding-role-ehos.data_reader-extends']")
+
+      place(view, grace, c.live_scope)
+      assert has_element?(view, checkbox("ehos.log_reader") <> "[disabled]")
+      assert has_element?(view, checkbox("ehos.data_reader") <> ":not([disabled])")
     end
 
     test "extends a role binding from the list with a new duration and reason", c do
@@ -380,6 +413,7 @@ defmodule EhosWeb.BindingsLiveTest do
         |> live(~p"/bindings/#{grace.id}?#{[new: "", scope: c.live_scope, role: reader.role]}")
 
       refute has_element?(view, "#{checkbox("ehos.data_reader")}[checked]")
+      refute has_element?(view, "#binding_scope option[selected]")
       refute has_element?(view, "#binding-ends")
     end
   end

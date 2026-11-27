@@ -56,7 +56,7 @@ defmodule EhosWeb.MyRolesLive do
 
       <.table :if={not @creating_agent?} id="my-bindings" rows={@streams.bindings}>
         <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
-        <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} mine? /></:col>
+        <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
         <:col :let={{_id, listed}} label="Open">
           <a
             :if={page(@pages, listed)}

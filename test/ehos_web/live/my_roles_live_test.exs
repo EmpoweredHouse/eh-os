@@ -55,7 +55,7 @@ defmodule EhosWeb.MyRolesLiveTest do
   end
 
   @tag evidence: "D-203"
-  test "shows when a data role's role binding in production ends, and why", %{conn: conn} do
+  test "shows when a data role's role binding in production ends", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "office3"))
@@ -89,12 +89,13 @@ defmodule EhosWeb.MyRolesLiveTest do
              "Ends #{Format.at(ends)}."
            )
 
-    assert has_element?(view, "#binding-ends-#{reader.id}", "Check the invoices of support")
+    # The reason is the binder's words about them, shown where role bindings are managed.
+    refute has_element?(view, "#binding-ends-#{reader.id} .binding-reason")
 
     assert has_element?(
              view,
              "#binding-ends-#{writer.id}",
-             "It has no end, so it grants nothing. A person who manages role bindings here " <>
+             "It has no end, so it opens no data. A person who manages role bindings here " <>
                "can give it an end."
            )
   end

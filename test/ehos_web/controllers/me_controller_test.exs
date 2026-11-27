@@ -12,6 +12,7 @@ defmodule EhosWeb.MeControllerTest do
   alias Ehos.Agents
   alias Ehos.Applications
   alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Environments
@@ -67,7 +68,8 @@ defmodule EhosWeb.MeControllerTest do
                "beyond_owner" => false,
                # Bound by a fixture, not a grant; a grant's is GrantAPITest's (#798).
                "grant" => nil,
-               "from_template" => nil
+               "from_template" => nil,
+               "expires_at" => nil
              } in roles["roles"]
 
       assert %{"role" => "ehos.people_reader", "application" => nil, "environment" => nil} =
@@ -80,6 +82,34 @@ defmodule EhosWeb.MeControllerTest do
       assert length(roles["roles"]) == 4
       # An allowed read is not recorded.
       assert Repo.aggregate(Event, :count) == before
+    end
+
+    @tag evidence: "D-203"
+    test "says when a data role's role binding in production ends, and not why", c do
+      person = person_fixture()
+
+      live =
+        environment_fixture(%{
+          name: "live-#{System.unique_integer([:positive])}",
+          type: "production"
+        })
+
+      ends = DateTime.add(DateTime.utc_now(:second), 3_600)
+
+      Repo.insert!(%RoleBinding{
+        principal_id: person.id,
+        role: "ehos.data_reader",
+        application_id: c.app,
+        environment_id: live.id,
+        expires_at: ends,
+        reason: "Check the invoices of support ticket 4711"
+      })
+
+      roles = c.conn |> as(person) |> get(~p"/api/v1/me/roles") |> json_response(200)
+      reader = Enum.find(roles["roles"], &(&1["role"] == "ehos.data_reader"))
+
+      assert reader["expires_at"] == DateTime.to_iso8601(ends)
+      refute Map.has_key?(reader, "reason")
     end
 
     test "marks a role the version in force no longer has", c do
