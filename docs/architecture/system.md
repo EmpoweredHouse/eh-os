@@ -33,6 +33,10 @@ drawn from what each declares it publishes and subscribes to, is decided and not
   ([commands, events and queries](system/message-kinds.md)).
 - **A change that breaks a reader.** EHOS knows only that one application's pages call another, not
   what they call or read, so it cannot see what a change breaks ([dependencies and collisions](system/dependencies-and-collisions.md)).
+- **An event published as another application, once events cross.** In the decided design, not built,
+  whoever can make a pod labelled as an application's workload, or reaches the node's network, and for
+  a moment any pod ([G-23](../ADR.md#g-23)), can publish as it, and whoever reads
+  the operator's NATS signing keys can read and forge every event ([what carries the events](system/event-bus.md)).
 
 ## Concepts
 
@@ -42,7 +46,7 @@ drawn from what each declares it publishes and subscribes to, is decided and not
 | --- | --- |
 | [Commands, events and queries](system/message-kinds.md) | Built |
 | [How an event crosses a boundary](system/event-delivery.md) | Decided |
-| [What carries the events](system/event-bus.md) | Open |
+| [What carries the events](system/event-bus.md) | Decided |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Built |
 | [The landscape of applications](system/landscape.md) | Built |
 
