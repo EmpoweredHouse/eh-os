@@ -1,0 +1,71 @@
+defmodule Ehos.Applications.Manifest.Subscription do
+  @moduledoc """
+  An integration event of another application that an application subscribes to, in
+  `needs.subscribes` from `ehos.manifest/v10` (D-41): its versioned name, and the engine consumers of
+  the application that take it, each `<contract id>:inbox:<name>` (D-206). The name is authority,
+  granted per environment; the consumers grant nothing and say how many durable consumers the
+  transport keeps for it.
+  """
+
+  use Ecto.Schema
+
+  import Ecto.Changeset
+
+  alias Ehos.Applications.Manifest.Strict
+
+  @type t :: %__MODULE__{}
+
+  @max_consumers 20
+  @max_consumer 255
+
+  @primary_key false
+  embedded_schema do
+    field :name, :string
+    field :consumers, {:array, :string}
+  end
+
+  @doc "The most engine consumers a subscription may name."
+  @spec max_consumers() :: pos_integer()
+  def max_consumers, do: @max_consumers
+
+  @doc false
+  @spec changeset(t(), map(), String.t() | nil, String.t()) :: Ecto.Changeset.t()
+  def changeset(subscription, params, application, schema) do
+    subscription
+    |> cast(params, [:name, :consumers])
+    |> Strict.refuse_unknown(params, ~w(name consumers), schema)
+    |> validate_required([:name, :consumers])
+    |> Strict.validate_event_name(:name, nil)
+    |> validate_not_own(application)
+    |> validate_length(:consumers, min: 1, max: @max_consumers)
+    |> Strict.refuse_null(:consumers)
+    |> Strict.validate_each_length(:consumers, "a consumer", @max_consumer)
+    |> Strict.if_field_valid(:consumers, &validate_consumers(&1, application))
+    |> Strict.validate_unique(:consumers)
+  end
+
+  # The publisher's side approves what leaves an application; a name of its own it already has.
+  defp validate_not_own(changeset, application) when is_binary(application) do
+    validate_change(changeset, :name, fn :name, name ->
+      if Strict.event_namespace(name) == application,
+        do: [name: "is the application's own: an application does not subscribe to itself"],
+        else: []
+    end)
+  end
+
+  defp validate_not_own(changeset, _application), do: changeset
+
+  # A consumer is an inbox of one of the application's contracts, whose id is under its namespace.
+  defp validate_consumers(changeset, application) when is_binary(application) do
+    format = ~r/\A#{Regex.escape(application)}(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*\z/
+
+    Strict.validate_each_format(
+      changeset,
+      :consumers,
+      format,
+      "is not <contract id>:inbox:<name>, with a contract id under #{application}"
+    )
+  end
+
+  defp validate_consumers(changeset, _application), do: changeset
+end

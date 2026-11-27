@@ -1,35 +1,75 @@
 defmodule Ehos.Applications.Manifest.Offers do
   @moduledoc """
   What an `ehos.manifest/v2` offers: its capabilities and the roles made of them, which v1 holds
-  at its top level, validated as v1's are (D-52).
+  at its top level, validated as v1's are (D-52), and from v10 the integration events it publishes
+  (D-41).
   """
 
   use Ecto.Schema
 
   import Ecto.Changeset
 
-  alias Ehos.Applications.Manifest.{Capability, Role, Strict}
+  alias Ehos.Applications.Manifest.{Capability, Publication, Role, Strict}
 
   @type t :: %__MODULE__{}
 
   # How many of the other roles on a cycle of grant rules a refusal names.
   @named 3
+  @max_publications 100
 
   @primary_key false
   embedded_schema do
     embeds_many :capabilities, Capability
     embeds_many :roles, Role
+    embeds_many :publishes, Publication
   end
+
+  @doc "The most integration events a manifest may publish."
+  @spec max_publications() :: pos_integer()
+  def max_publications, do: @max_publications
+
+  defp keys(schema),
+    do:
+      if(Strict.events?(schema),
+        do: ~w(capabilities roles publishes),
+        else: ~w(capabilities roles)
+      )
 
   @doc false
   @spec changeset(t(), map(), String.t() | nil, String.t()) :: Ecto.Changeset.t()
   def changeset(offers, params, application, schema) do
-    params = Strict.as_the_schema_has_them(params, arrays: ~w(capabilities roles), objects: [])
+    params = Strict.as_the_schema_has_them(params, arrays: keys(schema), objects: [])
 
     offers
     |> cast(params, [])
-    |> Strict.refuse_unknown(params, ~w(capabilities roles), schema)
+    |> Strict.refuse_unknown(params, keys(schema), schema)
     |> cast_declarations(application, schema)
+    |> cast_publications(application, schema)
+  end
+
+  defp cast_publications(changeset, application, schema) do
+    if Strict.events?(schema) do
+      changeset
+      |> cast_embed(:publishes, with: &Publication.changeset(&1, &2, application, schema))
+      |> Strict.validate_unique_names(:publishes)
+      |> validate_publications_count()
+    else
+      changeset
+    end
+  end
+
+  defp validate_publications_count(changeset) do
+    case changeset |> get_field(:publishes) |> length() do
+      count when count > @max_publications ->
+        add_error(
+          changeset,
+          :publishes,
+          "lists #{count} publications; at most #{@max_publications} are accepted"
+        )
+
+      _count ->
+        changeset
+    end
   end
 
   @doc false
@@ -38,13 +78,21 @@ defmodule Ehos.Applications.Manifest.Offers do
   # and none of its entries is read.
   @spec none(t(), map(), String.t()) :: Ecto.Changeset.t()
   def none(offers, params, schema) do
-    params = Strict.as_the_schema_has_them(params, arrays: ~w(capabilities roles), objects: [])
+    params = Strict.as_the_schema_has_them(params, arrays: keys(schema), objects: [])
 
     offers
     |> cast(params, [])
-    |> Strict.refuse_unknown(params, ~w(capabilities roles), schema)
-    |> offers_nothing(params, "capabilities", "capability")
-    |> offers_nothing(params, "roles", "role")
+    |> Strict.refuse_unknown(params, keys(schema), schema)
+    |> offers_nothing(params, "capabilities", "offers no capability")
+    |> offers_nothing(params, "roles", "offers no role")
+    |> offers_nothing(params, "publishes", "publishes no event", schema)
+  end
+
+  # A key the version does not have is refused as unknown already.
+  defp offers_nothing(changeset, params, key, what, schema) do
+    if key in keys(schema),
+      do: offers_nothing(changeset, params, key, what),
+      else: changeset
   end
 
   defp offers_nothing(changeset, params, key, what) do
@@ -54,7 +102,7 @@ defmodule Ehos.Applications.Manifest.Offers do
         add_error(
           changeset,
           String.to_existing_atom(key),
-          "is not for a utility service, which offers no #{what}: remove it"
+          "is not for a utility service, which #{what}: remove it"
         )
   end
 

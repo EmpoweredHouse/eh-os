@@ -227,7 +227,7 @@ defmodule Ehos.Applications.ManifestV2Test do
         end
       end
 
-      assert V2.authority_needs() == ["egress"]
+      assert V2.authority_needs() == ["egress", "subscribes"]
     end
   end
 
@@ -570,8 +570,8 @@ defmodule Ehos.Applications.ManifestV2Test do
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
                 "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
-                "ehos.manifest/v8 or ehos.manifest/v9") in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v10")
+                "ehos.manifest/v8 or ehos.manifest/v9 or ehos.manifest/v10") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v11")
              )
     end
   end

@@ -1120,6 +1120,11 @@ defmodule Ehos.Applications do
   may then let more people in (D-112); so does a host added, which the application may then send
   data to. Each is a manifest's canonical form or authority form, of any version, so a v1 and a v2
   are compared by what they grant.
+
+  From `ehos.manifest/v10` (D-41), it also names the integration events the application publishes
+  that were added or removed, each publication both have whose fields or `idempotent_on` changed,
+  each field as `name: type`, a field retyped being one removed and one added, and the names
+  subscribed to that were added or removed.
   """
   @spec diff(map() | nil, map()) :: %{
           capabilities_added: [String.t()],
@@ -1131,7 +1136,12 @@ defmodule Ehos.Applications do
           grants_widened: [{String.t(), [String.t()]}],
           grants_narrowed: [{String.t(), [String.t()]}],
           egress_added: [String.t()],
-          egress_removed: [String.t()]
+          egress_removed: [String.t()],
+          publications_added: [String.t()],
+          publications_removed: [String.t()],
+          publications_changed: [publication_change()],
+          subscriptions_added: [String.t()],
+          subscriptions_removed: [String.t()]
         }
   def diff(from, to) do
     from = if from, do: authority(from), else: %{"capabilities" => [], "roles" => []}
@@ -1143,6 +1153,8 @@ defmodule Ehos.Applications do
     to_rules = rules_of(to)
     from_egress = egress(from)
     to_egress = egress(to)
+    from_publications = publications(from)
+    to_publications = publications(to)
 
     %{
       capabilities_added: difference(names(to["capabilities"]), names(from["capabilities"])),
@@ -1155,9 +1167,57 @@ defmodule Ehos.Applications do
       grants_narrowed: changed(common, from_rules, to_rules),
       # Kept in the authority form's order, by host and then port, as every record writes them.
       egress_added: to_egress -- from_egress,
-      egress_removed: from_egress -- to_egress
+      egress_removed: from_egress -- to_egress,
+      publications_added: difference(Map.keys(to_publications), Map.keys(from_publications)),
+      publications_removed: difference(Map.keys(from_publications), Map.keys(to_publications)),
+      publications_changed: publications_changed(from_publications, to_publications),
+      subscriptions_added: difference(subscriptions(to), subscriptions(from)),
+      subscriptions_removed: difference(subscriptions(from), subscriptions(to))
     }
   end
+
+  @typedoc """
+  A publication both versions have whose fields or `idempotent_on` changed (D-41): the fields
+  added and removed, each `name: type`, and `idempotent_on` before and after, nil when it is the
+  same.
+  """
+  @type publication_change :: %{
+          name: String.t(),
+          fields_added: [String.t()],
+          fields_removed: [String.t()],
+          idempotent_on: %{from: [String.t()], to: [String.t()]} | nil
+        }
+
+  defp publications(authority), do: Map.new(authority["publishes"] || [], &{&1["name"], &1})
+
+  defp subscriptions(authority), do: get_in(authority, ["needs", "subscribes"]) || []
+
+  defp publications_changed(from, to) do
+    for {name, now} <- Enum.sort(to),
+        was = from[name],
+        was != nil and was != now,
+        do: publication_change(name, was, now)
+  end
+
+  defp publication_change(name, was, now) do
+    before = published_fields(was)
+    later = published_fields(now)
+    idempotent_before = Map.get(was, "idempotent_on", [])
+    idempotent_later = Map.get(now, "idempotent_on", [])
+
+    %{
+      name: name,
+      fields_added: difference(later, before),
+      fields_removed: difference(before, later),
+      idempotent_on:
+        if(idempotent_before != idempotent_later,
+          do: %{from: idempotent_before, to: idempotent_later}
+        )
+    }
+  end
+
+  defp published_fields(publication),
+    do: Enum.map(publication["fields"], &"#{&1["name"]}: #{&1["type"]}")
 
   @doc """
   The hosts an authority form lets the workload reach (D-135), each as `host:port`, in the form's
