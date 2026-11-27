@@ -149,8 +149,9 @@ concepts:
   event-delivery:
     area: system
     title: How an event crosses a boundary
-    badge: decided
+    badge: building
     records: [D-04, D-41]
+    plans: [stage-17-events-between-applications.md]
   event-bus:
     area: system
     title: What carries the events

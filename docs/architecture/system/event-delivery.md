@@ -2,7 +2,7 @@
 
 <!-- generated: concept event-delivery -->
 
-**Maturity:** [Decided](../../ADR.md#d-04) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/stage-17-events-between-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-04](../../ADR.md#d-04), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)
 
@@ -19,8 +19,10 @@ Whatever carries it, an event is delivered at least once at every step, and its 
 which of its fields make two occurrences the same event, so the receiver drops a repeat
 ([D-04](../../ADR.md#d-04)).
 
-What runs today: the application's half is built in ehos_contract; EHOS's half is not started, so no
-event crosses between two applications on EHOS.
+What runs today: the application's half is built in ehos_contract. Of EHOS's half, only the
+manifest is built: it names each publication with its fields and each subscription, as authority
+([the manifest](../../manifest.md)). Nothing carries an event yet, so no event crosses between two
+applications on EHOS.
 
 ## The design
 

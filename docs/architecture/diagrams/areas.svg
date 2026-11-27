@@ -61,9 +61,9 @@
 
   <!-- The system of applications -->
   <rect class="knock" x="800" y="220" width="140" height="60" rx="6"/>
-  <rect id="areas-system" class="n-back m-decided" x="800" y="220" width="140" height="60" rx="6"/>
-  <rect class="tag" x="808" y="228" width="112" height="12" rx="2"/>
-  <text class="tagt" x="864" y="237" text-anchor="middle">THE SYSTEM · DECIDED</text>
+  <rect id="areas-system" class="n-back m-building" x="800" y="220" width="140" height="60" rx="6"/>
+  <rect class="tag" x="808" y="228" width="118" height="12" rx="2"/>
+  <text class="tagt" x="867" y="237" text-anchor="middle">THE SYSTEM · BUILDING</text>
   <text class="name" x="870" y="256" text-anchor="middle">Event</text>
   <text class="sub" x="870" y="271" text-anchor="middle">between applications</text>
 
