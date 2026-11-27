@@ -7,11 +7,14 @@ consulted: [ehos_contract's contract-v2 §16 (D11, D12) and its `EhosContract.Bu
 
 # D-41 · An event leaves an application only through a publication its environment approved, reaches another only along a subscription its environment granted, both enforced by the bus adapter, and the domain log is the outbox
 
-Amends [D-03](../ADR.md#d-03): there is no outbox table. Gives [G-16](../ADR.md#g-16) its
-enforcement point, and leaves open the transport that carries a message between two containers.
-Leaves the checks between a publisher and its readers to
-[D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
-(names, at a promotion) and to [D-16](../ADR.md#d-16)'s build stage (fields).
+Amends [D-03](../ADR.md#d-03): there is no outbox table. Amends
+[D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md),
+which takes readers from the subscriptions in force too, and
+[D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md),
+whose landscape tells a publisher how many hidden readers each of its names has. Gives
+[G-16](../ADR.md#g-16) its enforcement point, and leaves open the transport that carries a message
+between two containers. What a promotion refuses stays D-132's, and the check of fields D-16's
+build stage's.
 
 ## Context and problem statement
 
@@ -163,7 +166,7 @@ Both are part of the authority form and its digest: `Ehos.Applications.Manifest.
 not begin with the application's name followed by a dot, as D-123 refuses such a document, since a
 manifest can be written without the library. A utility service has no contract and offers nothing
 ([D-175](0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)),
-so it publishes nothing. The manifest carries no fields a subscriber reads: that check is D-16's.
+so EHOS refuses `offers.publishes` and `needs.subscribes` in its manifest. The manifest carries no fields a subscriber reads: that check is D-16's.
 
 **Approving.** A deployment or promotion that adds a publication, adds or retypes a field of one,
 adds a subscription, or moves to another version of a name changes the authority digest. It waits
@@ -204,15 +207,18 @@ environment, what is in force there, from the manifests in force:
 - for each publication, whether it is in force or only declared, and its fields when the reader
   may open the publishing application;
 - for each arrow to a subscriber, whether its subscription is granted or only declared;
-- for a publisher, the applications granted its names there, also those whose deployments carry no
-  documents and are not drawn.
+- for a publisher, the granted readers it may open, also those whose deployments carry no
+  documents and are not drawn, and a count of the others for each of its names.
 
 Who sees which application follows D-123 and [D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md):
 a reader learns how many applications it may not see, and not their names. A publisher's reader
 sees by name only the granted readers it may open. For each of the publisher's own names, it also
 learns how many applications it may not open are granted that name, and none of their names. That
 count is more than D-137 tells today, which says a reader is not told that its event is subscribed
-to outside what it sees; if this record is accepted, D-137 gets a note that says so. `ehosctl
+to outside what it sees, and names anonymous boxes as its next step. A count for each of one's own
+names says less than a box: no application, no other name, no edge between hidden applications,
+only how many read what the reader's application already publishes. If this record is accepted,
+D-137 is amended to say so. `ehosctl
 landscape` shows the same.
 
 **Restricted publications, later.** A publication can carry data that even another application of
@@ -220,9 +226,10 @@ the company may read only with its owner's consent. For such a publication, mark
 the publisher's side would also accept each subscriber. It is not built with the rest; it needs the
 mark in `ehos_contract`, and it gets its own record when a client needs it.
 
-**The checks between a publisher and its readers are not this record's.** The names: D-123 refuses
-a published name outside the application's own when a deployment's documents arrive, and D-132
-refuses a promotion that stops publishing a name a reader there subscribes to. Fields: a reader's
+**What a promotion refuses stays D-132's.** The names: D-123 refuses a published name outside the
+application's own when a deployment's documents arrive, and D-132 refuses a promotion that stops
+publishing a name a reader there subscribes to; this record adds the readers it finds in the
+subscriptions in force. Fields: a reader's
 field removed or retyped (C-3) is for D-16's build stage, which has the contracts. This record
 approves, grants and delivers; it does not check whether a version may be promoted.
 
@@ -256,8 +263,8 @@ application, with the record that chooses the transport.
 
 ### Consequences
 
-- Good, because no integration event leaves an application under a name or with a field names
-  its owner's side did not approve, in each environment. The values are not checked.
+- Good, because no integration event leaves an application under a name, or with a field name,
+  that its owner's side did not approve, in each environment. The values are not checked.
 - Good, because G-16 gets an enforcement point that is not a convention, for publishing and for
   subscribing.
 - Good, because a publication and a subscription are changes of authority like any other: in the
@@ -268,7 +275,8 @@ application, with the record that chooses the transport.
   publisher can no longer diverge from its log.
 - Good, because an integration event without personal fields keeps crypto-shredding meaningful.
   Limits: the library refuses a field the current contract declares personal, when the publisher
-  compiles, and EHOS and the adapter do not check a payload. A subject's identifier still goes out
+  compiles. EHOS and the adapter check only a payload's field names against the approved list,
+  not their values or which fields are personal. A subject's identifier still goes out
   in the clear, also after the subject is erased, and a field personal in an earlier version can
   still go out sealed (ehos_contract's `EhosContract.Relay`).
 - Bad, because a new publication or a new field waits for an approval, as a new role does. A team
@@ -278,8 +286,8 @@ application, with the record that chooses the transport.
   hand, but a deployment can carry the manifest without the documents. Then D-132, which reads
   only documents, does not see that application as a reader, and a promotion of its publisher can
   stop publishing what it is granted with no refusal. Mitigation: once grants exist, D-132 takes
-  the readers from the subscriptions in force too; if this record is accepted, D-132 gets a note
-  that says so.
+  the readers from the subscriptions in force too; if this record is accepted, D-132 is amended
+  to say so.
 - Bad, because an approved publication can be read by any application whose own side grants it the
   subscription. A publication cannot be restricted to some readers until restricted publications
   are built. Mitigation: the publisher's side approves only fields any reader there may see, and
@@ -311,7 +319,8 @@ application, with the record that chooses the transport.
   published and delivered along what was in force before.
 - A test of the manifest: `offers.publishes` and `needs.subscribes` are in the authority form, so a
   version that adds a publication, a field of one or a subscription has another authority digest;
-  and a manifest of `my` that publishes `my-shop.order_placed.v1` is refused.
+  a manifest of `my` that publishes `my-shop.order_placed.v1` is refused, and so is a utility
+  service's manifest with either key.
 - A test of the landscape: a publication shows whether it is in force, and its fields only to a
   reader who may open its publisher; an arrow shows whether its subscription is granted; a
   publisher sees the readers it may open by name, also those with no documents, and a count of the
