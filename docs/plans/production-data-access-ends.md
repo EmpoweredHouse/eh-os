@@ -19,7 +19,7 @@ steps 1, 3 and 4 feed.
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-203, accepted on 26 November 2026, in [#1877](https://github.com/EmpoweredHouse/eh-os/pull/1877) |
 | 1 · A role binding to production data is made with an end and a reason | ☑ | [#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882), [#1886](https://github.com/EmpoweredHouse/eh-os/pull/1886) |
-| 2 · Only an unended role binding of the two data roles opens production's data | ◐ | [#1887](https://github.com/EmpoweredHouse/eh-os/issues/1887) |
+| 2 · Only an unended role binding of the two data roles opens production's data | ◐ | [#1887](https://github.com/EmpoweredHouse/eh-os/issues/1887), [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888) |
 | 3 · The watch removes ended role bindings, and a session never outlives its role binding | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · The cluster end to end | ☐ | |
