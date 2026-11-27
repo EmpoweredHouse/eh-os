@@ -149,6 +149,11 @@ defmodule Ehos.Applications.Manifest.Strict do
       is_binary(application) and namespace != application ->
         [{field, "must begin with #{application}.: an application publishes under its own name"}]
 
+      # D-38: `ehos` is the platform's namespace, which no application has, so nothing publishes
+      # under it.
+      namespace == "ehos" ->
+        [{field, "is under ehos, the platform's own namespace, which publishes no event"}]
+
       true ->
         []
     end

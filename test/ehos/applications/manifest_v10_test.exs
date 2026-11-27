@@ -323,6 +323,12 @@ defmodule Ehos.Applications.ManifestV10Test do
       assert refused(events(v10(), [], [%{@subscribed | "consumers" => [nil]}])) ==
                ["needs.subscribes[0].consumers: must not contain null"]
 
+      assert refused(events(v10(), [], [%{@subscribed | "name" => "ehos.person_invited.v1"}])) ==
+               [
+                 "needs.subscribes[0].name: is under ehos, the platform's own namespace, which " <>
+                   "publishes no event"
+               ]
+
       assert refused(events(v10(), [], [twice])) == [
                "needs.subscribes[0].consumers: lists ledger.entries:inbox:invoice_issued twice"
              ]
