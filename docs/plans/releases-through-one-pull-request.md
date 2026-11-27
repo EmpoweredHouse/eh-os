@@ -34,7 +34,8 @@ is accepted, with six decisions; the ones that shape the next steps:
 - a repository's caller workflow calls `ehos-release.yml` in stages (`open`, `merged`, `tag`), and
   runs its own costly checks between `merged` and `tag`; a second workflow, `ehos-pins.yml`, checks
   pins on every pull request;
-- callers pin both by the commit an `ehos_release-v*` tag names;
+- eh-os and ehos_contract pin both by the commit an `ehos_release-v*` tag names; ehos-tools calls
+  its own copy;
 - ehos-tools' `e2e` runs once in the release run, and a `v*` tag publishes the binaries that run
   tested;
 - each repository has an App whose key is in an environment `release-app` on `main`.
@@ -84,10 +85,11 @@ a pull request too, until step 4.
 ### 1 · ehos-tools records how the shared workflow is built
 
 A `T-xx` in ehos-tools decides what D-205 leaves to it: where the code that collects fragments,
-computes the version and reads every pin runs (Mix is the only entry point); how a caller chains its costly checks to the workflow on the merge commit;
-which tag callers pin the workflow by; how `ci.yml` runs `e2e` on the merge commit and publishes those
-binaries on the tag; each repository's App, its environment and the `release/*` ruleset; and
-changie's configuration for a repository of several packages.
+computes the version and reads every pin runs (Mix is the only entry point); how a caller chains its
+costly checks to the workflow on the merge commit; which tag callers pin the workflow by; how
+`ci.yml` runs `e2e` on the merge commit and publishes those binaries on the tag; each repository's
+App, its environment and the `release/*` ruleset; and changie's configuration for a repository of
+several packages.
 
 Ends when the maintainer accepts the record and it is merged.
 
