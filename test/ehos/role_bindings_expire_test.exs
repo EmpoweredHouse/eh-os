@@ -44,6 +44,7 @@ defmodule Ehos.RoleBindingsExpireTest do
            } = expired(ended)
 
     assert details == %{
+             "binding_id" => ended.id,
              "role" => "ehos.data_reader",
              "expires_at" => DateTime.to_iso8601(now),
              "reason" => "Check the invoices of support ticket 4711"
@@ -54,7 +55,7 @@ defmodule Ehos.RoleBindingsExpireTest do
     assert length(Repo.all(from e in Event, where: e.action == "role_binding.expire")) == 2
   end
 
-  test "keeps a role binding extended before the removal decides", c do
+  test "keeps a role binding extended before the removal reads", c do
     now = DateTime.utc_now(:second)
     extended = binding(c.at, "ehos.data_reader", DateTime.add(now, -60))
 

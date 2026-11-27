@@ -333,6 +333,7 @@ defmodule Ehos.RoleBindings do
           scope: scope_of(binding),
           subject_id: binding.principal_id,
           details: %{
+            "binding_id" => binding.id,
             "role" => binding.role,
             "expires_at" => DateTime.to_iso8601(binding.expires_at),
             "reason" => binding.reason

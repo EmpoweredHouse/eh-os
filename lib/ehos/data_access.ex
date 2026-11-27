@@ -258,18 +258,16 @@ defmodule Ehos.DataAccess do
 
   defp open_decided(person, app, env, capability, asked) do
     at = {:application, app.id, env.id}
-    # The session's end counts from its opening, read before its role binding's end is compared.
-    now = DateTime.utc_now()
 
     with {:ok, binding} <- still_may(person, capability, env, at),
-         {:ok, ends} <- session_end(binding, asked.ttl, now),
+         {:ok, bound} <- within_end(binding, DateTime.utc_now()),
          :ok <- locked(app.id, env.id, person.id),
          {:ok, resource} <- instance(env, app),
          :ok <- locked_instance(resource),
          :ok <- none_open(person, app, env),
          :ok <- within_hour(person),
          :ok <- room(resource) do
-      session = inserted(person, app, env, resource, asked, ends, now)
+      session = inserted(person, app, env, resource, asked, bound)
 
       {:ok, session,
        details:
@@ -284,29 +282,27 @@ defmodule Ehos.DataAccess do
     end
   end
 
-  # D-203: the earliest of the time asked, the session maximum less its margin, and the end of the
-  # role binding it is held through less the margin, as `{expires_at, ends_with_role_binding}`.
-  # Less than a minute of it left is refused, recorded with the role binding.
-  defp session_end(binding, ttl, now) do
-    asked = DateTime.add(now, min(ttl, max_ttl() - @clock_margin), :second)
-    bound_end(binding, asked, now)
-  end
+  # D-203: the latest end the role binding a session is held through allows it, its own end less
+  # the margin, or nil where no role binding sets an end. Less than a minute of it left is
+  # refused, recorded with the role binding.
+  defp within_end(nil, _now), do: {:ok, nil}
 
-  defp bound_end(nil, asked, _now), do: {:ok, {asked, false}}
-
-  defp bound_end(%RoleBinding{expires_at: binding_end} = binding, asked, now) do
+  defp within_end(%RoleBinding{expires_at: binding_end} = binding, now) do
     bound = within_binding(binding_end)
 
-    cond do
-      DateTime.diff(bound, now, :second) < @min_ttl ->
-        {:error, {:binding_ends, binding_end}, details: binding_details(binding)}
+    if DateTime.diff(bound, now, :second) < @min_ttl,
+      do: {:error, {:binding_ends, binding_end}, details: binding_details(binding)},
+      else: {:ok, bound}
+  end
 
-      DateTime.compare(bound, asked) == :lt ->
-        {:ok, {bound, true}}
+  # The earliest of the time asked, the session maximum less its margin, and `bound`, as
+  # `{expires_at, ends_with_role_binding}`.
+  defp session_end(now, ttl, bound) do
+    asked = DateTime.add(now, min(ttl, max_ttl() - @clock_margin), :second)
 
-      true ->
-        {:ok, {asked, false}}
-    end
+    if bound && DateTime.compare(bound, asked) == :lt,
+      do: {bound, true},
+      else: {asked, false}
   end
 
   # A role binding's end less the clock margin, to the microsecond as a session's end is kept.
@@ -318,7 +314,7 @@ defmodule Ehos.DataAccess do
 
   defp binding_details(%RoleBinding{} = binding),
     do: %{
-      "role_binding" => binding.id,
+      "binding_id" => binding.id,
       "role_binding_expires_at" => DateTime.to_iso8601(binding.expires_at),
       "role_binding_reason" => binding.reason
     }
@@ -564,7 +560,10 @@ defmodule Ehos.DataAccess do
       else: {:error, :instance_full}
   end
 
-  defp inserted(person, app, env, resource, asked, {expires_at, ends_with_role_binding}, now) do
+  defp inserted(person, app, env, resource, asked, bound) do
+    now = DateTime.utc_now()
+    {expires_at, ends_with_role_binding} = session_end(now, asked.ttl, bound)
+
     Repo.insert!(%Session{
       person_id: person.id,
       application_id: app.id,

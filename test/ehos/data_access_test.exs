@@ -1157,7 +1157,7 @@ defmodule Ehos.DataAccessTest do
       assert session.ends_with_role_binding
 
       assert [%Event{outcome: :allowed, details: details}] = events("data.session.open")
-      assert details["role_binding"] == c.binding.id
+      assert details["binding_id"] == c.binding.id
       assert details["role_binding_expires_at"] == DateTime.to_iso8601(binding_end)
       assert details["role_binding_reason"] == c.binding.reason
     end

@@ -249,6 +249,65 @@ defmodule EhosWeb.DataSessionControllerTest do
                "upgrade EHOS."
   end
 
+  describe "in production" do
+    # D-203: the end of the role binding a session is held through sets the session's end.
+    @describetag evidence: "D-203"
+
+    setup c do
+      production = environment_fixture(%{type: "production"})
+
+      Repo.insert!(%Binding{
+        environment_id: production.id,
+        kind: "postgres",
+        resource_id: resource_fixture(serves: nil).id,
+        application_id: c.application.id,
+        schema: "ehos_#{System.unique_integer([:positive])}",
+        used_at: DateTime.utc_now(:second)
+      })
+
+      person = person_fixture()
+
+      binding =
+        bind_role(person, "ehos.data_reader", {:application, c.application.id, production.id})
+
+      path =
+        "/api/v1/applications/#{c.application.name}/environments/#{production.name}/sessions"
+
+      %{production: production, reader: person, binding: binding, path: path}
+    end
+
+    test "says that the role binding's end sets the session's", %{conn: conn} = c do
+      ends_in(c.binding, 1_800)
+
+      assert %{"session" => %{"ends_with_role_binding" => true}} =
+               conn
+               |> as(c.reader)
+               |> post(c.path, Jason.encode!(body()))
+               |> json_response(201)
+    end
+
+    test "refuses a session whose role binding ends in less than a minute", %{conn: conn} = c do
+      binding_end = ends_in(c.binding, 65)
+
+      assert conn
+             |> as(c.reader)
+             |> post(c.path, Jason.encode!(body()))
+             |> json_response(409) == %{
+               "error" => "binding_ends",
+               "message" =>
+                 "Your role binding there ends at #{DateTime.to_iso8601(binding_end)}, in less " <>
+                   "than a minute, so EHOS opens no data session. Ask a person who manages " <>
+                   "role bindings there to extend it."
+             }
+    end
+  end
+
+  defp ends_in(binding, seconds) do
+    binding_end = DateTime.add(DateTime.utc_now(:second), seconds, :second)
+    binding |> Ecto.Changeset.change(expires_at: binding_end) |> Repo.update!()
+    binding_end
+  end
+
   defp as(conn, person) do
     {:ok, %{token: token}} = ehos_credential(person)
 
