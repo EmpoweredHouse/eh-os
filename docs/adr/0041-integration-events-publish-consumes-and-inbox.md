@@ -54,7 +54,7 @@ end
   the outbox, so there is no outbox table. A message's id is `<source event id>/<publish name>`.
 - **The inbox.** In one transaction the receiver writes the message's key to its inbox, runs the
   policy and commits the resulting fact. The key is a hash of the name and the `idempotent_on`
-  values, or the message id when there are none. That fact carries the message as its cause and the
+  values, or the message id when there are none or one of them is empty. That fact carries the message as its cause and the
   message's correlation. The acknowledgement goes out after the commit. A duplicate is acknowledged
   and dropped. A foreign event never enters the receiver's domain log.
 - **`EhosContract.Bus`** is a behaviour: publish a batch with ids, run a named durable consumer,
@@ -218,17 +218,19 @@ the record that chooses the transport.
   time from the manifest.
 - Good, because there is no outbox table to prune. One fewer store per application, and the
   publisher can no longer diverge from its log.
-- Good, because an integration event without personal fields keeps crypto-shredding meaningful. An
-  erased person does not survive on a transport. Limit: the library refuses a personal field when
-  the publisher compiles; EHOS and the adapter do not check a payload.
+- Good, because an integration event without personal fields keeps crypto-shredding meaningful.
+  Limits: the library refuses a field the current contract declares personal, when the publisher
+  compiles, and EHOS and the adapter do not check a payload. A subject's identifier still goes out
+  in the clear, also after the subject is erased, and a field personal in an earlier version can
+  still go out sealed (ehos_contract's `EhosContract.Relay`).
 - Bad, because the adapter is a new data-plane component that EHOS owns and ships, and it has to
   pass the library's shared adapter suite.
 - Bad, because whoever may approve an application's authority in an environment can grant it
   every integration event published there. The publisher's process owner is not asked, and a
   publication cannot be restricted to some readers. A field that is not personal can still be
-  confidential, such as an amount; [G-14](../ADR.md#g-14)'s per-event read concern stays open.
-  Mitigation: a publisher publishes only what any reader there may see, and the landscape (D-123)
-  shows each application's readers.
+  confidential, such as an amount. Mitigation: a publisher publishes only what any reader there
+  may see, and EHOS can show it the applications granted its names, from the grants in force. The
+  landscape (D-123) shows only readers whose deployments carry domain documents.
 - Bad, because a reader can depend on a field the publisher may drop, and nothing in the open
   edition refuses that (C-3). Mitigation: a versioned name changes when a field a reader may use
   changes, and the promotion page says the check covers names, not fields.
@@ -254,7 +256,7 @@ the record that chooses the transport.
 - [P-1](../TESTING.md#a1-the-nine-properties) is restated for applications on `ehos_contract`.
   Either the state change and its fact exist, or neither does. There is no outbox row to assert.
 - [FM-04](../TESTING.md#between-applications) and [FM-08](../TESTING.md#between-applications): a
-  redelivered message, or one arriving under a new message id for the same `idempotent_on` values,
+  redelivered message, or one arriving under a new message id for the same `idempotent_on` values, none of them empty,
   leaves one result.
 
 ## Pros and cons of the options
