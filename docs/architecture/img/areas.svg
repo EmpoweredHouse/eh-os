@@ -131,8 +131,6 @@
     <text class="legt" x="60" y="635">Decides every action</text>
     <rect class="n-back" x="184" y="626" width="14" height="10" rx="2"/>
     <text class="legt" x="204" y="635">An area</text>
-    <rect class="n-back m-decided" x="270" y="626" width="14" height="10" rx="2"/>
-    <text class="legt" x="290" y="635">Decided</text>
     <rect class="n-back m-open" x="350" y="626" width="14" height="10" rx="2"/>
     <text class="legt" x="370" y="635">A known gap</text>
     <rect class="n-shared" x="460" y="626" width="14" height="10" rx="2"/>

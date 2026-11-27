@@ -214,12 +214,12 @@ environment, what is in force there, from the manifests in force:
 - for each publication of an application the reader may open, whether it is in force or only
   declared, and its fields;
 - for each arrow to a subscriber, whether its subscription is granted or only declared;
-- for a publisher, the granted readers it may open, also those whose deployments carry no
+- for a publisher the reader may open, the granted readers it may open, also those whose deployments carry no
   documents and are not drawn, and a count of the others for each of its names.
 
 Who sees which application follows D-123 and [D-137](0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md):
 a reader learns how many applications it may not see, and not their names. A publisher's reader
-sees by name only the granted readers it may open. For each of the publisher's own names, it also
+sees by name only the granted readers it may open. For each name of a publisher it may open, it also
 learns how many applications it may not open are granted that name, and none of their names. That
 count is more than D-137 tells today, which says a reader is not told that its event is subscribed
 to outside what it sees, and names anonymous boxes as its next step. A count for each of one's own
@@ -329,10 +329,11 @@ application, with the record that chooses the transport.
   version that adds a publication, a field of one or a subscription has another authority digest;
   a manifest of `my` that publishes `my-shop.order_placed.v1` is refused, and so is a utility
   service's manifest with either key.
-- A test of the landscape: a publication shows whether it is in force, and its fields only to a
-  reader who may open its publisher; an arrow shows whether its subscription is granted; a
-  publisher sees the readers it may open by name, also those with no documents, and a count of the
-  others.
+- A test of the landscape: a publication shows whether it is in force, and its fields, only to a
+  reader who may open its publisher; an arrow shows whether its subscription is granted; for a
+  publisher the reader may open, the reader sees the readers it may open by name, also those with
+  no documents, and a count of the others for each name, and for any other publisher nothing of
+  the kind.
 - [P-1](../TESTING.md#a1-the-nine-properties) is restated for applications on `ehos_contract`.
   Either the state change and its fact exist, or neither does. There is no outbox row to assert.
 - [FM-04](../TESTING.md#between-applications) and [FM-08](../TESTING.md#between-applications): a
