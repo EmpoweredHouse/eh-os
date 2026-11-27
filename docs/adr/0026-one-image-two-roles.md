@@ -6,6 +6,10 @@ decision-makers: [Emil]
 
 # D-26 · The governance plane and the operator ship as one image with two roles
 
+*Amended by [D-206](0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (accepted, 27 November 2026, not built yet):* the image also
+runs as `bus-proxy`, an application's proxy to NATS in `ehos-bus`, with that application's NATS
+credential, no service account token and no access to the database, OpenBao or the cluster's API.
+
 *Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* the image has one more role, the keeper, which ends a person's database session's connections on each instance and has no access to the cluster's API.
 
 *Amended by [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) (accepted, 28 October 2026, not built yet):* the image also runs as `gateway`, which carries people's database sessions to the instances, with no database connection, no OpenBao access, no signing key and no Kubernetes API access.
