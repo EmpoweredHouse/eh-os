@@ -193,7 +193,9 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
 
     test "is not offered for a disabled person", c do
       {:ok, {disabled, _tokens}} = Accounts.disable_person(Scope.for_person(c.admin), c.client)
-      {:ok, view, _html} = c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{disabled.id}")
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{disabled.id}")
 
       refute has_element?(view, "#resend-invitation-#{disabled.id}")
     end
