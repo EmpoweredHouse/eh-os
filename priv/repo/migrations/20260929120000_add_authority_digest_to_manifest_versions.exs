@@ -49,6 +49,14 @@ defmodule Ehos.Repo.Migrations.AddAuthorityDigestToManifestVersions do
   defp authority_form(%{"schema" => "ehos.manifest/v1"} = canonical),
     do: Map.take(canonical, ~w(application contracts capabilities roles))
 
+  # D-175: a utility service's canonical form has no offers, and offers nothing.
+  defp authority_form(%{"schema" => "ehos.manifest/v" <> _, "kind" => "service"} = canonical),
+    do:
+      canonical
+      |> Map.delete("kind")
+      |> Map.put("offers", %{"capabilities" => [], "roles" => []})
+      |> authority_form()
+
   defp authority_form(%{"schema" => "ehos.manifest/v" <> _, "offers" => offers} = canonical) do
     canonical
     |> Map.take(~w(application contracts))

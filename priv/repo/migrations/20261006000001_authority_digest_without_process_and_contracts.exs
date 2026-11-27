@@ -46,6 +46,14 @@ defmodule Ehos.Repo.Migrations.AuthorityDigestWithoutProcessAndContracts do
   defp d52_authority_form(%{"schema" => "ehos.manifest/v1"} = canonical),
     do: Map.take(canonical, ~w(application contracts capabilities roles))
 
+  # D-175: a utility service's canonical form has no offers, and offers nothing.
+  defp d52_authority_form(%{"schema" => "ehos.manifest/v" <> _, "kind" => "service"} = canonical),
+    do:
+      canonical
+      |> Map.delete("kind")
+      |> Map.put("offers", %{"capabilities" => [], "roles" => []})
+      |> d52_authority_form()
+
   defp d52_authority_form(%{"schema" => "ehos.manifest/v" <> _, "offers" => offers} = canonical) do
     canonical
     |> Map.take(~w(application contracts))

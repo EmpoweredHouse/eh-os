@@ -59,15 +59,25 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
         %{"name" => "billing.paid.v1", "consumers" => ["ledger.entries:inbox:paid"]}
       ])
 
+    # D-175: a utility service's, whose canonical form has no offers.
+    service = %{
+      "schema" => "ehos.manifest/v9",
+      "ehos_yaml" => "ehos.yaml/v8",
+      "kind" => "service",
+      "application" => "ledger",
+      "serves" => [%{"name" => "http", "port" => 8080}],
+      "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+    }
+
     parsed =
-      for document <- documents ++ [v6, v10] do
+      for document <- documents ++ [v6, v10, service] do
         document |> Jason.encode!() |> Manifest.parse() |> elem(1)
       end
 
     assert %{"needs" => %{"egress" => [_, _]}} = Enum.at(parsed, 2).authority
 
     assert %{"publishes" => [_], "needs" => %{"egress" => [_, _], "subscribes" => [_]}} =
-             List.last(parsed).authority
+             Enum.at(parsed, 3).authority
 
     versions =
       for parsed <- parsed do
@@ -88,7 +98,9 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
       assert stored.digest == parsed.digest
       assert stored.canonical == parsed.canonical
       assert stored.authority_digest == parsed.authority_digest
-      refute stored.authority_digest == version.authority_digest
+      # A utility service names no contract and offers no process, so its digests are one.
+      if Manifest.kind(parsed.manifest) == :application,
+        do: refute(stored.authority_digest == version.authority_digest)
     end
 
     # Rolled back, each is given D-52's digest again.
@@ -107,6 +119,11 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
       case Jason.decode!(canonical) do
         %{"schema" => "ehos.manifest/v1"} = document ->
           Map.take(document, ~w(application contracts capabilities roles))
+
+        %{"kind" => "service"} = document ->
+          document
+          |> Map.take(~w(application))
+          |> Map.merge(%{"capabilities" => [], "roles" => []})
 
         %{"offers" => offers} = document ->
           document
