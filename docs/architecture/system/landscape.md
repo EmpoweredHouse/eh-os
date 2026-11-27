@@ -63,8 +63,9 @@ pipeline writes every document, which `ehosctl graph` reads
   schema, or is published by a domain other than the application's or under a name that is
   not its application's. A well-formed document of another version of the format, such as a future
   `graph.v2`, is skipped and the deployment goes on, so a newer ehos_contract does not stop one by
-  its version alone; what was skipped is drawn once a new deployment, not a promotion or a
-  rotation, carries it to an EHOS that reads that version. EHOS keeps only what the format holds
+  its version alone. A build keeps only the documents EHOS read when it was registered, so what was
+  skipped is drawn once a build registered with, or a deployment submitted to, an EHOS that reads
+  that version is deployed; a promotion or a rotation does not bring it. EHOS keeps only what the format holds
   as EHOS knows it, dropping what it does not know without refusing it, since the format belongs to
   ehos_contract and grows only by addition, and keeps each document once, by a digest it computes
   itself.
