@@ -10,6 +10,9 @@ defmodule Ehos.Authority.RoleBinding do
   role of theirs whose rule named it, and `granted_through_id`, the application's workload it came
   through, which is never removed (`Ehos.Workloads`).
 
+  `expires_at` and `reason` are set on a role binding of `ehos.data_reader` or `ehos.data_writer`
+  in a production environment, and on no other (D-203): when it ends, and why its binder gave it.
+
   `from_template_id` is the environment template whose role entry made the binding, when an
   ephemeral environment got it from there, and nil for any other.
 
@@ -37,6 +40,8 @@ defmodule Ehos.Authority.RoleBinding do
     field :granted_under, :string
     belongs_to :granted_through, Workload
     belongs_to :from_template, Template
+    field :expires_at, :utc_datetime
+    field :reason, :string
     field :sign_in_links_ended, :integer, virtual: true, default: 0
 
     timestamps(type: :utc_datetime, updated_at: false)

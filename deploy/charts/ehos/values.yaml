@@ -492,6 +492,15 @@ dataAccess:
   # -- The longest time a database session can last, as a whole number of hours from 1h to 8h. A
   # session lasts 1 hour when the person asks for no other time, or this time if it is shorter.
   maxSessionTtl: 8h
+  # A role binding of ehos.data_reader or ehos.data_writer in a production environment ends, and is
+  # given for a reason (D-203).
+  productionBinding:
+    # -- How long such a role binding lasts when the person who binds it gives no time, as a whole
+    # number of hours from 1h to `maxDuration`.
+    defaultDuration: 24h
+    # -- The longest time such a role binding can last, as a whole number of hours from 1h to 2160h
+    # (90 days). A lower value applies to role bindings made after the change.
+    maxDuration: 168h
 
 # What the operator makes for every environment (D-55). Stage 5 has one set of settings for all of
 # them; environment templates (Stage 8) will vary them.

@@ -136,6 +136,112 @@ defmodule EhosWeb.BindingsLiveTest do
     refute has_element?(view, "#scope-platform")
   end
 
+  describe "a data role in a production environment (D-203)" do
+    @describetag evidence: "D-203"
+
+    setup c do
+      live = environment_fixture(%{type: "production"})
+
+      version =
+        Repo.one!(
+          from v in Ehos.Applications.ManifestVersion, where: v.application_id == ^c.app, limit: 1
+        )
+
+      {:ok, _} = put_in_force(Scope.for_person(c.administrator), version, live)
+      %{live: live, live_scope: "application:#{c.app}:#{live.id}"}
+    end
+
+    test "asks for a duration, filled with the default, and a reason, and binds with both", c do
+      grace = person_fixture()
+      view = open_form(c.conn, c.administrator)
+      place(view, grace, c.live_scope)
+      refute has_element?(view, "#binding-ends")
+
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: grace.id, scope: c.live_scope, roles: ["ehos.data_reader"]}
+      )
+      |> render_change()
+
+      assert has_element?(
+               view,
+               "#binding-ends select[name='binding[duration]'] option[selected][value='24']"
+             )
+
+      assert has_element?(view, "#binding-ends input[name='binding[reason]']")
+
+      before = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      view
+      |> form("#bind-form",
+        binding: %{
+          principal_id: grace.id,
+          scope: c.live_scope,
+          roles: ["ehos.data_reader"],
+          duration: "4",
+          reason: "Check the invoices of support ticket 4711"
+        }
+      )
+      |> render_submit()
+
+      assert_patch(view, ~p"/bindings")
+
+      assert %RoleBinding{reason: "Check the invoices of support ticket 4711", expires_at: ends} =
+               Repo.get_by!(RoleBinding, principal_id: grace.id)
+
+      assert DateTime.diff(ends, before) in 14_400..14_402
+    end
+
+    test "says under the reason that one is needed, and binds nothing", c do
+      grace = person_fixture()
+      view = open_form(c.conn, c.administrator)
+      place(view, grace, c.live_scope)
+
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: grace.id, scope: c.live_scope, roles: ["ehos.data_reader"]}
+      )
+      |> render_change()
+
+      view
+      |> form("#bind-form",
+        binding: %{
+          principal_id: grace.id,
+          scope: c.live_scope,
+          roles: ["ehos.data_reader"],
+          reason: ""
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#binding_reason-errors", "Give a reason.")
+      assert Repo.get_by(RoleBinding, principal_id: grace.id) == nil
+    end
+
+    test "is not asked for in an environment that is not production", c do
+      grace = person_fixture()
+      view = open_form(c.conn, c.administrator)
+      place(view, grace, staging(c))
+
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: grace.id, scope: staging(c), roles: ["ehos.data_reader"]}
+      )
+      |> render_change()
+
+      refute has_element?(view, "#binding-ends")
+
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: grace.id, scope: staging(c), roles: ["ehos.data_reader"]}
+      )
+      |> render_submit()
+
+      assert %RoleBinding{reason: nil, expires_at: nil} =
+               Repo.get_by!(RoleBinding, principal_id: grace.id)
+    end
+  end
+
   # #703: several roles in one place, each its own binding, decided and recorded as one is.
   test "binds several roles in one place at once, each its own binding", c do
     grace = person_fixture()

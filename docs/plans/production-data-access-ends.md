@@ -18,16 +18,16 @@ steps 1, 3 and 4 feed.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-203, accepted on 26 November 2026, in [#1877](https://github.com/EmpoweredHouse/eh-os/pull/1877) |
-| 1 · A role binding to production data is made with an end and a reason | ☐ | |
+| 1 · A role binding to production data is made with an end and a reason | ◐ | [#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882) |
 | 2 · Only an unended role binding of the two data roles opens production's data | ☐ | |
 | 3 · The watch removes ended role bindings, and a session never outlives its role binding | ☐ | |
 | 4 · The console | ☐ | |
 | 5 · The cluster end to end | ☐ | |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
-**Current:** the plan is written; no step has started.
+**Current:** step 1 has started, in [#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882).
 
-**Next:** step 1. Ask the user before a step starts: this plan may run on another computer.
+**Next:** step 2 once step 1 is merged. Ask the user before a step starts: this plan may run on another computer.
 
 Steps 1, 2 and 3 each depend on the one before, and go into one release of EHOS: after step 2 alone,
 a session can outlive its role binding's end by up to one check of the data gateway, and after
@@ -164,9 +164,8 @@ session within one check of the data gateway after the new end, with the watch s
 
 ### 4 · The console
 
-The bindings page (`EhosWeb.BindingsLive`): when the role is `ehos.data_reader` or
-`ehos.data_writer` and the environment is a production one, the form asks for a duration, filled
-with the installation's default and offering no more than its maximum, and requires a reason. The
+The bindings page (`EhosWeb.BindingsLive`): the form's duration and reason came with step 1, so
+the console never loses a way to bind the two roles at production ([#1882](https://github.com/EmpoweredHouse/eh-os/issues/1882)). The
 list shows each such role binding's end and reason, offers to extend it (binding again, with a new
 duration and reason), and shows a role binding of the two roles at production with no end as
 granting nothing. The data pages (`EhosWeb.MyDataSessionsLive` and the environment's sessions)
