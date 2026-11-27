@@ -27,8 +27,9 @@ database role may add a kept document and what a deployment carried, never chang
 [the test](../../../test/ehos/repo/runtime_role_test.exs)), though the database's owner, who runs
 the migrations, still may. EHOS's API takes the documents beside the manifest of a deployment, and the API
 and the console's page answer and draw an environment's landscape joined from them for what the
-reader may see; no pipeline writes or sends them yet
-([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). ehos_contract
+reader may see ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)). The
+application template's pipeline writes the documents into the bundle of each build it registers,
+and a deployment that names a build carries them ([builds](../operation/builds.md)). ehos_contract
 writes the graph documents and draws them, one application at a time, in the dashboard an
 application may mount.
 
@@ -38,8 +39,8 @@ domain's and kept as a domain's is, while the landscape still joins the domains'
 it, opens on a page of the deployment it is drawn from, where the explorer draws them, and the API
 lists and answers them for `ehosctl`
 ([#890](https://github.com/EmpoweredHouse/eh-os/issues/890)), and the application template's
-pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.24.0, whose
-`ehosctl graph` reads them ([the plan](../../plans/inside-an-application.md)).
+pipeline writes every document, which `ehosctl graph` reads
+([the plan](../../plans/inside-an-application.md)).
 
 ## The design
 
@@ -47,21 +48,24 @@ pipeline writes and sends every document with `ehos_app` 0.19.0 and `ehosctl` 0.
   contracts: its contexts, contracts, process modules and actors, and the names it publishes events
   under and subscribes to. Never what its log says about them, which stays in the application with
   its [conformance](../evidence/conformance.md).
-- **When it arrives.** The application's pipeline writes the documents from the commit it builds
-  and submits them with the deployment, beside the image and the
-  [application manifest](../agreement/application-manifest.md). EHOS keeps each once, as it keeps a
+- **When it arrives.** The application's pipeline writes the documents from the commit it builds,
+  into the bundle it registers as a [build](../operation/builds.md), beside the image and the
+  [application manifest](../agreement/application-manifest.md). A deployment that names the build
+  carries them; one made from an image and a manifest carries the documents submitted with it, or
+  none. EHOS keeps each once, as it keeps a
   manifest version, and each deployment names the ones it carried, so a promotion carries them to
   production, a rotation of secrets to the deployment it makes, and an environment's history says
   what each deployment declared. EHOS asks no running application for them.
 - **How EHOS reads them.** Read raw, and bounded before anything reads them, in number, size, depth,
   the length of every list and the keys of every object; refused with its reasons, with the
-  deployment, when a document is past a bound, not JSON, holds a NUL, has no `schema` of the
-  format's form, or, of version 1, is not a domain's, is a second for one domain, fails the format's
+  deployment that carries it or the build that registers it, when a document is past a bound, not
+  JSON, holds a NUL, has no `schema` of the format's form, or, of version 1, is not a domain's, is a second for one domain, fails the format's
   schema, or is published by a domain other than the application's or under a name that is
   not its application's. A well-formed document of another version of the format, such as a future
   `graph.v2`, is skipped and the deployment goes on, so a newer ehos_contract does not stop one by
-  its version alone; what was skipped is drawn once the pipeline submits a new deployment, not a
-  promotion or a rotation, to an EHOS that reads that version. EHOS keeps only what the format holds
+  its version alone. A build keeps only the documents EHOS read when it was registered, so what was
+  skipped is drawn once a build registered with, or a deployment submitted to, an EHOS that reads
+  that version is deployed; a promotion or a rotation does not bring it. EHOS keeps only what the format holds
   as EHOS knows it, dropping what it does not know without refusing it, since the format belongs to
   ehos_contract and grows only by addition, and keeps each document once, by a digest it computes
   itself.
