@@ -511,8 +511,9 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   # How far from now point 9 moves the reader's role binding's end: room for the watch to move the
   # session's end, the operator to apply it to the session's role, and the governance plane to stop,
-  # whose pod's 30 s grace bounds it.
-  @shortened_s 180
+  # whose pod's 30 s grace bounds it. Each wait counts its attempts, not seconds, and an attempt
+  # runs a command besides its second's pause.
+  @shortened_s 240
   # What psql shows when the keeper ends its connection (pg_terminate_backend), and the marker
   # point 9's PSQLRC echoes once psql has connected.
   @terminated "terminating connection due to administrator command"
@@ -573,8 +574,15 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     port = pty!(terminal, ["--ttl", "30m"], rc)
     shown = read_pty(port, "", fn seen -> seen =~ "\n#{@connected}" end)
 
-    [_all, id] = Regex.run(~r/Opened the data session ([0-9a-f-]{36}) /, shown)
-    [_all, user] = Regex.run(~r/user:(\w+)/, shown)
+    {id, user} =
+      with true <- shown =~ "\n#{@connected}",
+           [_all, id] <- Regex.run(~r/Opened the data session ([0-9a-f-]{36}) /, shown),
+           [_all, user] <- Regex.run(~r/user:(\w+)/, shown) do
+        {id, user}
+      else
+        _other -> flunk("ehosctl db connect did not connect:\n#{shown(shown)}")
+      end
+
     session = %{user: user, password: password!(terminal, id)}
 
     # Its own end first, the role binding's an hour on.
@@ -589,7 +597,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
         seconds: @shortened_s
       )
 
-    # The session ends 10 s before its role binding (Ehos.DataAccess's clock margin).
+    # The session ends 10 s before its role binding: Ehos.DataAccess's clock margin, which this
+    # repeats, so a change of the margin times out both waits below.
     ends = shortened |> at!() |> DateTime.add(-10, :second)
 
     await("the session's end did not move to its role binding's", 60, fn ->
