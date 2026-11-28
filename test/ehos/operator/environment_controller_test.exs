@@ -7,6 +7,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   import Hammox
 
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
+  alias Ehos.FakeJetStream
   alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey}
 
   @moduletag evidence: "D-55"
@@ -17,6 +18,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
   # D-172: the EhosEnvironment's own uid, which labels the namespace made for it.
   @uid "e7a0c2d4-0000-4000-8000-000000000000"
+  @invoices "billing.invoice_issued.v1"
+  # A production account recorded at its storage (D-206).
+  @account %{"eventsAccountBytes" => 4 * 1_073_741_824}
 
   # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
   # uid, so none of an environment made again under its name; and, once that namespace is gone, by
@@ -610,6 +614,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         {:ok, ~s({"data":{"code":200}})}
       end)
 
+      mock_deployments({:ok, []})
+
       result = run(:add, environment(3, finalizers: [@finalizer]))
 
       assert ready(result) |> Map.take(["status", "reason"]) == %{
@@ -701,6 +707,146 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
              }
 
       assert %{"status" => "False", "reason" => "NoRoom"} = condition(result, "EventsAccount")
+    end
+
+    # #1954: its streams and consumers, once its account is in place.
+    test "makes its streams and records them, saying what is in place", c do
+      account = mock_with_account(c.keys, %{})
+
+      mock_deployments({:ok,
+       [
+         deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]}),
+         deployment("office", %{
+           "subscribes" => [%{"name" => @invoices, "consumers" => ["office.ledger:inbox:a"]}]
+         }),
+         # Another environment's, which carries this one's label by mistake.
+         put_in(
+           deployment("shop", %{"publishes" => [%{"name" => "shop.x.v1", "fields" => []}]}),
+           ["spec", "environment"],
+           "staging"
+         )
+       ]})
+
+      result = run(:add, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert ready(result)["status"] == "True"
+      assert status(result)["eventsStreams"] == ["billing"]
+      refute Map.has_key?(status(result), "eventsStreamsLost")
+
+      assert condition(result, "EventsStreams") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "True",
+               "reason" => "Made",
+               "message" => "1 stream and 1 durable consumer are in place."
+             }
+
+      assert Map.keys(FakeJetStream.streams(account)) == ["billing"]
+      assert [%{reason: "Realised"}] = events(result)
+    end
+
+    test "makes again a stream the server lost, and records whose it was, with an event", c do
+      mock_with_account(c.keys, %{})
+
+      mock_deployments(
+        {:ok,
+         [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]})]}
+      )
+
+      recorded =
+        environment(3,
+          finalizers: [@finalizer],
+          status: Map.put(@account, "eventsStreams", ["billing", "shop"])
+        )
+
+      result = run(:reconcile, recorded)
+
+      assert [%{"stream" => "billing", "at" => at}] = status(result)["eventsStreamsLost"]
+      assert status(result)["eventsStreams"] == ["billing"]
+
+      assert condition(result, "EventsStreams")["message"] ==
+               "1 stream and 0 durable consumers are in place. The server lost the stream of " <>
+                 "billing at #{at}, and it was made again: reset those publishers' relays, so " <>
+                 "they publish their logs again."
+
+      assert [%{reason: "StreamsLost", event_type: :Warning, message: message}] = events(result)
+
+      assert message ==
+               "The server for events lost the stream of billing, and it was made again: reset " <>
+                 "those publishers' relays, so they publish their logs again."
+    end
+
+    test "keeps a loss recorded while its stream is there, and drops it with the stream", c do
+      mock_with_account(c.keys, %{
+        "billing" => {%{"max_age" => 604_800_000_000_000, "max_bytes" => 1_073_741_824}, []}
+      })
+
+      mock_deployments(
+        {:ok, [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => []}]})]}
+      )
+
+      lost = [
+        %{"stream" => "billing", "at" => "2026-11-27T10:00:00Z"},
+        %{"stream" => "shop", "at" => "2026-11-27T10:00:00Z"}
+      ]
+
+      result =
+        run(
+          :reconcile,
+          environment(3,
+            finalizers: [@finalizer],
+            status:
+              Map.merge(@account, %{"eventsStreams" => ["billing"], "eventsStreamsLost" => lost})
+          )
+        )
+
+      assert status(result)["eventsStreamsLost"] == [hd(lost)]
+      assert events(result) == []
+    end
+
+    test "streams NATS does not make leave the environment ready, and say so", c do
+      mock_with_account(c.keys, %{}, refuse: "$JS.API.STREAM.CREATE")
+
+      mock_deployments(
+        {:ok,
+         [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]})]}
+      )
+
+      result =
+        run(
+          :add,
+          environment(3,
+            finalizers: [@finalizer],
+            status: Map.put(@account, "eventsStreams", ["billing"])
+          )
+        )
+
+      assert ready(result)["status"] == "True"
+      assert status(result)["eventsStreams"] == ["billing"]
+
+      assert condition(result, "EventsStreams") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "NotMade",
+               "message" =>
+                 "The environment's streams for events are not all made: NATS did not make the " <>
+                   "stream billing: insufficient resources. The operator tries again."
+             }
+    end
+
+    test "are not asked for while its account is not made", c do
+      mock_resources(self())
+      mock_keys(c.keys)
+      mock_account_lookup(c.keys, {:error, :not_connected})
+
+      result =
+        run(
+          :add,
+          environment(3,
+            finalizers: [@finalizer],
+            status: %{"eventsAccountBytes" => 4 * 1_073_741_824, "eventsStreams" => ["billing"]}
+          )
+        )
+
+      assert status(result)["eventsStreams"] == ["billing"]
+      assert condition(result, "EventsStreams") == nil
     end
 
     test "goes before it is let go, when the namespace of its name is another's", c do
@@ -942,6 +1088,41 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert events(run(:delete, environment(3, type: "ephemeral"))) == []
     end
   end
+
+  # The account is in place, recorded at its storage, and the server holds it as it is, and
+  # `streams` in it.
+  defp mock_with_account(keys, streams, opts \\ []) do
+    mock_resources(self())
+    mock_keys(keys)
+    mock_keys(keys)
+    mock_ca()
+
+    limits = Ehos.Operator.Nats.Settings.limits(Ehos.NatsSettings.settings(), "production")
+
+    held =
+      Ehos.Operator.Nats.Jwt.account(keys.signing, Nkey.public_key(Keys.account(keys, @uid)),
+        name: "production",
+        issued_at: ~U[2026-11-28 12:00:00Z],
+        jetstream: limits
+      )
+
+    FakeJetStream.stub(streams, Keyword.put(opts, :account_jwt, held))
+  end
+
+  defp mock_ca do
+    %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS test CA", [])
+    pem = :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
+
+    expect(KubeMock, :get, fn _conn, "v1", "ConfigMap", "ehos-system", "ehos-nats-ca" ->
+      {:ok, %{"data" => %{"ca.crt" => pem}}}
+    end)
+  end
+
+  defp deployment(application, spec),
+    do: %{
+      "metadata" => %{"name" => "#{application}-production"},
+      "spec" => Map.merge(%{"application" => application, "environment" => "production"}, spec)
+    }
 
   # The finalizer is added to the environment as it was read.
   defp mock_finalizer_added do

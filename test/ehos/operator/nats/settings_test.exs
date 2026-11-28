@@ -9,13 +9,14 @@ defmodule Ehos.Operator.Nats.SettingsTest do
     "EHOS_NATS_URL" => "tls://ehos-nats.ehos-system.svc.cluster.local:4222",
     "EHOS_NATS_STORE_BYTES" => "9663676416",
     "EHOS_NATS_STREAM_MAX_BYTES" => "1073741824",
+    "EHOS_NATS_STREAM_MAX_AGE_HOURS" => "168",
     "EHOS_NATS_PRODUCTION_STREAMS" => "4",
     "EHOS_NATS_PRODUCTION_CONSUMERS" => "64",
     "EHOS_NATS_EPHEMERAL_STREAMS" => "1",
     "EHOS_NATS_EPHEMERAL_CONSUMERS" => "16"
   }
 
-  test "reads the server's name and port and the accounts' limits from the chart's variables" do
+  test "reads the server's name and port, the streams' limits and the accounts' from the chart's variables" do
     assert Settings.from_env(@env) == {:ok, Ehos.NatsSettings.settings()}
   end
 

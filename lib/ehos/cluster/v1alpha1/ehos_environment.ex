@@ -84,6 +84,30 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                 minimum: 1,
                 description:
                   "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
+              },
+              eventsStreams: %{
+                type: :array,
+                maxItems: 1024,
+                "x-kubernetes-list-type": :set,
+                description:
+                  "The streams the operator made on the server for events, one for each application that publishes there (D-206).",
+                items: %{type: :string, maxLength: 63}
+              },
+              eventsStreamsLost: %{
+                type: :array,
+                maxItems: 1024,
+                "x-kubernetes-list-type": :map,
+                "x-kubernetes-list-map-keys": ["stream"],
+                description:
+                  "The streams the server lost with its store, which the operator made again, and when it found each so: a person resets those publishers' relays (D-206).",
+                items: %{
+                  type: :object,
+                  required: ["stream", "at"],
+                  properties: %{
+                    stream: %{type: :string, maxLength: 63},
+                    at: %{type: :string, format: :"date-time"}
+                  }
+                }
               }
             }
           )

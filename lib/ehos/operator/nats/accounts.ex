@@ -21,7 +21,7 @@ defmodule Ehos.Operator.Nats.Accounts do
 
   alias Ehos.Operator.Kube
   alias Ehos.Operator.Nats
-  alias Ehos.Operator.Nats.{Connector, Jwt, Keys, Nkey, Settings}
+  alias Ehos.Operator.Nats.{Connector, JetStream, Jwt, Keys, Nkey, Settings}
 
   @storage "eventsAccountBytes"
   # The only writer of the storage: the pass's own status leaves it out (see storage_field/0).
@@ -196,7 +196,7 @@ defmodule Ehos.Operator.Nats.Accounts do
   defp pushed(jwt) do
     case request("$SYS.REQ.CLAIMS.UPDATE", jwt) do
       {:ok, %{"error" => %{} = error}} ->
-        {:error, "NATS refused the account: #{described(error)}"}
+        {:error, "NATS refused the account: #{JetStream.described(error)}"}
 
       {:ok, _updated} ->
         :ok
@@ -216,14 +216,14 @@ defmodule Ehos.Operator.Nats.Accounts do
          ) do
       {:ok, ""} -> {:ok, nil}
       {:ok, jwt} -> {:ok, jwt}
-      {:error, reason} -> {:error, unanswered(reason)}
+      {:error, reason} -> {:error, JetStream.unanswered(reason)}
     end
   end
 
   defp deleted(keys, public, now) do
     case request("$SYS.REQ.CLAIMS.DELETE", Jwt.deletion(keys.signing, [public], now)) do
       {:ok, %{"error" => %{} = error}} ->
-        {:error, "NATS did not remove the account: #{described(error)}"}
+        {:error, "NATS did not remove the account: #{JetStream.described(error)}"}
 
       {:ok, _deleted} ->
         :ok
@@ -233,59 +233,33 @@ defmodule Ehos.Operator.Nats.Accounts do
     end
   end
 
-  # As a user of the account, issued for this alone and valid for minutes: deleting a stream
-  # deletes its consumers. An account without JetStream has no streams, and nothing answers its
-  # API, which the connection is told to say at once.
+  # As a user of the account, issued for this alone: deleting a stream deletes its consumers.
   defp streams_deleted(settings, ca, account, now) do
-    seed = Nkey.new(:user)
-
-    jwt =
-      Jwt.user(account, Nkey.public_key(seed),
-        name: "ehos-teardown",
-        issued_at: now,
-        expires_at: DateTime.add(now, 5, :minute)
-      )
-
-    user_settings =
-      settings
-      |> Nats.connection_settings(ca, %{seed: seed, jwt: jwt})
-      |> Map.put(:no_responders, true)
-
-    connector = Connector.current()
-
-    case connector.connect(user_settings) do
-      {:ok, connection} ->
-        result = delete_streams(connector, connection)
-        connector.close(connection)
-        result
-
-      {:error, _reason} ->
-        {:error, "cannot connect to NATS as the account"}
-    end
+    JetStream.as_account(settings, ca, account, now, "ehos-teardown", &delete_streams/1)
   end
 
   # The server answers at most a page of names, so the first page is listed again after each round
   # of deletions until it is empty. Each round deletes at least one stream, or fails.
-  defp delete_streams(connector, connection, rounds \\ @stream_rounds)
+  defp delete_streams(connection, rounds \\ @stream_rounds)
 
-  defp delete_streams(_connector, _connection, 0),
+  defp delete_streams(_connection, 0),
     do: {:error, "the account's streams were not all deleted; it is tried again"}
 
-  defp delete_streams(connector, connection, rounds) do
-    with {:ok, names} <- stream_names(connector, connection) do
-      deleted_round(names, connector, connection, rounds)
+  defp delete_streams(connection, rounds) do
+    with {:ok, names} <- stream_names(connection) do
+      deleted_round(names, connection, rounds)
     end
   end
 
-  defp deleted_round([], _connector, _connection, _rounds), do: :ok
+  defp deleted_round([], _connection, _rounds), do: :ok
 
-  defp deleted_round(names, connector, connection, rounds) do
+  defp deleted_round(names, connection, rounds) do
     names
     |> Enum.reduce_while(:ok, fn name, :ok ->
-      go_on(delete_stream(connector, connection, name))
+      go_on(JetStream.delete_stream(connection, name))
     end)
     |> then(fn
-      :ok -> delete_streams(connector, connection, rounds - 1)
+      :ok -> delete_streams(connection, rounds - 1)
       error -> error
     end)
   end
@@ -293,47 +267,21 @@ defmodule Ehos.Operator.Nats.Accounts do
   defp go_on(:ok), do: {:cont, :ok}
   defp go_on(error), do: {:halt, error}
 
-  defp stream_names(connector, connection) do
-    case connector.request(connection, "$JS.API.STREAM.NAMES", "{}", @timeout) do
+  # An account without JetStream has no streams, and nothing answers its API.
+  defp stream_names(connection) do
+    case Connector.current().request(connection, "$JS.API.STREAM.NAMES", "{}", @timeout) do
       {:error, :no_responders} -> {:ok, []}
-      answer -> names(decoded(answer))
+      answer -> names(JetStream.reply(answer))
     end
   end
 
   defp names({:ok, %{"error" => %{} = error}}),
-    do: {:error, "NATS did not list the streams: #{described(error)}"}
+    do: {:error, "NATS did not list the streams: #{JetStream.described(error)}"}
 
   defp names({:ok, reply}), do: {:ok, Map.get(reply, "streams") || []}
   defp names({:error, message}), do: {:error, message}
 
-  defp delete_stream(connector, connection, name) do
-    case decoded(connector.request(connection, "$JS.API.STREAM.DELETE.#{name}", "", @timeout)) do
-      {:ok, %{"success" => true}} -> :ok
-      {:ok, reply} -> {:error, "NATS did not delete the stream #{name}: #{described(reply)}"}
-      {:error, message} -> {:error, message}
-    end
-  end
-
-  defp request(subject, body),
-    do: decoded(Connector.current().request(Nats.connection(), subject, body, @timeout))
-
-  defp decoded({:ok, body}) do
-    case Jason.decode(body) do
-      {:ok, %{} = reply} -> {:ok, reply}
-      _ -> {:error, "NATS answered something that is not a JSON object"}
-    end
-  end
-
-  defp decoded({:error, reason}), do: {:error, unanswered(reason)}
-
-  defp unanswered(:timeout), do: "NATS did not answer within #{div(@timeout, 1000)} seconds"
-  defp unanswered(:not_connected), do: "the operator is not connected to NATS"
-  defp unanswered(:no_responders), do: "nothing in NATS answers the request"
-  defp unanswered(:refused), do: "NATS refused the request"
-
-  defp described(%{"error" => %{} = error}), do: described(error)
-  defp described(%{"description" => description}) when is_binary(description), do: description
-  defp described(_reply), do: "no reason given"
+  defp request(subject, body), do: JetStream.request(Nats.connection(), subject, body)
 
   defp api_version, do: "#{Ehos.Cluster.group()}/v1alpha1"
 end
