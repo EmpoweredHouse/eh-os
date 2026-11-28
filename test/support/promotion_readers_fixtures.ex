@@ -127,7 +127,9 @@ defmodule Ehos.PromotionReadersFixtures do
         c.developer,
         environment,
         @image,
-        Jason.encode!(manifest(application, opts)), documents: documents)
+        Jason.encode!(manifest(application, opts)),
+        documents: documents
+      )
 
     _written = assert_receive {:written, %{"deployment" => id}} when id == deployment.id
     activated(deployment)
