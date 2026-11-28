@@ -1404,6 +1404,18 @@ defmodule Ehos.Deployments do
   defdelegate landscape_environment(scope, name), to: Reads
 
   @doc """
+  The integration events in force in the environment named `name` (D-41): for each application
+  `scope` may see there by D-98's rule, the events its version in force publishes and those of
+  other applications it subscribes to, as `Ehos.Applications.events_in_force/1` gives them. The
+  environment is found, or refused, as `landscape_environment/2` finds it. Nothing is recorded
+  when it is read.
+  """
+  @spec events_in_force(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Applications.events_in_force()]}
+          | {:error, :not_found | :forbidden}
+  defdelegate events_in_force(scope, name), to: Reads
+
+  @doc """
   The deployment `id` of the application named `name`, for drawing the graph documents it carried
   (D-134, #890), with its application and environment, and the application's latest `active`
   deployment there when that is another, later one; for whoever may see the application there by

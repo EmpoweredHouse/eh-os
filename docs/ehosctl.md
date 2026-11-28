@@ -90,6 +90,7 @@ words, starting with "None:".
 | PATCH | /api/v1/environments/:name | `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape` |
 | GET | /api/v1/landscape/environments | EmpoweredHouse/ehos-tools#546, for `ehosctl landscape` without `--env`: the environments whose landscape the caller may read, as the console's landscape page offers them |
+| GET | /api/v1/environments/:name/events | EmpoweredHouse/ehos-tools#1212, for a command that lists the integration events in force in an environment: what each application the caller may see there publishes and subscribes to |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
 | GET | /api/v1/environment-templates | `ehosctl env template list`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |

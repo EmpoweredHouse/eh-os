@@ -219,6 +219,9 @@ defmodule EhosWeb.Router do
       # environments whose landscape the caller may read (ehos-tools#546).
       get "/environments/:name/landscape", LandscapeController, :show
       get "/landscape/environments", LandscapeController, :environments
+      # D-41 (#1918): the integration events in force in an environment, for what the caller may
+      # see there.
+      get "/environments/:name/events", EventsController, :index
       # D-134 (#890): what a deployment carried of its graph documents, and one of them.
       get "/applications/:name/deployments/:id/graph", DeploymentGraphController, :index
       get "/applications/:name/deployments/:id/graph/:kind/:ref", DeploymentGraphController, :show

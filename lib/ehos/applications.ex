@@ -915,6 +915,43 @@ defmodule Ehos.Applications do
     Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(hosts, version_id)} end)
   end
 
+  @typedoc "The integration events of the version in force for one application, in `events_in_force/1`."
+  @type events_in_force :: %{
+          application_id: Ecto.UUID.t(),
+          application: String.t(),
+          publishes: [described_publication()],
+          subscribes: [String.t()]
+        }
+
+  @doc """
+  For each application with a version in force in the environment `environment_id`, the
+  integration events that version publishes, as `t:described_publication/0`, and the names of
+  those of other applications it subscribes to (D-41), from its authority form: what is granted
+  there. An application whose version names neither is left out. By the application's name.
+  """
+  @spec events_in_force(Ecto.UUID.t()) :: [events_in_force()]
+  def events_in_force(environment_id) do
+    Repo.all(
+      from f in VersionInForce,
+        join: a in assoc(f, :application),
+        join: v in assoc(f, :manifest_version),
+        where: f.environment_id == ^environment_id,
+        order_by: a.name,
+        select: {a, v}
+    )
+    |> Enum.map(fn {application, version} ->
+      authority = ManifestVersion.authority(version)
+
+      %{
+        application_id: application.id,
+        application: application.name,
+        publishes: described_publications(authority, Map.keys(publications(authority))),
+        subscribes: Enum.sort(subscriptions(authority))
+      }
+    end)
+    |> Enum.reject(&(&1.publishes == [] and &1.subscribes == []))
+  end
+
   defp egress_of_versions(version_ids),
     do:
       Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
