@@ -13,13 +13,13 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ☐ | |
+| 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
 | 1 · On GCP, the owner gets in with no administrator | ☐ | |
 | 2 · On Oracle Cloud, a way in that keeps the server | ☐ | |
 | 3 · The guide and `handover` follow the owner | ☐ | |
 | 4 · A run on a real server | ☐ | |
 
-**Current:** the plan is written. **Next:** step 0, the decision record.
+**Current:** step 0 is done: the user accepted D-208. **Next:** step 1, on GCP, the owner gets in with no administrator.
 
 ## Context
 
@@ -115,7 +115,9 @@ It ends with the path, and a plan that replaces no instance on an existing insta
 - who owns the account, what the recovery kit holds and where it is kept;
 - "Share an installation" and "When an administrator leaves", rewritten for `admin add` and
   `admin remove`;
-- a new section on recovering an installation with no administrator, per provider. `ehosctl server handover` prints the same. The voice and the glossary
+- a new section on recovering an installation with no administrator, per provider. On GCP, the
+  audit log is read for disk images, machine images and snapshots shared outside the account, and
+  for changes to the firewall, as well as for the instance's metadata. `ehosctl server handover` prints the same. The voice and the glossary
 follow `ehos-dev:voice`.
 
 It ends when the guide and `handover` say the same, and no section describes a shared SSH key as
