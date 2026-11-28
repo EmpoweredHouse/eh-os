@@ -29,7 +29,7 @@ GitHub (`docs/releases.md`).
 - The chart can run a NATS JetStream server in `ehos-system`, for the events between applications
   that EHOS will carry. It is off unless `events.enabled` is `true`. With it on, EHOS's operator
   makes the keys the server trusts on its first start and keeps them in the Secret
-  `ehos-nats-keys`. The server takes connections only over TLS, and only from the operator. No event
+  `ehos-nats-keys`. The server takes connections only over TLS, and its network rule admits the operator. No event
   crosses yet (#1931).
 
 - A promotion that stops publishing an event is refused when another application's version in force

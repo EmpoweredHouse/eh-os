@@ -1311,8 +1311,8 @@ right to end connections.
   `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
   it. `events.nats` in the chart's values changes these numbers. The operator makes the keys the
-  server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it: the operator
-  then makes new keys, and the server stops while it reads the new ones. Uninstalling EHOS keeps the
+  server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
+  deleted, the operator makes new keys and restarts the server, which then trusts only the new keys. Uninstalling EHOS keeps the
   Secret and the volume.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
