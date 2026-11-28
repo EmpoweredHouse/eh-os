@@ -151,6 +151,51 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     end
   end
 
+  # D-41, D-206 (#1918): whoever writes the object, an application publishes only under its own
+  # name, takes only other applications' events, and only through consumers of its own.
+  @tag evidence: "D-41"
+  test "events not the application's own to publish or take are refused", %{tmp_dir: dir} do
+    ok =
+      "billing"
+      |> deployment("production", "billing-production", nil)
+      |> put_in(["spec", "publishes"], [
+        %{"name" => "billing.invoice_issued.v1", "fields" => ["invoice_id"]},
+        %{"name" => "billing.invoice_voided.v1", "fields" => []}
+      ])
+      |> put_in(["spec", "subscribes"], [
+        %{
+          "name" => "clinic.visit_closed.v1",
+          "consumers" => ["billing.invoicing:inbox:visit_closed"]
+        }
+      ])
+
+    assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
+
+    publishing = fn name ->
+      put_in(ok, ["spec", "publishes"], [%{"name" => name, "fields" => []}])
+    end
+
+    taking = fn name, consumer ->
+      put_in(ok, ["spec", "subscribes"], [%{"name" => name, "consumers" => [consumer]}])
+    end
+
+    for {manifest, why, message} <- [
+          {publishing.("clinic.visit_closed.v1"), "another application's event",
+           "under the application's own name"},
+          {publishing.("billing.invoice_issued"), "a name without a version", "should match"},
+          {taking.("billing.invoice_issued.v1", "billing.invoicing:inbox:issued"),
+           "its own event", "events of other applications"},
+          {taking.("clinic.visit_closed.v1", "clinic.records:inbox:visit_closed"),
+           "another application's consumer", "events of other applications"},
+          {ok
+           |> put_in(["spec", "kind"], "service")
+           |> put_in(["spec", "serves"], [%{"name" => "web", "port" => 4000, "public" => false}]),
+           "a utility service's events", "A utility service has no spec.publishes"}
+        ] do
+      assert refused(as_governance("create", manifest, dir, ["--dry-run=server"]), why) =~ message
+    end
+  end
+
   test "a schema other than ehos_<application>_<environment>, or a name other than <application>-<environment>, is refused",
        %{tmp_dir: dir} do
     for {manifest, why} <- [

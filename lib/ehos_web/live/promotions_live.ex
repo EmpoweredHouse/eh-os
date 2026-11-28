@@ -715,6 +715,30 @@ defmodule EhosWeb.PromotionsLive do
         <:item title="Hosts outside the installation removed">
           <.host_list id="promotion-egress-removed" hosts={@review.diff.egress_removed} />
         </:item>
+        <:item :if={not service?(@review)} title="Events published added">
+          <.publication_list
+            id="promotion-publications-added"
+            publications={@review.described.publications_added}
+          />
+        </:item>
+        <:item :if={not service?(@review)} title="Events published removed">
+          <.host_list id="promotion-publications-removed" hosts={@review.diff.publications_removed} />
+        </:item>
+        <:item :if={not service?(@review)} title="Events published that change">
+          <.publication_changes
+            id="promotion-publications-changed"
+            changes={@review.diff.publications_changed}
+          />
+        </:item>
+        <:item :if={not service?(@review)} title="Events subscribed to added">
+          <.host_list id="promotion-subscriptions-added" hosts={@review.diff.subscriptions_added} />
+        </:item>
+        <:item :if={not service?(@review)} title="Events subscribed to removed">
+          <.host_list
+            id="promotion-subscriptions-removed"
+            hosts={@review.diff.subscriptions_removed}
+          />
+        </:item>
         <:item :if={not service?(@review)} title="Labels, kinds and principals that change">
           <.redescribed changes={@review.described.redescribed} />
         </:item>

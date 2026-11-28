@@ -119,6 +119,31 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, latest <> " > tr:first-child .all-roles")
   end
 
+  # D-41 (#1918): a version's events are authority, so what it changed names them too.
+  @tag evidence: "D-41"
+  test "says which events a version starts to publish and subscribe to", c do
+    eventful =
+      journal()
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [
+        %{
+          "name" => "journal.entry_recorded.v1",
+          "fields" => [%{"name" => "entry_id", "type" => "id"}]
+        }
+      ])
+      |> put_in(["needs", "subscribes"], [
+        %{"name" => "billing.invoice_issued.v1", "consumers" => ["journal.books:inbox:issued"]}
+      ])
+
+    {:ok, version, :created} = Applications.submit_manifest(c.scope, Jason.encode!(eventful))
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    latest = "#versions-#{version.id}"
+
+    assert has_element?(view, latest <> " .publications-added", "journal.entry_recorded.v1")
+    assert has_element?(view, latest <> " .subscriptions-added", "billing.invoice_issued.v1")
+    refute has_element?(view, latest <> " .unchanged")
+  end
+
   test "says that the version in force came with the deployment that carries it", c do
     {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
 

@@ -334,7 +334,7 @@ defmodule Ehos.Deployments do
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          # D-135: what is recorded from here on names the hosts, refused or allowed.
-         about = Map.merge(about, egress_details(parsed)),
+         about = about |> Map.merge(egress_details(parsed)) |> Map.merge(events_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, build, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
@@ -675,7 +675,9 @@ defmodule Ehos.Deployments do
         runtime: runtime,
         data: data,
         seed: seeded(environment),
-        secrets: secrets
+        secrets: secrets,
+        publishes: published(parsed.manifest),
+        subscribes: parsed.manifest.subscribes
       }
 
       deployment =
@@ -781,6 +783,10 @@ defmodule Ehos.Deployments do
 
   defp copied(%Environment{}, _caller, []), do: {[], []}
 
+  # D-41: a manifest before v10, and a utility service's, publishes no event.
+  defp published(%{offers: %{publishes: publishes}}) when is_list(publishes), do: publishes
+  defp published(_manifest), do: []
+
   defp copy_made(environment, copy) do
     setter = Scope.for_person(copy.setter)
     service = copy.service
@@ -795,7 +801,10 @@ defmodule Ehos.Deployments do
       runtime: runtime,
       data: nil,
       seed: seeded(environment),
-      secrets: copy.secrets
+      secrets: copy.secrets,
+      # D-175: a utility service publishes and subscribes to no event.
+      publishes: [],
+      subscribes: []
     }
 
     recorded(
@@ -843,6 +852,21 @@ defmodule Ehos.Deployments do
 
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
     do: %{"egress" => for(host <- Checks.sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+
+  @doc """
+  What a record of a deployment or a promotion's approval of `parsed`, once the manifest is read,
+  says of the integration events it publishes and subscribes to (D-41): `"publishes"` and
+  `"subscribes"`, each the events' names, sorted, and each left out when it names none.
+  """
+  @spec events_details(Manifest.parsed()) :: map()
+  def events_details(%{manifest: manifest}) do
+    %{}
+    |> put_names("publishes", Enum.map(published(manifest), & &1.name))
+    |> put_names("subscribes", Enum.map(manifest.subscribes, & &1.name))
+  end
+
+  defp put_names(details, _key, []), do: details
+  defp put_names(details, key, names), do: Map.put(details, key, Enum.sort(names))
 
   @doc """
   The deployment in force of an application in each environment where one is, by the
@@ -1393,6 +1417,18 @@ defmodule Ehos.Deployments do
   @spec landscape_environment(Scope.t() | nil, String.t()) ::
           {:ok, Environment.t(), [Authority.scope()]} | {:error, :not_found | :forbidden}
   defdelegate landscape_environment(scope, name), to: Reads
+
+  @doc """
+  The integration events in force in the environment named `name` (D-41): for each application
+  `scope` may see there by D-98's rule, the events its version in force publishes and those of
+  other applications it subscribes to, as `Ehos.Applications.events_in_force/2` gives them. The
+  environment is found, or refused, as `landscape_environment/2` finds it. Nothing is recorded
+  when it is read.
+  """
+  @spec events_in_force(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Applications.events_in_force()]}
+          | {:error, :not_found | :forbidden}
+  defdelegate events_in_force(scope, name), to: Reads
 
   @doc """
   The deployment `id` of the application named `name`, for drawing the graph documents it carried

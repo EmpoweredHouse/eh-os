@@ -61,6 +61,18 @@ defmodule Ehos.Deployments.Reads do
     end
   end
 
+  @spec events_in_force(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Applications.events_in_force()]}
+          | {:error, :not_found | :forbidden}
+  def events_in_force(scope, name) when is_binary(name) do
+    # Whom the reader may see first, so only their versions are read and decoded.
+    with {:ok, environment, held} <- landscape_environment(scope, name) do
+      in_force = Applications.applications_in_force(environment.id)
+      visible = visible_applications({:held, held}, environment, in_force)
+      {:ok, environment, Applications.events_in_force(environment.id, visible)}
+    end
+  end
+
   @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
           {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}
   def graph_deployment(scope, name, id) when is_binary(name) and is_binary(id) do

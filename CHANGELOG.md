@@ -19,6 +19,13 @@ GitHub (`docs/releases.md`).
   version's review in EHOS's API names each event and subscription added, removed or changed. EHOS
   does not deliver events between applications yet.
 
+- The deploy page, a promotion's review and the page that compares two versions list the events a
+  version starts or stops publishing or subscribing to, and the fields of each event it adds or
+  changes. A deployment's object in the cluster carries its events, each publication with its
+  fields and each subscription with the parts of the application that take it.
+  `GET /api/v1/environments/:name/events` lists the events in force in an environment, for the
+  applications the caller may see there.
+
 - A people manager can send the invitation of an application again, from the page of an invited
   person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
   `ehosctl people resend-invitation`. EHOS mails a new link that opens the same application. The

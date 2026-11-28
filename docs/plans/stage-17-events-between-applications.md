@@ -18,7 +18,7 @@ both accepted on 27 November 2026.
 | 0 · The decisions, this plan, the milestone | ☑ | D-41 in [#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892), D-206 in [#1898](https://github.com/EmpoweredHouse/eh-os/pull/1898) and [#1904](https://github.com/EmpoweredHouse/eh-os/pull/1904); this plan |
 | 1 · `ehos.manifest/v10` carries publications and subscriptions, as authority | ☑ | [#1907](https://github.com/EmpoweredHouse/eh-os/issues/1907); [#1913](https://github.com/EmpoweredHouse/eh-os/pull/1913) |
 | 2 · `ehos_contract` writes the two keys | ☑ | [ehos_contract#702](https://github.com/EmpoweredHouse/ehos_contract/issues/702); [ehos_contract#704](https://github.com/EmpoweredHouse/ehos_contract/pull/704), released in ehos_contract v0.19.0 ([ehos_contract#705](https://github.com/EmpoweredHouse/ehos_contract/pull/705)) |
-| 3 · A deployment shows them, and the version in force grants them | ☐ | |
+| 3 · A deployment shows them, and the version in force grants them | ◐ | [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918) |
 | 4 · A promotion's reader check reads the subscriptions in force | ☐ | |
 | 5 · The landscape shows what is in force | ☐ | |
 | 6 · The chart installs NATS, and the operator holds its keys | ☐ | |
@@ -36,7 +36,7 @@ application's publications and subscriptions as authority, and `ehos_contract_au
 ehos_contract v0.19.0, writes it. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 3.
+**Next:** step 3, [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.

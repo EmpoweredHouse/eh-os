@@ -1139,12 +1139,15 @@ defmodule Ehos.Promotions do
     ]
   end
 
-  # D-135: an approval's record names the hosts outside the installation the candidate names.
+  # D-135, D-41: an approval's record names the hosts outside the installation the candidate
+  # names, and the events it publishes and subscribes to.
   defp entry(promotion, capability, parsed) do
     Keyword.update!(
       entry(promotion, capability),
       :details,
-      &Map.merge(&1, Deployments.egress_details(parsed))
+      &(&1
+        |> Map.merge(Deployments.egress_details(parsed))
+        |> Map.merge(Deployments.events_details(parsed)))
     )
   end
 end

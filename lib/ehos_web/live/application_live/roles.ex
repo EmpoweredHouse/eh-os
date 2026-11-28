@@ -259,9 +259,25 @@ defmodule EhosWeb.ApplicationLive.Roles do
       <li :if={@changes.egress_removed != []} class="egress-removed">
         Hosts removed: <.host_list hosts={@changes.egress_removed} />
       </li>
+      <li :if={@changes.publications_added != []} class="publications-added">
+        Events published added: <.host_list hosts={@changes.publications_added} />
+      </li>
+      <li :if={@changes.publications_removed != []} class="publications-removed">
+        Events published removed: <.host_list hosts={@changes.publications_removed} />
+      </li>
+      <li :for={change <- @changes.publications_changed} class="publication-changed">
+        Event published that changes:
+        <span class="font-mono text-[12.5px] text-fg">{change.name}</span>
+      </li>
+      <li :if={@changes.subscriptions_added != []} class="subscriptions-added">
+        Events subscribed to added: <.host_list hosts={@changes.subscriptions_added} />
+      </li>
+      <li :if={@changes.subscriptions_removed != []} class="subscriptions-removed">
+        Events subscribed to removed: <.host_list hosts={@changes.subscriptions_removed} />
+      </li>
       <li :if={Enum.all?(@changes, fn {_key, changed} -> changed == [] end)} class="unchanged">
-        This version adds or removes no role, capability, grant rule or host outside the
-        installation. No role gains or loses a capability. A label, a kind or the principals of a
+        This version adds or removes no role, capability, grant rule, host outside the
+        installation or event. No role gains or loses a capability. A label, a kind or the principals of a
         capability can still change. <code>ehosctl apps review</code> shows these changes.
       </li>
     </ul>

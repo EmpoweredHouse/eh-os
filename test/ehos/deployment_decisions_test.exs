@@ -787,6 +787,127 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
   end
 
+  describe "a deployment that publishes and subscribes to events (D-41)" do
+    @describetag evidence: "D-41"
+
+    @recorded %{
+      "name" => "ledger.entry_recorded.v1",
+      "fields" => [
+        %{"name" => "entry_id", "type" => "id"},
+        %{"name" => "amount", "type" => "decimal"}
+      ],
+      "idempotent_on" => ["entry_id"]
+    }
+    @issued %{
+      "name" => "billing.invoice_issued.v1",
+      "consumers" => ["ledger.books:inbox:invoice_issued", "ledger.audit:inbox:issued_invoice"]
+    }
+
+    # v2's offers in an ehos.manifest/v10 that publishes an entry recorded and takes billing's
+    # invoices issued, in two of its contracts.
+    defp eventful do
+      v2()
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [@recorded])
+      |> put_in(["needs", "subscribes"], [@issued])
+    end
+
+    test "is previewed with its events, and needs ehos.application.register to add one", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+      {:ok, _} = deploy(c.admin, c.target, v2())
+
+      {:ok, preview} = Deployments.preview(c.operator, c.target, Jason.encode!(eventful()))
+
+      assert Map.take(preview.diff, [
+               :publications_added,
+               :publications_removed,
+               :publications_changed,
+               :subscriptions_added,
+               :subscriptions_removed
+             ]) == %{
+               publications_added: ["ledger.entry_recorded.v1"],
+               publications_removed: [],
+               publications_changed: [],
+               subscriptions_added: ["billing.invoice_issued.v1"],
+               subscriptions_removed: []
+             }
+
+      assert preview.described.publications_added == [
+               %{
+                 name: "ledger.entry_recorded.v1",
+                 fields: ["amount: decimal", "entry_id: id"],
+                 idempotent_on: ["entry_id"]
+               }
+             ]
+
+      assert preview.register == %{needed: true, held: false}
+      assert deploy(c.operator, c.target, eventful()) == {:error, :forbidden}
+      assert [refused] = events(:refused)
+      assert refused.details["needs"] == "ehos.application.register"
+      assert refused.details["publishes"] == ["ledger.entry_recorded.v1"]
+      assert refused.details["subscribes"] == ["billing.invoice_issued.v1"]
+    end
+
+    test "once approved, its EhosDeployment carries its events and the API reads them in force",
+         c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      assert {:ok, deployment} = deploy(c.admin, c.target, eventful())
+      assert_received {:deployment, written, [:pending]}
+
+      assert Map.take(written, ["publishes", "subscribes"]) == %{
+               "publishes" => [
+                 %{"name" => "ledger.entry_recorded.v1", "fields" => ["amount", "entry_id"]}
+               ],
+               "subscribes" => [
+                 %{
+                   "name" => "billing.invoice_issued.v1",
+                   "consumers" => [
+                     "ledger.audit:inbox:issued_invoice",
+                     "ledger.books:inbox:invoice_issued"
+                   ]
+                 }
+               ]
+             }
+
+      assert deployment.spec["publishes"] == written["publishes"]
+      assert [allowed] = events(:allowed)
+      assert allowed.details["publishes"] == ["ledger.entry_recorded.v1"]
+      assert allowed.details["subscribes"] == ["billing.invoice_issued.v1"]
+
+      assert {:ok, _environment, [in_force]} = Deployments.events_in_force(c.admin, c.target.name)
+
+      assert Map.delete(in_force, :application_id) == %{
+               application: "ledger",
+               publishes: [
+                 %{
+                   name: "ledger.entry_recorded.v1",
+                   fields: ["amount: decimal", "entry_id: id"],
+                   idempotent_on: ["entry_id"]
+                 }
+               ],
+               subscribes: ["billing.invoice_issued.v1"]
+             }
+    end
+
+    test "a version that drops them drops them from its EhosDeployment and from what is in force",
+         c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+      {:ok, _} = deploy(c.admin, c.target, eventful())
+      flush_cluster()
+
+      assert {:ok, deployment} = deploy(c.admin, c.target, v2())
+      assert_received {:deployment, written, _statuses}
+      refute Map.has_key?(written, "publishes")
+      refute Map.has_key?(written, "subscribes")
+      refute Map.has_key?(deployment.spec, "publishes")
+      assert Deployments.events_in_force(c.admin, c.target.name) == {:ok, c.target, []}
+    end
+  end
+
   defp mock_resource_object(answer),
     do: expect(Ehos.Resources.ClusterMock, :resource_object, fn _name -> answer end)
 

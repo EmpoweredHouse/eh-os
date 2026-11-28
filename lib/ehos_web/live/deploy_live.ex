@@ -357,6 +357,36 @@ defmodule EhosWeb.DeployLive do
         <:item title="Hosts outside the installation removed">
           <.host_list id="deploy-egress-removed" hosts={@pending.preview.diff.egress_removed} />
         </:item>
+        <:item title="Events published added">
+          <.publication_list
+            id="deploy-publications-added"
+            publications={@pending.preview.described.publications_added}
+          />
+        </:item>
+        <:item title="Events published removed">
+          <.host_list
+            id="deploy-publications-removed"
+            hosts={@pending.preview.diff.publications_removed}
+          />
+        </:item>
+        <:item title="Events published that change">
+          <.publication_changes
+            id="deploy-publications-changed"
+            changes={@pending.preview.diff.publications_changed}
+          />
+        </:item>
+        <:item title="Events subscribed to added">
+          <.host_list
+            id="deploy-subscriptions-added"
+            hosts={@pending.preview.diff.subscriptions_added}
+          />
+        </:item>
+        <:item title="Events subscribed to removed">
+          <.host_list
+            id="deploy-subscriptions-removed"
+            hosts={@pending.preview.diff.subscriptions_removed}
+          />
+        </:item>
       </.list>
 
       <.notice :if={@pending.preview.people} id="deploy-people">

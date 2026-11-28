@@ -43,6 +43,7 @@ spec:
               properties:
                 application:
                   description: The name of the EhosApplication.
+                  maxLength: 63
                   pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                   type: string
                 callers:
@@ -267,6 +268,31 @@ spec:
                   enum:
                     - read
                   type: string
+                publishes:
+                  description: 'The integration events the manifest publishes (D-41), each with the fields it carries: the bus proxy lets the application publish these alone (D-206).'
+                  items:
+                    properties:
+                      fields:
+                        items:
+                          maxLength: 63
+                          pattern: ^[a-z][a-z0-9_]*$
+                          type: string
+                        maxItems: 100
+                        type: array
+                        x-kubernetes-list-type: set
+                      name:
+                        maxLength: 255
+                        pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                        type: string
+                    required:
+                      - name
+                      - fields
+                    type: object
+                  maxItems: 100
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - name
+                  x-kubernetes-list-type: map
                 secrets:
                   description: 'The secrets the manifest declares, each resolved to a version of a value in OpenBao (D-99), never the value: the operator gives the workload each as its name in upper case.'
                   items:
@@ -366,6 +392,32 @@ spec:
                   required:
                     - applications
                   type: object
+                subscribes:
+                  description: 'The integration events of other applications the manifest subscribes to (D-41), each with the engine consumers that take it: the operator keeps a durable consumer for each (D-206).'
+                  items:
+                    properties:
+                      consumers:
+                        items:
+                          maxLength: 255
+                          pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$
+                          type: string
+                        maxItems: 20
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      name:
+                        maxLength: 255
+                        pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                        type: string
+                    required:
+                      - name
+                      - consumers
+                    type: object
+                  maxItems: 100
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - name
+                  x-kubernetes-list-type: map
               required:
                 - application
                 - environment
@@ -391,6 +443,12 @@ spec:
                   rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')"
                 - message: spec.services names other workloads, not its own.
                   rule: '!has(self.services) || !(self.application in self.services)'
+                - message: spec.publishes names only events under the application's own name.
+                  rule: "!has(self.publishes) || self.publishes.all(p, p.name.startsWith(self.application + '.'))"
+                - message: spec.subscribes names events of other applications, each taken by consumers of the application's own.
+                  rule: "!has(self.subscribes) || self.subscribes.all(s, !s.name.startsWith(self.application + '.') && s.consumers.all(c, c.startsWith(self.application + '.')))"
+                - message: A utility service has no spec.publishes or spec.subscribes.
+                  rule: "!has(self.kind) || self.kind != 'service' || (!has(self.publishes) && !has(self.subscribes))"
                 - message: spec.migrate runs as the schema's owner, so it needs spec.data.
                   rule: '!has(self.migrate) || has(self.data)'
                 - message: spec.seed runs as the schema's owner, so it needs spec.data.
@@ -543,6 +601,7 @@ spec:
                   properties:
                     application:
                       description: The name of the EhosApplication.
+                      maxLength: 63
                       pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                       type: string
                     callers:
@@ -767,6 +826,31 @@ spec:
                       enum:
                         - read
                       type: string
+                    publishes:
+                      description: 'The integration events the manifest publishes (D-41), each with the fields it carries: the bus proxy lets the application publish these alone (D-206).'
+                      items:
+                        properties:
+                          fields:
+                            items:
+                              maxLength: 63
+                              pattern: ^[a-z][a-z0-9_]*$
+                              type: string
+                            maxItems: 100
+                            type: array
+                            x-kubernetes-list-type: set
+                          name:
+                            maxLength: 255
+                            pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                            type: string
+                        required:
+                          - name
+                          - fields
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - name
+                      x-kubernetes-list-type: map
                     secrets:
                       description: 'The secrets the manifest declares, each resolved to a version of a value in OpenBao (D-99), never the value: the operator gives the workload each as its name in upper case.'
                       items:
@@ -866,6 +950,32 @@ spec:
                       required:
                         - applications
                       type: object
+                    subscribes:
+                      description: 'The integration events of other applications the manifest subscribes to (D-41), each with the engine consumers that take it: the operator keeps a durable consumer for each (D-206).'
+                      items:
+                        properties:
+                          consumers:
+                            items:
+                              maxLength: 255
+                              pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$
+                              type: string
+                            maxItems: 20
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: set
+                          name:
+                            maxLength: 255
+                            pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                            type: string
+                        required:
+                          - name
+                          - consumers
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - name
+                      x-kubernetes-list-type: map
                   type: object
                 observedGeneration:
                   format: int64

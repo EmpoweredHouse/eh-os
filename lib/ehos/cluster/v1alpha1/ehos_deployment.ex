@@ -85,6 +85,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   # ehos.yaml/v5's host (priv/schemas/ehos.yaml/v5.json) and the names it refuses beside the
   # schema (Ehos.Applications.EhosYaml.V5.inside/0), which a test holds this list to.
   @host ~S"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+  # D-41: an integration event's versioned name, and a field it carries, as the manifest holds them.
+  @event ~S"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$"
+  @event_field ~S"^[a-z][a-z0-9_]*$"
+  # D-206: an engine consumer, `<contract id>:inbox:<name>`.
+  @consumer ~S"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$"
   @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
              onion alt home corp lan)
 
@@ -188,6 +193,30 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               %{
                 rule: "!has(self.services) || !(self.application in self.services)",
                 message: "spec.services names other workloads, not its own."
+              },
+              # D-41, D-206: the bus proxy lets an application publish only under its own name, and
+              # the durable consumers it is given are its own; a utility service has neither. The
+              # governance plane writes no other, and these hold any other writer to it.
+              %{
+                rule:
+                  "!has(self.publishes) || " <>
+                    "self.publishes.all(p, p.name.startsWith(self.application + '.'))",
+                message: "spec.publishes names only events under the application's own name."
+              },
+              %{
+                rule:
+                  "!has(self.subscribes) || self.subscribes.all(s, " <>
+                    "!s.name.startsWith(self.application + '.') && " <>
+                    "s.consumers.all(c, c.startsWith(self.application + '.')))",
+                message:
+                  "spec.subscribes names events of other applications, each taken by consumers " <>
+                    "of the application's own."
+              },
+              %{
+                rule:
+                  "!has(self.kind) || self.kind != 'service' || " <>
+                    "(!has(self.publishes) && !has(self.subscribes))",
+                message: "A utility service has no spec.publishes or spec.subscribes."
               },
               %{
                 rule: "!has(self.migrate) || has(self.data)",
@@ -359,8 +388,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   # which carries no rule of the spec's, since the API server checks those on the spec only.
   defp properties do
     %{
+      # The pattern already holds it to 63; the length bounds the cost the API server estimates for
+      # the rules that compare names with it (D-41).
       application: %{
         type: :string,
+        maxLength: Ehos.Cluster.max_application_name(),
         pattern: @application,
         description: "The name of the EhosApplication."
       },
@@ -532,6 +564,53 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           properties: %{
             host: %{type: :string, maxLength: 253, pattern: @host},
             port: %{type: :integer, minimum: 1, maximum: 65_535}
+          }
+        }
+      },
+      # D-41, D-206: each name once, kept by the lists' own types, within the manifest's bounds.
+      publishes: %{
+        type: :array,
+        maxItems: 100,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["name"],
+        description:
+          "The integration events the manifest publishes (D-41), each with the fields it " <>
+            "carries: the bus proxy lets the application publish these alone (D-206).",
+        items: %{
+          type: :object,
+          required: ["name", "fields"],
+          properties: %{
+            name: %{type: :string, maxLength: 255, pattern: @event},
+            fields: %{
+              type: :array,
+              maxItems: 100,
+              "x-kubernetes-list-type": :set,
+              items: %{type: :string, maxLength: 63, pattern: @event_field}
+            }
+          }
+        }
+      },
+      subscribes: %{
+        type: :array,
+        maxItems: 100,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["name"],
+        description:
+          "The integration events of other applications the manifest subscribes to (D-41), " <>
+            "each with the engine consumers that take it: the operator keeps a durable consumer " <>
+            "for each (D-206).",
+        items: %{
+          type: :object,
+          required: ["name", "consumers"],
+          properties: %{
+            name: %{type: :string, maxLength: 255, pattern: @event},
+            consumers: %{
+              type: :array,
+              minItems: 1,
+              maxItems: 20,
+              "x-kubernetes-list-type": :set,
+              items: %{type: :string, maxLength: 255, pattern: @consumer}
+            }
           }
         }
       },
