@@ -206,7 +206,8 @@ tests:
   - it: refuses a store that leaves the volume no margin
     set:
       events.nats.storePercent: 100
-    template: templates/events-nats.yaml
+    # The operator's template reads the store first, for the accounts' limits (#1949).
+    template: templates/operator.yaml
     asserts:
       - failedTemplate:
           errorMessage: "events.nats.storePercent must be between 1 and 95, not 100: the volume also holds the accounts and a margin (D-206)"
@@ -214,7 +215,8 @@ tests:
   - it: refuses a volume size it cannot read
     set:
       events.nats.storageSize: 10G
-    template: templates/events-nats.yaml
+    # The operator's template reads the store first, for the accounts' limits (#1949).
+    template: templates/operator.yaml
     asserts:
       - failedTemplate:
           errorMessage: 'events.nats.storageSize must be a whole number of Mi or Gi, such as 10Gi, not "10G"'
