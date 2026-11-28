@@ -64,7 +64,7 @@ named, how a workstation knows which administrator it is, and when `tunnel` stil
   inventory's `:own` for the kubeconfig ("Keep it to yourself") becomes true".
 
 *Amended on 28 November 2026
-([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836#issuecomment-7237890042)), as the
+([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836#issuecomment-7246236871)), as the
 user decided:* step 3 of "Existing installations" is withdrawn, and `ehosctl` no longer has
 `server rotate-client-ca`.
 
@@ -72,20 +72,31 @@ user decided:* step 3 of "Existing installations" is withdrawn, and `ehosctl` no
   server (`deploy/tofu/*/main.tf`). A copy of the shared `system:masters` certificate therefore
   reaches the API server from a workstation only for a person who still logs in over SSH, and
   that person has root on the server, which a rotation does not take away. Steps 1 and 2 end that:
-  `admin remove` ends the person's SSH, and with it their tunnel. The rotation was a process in
+  after `admin remove`, the person opens no new SSH session and no new tunnel. A session that is
+  open lasts until it closes, as "Consequences" says of open sessions. The rotation was a process in
   root shell that undid itself on failure, and each fix to it opened new states that could fail.
 - **What stays true of a copy.** It is valid for up to a year wherever the API server answers: on
-  the server, and from inside the cluster, as from a workload. A person who left can use it only
-  from there, and only with a way in that they left behind, which "Consequences" already says a
+  the server, and from the pods of EHOS's own components that may reach it. The pods of an
+  environment are denied egress to it. A person who left can use it only from there, and only
+  with a way in that they left behind, which "Consequences" already says a
   rotation does not end. When a person who left is not trusted, the answer is a new server, as
   [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   says, or a rotation of the client CA by hand with `k3s certificate rotate-ca`, after a snapshot
   of the disk.
-- **What it changes.** "Existing installations" ends with step 2. Under "Confirmation", the check
-  after the client CA's rotation goes. `ehosctl server admin list` and `ehosctl doctor` no longer
-  report a rotation, and `admin remove` no longer names one as what ends a copy. The sentences
-  that say the shared certificate ends in step 3 now read: it ends for a person once their SSH
-  key no longer reaches the server.
+- **What it changes.**
+  - "Existing installations" ends with step 2.
+  - Under "Consequences", the bullet on what step 3 stops goes. The mitigation that names "the
+    rotation of #1115, which step 3 above is the first form of" now reads: a rotation of the
+    cluster's keys by hand, or a server made again.
+  - Under "Confirmation", the four bullets on the rotation go: the checks after it, the injected
+    failures, the process killed and run again, and what `doctor` reports of it.
+  - Under "More information", "the client CA's rotation is an `ehosctl` command" no longer holds,
+    and "Step 3 keeps the request-header CA and the service-account key" names a step that is gone.
+  - `ehosctl server admin list` and `ehosctl doctor` no longer report a rotation, and
+    `admin remove` no longer names one as what ends a copy.
+  - The sentences that say the shared certificate ends in step 3, as under "the first
+    administrator" in the amendment above, now read: it ends for a person once their SSH key no
+    longer reaches the server and their open sessions close.
 
 Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
 and [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
