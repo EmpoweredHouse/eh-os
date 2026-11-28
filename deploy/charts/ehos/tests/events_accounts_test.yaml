@@ -68,6 +68,16 @@ tests:
             server's store, events.nats.storageSize times storePercent: one production
             environment's account would not fit (D-206)
 
+  - it: refuses streams whose product with the stream size would pass int64's range
+    set:
+      events.accounts.production.streams: 8589934592
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            events.accounts.production.streams times events.streams.maxBytes is more than the
+            server's store, events.nats.storageSize times storePercent: one production
+            environment's account would not fit (D-206)
+
   - it: refuses a stream size that is not a whole number of bytes
     set:
       events.streams.maxBytes: 1.5

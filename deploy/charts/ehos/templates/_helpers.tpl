@@ -1682,7 +1682,8 @@ each a whole number above 0, and one account of each type within the store. */ -
 {{- fail (printf "events.accounts.%s.%s must be a whole number above 0, not %v" $type $field $value) -}}
 {{- end -}}
 {{- end -}}
-{{- if gt (mul (int64 $account.streams) (int64 $max)) $store -}}
+{{- /* streams times maxBytes above the store, without a product that could pass int64's range */ -}}
+{{- if gt (int64 $account.streams) (div $store (int64 $max)) -}}
 {{- fail (printf "events.accounts.%s.streams times events.streams.maxBytes is more than the server's store, events.nats.storageSize times storePercent: one %s environment's account would not fit (D-206)" $type $type) -}}
 {{- end -}}
 {{- $_ := set $result $type (dict "streams" (int64 $account.streams) "consumers" (int64 $account.consumers)) -}}

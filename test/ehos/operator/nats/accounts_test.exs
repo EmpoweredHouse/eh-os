@@ -98,6 +98,38 @@ defmodule Ehos.Operator.Nats.AccountsTest do
                :ok
     end
 
+    # A smaller account recorded before NATS held it would let another environment past the store.
+    test "keeps a smaller account's larger storage counted until NATS holds the smaller one", c do
+      shrunk = recorded("staging", "uid-1", "production", 8 * @gib)
+
+      mock_keys(c.keys)
+
+      expect_lookup(
+        c.keys,
+        "uid-1",
+        held_jwt(c.keys, "uid-1", %{@production | storage: 8 * @gib, streams: 8})
+      )
+
+      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.CLAIMS.UPDATE", _jwt, 5_000 ->
+        {:error, :timeout}
+      end)
+
+      assert ensure(c, shrunk) == {:error, "NATS did not answer within 5 seconds"}
+
+      mock_keys(c.keys)
+
+      expect_lookup(
+        c.keys,
+        "uid-1",
+        held_jwt(c.keys, "uid-1", %{@production | storage: 8 * @gib, streams: 8})
+      )
+
+      expect_pushed(~s({"data":{"code":200}}))
+      expect_recorded(shrunk, 4 * @gib)
+
+      assert ensure(c, shrunk) == :ok
+    end
+
     test "two environments made at once never both take the last room", c do
       settings = Ehos.NatsSettings.settings(%{store_bytes: @gib})
       test = self()
@@ -177,14 +209,9 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_lookup(c.keys, "uid-1", "eyJ0eXAi.account.jwt")
       connection = expect_connect(account)
 
-      expect(ConnectorMock, :request, 3, fn
-        ^connection, "$JS.API.STREAM.NAMES", "{}", 5_000 ->
-          {:ok, ~s({"total":2,"streams":["office","billing"]})}
-
-        ^connection, "$JS.API.STREAM.DELETE." <> stream, "", 5_000 ->
-          send(self(), {:deleted, stream})
-          {:ok, ~s({"success":true})}
-      end)
+      expect_names(connection, ~s({"total":2,"streams":["office","billing"]}))
+      expect_stream_deleted(connection, 2)
+      expect_names(connection, ~s({"total":0,"streams":null}))
 
       expect(ConnectorMock, :close, fn ^connection -> :ok end)
       expect_deletion()
@@ -195,6 +222,27 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       assert_received {:deletion, request}
       assert {:ok, %{"nats" => %{"accounts" => [public]}}} = NatsJwt.verify(request)
       assert public == Nkey.public_key(account)
+    end
+
+    # The server answers a page of names at a time.
+    test "lists the streams again after each round, until none are left", c do
+      account = Keys.account(c.keys, "uid-1")
+      mock_keys(c.keys)
+      mock_ca()
+      expect_lookup(c.keys, "uid-1", "eyJ0eXAi.account.jwt")
+      connection = expect_connect(account)
+
+      expect_names(connection, ~s({"total":2,"streams":["office"]}))
+      expect_stream_deleted(connection, 1)
+      expect_names(connection, ~s({"total":1,"streams":["billing"]}))
+      expect_stream_deleted(connection, 1)
+      expect_names(connection, ~s({"total":0,"streams":[]}))
+      expect(ConnectorMock, :close, fn ^connection -> :ok end)
+      expect_deletion()
+
+      assert Accounts.remove(@conn, @namespace, "uid-1", c.settings, @now) == :ok
+      assert_received {:deleted, "office"}
+      assert_received {:deleted, "billing"}
     end
 
     # An account past the server's store has no JetStream, so nothing answers its API.
@@ -324,6 +372,22 @@ defmodule Ehos.Operator.Nats.AccountsTest do
 
     expect(ConnectorMock, :request, fn Ehos.Operator.Nats.Connection, ^subject, "", 5_000 ->
       {:ok, reply}
+    end)
+  end
+
+  defp expect_names(connection, reply) do
+    expect(ConnectorMock, :request, fn ^connection, "$JS.API.STREAM.NAMES", "{}", 5_000 ->
+      {:ok, reply}
+    end)
+  end
+
+  defp expect_stream_deleted(connection, times) do
+    expect(ConnectorMock, :request, times, fn ^connection,
+                                              "$JS.API.STREAM.DELETE." <> stream,
+                                              "",
+                                              5_000 ->
+      send(self(), {:deleted, stream})
+      {:ok, ~s({"success":true})}
     end)
   end
 

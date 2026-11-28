@@ -31,6 +31,8 @@ defmodule Ehos.Operator.Nats.Accounts do
   # How often a pass asks for the lock, about a second apart, before it leaves the account to the
   # next pass.
   @lock_retries 10
+  # Rounds of the server's pages of 1024 stream names: far more than an account may have.
+  @stream_rounds 16
 
   @doc """
   The field of an environment's status that records the storage of its account. Its only writer is
@@ -53,8 +55,9 @@ defmodule Ehos.Operator.Nats.Accounts do
     limits = Settings.limits(settings, get_in(environment, ["spec", "type"]))
 
     with {:ok, keys} <- Keys.read(conn, namespace),
-         :ok <- recorded(conn, environment, limits.storage, settings) do
-      current(keys, Keys.account(keys, uid), name, limits, now)
+         {:ok, then} <- recorded(conn, environment, limits.storage, settings),
+         :ok <- current(keys, Keys.account(keys, uid), name, limits, now) do
+      then.()
     end
   end
 
@@ -81,11 +84,24 @@ defmodule Ehos.Operator.Nats.Accounts do
          do: deleted(keys, Nkey.public_key(account), now)
   end
 
-  # Recorded already at this storage: counted, and not asked again whether it fits.
+  # What is recorded before the push, and what after it. Recorded already at this storage: counted,
+  # and not asked again whether it fits. Smaller than recorded: the larger stays counted until NATS
+  # holds the smaller account, then the smaller is recorded. Larger, or none: recorded first, if it
+  # fits.
   defp recorded(conn, environment, storage, settings) do
-    if stored(environment) == storage,
-      do: :ok,
-      else: locked(fn -> fitted(conn, environment, storage, settings) end)
+    stored = stored(environment)
+
+    cond do
+      stored == storage ->
+        {:ok, fn -> :ok end}
+
+      stored > storage ->
+        {:ok, fn -> locked(fn -> marked(conn, environment, storage) end) end}
+
+      true ->
+        with :ok <- locked(fn -> fitted(conn, environment, storage, settings) end),
+             do: {:ok, fn -> :ok end}
+    end
   end
 
   # One pass at a time on this node, which alone runs the controllers (the lease).
@@ -251,18 +267,35 @@ defmodule Ehos.Operator.Nats.Accounts do
     end
   end
 
-  defp delete_streams(connector, connection) do
+  # The server answers at most a page of names, so the first page is listed again after each round
+  # of deletions until it is empty. Each round deletes at least one stream, or fails.
+  defp delete_streams(connector, connection, rounds \\ @stream_rounds)
+
+  defp delete_streams(_connector, _connection, 0),
+    do: {:error, "the account's streams were not all deleted; it is tried again"}
+
+  defp delete_streams(connector, connection, rounds) do
     with {:ok, names} <- stream_names(connector, connection) do
-      Enum.reduce_while(names, :ok, fn name, :ok ->
-        go_on(delete_stream(connector, connection, name))
-      end)
+      deleted_round(names, connector, connection, rounds)
     end
+  end
+
+  defp deleted_round([], _connector, _connection, _rounds), do: :ok
+
+  defp deleted_round(names, connector, connection, rounds) do
+    names
+    |> Enum.reduce_while(:ok, fn name, :ok ->
+      go_on(delete_stream(connector, connection, name))
+    end)
+    |> then(fn
+      :ok -> delete_streams(connector, connection, rounds - 1)
+      error -> error
+    end)
   end
 
   defp go_on(:ok), do: {:cont, :ok}
   defp go_on(error), do: {:halt, error}
 
-  # An account has at most a few streams, under the server's page of 1024 names.
   defp stream_names(connector, connection) do
     case connector.request(connection, "$JS.API.STREAM.NAMES", "{}", @timeout) do
       {:error, :no_responders} -> {:ok, []}

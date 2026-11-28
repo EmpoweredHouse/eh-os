@@ -394,8 +394,9 @@ defmodule Ehos.Operator.EnvironmentController do
 
       {:ok, existing} ->
         cond do
+          # D-206: its account goes all the same; the namespace of that name is not its own.
           not Environment.ours?(existing, name, resource["metadata"]["uid"]) ->
-            release(axn)
+            if account_removed(axn) == :ok, do: release(axn), else: axn
 
           is_map_key(existing["metadata"], "deletionTimestamp") ->
             axn

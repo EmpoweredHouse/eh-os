@@ -703,6 +703,16 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert %{"status" => "False", "reason" => "NoRoom"} = condition(result, "EventsAccount")
     end
 
+    test "goes before it is let go, when the namespace of its name is another's", c do
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+      mock_keys(c.keys)
+      mock_account_lookup(c.keys, {:ok, ""})
+      mock_put_finalizers([], :ok)
+
+      assert run(:modify, deleted).halted
+    end
+
     test "goes once a removed environment's namespace is gone, before it is let go", c do
       deleted = environment(2, finalizers: [@finalizer], deleting: true)
 
