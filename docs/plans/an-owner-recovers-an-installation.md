@@ -14,12 +14,12 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
-| 1 · On GCP, the owner gets in with no administrator | ◐ | [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925) |
+| 1 · On GCP, the owner gets in with no administrator | ☑ | [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925), [ehos-tools#1217](https://github.com/EmpoweredHouse/ehos-tools/pull/1217), [#1928](https://github.com/EmpoweredHouse/eh-os/pull/1928) |
 | 2 · On Oracle Cloud, a way in that keeps the server | ☐ | |
 | 3 · The guide and `handover` follow the owner | ☐ | |
 | 4 · A run on a real server | ☐ | |
 
-**Current:** step 1, [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925): `up --provisioning-key --administrator` names the owner, and the path on GCP goes in the guide. **Next:** step 2, on Oracle Cloud.
+**Current:** step 1 is done; the guide's step 5 needs an ehosctl release with ehos-tools#1217. **Next:** step 2, on Oracle Cloud, a way in that keeps the server.
 
 ## Context
 
