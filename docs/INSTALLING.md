@@ -1318,7 +1318,8 @@ right to end connections.
   environment waits for it, and EHOS says why; a production environment is ready without it, and
   its events wait. `events.streams` and `events.accounts` change these numbers. In each
   environment, the operator makes a stream for each application that publishes events. A stream
-  keeps each message for 7 days, then deletes it; `events.streams.maxAgeHours` changes this. If the
+  deletes a message after 7 days by default, or earlier when the stream is full: it then deletes its
+  oldest messages first. `events.streams.maxAgeHours` changes the 7 days. If the
   server loses its volume, the operator makes the streams again. The status of the environment then
   names each application that lost its stream, under `eventsStreamsLost`: reset the relay of each
   of these applications, so that it publishes its events again. The operator makes the keys the
