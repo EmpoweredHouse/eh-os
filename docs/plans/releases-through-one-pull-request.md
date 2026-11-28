@@ -20,7 +20,7 @@ linked from the step's issue here.
 | 0 · The settings D-205 needs first | ☑ | [#1901](https://github.com/EmpoweredHouse/eh-os/issues/1901) |
 | 1 · ehos-tools records how the shared workflow is built | ☑ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191), [EmpoweredHouse/ehos-tools#1198](https://github.com/EmpoweredHouse/ehos-tools/pull/1198) |
 | 2 · The release workflow in ehos-tools | ☑ | [#1914](https://github.com/EmpoweredHouse/eh-os/issues/1914), [EmpoweredHouse/ehos-tools#1201](https://github.com/EmpoweredHouse/ehos-tools/issues/1201), [EmpoweredHouse/ehos-tools#1211](https://github.com/EmpoweredHouse/ehos-tools/pull/1211), [EmpoweredHouse/ehos-tools#1214](https://github.com/EmpoweredHouse/ehos-tools/pull/1214), [EmpoweredHouse/ehos-tools#1216](https://github.com/EmpoweredHouse/ehos-tools/pull/1216), [EmpoweredHouse/ehos-tools#1221](https://github.com/EmpoweredHouse/ehos-tools/pull/1221) |
-| 3 · ehos-tools releases through it | ☐ | |
+| 3 · ehos-tools releases through it | ◐ | [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940), [EmpoweredHouse/ehos-tools#1228](https://github.com/EmpoweredHouse/ehos-tools/issues/1228) |
 | 4 · eh-os releases through it | ☐ | |
 | 5 · ehos_contract releases through it | ☐ | |
 | 6 · A month later, measured | ☐ | |
@@ -47,8 +47,8 @@ creates its App, `release-app` and its rulesets is
 [`packages/ehos_release/docs/set-up-a-repository.md`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_release/docs/set-up-a-repository.md).
 No caller has run the workflow yet; step 3's is the first.
 
-**Next:** step 3, in ehos-tools: its App and `release-app`, then `release-pull-request.yml`. Ask the
-user before a step starts.
+**Next:** step 3 runs in ehos-tools: its App and `release-app`, then `release-pull-request.yml`.
+Ask the user before a step starts.
 
 Steps 0 and 1 run side by side. Step 2 needs step 1's record. Step 3 needs step 2, and ends in a
 release of ehos-tools through the workflow, which steps 4 and 5 pin. Step 4 also needs step 0, since
