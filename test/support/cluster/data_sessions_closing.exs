@@ -6,8 +6,8 @@
 # session's end broadcast on, and opens the repository itself, as Ehos.Release does. It prints one
 # line, `DATA_SESSIONS_CLOSING <json>`.
 #
-# Everything goes through the functions the console calls, so each is decided and recorded as it
-# is there:
+# Everything but `"shorten"` goes through the functions the console calls, so each is decided and
+# recorded as it is there:
 #
 # - `"people"`, with `run` (a number unique to the test run) and `people`, a map of a name to the
 #   role it is bound on ledger, `"ehos.data_reader"`, `"ehos.data_writer"` or `nil` for none, and
@@ -22,11 +22,12 @@
 # - `"shorten"`, with `person_id` and `seconds`: the end of that person's role binding of
 #   `ehos.data_reader` in production moved to `seconds` from now (D-203, #1930). The shortest end a
 #   person can give is an hour (`invalid_duration`), so the end is moved in the database, as the
-#   unit tests of a shortened role binding move it. Prints the new end and the role binding's
-#   reason.
+#   unit tests of a shortened role binding move it, with no lock and no record. Prints the new end
+#   and the role binding's reason.
 # - `"records"`, with `person_ids`: every `data.session.open`, `data.session.end` and
-#   `role_binding.expire` whose actor or subject is one of them, oldest first, and every data session of theirs as the governance plane keeps it, every column. The
-#   test looks for passwords in both.
+#   `role_binding.expire` whose actor or subject is one of them, oldest first, and every data
+#   session of theirs as the governance plane keeps it, every column. The test looks for passwords
+#   in both.
 
 alias Ehos.Accounts
 alias Ehos.Accounts.Scope
@@ -138,7 +139,10 @@ end
           ended.(admin, given.session_id)
 
         "shorten" ->
-          production = Environments.get_environment_by_name("production")
+          production =
+            Environments.get_environment_by_name("production") ||
+              raise "there is no production"
+
           ends = DateTime.add(DateTime.utc_now(:second), given.seconds, :second)
 
           {1, [binding]} =
