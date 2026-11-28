@@ -10,7 +10,11 @@ defmodule Ehos.Operator.Nats.Keys do
 
   The server's configuration is the Secret `ehos-nats-config`, which the chart's server mounts and
   so waits for: the operator's JWT, the system account, and a resolver that keeps the accounts the
-  operator pushes, with the system account's JWT already in it.
+  operator pushes, with the system account's JWT already in it. NATS reads neither the operator nor
+  the system account again on a reload, so when a configuration the server already has changes,
+  `ensure/3` restarts the server's pods.
+
+  The struct never shows its seeds when it is inspected, so a crash report does not print them.
   """
 
   alias Ehos.Operator.Kube
@@ -18,6 +22,7 @@ defmodule Ehos.Operator.Nats.Keys do
   alias Ehos.Operator.Nats.Nkey
 
   @enforce_keys [:operator, :signing, :system_account]
+  @derive {Inspect, only: []}
   defstruct @enforce_keys
 
   @typedoc "The three seeds."
@@ -33,8 +38,15 @@ defmodule Ehos.Operator.Nats.Keys do
     system_account: {"system-account.seed", :account}
   ]
 
-  # The annotation that names the operator a configuration was written for.
+  # The annotations that name the operator a configuration was written for, and what it was
+  # written from: its form, which a release that writes another one changes, and the three public
+  # keys. Its JWTs' times are left out, so a start that writes the same configuration keeps it.
   @written_for "ehos.empowered.house/nats-operator"
+  @written_from "ehos.empowered.house/nats-config"
+  @form 1
+
+  # The pods of the chart's server: one, or three in a cluster.
+  @server_pods ["ehos-nats-0", "ehos-nats-1", "ehos-nats-2"]
 
   # Where the server keeps the accounts pushed to it, on its volume.
   @resolver_dir "/data/resolver"
@@ -144,7 +156,7 @@ defmodule Ehos.Operator.Nats.Keys do
         "name" => @config_secret,
         "namespace" => namespace,
         "labels" => labels(),
-        "annotations" => %{@written_for => operator}
+        "annotations" => %{@written_for => operator, @written_from => written_from(keys)}
       },
       "type" => "Opaque",
       "data" => %{
@@ -215,17 +227,17 @@ defmodule Ehos.Operator.Nats.Keys do
     end
   end
 
-  # Written again only when it was written for other keys, so the server's mounted file does not
-  # change at every start.
+  # Written again only when it was written from something else, so the server's mounted file does
+  # not change at every start. A server that read another one is restarted to read this one.
   defp write_config(conn, namespace, keys, now) do
-    operator = Nkey.public_key(keys.operator)
+    written_from = written_from(keys)
 
     case Kube.current().get(conn, "v1", "Secret", namespace, @config_secret) do
-      {:ok, %{"metadata" => %{"annotations" => %{@written_for => ^operator}}}} ->
+      {:ok, %{"metadata" => %{"annotations" => %{@written_from => ^written_from}}}} ->
         :ok
 
       {:ok, _other} ->
-        apply_config(conn, namespace, keys, now)
+        rewrite_config(conn, namespace, keys, now)
 
       {:error, :not_found} ->
         apply_config(conn, namespace, keys, now)
@@ -233,6 +245,30 @@ defmodule Ehos.Operator.Nats.Keys do
       {:error, reason} ->
         {:error, "cannot read #{@config_secret}: #{Ehos.Cluster.describe(reason)}"}
     end
+  end
+
+  defp rewrite_config(conn, namespace, keys, now) do
+    with :ok <- apply_config(conn, namespace, keys, now), do: restart_server(conn, namespace)
+  end
+
+  defp written_from(keys) do
+    publics = Enum.map([keys.operator, keys.signing, keys.system_account], &Nkey.public_key/1)
+
+    :crypto.hash(:sha256, Enum.join([Integer.to_string(@form) | publics], "\n"))
+    |> Base.encode16(case: :lower)
+  end
+
+  # Its StatefulSet starts each pod again, which reads the new file; a pod not there is fine.
+  defp restart_server(conn, namespace) do
+    Enum.reduce_while(@server_pods, :ok, fn pod, :ok ->
+      case Kube.current().delete(conn, "v1", "Pod", namespace, pod) do
+        result when result in [:ok, {:error, :not_found}] ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          {:halt, {:error, "cannot restart #{pod}: #{Ehos.Cluster.describe(reason)}"}}
+      end
+    end)
   end
 
   defp apply_config(conn, namespace, keys, now) do

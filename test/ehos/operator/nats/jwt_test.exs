@@ -3,6 +3,7 @@ defmodule Ehos.Operator.Nats.JwtTest do
   # server accepts them is CI's Cluster job's (test/cluster/nats_test.exs).
   use ExUnit.Case, async: true
 
+  alias Ehos.NatsJwt
   alias Ehos.Operator.Nats.{Jwt, Nkey}
 
   @now ~U[2026-11-28 12:00:00Z]
@@ -20,7 +21,7 @@ defmodule Ehos.Operator.Nats.JwtTest do
         system_account: system
       )
 
-    assert {:ok, claims} = Jwt.verify(token)
+    assert {:ok, claims} = NatsJwt.verify(token)
     assert claims["iss"] == Nkey.public_key(operator)
     assert claims["sub"] == Nkey.public_key(operator)
     assert claims["iat"] == DateTime.to_unix(@now)
@@ -39,7 +40,7 @@ defmodule Ehos.Operator.Nats.JwtTest do
     account = Nkey.public_key(Nkey.new(:account))
 
     assert {:ok, claims} =
-             Jwt.verify(Jwt.account(signing, account, name: "SYS", issued_at: @now))
+             NatsJwt.verify(Jwt.account(signing, account, name: "SYS", issued_at: @now))
 
     assert claims["iss"] == Nkey.public_key(signing)
     assert claims["sub"] == account
@@ -65,7 +66,7 @@ defmodule Ehos.Operator.Nats.JwtTest do
     user = Nkey.public_key(Nkey.new(:user))
 
     assert {:ok, claims} =
-             Jwt.verify(Jwt.user(account, user, name: "ehos-operator", issued_at: @now))
+             NatsJwt.verify(Jwt.user(account, user, name: "ehos-operator", issued_at: @now))
 
     assert claims["iss"] == Nkey.public_key(account)
     assert claims["sub"] == user
@@ -86,7 +87,7 @@ defmodule Ehos.Operator.Nats.JwtTest do
     token =
       Jwt.user(Nkey.new(:account), Nkey.public_key(Nkey.new(:user)), name: "u", issued_at: @now)
 
-    {:ok, claims} = Jwt.verify(token)
+    {:ok, claims} = NatsJwt.verify(token)
     {jti, rest} = Map.pop(claims, "jti")
 
     assert jti == :crypto.hash(:sha512_256, Jason.encode!(rest)) |> Base.encode32(padding: false)
@@ -106,8 +107,8 @@ defmodule Ehos.Operator.Nats.JwtTest do
       |> Jason.encode!()
       |> Base.url_encode64(padding: false)
 
-    assert Jwt.verify(Enum.join([header, forged, signature], ".")) == :error
-    assert Jwt.verify("a.b.c") == :error
-    assert Jwt.verify("token") == :error
+    assert NatsJwt.verify(Enum.join([header, forged, signature], ".")) == :error
+    assert NatsJwt.verify("a.b.c") == :error
+    assert NatsJwt.verify("token") == :error
   end
 end

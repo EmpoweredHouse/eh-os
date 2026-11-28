@@ -2,11 +2,13 @@ defmodule Ehos.Operator.Nats do
   @moduledoc """
   The operator's hold on NATS JetStream, the server events between applications travel through
   (D-206): it makes and keeps NATS's keys and the server's configuration (`Ehos.Operator.Nats.Keys`),
-  then keeps a connection to the server, over TLS checked against the installation's data CA, as a
+  then starts a connection to the server, over TLS checked against the installation's data CA, as a
   user of the system account it issues itself.
 
-  The server waits for the configuration this writes, so the connection is made only after it;
-  until the API server or NATS answer, it tries again, and says why in its log.
+  The server waits for the configuration this writes. Until the API server answers with the keys,
+  the configuration and the CA, this tries again every `:retry_after` and says why in its log. Once
+  the connection is started, its supervisor connects again whenever the server does not answer, and
+  logs each attempt that fails.
   """
 
   use GenServer
@@ -14,11 +16,13 @@ defmodule Ehos.Operator.Nats do
   require Logger
 
   alias Ehos.Operator.Kube
+  alias Ehos.Operator.Nats.Connector
   alias Ehos.Operator.Nats.Keys
   alias Ehos.Operator.Nats.Settings
 
-  # The Secret cert-manager writes for the server, whose CA the connection checks it against.
-  @tls_secret "ehos-nats-tls"
+  # trust-manager's copy of the data CA's certificate in the operator's namespace, which the
+  # connection checks the server against: the server's own Secret holds its private key too.
+  @ca_config_map "ehos-nats-ca"
 
   @doc "The name the connection is registered under."
   @spec connection() :: atom()
@@ -29,9 +33,7 @@ defmodule Ehos.Operator.Nats do
 
     * `:conn` — the connection to the Kubernetes API, required;
     * `:settings` — the `Ehos.Operator.Nats.Settings`, required;
-    * `:namespace` — where the keys, the configuration and the server's certificate are, required;
-    * `:connect` — starts the supervised NATS connection from its options; defaults to
-      `Gnat.ConnectionSupervisor.start_link/1`;
+    * `:namespace` — where the keys, the configuration and the CA's copy are, required;
     * `:retry_after` — milliseconds before it tries again; defaults to 10 seconds;
     * `:name` — defaults to the module.
   """
@@ -40,22 +42,18 @@ defmodule Ehos.Operator.Nats do
     GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end
 
-  @doc "The keys, once they are made or read; `nil` before."
-  @spec keys(GenServer.server()) :: Keys.t() | nil
-  def keys(server \\ __MODULE__), do: GenServer.call(server, :keys)
-
   @doc """
-  The data CA's certificate, in DER, from the Secret of the server's certificate in `namespace`.
+  The data CA's certificate, in DER, from trust-manager's copy of it in `namespace`.
   """
   @spec ca(K8s.Conn.t(), String.t()) :: {:ok, binary()} | {:error, String.t()}
   def ca(conn, namespace) do
-    with {:ok, secret} <- tls_secret(conn, namespace),
-         {:ok, pem} <- ca_pem(secret),
+    with {:ok, config_map} <- ca_config_map(conn, namespace),
+         %{"data" => %{"ca.crt" => pem}} when is_binary(pem) <- config_map,
          [{:Certificate, der, :not_encrypted} | _] <- :public_key.pem_decode(pem) do
       {:ok, der}
     else
       {:error, message} -> {:error, message}
-      _ -> {:error, "#{@tls_secret} holds no certificate under ca.crt"}
+      _ -> {:error, "#{@ca_config_map} holds no certificate under ca.crt"}
     end
   end
 
@@ -92,9 +90,7 @@ defmodule Ehos.Operator.Nats do
       conn: Keyword.fetch!(opts, :conn),
       settings: Keyword.fetch!(opts, :settings),
       namespace: Keyword.fetch!(opts, :namespace),
-      connect: Keyword.get(opts, :connect, &Gnat.ConnectionSupervisor.start_link/1),
-      retry_after: Keyword.get(opts, :retry_after, 10_000),
-      keys: nil
+      retry_after: Keyword.get(opts, :retry_after, 10_000)
     }
 
     {:ok, state, {:continue, :start}}
@@ -106,9 +102,8 @@ defmodule Ehos.Operator.Nats do
   @impl true
   def handle_info(:start, state), do: start(state)
 
-  @impl true
-  def handle_call(:keys, _from, state), do: {:reply, state.keys, state}
-
+  # The keys stay in this function: nothing of them is kept in the state, which a crash report
+  # prints.
   defp start(state) do
     now = DateTime.utc_now()
 
@@ -116,12 +111,12 @@ defmodule Ehos.Operator.Nats do
          {:ok, ca} <- ca(state.conn, state.namespace),
          settings = connection_settings(state.settings, ca, Keys.operator_user(keys, now)),
          {:ok, _supervisor} <-
-           state.connect.(%{
+           Connector.current().start_link(%{
              name: connection(),
              backoff_period: 2_000,
              connection_settings: [settings]
            }) do
-      {:noreply, %{state | keys: keys}}
+      {:noreply, state}
     else
       {:error, reason} ->
         Logger.warning("NATS is not ready: #{describe(reason)}; trying again")
@@ -130,17 +125,15 @@ defmodule Ehos.Operator.Nats do
     end
   end
 
-  defp tls_secret(conn, namespace) do
-    case Kube.current().get(conn, "v1", "Secret", namespace, @tls_secret) do
-      {:ok, secret} -> {:ok, secret}
-      {:error, reason} -> {:error, "cannot read #{@tls_secret}: #{Ehos.Cluster.describe(reason)}"}
+  defp ca_config_map(conn, namespace) do
+    case Kube.current().get(conn, "v1", "ConfigMap", namespace, @ca_config_map) do
+      {:ok, config_map} ->
+        {:ok, config_map}
+
+      {:error, reason} ->
+        {:error, "cannot read #{@ca_config_map}: #{Ehos.Cluster.describe(reason)}"}
     end
   end
-
-  defp ca_pem(%{"data" => %{"ca.crt" => encoded}}) when is_binary(encoded),
-    do: Base.decode64(encoded)
-
-  defp ca_pem(_secret), do: :error
 
   defp describe(message) when is_binary(message), do: message
   defp describe(reason), do: Ehos.Cluster.describe(reason)

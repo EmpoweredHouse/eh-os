@@ -220,10 +220,8 @@ defmodule Ehos.MixProject do
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
       {:k8s, "~> 2.8"},
-      # D-206: the operator talks to NATS JetStream with the client the NATS project keeps, and
-      # signs NATS's operator, account and user JWTs with its nkeys.
+      # D-206: the operator talks to NATS JetStream with the client the NATS project keeps.
       {:gnat, "~> 1.20"},
-      {:nkeys, "~> 0.3.1"},
       # The tests read the chart's values and CI's workflows with it; already a dependency of k8s.
       {:yaml_elixir, "~> 2.12"},
       # D-51: `ehos.yaml` is read with yaml_elixir's parser directly, whose tokens show the anchors,

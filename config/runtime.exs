@@ -61,7 +61,7 @@ if config_env() != :test and role == :operator do
       config :ehos, Ehos.Operator, nats: settings
 
     {:error, message} ->
-      if config_env() == :prod, do: config(:ehos, Ehos.Operator, environment_error: message)
+      if config_env() == :prod, do: config(:ehos, Ehos.Operator, nats_error: message)
   end
 end
 

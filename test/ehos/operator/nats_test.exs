@@ -7,9 +7,10 @@ defmodule Ehos.Operator.NatsTest do
   import ExUnit.CaptureLog
   import Hammox
 
+  alias Ehos.NatsJwt
   alias Ehos.Operator.KubeMock
   alias Ehos.Operator.Nats
-  alias Ehos.Operator.Nats.{Jwt, Keys, Nkey, Settings}
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey, Settings}
 
   @namespace "ehos-system"
   @conn %K8s.Conn{}
@@ -20,26 +21,22 @@ defmodule Ehos.Operator.NatsTest do
   setup do
     name = :"nats_#{System.unique_integer([:positive])}"
     allow(KubeMock, self(), fn -> GenServer.whereis(name) end)
+    allow(ConnectorMock, self(), fn -> GenServer.whereis(name) end)
     %{name: name, keys: Keys.new(), ca: ca()}
   end
 
-  test "once its keys and the server's certificate are there, it connects with them", %{
+  test "once its keys and the data CA are there, it connects with them", %{
     name: name,
     keys: keys,
     ca: ca
   } do
-    mock_secrets(keys, [{:ok, tls_secret(ca)}])
-    test = self()
+    mock_reads(keys, {:ok, ca_config_map(ca)})
+    mock_connect()
 
-    start_supervised!(
-      {Nats,
-       name: name, conn: @conn, settings: @settings, namespace: @namespace, connect: connect(test)}
-    )
+    start_supervised!({Nats, name: name, conn: @conn, settings: @settings, namespace: @namespace})
 
     assert_receive {:connect,
                     %{name: Ehos.Operator.Nats.Connection, connection_settings: [settings]}}
-
-    assert Nats.keys(name) == keys
 
     assert %{host: "ehos-nats.ehos-system.svc.cluster.local", port: 4222, tls: true} = settings
     assert settings.ssl_opts[:verify] == :verify_peer
@@ -50,56 +47,73 @@ defmodule Ehos.Operator.NatsTest do
 
     seed = settings.nkey_seed.()
     assert Nkey.kind(seed) == {:ok, :user}
-    assert {:ok, claims} = Jwt.verify(settings.jwt)
+    assert {:ok, claims} = NatsJwt.verify(settings.jwt)
     assert claims["sub"] == Nkey.public_key(seed)
     assert claims["iss"] == Nkey.public_key(keys.system_account)
   end
 
-  test "until the server's certificate is there, it says so and tries again", %{
+  test "it keeps no key in its state, which a crash report prints", %{
     name: name,
     keys: keys,
     ca: ca
   } do
-    mock_secrets(keys, [{:error, :not_found}])
-    mock_secrets(keys, [{:ok, tls_secret(ca)}])
-    test = self()
+    mock_reads(keys, {:ok, ca_config_map(ca)})
+    mock_connect()
+
+    pid =
+      start_supervised!(
+        {Nats, name: name, conn: @conn, settings: @settings, namespace: @namespace}
+      )
+
+    assert_receive {:connect, _options}
+
+    shown = inspect(:sys.get_state(pid))
+
+    for seed <- [keys.operator, keys.signing, keys.system_account], do: refute(shown =~ seed)
+  end
+
+  test "until the data CA is there, it says so and tries again", %{
+    name: name,
+    keys: keys,
+    ca: ca
+  } do
+    mock_reads(keys, {:error, :not_found})
+    mock_reads(keys, {:ok, ca_config_map(ca)})
+    mock_connect()
 
     log =
       capture_log(fn ->
         start_supervised!(
           {Nats,
-           name: name,
-           conn: @conn,
-           settings: @settings,
-           namespace: @namespace,
-           connect: connect(test),
-           retry_after: 10}
+           name: name, conn: @conn, settings: @settings, namespace: @namespace, retry_after: 10}
         )
 
         assert_receive {:connect, _options}
       end)
 
-    assert log =~ "NATS is not ready: cannot read ehos-nats-tls: not_found; trying again"
+    assert log =~ "NATS is not ready: cannot read ehos-nats-ca: not_found; trying again"
   end
 
-  test "a certificate Secret with no CA in it is said" do
-    expect(KubeMock, :get, fn @conn, "v1", "Secret", @namespace, "ehos-nats-tls" ->
-      {:ok, %{"data" => %{"tls.crt" => "x"}}}
+  test "a copy of the CA with no certificate in it is said" do
+    expect(KubeMock, :get, fn @conn, "v1", "ConfigMap", @namespace, "ehos-nats-ca" ->
+      {:ok, %{"data" => %{"other" => "x"}}}
     end)
 
     assert Nats.ca(@conn, @namespace) ==
-             {:error, "ehos-nats-tls holds no certificate under ca.crt"}
+             {:error, "ehos-nats-ca holds no certificate under ca.crt"}
   end
 
-  defp connect(test) do
-    fn options ->
+  defp mock_connect do
+    test = self()
+
+    expect(ConnectorMock, :start_link, fn options ->
       send(test, {:connect, options})
       {:ok, spawn(fn -> Process.sleep(:infinity) end)}
-    end
+    end)
   end
 
-  # The keys and a configuration written for them, then the server's certificate's Secret.
-  defp mock_secrets(keys, [tls]) do
+  # The keys, a configuration written from them, then the CA's copy.
+  defp mock_reads(keys, ca) do
     expect(KubeMock, :get, 3, fn
       @conn, "v1", "Secret", @namespace, "ehos-nats-keys" ->
         {:ok, Keys.secret(keys, @namespace)}
@@ -107,15 +121,13 @@ defmodule Ehos.Operator.NatsTest do
       @conn, "v1", "Secret", @namespace, "ehos-nats-config" ->
         {:ok, Keys.config(keys, @namespace, DateTime.utc_now())}
 
-      @conn, "v1", "Secret", @namespace, "ehos-nats-tls" ->
-        tls
+      @conn, "v1", "ConfigMap", @namespace, "ehos-nats-ca" ->
+        ca
     end)
   end
 
-  defp tls_secret(ca) do
-    pem = :public_key.pem_encode([{:Certificate, ca, :not_encrypted}])
-    %{"data" => %{"ca.crt" => Base.encode64(pem), "tls.crt" => "", "tls.key" => ""}}
-  end
+  defp ca_config_map(ca),
+    do: %{"data" => %{"ca.crt" => :public_key.pem_encode([{:Certificate, ca, :not_encrypted}])}}
 
   defp ca do
     %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS test CA", [])

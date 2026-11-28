@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Nats.NkeyTest do
   # D-206: the seeds the operator makes are NATS's, read back by the nkeys library NATS's Elixir
-  # client signs with.
+  # client signs the server's challenge with.
   use ExUnit.Case, async: true
 
   alias Ehos.Operator.Nats.Nkey
@@ -21,14 +21,11 @@ defmodule Ehos.Operator.Nats.NkeyTest do
     refute Nkey.new(:account) == Nkey.new(:account)
   end
 
-  test "a signature holds for its key and message only" do
-    seed = Nkey.new(:account)
-    signature = Nkey.sign(seed, "message")
+  test "it signs as NATS's own library does" do
+    seed = Nkey.new(:operator)
+    {:ok, keypair} = NKEYS.Keypair.from_seed(seed)
 
-    assert Nkey.verify?(Nkey.public_key(seed), "message", signature)
-    refute Nkey.verify?(Nkey.public_key(seed), "another", signature)
-    refute Nkey.verify?(Nkey.public_key(Nkey.new(:account)), "message", signature)
-    refute Nkey.verify?("not a key", "message", signature)
+    assert Nkey.sign(seed, "message") == NKEYS.Keypair.sign(keypair, "message")
   end
 
   test "a seed whose checksum does not hold, a public key and text are no seed" do

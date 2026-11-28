@@ -19,7 +19,9 @@ defmodule Ehos.Operator do
     * `environment_error:` — why those variables were refused, in production, which stops the
       manager from starting;
     * `nats:` — where NATS is (`Ehos.Operator.Nats.Settings`), when the installation runs events:
-      the tree then also runs `Ehos.Operator.Nats` (D-206).
+      the tree then also runs `Ehos.Operator.Nats` (D-206);
+    * `nats_error:` — why that variable was refused, in production, which stops the manager from
+      starting too.
   """
 
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
@@ -54,6 +56,7 @@ defmodule Ehos.Operator do
   def children(config) do
     if Keyword.get(config, :manager, true) do
       if message = config[:environment_error], do: raise("cannot start the operator: #{message}")
+      if message = config[:nats_error], do: raise("cannot start the operator: #{message}")
 
       conn = connect!(Keyword.fetch!(config, :conn))
       namespace = Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())

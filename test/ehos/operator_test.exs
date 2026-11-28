@@ -112,6 +112,12 @@ defmodule Ehos.OperatorTest do
       assert Ehos.Operator.children(manager: false, environment_error: "ignored") == []
     end
 
+    test "refuses to start the manager, saying why, when where NATS is was refused" do
+      assert_raise RuntimeError, "cannot start the operator: EHOS_NATS_URL must be tls://", fn ->
+        Ehos.Operator.children(conn: :service_account, nats_error: "EHOS_NATS_URL must be tls://")
+      end
+    end
+
     test "refuses to start outside a cluster when told to use the pod's service account" do
       assert_raise RuntimeError, ~r/through the pod's service account/, fn ->
         Ehos.Operator.children(conn: :service_account)

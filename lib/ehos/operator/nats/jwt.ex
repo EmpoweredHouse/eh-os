@@ -81,23 +81,6 @@ defmodule Ehos.Operator.Nats.Jwt do
     |> signed(account_seed)
   end
 
-  @doc """
-  The claims of `token` once its signature is checked against the issuer it names, or `:error`
-  when it is not a JWT of this form or its signature does not hold.
-  """
-  @spec verify(String.t()) :: {:ok, map()} | :error
-  def verify(token) do
-    with [@header, payload, signature] <- String.split(token, "."),
-         {:ok, json} <- Base.url_decode64(payload, padding: false),
-         {:ok, %{"iss" => issuer} = claims} <- Jason.decode(json),
-         {:ok, signature} <- Base.url_decode64(signature, padding: false),
-         true <- Nkey.verify?(issuer, @header <> "." <> payload, signature) do
-      {:ok, claims}
-    else
-      _ -> :error
-    end
-  end
-
   defp claims(issuer, subject, name, issued_at, nats) do
     claims = %{
       "iat" => DateTime.to_unix(issued_at),
