@@ -181,7 +181,8 @@ defmodule Ehos.Operator.Nats.Streams do
 
   defp reconciled(connection, wanted, recorded, {settings, now}) do
     with {:ok, held} <- JetStream.stream_names(connection) do
-      %{held: held, kept: held, made: [], consumers: %{}, unknown: [], created: [], refused: []}
+      %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
+      |> Map.put(:refused, [])
       |> Map.put(:halted, false)
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
@@ -210,7 +211,11 @@ defmodule Ehos.Operator.Nats.Streams do
        streams: Enum.sort(Enum.uniq(pass.kept ++ pass.made)),
        consumers: in_place,
        waiting: length(waiting),
-       lost: Enum.filter(recorded, &(&1 in wanted.streams and &1 not in pass.held)),
+       lost:
+         Enum.filter(
+           recorded,
+           &(&1 in wanted.streams and (&1 not in pass.held or &1 in pass.remade))
+         ),
        refused: Enum.reverse(pass.refused)
      }}
   end
@@ -248,7 +253,8 @@ defmodule Ehos.Operator.Nats.Streams do
         put_in(pass.consumers[stream], held -- deleted)
 
       {:error, message} ->
-        refused(%{pass | unknown: [stream | pass.unknown]}, message)
+        halted = pass.halted or JetStream.unanswered?(message)
+        refused(%{pass | unknown: [stream | pass.unknown], halted: halted}, message)
     end
   end
 
@@ -281,7 +287,7 @@ defmodule Ehos.Operator.Nats.Streams do
       else: pass
   end
 
-  # Each item `fun` took (`:ok`, or `:made` for a stream it made; `:kept` for one it left as it
+  # Each item `fun` took (`:ok`, or `:made` or `:remade` for a stream it made; `:kept` for one it left as it
   # was), with the pass and the message of each it did not. It stops, and halts the pass, at the
   # first request NATS did not answer, or with `:any` at the first refusal.
   defp attempt(items, pass, fun, halt_on \\ :unanswered) do
@@ -295,6 +301,9 @@ defmodule Ehos.Operator.Nats.Streams do
 
   defp attempted(result, item, {done, pass}, _halt_on) when result in [:ok, :made],
     do: {:cont, {[item | done], pass}}
+
+  defp attempted(:remade, item, {done, pass}, _halt_on),
+    do: {:cont, {[item | done], %{pass | remade: [item | pass.remade]}}}
 
   defp attempted(:kept, _item, acc, _halt_on), do: {:cont, acc}
 
@@ -316,11 +325,15 @@ defmodule Ehos.Operator.Nats.Streams do
     config = stream_config(name, settings)
 
     case JetStream.stream(connection, name) do
-      {:ok, nil} -> stream_put(connection, name, false, settings)
+      # Gone since the listing, as with a lost store: made again, and a loss.
+      {:ok, nil} -> remade(stream_put(connection, name, false, settings))
       {:ok, held} -> changed(connection, held, config)
       {:error, message} -> {:error, message}
     end
   end
+
+  defp remade(:made), do: :remade
+  defp remade(refused), do: refused
 
   defp changed(connection, held, config) do
     if Map.take(held, ["max_age", "max_bytes"]) == Map.take(config, ["max_age", "max_bytes"]),

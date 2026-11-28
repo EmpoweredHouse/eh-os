@@ -441,6 +441,35 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert FakeJetStream.writes(account) == []
   end
 
+  # #1957's review: a consumer listing with no answer stops the pass too.
+  test "stops at a listing of consumers NATS does not answer", c do
+    account =
+      FakeJetStream.stub(
+        %{"billing" => {stream("billing"), []}, "shop" => {stream("shop"), []}},
+        unanswered: "$JS.API.CONSUMER.NAMES"
+      )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("shop", publishes: ["shop.order_placed.v2"])
+    ]
+
+    assert ensure(c, environment(["billing", "shop"]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing", "shop"],
+                streams: ["billing", "shop"],
+                consumers: 0,
+                waiting: 0,
+                lost: [],
+                refused: ["NATS did not answer within 5 seconds"]
+              }}
+
+    assert FakeJetStream.writes(account) == []
+  end
+
   # #1954's second review: nothing answering the API says nothing of the streams, so none is taken
   # for lost.
   test "takes no stream for lost while nothing answers the account's JetStream API", c do
@@ -452,7 +481,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   end
 
   # #1954's second review: a stream gone between the listing and the pass's own question is made
-  # again, with its consumers.
+  # again, with its consumers, and a recorded one is a loss (#1957's review).
   test "makes the consumers of a stream made again in the pass, whatever its listing said", c do
     held = Streams.consumer_name("office", @invoices, @ledger)
     account = FakeJetStream.stub(%{}, gone: %{"billing" => [held]})
@@ -470,7 +499,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                 streams: ["billing"],
                 consumers: 1,
                 waiting: 0,
-                lost: [],
+                lost: ["billing"],
                 refused: []
               }}
 

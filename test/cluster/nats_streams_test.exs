@@ -114,10 +114,9 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     consumer = Streams.consumer_name("office", @invoices, @ledger)
 
     await("billing's stream and office's consumer were not made", 180, fn ->
-      held(c.uid) == "NATS_STREAMS billing=#{consumer}"
+      held(c.uid) == "NATS_STREAMS billing=#{consumer}" and
+        recorded(c.environment, "eventsStreams") == ~s(["billing"])
     end)
-
-    assert recorded(c.environment, "eventsStreams") == ~s(["billing"])
 
     # The version in force no longer subscribes.
     kubectl!([
