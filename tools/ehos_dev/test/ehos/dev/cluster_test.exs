@@ -320,6 +320,9 @@ defmodule Ehos.Dev.ClusterTest do
       # #1609: the keeper asks CI's one node for a token of CPU; Helm merges it into the chart's.
       assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
 
+      # The NATS tests' second VM in the operator's container needs room beside the operator.
+      assert values["operator"] == %{"resources" => %{"limits" => %{"memory" => "512Mi"}}}
+
       # D-206: the cluster tests run the NATS server, which the chart leaves off, on a small volume.
       assert values["events"] == %{
                "enabled" => true,
