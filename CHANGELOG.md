@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-11-28
+
 ### Added
 
 - EHOS accepts `ehos.manifest/v10`. Its `offers.publishes` lists the events the application sends
@@ -29,8 +31,8 @@ GitHub (`docs/releases.md`).
 - The chart can run a NATS JetStream server in `ehos-system`, for the events between applications
   that EHOS will carry. It is off unless `events.enabled` is `true`. With it on, EHOS's operator
   makes the keys the server trusts on its first start and keeps them in the Secret
-  `ehos-nats-keys`. The server takes connections only over TLS, and its network rule admits the operator. No event
-  crosses yet (#1931).
+  `ehos-nats-keys`. The server takes connections only over TLS, and its network rule admits the
+  operator. No event crosses yet (#1931).
 
 - With events on, EHOS's operator gives each environment an account on the NATS server, with limits
   from the chart's `events.streams` and `events.accounts`, and removes it, with what it stored,
@@ -52,8 +54,8 @@ GitHub (`docs/releases.md`).
 - A people manager can send the invitation of an application again, from the page of an invited
   person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
   `ehosctl people resend-invitation`. EHOS mails a new link that opens the same application. The
-  roles of the person do not change, and the link before it still works. `ehosctl` needs a
-  release with the command.
+  roles of the person do not change, and the link before it still works. The command needs
+  `ehosctl` 0.51.0 or later.
 
 - An application can keep its data in a PostgreSQL database that the company runs outside the
   installation, such as one on Cloud SQL. List it in `dataResources.external`, or with
@@ -62,7 +64,8 @@ GitHub (`docs/releases.md`).
   does not back up or restore the database: the administrator of the installation arranges its
   backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and
   ignores it. It ran on Cloud SQL, at a public and at a private address. It has not run on
-  Amazon RDS yet (#1859). The commands of `ehosctl` for it need `ehosctl` 0.50.0 or later. `docs/INSTALLING.md`, "Use a database outside the installation", says how.
+  Amazon RDS yet (#1859). The commands of `ehosctl` for it need `ehosctl` 0.50.0 or later.
+  `docs/INSTALLING.md`, "Use a database outside the installation", says how.
 - An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
   EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
   environment bound to it drops nothing there. The audit record names what each teardown left
@@ -71,8 +74,8 @@ GitHub (`docs/releases.md`).
   anything. The cluster tests of EHOS check the mark; nobody has used it, or
   `ehosctl resources mark-gone` and `remove-database`, on a real server yet.
 - The answer that opens or reads a data session now names the schema of the application in
-  `database.schema`. `ehosctl db connect` can use it to set the `search_path` of `psql`, but no
-  release of `ehosctl` does that yet (#1656).
+  `database.schema`. From 0.51.0, `ehosctl db connect` uses it to set the `search_path` of `psql`
+  (#1656).
 - The audit record now keeps a tunnel that EHOS refuses for a data session, as
   `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
   ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
@@ -85,9 +88,10 @@ GitHub (`docs/releases.md`).
 
 - **Breaking:** if an application invited a person, an invitation of them from the console or
   the API now asks first. EHOS says that the person can then open the console, and that the link
-  from the application stops working. Before, EHOS did both without a word (#1470). The API refuses as
-  `confirmation_required` until the request sends `"confirm": true`. `ehosctl people invite` asks,
-  and takes `--yes`, in a release with the change.
+  from the application stops working. Before, EHOS did both without a word (#1470). The API
+  refuses as `confirmation_required` until the request sends `"confirm": true`. From 0.51.0,
+  `ehosctl people invite` asks, and takes `--yes`. A script that invites such a person must give
+  `--yes`.
 - **Breaking:** `GET` and `DELETE /api/v1/sessions/:id` now answer 403, not 404, for an id that
   names no session when the caller may open or manage data sessions nowhere, as for an application
   that does not exist. A caller who may open or manage a session somewhere still gets 404.
