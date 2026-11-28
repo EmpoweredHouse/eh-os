@@ -89,7 +89,9 @@ defmodule EhosWeb.EventsControllerTest do
            }
   end
 
-  test "answers only the applications the caller may see there", c do
+  # D-98: a reader bound on ledger in this environment alone sees ledger's events here, not those of
+  # lending beside it, and is refused in another environment.
+  test "answers only the applications the caller may see there, and nothing elsewhere", c do
     {:ok, _lending} =
       Deployments.deploy(
         Scope.for_person(c.administrator),
@@ -98,18 +100,33 @@ defmodule EhosWeb.EventsControllerTest do
         Jason.encode!(eventful("lending"))
       )
 
+    elsewhere = environment_fixture()
     reader = person_fixture()
 
     bind_role(
       reader,
       "ehos.application_administrator",
-      {:application, c.deployment.application_id}
+      {:application, c.deployment.application_id, c.target.id}
     )
 
-    conn = events(c.conn, reader, c.target.name)
+    assert json_response(events(c.conn, reader, c.target.name), 200) == %{
+             "environment" => c.target.name,
+             "applications" => [
+               %{
+                 "name" => "ledger",
+                 "publishes" => [
+                   %{
+                     "name" => "ledger.entry_recorded.v1",
+                     "fields" => ["entry_id: id"],
+                     "idempotent_on" => ["entry_id"]
+                   }
+                 ],
+                 "subscribes" => ["billing.invoice_issued.v1"]
+               }
+             ]
+           }
 
-    assert [%{"name" => "ledger"}] = json_response(conn, 200)["applications"]
-    refute response(conn, 200) =~ "lending"
+    assert json_response(events(c.conn, reader, elsewhere.name), 403)["error"] == "forbidden"
   end
 
   test "is 403, recorded, to someone who may see no application there, named or not", c do
