@@ -61,6 +61,28 @@ defmodule Ehos.Promotions.ReaderCheckCompareTest do
            }
   end
 
+  test "a reader only granted is told as any reader, and never as not checked" do
+    granted = [
+      granted(@office, ["sales.placed.v1", "sales.shipped.v1", "sales.billed.v1"])
+    ]
+
+    assert ReaderCheck.compare(
+             facts(["sales.placed.v1", "sales.billed.v1"], ["sales.billed.v1"], [], [], granted)
+           ) == %{
+             ReaderCheck.none()
+             | broken: [%{name: "sales.placed.v1", reader: @office}],
+               reader_first: [%{name: "sales.shipped.v1", reader: @office}]
+           }
+
+    assert ReaderCheck.compare(facts(:unknown, ["sales.billed.v1"], [], [], granted)) == %{
+             ReaderCheck.none()
+             | cannot_tell: [
+                 %{name: "sales.placed.v1", reader: @office},
+                 %{name: "sales.shipped.v1", reader: @office}
+               ]
+           }
+  end
+
   test "a reader found in its documents and in its version in force is said once" do
     outcome =
       ReaderCheck.compare(

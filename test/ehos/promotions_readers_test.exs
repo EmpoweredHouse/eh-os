@@ -146,9 +146,13 @@ defmodule Ehos.PromotionsReadersTest do
     end
 
     test "is refused at the request, naming the name and the reader", c do
-      assert {:error, {:would_be_refused, [reason]}} = request(c, c.developer, c.v2)
-      assert reason =~ v(c.sales, "placed.v1")
-      assert reason =~ c.office.name
+      assert request(c, c.developer, c.v2) ==
+               {:error,
+                {:would_be_refused,
+                 [
+                   "publishes: #{v(c.sales, "placed.v1")} is read by #{c.office.name} there, " <>
+                     "and the candidate does not publish it"
+                 ]}}
 
       assert [%Event{details: %{"readers" => readers}}] = refused("promotion.request")
 

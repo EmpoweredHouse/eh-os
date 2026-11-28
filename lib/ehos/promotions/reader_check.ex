@@ -5,8 +5,9 @@ defmodule Ehos.Promotions.ReaderCheck do
 
   A name an event is published under begins with its publisher's name and a dot, which EHOS holds
   every graph document to as it arrives, and an application's name has no dot, so the
-  publisher of a name is what comes before its first dot. `check/3` reads, from the names kept
-  beside the documents deployments carried (`Ehos.Landscape.Names`), without decoding any:
+  publisher of a name is what comes before its first dot. `check/3` reads the first three from the
+  names kept beside the documents deployments carried (`Ehos.Landscape.Names`), without decoding
+  any, and the fourth from each version in force there, which it decodes:
 
   - what application A publishes there now, from its latest `active` deployment;
   - what the candidate publishes and subscribes to, from the documents it carried;
