@@ -53,6 +53,18 @@ if config_env() != :test and role == :operator do
   end
 end
 
+# D-206: the NATS server the chart installs when the installation runs events. A value the operator
+# cannot read stops its manager, as an environment's settings do.
+if config_env() != :test and role == :operator do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Operator.Nats.Settings.from_env(env) end) do
+    {:ok, settings} ->
+      config :ehos, Ehos.Operator, nats: settings
+
+    {:error, message} ->
+      if config_env() == :prod, do: config(:ehos, Ehos.Operator, environment_error: message)
+  end
+end
+
 # D-171, D-178: the instances the keeper keeps and where their certificates are, from the chart. A
 # keeper given none, or a value it cannot read, refuses to start and says why (Ehos.Keeper.children/1).
 if config_env() != :test and role == :keeper do

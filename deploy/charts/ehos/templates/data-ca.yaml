@@ -13,7 +13,10 @@ cert-manager renews it, so what a workload verifies against does not change unde
 {{- $ca := include "ehos.dataCa" . | fromJson -}}
 {{- $data := include "ehos.dataNamespace" . -}}
 {{- $environments := dict "matchLabels" (dict "app.kubernetes.io/managed-by" "ehos-operator") -}}
-{{- if $instances }}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- /* D-206: the NATS server's certificate is the one the data CA issues outside ehos-data. */ -}}
+{{- $events := .Values.events.enabled -}}
+{{- if or $instances $events }}
 # Signs the CA's own certificate once; nothing else is issued from it.
 apiVersion: cert-manager.io/v1
 kind: Issuer
@@ -146,13 +149,22 @@ spec:
         resources: ["certificatesigningrequests"]
         operations: ["CREATE", "UPDATE"]
   validations:
+    # D-206: and, when the installation runs events, the NATS server's certificate in
+    # {{ $namespace }}, which cert-manager requests under its name.
     - expression: >-
         request.resource.group != 'cert-manager.io' ||
         request.namespace == {{ $data | squote }} ||
+        {{- if $events }}
+        (request.namespace == {{ $namespace | squote }} &&
+         (request.resource.resource == 'certificates' ? object.metadata.name :
+          object.metadata.?annotations.orValue({})[?'cert-manager.io/certificate-name'].orValue('')) == 'ehos-nats') ||
+        {{- end }}
         !(object.spec.issuerRef.name == 'ehos-data' &&
           object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
           object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io'])
-      message: Only {{ $data }} may be issued a certificate from the data resources' CA.
+      message: >-
+        Only {{ $data }}{{ if $events }}, and the NATS server's certificate ehos-nats in {{ $namespace }},{{ end }}
+        may be issued a certificate from the data resources' CA.
       reason: Forbidden
     - expression: >-
         request.resource.group != 'certificates.k8s.io' ||

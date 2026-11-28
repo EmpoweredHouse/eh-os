@@ -742,6 +742,55 @@ telemetry:
     # `Authorization` header. Empty sends none.
     secretName: ""
 
+# -- Events between applications (D-206): a NATS JetStream server in ehos-system, which only the
+# EHOS operator administers and only the bus proxies and the operator reach. The operator makes
+# its keys on its first start and keeps them in the Secret `ehos-nats-keys`; the server waits for
+# the configuration it writes.
+events:
+  # -- Run the NATS server. Off until events between applications are complete; on, it needs
+  # cert-manager's ClusterIssuer of the data CA, which the chart then makes.
+  enabled: false
+  nats:
+    # -- NATS, pinned by digest: 2.15.3.
+    imageName: docker.io/library/nats:2.15.3@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8
+    # -- The sidecar that reloads the server when its certificate or the operator's configuration
+    # changes, pinned by digest: nats-server-config-reloader 0.25.0.
+    reloaderImageName: docker.io/natsio/nats-server-config-reloader:0.25.0@sha256:24bacde6b844f8875f93424ed153d33b3d9e9367fcccc14b683eb71fab3a4d8c
+    # -- 1, or 3 for a cluster whose peers route to each other over TLS.
+    replicas: 1
+    # -- The size of each server's volume, in `Mi` or `Gi`, and its storage class; empty uses the
+    # cluster's default. The volumes are kept when the release is uninstalled.
+    storageSize: 10Gi
+    storageClass: ""
+    # -- The percentage of the volume JetStream may fill with streams, from 1 to 95. The rest is
+    # the accounts the operator pushes and the margin.
+    storePercent: 90
+    # -- The most JetStream keeps in memory, in bytes. EHOS's streams are on the volume.
+    maxMemoryStore: 16777216
+    # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
+    # before the container is killed.
+    goMemLimit: 400MiB
+    # -- Requests and limits of the server's container.
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+        ephemeral-storage: 16Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+        ephemeral-storage: 128Mi
+    # -- Requests and limits of the reloader's container.
+    reloaderResources:
+      requests:
+        cpu: 5m
+        memory: 16Mi
+        ephemeral-storage: 8Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
+        ephemeral-storage: 32Mi
+
 # -- The values of the secrets people supply (D-99): OpenBao in the installation keeps them, one
 # node with its data on a volume. The governance plane may only write them and the operator only
 # read them, each with its service account; no person reaches OpenBao through EHOS.

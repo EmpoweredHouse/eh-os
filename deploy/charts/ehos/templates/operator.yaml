@@ -62,6 +62,22 @@ rules:
   - apiGroups: ["events.k8s.io"]
     resources: ["events"]
     verbs: ["create", "patch"]
+  {{- if .Values.events.enabled }}
+  # D-206: NATS's keys and the server's configuration, which it makes on its first start, and the
+  # server's certificate, whose CA it checks the server against. RBAC cannot name what is created,
+  # so the admission policy holds creation to the two names.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ehos-nats-keys", "ehos-nats-config"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ehos-nats-tls"]
+    verbs: ["get"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -226,6 +242,11 @@ spec:
             {{- if include "ehos.secretsEnabled" . }}
             # D-99: it reads the values of the secrets a deployment resolved, from OpenBao.
             {{- include "ehos.secretsEnv" (dict "context" . "role" "operator") | nindent 12 }}
+            {{- end }}
+            {{- if .Values.events.enabled }}
+            # D-206: the NATS server it administers, by the name its certificate carries.
+            - name: EHOS_NATS_URL
+              value: "tls://ehos-nats.{{ $namespace }}.svc.cluster.local:4222"
             {{- end }}
           resources:
             {{- toYaml .Values.operator.resources | nindent 12 }}
