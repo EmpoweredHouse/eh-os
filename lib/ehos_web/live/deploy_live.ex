@@ -364,7 +364,10 @@ defmodule EhosWeb.DeployLive do
           />
         </:item>
         <:item title="Events published removed">
-          <.host_list id="deploy-publications-removed" hosts={@pending.preview.diff.publications_removed} />
+          <.host_list
+            id="deploy-publications-removed"
+            hosts={@pending.preview.diff.publications_removed}
+          />
         </:item>
         <:item title="Events published that change">
           <.publication_changes
@@ -373,10 +376,16 @@ defmodule EhosWeb.DeployLive do
           />
         </:item>
         <:item title="Events subscribed to added">
-          <.host_list id="deploy-subscriptions-added" hosts={@pending.preview.diff.subscriptions_added} />
+          <.host_list
+            id="deploy-subscriptions-added"
+            hosts={@pending.preview.diff.subscriptions_added}
+          />
         </:item>
         <:item title="Events subscribed to removed">
-          <.host_list id="deploy-subscriptions-removed" hosts={@pending.preview.diff.subscriptions_removed} />
+          <.host_list
+            id="deploy-subscriptions-removed"
+            hosts={@pending.preview.diff.subscriptions_removed}
+          />
         </:item>
       </.list>
 

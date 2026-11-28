@@ -176,9 +176,13 @@ defmodule EhosWeb.CapabilityComponents do
           <span class="font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg">
             {publication.name}
           </span>
-          carries <span class="font-mono text-[12.5px] text-fg">{fields_said(publication.fields)}</span>
+          carries
+          <span class="font-mono text-[12.5px] text-fg">{fields_said(publication.fields)}</span>
           <span :if={publication.idempotent_on != []}>
-            ; one event for each <span class="font-mono text-[12.5px] text-fg">{Enum.join(publication.idempotent_on, ", ")}</span>
+            ; one event for each
+            <span class="font-mono text-[12.5px] text-fg">
+              {Enum.join(publication.idempotent_on, ", ")}
+            </span>
           </span>
         </span>
       <% end %>
@@ -204,13 +208,22 @@ defmodule EhosWeb.CapabilityComponents do
         <span :for={change <- @changes} class="mt-1.5 block first:mt-0">
           <span class="font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg">{change.name}</span>
           <span :if={change.fields_added != []}>
-            adds <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.fields_added, ", ")}</span>
+            adds
+            <span class="font-mono text-[12.5px] text-fg">
+              {Enum.join(change.fields_added, ", ")}
+            </span>
           </span>
           <span :if={change.fields_removed != []}>
-            removes <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.fields_removed, ", ")}</span>
+            removes
+            <span class="font-mono text-[12.5px] text-fg">
+              {Enum.join(change.fields_removed, ", ")}
+            </span>
           </span>
           <span :if={change.idempotent_on}>
-            becomes one event for each <span class="font-mono text-[12.5px] text-fg">{fields_said(change.idempotent_on.to)}</span>
+            becomes one event for each
+            <span class="font-mono text-[12.5px] text-fg">
+              {fields_said(change.idempotent_on.to)}
+            </span>
           </span>
         </span>
       <% end %>

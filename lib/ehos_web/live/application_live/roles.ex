@@ -266,7 +266,8 @@ defmodule EhosWeb.ApplicationLive.Roles do
         Events published removed: <.host_list hosts={@changes.publications_removed} />
       </li>
       <li :for={change <- @changes.publications_changed} class="publication-changed">
-        Event published that changes: <span class="font-mono text-[12.5px] text-fg">{change.name}</span>
+        Event published that changes:
+        <span class="font-mono text-[12.5px] text-fg">{change.name}</span>
       </li>
       <li :if={@changes.subscriptions_added != []} class="subscriptions-added">
         Events subscribed to added: <.host_list hosts={@changes.subscriptions_added} />
