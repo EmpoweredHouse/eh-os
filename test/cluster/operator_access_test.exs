@@ -63,6 +63,13 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       refute can_i?(operator, "get", "secrets/ehos-governance-signing-keys", namespace())
     end
 
+    # It restarts the NATS server after its keys change, and no other pod of ehos-system.
+    test "in ehos-system, it deletes only the NATS server's pods", %{operator: operator} do
+      assert can_i?(operator, "delete", "pods/ehos-nats-0", namespace())
+      refute can_i?(operator, "delete", "pods/ehos-governance-0", namespace())
+      refute can_i?(operator, "delete", "pods", namespace())
+    end
+
     # RBAC cannot name what is created: admission holds it to NATS's two names, as Opaque Secrets.
     # A token Secret of either name would have the cluster write an account's token into it.
     test "in ehos-system, it creates no Secret but NATS's two, and no token", %{

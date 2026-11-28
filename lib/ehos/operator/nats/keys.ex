@@ -38,11 +38,13 @@ defmodule Ehos.Operator.Nats.Keys do
     system_account: {"system-account.seed", :account}
   ]
 
-  # The annotations that name the operator a configuration was written for, and what it was
-  # written from: its form, which a release that writes another one changes, and the three public
-  # keys. Its JWTs' times are left out, so a start that writes the same configuration keeps it.
+  # The annotations that name the operator a configuration was written for; what it was written
+  # from, its form, which a release that writes another one changes, and the three public keys,
+  # leaving out its JWTs' times, so a start that writes the same configuration keeps it; and the
+  # keys the server's pods were last started for, written only once they were.
   @written_for "ehos.empowered.house/nats-operator"
   @written_from "ehos.empowered.house/nats-config"
+  @started_for "ehos.empowered.house/nats-started-for"
   @form 1
 
   # The pods of the chart's server: one, or three in a cluster.
@@ -132,10 +134,11 @@ defmodule Ehos.Operator.Nats.Keys do
 
   @doc """
   The Secret that holds the server's configuration for `keys` in `namespace`, its JWTs issued at
-  `now`, annotated with the operator's public key.
+  `now`, annotated with the operator's public key, what it was written from, and `started_for`,
+  the keys the server's pods last started for; by default, these keys.
   """
-  @spec config(t(), String.t(), DateTime.t()) :: map()
-  def config(%__MODULE__{} = keys, namespace, now) do
+  @spec config(t(), String.t(), DateTime.t(), String.t()) :: map()
+  def config(%__MODULE__{} = keys, namespace, now, started_for \\ nil) do
     operator = Nkey.public_key(keys.operator)
     system_account = Nkey.public_key(keys.system_account)
 
@@ -156,7 +159,11 @@ defmodule Ehos.Operator.Nats.Keys do
         "name" => @config_secret,
         "namespace" => namespace,
         "labels" => labels(),
-        "annotations" => %{@written_for => operator, @written_from => written_from(keys)}
+        "annotations" => %{
+          @written_for => operator,
+          @written_from => written_from(keys),
+          @started_for => started_for || trusted(keys)
+        }
       },
       "type" => "Opaque",
       "data" => %{
@@ -228,35 +235,75 @@ defmodule Ehos.Operator.Nats.Keys do
   end
 
   # Written again only when it was written from something else, so the server's mounted file does
-  # not change at every start. A server that read another one is restarted to read this one.
+  # not change at every start; a server not yet started reads it when it starts.
   defp write_config(conn, namespace, keys, now) do
-    written_from = written_from(keys)
-
-    case Kube.current().get(conn, "v1", "Secret", namespace, @config_secret) do
-      {:ok, %{"metadata" => %{"annotations" => %{@written_from => ^written_from}}}} ->
-        :ok
-
-      {:ok, _other} ->
-        rewrite_config(conn, namespace, keys, now)
-
-      {:error, :not_found} ->
-        apply_config(conn, namespace, keys, now)
-
-      {:error, reason} ->
-        {:error, "cannot read #{@config_secret}: #{Ehos.Cluster.describe(reason)}"}
+    case read_config(conn, namespace) do
+      {:ok, nil} -> apply_config(conn, config(keys, namespace, now))
+      {:ok, current} -> keep_config(conn, namespace, keys, now, current)
+      {:error, message} -> {:error, message}
     end
   end
 
-  defp rewrite_config(conn, namespace, keys, now) do
-    with :ok <- apply_config(conn, namespace, keys, now), do: restart_server(conn, namespace)
+  defp keep_config(conn, namespace, keys, now, current) do
+    started_for = annotation(current, @started_for)
+
+    with :ok <- rewrite_config(conn, namespace, keys, now, current, started_for),
+         do: restart_if_behind(conn, namespace, keys, started_for)
   end
 
-  defp written_from(keys) do
-    publics = Enum.map([keys.operator, keys.signing, keys.system_account], &Nkey.public_key/1)
-
-    :crypto.hash(:sha256, Enum.join([Integer.to_string(@form) | publics], "\n"))
-    |> Base.encode16(case: :lower)
+  defp rewrite_config(conn, namespace, keys, now, current, started_for) do
+    if annotation(current, @written_from) == written_from(keys),
+      do: :ok,
+      else: apply_config(conn, config(keys, namespace, now, started_for))
   end
+
+  # A change of form reaches the server through its reloader; a change of keys needs it started
+  # again. Every pod at once: a peer that still trusts the old keys refuses the new ones.
+  defp restart_if_behind(conn, namespace, keys, started_for) do
+    trusted = trusted(keys)
+
+    if started_for == trusted,
+      do: :ok,
+      else:
+        with(:ok <- restart_server(conn, namespace), do: mark_started(conn, namespace, trusted))
+  end
+
+  defp mark_started(conn, namespace, trusted) do
+    with {:ok, current} <- read_config(conn, namespace),
+         :ok <-
+           Kube.current().merge(conn, current, %{
+             "metadata" => %{"annotations" => %{@started_for => trusted}}
+           }) do
+      :ok
+    else
+      {:error, reason} -> {:error, "cannot mark #{@config_secret}: #{describe(reason)}"}
+    end
+  end
+
+  defp read_config(conn, namespace) do
+    case Kube.current().get(conn, "v1", "Secret", namespace, @config_secret) do
+      {:ok, config} -> {:ok, config}
+      {:error, :not_found} -> {:ok, nil}
+      {:error, reason} -> {:error, "cannot read #{@config_secret}: #{describe(reason)}"}
+    end
+  end
+
+  defp annotation(object, key), do: get_in(object, ["metadata", "annotations", key])
+
+  defp written_from(keys), do: digest([Integer.to_string(@form) | public_keys(keys)])
+
+  # What the server trusts: its operator and its system account.
+  defp trusted(keys),
+    do: digest([Nkey.public_key(keys.operator), Nkey.public_key(keys.system_account)])
+
+  defp public_keys(keys),
+    do: Enum.map([keys.operator, keys.signing, keys.system_account], &Nkey.public_key/1)
+
+  defp digest(parts),
+    do: :crypto.hash(:sha256, Enum.join(parts, "\n")) |> Base.encode16(case: :lower)
+
+  defp describe(message) when is_binary(message), do: message
+  defp describe(reason), do: Ehos.Cluster.describe(reason)
 
   # Its StatefulSet starts each pod again, which reads the new file; a pod not there is fine.
   defp restart_server(conn, namespace) do
@@ -271,13 +318,10 @@ defmodule Ehos.Operator.Nats.Keys do
     end)
   end
 
-  defp apply_config(conn, namespace, keys, now) do
-    case Kube.current().apply(conn, config(keys, namespace, now)) do
-      :ok ->
-        :ok
-
-      {:error, reason} ->
-        {:error, "cannot write #{@config_secret}: #{Ehos.Cluster.describe(reason)}"}
+  defp apply_config(conn, config) do
+    case Kube.current().apply(conn, config) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "cannot write #{@config_secret}: #{describe(reason)}"}
     end
   end
 

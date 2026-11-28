@@ -54,11 +54,12 @@ defmodule Ehos.Operator.Nats.KeysTest do
     assert Keys.ensure(@conn, @namespace, @now) == {:ok, keys}
   end
 
-  test "it writes the configuration again when it was written from other keys, and restarts the server" do
+  test "when the keys changed, it writes the configuration again and restarts the server for them" do
     keys = Keys.new()
+    old = Keys.config(Keys.new(), @namespace, @now)
     test = self()
     mock_get(fn "ehos-nats-keys" -> {:ok, Keys.secret(keys, @namespace)} end)
-    mock_get(fn "ehos-nats-config" -> {:ok, Keys.config(Keys.new(), @namespace, @now)} end)
+    mock_get(fn "ehos-nats-config" -> {:ok, old} end)
 
     expect(KubeMock, :apply, fn @conn, config ->
       send(test, {:applied, config})
@@ -66,29 +67,46 @@ defmodule Ehos.Operator.Nats.KeysTest do
     end)
 
     # NATS reads its operator only when it starts: each of the server's pods is started again.
-    expect(KubeMock, :delete, 3, fn @conn, "v1", "Pod", @namespace, pod ->
-      send(test, {:deleted, pod})
-      if pod == "ehos-nats-0", do: :ok, else: {:error, :not_found}
+    mock_restart(test, :ok)
+
+    mock_get(fn "ehos-nats-config" ->
+      {:ok, Keys.config(keys, @namespace, @now, started_for(old))}
+    end)
+
+    expect(KubeMock, :merge, fn @conn, _config, changes ->
+      send(test, {:marked, changes})
+      :ok
     end)
 
     assert Keys.ensure(@conn, @namespace, @now) == {:ok, keys}
+
+    # Written with the keys the running server still trusts, until it is started again.
     assert_received {:applied, config}
-    assert config == Keys.config(keys, @namespace, @now)
+    assert config == Keys.config(keys, @namespace, @now, started_for(old))
     assert_received {:deleted, "ehos-nats-0"}
     assert_received {:deleted, "ehos-nats-1"}
     assert_received {:deleted, "ehos-nats-2"}
+    assert_received {:marked, changes}
+
+    assert changes == %{
+             "metadata" => %{
+               "annotations" => %{
+                 "ehos.empowered.house/nats-started-for" =>
+                   started_for(Keys.config(keys, @namespace, @now))
+               }
+             }
+           }
   end
 
-  test "a server it cannot restart is said" do
+  test "a restart that failed is tried again at the next pass" do
     keys = Keys.new()
-    mock_get(fn "ehos-nats-keys" -> {:ok, Keys.secret(keys, @namespace)} end)
-    mock_get(fn "ehos-nats-config" -> {:error, :not_found} end)
-    expect(KubeMock, :apply, fn @conn, _config -> :ok end)
-    assert Keys.ensure(@conn, @namespace, @now) == {:ok, keys}
+    test = self()
+
+    written =
+      Keys.config(keys, @namespace, @now, started_for(Keys.config(Keys.new(), @namespace, @now)))
 
     mock_get(fn "ehos-nats-keys" -> {:ok, Keys.secret(keys, @namespace)} end)
-    mock_get(fn "ehos-nats-config" -> {:ok, Keys.config(Keys.new(), @namespace, @now)} end)
-    expect(KubeMock, :apply, fn @conn, _config -> :ok end)
+    mock_get(fn "ehos-nats-config" -> {:ok, written} end)
 
     expect(KubeMock, :delete, fn @conn, "v1", "Pod", @namespace, "ehos-nats-0" ->
       {:error, {:forbidden, "pods is forbidden"}}
@@ -96,6 +114,40 @@ defmodule Ehos.Operator.Nats.KeysTest do
 
     assert Keys.ensure(@conn, @namespace, @now) ==
              {:error, "cannot restart ehos-nats-0: pods is forbidden"}
+
+    # The configuration is already written, and the server still not started for it.
+    mock_get(fn "ehos-nats-keys" -> {:ok, Keys.secret(keys, @namespace)} end)
+    mock_get(fn "ehos-nats-config" -> {:ok, written} end)
+    mock_restart(test, :ok)
+    mock_get(fn "ehos-nats-config" -> {:ok, written} end)
+    expect(KubeMock, :merge, fn @conn, ^written, _changes -> :ok end)
+
+    assert Keys.ensure(@conn, @namespace, @now) == {:ok, keys}
+    assert_received {:deleted, "ehos-nats-2"}
+  end
+
+  test "a configuration of another form is written again, and its reloader gives it to the server" do
+    keys = Keys.new()
+    test = self()
+
+    older =
+      put_in(
+        Keys.config(keys, @namespace, @now),
+        ["metadata", "annotations", "ehos.empowered.house/nats-config"],
+        "0"
+      )
+
+    mock_get(fn "ehos-nats-keys" -> {:ok, Keys.secret(keys, @namespace)} end)
+    mock_get(fn "ehos-nats-config" -> {:ok, older} end)
+
+    expect(KubeMock, :apply, fn @conn, config ->
+      send(test, {:applied, config})
+      :ok
+    end)
+
+    assert Keys.ensure(@conn, @namespace, @now) == {:ok, keys}
+    assert_received {:applied, config}
+    assert config == Keys.config(keys, @namespace, @now)
   end
 
   test "keys never show their seeds when inspected" do
@@ -173,6 +225,16 @@ defmodule Ehos.Operator.Nats.KeysTest do
     assert claims["iss"] == Nkey.public_key(keys.system_account)
     assert claims["sub"] == Nkey.public_key(user.seed)
     refute Keys.operator_user(keys, @now).seed == user.seed
+  end
+
+  defp started_for(config),
+    do: config["metadata"]["annotations"]["ehos.empowered.house/nats-started-for"]
+
+  defp mock_restart(test, answer) do
+    expect(KubeMock, :delete, 3, fn @conn, "v1", "Pod", @namespace, pod ->
+      send(test, {:deleted, pod})
+      if pod == "ehos-nats-0", do: answer, else: {:error, :not_found}
+    end)
   end
 
   defp mock_get(answer) do

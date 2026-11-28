@@ -1312,7 +1312,8 @@ right to end connections.
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
   it. `events.nats` in the chart's values changes these numbers. The operator makes the keys the
   server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
-  deleted, the operator makes new keys and restarts the server, which then trusts only the new keys. Uninstalling EHOS keeps the
+  deleted, the operator makes new keys at its next start and restarts the server, which then trusts
+  only the new keys. Uninstalling EHOS keeps the
   Secret and the volume.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
