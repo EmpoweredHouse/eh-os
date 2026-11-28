@@ -153,7 +153,7 @@ defmodule Ehos.Operator.Nats.JetStream do
     do: reply(Connector.current().request(connection, subject, body, @timeout))
 
   @doc """
-  The JSON object in `answer`, what `Ehos.Operator.Nats.Connector.request/4` answered, or a message
+  The JSON object in `answer`, what `c:Ehos.Operator.Nats.Connector.request/4` answered, or a message
   a person reads when it holds none.
   """
   @spec reply({:ok, binary()} | {:error, Connector.failure()}) ::
