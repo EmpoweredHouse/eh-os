@@ -19,7 +19,7 @@ both accepted on 27 November 2026.
 | 1 · `ehos.manifest/v10` carries publications and subscriptions, as authority | ☑ | [#1907](https://github.com/EmpoweredHouse/eh-os/issues/1907); [#1913](https://github.com/EmpoweredHouse/eh-os/pull/1913) |
 | 2 · `ehos_contract` writes the two keys | ☑ | [ehos_contract#702](https://github.com/EmpoweredHouse/ehos_contract/issues/702); [ehos_contract#704](https://github.com/EmpoweredHouse/ehos_contract/pull/704), released in ehos_contract v0.19.0 ([ehos_contract#705](https://github.com/EmpoweredHouse/ehos_contract/pull/705)) |
 | 3 · A deployment shows them, and the version in force grants them | ☑ | [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918); [#1922](https://github.com/EmpoweredHouse/eh-os/pull/1922) |
-| 4 · A promotion's reader check reads the subscriptions in force | ◐ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924) |
+| 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
 | 5 · The landscape shows what is in force | ☐ | |
 | 6 · The chart installs NATS, and the operator holds its keys | ☐ | |
 | 7 · An account per environment, with limits | ☐ | |
@@ -35,10 +35,12 @@ both accepted on 27 November 2026.
 application's publications and subscriptions as authority, and `ehos_contract_auth` 0.20.0, in
 ehos_contract v0.19.0, writes it. A deployment's and a promotion's review show the events, each
 EhosDeployment carries the publications and subscriptions of its version, and the environments API
-lists the events in force. No EHOS release reads v10 yet
+lists the events in force. A promotion's reader check counts the subscriptions in force as
+readers. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 4, [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924).
+**Next:** step 5: its issue is not opened yet. It takes in
+[#1926](https://github.com/EmpoweredHouse/eh-os/issues/1926), keeping each version's events once read.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
