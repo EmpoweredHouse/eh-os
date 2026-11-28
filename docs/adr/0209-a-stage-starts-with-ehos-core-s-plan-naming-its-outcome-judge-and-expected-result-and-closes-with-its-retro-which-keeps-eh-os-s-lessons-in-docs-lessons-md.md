@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-28
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos-tools T-33; ehos-tools plugins/ehos-core/skills/plan and retro at ehos-core-v0.1.0; CONTRIBUTING.md, "Where the work is recorded" and "From a step to `main`"; ehos_contract's step 2, EmpoweredHouse/ehos_contract#707]
 ---
 
