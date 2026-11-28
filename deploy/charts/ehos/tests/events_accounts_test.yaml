@@ -23,12 +23,12 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_NATS_STREAM_MAX_BYTES
-            value: "268435456"
+            value: "1073741824"
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_NATS_PRODUCTION_STREAMS
-            value: "8"
+            value: "4"
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -56,11 +56,11 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_NATS_STREAM_MAX_BYTES
-            value: "268435456"
+            value: "1073741824"
 
   - it: refuses a production account that would not fit the store on its own
     set:
-      events.accounts.production.streams: 100
+      events.accounts.production.streams: 10
     asserts:
       - failedTemplate:
           errorMessage: >-

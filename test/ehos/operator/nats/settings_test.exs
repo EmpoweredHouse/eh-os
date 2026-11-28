@@ -8,8 +8,8 @@ defmodule Ehos.Operator.Nats.SettingsTest do
   @env %{
     "EHOS_NATS_URL" => "tls://ehos-nats.ehos-system.svc.cluster.local:4222",
     "EHOS_NATS_STORE_BYTES" => "9663676416",
-    "EHOS_NATS_STREAM_MAX_BYTES" => "268435456",
-    "EHOS_NATS_PRODUCTION_STREAMS" => "8",
+    "EHOS_NATS_STREAM_MAX_BYTES" => "1073741824",
+    "EHOS_NATS_PRODUCTION_STREAMS" => "4",
     "EHOS_NATS_PRODUCTION_CONSUMERS" => "64",
     "EHOS_NATS_EPHEMERAL_STREAMS" => "1",
     "EHOS_NATS_EPHEMERAL_CONSUMERS" => "16"
@@ -23,17 +23,17 @@ defmodule Ehos.Operator.Nats.SettingsTest do
     settings = Ehos.NatsSettings.settings()
 
     assert Settings.limits(settings, "production") == %{
-             storage: 8 * 268_435_456,
-             streams: 8,
+             storage: 4 * 1_073_741_824,
+             streams: 4,
              consumers: 64,
-             stream_max_bytes: 268_435_456
+             stream_max_bytes: 1_073_741_824
            }
 
     assert Settings.limits(settings, "ephemeral") == %{
-             storage: 268_435_456,
+             storage: 1_073_741_824,
              streams: 1,
              consumers: 16,
-             stream_max_bytes: 268_435_456
+             stream_max_bytes: 1_073_741_824
            }
   end
 
@@ -63,7 +63,7 @@ defmodule Ehos.Operator.Nats.SettingsTest do
   end
 
   test "refuses limits under which one ephemeral environment's account would not fit the store" do
-    assert Settings.from_env(%{@env | "EHOS_NATS_EPHEMERAL_STREAMS" => "37"}) ==
+    assert Settings.from_env(%{@env | "EHOS_NATS_EPHEMERAL_STREAMS" => "10"}) ==
              {:error,
               "EHOS_NATS_EPHEMERAL_STREAMS times EHOS_NATS_STREAM_MAX_BYTES must fit " <>
                 "EHOS_NATS_STORE_BYTES: one ephemeral environment's account must fit the " <>

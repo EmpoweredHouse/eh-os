@@ -18,7 +18,8 @@ What runs today is the server, its keys and the environments' accounts, when an 
 turns events on: the chart installs the server, and the operator's replica that leads makes the
 keys it trusts and connects to it. The operator makes each environment's account, with the limits
 of its type, when it makes the environment, and removes it with its streams when the environment
-goes; an ephemeral environment whose account does not fit the server's store waits
+goes. An account that does not fit the server's store beside the others is not made: an
+ephemeral environment waits for it, and a production one is ready without it
 ([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). No stream, consumer
 or bus proxy exists yet, so no event crosses ([G-16](../../ADR.md#g-16)).
 

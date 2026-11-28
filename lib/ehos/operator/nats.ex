@@ -11,8 +11,9 @@ defmodule Ehos.Operator.Nats do
   logs each attempt that fails.
 
   Only the replica that leads acts, as only it runs the controllers that push accounts through the
-  connection (#1937): this waits until the operator's controllers run on its node, the process
-  named `:leader`, and stops its connection when they stop, until they run here again.
+  connection: this waits until the operator's controllers run on its node, the process named
+  `:leader`, which it looks for every second, and stops its connection when they stop, until they
+  run here again.
   """
 
   use GenServer
@@ -27,6 +28,10 @@ defmodule Ehos.Operator.Nats do
   # trust-manager's copy of the NATS CA's certificate in the operator's namespace, which the
   # connection checks the server against: the server's own Secret holds its private key too.
   @ca_config_map "ehos-nats-ca"
+
+  # How often a replica that does not lead looks whether it leads now, in milliseconds: the
+  # controllers push accounts at once when they start.
+  @leader_poll 1_000
 
   @doc "The name the connection is registered under."
   @spec connection() :: atom()
@@ -124,7 +129,7 @@ defmodule Ehos.Operator.Nats do
   defp start(state) do
     case Process.whereis(state.leader) do
       nil ->
-        Process.send_after(self(), :start, state.retry_after)
+        Process.send_after(self(), :start, min(state.retry_after, @leader_poll))
         {:noreply, state}
 
       leader ->

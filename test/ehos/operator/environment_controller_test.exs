@@ -590,21 +590,21 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   end
 
   # D-206 (#1949): once everything else is in place, the environment's account on the server for
-  # events; an ephemeral one with no room for it waits.
+  # events; an ephemeral one with no room for it waits, a production one does not.
   describe "its account for events (D-206)" do
     @describetag evidence: "D-206"
 
     setup do
-      keys = Keys.new()
       stub(Ehos.Operator.SettingsMock, :nats, fn -> Ehos.NatsSettings.settings() end)
-
-      %{keys: keys}
+      %{keys: Keys.new()}
     end
 
-    test "is made, and its storage kept in the status", %{keys: keys} do
+    test "is made, and the status this pass writes leaves its storage to its own writer", c do
       mock_resources(self())
-      mock_keys(keys)
+      mock_keys(c.keys)
+      mock_room({:ok, []})
       expect(KubeMock, :apply_status_as, fn _conn, _object, "ehos-operator-accounts" -> :ok end)
+      mock_account_lookup(c.keys, {:ok, ""})
 
       expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.CLAIMS.UPDATE", _jwt, 5_000 ->
         {:ok, ~s({"data":{"code":200}})}
@@ -612,23 +612,36 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       result = run(:add, environment(3, finalizers: [@finalizer]))
 
-      assert %{"status" => "True", "reason" => "Realised"} = ready(result)
-      assert %{"status" => "True", "reason" => "Made"} = condition(result, "EventsAccount")
-      assert status(result)["eventsAccountBytes"] == 8 * 268_435_456
+      assert ready(result) |> Map.take(["status", "reason"]) == %{
+               "status" => "True",
+               "reason" => "Realised"
+             }
+
+      assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "True",
+               "reason" => "Made",
+               "message" => "The environment's account on the server for events is in place."
+             }
+
+      refute Map.has_key?(status(result), "eventsAccountBytes")
     end
 
-    test "that NATS does not take leaves the environment ready, and says so", %{keys: keys} do
+    test "that NATS does not take leaves the environment ready, and says so", c do
       mock_resources(self())
-      mock_keys(keys)
-      expect(KubeMock, :apply_status_as, fn _conn, _object, "ehos-operator-accounts" -> :ok end)
+      mock_keys(c.keys)
+      mock_account_lookup(c.keys, {:error, :not_connected})
 
-      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.CLAIMS.UPDATE", _jwt, 5_000 ->
-        {:error, :not_connected}
-      end)
+      recorded =
+        put_in(environment(3, finalizers: [@finalizer]), ["status"], %{
+          "eventsAccountBytes" => 4 * 1_073_741_824
+        })
 
-      result = run(:add, environment(3, finalizers: [@finalizer]))
+      result = run(:add, recorded)
 
-      assert %{"status" => "True"} = ready(result)
+      assert ready(result) |> Map.take(["status", "reason"]) == %{
+               "status" => "True",
+               "reason" => "Realised"
+             }
 
       assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) == %{
                "status" => "False",
@@ -637,18 +650,21 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                  "The environment's account for events is not made: the operator is not " <>
                    "connected to NATS. The operator tries again."
              }
+
+      refute Map.has_key?(status(result), "eventsAccountBytes")
     end
 
-    test "that does not fit leaves an ephemeral environment not ready, saying why" do
+    test "that does not fit leaves an ephemeral environment not ready, saying why", c do
       stub(Ehos.Operator.SettingsMock, :nats, fn ->
-        Ehos.NatsSettings.settings(%{store_bytes: 268_435_456})
+        Ehos.NatsSettings.settings(%{store_bytes: 1_073_741_824})
       end)
 
       mock_resources(self())
+      mock_keys(c.keys)
 
-      expect(KubeMock, :list_namespace, fn _conn, _api, "EhosEnvironment", "ehos-system" ->
+      mock_room(
         {:ok, [%{"metadata" => %{"uid" => "another"}, "status" => %{"eventsAccountBytes" => 1}}]}
-      end)
+      )
 
       result =
         run(
@@ -659,51 +675,47 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert %{"status" => "False", "reason" => "NoRoomForEvents", "message" => message} =
                ready(result)
 
-      assert message =~ "The server for events has no room for this environment"
+      assert message ==
+               "The server for events has no room for this environment's account: it needs " <>
+                 "1024 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
+                 "It is made once another environment is removed."
+
+      assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) ==
+               %{"status" => "False", "reason" => "NoRoom", "message" => message}
+    end
+
+    test "that does not fit leaves a production environment ready, saying why", c do
+      stub(Ehos.Operator.SettingsMock, :nats, fn ->
+        Ehos.NatsSettings.settings(%{store_bytes: 1_073_741_824})
+      end)
+
+      mock_resources(self())
+      mock_keys(c.keys)
+      mock_room({:ok, []})
+
+      result = run(:add, environment(3, finalizers: [@finalizer]))
+
+      assert ready(result) |> Map.take(["status", "reason"]) == %{
+               "status" => "True",
+               "reason" => "Realised"
+             }
+
       assert %{"status" => "False", "reason" => "NoRoom"} = condition(result, "EventsAccount")
-      refute Map.has_key?(status(result), "eventsAccountBytes")
     end
 
-    test "goes before a removed environment's namespace, which waits for it", %{keys: keys} do
-      mock_namespace({:ok, our_namespace()})
-      mock_deployments({:ok, []})
-      mock_addresses("Ingress", @addresses, {:ok, []})
-      mock_addresses("Service", @addresses, {:ok, []})
-      mock_keys(keys)
-
-      lookup = "$SYS.REQ.ACCOUNT.#{Nkey.public_key(Keys.account(keys, @uid))}.CLAIMS.LOOKUP"
-
-      expect(ConnectorMock, :request, fn _connection, ^lookup, "", 5_000 -> {:ok, ""} end)
-      mock_namespace_deleted(self())
-
-      assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
-      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
-    end
-
-    test "goes before a removed environment is let go", %{keys: keys} do
-      mock_namespace({:error, :not_found})
-      mock_deployments({:ok, []})
-      mock_addresses("Ingress", @left, {:ok, []})
-      mock_addresses("Service", @left, {:ok, []})
-      mock_keys(keys)
-
-      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
-        {:error, :timeout}
-      end)
-
+    test "goes once a removed environment's namespace is gone, before it is let go", c do
       deleted = environment(2, finalizers: [@finalizer], deleting: true)
+
+      for answer <- [{:error, :timeout}, {:ok, ""}] do
+        mock_namespace({:error, :not_found})
+        mock_deployments({:ok, []})
+        mock_addresses("Ingress", @left, {:ok, []})
+        mock_addresses("Service", @left, {:ok, []})
+        mock_keys(c.keys)
+        mock_account_lookup(c.keys, answer)
+      end
+
       assert run(:reconcile, deleted).halted
-
-      mock_namespace({:error, :not_found})
-      mock_deployments({:ok, []})
-      mock_addresses("Ingress", @left, {:ok, []})
-      mock_addresses("Service", @left, {:ok, []})
-      mock_keys(keys)
-
-      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
-        {:ok, ""}
-      end)
-
       mock_put_finalizers([], :ok)
       assert run(:reconcile, deleted).halted
     end
@@ -928,6 +940,17 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                                          [@finalizer] ->
       :ok
     end)
+  end
+
+  defp mock_room(answer) do
+    expect(KubeMock, :list_namespace, fn _conn, _api, "EhosEnvironment", "ehos-system" ->
+      answer
+    end)
+  end
+
+  defp mock_account_lookup(keys, answer) do
+    lookup = "$SYS.REQ.ACCOUNT.#{Nkey.public_key(Keys.account(keys, @uid))}.CLAIMS.LOOKUP"
+    expect(ConnectorMock, :request, fn _connection, ^lookup, "", 5_000 -> answer end)
   end
 
   defp mock_keys(keys) do

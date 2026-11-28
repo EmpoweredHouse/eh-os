@@ -19,9 +19,10 @@ defmodule Ehos.Operator.EnvironmentController do
   Once the namespace is in place, and when the installation runs events, it makes the
   environment's NATS account (`Ehos.Operator.Nats.Accounts`, D-206) and says how that went in the
   condition `EventsAccount`. An ephemeral environment whose account does not fit the server's store
-  is `Ready: False` until it does; one whose account NATS did not take is ready all the same, since
-  nothing uses the account yet, and the account is tried again at the next pass. When the
-  environment is removed, its account goes before the object is let go.
+  is `Ready: False` until it does; a production one, or one whose account NATS did not take, is
+  ready all the same, since nothing uses the account yet, and the account is tried again at the
+  next pass. When the environment is removed, its account goes once its namespace is gone, before
+  the object is let go.
 
   The namespace is tied to the object by its uid (D-172): a namespace an earlier object of the same
   name left is not taken over, and the environment is not ready until it is gone. An object deleted
@@ -104,6 +105,7 @@ defmodule Ehos.Operator.EnvironmentController do
         )
         |> clamped(applied.held)
         |> account_condition(account)
+        |> without_storage()
         |> announce(action)
 
       {:error, axn, reason, message, applied} ->
@@ -113,6 +115,7 @@ defmodule Ehos.Operator.EnvironmentController do
         |> ready("False", reason, message)
         |> then(&if(applied, do: clamped(&1, applied.held), else: not_clamped(&1)))
         |> account_condition(account)
+        |> without_storage()
         |> announce(action, reason: reason, message: message)
     end
   end
@@ -139,17 +142,15 @@ defmodule Ehos.Operator.EnvironmentController do
 
   # D-206: the account is made once everything else is; an ephemeral environment with no room for
   # it waits.
-  defp with_account({:ok, axn, applied} = realised) do
-    case account(axn) do
-      {:no_room, message} = account ->
-        {{:error, axn, "NoRoomForEvents", message, applied}, account}
-
-      account ->
-        {realised, account}
-    end
-  end
+  defp with_account({:ok, axn, applied} = realised),
+    do: waits_for_room(realised, axn.resource["spec"]["type"], account(axn), applied)
 
   defp with_account(not_realised), do: {not_realised, :skipped}
+
+  defp waits_for_room({:ok, axn, _applied}, "ephemeral", {:no_room, message} = account, applied),
+    do: {{:error, axn, "NoRoomForEvents", message, applied}, account}
+
+  defp waits_for_room(realised, _type, account, _applied), do: {realised, account}
 
   defp account(axn) do
     case Settings.current().nats() do
@@ -160,19 +161,15 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp account_condition(axn, account) when account in [:off, :skipped], do: axn
 
-  # The storage the account was recorded with under the lock, kept by the pass's own status.
-  defp account_condition(axn, :ok) do
-    storage = Accounts.storage(Settings.current().nats(), axn.resource["spec"]["type"])
-
-    axn
-    |> Axn.update_status(&Map.put(&1, Accounts.storage_field(), storage))
-    |> condition(
-      "EventsAccount",
-      "True",
-      "Made",
-      "The environment's account on the server for events is in place."
-    )
-  end
+  defp account_condition(axn, :ok),
+    do:
+      condition(
+        axn,
+        "EventsAccount",
+        "True",
+        "Made",
+        "The environment's account on the server for events is in place."
+      )
 
   defp account_condition(axn, {:no_room, message}),
     do: condition(axn, "EventsAccount", "False", "NoRoom", message)
@@ -188,6 +185,11 @@ defmodule Ehos.Operator.EnvironmentController do
       "The environment's account for events is not made: #{message}. The operator tries again."
     )
   end
+
+  # The account's storage has one writer, `Ehos.Operator.Nats.Accounts`, under its lock: the status
+  # this pass writes leaves it out, or it would take it over with the value it read when it began.
+  defp without_storage(axn),
+    do: Axn.update_status(axn, &Map.delete(&1, Accounts.storage_field()))
 
   defp realised(axn, applied, :ok), do: {:ok, axn, applied}
 

@@ -324,7 +324,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert values["events"] == %{
                "enabled" => true,
                "nats" => %{"storageSize" => "1Gi"},
-               "streams" => %{"maxBytes" => 67_108_864}
+               "streams" => %{"maxBytes" => 8_388_608}
              }
 
       # #919: an environment's container that asks for no CPU gets 10m, its other defaults the

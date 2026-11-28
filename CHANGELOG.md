@@ -34,9 +34,9 @@ GitHub (`docs/releases.md`).
 
 - With events on, EHOS's operator gives each environment an account on the NATS server, with limits
   from the chart's `events.streams` and `events.accounts`, and removes it, with what it stored,
-  when the environment is removed. A production environment always gets its account. An ephemeral
-  environment whose account does not fit the server's store waits, and says why, until another one
-  is removed (#1949).
+  when the environment is removed. An account that does not fit the server's store beside the
+  others is made once another environment is removed: an ephemeral environment waits for it, and
+  says why; a production environment is ready without it, and says so (#1949).
 
 - A promotion that stops publishing an event is refused when another application's version in force
   in production subscribes to it, also when that application's deployments carry no description of

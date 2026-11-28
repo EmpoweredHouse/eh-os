@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.EnvironmentTeardown do
   @moduledoc """
-  Takes an environment's namespace down: its addresses in `ehos-addresses` first, then its NATS
-  account with its streams when the installation runs events (D-206), then the namespace, which takes everything in it, once no deployment that may run there names the
+  Takes an environment's namespace down: its addresses in `ehos-addresses` first, then the
+  namespace, which takes everything in it, once no deployment that may run there names the
   environment (D-100).
 
   `Ehos.Operator.EnvironmentController` does it for an object it holds with its finalizer, and for
@@ -61,6 +61,10 @@ defmodule Ehos.Operator.EnvironmentTeardown do
       deployments_left?(conn, name, before) ->
         :ok
 
+      # D-206: its account first, while the namespace's label still names its object's uid.
+      account_removed(conn, name, uid(namespace)) != :ok ->
+        :ok
+
       true ->
         Logger.info("The environment #{name} is gone, and its namespace with it.")
         # One not torn down is logged, and tried again at the next pass.
@@ -71,6 +75,9 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   end
 
   defp ephemeral?(namespace), do: type(namespace) == "ephemeral"
+
+  defp uid(namespace),
+    do: get_in(namespace, ["metadata", "labels", Environment.environment_uid_label()])
 
   defp type(namespace),
     do:
@@ -155,10 +162,7 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   """
   @spec torn_down(K8s.Conn.t(), String.t(), map()) :: :ok | :error
   def torn_down(conn, name, namespace) do
-    uid = get_in(namespace, ["metadata", "labels", Environment.environment_uid_label()])
-
     with :ok <- addresses_removed(conn, name, namespace),
-         :ok <- account_removed(conn, name, uid),
          do: namespace_deleted(conn, namespace["metadata"])
   end
 
@@ -168,28 +172,25 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   `:error`, logged, to try again at the next pass.
   """
   @spec account_removed(K8s.Conn.t(), String.t(), String.t() | nil) :: :ok | :error
-  def account_removed(conn, name, uid) do
-    case {Settings.current().nats(), uid} do
-      {nil, _uid} ->
-        :ok
+  def account_removed(conn, name, uid),
+    do: account_removed(conn, name, uid, Settings.current().nats())
 
-      # A namespace from before its uid label: no account was made from a uid it does not carry.
-      {_nats, nil} ->
-        :ok
+  defp account_removed(_conn, _name, _uid, nil), do: :ok
 
-      {nats, uid} ->
-        case Accounts.remove(conn, Ehos.Cluster.namespace(), uid, nats, DateTime.utc_now()) do
-          :ok ->
-            :ok
+  # A namespace from before its uid label: no account was made from a uid it does not carry.
+  defp account_removed(_conn, _name, nil, _nats), do: :ok
 
-          {:error, message} ->
-            Logger.warning(
-              "Environment #{name}: cannot remove its account for events: #{message}"
-            )
+  defp account_removed(conn, name, uid, nats) do
+    conn
+    |> Accounts.remove(Ehos.Cluster.namespace(), uid, nats, DateTime.utc_now())
+    |> account_result(name)
+  end
 
-            :error
-        end
-    end
+  defp account_result(:ok, _name), do: :ok
+
+  defp account_result({:error, message}, name) do
+    Logger.warning("Environment #{name}: cannot remove its account for events: #{message}")
+    :error
   end
 
   @doc """

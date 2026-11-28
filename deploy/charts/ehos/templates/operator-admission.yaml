@@ -904,17 +904,25 @@ spec:
       expression: >-
         variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
   validations:
-    # Whether it is the operator's, and which environment it is, stay as they were. managed-by is
+    # Whether it is the operator's, which environment it is, of which object and of which type, stay
+    # as they were. managed-by is
     # a common label, which Helm and others set to their own names: only its value ehos-operator
     # is the operator's. On a CREATE there is no old namespace, so neither may be given.
     - expression: >-
         (variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator') ==
           variables.environment &&
         variables.newLabels[?'ehos.empowered.house/environment'].orValue('') ==
-          variables.oldLabels[?'ehos.empowered.house/environment'].orValue('')
+          variables.oldLabels[?'ehos.empowered.house/environment'].orValue('') &&
+        variables.newLabels[?'ehos.empowered.house/environment-uid'].orValue('') ==
+          variables.oldLabels[?'ehos.empowered.house/environment-uid'].orValue('') &&
+        variables.newLabels[?'ehos.empowered.house/environment-type'].orValue('') ==
+          variables.oldLabels[?'ehos.empowered.house/environment-type'].orValue('')
       message: >-
         Only EHOS's operator sets or removes a namespace's app.kubernetes.io/managed-by=ehos-operator,
-        and sets, changes or removes its ehos.empowered.house/environment label.
+        and sets, changes or removes its ehos.empowered.house/environment,
+        ehos.empowered.house/environment-uid and ehos.empowered.house/environment-type labels: the
+        operator deletes a namespace, and an environment's account for events, by them (D-172,
+        D-206).
       reason: Forbidden
     - expression: >-
         !variables.environment ||

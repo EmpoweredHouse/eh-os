@@ -236,7 +236,7 @@ makes and removes an environment's account, and an ephemeral environment that do
 
 In each environment, the operator makes one stream per publishing application, of
 `<application>.>`, with file storage, a maximum age and size (chart values, 7 days by default,
-and step 7's `events.streams.maxBytes`, 256 MiB) and the oldest discarded first. It makes one durable pull consumer per subscribing
+and step 7's `events.streams.maxBytes`, 1 GiB) and the oldest discarded first. It makes one durable pull consumer per subscribing
 application, versioned name and engine consumer granted there, from what is in force, delivering
 what is published from then on, with a bound on unacknowledged messages, and deletes it when the
 grant is dropped. A consumer's NATS name encodes its three parts so that two triples never share

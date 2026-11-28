@@ -1664,9 +1664,6 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 ehos-governance-internal
 {{- end -}}
 
-{{- /*
-D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent` of `storageSize`.
-*/ -}}
 {{- /* D-206: the limits of the accounts the operator makes for environments, checked, as JSON:
 each a whole number above 0, and one account of each type within the store. */ -}}
 {{- define "ehos.natsAccounts" -}}
@@ -1693,6 +1690,9 @@ each a whole number above 0, and one account of each type within the store. */ -
 {{- toJson $result -}}
 {{- end -}}
 
+{{- /*
+D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent` of `storageSize`.
+*/ -}}
 {{- define "ehos.natsStoreBytes" -}}
 {{- $nats := .Values.events.nats -}}
 {{- $size := toString $nats.storageSize -}}

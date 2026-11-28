@@ -794,14 +794,14 @@ events:
   # environment's account holds its streams times this, and every account together must fit
   # `nats.storageSize` times `nats.storePercent` (D-206).
   streams:
-    maxBytes: 268435456
+    maxBytes: 1073741824
   # -- How many streams, one for each application that publishes, and consumers, one for each
-  # engine consumer that takes a granted event, an environment's account may have. A production
-  # environment always gets its account; an ephemeral one whose account does not fit the store
-  # waits until another one is removed.
+  # engine consumer that takes a granted event, an environment's account may have. An account that
+  # does not fit beside the others is made once another environment is removed; an ephemeral
+  # environment waits for it, a production one does not.
   accounts:
     production:
-      streams: 8
+      streams: 4
       consumers: 64
     ephemeral:
       streams: 1
