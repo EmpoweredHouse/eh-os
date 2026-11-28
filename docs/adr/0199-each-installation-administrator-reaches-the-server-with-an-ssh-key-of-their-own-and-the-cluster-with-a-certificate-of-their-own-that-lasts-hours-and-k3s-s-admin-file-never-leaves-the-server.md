@@ -63,6 +63,30 @@ named, how a workstation knows which administrator it is, and when `tunnel` stil
   `k3s.yaml`", "a kubeconfig copied off a workstation works for 12 hours at most" and "the
   inventory's `:own` for the kubeconfig ("Keep it to yourself") becomes true".
 
+*Amended on 28 November 2026
+([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836#issuecomment-7237890042)), as the
+user decided:* step 3 of "Existing installations" is withdrawn, and `ehosctl` no longer has
+`server rotate-client-ca`.
+
+- **Why.** The API server's port 6443 is open on no provider, and reached only through SSH to the
+  server (`deploy/tofu/*/main.tf`). A copy of the shared `system:masters` certificate therefore
+  reaches the API server from a workstation only for a person who still logs in over SSH, and
+  that person has root on the server, which a rotation does not take away. Steps 1 and 2 end that:
+  `admin remove` ends the person's SSH, and with it their tunnel. The rotation was a process in
+  root shell that undid itself on failure, and each fix to it opened new states that could fail.
+- **What stays true of a copy.** It is valid for up to a year wherever the API server answers: on
+  the server, and from inside the cluster, as from a workload. A person who left can use it only
+  from there, and only with a way in that they left behind, which "Consequences" already says a
+  rotation does not end. When a person who left is not trusted, the answer is a new server, as
+  [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
+  says, or a rotation of the client CA by hand with `k3s certificate rotate-ca`, after a snapshot
+  of the disk.
+- **What it changes.** "Existing installations" ends with step 2. Under "Confirmation", the check
+  after the client CA's rotation goes. `ehosctl server admin list` and `ehosctl doctor` no longer
+  report a rotation, and `admin remove` no longer names one as what ends a copy. The sentences
+  that say the shared certificate ends in step 3 now read: it ends for a person once their SSH
+  key no longer reaches the server.
+
 Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
 and [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
 what `ehosctl server tunnel` writes, and who is on the server's SSH.
