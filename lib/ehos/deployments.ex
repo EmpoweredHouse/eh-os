@@ -1684,7 +1684,28 @@ defmodule Ehos.Deployments do
           no_active_deployment: [String.t()],
           no_documents: [String.t()],
           unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
-          hidden_applications: non_neg_integer()
+          hidden_applications: non_neg_integer(),
+          events: [landscape_events()]
+        }
+
+  @typedoc """
+  The events of one publisher the reader may see there, in a landscape (D-41): each of its names,
+  `:in_force` with its fields (`"name: type"`) and `idempotent_on`, or `:declared` by its
+  documents alone, with neither; its readers the reader may see, `:granted` or `:declared`; and
+  how many applications the reader may not see are granted it.
+  """
+  @type landscape_events :: %{
+          application: String.t(),
+          publications: [
+            %{
+              name: String.t(),
+              state: :in_force | :declared,
+              fields: [String.t()] | nil,
+              idempotent_on: [String.t()] | nil,
+              readers: [%{application: String.t(), state: :granted | :declared}],
+              hidden_readers: non_neg_integer()
+            }
+          ]
         }
 
   @doc """
@@ -1701,7 +1722,10 @@ defmodule Ehos.Deployments do
   read, in `unread_versions` with that version, as is one drawn from documents of another version.
   The applications with an `active` deployment there that `scope` may not see are counted, and not
   named (D-137): those D-98 lets the environment hold, so in an ephemeral environment only its own
-  application. The documents are `Ehos.Landscape`'s (D-134). Nothing is recorded.
+  application. The documents are `Ehos.Landscape`'s (D-134). `events` says, for each publisher
+  `scope` may see there, which of its events are in force and which only declared, and who reads
+  each (D-41, D-137 as D-41 amends it): the readers `scope` may see by name, also one with no box,
+  and a count of the granted readers it may not see. Nothing is recorded.
   """
   @spec landscape_of_environment(
           Scope.t() | nil | {:held, [Authority.scope()]},

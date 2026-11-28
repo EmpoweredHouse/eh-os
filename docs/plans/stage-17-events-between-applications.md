@@ -20,7 +20,7 @@ both accepted on 27 November 2026.
 | 2 · `ehos_contract` writes the two keys | ☑ | [ehos_contract#702](https://github.com/EmpoweredHouse/ehos_contract/issues/702); [ehos_contract#704](https://github.com/EmpoweredHouse/ehos_contract/pull/704), released in ehos_contract v0.19.0 ([ehos_contract#705](https://github.com/EmpoweredHouse/ehos_contract/pull/705)) |
 | 3 · A deployment shows them, and the version in force grants them | ☑ | [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918); [#1922](https://github.com/EmpoweredHouse/eh-os/pull/1922) |
 | 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
-| 5 · The landscape shows what is in force | ☐ | |
+| 5 · The landscape shows what is in force | ◐ | [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929) |
 | 6 · The chart installs NATS, and the operator holds its keys | ☐ | |
 | 7 · An account per environment, with limits | ☐ | |
 | 8 · Streams and durable consumers from what is in force | ☐ | |
@@ -39,7 +39,7 @@ lists the events in force. A promotion's reader check counts the subscriptions i
 readers. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 5: its issue is not opened yet. It takes in
+**Next:** step 5, [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929), which takes in
 [#1926](https://github.com/EmpoweredHouse/eh-os/issues/1926), keeping each version's events once read.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs

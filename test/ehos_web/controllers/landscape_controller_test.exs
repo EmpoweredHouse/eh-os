@@ -60,6 +60,72 @@ defmodule EhosWeb.LandscapeControllerTest do
     |> get("/api/v1/environments/#{name}/landscape")
   end
 
+  # D-41: the events of a publisher the caller may see, with who reads them.
+  @tag evidence: "D-41"
+  test "answers the events in force, their fields and their readers", c do
+    eventful =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> rename_manifest_v2("issuer")
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [
+        %{"name" => "issuer.issued.v1", "fields" => [%{"name" => "id", "type" => "id"}]}
+      ])
+
+    reader =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> rename_manifest_v2("reader")
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["needs", "subscribes"], [
+        %{"name" => "issuer.issued.v1", "consumers" => ["reader.books:inbox:issued"]}
+      ])
+
+    for manifest <- [eventful, reader] do
+      {:ok, deployment} =
+        Deployments.deploy(
+          Scope.for_person(c.administrator),
+          c.target,
+          @image,
+          Jason.encode!(manifest)
+        )
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+    end
+
+    assert json_response(landscape(c.conn, c.administrator, c.target.name), 200)["events"] == [
+             %{
+               "application" => "issuer",
+               "publications" => [
+                 %{
+                   "name" => "issuer.issued.v1",
+                   "state" => "in_force",
+                   "fields" => ["id: id"],
+                   "idempotent_on" => [],
+                   "readers" => [%{"application" => "reader", "state" => "granted"}],
+                   "hidden_readers" => 0
+                 }
+               ]
+             },
+             # Declared by ledger's documents alone, from the setup.
+             %{
+               "application" => "ledger",
+               "publications" => [
+                 %{
+                   "name" => "ledger.month.booked.v1",
+                   "state" => "declared",
+                   "fields" => nil,
+                   "idempotent_on" => nil,
+                   "readers" => [],
+                   "hidden_readers" => 0
+                 }
+               ]
+             }
+           ]
+  end
+
   test "answers the landscape and what is said beside it", c do
     conn = landscape(c.conn, c.administrator, c.target.name)
 

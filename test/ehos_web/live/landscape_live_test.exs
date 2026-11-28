@@ -19,6 +19,7 @@ defmodule EhosWeb.LandscapeLiveTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.{SettingsImpl, SettingsMock}
   alias Ehos.Repo
 
   @moduletag evidence: "D-123"
@@ -50,9 +51,16 @@ defmodule EhosWeb.LandscapeLiveTest do
     Map.merge(c, %{ledger: ledger})
   end
 
-  defp deploy(c, name, documents, state) do
-    manifest = @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name)
+  defp deploy(c, name, documents, state),
+    do:
+      deploy_manifest(
+        c,
+        @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name),
+        documents,
+        state
+      )
 
+  defp deploy_manifest(c, manifest, documents, state) do
     {:ok, deployment} =
       Deployments.deploy(c.admin, c.target, @image, Jason.encode!(manifest), documents: documents)
 
@@ -169,6 +177,63 @@ defmodule EhosWeb.LandscapeLiveTest do
       assert has_element?(view, "#landscape-none")
       refute has_element?(view, "#landscape-environment-form")
     end
+  end
+
+  # D-41, D-137 as D-41 amends it: beside the picture, which events are in force and who reads
+  # them, the readers the person may not see counted.
+  @tag evidence: "D-41"
+  test "lists the events in force and declared, their readers, and how many it hides", c do
+    publisher =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> rename_manifest_v2("issuer")
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [
+        %{"name" => "issuer.issued.v1", "fields" => [%{"name" => "id", "type" => "id"}]}
+      ])
+
+    issuer =
+      deploy_manifest(c, publisher, [domain_graph("issuer", ["issuer.voided.v1"], [])], :active)
+
+    # D-143: room for five applications, more than the chart's ephemeral quota has.
+    room = %{"requests.cpu" => "8", "requests.memory" => "32Gi", "limits.memory" => "64Gi"}
+
+    stub(SettingsMock, :ephemeral, fn ->
+      Map.merge(SettingsImpl.ephemeral(), %{quota: room, ceiling: room})
+    end)
+
+    subscriber =
+      @v2
+      |> File.read!()
+      |> Jason.decode!()
+      |> rename_manifest_v2("granted-one")
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["needs", "subscribes"], [
+        %{"name" => "issuer.issued.v1", "consumers" => ["granted-one.books:inbox:issued"]}
+      ])
+
+    deploy_manifest(c, subscriber, [], :active)
+
+    person = person_fixture()
+    bind_role(person, "ehos.application_administrator", {:application, issuer.application_id})
+    {:ok, view, _html} = open(c.conn, person, c.target)
+
+    assert has_element?(view, ~s|[id="landscape-event-issuer.issued.v1"][data-state="in_force"]|)
+    assert has_element?(view, ~s|[id="landscape-event-issuer.voided.v1"][data-state="declared"]|)
+
+    assert has_element?(view, ~s|[id="landscape-event-issuer.issued.v1-hidden"][data-count="1"]|)
+
+    refute render(view) =~ "granted-one"
+
+    {:ok, view, _html} = open(c.conn, c.administrator, c.target)
+
+    assert has_element?(
+             view,
+             ~s|[id="landscape-event-issuer.issued.v1-reader-granted-one"][data-state="granted"]|
+           )
+
+    refute has_element?(view, ~s|[id="landscape-event-issuer.issued.v1-hidden"]|)
   end
 
   test "draws every application its reader sees, and links each to its page", c do

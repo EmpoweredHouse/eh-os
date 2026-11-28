@@ -8,7 +8,7 @@ defmodule EhosWeb.LandscapeController do
 
   | Status | When |
   | --- | --- |
-  | 200 | `environment`; `landscape`, the document `ehos_contract_graph`'s canvas draws, whose `nodes.application` are the applications whose `active` deployment carried no document EHOS reads, each a box nothing describes; `deployments`, the deployment each drawn application's box comes from, by application, whose documents `GET /api/v1/applications/:name/deployments/:id/graph` lists; and `beside`, what the picture leaves out or does not say: `no_active_deployment`; `no_documents`, the applications whose `active` deployment carried no documents, drawn as boxes nothing describes and named here for `ehosctl`; `unread_versions` (each application with the versions of the format EHOS did not read); `hidden_applications`, how many applications with an `active` deployment there the caller may not see, none of them named, of those the environment may hold, an ephemeral environment its own application's alone; and `quiet_domains`, always empty, since every domain has a box, kept for `ehosctl` 0.23.0 and earlier, which require it |
+  | 200 | `environment`; `landscape`, the document `ehos_contract_graph`'s canvas draws, whose `nodes.application` are the applications whose `active` deployment carried no document EHOS reads, each a box nothing describes; `deployments`, the deployment each drawn application's box comes from, by application, whose documents `GET /api/v1/applications/:name/deployments/:id/graph` lists; `events`, for each publisher the caller may see there, each of its names, `state` `in_force` with its `fields` and `idempotent_on` or `declared` by its documents alone with both null, its `readers` the caller may see, each `granted` or `declared`, and `hidden_readers`, how many applications the caller may not see are granted it, none named (D-41); and `beside`, what the picture leaves out or does not say: `no_active_deployment`; `no_documents`, the applications whose `active` deployment carried no documents, drawn as boxes nothing describes and named here for `ehosctl`; `unread_versions` (each application with the versions of the format EHOS did not read); `hidden_applications`, how many applications with an `active` deployment there the caller may not see, none of them named, of those the environment may hold, an ephemeral environment its own application's alone; and `quiet_domains`, always empty, since every domain has a box, kept for `ehosctl` 0.23.0 and earlier, which require it |
   | 403 | The caller may see no application there, or names no environment and holds `ehos.application.deploy` and `ehos.application.register` nowhere at the whole platform; recorded as `deployment.read`, so a name is not learned by asking |
   | 404 | No environment has that name, to a caller who holds either at the whole platform |
 
@@ -65,11 +65,12 @@ defmodule EhosWeb.LandscapeController do
           environment: environment.name,
           landscape: landscape.landscape,
           deployments: landscape.deployments,
+          events: landscape.events,
           # #900: every domain has a box, so none is left out for being quiet; ehosctl 0.23.0
           # and earlier refuse an answer without the list.
           beside:
             landscape
-            |> Map.drop([:landscape, :drawn, :deployments])
+            |> Map.drop([:landscape, :drawn, :deployments, :events])
             |> Map.put(:quiet_domains, [])
         })
     end

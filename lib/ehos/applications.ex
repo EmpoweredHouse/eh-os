@@ -39,7 +39,7 @@ defmodule Ehos.Applications do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Scope}
-  alias Ehos.Applications.{Application, EhosYaml, HostsKept, Manifest, ManifestVersion}
+  alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion, VersionsKept}
   alias Ehos.Applications.VersionInForce
   alias Ehos.Audit
   alias Ehos.Authority
@@ -910,7 +910,9 @@ defmodule Ehos.Applications do
   # poller asks for them each pass.
   def egress_in_force(pairs) when is_list(pairs) do
     in_force = version_ids_in_force(pairs)
-    hosts = in_force |> Map.values() |> Enum.uniq() |> HostsKept.hosts(&egress_of_versions/1)
+
+    hosts =
+      VersionsKept.kept(:hosts, in_force |> Map.values() |> Enum.uniq(), &egress_of_versions/1)
 
     Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(hosts, version_id)} end)
   end
@@ -938,23 +940,18 @@ defmodule Ehos.Applications do
   `environment_id`, the integration events that version publishes, as `t:described_publication/0`,
   and the names of those of other applications it subscribes to (D-41), from its authority form:
   what is granted there. An application whose version names neither is left out. By the
-  application's name. Only those applications' versions are read.
+  application's name. Only those applications' versions are read, each decoded once on a node
+  (`Ehos.Applications.VersionsKept`).
   """
   @spec events_in_force(Ecto.UUID.t(), [Ecto.UUID.t()]) :: [events_in_force()]
   def events_in_force(_environment_id, []), do: []
 
   def events_in_force(environment_id, application_ids) do
     environment_id
-    |> versions_in_force(dynamic([f], f.application_id in ^application_ids))
-    |> Enum.map(fn {application, version} ->
-      authority = ManifestVersion.authority(version)
-
-      %{
-        application_id: application.id,
-        application: application.name,
-        publishes: described_publications(authority, Map.keys(publications(authority))),
-        subscribes: Enum.sort(subscriptions(authority))
-      }
+    |> events_of_in_force(dynamic([f], f.application_id in ^application_ids))
+    |> Enum.map(fn {application, events} ->
+      %{application_id: application.id, application: application.name}
+      |> Map.merge(events)
     end)
     |> Enum.reject(&(&1.publishes == [] and &1.subscribes == []))
   end
@@ -974,39 +971,63 @@ defmodule Ehos.Applications do
   def subscribers_in_force(environment_id, application_id, prefix) do
     # D-175: a utility service's manifest subscribes to nothing, so its version is not decoded.
     environment_id
-    |> versions_in_force(
+    |> events_of_in_force(
       dynamic([f, a], f.application_id != ^application_id and a.kind != :service)
     )
-    |> Enum.map(fn {application, version} ->
+    |> Enum.map(fn {application, events} ->
       subscribed =
-        for name <- version |> ManifestVersion.authority() |> subscriptions(),
+        for name <- events.subscribes,
             String.starts_with?(name, prefix),
             into: MapSet.new(),
             do: name
 
-      %{application: %{id: application.id, name: application.name}, subscribed: subscribed}
+      %{application: application, subscribed: subscribed}
     end)
     |> Enum.reject(&(MapSet.size(&1.subscribed) == 0))
   end
 
-  # Each application with a version in force in the environment that `where` admits, with that
-  # version, by the application's name.
-  defp versions_in_force(environment_id, where) do
-    Repo.all(
-      from f in VersionInForce,
-        join: a in assoc(f, :application),
-        join: v in assoc(f, :manifest_version),
-        where: f.environment_id == ^environment_id,
-        where: ^where,
-        order_by: a.name,
-        select: {a, v}
-    )
+  # Each application with a version in force in the environment that `where` admits, as `%{id,
+  # name}`, with the events of that version, by the application's name: only the versions' ids are
+  # read here, and a version is decoded once on a node.
+  defp events_of_in_force(environment_id, where) do
+    in_force =
+      Repo.all(
+        from f in VersionInForce,
+          join: a in assoc(f, :application),
+          where: f.environment_id == ^environment_id,
+          where: ^where,
+          order_by: a.name,
+          select: {%{id: a.id, name: a.name}, f.manifest_version_id}
+      )
+
+    events =
+      VersionsKept.kept(
+        :events,
+        in_force |> Enum.map(&elem(&1, 1)) |> Enum.uniq(),
+        &events_of_versions/1
+      )
+
+    for {application, version_id} <- in_force, do: {application, Map.fetch!(events, version_id)}
   end
 
+  defp events_of_versions(version_ids),
+    do:
+      Map.new(authorities_of(version_ids), fn {id, authority} ->
+        {id,
+         %{
+           publishes: described_publications(authority, Map.keys(publications(authority))),
+           subscribes: Enum.sort(subscriptions(authority))
+         }}
+      end)
+
   defp egress_of_versions(version_ids),
+    do: Map.new(authorities_of(version_ids), fn {id, authority} -> {id, egress(authority)} end)
+
+  # The authority form of each version in `version_ids`, by id.
+  defp authorities_of(version_ids),
     do:
       Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
-      |> Map.new(&{&1.id, &1 |> ManifestVersion.authority() |> egress()})
+      |> Map.new(&{&1.id, ManifestVersion.authority(&1)})
 
   # The id of the version in force for each pair that has one: over every application ×
   # environment the pairs name, then only where a pair asks.
