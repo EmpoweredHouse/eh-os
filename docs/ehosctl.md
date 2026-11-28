@@ -32,7 +32,7 @@ words, starting with "None:".
 | GET | /api/v1/applications/:name/environments/:environment/deployments | EmpoweredHouse/ehos-tools#150, for `ehosctl deploy` to follow its deployment; `ehosctl apps history` (EmpoweredHouse/ehos-tools#366) |
 | GET | /api/v1/applications/:name/environments/:environment/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs` |
 | GET | /api/v1/applications/:name/environments/:environment/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --follow` |
-| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel`; its answer names the schema of the application, which `ehosctl` sets as `search_path`, and says in `ends_with_role_binding` whether the end of a role binding in production sets the session's end, which `ehosctl` says after EmpoweredHouse/ehos-tools#1164 |
+| POST | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db connect` and `ehosctl db tunnel`; its answer names the schema of the application, which `ehosctl` sets as `search_path`, and says in `ends_with_role_binding` whether the end of a role binding in production sets the session's end, which `ehosctl` says from 0.52.0 on (EmpoweredHouse/ehos-tools#1164) |
 | GET | /api/v1/applications/:name/environments/:environment/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions` |
 | GET | /api/v1/sessions | EmpoweredHouse/ehos-tools#924, `ehosctl db sessions --mine` |
 | GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening; its answer names the schema of the application, as the answer that opens it does |
@@ -114,7 +114,7 @@ words, starting with "None:".
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
 | GET | /api/v1/me/applications | `ehosctl apps`, `ehosctl call`, `ehosctl credential` |
-| GET | /api/v1/me/roles | `ehosctl roles`; the end of a role binding to a production environment's data, `expires_at`, waits for EmpoweredHouse/ehos-tools#1164 (D-203) |
+| GET | /api/v1/me/roles | `ehosctl roles`, which says when a role binding to a production environment's data ends, `expires_at`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | GET | /api/v1/me/terminals | `ehosctl terminals` |
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
@@ -133,8 +133,8 @@ words, starting with "None:".
 | GET | /api/v1/resources | `ehosctl resources list` |
 | GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
-| GET | /api/v1/role-bindings | `ehosctl role-bindings list`; the end and the reason of a role binding to a production environment's data, `expires_at` and `reason`, wait for EmpoweredHouse/ehos-tools#1164 (D-203) |
-| POST | /api/v1/role-bindings | `ehosctl role-bindings bind`; `duration` and `reason`, for a role binding to a production environment's data, wait for `--for` and `--reason` in EmpoweredHouse/ehos-tools#1164 (D-203) |
+| GET | /api/v1/role-bindings | `ehosctl role-bindings list`, which shows the end and the reason of a role binding to a production environment's data, `expires_at` and `reason`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
+| POST | /api/v1/role-bindings | `ehosctl role-bindings bind`; `duration` and `reason`, for a role binding to a production environment's data, are its `--for` and `--reason`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
 | GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
 | GET | /api/v1/role-bindings/roles | `ehosctl role-bindings roles` |

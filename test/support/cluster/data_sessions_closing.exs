@@ -6,8 +6,8 @@
 # session's end broadcast on, and opens the repository itself, as Ehos.Release does. It prints one
 # line, `DATA_SESSIONS_CLOSING <json>`.
 #
-# Everything goes through the functions the console calls, so each is decided and recorded as it
-# is there:
+# Everything but `"shorten"` goes through the functions the console calls, so each is decided and
+# recorded as it is there:
 #
 # - `"people"`, with `run` (a number unique to the test run) and `people`, a map of a name to the
 #   role it is bound on ledger, `"ehos.data_reader"`, `"ehos.data_writer"` or `nil` for none, and
@@ -19,14 +19,21 @@
 # - `"end"`, with `session_id`: that session ended by the administrator, who manages role
 #   bindings everywhere, through `Ehos.DataAccess.end_session/2`, the function the console's
 #   **End data session** calls. Prints the session's state and why it ended.
-# - `"records"`, with `person_ids`: every `data.session.open` and `data.session.end` whose actor
-#   or subject is one of them, oldest first, and every data session of theirs as the governance
-#   plane keeps it, every column. The test looks for passwords in both.
+# - `"shorten"`, with `person_id` and `seconds`: the end of that person's role binding of
+#   `ehos.data_reader` in production moved to `seconds` from now (D-203, #1930). The shortest end a
+#   person can give is an hour (`invalid_duration`), so the end is moved in the database, as the
+#   unit tests of a shortened role binding move it, with no lock and no record. Prints the new end
+#   and the role binding's reason.
+# - `"records"`, with `person_ids`: every `data.session.open`, `data.session.end` and
+#   `role_binding.expire` whose actor or subject is one of them, oldest first, and every data
+#   session of theirs as the governance plane keeps it, every column. The test looks for passwords
+#   in both.
 
 alias Ehos.Accounts
 alias Ehos.Accounts.Scope
 alias Ehos.Applications
 alias Ehos.Audit.Event
+alias Ehos.Authority.RoleBinding
 alias Ehos.Credentials.Keys
 alias Ehos.DataAccess
 alias Ehos.DataAccess.Session
@@ -131,6 +138,26 @@ end
         "end" ->
           ended.(admin, given.session_id)
 
+        "shorten" ->
+          production =
+            Environments.get_environment_by_name("production") ||
+              raise "there is no production"
+
+          ends = DateTime.add(DateTime.utc_now(:second), given.seconds, :second)
+
+          {1, [binding]} =
+            Repo.update_all(
+              from(b in RoleBinding,
+                where:
+                  b.principal_id == ^given.person_id and b.role == "ehos.data_reader" and
+                    b.environment_id == ^production.id,
+                select: b
+              ),
+              set: [expires_at: ends]
+            )
+
+          %{expires_at: binding.expires_at, reason: binding.reason}
+
         "records" ->
           ids = given.person_ids
 
@@ -138,7 +165,11 @@ end
             Repo.all(
               from e in Event,
                 where:
-                  e.action in ["data.session.open", "data.session.end"] and
+                  e.action in [
+                    "data.session.open",
+                    "data.session.end",
+                    "role_binding.expire"
+                  ] and
                     (e.actor_id in ^ids or e.subject_id in ^ids),
                 order_by: [asc: e.occurred_at]
             )

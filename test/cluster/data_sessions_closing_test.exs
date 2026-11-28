@@ -19,7 +19,12 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   #    and channel binding required, and selects;
   # 7. an opening, a refusal and an end are in the audit record, and the session's password is in
   #    nothing EHOS keeps, returns or logs;
-  # 8. no role of an instance, but the instance's own, holds a privilege on more than one schema.
+  # 8. no role of an instance, but the instance's own, holds a privilege on more than one schema;
+  # 9. a session in production ends with the role binding it is held through (D-203, #1930): a
+  #    person who manages role bindings binds a reader `ehos.data_reader` there with
+  #    `ehosctl role-bindings bind --for … --reason …`, the reader holds a connection through
+  #    `ehosctl db connect`, the role binding is shortened, and with the governance plane stopped,
+  #    at the session's moved end the keeper ends the connection and a new sign-in is refused.
   #
   # The people are invited, given passwords and bound through the functions the console calls
   # (test/support/cluster/data_sessions_closing.exs), and sign in with `ehosctl login`
@@ -69,7 +74,9 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     "expiring-lo" => "ehos.data_reader",
     "ended" => "ehos.data_reader",
     "client" => "ehos.data_reader",
-    "audited" => "ehos.data_reader"
+    "audited" => "ehos.data_reader",
+    "manager" => "ehos.application_administrator",
+    "shortened" => nil
   }
   @elsewhere ["elsewhere"]
 
@@ -502,6 +509,159 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     end
   end
 
+  # How far from now point 9 moves the reader's role binding's end: room for the watch to move the
+  # session's end, the operator to apply it to the session's role, and the governance plane to stop,
+  # whose pod's 30 s grace bounds it. Each wait counts its attempts, not seconds, and an attempt
+  # runs a command besides its second's pause.
+  @shortened_s 240
+  # What psql shows when the keeper ends its connection (pg_terminate_backend), and the marker
+  # point 9's PSQLRC echoes once psql has connected.
+  @terminated "terminating connection due to administrator command"
+  @connected "shortened-connected"
+
+  @tag evidence: "D-203"
+  test "9. a session in production ends with its shortened role binding: with the governance plane stopped, the keeper ends its connection and a new sign-in is refused",
+       c do
+    reader = c.ids["shortened"]
+    terminal = c.terminals["shortened"]
+    reason = "To check that a data session ends with its role binding (D-203)"
+
+    # Bound as a person who manages role bindings there binds it, with an end and a reason.
+    %{"role_binding" => bound} =
+      json!(c.terminals["manager"], [
+        "role-bindings",
+        "bind",
+        "ehos.data_reader",
+        "--to",
+        reader,
+        "--app",
+        "ledger",
+        "--env",
+        "production",
+        "--for",
+        "1h",
+        "--reason",
+        reason
+      ])
+
+    assert %{"role" => "ehos.data_reader", "reason" => ^reason, "expires_at" => bound_end} = bound
+    assert_in_delta DateTime.diff(at!(bound_end), DateTime.utc_now()), 3_600, 120
+
+    dir = Path.join(System.tmp_dir!(), "data-closing-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    client =
+      relay_stand_in!(
+        "data-closing-shortened-#{System.unique_integer([:positive])}",
+        @instance,
+        dir
+      )
+
+    # psql holds its connection in a statement that outlasts the session. Through the tunnel: with
+    # the governance plane stopped, the gateway keeps an open tunnel to the end it was given when
+    # it opened, half an hour on, so only the keeper ends the connection at the moved end.
+    rc = Path.join(terminal.dir, "psqlrc-shortened")
+
+    File.write!(rc, """
+    \\pset pager off
+    SELECT 'user:' || current_user;
+    \\echo #{@connected}
+    SELECT pg_sleep(900);
+    """)
+
+    on_exit(fn -> File.rm(rc) end)
+    port = pty!(terminal, ["--ttl", "30m"], rc)
+    shown = read_pty(port, "", fn seen -> seen =~ "\n#{@connected}" end)
+
+    {id, user} =
+      with true <- shown =~ "\n#{@connected}",
+           [_all, id] <- Regex.run(~r/Opened the data session ([0-9a-f-]{36}) /, shown),
+           [_all, user] <- Regex.run(~r/user:(\w+)/, shown) do
+        {id, user}
+      else
+        _other -> flunk("ehosctl db connect did not connect:\n#{shown(shown)}")
+      end
+
+    session = %{user: user, password: password!(terminal, id)}
+
+    # Its own end first, the role binding's an hour on.
+    assert %{"ends_with_role_binding" => false} = listed!(terminal, id)
+    {output, status} = sign_in_on(client, session)
+    assert status == 0, "#{user} did not sign in before the role binding was shortened: #{output}"
+
+    %{"expires_at" => shortened, "reason" => ^reason} =
+      governance_eval!(@script, @marker,
+        action: "shorten",
+        person_id: reader,
+        seconds: @shortened_s
+      )
+
+    # The session ends 10 s before its role binding: Ehos.DataAccess's clock margin, which this
+    # repeats, so a change of the margin times out both waits below.
+    ends = shortened |> at!() |> DateTime.add(-10, :second)
+
+    await("the session's end did not move to its role binding's", 60, fn ->
+      listed = listed!(terminal, id)
+      listed["ends_with_role_binding"] and same_second?(at!(listed["expires_at"]), ends)
+    end)
+
+    primary = primary!(@instance)
+
+    await("#{user} on #{@instance} did not take the moved end as its VALID UNTIL", 90, fn ->
+      case superuser!(primary, valid_until(user)) do
+        "" -> false
+        epoch -> abs(String.to_integer(epoch) - DateTime.to_unix(ends)) <= 1
+      end
+    end)
+
+    replicas = platform_replicas!(["governance"])
+    on_exit(fn -> start_platform!(replicas) end)
+    stop_platform!(replicas)
+
+    assert DateTime.compare(DateTime.utc_now(), ends) == :lt,
+           "the governance plane took until after the session's end to stop"
+
+    waited = DateTime.diff(ends, DateTime.utc_now(), :millisecond) + @keeper_ms
+    {output, ended_at} = shown_at!(port, shown, @terminated, max(waited, @keeper_ms))
+
+    # Not before its end, nor later than a sweep of the keeper after it, as in point 4.
+    assert DateTime.diff(ended_at, ends, :millisecond) >= -2_000,
+           "#{user}'s connection ended #{DateTime.diff(ends, ended_at)} s before its end"
+
+    assert DateTime.diff(ended_at, ends, :millisecond) <= @keeper_ms,
+           "#{user}'s connection ended #{DateTime.diff(ended_at, ends)} s after its end:\n#{shown(output)}"
+
+    if Port.info(port), do: Port.command(port, "\\q\n")
+
+    await("#{user} still had a connection after its end", div(@keeper_ms, 1000), fn ->
+      superuser!(primary, backends_of(user)) == "0"
+    end)
+
+    {output, status} = sign_in_on(client, session)
+    assert status != 0, "#{user} signed in after its end: #{output}"
+    assert output =~ "password authentication failed", output
+
+    start_platform!(replicas)
+
+    # Once the governance plane runs again, the role binding is removed and the session recorded
+    # as expired.
+    await("the role binding was not removed, or the session not recorded as expired", 300, fn ->
+      %{"events" => events} = records([reader])
+
+      Enum.any?(
+        events,
+        &(&1["action"] == "role_binding.expire" and &1["subject_id"] == reader and
+            &1["details"]["reason"] == reason)
+      ) and
+        Enum.any?(
+          events,
+          &(&1["action"] == "data.session.end" and &1["details"]["role"] == user and
+              &1["details"]["reason"] == "expired")
+        )
+    end)
+  end
+
   ## ehosctl db connect in a pseudo-terminal
 
   # `db connect` runs psql on its terminal, so it runs in `script`'s pseudo-terminal. psql runs
@@ -513,7 +673,20 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   defp db_connect(terminal, flags, statements) do
     rc = Path.join(terminal.dir, "psqlrc-#{System.unique_integer([:positive])}")
     File.write!(rc, "\\pset pager off\n" <> statements <> "\\echo #{@done}\n")
+    port = pty!(terminal, flags, rc)
 
+    try do
+      shown = read_pty(port, "", fn seen -> seen =~ "\n#{@done}" end)
+      if Port.info(port), do: Port.command(port, "\\q\n")
+      read_pty(port, shown, fn _seen -> false end) |> String.replace("\r\n", "\n")
+    after
+      File.rm(rc)
+    end
+  end
+
+  # `ehosctl db connect` with `flags` in `script`'s pseudo-terminal, psql reading the PSQLRC `rc`;
+  # the port that takes what the terminal shows. It is ended when the test ends.
+  defp pty!(terminal, flags, rc) do
     args = [terminal.binary, "db", "connect" | @app ++ flags]
 
     script_args =
@@ -539,14 +712,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     {:os_pid, os_pid} = Port.info(port, :os_pid)
     # Its command line names the binary, which another process that took its number does not.
     on_exit(fn -> stop_program(os_pid, terminal.binary) end)
-
-    try do
-      shown = read_pty(port, "", fn seen -> seen =~ "\n#{@done}" end)
-      if Port.info(port), do: Port.command(port, "\\q\n")
-      read_pty(port, shown, fn _seen -> false end) |> String.replace("\r\n", "\n")
-    after
-      File.rm(rc)
-    end
+    port
   end
 
   # What the terminal showed, until `done?` holds or `script` exits; a session opens within
@@ -560,6 +726,23 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
         {^port, {:exit_status, _status}} -> seen
       after
         180_000 -> flunk("ehosctl db connect showed nothing for 180 s:\n#{shown(seen)}")
+      end
+    end
+  end
+
+  # What the terminal showed until it showed `text`, and when, within `ms`.
+  defp shown_at!(port, seen, text, ms) do
+    if seen =~ text do
+      {seen, DateTime.utc_now()}
+    else
+      receive do
+        {^port, {:data, data}} -> shown_at!(port, seen <> data, text, ms)
+        {^port, {:exit_status, status}} -> flunk("script exited #{status}:\n#{shown(seen)}")
+      after
+        ms ->
+          flunk(
+            "the terminal did not show #{inspect(text)} within #{div(ms, 1000)} s:\n#{shown(seen)}"
+          )
       end
     end
   end
@@ -694,6 +877,32 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       _other -> flunk("ehosctl db sessions --mine does not list #{id} with its end")
     end
   end
+
+  # The session as `ehosctl db sessions --mine --json` lists it.
+  defp listed!(terminal, id) do
+    %{"sessions" => sessions} = json!(terminal, ["db", "sessions", "--mine"])
+
+    Enum.find(sessions, &(&1["id"] == id)) ||
+      flunk("ehosctl db sessions --mine does not list #{id}")
+  end
+
+  # The password `ehosctl db connect` wrote for the session `id`, in the password file it keeps in
+  # the terminal's state directory while the command runs (Ehosctl.SessionFiles).
+  defp password!(terminal, id) do
+    {"EHOSCTL_STATE_DIR", state} = List.keyfind(terminal.env, "EHOSCTL_STATE_DIR", 0)
+
+    case Path.wildcard(Path.join(state, "**/data-sessions/*-#{id}.pgpass")) do
+      [passfile] -> passfile |> File.read!() |> String.trim_trailing() |> pgpass_password()
+      found -> flunk("ehosctl db connect kept #{length(found)} password files for #{id}, not one")
+    end
+  end
+
+  defp at!(iso8601) do
+    {:ok, at, _offset} = DateTime.from_iso8601(iso8601)
+    at
+  end
+
+  defp same_second?(one, other), do: abs(DateTime.diff(one, other, :millisecond)) < 1_000
 
   # The last field of a line of a password file, `host:port:database:user:password`, each with
   # `\` and `:` escaped by a `\`.
@@ -893,6 +1102,11 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       "SELECT count(*) FROM pg_stat_activity a JOIN pg_roles r ON r.oid = a.usesysid " <>
         "WHERE r.rolname = #{sql_literal(role)} AND a.application_name = #{sql_literal(@held)}"
 
+  defp valid_until(role),
+    do:
+      "SELECT extract(epoch FROM rolvaliduntil)::bigint FROM pg_roles " <>
+        "WHERE rolname = #{sql_literal(role)}"
+
   defp backends_of(role),
     do:
       "SELECT count(*) FROM pg_stat_activity a JOIN pg_roles r ON r.oid = a.usesysid " <>
@@ -924,8 +1138,8 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
 
   ## The platform
 
-  defp platform_replicas! do
-    for component <- ["governance", "operator"], into: %{} do
+  defp platform_replicas!(components \\ ["governance", "operator"]) do
+    for component <- components, into: %{} do
       target = ["-n", namespace(), "deployment/ehos-#{component}"]
 
       {component,

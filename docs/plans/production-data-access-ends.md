@@ -22,12 +22,12 @@ steps 1, 3 and 4 feed.
 | 2 · Only an unended role binding of the two data roles opens production's data | ☑ | [#1887](https://github.com/EmpoweredHouse/eh-os/issues/1887), [#1888](https://github.com/EmpoweredHouse/eh-os/pull/1888) |
 | 3 · Ended role bindings are removed, and a session never outlives its role binding | ☑ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
 | 4 · The console | ☑ | [#1891](https://github.com/EmpoweredHouse/eh-os/issues/1891), [#1894](https://github.com/EmpoweredHouse/eh-os/pull/1894) |
-| 5 · The cluster end to end | ☐ | |
+| 5 · The cluster end to end | ◐ | [#1930](https://github.com/EmpoweredHouse/eh-os/issues/1930) |
 | 6 · The architecture, the pages and the changelog | ☐ | |
 
 **Current:** step 4 is done, in [#1894](https://github.com/EmpoweredHouse/eh-os/pull/1894). The console shows when each role binding to a production environment's data ends, and its reason on the role bindings page; a person who manages role bindings there extends it from its row; a data session that ends with its role binding says so; `GET /api/v1/me/roles` gives `expires_at`.
 
-**Next:** step 5, which waits for a release of `ehosctl` with [EmpoweredHouse/ehos-tools#1164](https://github.com/EmpoweredHouse/ehos-tools/issues/1164). Steps 1 to 4 are merged and can go into one release of EHOS. Ask the user before a step starts: this plan may run on another computer.
+**Next:** step 5, in [#1930](https://github.com/EmpoweredHouse/eh-os/issues/1930), with `ehosctl` 0.53.0; 0.52.0 is the first release with [EmpoweredHouse/ehos-tools#1164](https://github.com/EmpoweredHouse/ehos-tools/issues/1164). Steps 1 to 4 are merged and can go into one release of EHOS. Ask the user before a step starts: this plan may run on another computer.
 
 Steps 1, 2 and 3 each depend on the one before, and go into one release of EHOS: after step 2 alone,
 a session can outlive its role binding's end by up to one check of the data gateway, and after
