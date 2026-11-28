@@ -40,7 +40,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     ]
 
     assert ensure(c, environment([]), deployments) ==
-             {:ok, %{streams: ["billing"], consumers: 2, waiting: 0, lost: []}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 2,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
 
     assert_received {:connected_as, jwt}
     assert {:ok, claims} = NatsJwt.verify(jwt)
@@ -54,7 +62,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
-  test "makes a new grant's consumer on a stream already there, to take what comes from then on",
+  # A grant is in force from when its deployment is written, and its consumer is made at the
+  # environment's next pass: what was published in between reaches it.
+  test "makes a new grant's consumer on a stream already there, from minutes before the pass",
        c do
     account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
     mock_keys_and_ca(c.keys)
@@ -65,10 +75,18 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     ]
 
     assert ensure(c, environment(["billing"]), deployments) ==
-             {:ok, %{streams: ["billing"], consumers: 1, waiting: 0, lost: []}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
 
     assert FakeJetStream.writes(account) == [
-             {:create_consumer, "billing", consumer("office", @ledger, "new")}
+             {:create_consumer, "billing", consumer("office", @ledger, :recent)}
            ]
   end
 
@@ -86,7 +104,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     ]
 
     assert ensure(c, environment(["billing"]), deployments) ==
-             {:ok, %{streams: ["billing"], consumers: 1, waiting: 0, lost: []}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
 
     assert FakeJetStream.writes(account) == []
   end
@@ -113,7 +139,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     ]
 
     assert ensure(c, environment(["billing", "shop"]), deployments) ==
-             {:ok, %{streams: ["billing"], consumers: 1, waiting: 0, lost: []}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
 
     assert FakeJetStream.writes(account) == [
              {:delete_stream, "shop"},
@@ -133,7 +167,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       )
 
     assert ensure(c, environment(["billing"]), [leaving]) ==
-             {:ok, %{streams: [], consumers: 0, waiting: 0, lost: []}}
+             {:ok, %{published: [], streams: [], consumers: 0, waiting: 0, lost: [], refused: []}}
 
     assert FakeJetStream.writes(account) == [{:delete_stream, "billing"}]
   end
@@ -149,7 +183,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     ]
 
     assert ensure(c, environment(["billing"]), deployments) ==
-             {:ok, %{streams: ["billing"], consumers: 1, waiting: 0, lost: ["billing"]}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: ["billing"],
+                refused: []
+              }}
 
     assert FakeJetStream.writes(account) == [
              {:create_stream, stream("billing")},
@@ -163,7 +205,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     mock_keys_and_ca(c.keys)
 
     assert ensure(c, environment(["billing"]), [deployment("billing", publishes: [@invoices])]) ==
-             {:ok, %{streams: ["billing"], consumers: 0, waiting: 0, lost: []}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 0,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
 
     assert FakeJetStream.writes(account) == [{:update_stream, stream("billing")}]
   end
@@ -180,10 +230,18 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     ]
 
     assert ensure(c, environment(["billing"]), deployments) ==
-             {:ok, %{streams: ["billing"], consumers: 1, waiting: 1, lost: []}}
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 1,
+                lost: [],
+                refused: []
+              }}
 
     assert FakeJetStream.writes(account) == [
-             {:create_consumer, "billing", consumer("office", @invoices, @ledger, "new")}
+             {:create_consumer, "billing", consumer("office", @invoices, @ledger, :recent)}
            ]
   end
 
@@ -191,7 +249,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     deployments = [deployment("office", subscribes: %{@invoices => [@ledger]})]
 
     assert ensure(c, environment([]), deployments) ==
-             {:ok, %{streams: [], consumers: 0, waiting: 1, lost: []}}
+             {:ok, %{published: [], streams: [], consumers: 0, waiting: 1, lost: [], refused: []}}
   end
 
   test "reads every page of names the server answers", c do
@@ -200,17 +258,135 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     mock_keys_and_ca(c.keys)
 
     assert ensure(c, environment(names), []) ==
-             {:ok, %{streams: [], consumers: 0, waiting: 0, lost: []}}
+             {:ok, %{published: [], streams: [], consumers: 0, waiting: 0, lost: [], refused: []}}
 
     assert FakeJetStream.writes(account) == Enum.map(names, &{:delete_stream, &1})
   end
 
-  test "stops at a request NATS refuses, saying what and why", c do
-    FakeJetStream.stub(%{}, refuse: "$JS.API.STREAM.CREATE")
+  test "says each request NATS refuses, and goes on with the rest", c do
+    FakeJetStream.stub(%{}, refuse: "$JS.API.STREAM.CREATE.billing")
     mock_keys_and_ca(c.keys)
 
-    assert ensure(c, environment([]), [deployment("billing", publishes: [@invoices])]) ==
-             {:error, "NATS did not make the stream billing: insufficient resources"}
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("shop", publishes: ["shop.order_placed.v2"])
+    ]
+
+    assert ensure(c, environment([]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing", "shop"],
+                streams: ["shop"],
+                consumers: 0,
+                waiting: 0,
+                lost: [],
+                refused: ["NATS did not make the stream billing: insufficient resources"]
+              }}
+  end
+
+  # #1954's review: with the chart's 1 stream for an ephemeral environment, a second publisher's
+  # stream is refused, and the first one's subscribers still get their consumers.
+  test "makes the consumers of the streams there when the account refuses another stream", c do
+    account = FakeJetStream.stub(%{}, max_streams: 1)
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger], "shop.order_placed.v2" => [@ledger]}
+      ),
+      deployment("shop", publishes: ["shop.order_placed.v2"])
+    ]
+
+    assert ensure(c, environment([]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing", "shop"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 1,
+                lost: [],
+                refused: ["NATS did not make the stream shop: maximum number of streams reached"]
+              }}
+
+    assert FakeJetStream.writes(account) == [
+             {:create_stream, stream("billing")},
+             {:create_consumer, "billing", consumer("office", @ledger, "all")}
+           ]
+  end
+
+  # #1954's review: an account at its limit has room for a grant that moved only once the consumer
+  # of the grant dropped is deleted, whichever stream either is on.
+  test "deletes the consumers of dropped grants before it makes any, at the account's limit", c do
+    order = "shop.order_placed.v2"
+
+    account =
+      FakeJetStream.stub(
+        %{
+          "billing" => {stream("billing"), []},
+          "shop" => {stream("shop"), [Streams.consumer_name("office", order, @ledger)]}
+        },
+        max_consumers: 1
+      )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("shop", publishes: [order]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert ensure(c, environment(["billing", "shop"]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing", "shop"],
+                streams: ["billing", "shop"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
+
+    assert FakeJetStream.writes(account) == [
+             {:delete_consumer, "shop", Streams.consumer_name("office", order, @ledger)},
+             {:create_consumer, "billing", consumer("office", @ledger, :recent)}
+           ]
+  end
+
+  # #1954's review: a pass that remakes a lost stream and is then refused a consumer still says
+  # the stream was lost, and records it.
+  test "says a lost stream, and records the streams there, when NATS refuses a consumer", c do
+    FakeJetStream.stub(%{}, refuse: "$JS.API.CONSUMER.CREATE")
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{streams: ["billing"], consumers: 0, lost: ["billing"], refused: [refused]}} =
+             ensure(c, environment(["billing"]), deployments)
+
+    assert refused =~ "NATS did not make the consumer"
+  end
+
+  # #1954's review: a stream deleted in a pass that NATS then refuses something is not recorded,
+  # so its return is not taken for a loss.
+  test "records no stream it deleted, also when NATS refuses something after", c do
+    FakeJetStream.stub(%{"shop" => {stream("shop"), []}}, refuse: "$JS.API.STREAM.CREATE")
+    mock_keys_and_ca(c.keys)
+
+    assert ensure(c, environment(["shop"]), [deployment("billing", publishes: [@invoices])]) ==
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: [],
+                consumers: 0,
+                waiting: 0,
+                lost: [],
+                refused: ["NATS did not make the stream billing: insufficient resources"]
+              }}
   end
 
   test "says that NATS refused the connection as the account", c do
@@ -294,17 +470,23 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       "num_replicas" => 1
     }
 
-  defp consumer(application, event \\ @invoices, engine_consumer, deliver),
-    do: %{
+  defp consumer(application, event \\ @invoices, engine_consumer, deliver) do
+    %{
       "durable_name" => Streams.consumer_name(application, event, engine_consumer),
       "filter_subject" => event,
-      "deliver_policy" => deliver,
       "ack_policy" => "explicit",
       "ack_wait" => 30_000_000_000,
       "max_ack_pending" => 1_000,
       "max_deliver" => -1,
       "replay_policy" => "instant"
     }
+    |> Map.merge(delivery(deliver))
+  end
+
+  defp delivery("all"), do: %{"deliver_policy" => "all"}
+
+  defp delivery(:recent),
+    do: %{"deliver_policy" => "by_start_time", "opt_start_time" => "2026-11-28T11:55:00Z"}
 
   defp mock_keys_and_ca(keys) do
     %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS test CA", [])

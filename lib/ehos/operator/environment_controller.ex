@@ -49,6 +49,8 @@ defmodule Ehos.Operator.EnvironmentController do
   @environment_uid Environment.environment_uid_label()
   # The streams the server lost, each with when the operator found it so (D-206).
   @lost "eventsStreamsLost"
+  # How many of NATS's refusals the condition quotes.
+  @refusals_shown 3
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -245,27 +247,43 @@ defmodule Ehos.Operator.EnvironmentController do
       |> Map.put(Streams.recorded_field(), result.streams)
       |> put_lost(lost)
     end)
-    |> condition("EventsStreams", "True", "Made", streams_message(result, lost))
+    |> streams_condition(result.refused, streams_message(result, lost))
     |> lost_event(result.lost)
   end
 
-  defp streams_status(axn, {:error, message}) do
-    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: streams: #{message}")
+  defp streams_status(axn, {:error, message}), do: streams_condition(axn, [message], "")
+
+  defp streams_condition(axn, [], message),
+    do: condition(axn, "EventsStreams", "True", "Made", message)
+
+  defp streams_condition(axn, refused, message) do
+    shown = Enum.take(refused, @refusals_shown)
+
+    more =
+      if length(refused) > @refusals_shown,
+        do: "; and #{length(refused) - @refusals_shown} more",
+        else: ""
+
+    why = Enum.join(shown, "; ") <> more
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: streams: #{why}")
 
     condition(
       axn,
       "EventsStreams",
       "False",
       "NotMade",
-      "The environment's streams for events are not all made: #{message}. The operator tries again."
+      String.trim(
+        "The environment's streams for events are not all made: #{why}. " <>
+          "The operator tries again. #{message}"
+      )
     )
   end
 
-  # The losses recorded before, of streams still there, and this pass's, at `now`.
+  # The losses recorded before, of applications that still publish, and this pass's, at `now`.
   defp lost(resource, result, now) do
     before =
       for %{"stream" => stream} = loss <- get_in(resource, ["status", @lost]) || [],
-          stream in result.streams and stream not in result.lost,
+          stream in result.published and stream not in result.lost,
           do: loss
 
     Enum.sort_by(before ++ Enum.map(result.lost, &%{"stream" => &1, "at" => now}), & &1["stream"])
@@ -294,15 +312,16 @@ defmodule Ehos.Operator.EnvironmentController do
     do:
       " The server lost the stream of " <>
         Enum.map_join(lost, ", ", &"#{&1["stream"]} at #{&1["at"]}") <>
-        ", and it was made again: reset those publishers' relays, so they publish their logs again."
+        ", which the operator makes again: reset those publishers' relays, so they publish " <>
+        "their logs again."
 
   # Published on any pass: a loss is found by a periodic one.
   defp lost_event(axn, []), do: axn
 
   defp lost_event(axn, lost) do
     message =
-      "The server for events lost the stream of #{Enum.join(lost, ", ")}, and it was made " <>
-        "again: reset those publishers' relays, so they publish their logs again."
+      "The server for events lost the stream of #{Enum.join(lost, ", ")}, which the operator " <>
+        "makes again: reset those publishers' relays, so they publish their logs again."
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
     Axn.failure_event(axn, reason: "StreamsLost", message: message)

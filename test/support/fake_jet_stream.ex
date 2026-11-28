@@ -59,12 +59,28 @@ defmodule Ehos.FakeJetStream do
   def streams(account), do: Agent.get(account, & &1.streams)
 
   defp answer(%{opts: opts} = state, subject, body) do
-    if opts[:refuse] && String.starts_with?(subject, opts[:refuse]) do
-      {{:ok, ~s({"error":{"code":500,"description":"insufficient resources"}})}, state}
-    else
-      handle(String.split(subject, "."), body, state)
+    cond do
+      opts[:refuse] && String.starts_with?(subject, opts[:refuse]) ->
+        {refusal("insufficient resources"), state}
+
+      String.starts_with?(subject, "$JS.API.STREAM.CREATE.") and
+          map_size(state.streams) >= Keyword.get(opts, :max_streams, 1024) ->
+        {refusal("maximum number of streams reached"), state}
+
+      String.starts_with?(subject, "$JS.API.CONSUMER.CREATE.") and
+          consumers(state) >= Keyword.get(opts, :max_consumers, 1024) ->
+        {refusal("maximum consumers limit reached"), state}
+
+      true ->
+        handle(String.split(subject, "."), body, state)
     end
   end
+
+  defp consumers(state),
+    do: state.streams |> Map.values() |> Enum.map(&map_size(&1.consumers)) |> Enum.sum()
+
+  defp refusal(description),
+    do: {:ok, Jason.encode!(%{"error" => %{"code" => 400, "description" => description}})}
 
   defp handle(["$JS", "API", "STREAM", "NAMES"], body, state),
     do: page(Map.keys(state.streams), "streams", body, state)

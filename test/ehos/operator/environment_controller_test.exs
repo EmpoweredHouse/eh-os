@@ -764,14 +764,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       assert condition(result, "EventsStreams")["message"] ==
                "1 stream and 0 durable consumers are in place. The server lost the stream of " <>
-                 "billing at #{at}, and it was made again: reset those publishers' relays, so " <>
-                 "they publish their logs again."
+                 "billing at #{at}, which the operator makes again: reset those publishers' " <>
+                 "relays, so they publish their logs again."
 
       assert [%{reason: "StreamsLost", event_type: :Warning, message: message}] = events(result)
 
       assert message ==
-               "The server for events lost the stream of billing, and it was made again: reset " <>
-                 "those publishers' relays, so they publish their logs again."
+               "The server for events lost the stream of billing, which the operator makes " <>
+                 "again: reset those publishers' relays, so they publish their logs again."
     end
 
     test "keeps a loss recorded while its stream is there, and drops it with the stream", c do
@@ -810,25 +810,43 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
          [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]})]}
       )
 
-      result =
-        run(
-          :add,
-          environment(3,
-            finalizers: [@finalizer],
-            status: Map.put(@account, "eventsStreams", ["billing"])
-          )
-        )
+      result = run(:add, environment(3, finalizers: [@finalizer], status: @account))
 
       assert ready(result)["status"] == "True"
-      assert status(result)["eventsStreams"] == ["billing"]
+      assert status(result)["eventsStreams"] == []
 
       assert condition(result, "EventsStreams") |> Map.take(["status", "reason", "message"]) == %{
                "status" => "False",
                "reason" => "NotMade",
                "message" =>
                  "The environment's streams for events are not all made: NATS did not make the " <>
-                   "stream billing: insufficient resources. The operator tries again."
+                   "stream billing: insufficient resources. The operator tries again. 0 streams " <>
+                   "and 0 durable consumers are in place."
              }
+    end
+
+    # #1954's review: a loss stays recorded until its stream is made again, also through passes
+    # that NATS refuses it.
+    test "keeps a loss recorded while its stream is not made again", c do
+      mock_with_account(c.keys, %{}, refuse: "$JS.API.STREAM.CREATE")
+
+      mock_deployments(
+        {:ok, [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => []}]})]}
+      )
+
+      lost = [%{"stream" => "billing", "at" => "2026-11-27T10:00:00Z"}]
+
+      result =
+        run(
+          :reconcile,
+          environment(3,
+            finalizers: [@finalizer],
+            status: Map.merge(@account, %{"eventsStreams" => [], "eventsStreamsLost" => lost})
+          )
+        )
+
+      assert status(result)["eventsStreamsLost"] == lost
+      assert events(result) == []
     end
 
     test "are not asked for while its account is not made", c do
