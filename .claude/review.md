@@ -101,6 +101,13 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+- **A change to a procedure** changes how work is planned, reviewed, described or looked back on.
+  It moves the `ref` in `.claude/settings.json`, or changes this file or `CONTRIBUTING.md`, "Where
+  the work is recorded", "From a step to `main`" or "Commits and pull requests". Until the benchmark
+  that ehos-tools' T-33 describes is merged, "How it was tested" has the line
+  `No benchmark exists yet.` Until the benchmark holds cases for them, the two reviews and the user
+  alone judge a change to `retro` or `plan`, or to this repository's part of them. The same line
+  says so.
 
 This repository has no `review section` check (#1162). Fill in "Review" all the same.
 

@@ -10,6 +10,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | --- | --- |
 | What is being built right now, and what is the next step? | The current plan in `docs/plans/` — read its **Status / handoff** first. Between stages there is none: the status line of `docs/ROADMAP.md` names the next stage, whose first step is to write its plan |
 | Why and how was a step done, and what is left of it? | Its GitHub issue (label `step`, under the stage's milestone), linked from the plan's table; how to run a step through one: the `ehos-dev:stage-issue` skill |
+| How does a stage or a plan start and close? | The `ehos-core:plan` skill writes the plan, with the outcome, the judge and what is expected; the `ehos-core:retro` skill checks the work against them when it closes and sends each lesson to its owner. `CONTRIBUTING.md`, "From a step to `main`", has eh-os's part (D-209) |
 | Where does each kind of record go? | `CONTRIBUTING.md`, "Where the work is recorded" |
 | What is EHOS and why? | `docs/VISION.md`, `docs/ARCHITECTURE.md` |
 | Why was something decided? | `docs/adr/README.md`, the index of every record with its area (D-01–D-23 are in `docs/ADR.md`); a smaller decision is a comment on its step's issue |

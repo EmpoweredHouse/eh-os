@@ -27,11 +27,12 @@ them goes stale, so each place links to the next instead.
 | Place | The question it answers | When it changes |
 | --- | --- | --- |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Which stages, in what order, and which one is current? | When a stage starts or closes |
-| A stage's plan in [docs/plans/](docs/plans/) | Where is this stage, and which step is next? Its steps, a few lines each before they start, and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
+| A stage's plan in [docs/plans/](docs/plans/) | What is this stage for, and which step is next? Its outcome, its judge and what is expected; its steps, a few lines each before they start; and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
 | A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed by the pull request that says `Closes #N`, or by hand after its closing comment when the work was merged in another repository |
 | A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed. Named as the roadmap names the stage (`Stage 9 · Browser sign-in through EHOS`), its description linking the plan | Created with the stage's plan, closed with the stage |
 | [docs/adr/](docs/adr/README.md) | Why is EHOS shaped this way? A decision past the threshold under [Decisions](#decisions), with the options considered | When such a decision is made; an accepted record is superseded, never rewritten |
 | [docs/evidence/](docs/evidence/) | What proves a stage is done? | Once, when the stage closes |
+| [docs/lessons.md](docs/lessons.md) | Which lessons did eh-os send to their owners, and what changes here once each is fixed? | When a retro sends or holds back a lesson, and when the issue of one closes |
 | A pull request | What changed in the code, how it was tested, what the review found | Once, when it is opened and as review comments are settled |
 | The code and its tests | What EHOS does | — |
 
@@ -41,6 +42,11 @@ and why, and who decided. A record lists the issue it was decided under, and the
 records. Steps finished before 6 October 2026 keep their rows in their plans and have no issues.
 
 ## From a step to `main`
+
+A stage starts when its plan is written. At the top of the plan, above "Status / handoff", the
+`ehos-core:plan` skill names the stage's outcome, its judge and what the judge must show
+([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
+A plan outside the roadmap starts the same way. Each step then runs as follows.
 
 1. **The step in its stage's plan** says, in a few lines, what it changes, what it depends on and how it
    ends. A step not yet started may be rewritten; one already done is not.
@@ -62,12 +68,31 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 7. **When it is merged**, the plan's row gets ☑ and the pull requests, and the "Current" and "Next" lines
    under its table say where the stage now is; the issue gets a closing comment:
    what changed for a person or an application using EHOS, what showed it, and what was left and where.
-8. **When the stage closes**, its evidence record is written from the milestone's closing comments, the
-   milestone is closed, and the roadmap's status line names the next stage.
+8. **When the stage closes**, its evidence record is written from the milestone's closing comments.
+   Then the `ehos-core:retro` skill looks back on the stage (below), the milestone is closed, and the
+   roadmap's status line names the next stage. A plan outside the roadmap gets its retro when its
+   last step is merged.
 
 The `ehos-dev:stage-issue` skill is the same procedure for an assistant, with how an issue is written.
 It comes from the `ehos-dev` plugin ("Versions and releases"), which eh-os, ehos-tools and
 ehos_contract share, and reads this section and the one before it for what is this repository's.
+`ehos-core:plan` and `ehos-core:retro` come from the `ehos-core` plugin and read the same two
+sections. This repository's part of a retro is as follows:
+
+- **It runs** when a stage or a plan closes, after the evidence record.
+- **It reads** the plan's outcome, judge and expected result, and the evidence record. From the
+  milestone, it reads each step's issue with its decisions and closing comment, and its pull
+  requests with the findings of their reviews. It also reads the follow-ups those reviews filed.
+- **Its record of lessons** is [docs/lessons.md](docs/lessons.md). A lesson about `ehos-core`,
+  `ehos-dev`, `ehos-app` or another part of ehos-tools is an issue in ehos-tools; one about
+  ehos_contract is an issue there. A defect of eh-os itself is a follow-up under the stage's
+  milestone. A lesson about this repository's own rules (`AGENTS.md`, this file,
+  `.claude/review.md`) is a pull request here.
+- **This repository is private, and ehos-tools and ehos_contract are public.** An issue or a
+  comment that a retro writes there holds the class of the defect and the step that missed it. It
+  holds no code, data, name, path or output of eh-os. A defect that may be a security one goes through the
+  private report of the repository that owns it, never an issue. A draft that waits stays in
+  `docs/lessons.md`, which says no more than such an issue would.
 
 ## Following a line back to its reason
 
@@ -449,6 +474,12 @@ considers the others in the same session:
   its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`, and a session
   picks it up after `/reload-plugins` or a restart. On a machine
   without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
+- The same marketplace lists `ehos-core`, the method that every EHOS repository and application
+  shares, and `.claude/settings.json` enables it beside `ehos-dev`. It comes from the commit of the
+  `ehos-dev` tag; no `ehos-core-v…` tag is pinned. `mix ehos.review plugins` compares the installed
+  version of `ehos-dev` alone with the tag. It does not show whether `ehos-core` is installed. If
+  a session does not know `ehos-core:plan`, run
+  `claude plugin install ehos-core@ehos-tools --scope project` in the checkout, then restart.
 - The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which
   `.claude/settings.json` also enables for the `ehos-dev:diagrams` skill. If you have it from its own
   marketplace as well, disable that copy, or a session may use another version.
