@@ -19,10 +19,12 @@ Whatever carries it, an event is delivered at least once at every step, and its 
 which of its fields make two occurrences the same event, so the receiver drops a repeat
 ([D-04](../../ADR.md#d-04)).
 
-What runs today: the application's half is built in ehos_contract. Of EHOS's half, only the
-manifest is built: it names each publication with its fields and each subscription, as authority
-([the manifest](../../manifest.md)). Nothing carries an event yet, so no event crosses between two
-applications on EHOS.
+What runs today: the application's half is built in ehos_contract. Of EHOS's half, the manifest
+names each publication with its fields and each subscription, as authority
+([the manifest](../../manifest.md)). A version's review shows the events it adds, removes and
+changes, and once it is approved the deployment's object in the cluster carries them for the
+operator ([`Ehos.Deployments.Cluster`](../../../lib/ehos/deployments/cluster.ex)). Nothing carries
+an event yet, so no event crosses between two applications on EHOS.
 
 ## The design
 
