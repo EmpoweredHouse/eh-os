@@ -388,8 +388,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   # which carries no rule of the spec's, since the API server checks those on the spec only.
   defp properties do
     %{
+      # The pattern already holds it to 63; the length bounds the cost the API server estimates for
+      # the rules that compare names with it (D-41).
       application: %{
         type: :string,
+        maxLength: Ehos.Cluster.max_application_name(),
         pattern: @application,
         description: "The name of the EhosApplication."
       },

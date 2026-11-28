@@ -187,8 +187,10 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
            "its own event", "events of other applications"},
           {taking.("clinic.visit_closed.v1", "clinic.records:inbox:visit_closed"),
            "another application's consumer", "events of other applications"},
-          {put_in(ok, ["spec", "kind"], "service"), "a utility service's events",
-           "A utility service has no spec.publishes"}
+          {ok
+           |> put_in(["spec", "kind"], "service")
+           |> put_in(["spec", "serves"], [%{"name" => "web", "port" => 4000, "public" => false}]),
+           "a utility service's events", "A utility service has no spec.publishes"}
         ] do
       assert refused(as_governance("create", manifest, dir, ["--dry-run=server"]), why) =~ message
     end
