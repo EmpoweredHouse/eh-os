@@ -102,18 +102,18 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 This repository is private, and ehos-tools and ehos_contract are public. These rules apply to
 every session, in a retro or not.
 
-- **What may cross.** In ehos-tools, a reference to an eh-os issue, pull request or record may
-  cross, by its number alone (`EmpoweredHouse/eh-os#N`, `eh-os D-xx`). [The console, the API and
-  `ehosctl`](#the-console-the-api-and-ehosctl) asks for such links. ehos_contract accepts none: its
-  CI refuses them. A route of EHOS's API may cross into `ehosctl`'s code and its pull request. Its
+- **What may cross.** [The console, the API and `ehosctl`](#the-console-the-api-and-ehosctl)
+  asks an `ehosctl` pull request or issue in ehos-tools to link its counterpart in eh-os. It names
+  the eh-os issue, pull request or record by its number alone (`EmpoweredHouse/eh-os#N`,
+  `eh-os D-xx`). ehos_contract accepts no such reference: its CI refuses them. A route of EHOS's API may cross into `ehosctl`'s code and its pull request. Its
   answers may cross as [docs/ehosctl.md](docs/ehosctl.md) and the API's documentation give them.
 - **What does not cross.** eh-os's code, data, file paths, logs and command output do not cross.
   Names inside eh-os do not cross: a module, a host, a client's application. This holds for the
   files of a commit, as for an issue, a comment, a pull request description and a commit message.
-- **A defect or a lesson** is described by its class and the step of the method that missed it:
-  the plan, a review, a check or a test, not a stage or a step of eh-os. A case is
-  rebuilt in the public repository's own words, or on the demo application that `ehos_app`
-  generates.
+- **A defect or a lesson.** An issue or a comment about one gives its class. It names the step of
+  the method that missed it, such as the plan, a review, the pull request or retro. It names no
+  eh-os issue, record, stage or step. A case is rebuilt in the public repository's own words, or
+  on the demo application that `ehos_app` generates.
 - **The user reads it first.** An assistant shows the user each issue, comment or report about a
   defect or a lesson before it goes to a public repository. A run with no user sends none, and
   reports its drafts.
