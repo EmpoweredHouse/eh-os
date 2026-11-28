@@ -696,6 +696,69 @@ defmodule Ehos.PromotionsTest do
     end
   end
 
+  # D-41 (#1918): the candidate starts to publish and subscribe to events, which alone puts another
+  # authority in force there; once approved, production's EhosDeployment carries them.
+  describe "an approval that adds events (D-41)" do
+    @describetag evidence: "D-41"
+
+    setup c do
+      {:ok, same, _} = Applications.submit_manifest(c.admin, File.read!(@v2))
+      {:ok, _} = put_in_force(c.admin, same, c.production)
+
+      eventful =
+        File.read!(@v2)
+        |> Jason.decode!()
+        |> Map.put("schema", "ehos.manifest/v10")
+        |> put_in(["offers", "publishes"], [
+          %{
+            "name" => "ledger.entry_recorded.v1",
+            "fields" => [%{"name" => "entry_id", "type" => "id"}]
+          }
+        ])
+        |> put_in(["needs", "subscribes"], [
+          %{"name" => "billing.invoice_issued.v1", "consumers" => ["ledger.books:inbox:issued"]}
+        ])
+
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, c.ephemeral, @later, Jason.encode!(eventful))
+
+      assert_received {:written, _spec}
+      {:ok, promotion} = request(c, nil, activated(deployment))
+      %{promotion: promotion}
+    end
+
+    test "waits for ehos.application.register, and production then carries the events", c do
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      assert review.diff.publications_added == ["ledger.entry_recorded.v1"]
+      assert review.diff.subscriptions_added == ["billing.invoice_issued.v1"]
+      assert review.register.needed
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :forbidden}
+
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+      assert_receive {:written, written}, 5_000
+
+      assert Map.take(written, ["publishes", "subscribes"]) == %{
+               "publishes" => [%{"name" => "ledger.entry_recorded.v1", "fields" => ["entry_id"]}],
+               "subscribes" => [
+                 %{
+                   "name" => "billing.invoice_issued.v1",
+                   "consumers" => ["ledger.books:inbox:issued"]
+                 }
+               ]
+             }
+
+      assert [%Event{details: details}] = events("promotion.approve", :allowed)
+      assert details["publishes"] == ["ledger.entry_recorded.v1"]
+      assert details["subscribes"] == ["billing.invoice_issued.v1"]
+    end
+  end
+
   describe "a decided promotion's review" do
     # #689: production had a version of its own when it was asked for, which the review keeps
     # telling against once the promoted one is in force.
