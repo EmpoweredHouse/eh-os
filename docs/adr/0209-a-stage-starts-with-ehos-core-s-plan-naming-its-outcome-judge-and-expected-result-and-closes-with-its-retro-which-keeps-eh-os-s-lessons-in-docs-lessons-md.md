@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-28
 decision-makers: []
-consulted: [ehos-tools T-33; ehos-tools plugins/ehos-core/skills/plan and retro at ehos-core-v0.1.0; CONTRIBUTING.md, "Where the work is recorded" and "From a step to `main`"; ehos_contract's step 2, EmpoweredHouse/eh-os-contract#707]
+consulted: [ehos-tools T-33; ehos-tools plugins/ehos-core/skills/plan and retro at ehos-core-v0.1.0; CONTRIBUTING.md, "Where the work is recorded" and "From a step to `main`"; ehos_contract's step 2, EmpoweredHouse/ehos_contract#707]
 ---
 
 # D-209 · A stage starts with ehos-core's `plan`, which names its outcome, its judge and what is expected, and closes with its `retro`, which keeps eh-os's lessons in `docs/lessons.md`
@@ -44,7 +44,7 @@ noticed it in ehos-tools.
    lessons in a file, `docs/lessons.md`.
 2. `retro` at the close of every step, beside its closing comment.
 3. As option 1, but the record of lessons is the issues `retro` files and comments on, found by a
-   line they all hold, as ehos_contract does (eh-os-contract#707).
+   line they all hold, as ehos_contract does (ehos_contract#707).
 
 ## Decision outcome
 
@@ -54,20 +54,25 @@ hold a draft that a private repository must not send.
 
 - **The start.** When a stage's plan is written, `ehos-core:plan` names the stage's outcome, its
   judge and what is expected, at the top of the plan in `docs/plans/`, before the "Status /
-  handoff" table. A plan outside the roadmap does the same. A step keeps its issue as
-  `ehos-dev:stage-issue` writes it: its "Done when" is the step's judge.
+  handoff" table. A plan outside the roadmap does the same. The stage's steps are its phases; a
+  step keeps its issue as `ehos-dev:stage-issue` writes it, and its "Done when" is the step's
+  judge.
 - **The close.** When a stage closes, its evidence record is written first, then
   `ehos-core:retro` runs over the stage, then the milestone closes and the roadmap names the next
-  stage. A plan outside the roadmap gets its `retro` when its last step merges.
+  stage. A plan outside the roadmap, which has no evidence record, gets its `retro` when its last
+  step merges, and reads its "Status / handoff" instead.
 - **What it reads.** The stage's plan (outcome, judge, expected), its evidence record, its
   milestone: the steps' issues with their decisions and closing comments, their pull requests and
   the findings of each review, and the follow-ups those reviews filed.
-- **Where it sends.** A lesson about a plugin or another part of ehos-tools is a `lesson`, an
-  issue in ehos-tools that holds the class of defect and the step of the method that
-  missed it, and nothing of eh-os. A defect that may be a security one goes through ehos-tools'
-  private report. A defect of eh-os itself is a follow-up here, under the stage's milestone. A
-  lesson about eh-os's own rules (`AGENTS.md`, `CONTRIBUTING.md`, `.claude/review.md`) is a pull
-  request here. Each is shown to the user before it leaves.
+- **Where it sends.** A defect of a part of ehos-tools is an issue there, and one of ehos_contract
+  an issue in ehos_contract; one about a plugin is a `lesson`. Each holds the class of defect and
+  the step that missed it, and nothing of eh-os. A defect that may be a security one goes through
+  the private report of the public repository that owns it, which follows the same rule, or is an
+  issue here when it is eh-os's. A defect of eh-os itself is a follow-up here, under the stage's
+  milestone. A lesson about eh-os's own rules (`AGENTS.md`, `CONTRIBUTING.md`,
+  `.claude/review.md`) is a pull request here. Each is shown to the user before it leaves.
+- **Outside a retro.** The rule on what leaves eh-os is `CONTRIBUTING.md`'s, for every session: a
+  step that meets a defect of a plugin and files it at once follows it as a retro does.
 - **Its record of lessons** is `docs/lessons.md`: an "Open" table (the issue or the draft, what is
   wrong, what changes here once it is fixed) and a "Done" table. A draft not sent stays there, with
   why. Its rows say no more than the issues do, since a row can be quoted into a public issue.
@@ -85,8 +90,8 @@ hold a draft that a private repository must not send.
   already recorded, and the evidence record is written before it, so the two do not wait on each
   other.
 - Bad, because lessons are learned once a stage, which can be weeks after the step that met them.
-  Mitigation: a step that meets a defect of a plugin can still file it then, as today; `retro`
-  finds the issue and adds it to its record.
+  Mitigation: a step that meets a defect of a plugin can still file it then, under the same rule
+  on what leaves eh-os; `retro` finds the issue and adds it to its record.
 - Bad, because lessons from a private repository are filed in a public one. Mitigation: T-33's rule
   in `retro` (the class of defect only, a private report for a security one, the user reads each
   before it leaves).
@@ -131,7 +136,7 @@ installed at the version the pinned tag carries is yet to be written, in `Ehos.D
 ## More information
 
 No issue: step 2 of ehos-tools' T-33, whose status ehos-tools tracks. ehos_contract's step 2 is
-[EmpoweredHouse/eh-os-contract#707](https://github.com/EmpoweredHouse/eh-os-contract/pull/707).
+[EmpoweredHouse/ehos_contract#707](https://github.com/EmpoweredHouse/ehos_contract/pull/707).
 
 Revisit when the benchmark T-33 describes holds cases for `plan` or `retro`, or when the first
 `retro` over closed stages (T-33's step 3) shows the close of a stage is too late for its lessons.

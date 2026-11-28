@@ -32,7 +32,8 @@ session before its review.
 ## Documentation alone
 
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
-follows: `README.md`; `docs/` except `docs/adr/README.md`, the pages the test suite reads
+follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
+rows, and a row may be quoted into a public issue), the pages the test suite reads
 (`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
@@ -101,9 +102,10 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
-- **A change to a procedure** changes how work is planned, reviewed, described or looked back on.
-  It moves the `ref` in `.claude/settings.json`, or changes this file or `CONTRIBUTING.md`, "Where
-  the work is recorded", "From a step to `main`" or "Commits and pull requests". Until the benchmark
+- **A change to a procedure** changes how work is planned or looked back on, the procedures of
+  `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes the parts of
+  `CONTRIBUTING.md` that `plan` and `retro` read: "Where the work is recorded", "From a step to
+  `main`" and "What leaves eh-os". Until the benchmark
   that ehos-tools' T-33 describes is merged, "How it was tested" has the line
   `No benchmark exists yet.` Until the benchmark holds cases for them, the two reviews and the user
   alone judge a change to `retro` or `plan`, or to this repository's part of them. The same line

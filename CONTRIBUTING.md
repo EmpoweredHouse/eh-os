@@ -43,10 +43,13 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 
 ## From a step to `main`
 
-A stage starts when its plan is written. At the top of the plan, above "Status / handoff", the
-`ehos-core:plan` skill names the stage's outcome, its judge and what the judge must show
-([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
-A plan outside the roadmap starts the same way. Each step then runs as follows.
+A stage starts when its plan is written. The `ehos-core:plan` skill writes three things at the
+top of the plan, above "Status / handoff": the stage's outcome, its judge and what the judge must
+show ([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
+A plan outside the roadmap starts the same way. The stage's steps are the plan's phases. When
+`ehos-core:plan` runs for one step, it writes only the step's own lines into the stage's plan. The
+step's issue holds its plan, and the issue's "Done when" is the step's judge. Each step
+then runs as follows.
 
 1. **The step in its stage's plan** says, in a few lines, what it changes, what it depends on and how it
    ends. A step not yet started may be rewritten; one already done is not.
@@ -79,20 +82,36 @@ ehos_contract share, and reads this section and the one before it for what is th
 `ehos-core:plan` and `ehos-core:retro` come from the `ehos-core` plugin and read the same two
 sections. This repository's part of a retro is as follows:
 
-- **It runs** when a stage or a plan closes, after the evidence record.
+- **It runs** when a stage or a plan closes, after the evidence record. A plan outside the
+  roadmap has no evidence record: its retro reads the plan's "Status / handoff" instead.
 - **It reads** the plan's outcome, judge and expected result, and the evidence record. From the
   milestone, it reads each step's issue with its decisions and closing comment, and its pull
   requests with the findings of their reviews. It also reads the follow-ups those reviews filed.
 - **Its record of lessons** is [docs/lessons.md](docs/lessons.md). A lesson about `ehos-core`,
   `ehos-dev`, `ehos-app` or another part of ehos-tools is an issue in ehos-tools; one about
   ehos_contract is an issue there. A defect of eh-os itself is a follow-up under the stage's
-  milestone. A lesson about this repository's own rules (`AGENTS.md`, this file,
+  milestone. When the milestone closes, its open follow-ups move to the Hardening milestone, as
+  every closed milestone's have. A lesson about this repository's own rules (`AGENTS.md`, this file,
   `.claude/review.md`) is a pull request here.
-- **This repository is private, and ehos-tools and ehos_contract are public.** An issue or a
-  comment that a retro writes there holds the class of the defect and the step that missed it. It
-  holds no code, data, name, path or output of eh-os. A defect that may be a security one goes through the
-  private report of the repository that owns it, never an issue. A draft that waits stays in
-  `docs/lessons.md`, which says no more than such an issue would.
+- **A draft that waits** stays in `docs/lessons.md`, which says no more than the issue would
+  ([What leaves eh-os](#what-leaves-eh-os)).
+
+## What leaves eh-os
+
+This repository is private, and ehos-tools and ehos_contract are public. The rule below applies to
+every session, in a retro or not. A step that meets a defect of a plugin and files it at once
+follows it too.
+
+- An issue, a comment, a pull request description or a commit message that work in eh-os writes in
+  ehos-tools or ehos_contract holds no code, data, name, path or output of eh-os.
+- A defect or a lesson is described by its class and the step that missed it. A case is rebuilt in
+  the public repository's own words, or on the demo application that `ehos_app` generates.
+- A change that `ehosctl` needs for a route of EHOS's API describes the route as
+  [docs/ehosctl.md](docs/ehosctl.md) and the API's documentation describe it, not by eh-os's code.
+- A defect that may be a security one is never an issue in a public repository. One in ehos-tools
+  or ehos_contract goes through that repository's private vulnerability report. That report follows
+  the same rule, since GitHub publishes it as an advisory once the fix is released. One in eh-os is
+  an issue here.
 
 ## Following a line back to its reason
 

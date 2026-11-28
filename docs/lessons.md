@@ -19,3 +19,8 @@ not sent has a row too, with "not filed" and the reason in place of the issue.
 | Issue | What changed here |
 | --- | --- |
 | None yet | — |
+
+## Next steps
+
+- What a retro reads and where it sends each lesson: `CONTRIBUTING.md`, "From a step to `main`".
+- What may leave eh-os for a public repository: `CONTRIBUTING.md`, "What leaves eh-os".
