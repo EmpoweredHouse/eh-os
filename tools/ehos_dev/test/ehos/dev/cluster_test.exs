@@ -321,7 +321,11 @@ defmodule Ehos.Dev.ClusterTest do
       assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
 
       # D-206: the cluster tests run the NATS server, which the chart leaves off, on a small volume.
-      assert values["events"] == %{"enabled" => true, "nats" => %{"storageSize" => "1Gi"}}
+      assert values["events"] == %{
+               "enabled" => true,
+               "nats" => %{"storageSize" => "1Gi"},
+               "streams" => %{"maxBytes" => 67_108_864}
+             }
 
       # #919: an environment's container that asks for no CPU gets 10m, its other defaults the
       # chart's.

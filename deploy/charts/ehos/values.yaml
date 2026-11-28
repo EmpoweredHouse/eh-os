@@ -790,6 +790,22 @@ events:
         cpu: 100m
         memory: 64Mi
         ephemeral-storage: 32Mi
+  # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
+  # environment's account holds its streams times this, and every account together must fit
+  # `nats.storageSize` times `nats.storePercent` (D-206).
+  streams:
+    maxBytes: 268435456
+  # -- How many streams, one for each application that publishes, and consumers, one for each
+  # engine consumer that takes a granted event, an environment's account may have. A production
+  # environment always gets its account; an ephemeral one whose account does not fit the store
+  # waits until another one is removed.
+  accounts:
+    production:
+      streams: 8
+      consumers: 64
+    ephemeral:
+      streams: 1
+      consumers: 16
 
 # -- The values of the secrets people supply (D-99): OpenBao in the installation keeps them, one
 # node with its data on a volume. The governance plane may only write them and the operator only
