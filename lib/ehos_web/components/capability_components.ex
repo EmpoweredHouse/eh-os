@@ -158,6 +158,70 @@ defmodule EhosWeb.CapabilityComponents do
   end
 
   @doc """
+  Integration events a version starts to publish, as `Ehos.Applications.described_diff/2` gives
+  them in `publications_added`: each name, with the fields it carries and, when it names any, the
+  fields that make two deliveries one (D-41). Without any, "none".
+  """
+  attr :publications, :list, required: true
+  attr :id, :string, required: true
+
+  @spec publication_list(map()) :: Phoenix.LiveView.Rendered.t()
+  def publication_list(assigns) do
+    ~H"""
+    <span id={@id}>
+      <%= if @publications == [] do %>
+        none
+      <% else %>
+        <span :for={publication <- @publications} class="mt-1.5 block first:mt-0">
+          <span class="font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg">
+            {publication.name}
+          </span>
+          carries <span class="font-mono text-[12.5px] text-fg">{fields_said(publication.fields)}</span>
+          <span :if={publication.idempotent_on != []}>
+            ; one event for each <span class="font-mono text-[12.5px] text-fg">{Enum.join(publication.idempotent_on, ", ")}</span>
+          </span>
+        </span>
+      <% end %>
+    </span>
+    """
+  end
+
+  @doc """
+  Integration events a version still publishes in another shape, as `Ehos.Applications.diff/2`
+  gives them in `publications_changed`: the fields each adds and removes, each as `name: type`, and
+  its `idempotent_on` when that changes (D-41). Without any, "none".
+  """
+  attr :changes, :list, required: true
+  attr :id, :string, required: true
+
+  @spec publication_changes(map()) :: Phoenix.LiveView.Rendered.t()
+  def publication_changes(assigns) do
+    ~H"""
+    <span id={@id}>
+      <%= if @changes == [] do %>
+        none
+      <% else %>
+        <span :for={change <- @changes} class="mt-1.5 block first:mt-0">
+          <span class="font-mono text-[12.5px] [overflow-wrap:anywhere] text-fg">{change.name}</span>
+          <span :if={change.fields_added != []}>
+            adds <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.fields_added, ", ")}</span>
+          </span>
+          <span :if={change.fields_removed != []}>
+            removes <span class="font-mono text-[12.5px] text-fg">{Enum.join(change.fields_removed, ", ")}</span>
+          </span>
+          <span :if={change.idempotent_on}>
+            becomes one event for each <span class="font-mono text-[12.5px] text-fg">{fields_said(change.idempotent_on.to)}</span>
+          </span>
+        </span>
+      <% end %>
+    </span>
+    """
+  end
+
+  defp fields_said([]), do: "no field"
+  defp fields_said(fields), do: Enum.join(fields, ", ")
+
+  @doc """
   Hosts outside the installation, as `Ehos.Applications.diff/2` gives them: each `host:port`, one
   to a line (D-135). Without any, "none".
   """

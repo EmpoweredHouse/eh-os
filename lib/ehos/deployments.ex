@@ -675,7 +675,9 @@ defmodule Ehos.Deployments do
         runtime: runtime,
         data: data,
         seed: seeded(environment),
-        secrets: secrets
+        secrets: secrets,
+        publishes: published(parsed.manifest),
+        subscribes: parsed.manifest.subscribes
       }
 
       deployment =
@@ -781,6 +783,10 @@ defmodule Ehos.Deployments do
 
   defp copied(%Environment{}, _caller, []), do: {[], []}
 
+  # D-41: a manifest before v10, and a utility service's, publishes no event.
+  defp published(%{offers: %{publishes: publishes}}) when is_list(publishes), do: publishes
+  defp published(_manifest), do: []
+
   defp copy_made(environment, copy) do
     setter = Scope.for_person(copy.setter)
     service = copy.service
@@ -795,7 +801,10 @@ defmodule Ehos.Deployments do
       runtime: runtime,
       data: nil,
       seed: seeded(environment),
-      secrets: copy.secrets
+      secrets: copy.secrets,
+      # D-175: a utility service publishes and subscribes to no event.
+      publishes: [],
+      subscribes: []
     }
 
     recorded(

@@ -1000,14 +1000,25 @@ defmodule Ehos.Applications do
     before, though their own rule did not change (D-112, #722). `gains` are the capabilities it
     gains and `may_grant` the roles its rule adds. A rule that starts naming it is not counted:
     `diff/2`'s `grants_widened` names that one. A capability whose kind or principals change is
-    `grants_changed`'s, for every role that holds it.
+    `grants_changed`'s, for every role that holds it;
+  - `publications_added`, each integration event `to` publishes and `from` does not (D-41), with
+    the fields it carries, each as `name: type`, and its `idempotent_on`, so that a person sees
+    what would leave the application before approving it.
   """
   @type described_diff :: %{
           capabilities: %{String.t() => described()},
           roles_added: [described_role()],
           redescribed: [%{name: String.t(), from: map(), to: map()}],
           grants_changed: [%{name: String.t(), from: map(), to: map()}],
-          grantable_grown: [grantable_grown()]
+          grantable_grown: [grantable_grown()],
+          publications_added: [described_publication()]
+        }
+
+  @typedoc "An integration event a version adds to what it publishes, in `t:described_diff/0`."
+  @type described_publication :: %{
+          name: String.t(),
+          fields: [String.t()],
+          idempotent_on: [String.t()]
         }
 
   @typedoc "A role others may grant that gives more, in `t:described_diff/0`."
@@ -1041,8 +1052,18 @@ defmodule Ehos.Applications do
           capabilities_redescribed,
           &(&1.from.kind != &1.to.kind or &1.from.principals != &1.to.principals)
         ),
-      grantable_grown: grantable_grown(diff, from, to)
+      grantable_grown: grantable_grown(diff, from, to),
+      publications_added: described_publications(to, diff.publications_added)
     }
+  end
+
+  defp described_publications(to, names) do
+    for {name, publication} <- to |> publications() |> Map.take(names) |> Enum.sort(),
+        do: %{
+          name: name,
+          fields: published_fields(publication),
+          idempotent_on: Map.get(publication, "idempotent_on", [])
+        }
   end
 
   defp grantable_grown(_diff, nil, _to), do: []
