@@ -6,30 +6,14 @@ defmodule Ehos.Cluster.NatsTest do
   use Ehos.ClusterCase, async: true
 
   alias Ehos.Dev.Cluster
-  alias Ehos.Operator.Nats.Nkey
+  alias Ehos.Operator.Nats
+  alias Ehos.Operator.Nats.{Keys, Nkey, Settings}
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-206"
   @moduletag timeout: :timer.minutes(6)
 
   @server "ehos-nats.ehos-system.svc.cluster.local"
-
-  # Run in the operator's container with `bin/ehos eval`, as the operator: it reads the keys and the
-  # server's CA through its service account, connects as a user of the system account it issues
-  # itself, and prints the name of the server that answers the system account's ping.
-  @answers """
-  {:ok, _apps} = Application.ensure_all_started(:gnat)
-  {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
-  namespace = System.fetch_env!("BONNY_POD_NAMESPACE")
-  {:ok, settings} = Ehos.Operator.Nats.Settings.from_env(System.get_env())
-  {:ok, keys} = Ehos.Operator.Nats.Keys.read(conn, namespace)
-  {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
-  user = Ehos.Operator.Nats.Keys.operator_user(keys, DateTime.utc_now())
-  {:ok, gnat} = Gnat.start_link(Ehos.Operator.Nats.connection_settings(settings, ca, user))
-  {:ok, %{body: body}} = Gnat.request(gnat, "$SYS.REQ.SERVER.PING", "", receive_timeout: 5_000)
-  %{"server" => %{"name" => name}} = Jason.decode!(body)
-  IO.puts("NATS_SERVER " <> name)
-  """
 
   setup_all do
     environment = "cluster-test-nats-#{System.unique_integer([:positive])}"
@@ -54,14 +38,41 @@ defmodule Ehos.Cluster.NatsTest do
     %{managed: managed}
   end
 
+  # Through a port forwarded to the server's pod, which no network rule sees, with the operator's
+  # keys and the CA's copy, read as the operator reads them: a user of the system account asks the
+  # server for its connections, over TLS checked by the server's name. The running operator's own
+  # connection is among them. A second VM in the operator's container would pass its memory limit.
   test "the server answers the operator over TLS, with the keys the operator made" do
-    output =
-      kubectl_stdout!(
-        ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
-          ["--", "/app/bin/ehos", "eval", @answers]
-      )
+    {:ok, keys} = Keys.from_secret(secret!("ehos-nats-keys"))
 
-    assert last_line(output) == "NATS_SERVER ehos-nats-0"
+    [{:Certificate, ca, :not_encrypted}] =
+      kubectl_stdout!(["-n", namespace(), "get", "configmap", "ehos-nats-ca", "-o", "json"])
+      |> Jason.decode!()
+      |> get_in(["data", "ca.crt"])
+      |> :public_key.pem_decode()
+
+    {:ok, _apps} = Application.ensure_all_started(:gnat)
+
+    connections =
+      with_port_forward(namespace(), "pod/ehos-nats-0", 4222, fn port ->
+        settings =
+          %Settings{host: @server, port: port}
+          |> Nats.connection_settings(ca, Keys.operator_user(keys, DateTime.utc_now()))
+          |> Map.merge(%{host: "127.0.0.1", name: "cluster-test"})
+
+        {:ok, gnat} = Gnat.start_link(settings)
+
+        {:ok, %{body: body}} =
+          Gnat.request(gnat, "$SYS.REQ.SERVER.PING.CONNZ", "", receive_timeout: 5_000)
+
+        Gnat.stop(gnat)
+        body |> Jason.decode!() |> get_in(["data", "connections"])
+      end)
+
+    operator = Enum.filter(connections, &(&1["name"] == "ehos-operator"))
+
+    assert [_ | _] = operator, "the operator is not connected: #{inspect(connections)}"
+    assert Enum.all?(operator, &(&1["tls_version"] in ["1.2", "1.3"]))
   end
 
   test "an application's pod in an environment cannot reach it, by its name or its address", %{
