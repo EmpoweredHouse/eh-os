@@ -178,8 +178,8 @@ defmodule EhosWeb.CapabilityComponents do
           </span>
           carries
           <span class="font-mono text-[12.5px] text-fg">{fields_said(publication.fields)}</span>
-          <span :if={publication.idempotent_on != []}>
-            ; one event for each
+          <span :if={publication.idempotent_on != []} class="block">
+            One event for each
             <span class="font-mono text-[12.5px] text-fg">
               {Enum.join(publication.idempotent_on, ", ")}
             </span>
@@ -219,10 +219,13 @@ defmodule EhosWeb.CapabilityComponents do
               {Enum.join(change.fields_removed, ", ")}
             </span>
           </span>
-          <span :if={change.idempotent_on}>
-            becomes one event for each
+          <span :if={change.idempotent_on && change.idempotent_on.to == []} class="block">
+            No longer counts a repeat as one event
+          </span>
+          <span :if={change.idempotent_on && change.idempotent_on.to != []} class="block">
+            One event for each
             <span class="font-mono text-[12.5px] text-fg">
-              {fields_said(change.idempotent_on.to)}
+              {Enum.join(change.idempotent_on.to, ", ")}
             </span>
           </span>
         </span>
