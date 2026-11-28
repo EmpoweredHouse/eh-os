@@ -1537,7 +1537,9 @@ Prerequisites:
   passphrase, and the token of the machine account that the cluster pulls images with.
 
 1. In the project, remove every role of each person who left and of the company that built the
-   installation. Delete each key of a service account that you do not know.
+   installation. Look also at the roles on each service account, and on the folder or organization
+   above the project. List the keys of each service account, and delete each key that nobody
+   accounts for.
 2. Read the audit log of the project since they left:
 
    ```bash
@@ -1560,8 +1562,9 @@ Prerequisites:
    ```
 
    The server keeps its disk and its address. The report shows your name. The old provisioning key
-   leaves the metadata of the instance, but it logs in from the line of its installation
-   administrator until step 6 removes them. SSH admits your address only.
+   leaves the metadata of the instance, but it logs in from the line of an installation
+   administrator, or from `shared`, until step 6 removes it. SSH admits your address only. If `up`
+   stops after the apply, run it again with the same options.
 6. Add the new installation administrator, and remove each person who left:
 
    ```bash
@@ -1570,8 +1573,10 @@ Prerequisites:
    ehosctl server admin list --installation <installation>
    ```
 
-   The list shows each key that logs in and each binding to `cluster-admin`. Remove each one that
-   you do not know.
+   If the list shows `shared`, run `ehosctl server admin remove shared` too. The list shows the keys
+   in the file of the user `ubuntu`, and each binding to `cluster-admin`. Remove each one that you
+   do not know. A person who left had root on the server, and can have left access in another
+   place, such as another user or a scheduled job. If you do not trust them, make a new server.
 7. Give the new installation administrator what
    [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
    names. They run `ehosctl server tunnel` with their key.
@@ -1588,15 +1593,17 @@ old one, and admit your address:
 
 ```bash
 gcloud compute instances add-metadata ehos-<installation> --zone <zone> --project <project> \
-  --metadata ssh-keys="ubuntu:$(cat ~/.ssh/<installation>_owner.pub)"
+  --metadata ssh-keys="ubuntu:$(cat ~/.ssh/<installation>_owner.pub)",block-project-ssh-keys=TRUE,enable-oslogin=FALSE
 gcloud compute firewall-rules update ehos-<installation>-ssh --project <project> \
   --source-ranges <your address>/32
 ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 ```
 
-The user `ubuntu` has `sudo`. The installation administrators who left still log in with the keys
-on their lines in `/home/ubuntu/.ssh/authorized_keys`: delete those lines by hand. An `up` from a
-copy found later puts the old provisioning key back.
+The user `ubuntu` has `sudo`. Read the rest of the metadata with
+`gcloud compute instances describe`, for a startup script or the serial port that you did not
+expect. The installation administrators who left still log in with the keys on their lines in
+`/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand. An `up`
+from a copy found later puts the old provisioning key back.
 
 ### Backing up and restoring OpenBao
 
