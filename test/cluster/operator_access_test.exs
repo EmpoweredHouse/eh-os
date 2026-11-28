@@ -50,7 +50,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       assert can_i?(operator, "get", "secrets", managed)
     end
 
-    # D-206 (#1931): in ehos-system, NATS's keys and the server's configuration, and the data CA's
+    # D-206 (#1931): in ehos-system, NATS's keys and the server's configuration, and the NATS CA's
     # copy, each by its name; not the server's own Secret, which holds its key, nor the keys that
     # sign credentials.
     test "in ehos-system, only NATS's two Secrets and the CA's copy", %{operator: operator} do

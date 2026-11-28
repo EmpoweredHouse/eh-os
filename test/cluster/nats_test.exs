@@ -1,6 +1,6 @@
 defmodule Ehos.Cluster.NatsTest do
   # D-206 (#1931): the chart's NATS server runs in operator mode with the keys the operator made on
-  # its first start, answers the operator over TLS checked against the data CA, and is reached by
+  # its first start, answers the operator over TLS checked against the NATS CA, and is reached by
   # no workload and not by the governance plane. The keys are the operator's, never Helm's, so
   # neither an upgrade nor an uninstall touches them.
   use Ehos.ClusterCase, async: true
@@ -73,6 +73,28 @@ defmodule Ehos.Cluster.NatsTest do
     for target <- [@server, pod_ip!(namespace(), "app.kubernetes.io/component=nats")] do
       assert probe(managed, target, 4222, dir, labels, as: replicaset_controller()) =~ "blocked",
              target
+    end
+  end
+
+  # The NATS CA certifies only the server: a certificate of it elsewhere would be one the operator,
+  # and later the bus proxies, trust as the server.
+  test "nobody but the server's Certificate in ehos-system is issued from the NATS CA", %{
+    tmp_dir: dir
+  } do
+    issuer = %{"name" => "ehos-nats", "kind" => "ClusterIssuer"}
+
+    for {ns, name} <- [{"default", "ehos-nats"}, {namespace(), "cluster-test-nats"}] do
+      certificate = %{
+        "apiVersion" => "cert-manager.io/v1",
+        "kind" => "Certificate",
+        "metadata" => %{"name" => name},
+        "spec" => %{"secretName" => "x", "dnsNames" => [@server], "issuerRef" => issuer}
+      }
+
+      {output, _status} =
+        kubectl(["-n", ns, "create", "--dry-run=server", "-f", write!(certificate, dir)])
+
+      assert output =~ "ehos-nats-ca", "#{ns}/#{name} was admitted: #{output}"
     end
   end
 

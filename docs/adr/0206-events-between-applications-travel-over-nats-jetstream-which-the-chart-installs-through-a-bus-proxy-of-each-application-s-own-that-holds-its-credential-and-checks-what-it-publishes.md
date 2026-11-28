@@ -10,6 +10,14 @@ consulted: [D-03, D-04, D-23, D-26, D-41, D-56, D-64, D-68, D-94, D-98, D-99, D-
 *Accepted, 27 November 2026,* by Emil, after
 [#1898](https://github.com/EmpoweredHouse/eh-os/pull/1898). Nothing of it is built.
 
+*Note, 28 November 2026 ([#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931)), by Emil:*
+connections to the server use TLS under a CA of its own, the NATS CA, not the installation's data
+CA as "The server" below says. The chart makes it as it makes the data CA, with an admission policy
+that lets it certify only the server. An upgrade from a release enforces that release's policy of
+the data CA, which admits a certificate of it only in `ehos-data`, so the server's certificate in
+`ehos-system` was refused; and the data CA also certifies every database, whose certificate NATS
+and its clients would then trust.
+
 Chooses the transport [D-41](0041-integration-events-publish-consumes-and-inbox.md) left open, and
 where its bus adapter runs. Amends [D-26](0026-one-image-two-roles.md), whose image gains a role,
 [D-56](0056-what-a-workload-is-given-at-start.md), whose workload is given its bus proxy's

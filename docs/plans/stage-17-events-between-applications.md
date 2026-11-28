@@ -21,7 +21,7 @@ both accepted on 27 November 2026.
 | 3 · A deployment shows them, and the version in force grants them | ☑ | [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918); [#1922](https://github.com/EmpoweredHouse/eh-os/pull/1922) |
 | 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
 | 5 · The landscape shows what is in force | ☑ | [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929); [#1934](https://github.com/EmpoweredHouse/eh-os/pull/1934) |
-| 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944) |
+| 6 · The chart installs NATS, and the operator holds its keys | ◐ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944) |
 | 7 · An account per environment, with limits | ☐ | |
 | 8 · Streams and durable consumers from what is in force | ☐ | |
 | 9 · The `bus-proxy` role | ☐ | |
@@ -203,7 +203,9 @@ reader who may open the publisher sees, and that a reader who may not sees nothi
 
 The chart installs NATS with JetStream, in `ehos-system`, from the official image pinned by digest,
 on a volume, in operator mode, with a resolver the operator pushes accounts to. Connections use TLS
-under the installation's data CA. Its network rule admits in only the bus proxies and the operator
+under a CA of its own, not the data CA, whose admission policy an upgrade from a release would
+still enforce ([#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931)). Its network rule
+admits in only the bus proxies and the operator
 (and its peers, in a cluster); its monitoring port is off. A chart value makes it a cluster of three.
 Its resources and its volume's size are chart values; the first values are measured in CI's Cluster
 job, not on the shared local cluster.

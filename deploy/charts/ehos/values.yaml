@@ -408,7 +408,7 @@ dataResources:
     # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and
     # trust-manager's trust namespace, which copies the CA's certificate from there. Anyone who
     # may create an Issuer there, or a ClusterIssuer, can issue from the same key: keep both to
-    # the cluster's administrators.
+    # the cluster's administrators. With `events.enabled`, the NATS CA's key is kept there too.
     namespace: cert-manager
     # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
     # certificates it signed still verify; a new key is a rotation the chart's README describes.
@@ -747,8 +747,8 @@ telemetry:
 # its keys on its first start and keeps them in the Secret `ehos-nats-keys`; the server waits for
 # the configuration it writes.
 events:
-  # -- Run the NATS server. Off until events between applications are complete; on, it needs
-  # cert-manager's ClusterIssuer of the data CA, which the chart then makes.
+  # -- Run the NATS server. Off until events between applications are complete. On, the chart also
+  # makes the NATS CA, as it makes the data CA, with cert-manager and trust-manager.
   enabled: false
   nats:
     # -- NATS, pinned by digest: 2.15.3.

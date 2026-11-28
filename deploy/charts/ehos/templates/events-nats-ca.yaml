@@ -1,0 +1,132 @@
+{{- /*
+D-206: the CA that certifies the NATS server, of its own, so that no certificate of the data CA,
+which certifies the databases, is trusted by NATS or its clients, and the data CA's admission policy
+stays as it is. As the data CA (data-ca.yaml): its key is kept in cert-manager's namespace, a
+ClusterIssuer signs from it, trust-manager copies its certificate alone into ehos-system, and an
+admission policy lets only the NATS server's Certificate in ehos-system be issued from it.
+*/ -}}
+{{- if .Values.events.enabled }}
+{{- $ca := include "ehos.dataCa" . | fromJson -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $policy := include "ehos.name" (dict "context" . "component" "nats-ca") -}}
+# Signs the CA's own certificate once; nothing else is issued from it.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: ehos-nats-ca-root
+  namespace: {{ $ca.namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ehos-nats-ca
+  namespace: {{ $ca.namespace }}
+  annotations:
+    # The server's and its clients' trust: it outlives an uninstall, as the server's volume does.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  isCA: true
+  commonName: EHOS NATS CA
+  secretName: ehos-nats-ca
+  duration: {{ $ca.duration }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # A renewal keeps the key, so what the operator and the peers verify against does not change.
+    rotationPolicy: Never
+  issuerRef:
+    name: ehos-nats-ca-root
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ehos-nats
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  ca:
+    secretName: ehos-nats-ca
+---
+# The CA's certificate alone in ehos-system, which the operator checks the server against without
+# reading the server's Secret, which holds the server's key too.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-nats-ca
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  sources:
+    - secret:
+        name: ehos-nats-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $namespace }}
+---
+# Only the NATS server's Certificate, ehos-nats in {{ $namespace }}, is issued from the NATS CA,
+# with the CertificateRequests cert-manager makes for it under its name. cert-manager reads a group
+# that is missing or empty as its own, and also signs a Kubernetes CertificateSigningRequest for the
+# issuer's signer.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $policy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates", "certificaterequests"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["*"]
+        resources: ["certificatesigningrequests"]
+        operations: ["CREATE", "UPDATE"]
+  validations:
+    - expression: >-
+        request.resource.group != 'cert-manager.io' ||
+        !(object.spec.issuerRef.name == 'ehos-nats' &&
+          object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
+          object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']) ||
+        (request.namespace == {{ $namespace | squote }} &&
+         (request.resource.resource == 'certificates' ? object.metadata.name :
+          object.metadata.?annotations.orValue({})[?'cert-manager.io/certificate-name'].orValue('')) == 'ehos-nats')
+      message: Only the NATS server's certificate, ehos-nats in {{ $namespace }}, is issued from the NATS CA.
+      reason: Forbidden
+    - expression: >-
+        request.resource.group != 'certificates.k8s.io' ||
+        object.spec.signerName != 'clusterissuers.cert-manager.io/ehos-nats'
+      message: Nobody is issued a certificate from the NATS CA by a signing request.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $policy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  policyName: {{ $policy }}
+  validationActions: ["Deny"]
+{{- end }}

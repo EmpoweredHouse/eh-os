@@ -194,7 +194,7 @@ writes to OpenBao or adds to the logs.
   application's data; it cannot read the key that signs credentials
   ([the operator](../operation/operator-and-cluster-objects.md)). When the installation runs
   events, it holds the keys NATS trusts, so it can read and forge every application's events. In
-  EHOS's namespace it reads only NATS's two Secrets and a copy of the data CA, by name
+  EHOS's namespace it reads only NATS's two Secrets and a copy of the NATS CA, by name
   (`templates/operator.yaml`, `test/cluster/operator_access_test.exs`).
 - **Two controllers the installation brings**, cert-manager and CloudNativePG's operator, read
   every secret in the cluster, the key that signs credentials included; D-117 counts them as the
