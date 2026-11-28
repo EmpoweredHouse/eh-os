@@ -17,29 +17,27 @@ either loses work without a word or lets someone in who should not be.
 | 1 · A generated project runs the queue of its effects and timers | ☑ | [EmpoweredHouse/ehos-tools#424](https://github.com/EmpoweredHouse/ehos-tools/issues/424); [EmpoweredHouse/ehos-tools#1104](https://github.com/EmpoweredHouse/ehos-tools/pull/1104) |
 | 2 · The log-in form limits failed attempts | ☑ | [#1385](https://github.com/EmpoweredHouse/eh-os/issues/1385); [#1833](https://github.com/EmpoweredHouse/eh-os/pull/1833) |
 | 3 · The keeper pulls a private image and sweeps every instance | ☑ | [#1604](https://github.com/EmpoweredHouse/eh-os/issues/1604); [#1830](https://github.com/EmpoweredHouse/eh-os/pull/1830) |
-| 4 · A branch cannot read the key of the CI GitHub App | ◐ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394); [#1841](https://github.com/EmpoweredHouse/eh-os/pull/1841), [#1842](https://github.com/EmpoweredHouse/eh-os/pull/1842), [#1844](https://github.com/EmpoweredHouse/eh-os/pull/1844), [#1849](https://github.com/EmpoweredHouse/eh-os/pull/1849); waits for an administrator to revoke the old keys and narrow the App |
+| 4 · A branch cannot read the key of the CI GitHub App | ☑ | [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394); [#1841](https://github.com/EmpoweredHouse/eh-os/pull/1841), [#1842](https://github.com/EmpoweredHouse/eh-os/pull/1842), [#1844](https://github.com/EmpoweredHouse/eh-os/pull/1844), [#1849](https://github.com/EmpoweredHouse/eh-os/pull/1849) |
 | 5 · A published release cannot change | ☐ | [#1392](https://github.com/EmpoweredHouse/eh-os/issues/1392) |
 | 6 · No one person puts unreviewed code into a release | Parked | [#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393) |
 | 7 · A console invitation does not end an application's invitation without a word | ☑ | [#1470](https://github.com/EmpoweredHouse/eh-os/issues/1470); [#1899](https://github.com/EmpoweredHouse/eh-os/pull/1899), [EmpoweredHouse/ehos-tools#1190](https://github.com/EmpoweredHouse/ehos-tools/pull/1190) |
 | 8 · OpenAPI describes no query the Plug cannot read | ☑ | [EmpoweredHouse/eh-os-contract#618](https://github.com/EmpoweredHouse/eh-os-contract/issues/618); [EmpoweredHouse/ehos_contract#695](https://github.com/EmpoweredHouse/ehos_contract/pull/695) |
 
-**Current:** steps 1, 2, 3, 7 and 8 are done. Step 1's two parts are done too: `eh_os_contract` warns at
+**Current:** steps 1, 2, 3, 4, 7 and 8 are done. Step 1's two parts are done too: `eh_os_contract` warns at
 boot when no `events` queue runs ([EmpoweredHouse/eh-os-contract#672](https://github.com/EmpoweredHouse/eh-os-contract/pull/672)), released in
 eh-os-contract 0.16.0, and the change reached applications in `ehos_app` 0.38.0. Step 4's code is on
 `main` in eh-os, ehos-tools, eh-os-contract and ehos-ledger, D-197 is accepted, and no repository
-secret holds the key any more; the key is only in eh-os's `ci-app` environment.
+secret holds the key any more; the key is only in eh-os's `ci-app` environment. On 28 November
+2026 the user revoked the old keys and narrowed the App to read-only access to ehos-ledger.
 
-**Next:** step 4 closes when an administrator of the organization revokes the three old keys of the
-App and narrows the App to the repositories that CI still reads, as #1394 lists. On 27 November
-2026 the user chose not to turn on immutable releases yet (#1392). Step 6 stays parked.
+**Next:** step 5 waits for the user, who on 27 November 2026 chose not to turn on immutable
+releases yet (#1392). Step 6 stays parked.
 
-**To continue in a new session**, on 27 November 2026 every change of this plan is on `main` in its
+**To continue in a new session**, on 28 November 2026 every change of this plan is on `main` in its
 repository, and no branch holds unmerged work. Do these in order:
 
-1. Read this table, then #1394's last comment for the administrator's steps of step 4. When they
-   are done, close #1394, mark step 4 ☑ here, and archive the sessions of step 4.
-2. Ask the user for step 5's decision when they take it up again (#1392).
-3. Three things are left outside the table. Steps 2, 3 and 7 reach installations only with the
+1. Ask the user for step 5's decision when they take it up again (#1392).
+2. Three things are left outside the table. Steps 2, 3 and 7 reach installations only with the
    next release of EHOS. It is 0.33.0, since the tag `v0.32.0` exists without a release, and on 27
    November 2026 the user held it until the production data access plan and
    [EmpoweredHouse/ehos-tools#1164](https://github.com/EmpoweredHouse/ehos-tools/issues/1164) are
