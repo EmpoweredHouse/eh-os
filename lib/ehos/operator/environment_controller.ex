@@ -396,7 +396,7 @@ defmodule Ehos.Operator.EnvironmentController do
         cond do
           # D-206: its account goes all the same; the namespace of that name is not its own.
           not Environment.ours?(existing, name, resource["metadata"]["uid"]) ->
-            if account_removed(axn) == :ok, do: release(axn), else: axn
+            released_after_account(axn)
 
           is_map_key(existing["metadata"], "deletionTimestamp") ->
             axn
@@ -422,6 +422,9 @@ defmodule Ehos.Operator.EnvironmentController do
       true -> axn
     end
   end
+
+  defp released_after_account(axn),
+    do: if(account_removed(axn) == :ok, do: release(axn), else: axn)
 
   # D-206: its account, with its streams, before the object is let go.
   defp account_removed(%Axn{resource: %{"metadata" => metadata}} = axn),

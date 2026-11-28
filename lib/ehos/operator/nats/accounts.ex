@@ -88,20 +88,17 @@ defmodule Ehos.Operator.Nats.Accounts do
   # and not asked again whether it fits. Smaller than recorded: the larger stays counted until NATS
   # holds the smaller account, then the smaller is recorded. Larger, or none: recorded first, if it
   # fits.
-  defp recorded(conn, environment, storage, settings) do
-    stored = stored(environment)
+  defp recorded(conn, environment, storage, settings),
+    do: recorded(stored(environment), conn, environment, storage, settings)
 
-    cond do
-      stored == storage ->
-        {:ok, fn -> :ok end}
+  defp recorded(storage, _conn, _environment, storage, _settings), do: {:ok, fn -> :ok end}
 
-      stored > storage ->
-        {:ok, fn -> locked(fn -> marked(conn, environment, storage) end) end}
+  defp recorded(stored, conn, environment, storage, _settings) when stored > storage,
+    do: {:ok, fn -> locked(fn -> marked(conn, environment, storage) end) end}
 
-      true ->
-        with :ok <- locked(fn -> fitted(conn, environment, storage, settings) end),
-             do: {:ok, fn -> :ok end}
-    end
+  defp recorded(_stored, conn, environment, storage, settings) do
+    with :ok <- locked(fn -> fitted(conn, environment, storage, settings) end),
+         do: {:ok, fn -> :ok end}
   end
 
   # One pass at a time on this node, which alone runs the controllers (the lease).
