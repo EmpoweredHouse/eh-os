@@ -9,6 +9,10 @@ defmodule Ehos.Operator.Nats do
   the configuration and the CA, this tries again every `:retry_after` and says why in its log. Once
   the connection is started, its supervisor connects again whenever the server does not answer, and
   logs each attempt that fails.
+
+  Only the replica that leads acts, as only it runs the controllers that push accounts through the
+  connection (#1937): this waits until the operator's controllers run on its node, the process
+  named `:leader`, and stops its connection when they stop, until they run here again.
   """
 
   use GenServer
@@ -35,6 +39,8 @@ defmodule Ehos.Operator.Nats do
     * `:settings` — the `Ehos.Operator.Nats.Settings`, required;
     * `:namespace` — where the keys, the configuration and the CA's copy are, required;
     * `:retry_after` — milliseconds before it tries again; defaults to 10 seconds;
+    * `:leader` — the name of the process that runs only on the replica that leads; defaults to
+      `Ehos.Operator.Manager`, bonny's supervisor of the controllers;
     * `:name` — defaults to the module.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -90,7 +96,9 @@ defmodule Ehos.Operator.Nats do
       conn: Keyword.fetch!(opts, :conn),
       settings: Keyword.fetch!(opts, :settings),
       namespace: Keyword.fetch!(opts, :namespace),
-      retry_after: Keyword.get(opts, :retry_after, 10_000)
+      retry_after: Keyword.get(opts, :retry_after, 10_000),
+      leader: Keyword.get(opts, :leader, Ehos.Operator.Manager),
+      connection: nil
     }
 
     {:ok, state, {:continue, :start}}
@@ -102,21 +110,43 @@ defmodule Ehos.Operator.Nats do
   @impl true
   def handle_info(:start, state), do: start(state)
 
+  # Leadership moved to another replica: its connection goes, and this waits to lead again.
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, %{connection: {pid, ref}} = state) do
+    Process.unlink(pid)
+    Process.exit(pid, :shutdown)
+    Logger.info("NATS: this replica no longer leads; its connection is closed")
+    Process.send_after(self(), :start, state.retry_after)
+    {:noreply, %{state | connection: nil}}
+  end
+
+  def handle_info({:DOWN, _ref, :process, _pid, _reason}, state), do: {:noreply, state}
+
+  defp start(state) do
+    case Process.whereis(state.leader) do
+      nil ->
+        Process.send_after(self(), :start, state.retry_after)
+        {:noreply, state}
+
+      leader ->
+        connect(state, leader)
+    end
+  end
+
   # The keys stay in this function: nothing of them is kept in the state, which a crash report
   # prints.
-  defp start(state) do
+  defp connect(state, leader) do
     now = DateTime.utc_now()
 
     with {:ok, keys} <- Keys.ensure(state.conn, state.namespace, now),
          {:ok, ca} <- ca(state.conn, state.namespace),
          settings = connection_settings(state.settings, ca, Keys.operator_user(keys, now)),
-         {:ok, _supervisor} <-
+         {:ok, supervisor} <-
            Connector.current().start_link(%{
              name: connection(),
              backoff_period: 2_000,
              connection_settings: [settings]
            }) do
-      {:noreply, state}
+      {:noreply, %{state | connection: {supervisor, Process.monitor(leader)}}}
     else
       {:error, reason} ->
         Logger.warning("NATS is not ready: #{describe(reason)}; trying again")
