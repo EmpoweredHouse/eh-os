@@ -15,8 +15,17 @@ defmodule Ehos.FakeJetStream do
 
   @doc """
   Starts the account holding `streams`, a map of each stream's name to its configuration and the
-  names of its consumers, and stubs the connector with it. `:page` is the most names one answer
-  lists; `:refuse` a subject the account answers with an error.
+  names of its consumers, and stubs the connector with it. Options:
+
+    * `:page` — the most names one answer lists;
+    * `:refuse` — a subject the account answers with an error;
+    * `:max_streams`, `:max_consumers` — the account's limits, past which it refuses to make one;
+    * `:unanswered` — a subject no answer comes to, as when the server stalls;
+    * `:no_jetstream` — nothing answers the account's JetStream API;
+    * `:gone` — streams listed with their consumers, or `:not_found`, that are gone once a pass
+      asks after them;
+    * `:account_jwt` — the account's JWT, which the server's resolver answers the operator's
+      lookup with.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -141,7 +150,7 @@ defmodule Ehos.FakeJetStream do
 
   defp handle(["$JS", "API", "CONSUMER", "NAMES", stream], body, state) do
     case state.streams[stream] do
-      nil -> page(Map.fetch!(gone(state), stream), "consumers", body, state)
+      nil -> gone_consumers(gone(state)[stream], body, state)
       %{consumers: consumers} -> page(Map.keys(consumers), "consumers", body, state)
     end
   end
@@ -178,6 +187,10 @@ defmodule Ehos.FakeJetStream do
   end
 
   defp gone(state), do: Keyword.get(state.opts, :gone, %{})
+
+  # A stream gone before its consumers are listed is not found.
+  defp gone_consumers(:not_found, _body, state), do: {not_found("stream"), state}
+  defp gone_consumers(names, body, state), do: page(names, "consumers", body, state)
 
   defp write(state, write), do: %{state | writes: [write | state.writes]}
 

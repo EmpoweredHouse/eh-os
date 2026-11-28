@@ -14,8 +14,8 @@ GitHub (`docs/releases.md`).
 - With events on, EHOS's operator makes, in each environment, a stream for each application whose
   version in force publishes events, and a durable consumer for each part of an application that
   takes an event it subscribes to. It deletes a consumer when its subscription is dropped, and a
-  stream when its application no longer publishes. A stream deletes a message after 7 days by
-  default (`events.streams.maxAgeHours`), or earlier when it is full. If the server loses a stream, the operator makes it again, and
+  stream when its application no longer publishes. A stream deletes a message after 7 days
+  by default (`events.streams.maxAgeHours`), or earlier when it is full. If the server loses a stream, the operator makes it again, and
   the environment's status and an event name the application whose relay a person must reset.
   The condition `EventsStreams` says what is in place. No event crosses yet (#1954).
 

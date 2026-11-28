@@ -108,9 +108,9 @@ defmodule Ehos.Operator.Nats.Jwt do
 
   @doc """
   A user's JWT for the user `public_key`, signed by its account's key `account_seed`. The user may
-  publish only on the subjects `:publish` lists and subscribe only on those `:subscribe` lists, when
-  given (an empty list allows none), and on every subject its account has otherwise, with no limit of its own. Its JWT expires
-  at `:expires_at` when given, and never otherwise.
+  publish only on the subjects `:publish` lists and subscribe only on those `:subscribe` lists,
+  when given (an empty list allows none), and on every subject its account has otherwise, with no
+  limit of its own. Its JWT expires at `:expires_at` when given, and never otherwise.
   """
   @spec user(String.t(), String.t(), keyword()) :: String.t()
   def user(account_seed, public_key, opts) do

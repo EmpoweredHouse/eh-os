@@ -252,8 +252,13 @@ defmodule Ehos.Operator.Nats.Streams do
 
         put_in(pass.consumers[stream], held -- deleted)
 
+      # Every later request fails the same way: the pass stops.
+      {:error, :no_jetstream} ->
+        message = JetStream.unanswered(:no_responders)
+        refused(%{pass | unknown: [stream | pass.unknown], halted: true}, message)
+
       {:error, message} ->
-        halted = pass.halted or JetStream.unanswered?(message)
+        halted = JetStream.unanswered?(message)
         refused(%{pass | unknown: [stream | pass.unknown], halted: halted}, message)
     end
   end
@@ -287,9 +292,9 @@ defmodule Ehos.Operator.Nats.Streams do
       else: pass
   end
 
-  # Each item `fun` took (`:ok`, or `:made` or `:remade` for a stream it made; `:kept` for one it left as it
-  # was), with the pass and the message of each it did not. It stops, and halts the pass, at the
-  # first request NATS did not answer, or with `:any` at the first refusal.
+  # Each item `fun` took (`:ok`, or `:made` or `:remade` for a stream it made; `:kept` for one it
+  # left as it was), with the pass and the message of each it did not. It stops, and halts the
+  # pass, at the first request NATS did not answer, or with `:any` at the first refusal.
   defp attempt(items, pass, fun, halt_on \\ :unanswered) do
     {done, pass} =
       Enum.reduce_while(items, {[], pass}, fn item, {done, pass} ->

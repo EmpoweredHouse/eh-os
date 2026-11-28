@@ -441,6 +441,36 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert FakeJetStream.writes(account) == []
   end
 
+  # #1957's review: a stream gone before its consumers are listed is made again with them, and a
+  # stream made in the pass that was not recorded is no loss.
+  test "makes again, with its consumers, a stream gone before its consumers are listed", c do
+    for {recorded, lost} <- [{["billing"], ["billing"]}, {[], []}] do
+      account = FakeJetStream.stub(%{}, gone: %{"billing" => :not_found})
+      mock_keys_and_ca(c.keys)
+
+      deployments = [
+        deployment("billing", publishes: [@invoices]),
+        deployment("office", subscribes: %{@invoices => [@ledger]})
+      ]
+
+      assert ensure(c, environment(recorded), deployments) ==
+               {:ok,
+                %{
+                  published: ["billing"],
+                  streams: ["billing"],
+                  consumers: 1,
+                  waiting: 0,
+                  lost: lost,
+                  refused: []
+                }}
+
+      assert FakeJetStream.writes(account) == [
+               {:create_stream, stream("billing")},
+               {:create_consumer, "billing", consumer("office", @ledger, "all")}
+             ]
+    end
+  end
+
   # #1957's review: a consumer listing with no answer stops the pass too.
   test "stops at a listing of consumers NATS does not answer", c do
     account =

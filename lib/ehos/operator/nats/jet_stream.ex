@@ -201,6 +201,9 @@ defmodule Ehos.Operator.Nats.JetStream do
     end
   end
 
+  # A stream that is gone holds no consumers: the pass then finds it gone, and makes it again.
+  defp page({:ok, %{"error" => %{"code" => 404}}}, _connection, _request, taken), do: {:ok, taken}
+
   defp page({:ok, %{"error" => %{} = error}}, _connection, {_subject, _key, what}, _taken),
     do: {:error, "NATS did not list #{what}: #{described(error)}"}
 
