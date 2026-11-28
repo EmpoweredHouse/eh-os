@@ -1523,6 +1523,81 @@ In 1Password, import the SSH key in the app: *New Item*, *SSH Key*, *Import a Ke
 1Password CLI saves an SSH key from `op item create` that it cannot read back. The passphrase and
 the copy go in with the CLI (`op item create`, `op document create`).
 
+### Get in when no installation administrator is left
+
+If no installation administrator is left, the company that owns the installation gets in through
+its cloud project. It needs no installation administrator and not the company that built the
+installation. This section is for GCP. On AWS, Oracle and OVHcloud, a new SSH key makes the server
+again.
+
+Prerequisites:
+
+- A sign-in to the GCP project with a role that changes its roles, such as Owner.
+- From the password manager of the company: a copy of `~/.ehos/<installation>/`, the state
+  passphrase, and the token of the machine account that the cluster pulls images with.
+
+1. In the project, remove every role of each person who left and of the company that built the
+   installation. Delete each key of a service account that you do not know.
+2. Read the audit log of the project since they left:
+
+   ```bash
+   gcloud logging read 'logName="projects/<project>/logs/cloudaudit.googleapis.com%2Factivity" AND timestamp>="<date>"' \
+     --project <project> --format 'table(timestamp, protoPayload.authenticationInfo.principalEmail, protoPayload.methodName, protoPayload.resourceName)'
+   ```
+
+   Look for changes to the metadata of the instance `ehos-<installation>` and to its firewall, and
+   for snapshots, disk images and machine images, and to whom they were shared. A copy of the disk
+   reads every secret. Delete each copy that you do not need, and replace the secrets that people
+   supplied if a copy left the project.
+3. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
+4. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
+5. Make that key the provisioning key, and name yourself an installation administrator with it,
+   with the state passphrase in `EHOS_STATE_PASSPHRASE`:
+
+   ```bash
+   ehosctl server up --installation <installation> --ssh-key ~/.ssh/<installation>_owner \
+     --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name>
+   ```
+
+   The server keeps its disk and its address. The report shows your name. The old provisioning key
+   leaves the metadata of the instance, but it logs in from the line of its installation
+   administrator until step 6 removes them. SSH admits your address only.
+6. Add the new installation administrator, and remove each person who left:
+
+   ```bash
+   ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
+   ehosctl server admin remove <name of a person who left> --installation <installation>
+   ehosctl server admin list --installation <installation>
+   ```
+
+   The list shows each key that logs in and each binding to `cluster-admin`. Remove each one that
+   you do not know.
+7. Give the new installation administrator what
+   [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
+   names. They run `ehosctl server tunnel` with their key.
+8. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
+   that the cluster pulls with, and OpenBao.
+
+You stay an installation administrator with the provisioning key, and `admin remove` refuses to
+remove you while your key is the provisioning key. Keep the key in the password manager of the
+company: it is the way in next time.
+
+Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
+server. You can still get root on it. Put your key in the metadata of the instance in place of the
+old one, and admit your address:
+
+```bash
+gcloud compute instances add-metadata ehos-<installation> --zone <zone> --project <project> \
+  --metadata ssh-keys="ubuntu:$(cat ~/.ssh/<installation>_owner.pub)"
+gcloud compute firewall-rules update ehos-<installation>-ssh --project <project> \
+  --source-ranges <your address>/32
+ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
+```
+
+The user `ubuntu` has `sudo`. The installation administrators who left still log in with the keys
+on their lines in `/home/ubuntu/.ssh/authorized_keys`: delete those lines by hand. An `up` from a
+copy found later puts the old provisioning key back.
+
 ### Backing up and restoring OpenBao
 
 OpenBao holds the values of the secrets people supply
