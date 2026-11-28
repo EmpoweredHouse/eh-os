@@ -367,7 +367,12 @@ defmodule EhosWeb.DeployLiveTest do
       "consumers" => ["ledger.books:inbox:issued"]
     }
 
-    in_force = eventful.([recorded.(["entry_id"]), flagged], [voided])
+    # In force, the entry recorded counts a repeat of its entry_id as one event.
+    in_force =
+      eventful.([Map.put(recorded.(["entry_id"]), "idempotent_on", ["entry_id"]), flagged], [
+        voided
+      ])
+
     {:ok, _} = Deployments.deploy(c.admin, c.target, @image, in_force)
 
     added = %{
@@ -384,13 +389,13 @@ defmodule EhosWeb.DeployLiveTest do
     })
 
     assert view |> element("#deploy-publications-added") |> render() =~
-             ~r/ledger\.entry_closed\.v1.*closed_at: timestamp.*one event for each.*closed_at/s
+             ~r/ledger\.entry_closed\.v1.*closed_at: timestamp.*One event for each.*closed_at/s
 
     assert view |> element("#deploy-publications-removed") |> render() =~
              "ledger.entry_flagged.v1"
 
     assert view |> element("#deploy-publications-changed") |> render() =~
-             ~r/ledger\.entry_recorded\.v1.*adds.*amount: id/s
+             ~r/ledger\.entry_recorded\.v1.*adds.*amount: id.*No longer counts a repeat as one event/s
 
     assert view |> element("#deploy-subscriptions-added") |> render() =~
              "billing.invoice_issued.v1"
