@@ -22,7 +22,7 @@ both accepted on 27 November 2026.
 | 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
 | 5 · The landscape shows what is in force | ☑ | [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929); [#1934](https://github.com/EmpoweredHouse/eh-os/pull/1934) |
 | 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944), [#1948](https://github.com/EmpoweredHouse/eh-os/pull/1948) |
-| 7 · An account per environment, with limits | ☐ | |
+| 7 · An account per environment, with limits | ◐ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949) |
 | 8 · Streams and durable consumers from what is in force | ☐ | |
 | 9 · The `bus-proxy` role | ☐ | |
 | 10 · The operator runs a bus proxy per application and environment | ☐ | |
@@ -41,7 +41,7 @@ them. With `events.enabled`, off by default, the chart runs a NATS server in ope
 CA of its own, and the operator makes and holds its keys and connects to it over TLS. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 7: its issue is not opened yet. It takes in
+**Next:** step 7, [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949), which takes in
 [#1937](https://github.com/EmpoweredHouse/eh-os/issues/1937), so that only the operator's leader
 writes to NATS before it pushes accounts.
 
@@ -235,8 +235,8 @@ makes and removes an environment's account, and an ephemeral environment that do
 ### 8 · Streams and durable consumers from what is in force
 
 In each environment, the operator makes one stream per publishing application, of
-`<application>.>`, with file storage, a maximum age and size (chart values, 7 days and 1 GiB by
-default) and the oldest discarded first. It makes one durable pull consumer per subscribing
+`<application>.>`, with file storage, a maximum age and size (chart values, 7 days by default,
+and step 7's `events.streams.maxBytes`, 256 MiB) and the oldest discarded first. It makes one durable pull consumer per subscribing
 application, versioned name and engine consumer granted there, from what is in force, delivering
 what is published from then on, with a bound on unacknowledged messages, and deletes it when the
 grant is dropped. A consumer's NATS name encodes its three parts so that two triples never share
