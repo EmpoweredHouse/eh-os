@@ -58,28 +58,42 @@ defmodule Ehos.FakeJetStream do
   @spec streams(pid()) :: %{String.t() => %{config: map(), consumers: map()}}
   def streams(account), do: Agent.get(account, & &1.streams)
 
-  defp answer(%{opts: opts} = state, subject, body) do
+  defp answer(state, subject, body) do
+    case failure(state, subject) do
+      nil -> handle(String.split(subject, "."), body, state)
+      failure -> {failure, state}
+    end
+  end
+
+  # What the account answers in place of the request, as its options say, or `nil`.
+  defp failure(%{opts: opts} = state, subject) do
     cond do
-      opts[:unanswered] && String.starts_with?(subject, opts[:unanswered]) ->
-        {{:error, :timeout}, state}
+      prefixed?(subject, opts[:unanswered]) ->
+        {:error, :timeout}
 
       opts[:no_jetstream] ->
-        {{:error, :no_responders}, state}
+        {:error, :no_responders}
 
-      opts[:refuse] && String.starts_with?(subject, opts[:refuse]) ->
-        {refusal("insufficient resources"), state}
+      prefixed?(subject, opts[:refuse]) ->
+        refusal("insufficient resources")
 
-      String.starts_with?(subject, "$JS.API.STREAM.CREATE.") and
-          map_size(state.streams) >= Keyword.get(opts, :max_streams, 1024) ->
-        {refusal("maximum number of streams reached"), state}
+      at_limit?(state, subject, "STREAM", :max_streams) ->
+        refusal("maximum number of streams reached")
 
-      String.starts_with?(subject, "$JS.API.CONSUMER.CREATE.") and
-          consumers(state) >= Keyword.get(opts, :max_consumers, 1024) ->
-        {refusal("maximum consumers limit reached"), state}
+      at_limit?(state, subject, "CONSUMER", :max_consumers) ->
+        refusal("maximum consumers limit reached")
 
       true ->
-        handle(String.split(subject, "."), body, state)
+        nil
     end
+  end
+
+  defp prefixed?(_subject, nil), do: false
+  defp prefixed?(subject, prefix), do: String.starts_with?(subject, prefix)
+
+  defp at_limit?(state, subject, kind, limit) do
+    held = if kind == "STREAM", do: map_size(state.streams), else: consumers(state)
+    prefixed?(subject, "$JS.API.#{kind}.CREATE.") and held >= Keyword.get(state.opts, limit, 1024)
   end
 
   defp consumers(state),
