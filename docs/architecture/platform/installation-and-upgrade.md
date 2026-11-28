@@ -83,7 +83,9 @@ server through the provider, keeping the server, and names a new installation ad
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
 What runs falls short of this: the guide does not yet say whose the account is, and an installation
 made in another company's account moves to the owning company's only as a new server. On GCP the
-pieces of the way in exist and no path joins them, on Oracle Cloud a key added through the module
+guide gives the way in
+([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)),
+and nothing has run it on a real server yet. On Oracle Cloud a key added through the module
 makes the server again, and AWS and OVHcloud get theirs with their first installation
 ([an owner recovers an installation](../../plans/an-owner-recovers-an-installation.md)).
 
