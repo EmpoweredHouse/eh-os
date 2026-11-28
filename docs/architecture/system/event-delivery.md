@@ -23,7 +23,9 @@ What runs today: the application's half is built in ehos_contract. Of EHOS's hal
 names each publication with its fields and each subscription, as authority
 ([the manifest](../../manifest.md)). A version's review shows the events it adds, removes and
 changes, and once it is approved the deployment's object in the cluster carries them for the
-operator ([`Ehos.Deployments.Cluster`](../../../lib/ehos/deployments/cluster.ex)). Nothing carries
+operator ([`Ehos.Deployments.Cluster`](../../../lib/ehos/deployments/cluster.ex)). A promotion's
+check of the readers there counts the subscriptions in force as readers too
+([`Ehos.Promotions.ReaderCheck`](../../../lib/ehos/promotions/reader_check.ex)). Nothing carries
 an event yet, so no event crosses between two applications on EHOS.
 
 ## The design

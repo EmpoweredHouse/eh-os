@@ -103,8 +103,9 @@ What the check of the readers says without refusing is in the review's `readers_
 reader subscribes to when what the application publishes there now cannot be told, a reader that
 subscribed before anything published the name, a name the candidate subscribes to that its
 publisher there does not publish, and the applications whose deployments declare nothing EHOS
-read. The check covers the names and versions applications declare in their graph documents, not
-the fields they read.
+read. The check covers the names and versions applications declare in their graph documents and the
+subscriptions their versions in force hold there, not the fields they read. A reader found only in
+its version in force is named and refused as any other.
 
 ### What an approval checks
 

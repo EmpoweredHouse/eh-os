@@ -10,15 +10,19 @@ defmodule Ehos.Promotions.ReaderCheckCompareTest do
   @office %{id: "office-id", name: "office"}
   @audit %{id: "audit-id", name: "audit"}
 
-  defp facts(now, candidate, others, candidate_subscribed \\ []) do
+  defp facts(now, candidate, others, candidate_subscribed \\ [], granted \\ []) do
     %{
       application: "sales",
       now: set(now),
       candidate: set(candidate),
       candidate_subscribed: MapSet.new(candidate_subscribed),
-      others: others
+      others: others,
+      granted: granted
     }
   end
+
+  defp granted(application, subscribed),
+    do: %{application: application, subscribed: MapSet.new(subscribed)}
 
   defp set(:unknown), do: :unknown
   defp set(names), do: MapSet.new(names)
@@ -40,6 +44,63 @@ defmodule Ehos.Promotions.ReaderCheckCompareTest do
 
     assert outcome.broken == [%{name: "sales.placed.v1", reader: @office}]
     assert outcome.cannot_tell == [] and outcome.reader_first == []
+  end
+
+  # D-41: a reader whose version in force subscribes to the name, with no document of its own.
+  test "a name a reader is granted, published now and not by the candidate, is broken" do
+    outcome =
+      ReaderCheck.compare(
+        facts(["sales.placed.v1"], ["sales.placed.v2"], [], [], [
+          granted(@office, ["sales.placed.v1"])
+        ])
+      )
+
+    assert outcome == %{
+             ReaderCheck.none()
+             | broken: [%{name: "sales.placed.v1", reader: @office}]
+           }
+  end
+
+  test "a reader only granted is told as any reader, and never as not checked" do
+    granted = [
+      granted(@office, ["sales.placed.v1", "sales.shipped.v1", "sales.billed.v1"])
+    ]
+
+    assert ReaderCheck.compare(
+             facts(["sales.placed.v1", "sales.billed.v1"], ["sales.billed.v1"], [], [], granted)
+           ) == %{
+             ReaderCheck.none()
+             | broken: [%{name: "sales.placed.v1", reader: @office}],
+               reader_first: [%{name: "sales.shipped.v1", reader: @office}]
+           }
+
+    assert ReaderCheck.compare(facts(:unknown, ["sales.billed.v1"], [], [], granted)) == %{
+             ReaderCheck.none()
+             | cannot_tell: [
+                 %{name: "sales.placed.v1", reader: @office},
+                 %{name: "sales.shipped.v1", reader: @office}
+               ]
+           }
+  end
+
+  test "a reader found in its documents and in its version in force is said once" do
+    outcome =
+      ReaderCheck.compare(
+        facts(
+          ["sales.placed.v1"],
+          ["sales.placed.v2"],
+          [reader(@office, ["sales.placed.v1"])],
+          [],
+          [
+            granted(@office, ["sales.placed.v1"])
+          ]
+        )
+      )
+
+    assert outcome == %{
+             ReaderCheck.none()
+             | broken: [%{name: "sales.placed.v1", reader: @office}]
+           }
   end
 
   test "a candidate that publishes both versions breaks nothing" do

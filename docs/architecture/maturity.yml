@@ -163,7 +163,7 @@ concepts:
     title: Dependencies, versions and collisions
     badge: built
     interim: true
-    records: [D-16, D-20, D-105, D-132]
+    records: [D-16, D-20, D-41, D-105, D-132]
     stages: [5]
     pulls: [527, 873]
     gaps: [G-10, G-16]

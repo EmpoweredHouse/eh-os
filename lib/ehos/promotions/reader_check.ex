@@ -5,19 +5,23 @@ defmodule Ehos.Promotions.ReaderCheck do
 
   A name an event is published under begins with its publisher's name and a dot, which EHOS holds
   every graph document to as it arrives, and an application's name has no dot, so the
-  publisher of a name is what comes before its first dot. `check/3` reads, from the names kept
-  beside the documents deployments carried (`Ehos.Landscape.Names`), without decoding any:
+  publisher of a name is what comes before its first dot. `check/3` reads the first three from the
+  names kept beside the documents deployments carried (`Ehos.Landscape.Names`), without decoding
+  any, and the fourth from each version in force there, which it decodes:
 
   - what application A publishes there now, from its latest `active` deployment;
   - what the candidate publishes and subscribes to, from the documents it carried;
   - every other application's names, from each of its deployments there that is `active`,
-    `pending` or `activating`: one on its way will be in force without another promotion of A.
+    `pending` or `activating`: one on its way will be in force without another promotion of A;
+  - the names of A's events every other application's version in force there subscribes to, from
+    its authority form (D-41): a reader whose deployments carried no document is a reader too.
 
   `compare/1` decides from them as D-132's table says. Nothing is recorded or kept.
   """
 
   import Ecto.Query
 
+  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Deployments.Deployment
   alias Ehos.Landscape.{GraphDocument, Names}
@@ -43,13 +47,17 @@ defmodule Ehos.Promotions.ReaderCheck do
           unchecked: boolean()
         }
 
-  @typedoc "What `compare/1` decides from."
+  @typedoc """
+  What `compare/1` decides from. `granted`: the other applications there whose version in force
+  subscribes to one of A's names, with those names (D-41).
+  """
   @type facts :: %{
           application: String.t(),
           now: published(),
           candidate: published(),
           candidate_subscribed: MapSet.t(String.t()),
-          others: [other()]
+          others: [other()],
+          granted: [Applications.subscriber()]
         }
 
   @typedoc "A name and an application that subscribes to it."
@@ -116,7 +124,8 @@ defmodule Ehos.Promotions.ReaderCheck do
       now: published(now, application.name, names, domains),
       candidate: published(candidate, application.name, names, domains),
       candidate_subscribed: Map.get(candidate_names, false, MapSet.new()),
-      others: others(others, names, domains)
+      others: others(others, names, domains),
+      granted: Applications.subscribers_in_force(environment_id, application.id, prefix)
     })
   end
 
@@ -262,12 +271,14 @@ defmodule Ehos.Promotions.ReaderCheck do
   def compare(%{application: name, now: now, candidate: candidate} = facts) do
     ours = name <> "."
 
+    # D-41: a reader found in its documents and in its version in force is one reader.
     by =
       for(
-        other <- facts.others,
-        subscription <- other.subscribed,
+        reader <- facts.others ++ facts.granted,
+        subscription <- reader.subscribed,
         String.starts_with?(subscription, ours),
-        do: %{name: subscription, reader: other.application}
+        uniq: true,
+        do: %{name: subscription, reader: reader.application}
       )
       |> Enum.group_by(&verdict(&1.name, now, candidate))
 
