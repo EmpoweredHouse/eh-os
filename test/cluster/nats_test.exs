@@ -52,6 +52,7 @@ defmodule Ehos.Cluster.NatsTest do
       |> :public_key.pem_decode()
 
     {:ok, _apps} = Application.ensure_all_started(:gnat)
+    operator_ip = pod_ip!(namespace(), "app.kubernetes.io/component=operator")
 
     connections =
       with_port_forward(namespace(), "pod/ehos-nats-0", 4222, fn port ->
@@ -62,17 +63,36 @@ defmodule Ehos.Cluster.NatsTest do
 
         {:ok, gnat} = Gnat.start_link(settings)
 
-        {:ok, %{body: body}} =
-          Gnat.request(gnat, "$SYS.REQ.SERVER.PING.CONNZ", "", receive_timeout: 5_000)
+        # The operator may still wait to try again when the server becomes ready: up to a minute.
+        connections = until_operator(gnat, 30)
 
         Gnat.stop(gnat)
-        body |> Jason.decode!() |> get_in(["data", "connections"])
+        connections
       end)
 
     operator = Enum.filter(connections, &(&1["name"] == "ehos-operator"))
 
     assert [_ | _] = operator, "the operator is not connected: #{inspect(connections)}"
-    assert Enum.all?(operator, &(&1["tls_version"] in ["1.2", "1.3"]))
+    assert Enum.all?(operator, &(&1["ip"] == operator_ip)), inspect(operator)
+    assert Enum.all?(operator, &(&1["tls_version"] in ["1.2", "1.3"])), inspect(operator)
+  end
+
+  defp until_operator(gnat, attempts) do
+    listed = connections(gnat)
+
+    if attempts == 1 or Enum.any?(listed, &(&1["name"] == "ehos-operator")) do
+      listed
+    else
+      Process.sleep(2_000)
+      until_operator(gnat, attempts - 1)
+    end
+  end
+
+  defp connections(gnat) do
+    {:ok, %{body: body}} =
+      Gnat.request(gnat, "$SYS.REQ.SERVER.PING.CONNZ", "", receive_timeout: 5_000)
+
+    body |> Jason.decode!() |> get_in(["data", "connections"])
   end
 
   test "an application's pod in an environment cannot reach it, by its name or its address", %{
