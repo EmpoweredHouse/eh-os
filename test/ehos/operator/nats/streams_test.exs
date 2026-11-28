@@ -304,7 +304,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                 published: ["billing", "shop"],
                 streams: ["billing"],
                 consumers: 1,
-                waiting: 1,
+                waiting: 0,
                 lost: [],
                 refused: ["NATS did not make the stream shop: maximum number of streams reached"]
               }}
@@ -387,6 +387,97 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                 lost: [],
                 refused: ["NATS did not make the stream billing: insufficient resources"]
               }}
+  end
+
+  # #1954's second review: one refused consumer, as at the account's limit, is enough for a pass.
+  test "tries no more consumers once NATS refuses one, and says how many wait", c do
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}}, max_consumers: 1)
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit, "office.c:inbox:d"]})
+    ]
+
+    assert ensure(c, environment(["billing"]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: [
+                  "NATS did not make the consumer #{Streams.consumer_name("office", @invoices, "office.c:inbox:d")} " <>
+                    "of billing: maximum consumers limit reached",
+                  "1 more consumers are not tried in this pass"
+                ]
+              }}
+
+    assert length(FakeJetStream.writes(account)) == 1
+  end
+
+  # #1954's second review: a server that stops answering stops the pass, which then waits 5 seconds
+  # for no other request.
+  test "stops at a request NATS does not answer", c do
+    account =
+      FakeJetStream.stub(%{"shop" => {stream("shop"), []}},
+        unanswered: "$JS.API.STREAM.DELETE"
+      )
+
+    mock_keys_and_ca(c.keys)
+
+    assert ensure(c, environment(["shop"]), [deployment("billing", publishes: [@invoices])]) ==
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["shop"],
+                consumers: 0,
+                waiting: 0,
+                lost: [],
+                refused: ["NATS did not answer within 5 seconds"]
+              }}
+
+    assert FakeJetStream.writes(account) == []
+  end
+
+  # #1954's second review: nothing answering the API says nothing of the streams, so none is taken
+  # for lost.
+  test "takes no stream for lost while nothing answers the account's JetStream API", c do
+    FakeJetStream.stub(%{}, no_jetstream: true)
+    mock_keys_and_ca(c.keys)
+
+    assert ensure(c, environment(["billing"]), [deployment("billing", publishes: [@invoices])]) ==
+             {:error, "nothing in NATS answers the account's JetStream API"}
+  end
+
+  # #1954's second review: a stream gone between the listing and the pass's own question is made
+  # again, with its consumers.
+  test "makes the consumers of a stream made again in the pass, whatever its listing said", c do
+    held = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{}, gone: %{"billing" => [held]})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert ensure(c, environment(["billing"]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: []
+              }}
+
+    assert FakeJetStream.writes(account) == [
+             {:create_stream, stream("billing")},
+             {:create_consumer, "billing", consumer("office", @ledger, "all")}
+           ]
   end
 
   test "says that NATS refused the connection as the account", c do

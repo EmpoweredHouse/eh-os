@@ -19,7 +19,7 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
     %{account: Keys.account(Keys.new(), "uid-1"), ca: ca, settings: Ehos.NatsSettings.settings()}
   end
 
-  test "connects as a user that may only call the JetStream API and take its replies, for 5 minutes",
+  test "connects as a user that may only call the JetStream API and take its own replies, for 5 minutes",
        c do
     connection = expect_connect()
     expect(ConnectorMock, :close, fn ^connection -> :ok end)
@@ -38,7 +38,9 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
     assert_received {:connected_as, jwt}
     assert {:ok, claims} = NatsJwt.verify(jwt)
     assert claims["nats"]["pub"] == %{"allow" => ["$JS.API.>"]}
-    assert claims["nats"]["sub"] == %{"allow" => ["_INBOX.>"]}
+    assert claims["nats"]["sub"] == %{"allow" => ["_INBOX.#{claims["sub"]}.>"]}
+    assert_received {:inbox, inbox}
+    assert inbox == "_INBOX.#{claims["sub"]}."
     assert claims["exp"] == DateTime.to_unix(DateTime.add(@now, 5, :minute))
   end
 
@@ -60,6 +62,7 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
 
     expect(ConnectorMock, :connect, fn settings ->
       send(test, {:connected_as, settings.jwt})
+      send(test, {:inbox, settings.inbox_prefix})
       {:ok, connection}
     end)
 

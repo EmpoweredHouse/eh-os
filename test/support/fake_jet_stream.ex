@@ -60,6 +60,12 @@ defmodule Ehos.FakeJetStream do
 
   defp answer(%{opts: opts} = state, subject, body) do
     cond do
+      opts[:unanswered] && String.starts_with?(subject, opts[:unanswered]) ->
+        {{:error, :timeout}, state}
+
+      opts[:no_jetstream] ->
+        {{:error, :no_responders}, state}
+
       opts[:refuse] && String.starts_with?(subject, opts[:refuse]) ->
         {refusal("insufficient resources"), state}
 
@@ -83,7 +89,7 @@ defmodule Ehos.FakeJetStream do
     do: {:ok, Jason.encode!(%{"error" => %{"code" => 400, "description" => description}})}
 
   defp handle(["$JS", "API", "STREAM", "NAMES"], body, state),
-    do: page(Map.keys(state.streams), "streams", body, state)
+    do: page(Map.keys(state.streams) ++ Map.keys(gone(state)), "streams", body, state)
 
   defp handle(["$JS", "API", "STREAM", "INFO", name], "", state) do
     case state.streams[name] do
@@ -119,8 +125,12 @@ defmodule Ehos.FakeJetStream do
     end
   end
 
-  defp handle(["$JS", "API", "CONSUMER", "NAMES", stream], body, state),
-    do: page(Map.keys(state.streams[stream].consumers), "consumers", body, state)
+  defp handle(["$JS", "API", "CONSUMER", "NAMES", stream], body, state) do
+    case state.streams[stream] do
+      nil -> page(Map.fetch!(gone(state), stream), "consumers", body, state)
+      %{consumers: consumers} -> page(Map.keys(consumers), "consumers", body, state)
+    end
+  end
 
   defp handle(["$JS", "API", "CONSUMER", "CREATE", stream, name], body, state) do
     %{"stream_name" => ^stream, "config" => config, "action" => "create"} = Jason.decode!(body)
@@ -152,6 +162,8 @@ defmodule Ehos.FakeJetStream do
        "offset" => offset
      }), state}
   end
+
+  defp gone(state), do: Keyword.get(state.opts, :gone, %{})
 
   defp write(state, write), do: %{state | writes: [write | state.writes]}
 

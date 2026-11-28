@@ -10,13 +10,16 @@ defmodule Ehos.Operator.Nats.Streams do
   the streams no application publishes on and the consumers no grant names, so that the account's
   limits have room, then makes the streams and consumers that are missing, and changes a stream
   whose limits are not the chart's. A request NATS refuses is said in the result, and the pass goes
-  on with the rest; the next pass tries it again. A consumer that is there is kept as it is.
+  on with the rest, except for consumers: once NATS refuses one, as at the account's limit, the
+  rest wait for the next pass. When NATS does not answer, the pass stops there. A consumer that is
+  there is kept as it is.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
-  takes the messages of the last 5 minutes and every later one: a grant comes in
-  force when its deployment is written, and its consumer is made at the environment's next pass, so
-  what was published in between still reaches it, and the inbox drops what it took before.
+  takes the messages of the 5 minutes before it is made and every later one: a grant comes in force
+  when its deployment is written, and its consumer is made at the environment's next pass, so what
+  was published in between reaches it when that pass comes within 5 minutes, and the inbox drops
+  what it took before.
 
   The environment's status records the streams the account holds after each pass. A recorded
   stream the server no longer holds was lost with its store: it is made again, and the pass says
@@ -161,77 +164,147 @@ defmodule Ehos.Operator.Nats.Streams do
          {:ok, ca} <- Nats.ca(conn, metadata["namespace"]) do
       account = Keys.account(keys, metadata["uid"])
 
-      JetStream.as_account(settings, ca, account, now, "ehos-streams", fn connection ->
+      settings
+      |> JetStream.as_account(ca, account, now, "ehos-streams", fn connection ->
         reconciled(connection, wanted, recorded, {settings, now})
       end)
+      |> without_jetstream()
     end
   end
 
+  # Nothing answers an account's JetStream API while the server has not given it JetStream yet:
+  # not a sign that its streams are gone.
+  defp without_jetstream({:error, :no_jetstream}),
+    do: {:error, "nothing in NATS answers the account's JetStream API"}
+
+  defp without_jetstream(result), do: result
+
   defp reconciled(connection, wanted, recorded, {settings, now}) do
     with {:ok, held} <- JetStream.stream_names(connection) do
-      {deleted, refused} =
-        attempt(held -- wanted.streams, &JetStream.delete_stream(connection, &1))
-
-      kept = held -- deleted
-
-      {consumers, pruning} =
-        pruned(connection, Enum.filter(wanted.streams, &(&1 in kept)), wanted)
-
-      {made, putting} = attempt(wanted.streams, &stream_put(connection, &1, &1 in kept, settings))
-      present = Enum.filter(wanted.streams, &(&1 in kept or &1 in made))
-      fresh = made ++ (present -- recorded)
-      waiting = Enum.reject(wanted.consumers, &(&1.stream in present))
-
-      {_created, making} =
-        wanted.consumers
-        |> Enum.filter(
-          &(&1.stream in present and &1.name not in Map.get(consumers, &1.stream, []))
-        )
-        |> attempt(&consumer_made(connection, &1, &1.stream in fresh, now))
-
-      {:ok,
-       %{
-         published: wanted.streams,
-         streams: Enum.sort(Enum.uniq(kept ++ made)),
-         consumers: length(wanted.consumers) - length(waiting) - length(making),
-         waiting: length(waiting),
-         lost: Enum.filter(recorded, &(&1 in wanted.streams and &1 not in held)),
-         refused: refused ++ pruning ++ putting ++ making
-       }}
+      %{held: held, kept: held, made: [], consumers: %{}, unknown: [], created: [], refused: []}
+      |> Map.put(:halted, false)
+      |> step(&streams_deleted(&1, connection, wanted))
+      |> step(&consumers_pruned(&1, connection, wanted))
+      |> step(&streams_put(&1, connection, wanted, settings))
+      |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
+      |> result(wanted, recorded)
     end
+  end
+
+  defp step(%{halted: true} = pass, _fun), do: pass
+  defp step(pass, fun), do: fun.(pass)
+
+  defp result(pass, wanted, recorded) do
+    present = present(pass, wanted)
+    waiting = Enum.reject(wanted.consumers, &(&1.stream in wanted.streams))
+
+    in_place =
+      Enum.count(wanted.consumers, fn consumer ->
+        consumer.stream in present and consumer.stream not in pass.unknown and
+          (consumer in pass.created or consumer.name in held_consumers(pass, consumer.stream))
+      end)
+
+    {:ok,
+     %{
+       published: wanted.streams,
+       streams: Enum.sort(Enum.uniq(pass.kept ++ pass.made)),
+       consumers: in_place,
+       waiting: length(waiting),
+       lost: Enum.filter(recorded, &(&1 in wanted.streams and &1 not in pass.held)),
+       refused: Enum.reverse(pass.refused)
+     }}
+  end
+
+  defp present(pass, wanted),
+    do: Enum.filter(wanted.streams, &(&1 in pass.kept or &1 in pass.made))
+
+  # A stream made in the pass holds no consumer, whatever an earlier listing of its name said.
+  defp held_consumers(pass, stream),
+    do: if(stream in pass.made, do: [], else: Map.get(pass.consumers, stream, []))
+
+  defp streams_deleted(pass, connection, wanted) do
+    pass.held
+    |> Kernel.--(wanted.streams)
+    |> attempt(pass, &JetStream.delete_stream(connection, &1))
+    |> then(fn {deleted, pass} -> %{pass | kept: pass.held -- deleted} end)
   end
 
   # The consumers each stream holds once those no grant names are deleted, before any is made, so
   # an account at its limit has room for a grant that moved.
-  defp pruned(connection, streams, wanted) do
-    Enum.reduce(streams, {%{}, []}, fn stream, {consumers, refused} ->
-      names = for %{stream: ^stream, name: name} <- wanted.consumers, do: name
-
-      case JetStream.consumer_names(connection, stream) do
-        {:ok, held} ->
-          {deleted, failed} =
-            attempt(held -- names, &JetStream.delete_consumer(connection, stream, &1))
-
-          {Map.put(consumers, stream, held -- deleted), refused ++ failed}
-
-        {:error, message} ->
-          {Map.put(consumers, stream, names), refused ++ [message]}
-      end
-    end)
+  defp consumers_pruned(pass, connection, wanted) do
+    wanted.streams
+    |> Enum.filter(&(&1 in pass.kept))
+    |> Enum.reduce(pass, &step(&2, fn pass -> stream_pruned(pass, connection, wanted, &1) end))
   end
 
-  # Each item `fun` took (`:ok`, or `:made` for those it made, which alone are kept for a stream),
-  # and the message of each it did not.
-  defp attempt(items, fun) do
-    Enum.reduce(items, {[], []}, fn item, {done, refused} ->
-      case fun.(item) do
-        :ok -> {done ++ [item], refused}
-        :made -> {done ++ [item], refused}
-        :kept -> {done, refused}
-        {:error, message} -> {done, refused ++ [message]}
-      end
-    end)
+  defp stream_pruned(pass, connection, wanted, stream) do
+    names = for %{stream: ^stream, name: name} <- wanted.consumers, do: name
+
+    case JetStream.consumer_names(connection, stream) do
+      {:ok, held} ->
+        {deleted, pass} =
+          attempt(held -- names, pass, &JetStream.delete_consumer(connection, stream, &1))
+
+        put_in(pass.consumers[stream], held -- deleted)
+
+      {:error, message} ->
+        refused(%{pass | unknown: [stream | pass.unknown]}, message)
+    end
   end
+
+  defp streams_put(pass, connection, wanted, settings) do
+    wanted.streams
+    |> attempt(pass, &stream_put(connection, &1, &1 in pass.kept, settings))
+    |> then(fn {made, pass} -> %{pass | made: made} end)
+  end
+
+  # Once NATS refuses a consumer, as at the account's limit, the rest wait for the next pass.
+  defp consumers_made(pass, connection, {wanted, recorded}, now) do
+    present = present(pass, wanted)
+    fresh = pass.made ++ (present -- recorded)
+
+    missing =
+      Enum.filter(wanted.consumers, fn consumer ->
+        consumer.stream in present and consumer.stream not in pass.unknown and
+          consumer.name not in held_consumers(pass, consumer.stream)
+      end)
+
+    {created, pass} =
+      attempt(missing, pass, &consumer_made(connection, &1, &1.stream in fresh, now), :any)
+
+    not_tried = length(missing) - length(created) - 1
+
+    pass = %{pass | created: created}
+
+    if pass.halted and not_tried > 0,
+      do: refused(pass, "#{not_tried} more consumers are not tried in this pass"),
+      else: pass
+  end
+
+  # Each item `fun` took (`:ok`, or `:made` for a stream it made; `:kept` for one it left as it
+  # was), with the pass and the message of each it did not. It stops, and halts the pass, at the
+  # first request NATS did not answer, or with `:any` at the first refusal.
+  defp attempt(items, pass, fun, halt_on \\ :unanswered) do
+    {done, pass} =
+      Enum.reduce_while(items, {[], pass}, fn item, {done, pass} ->
+        attempted(fun.(item), item, {done, pass}, halt_on)
+      end)
+
+    {Enum.reverse(done), pass}
+  end
+
+  defp attempted(result, item, {done, pass}, _halt_on) when result in [:ok, :made],
+    do: {:cont, {[item | done], pass}}
+
+  defp attempted(:kept, _item, acc, _halt_on), do: {:cont, acc}
+
+  defp attempted({:error, message}, _item, {done, pass}, halt_on) do
+    halt? = halt_on == :any or JetStream.unanswered?(message)
+    pass = refused(%{pass | halted: pass.halted or halt?}, message)
+    if halt?, do: {:halt, {done, pass}}, else: {:cont, {done, pass}}
+  end
+
+  defp refused(pass, message), do: %{pass | refused: [message | pass.refused]}
 
   defp stream_put(connection, name, false, settings) do
     with :ok <- JetStream.put_stream(connection, stream_config(name, settings), :create),

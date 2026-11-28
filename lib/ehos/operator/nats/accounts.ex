@@ -237,15 +237,21 @@ defmodule Ehos.Operator.Nats.Accounts do
   end
 
   defp delete_streams(connection) do
-    with {:ok, names} <- JetStream.stream_names(connection) do
-      Enum.reduce_while(names, :ok, fn name, :ok ->
-        go_on(JetStream.delete_stream(connection, name))
-      end)
+    case JetStream.stream_names(connection) do
+      {:ok, names} ->
+        Enum.reduce_while(names, :ok, &go_on(JetStream.delete_stream(connection, &1), &2))
+
+      # An account the server gave no JetStream has no streams.
+      {:error, :no_jetstream} ->
+        :ok
+
+      {:error, message} ->
+        {:error, message}
     end
   end
 
-  defp go_on(:ok), do: {:cont, :ok}
-  defp go_on(error), do: {:halt, error}
+  defp go_on(:ok, :ok), do: {:cont, :ok}
+  defp go_on(error, :ok), do: {:halt, error}
 
   defp request(subject, body), do: JetStream.request(Nats.connection(), subject, body)
 

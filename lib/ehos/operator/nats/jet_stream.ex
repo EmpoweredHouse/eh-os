@@ -19,7 +19,7 @@ defmodule Ehos.Operator.Nats.JetStream do
   @doc """
   Runs `fun` with a connection to the server in `settings`, checked against `ca`, as a user named
   `name` of `account`, an account's seed, issued at `now`, which may only call the JetStream API
-  and take its replies; closes the connection, also when `fun` raises, and answers what `fun`
+  and take its own replies; closes the connection, also when `fun` raises, and answers what `fun`
   answered, or `{:error, message}` when the server refuses the connection.
 
   The connection is told to say at once when nothing answers a request: an account without
@@ -30,6 +30,8 @@ defmodule Ehos.Operator.Nats.JetStream do
         when result: term()
   def as_account(%Settings{} = settings, ca, account, now, name, fun) do
     seed = Nkey.new(:user)
+    # The user's replies come to an inbox of its own, so it reads no other user's.
+    inbox = "_INBOX.#{Nkey.public_key(seed)}."
 
     jwt =
       Jwt.user(account, Nkey.public_key(seed),
@@ -37,13 +39,13 @@ defmodule Ehos.Operator.Nats.JetStream do
         issued_at: now,
         expires_at: DateTime.add(now, @user_minutes, :minute),
         publish: ["$JS.API.>"],
-        subscribe: ["_INBOX.>"]
+        subscribe: [inbox <> ">"]
       )
 
     user_settings =
       settings
       |> Nats.connection_settings(ca, %{seed: seed, jwt: jwt})
-      |> Map.put(:no_responders, true)
+      |> Map.merge(%{no_responders: true, inbox_prefix: inbox})
 
     connector = Connector.current()
 
@@ -61,10 +63,10 @@ defmodule Ehos.Operator.Nats.JetStream do
   end
 
   @doc """
-  The names of the account's streams, every page of them: `{:ok, []}` also for an account without
-  JetStream.
+  The names of the account's streams, every page of them, or `{:error, :no_jetstream}` when nothing
+  answers the account's JetStream API, as for an account the server gave no JetStream.
   """
-  @spec stream_names(pid()) :: {:ok, [String.t()]} | {:error, String.t()}
+  @spec stream_names(pid()) :: {:ok, [String.t()]} | {:error, String.t() | :no_jetstream}
   def stream_names(connection),
     do: names(connection, "$JS.API.STREAM.NAMES", "streams", "the streams", [])
 
@@ -111,8 +113,12 @@ defmodule Ehos.Operator.Nats.JetStream do
     |> gone_or_done("NATS did not delete the stream #{name}")
   end
 
-  @doc "The names of the consumers of the stream `stream`, every page of them."
-  @spec consumer_names(pid(), String.t()) :: {:ok, [String.t()]} | {:error, String.t()}
+  @doc """
+  The names of the consumers of the stream `stream`, every page of them, or
+  `{:error, :no_jetstream}` as `stream_names/1` says.
+  """
+  @spec consumer_names(pid(), String.t()) ::
+          {:ok, [String.t()]} | {:error, String.t() | :no_jetstream}
   def consumer_names(connection, stream),
     do:
       names(
@@ -180,12 +186,17 @@ defmodule Ehos.Operator.Nats.JetStream do
   def unanswered(:no_responders), do: "nothing in NATS answers the request"
   def unanswered(:refused), do: "NATS refused the request"
 
+  @doc "Whether `message` says that NATS did not answer a request, rather than refused it."
+  @spec unanswered?(String.t()) :: boolean()
+  def unanswered?(message),
+    do: message in Enum.map([:timeout, :not_connected, :refused], &unanswered/1)
+
   # The server answers at most a page of names, and the offset of the next.
   defp names(connection, subject, key, what, taken) do
     body = Jason.encode!(%{"offset" => length(taken)})
 
     case Connector.current().request(connection, subject, body, @timeout) do
-      {:error, :no_responders} -> {:ok, []}
+      {:error, :no_responders} -> {:error, :no_jetstream}
       answer -> page(reply(answer), connection, {subject, key, what}, taken)
     end
   end
