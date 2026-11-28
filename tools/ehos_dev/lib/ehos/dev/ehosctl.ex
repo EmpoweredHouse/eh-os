@@ -21,10 +21,10 @@ defmodule Ehos.Dev.Ehosctl do
   # here. Copied from v0.53.0 on 28 November 2026: from 0.52.0 on, `ehosctl role-bindings bind`
   # takes `--for` and `--reason` (EmpoweredHouse/ehos-tools#1164), which the cluster test of D-203
   # runs (#1930). From 0.49.0 on, `ehosctl verify` runs the tasks of ehos_contract 0.16.0
-  # (`mix ehos_contract.*`), which the ehos-ledger that Stage 7's closing test verifies is built on. From 0.45.0 on, `ehosctl env template service-entry`
-  # manages a template's service entries (EmpoweredHouse/ehos-tools#1008), which the cluster test
-  # of D-188 runs (#1789). It runs the OpenTofu, Helm and kubectl that .tool-versions names, as
-  # v0.37.0 did.
+  # (`mix ehos_contract.*`), which the ehos-ledger that Stage 7's closing test verifies is built
+  # on. From 0.45.0 on, `ehosctl env template service-entry` manages a template's service entries
+  # (EmpoweredHouse/ehos-tools#1008), which the cluster test of D-188 runs (#1789). It runs the
+  # OpenTofu, Helm and kubectl that .tool-versions names, as v0.37.0 did.
   @pinned_sha256sums """
   f1580b530175fa548cb3cddc2f45b62520c6d1a3d33d2ee6a85b3c25e8b5798e  ehosctl_linux_arm64
   1e4b9881197449f73799599a0b4cbb63ff959e658dea34f9c243cb2b714d87a5  ehosctl_linux_x64
