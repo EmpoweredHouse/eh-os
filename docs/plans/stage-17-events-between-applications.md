@@ -21,7 +21,7 @@ both accepted on 27 November 2026.
 | 3 · A deployment shows them, and the version in force grants them | ☑ | [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918); [#1922](https://github.com/EmpoweredHouse/eh-os/pull/1922) |
 | 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
 | 5 · The landscape shows what is in force | ☑ | [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929); [#1934](https://github.com/EmpoweredHouse/eh-os/pull/1934) |
-| 6 · The chart installs NATS, and the operator holds its keys | ◐ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944) |
+| 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944), [#1948](https://github.com/EmpoweredHouse/eh-os/pull/1948) |
 | 7 · An account per environment, with limits | ☐ | |
 | 8 · Streams and durable consumers from what is in force | ☐ | |
 | 9 · The `bus-proxy` role | ☐ | |
@@ -37,8 +37,8 @@ ehos_contract v0.19.0, writes it. A deployment's and a promotion's review show t
 EhosDeployment carries the publications and subscriptions of its version, and the environments API
 lists the events in force. A promotion's reader check counts the subscriptions in force as
 readers, and the landscape lists, beside the picture, which events are in force and who is granted
-them. With `events.enabled`, off by default, the chart runs a NATS server in operator mode, and
-the operator makes and holds its keys and connects to it over TLS. No EHOS release reads v10 yet
+them. With `events.enabled`, off by default, the chart runs a NATS server in operator mode, under a
+CA of its own, and the operator makes and holds its keys and connects to it over TLS. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
 **Next:** step 7: its issue is not opened yet. It takes in
