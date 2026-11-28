@@ -90,35 +90,42 @@ GitHub (`docs/releases.md`).
   because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
   before you upgrade.
 
-- **Breaking:** A role binding of `ehos.data_reader` or `ehos.data_writer` in a production
-  environment now has an end and a reason. Give the reason when you bind the role. You can also
-  give how long the role binding lasts: from 1 hour to 7 days, or 24 hours if you give no time.
-  The chart sets these two times in `dataAccess.productionBinding.defaultDuration` and
-  `dataAccess.productionBinding.maxDuration`; the longest is 90 days. EHOS refuses such a role
-  binding without a reason. The role bindings page and `POST /api/v1/role-bindings` ask for
-  both. To extend or shorten one through the API, bind the same role to the same person there
-  again. Other role bindings are as before.
-- The role bindings page shows when a role binding of `ehos.data_reader` or `ehos.data_writer` in
-  a production environment ends, and its reason. **My roles** shows when such a role binding ends,
-  and `GET /api/v1/me/roles` gives its end in `expires_at`. If such a role binding has no end, it
-  opens no data. If its end has passed, it grants nothing. To extend one, select **Extend role
-  binding** in its row, then choose a new duration and reason. The data sessions pages say when a
-  session ends with its role binding.
+- **Breaking:** Access to the data of a production environment now ends on its own. A role
+  binding of `ehos.data_reader` or `ehos.data_writer` in a production environment has an end and
+  a reason. Other role bindings are as before.
+  - Give a reason when you bind the role. EHOS refuses such a role binding without a reason. It
+    refuses a reason or a time on any other role binding.
+  - Give how long the role binding lasts, from 1 hour to 7 days. If you give no time, it lasts 24
+    hours. The chart sets these two times in `dataAccess.productionBinding.defaultDuration` and
+    `dataAccess.productionBinding.maxDuration`. The maximum can be up to 90 days.
+  - To extend or shorten the role binding, bind the same role to the same person there again. In
+    the console, select **Extend role binding** in its row.
+  - After its end, the role binding grants nothing. EHOS removes it within a minute, and the audit
+    record shows `role_binding.expire`.
+
+  The role bindings page, `POST /api/v1/role-bindings` and `ehosctl role-bindings bind --for
+  --reason` ask for the time and the reason. The role bindings page, `GET /api/v1/role-bindings`
+  and `ehosctl role-bindings list` show the end and the reason. **My roles**,
+  `GET /api/v1/me/roles` and `ehosctl roles` show the end, in `expires_at`. `ehosctl` does this
+  from 0.52.0.
 - **Breaking:** In a production environment, only a role binding of `ehos.data_reader` or
-  `ehos.data_writer` there opens the data of an application, and only until its end. A role
-  binding past its end opens nothing. `ehos.administrator` and `ehos.application_administrator`
-  bound in a production environment stop opening its data at once, and keep their other
-  capabilities. To reach the data, bind one of the two data roles with a reason. At the upgrade,
-  EHOS gives each role binding of the two data roles in production that has no end the default
+  `ehos.data_writer` there opens the data of an application. `ehos.administrator` and
+  `ehos.application_administrator` bound in a production environment stop opening its data at the
+  upgrade, and keep their other capabilities. EHOS ends a data session opened through them within
+  about 10 seconds. To reach the data, bind one of the two data roles with a reason.
+
+  At the upgrade, EHOS gives each role binding of the two data roles in production the default
   end, `dataAccess.productionBinding.defaultDuration`, counted from the upgrade. The audit record
-  shows each one as `role_binding.expire_set`. Bind the role again before that end to keep the
-  access.
-- A data session in a production environment now ends at the end of the role binding it is held
-  through, 10 seconds before it, whatever time it asked. EHOS refuses a session with
-  `binding_ends` when that role binding ends in less than a minute. If someone shortens the role
-  binding, the open session's end moves earlier with it. The session's JSON says in
-  `ends_with_role_binding` whether the role binding sets its end. EHOS removes a role binding
-  within a minute after its end, and records it as `role_binding.expire`.
+  shows each one as `role_binding.expire_set`. To keep the access, bind the role again before that
+  end.
+- A data session in a production environment ends 10 seconds before the end of the role binding
+  that it is held through, if that comes before the end that the session asked for. EHOS refuses a
+  session with `binding_ends` when that role binding ends in less than a minute. If a person
+  shortens the role binding, EHOS moves the end of the open session earlier. From then on, EHOS
+  ends the connections of the session at the new end, also when the governance plane is
+  stopped. The session's JSON says in `ends_with_role_binding` whether the role binding sets its
+  end. The data sessions pages of the console, `ehosctl db connect` and `ehosctl db tunnel` say
+  so, `ehosctl` from 0.52.0.
 
 ### Fixed
 

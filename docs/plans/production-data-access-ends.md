@@ -23,7 +23,7 @@ steps 1, 3 and 4 feed.
 | 3 · Ended role bindings are removed, and a session never outlives its role binding | ☑ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
 | 4 · The console | ☑ | [#1891](https://github.com/EmpoweredHouse/eh-os/issues/1891), [#1894](https://github.com/EmpoweredHouse/eh-os/pull/1894) |
 | 5 · The cluster end to end | ☑ | [#1930](https://github.com/EmpoweredHouse/eh-os/issues/1930), [#1933](https://github.com/EmpoweredHouse/eh-os/pull/1933) |
-| 6 · The architecture, the pages and the changelog | ☐ | |
+| 6 · The architecture, the pages and the changelog | ◐ | [#1941](https://github.com/EmpoweredHouse/eh-os/issues/1941) |
 
 **Current:** step 5 is done, in [#1933](https://github.com/EmpoweredHouse/eh-os/pull/1933). Point 9 of Stage 14's closing test, in CI's Cluster job, shows the whole path with `ehosctl` 0.53.0: a role binding of `ehos.data_reader` in production, given with `--for` and `--reason`, then shortened; with the governance plane stopped, the keeper ends the held connection at the session's moved end, and a new sign-in is refused.
 

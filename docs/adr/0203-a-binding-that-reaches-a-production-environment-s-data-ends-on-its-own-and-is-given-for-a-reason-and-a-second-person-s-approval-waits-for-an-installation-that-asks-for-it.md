@@ -283,35 +283,47 @@ given, and asks for no second account an installation may not have. The user cho
 
 ### Confirmation
 
-Tests to write with the plan, under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties):
+Tests under P-6 in [TESTING.md](../TESTING.md#a1-the-nine-properties), written by the steps of
+[the plan that built this record](../plans/production-data-access-ends.md):
 
 - A binding of `ehos.data_reader` or `ehos.data_writer` at a production environment without a
-  reason is refused, and so is one past the maximum; a reason or a duration on any other binding is
-  refused (`test/ehos/role_bindings_test.exs`).
+  reason is refused, and so is one past the maximum, also a maximum the installation lowered; a
+  reason or a duration on any other binding is refused (`test/ehos/role_bindings_ends_test.exs`,
+  `test/ehos_web/controllers/role_binding_controller_test.exs`).
 - Past its end, a binding grants nothing, before the watch removes it; the watch's pass removes it
-  and records `role_binding.expire` (`test/ehos/authority_test.exs`, `test/ehos/role_bindings_test.exs`).
+  and records `role_binding.expire` (`test/ehos/authority_test.exs`,
+  `test/ehos/role_bindings_expire_test.exs`).
 - `ehos.application_administrator` and `ehos.administrator` bound at a production environment by
-  name are refused a session there; the same roles still open one in an ephemeral environment.
+  name are refused a session there; the same roles still open one in an ephemeral environment
+  (`test/ehos/data_access_test.exs`).
 - A session opened under a binding that ends in thirty minutes ends in thirty minutes, whatever it
   asked; one opened with less than a minute left is refused `binding_ends`; a binding shortened
   under an open session moves the session's end, and its `EhosSession`'s, earlier; a binding
-  removed ends it `revoked` (`test/ehos/data_access_test.exs`).
+  removed ends it `revoked` (`test/ehos/data_access_test.exs`,
+  `test/ehos_web/controllers/data_session_controller_test.exs`).
 - Binding again extends the end, sets the new binder and records the end, reason and binder it
   replaced; binding again over a binding whose end passed and that the watch has not removed
-  succeeds.
+  succeeds (`test/ehos/role_bindings_ends_test.exs`).
 - The watch's removal keeps a binding extended between its read and its delete, and records one
-  `role_binding.expire` per binding with two passes at once.
+  `role_binding.expire` per binding with two passes at once
+  (`test/ehos/role_bindings_expire_lock_test.exs`).
 - A binding shortened under an open session ends the session within one gateway check of the new
-  end, with the watch stopped.
+  end, with the watch stopped (`test/ehos/data_access/gateway_test.exs`).
 - A reason with a bidirectional override, a zero-width space or U+2028 is refused, and so is a
-  duration under one hour.
-- A binding of the two roles at production with no end grants nothing. The release command gives
-  each such binding the default end and its reason and records each; run twice, or by two at
-  once, it records each binding once.
+  duration under one hour (`test/ehos/role_bindings_ends_test.exs`).
+- A binding of the two roles at production with no end grants nothing
+  (`test/ehos/authority_test.exs`, `test/ehos/data_access_test.exs`). The release command gives
+  each such binding the default end and its reason and records each; run twice, it records each
+  binding once (`test/ehos/release_production_ends_test.exs`).
 - The chart refuses a maximum past 90 days and a default past the maximum
-  (`deploy/charts/ehos/tests/`).
-- On the cluster, in CI only: a session whose binding ends has its connection ended by the keeper
-  with the governance plane scaled to zero.
+  (`deploy/charts/ehos/tests/governance_test.yaml`).
+- The bindings page asks for the duration and the reason, shows each such binding's end and
+  reason and extends it, and the data sessions page says when a binding ends a session
+  (`test/ehos_web/live/bindings_live_test.exs`, `test/ehos_web/live/data_sessions_live_test.exs`,
+  `test/ehos_web/live/my_roles_live_test.exs`).
+- On the cluster, in CI only: a session whose binding is shortened has its connection ended by the
+  keeper at the moved end with the governance plane scaled to zero, and a new sign-in refused, with
+  the released `ehosctl` (point 9 of `test/cluster/data_sessions_closing_test.exs`).
 
 ## Pros and cons of the options
 

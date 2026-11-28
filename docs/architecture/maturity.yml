@@ -190,7 +190,7 @@ concepts:
     badge: built
     records: [D-10, D-15, D-31, D-73, D-82, D-102, D-103, D-105, D-112, D-119, D-131, D-161, D-203]
     stages: [4]
-    pulls: [1310, 1340, 1360, 1445, 1472]
+    pulls: [1310, 1340, 1360, 1445, 1472, 1886, 1888, 1890, 1894]
   credentials-and-keys:
     area: authority
     title: Credentials and the keys that sign them
@@ -324,6 +324,7 @@ concepts:
     badge: built
     records: [D-116, D-149, D-171, D-177, D-178, D-170, D-179, D-180, D-181, D-186, D-191, D-193, D-194, D-195, D-203]
     stages: [14]
+    pulls: [1886, 1888, 1890, 1894, 1933]
   certificates:
     area: operation
     title: Certificates inside an installation
