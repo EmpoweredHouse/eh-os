@@ -38,6 +38,11 @@ This page states both halves, and what would contain it, which is only an idea.
   ([`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
+- **No key of NATS**, the server events between applications travel through. When the
+  installation runs events, the operator makes and holds those keys, and the governance plane's
+  pods cannot reach the server
+  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md),
+  `templates/events-nats.yaml`, `test/cluster/nats_test.exs`).
 - **Its database.** Its server changes any table but two: the audit record, to which it can only
   add, and the list of migrations run, which it cannot write
   ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
@@ -187,7 +192,10 @@ writes to OpenBao or adds to the logs.
 
 - **A compromised operator** reads every secret and every database password, and so every
   application's data; it cannot read the key that signs credentials
-  ([the operator](../operation/operator-and-cluster-objects.md)).
+  ([the operator](../operation/operator-and-cluster-objects.md)). When the installation runs
+  events, it holds the keys NATS trusts, so it can read and forge every application's events. In
+  EHOS's namespace it reads only NATS's three Secrets, by name
+  (`templates/operator.yaml`, `test/cluster/operator_access_test.exs`).
 - **Two controllers the installation brings**, cert-manager and CloudNativePG's operator, read
   every secret in the cluster, the key that signs credentials included; D-117 counts them as the
   platform ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Of the cluster's service accounts, only they, Kubernetes' own

@@ -46,7 +46,7 @@ drawn from what each declares it publishes and subscribes to, is decided and not
 | --- | --- |
 | [Commands, events and queries](system/message-kinds.md) | Built |
 | [How an event crosses a boundary](system/event-delivery.md) | Building |
-| [What carries the events](system/event-bus.md) | Decided |
+| [What carries the events](system/event-bus.md) | Building |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Built |
 | [The landscape of applications](system/landscape.md) | Built |
 

@@ -1306,6 +1306,14 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
+- **Events between applications** are off unless the chart's `events.enabled` is `true`. They are
+  not complete yet, and no event crosses. With them on, the chart runs a NATS server in
+  `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
+  576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
+  it. `events.nats` in the chart's values changes these numbers. The operator makes the keys the
+  server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it: the operator
+  then makes new keys, and the server stops while it reads the new ones. Uninstalling EHOS keeps the
+  Secret and the volume.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with

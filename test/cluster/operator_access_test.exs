@@ -49,6 +49,28 @@ defmodule Ehos.Cluster.OperatorAccessTest do
 
       assert can_i?(operator, "get", "secrets", managed)
     end
+
+    # D-206 (#1931): in ehos-system, NATS's keys, the server's configuration and its certificate,
+    # each by its name, and not the keys that sign credentials.
+    test "in ehos-system, only NATS's three Secrets", %{operator: operator} do
+      for name <- ["ehos-nats-keys", "ehos-nats-config", "ehos-nats-tls"] do
+        assert can_i?(operator, "get", "secrets/#{name}", namespace()), name
+      end
+
+      refute can_i?(operator, "get", "secrets/ehos-governance-signing-keys", namespace())
+      refute can_i?(operator, "update", "secrets/ehos-nats-tls", namespace())
+    end
+
+    # RBAC cannot name what is created: admission holds it to NATS's two names.
+    test "in ehos-system, it creates no Secret but NATS's", %{operator: operator, tmp_dir: dir} do
+      secret = %{
+        "apiVersion" => "v1",
+        "kind" => "Secret",
+        "metadata" => %{"name" => "ehos-nats-other"}
+      }
+
+      assert create_as(operator, namespace(), secret, dir) == {:denied, @writes}
+    end
   end
 
   describe "writing where it did not make the namespace" do

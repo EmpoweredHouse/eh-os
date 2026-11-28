@@ -26,6 +26,12 @@ GitHub (`docs/releases.md`).
   `GET /api/v1/environments/:name/events` lists the events in force in an environment, for the
   applications the caller may see there.
 
+- The chart can run a NATS JetStream server in `ehos-system`, for the events between applications
+  that EHOS will carry. It is off unless `events.enabled` is `true`. With it on, EHOS's operator
+  makes the keys the server trusts on its first start and keeps them in the Secret
+  `ehos-nats-keys`. The server takes connections only over TLS, and only from the operator. No event
+  crosses yet (#1931).
+
 - A promotion that stops publishing an event is refused when another application's version in force
   in production subscribes to it, also when that application's deployments carry no description of
   their contracts. The refusal names the event and the reader as before (#1924).
