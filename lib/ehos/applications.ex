@@ -965,6 +965,39 @@ defmodule Ehos.Applications do
     |> Enum.reject(&(&1.publishes == [] and &1.subscribes == []))
   end
 
+  @typedoc "An application and the names of another's events its version in force subscribes to."
+  @type subscriber :: %{
+          application: %{id: Ecto.UUID.t(), name: String.t()},
+          subscribed: MapSet.t(String.t())
+        }
+
+  @doc """
+  The applications other than `application_id` whose version in force in the environment
+  `environment_id` subscribes to a name beginning with `prefix`, with those names, from its
+  authority form: what is granted there (D-41). By the application's name.
+  """
+  @spec subscribers_in_force(Ecto.UUID.t(), Ecto.UUID.t(), String.t()) :: [subscriber()]
+  def subscribers_in_force(environment_id, application_id, prefix) do
+    Repo.all(
+      from f in VersionInForce,
+        join: a in assoc(f, :application),
+        join: v in assoc(f, :manifest_version),
+        where: f.environment_id == ^environment_id and f.application_id != ^application_id,
+        order_by: a.name,
+        select: {a, v}
+    )
+    |> Enum.map(fn {application, version} ->
+      subscribed =
+        for name <- version |> ManifestVersion.authority() |> subscriptions(),
+            String.starts_with?(name, prefix),
+            into: MapSet.new(),
+            do: name
+
+      %{application: %{id: application.id, name: application.name}, subscribed: subscribed}
+    end)
+    |> Enum.reject(&(MapSet.size(&1.subscribed) == 0))
+  end
+
   defp egress_of_versions(version_ids),
     do:
       Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
