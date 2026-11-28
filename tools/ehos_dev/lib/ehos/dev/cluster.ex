@@ -688,9 +688,17 @@ defmodule Ehos.Dev.Cluster do
     values = %{
       "dataResources" => Map.put(outside, "postgres", instances),
       "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
+      # The NATS tests run `bin/ehos eval` in the operator's container, a second VM beside the
+      # operator's, which together passed the chart's 256 MiB and had the container killed (#1951).
+      "operator" => %{"resources" => %{"limits" => %{"memory" => "512Mi"}}},
       # D-206: events between applications are off by default until they are complete; the
-      # cluster tests run the NATS server, on a volume smaller than the chart's.
-      "events" => %{"enabled" => true, "nats" => %{"storageSize" => "1Gi"}},
+      # cluster tests run the NATS server, on a volume smaller than the chart's, with streams of
+      # 8 MiB, so the many ephemeral environments the tests make at once fit it.
+      "events" => %{
+        "enabled" => true,
+        "nats" => %{"storageSize" => "1Gi"},
+        "streams" => %{"maxBytes" => 8_388_608}
+      },
       "environments" => %{
         "limits" => small_requests(get_in(chart, ["environments", "limits"])),
         "ephemeral" => %{

@@ -188,6 +188,19 @@ defmodule Ehos.Operator.Nats.Keys do
   end
 
   @doc """
+  The seed of the account of the environment whose `EhosEnvironment` has the uid `environment_uid`
+  (D-206), derived from the operator's signing key rather than kept: the same environment always
+  has the same account, one made again under its name another, and the operator signs it and its
+  users again after a restart or a lost volume. It changes with the signing key, which `ensure/3`
+  never replaces.
+  """
+  @spec account(t(), String.t()) :: String.t()
+  def account(%__MODULE__{signing: signing}, environment_uid) when is_binary(environment_uid) do
+    raw = :crypto.mac(:hmac, :sha256, Nkey.raw(signing), "ehos-account:" <> environment_uid)
+    Nkey.from_raw(:account, raw)
+  end
+
+  @doc """
   A user of the system account for the operator itself, with its seed: issued at each start and
   kept nowhere but in memory.
   """

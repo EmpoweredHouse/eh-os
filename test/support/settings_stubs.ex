@@ -6,7 +6,8 @@ defmodule Ehos.SettingsStubs do
   about.
 
   Four eyes is stubbed on, as the tests of promotion prove it; `config/runtime.exs` writes it off.
-  The operator's settings for environments are the chart's defaults (`Ehos.OperatorSettings`).
+  The operator's settings for environments are the chart's defaults (`Ehos.OperatorSettings`), and
+  it runs no events.
   """
 
   # Test support may reach into anything it sets up for a test.
@@ -27,6 +28,8 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.Telemetry.SettingsMock, Ehos.Telemetry.SettingsImpl)
     Hammox.stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> true end)
     Hammox.stub(Ehos.Operator.SettingsMock, :environment, &Ehos.OperatorSettings.environment/0)
+    # D-206: the chart runs no events unless it is asked to, as the test configuration does.
+    Hammox.stub(Ehos.Operator.SettingsMock, :nats, fn -> nil end)
     Hammox.stub_with(Ehos.Authority.LockScopeMock, Ehos.Authority.LockScopeImpl)
     Hammox.stub_with(EhosWeb.SettingsMock, EhosWeb.SettingsImpl)
     Hammox.stub_with(Ehos.Cluster.SecretStoreSettingsMock, Ehos.Cluster.SecretStoreSettingsImpl)

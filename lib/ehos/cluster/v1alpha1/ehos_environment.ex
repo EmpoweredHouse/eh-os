@@ -33,49 +33,60 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
     struct!(defaults(),
       schema: %{
         openAPIV3Schema:
-          Schema.object(%{
-            type: :object,
-            required: ["type"],
-            properties: %{
-              type: %{
-                type: :string,
-                enum: ["production", "ephemeral"],
-                description: "Production never expires; an ephemeral environment does."
-              },
-              quota: %{
-                type: :object,
-                maxProperties: 16,
-                additionalProperties: @quantity,
-                description:
-                  "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
-              },
-              limits: %{
-                type: :array,
-                maxItems: 16,
-                description:
-                  "The environment's own LimitRange limits, as its quota is given (D-98, D-143).",
-                items: %{
+          Schema.object(
+            %{
+              type: :object,
+              required: ["type"],
+              properties: %{
+                type: %{
+                  type: :string,
+                  enum: ["production", "ephemeral"],
+                  description: "Production never expires; an ephemeral environment does."
+                },
+                quota: %{
                   type: :object,
-                  required: ["type"],
-                  properties: %{
-                    type: %{type: :string, enum: ["Container"]},
-                    defaultRequest: @resources,
-                    default: @resources,
-                    max: @resources,
-                    min: @resources
+                  maxProperties: 16,
+                  additionalProperties: @quantity,
+                  description:
+                    "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
+                },
+                limits: %{
+                  type: :array,
+                  maxItems: 16,
+                  description:
+                    "The environment's own LimitRange limits, as its quota is given (D-98, D-143).",
+                  items: %{
+                    type: :object,
+                    required: ["type"],
+                    properties: %{
+                      type: %{type: :string, enum: ["Container"]},
+                      defaultRequest: @resources,
+                      default: @resources,
+                      max: @resources,
+                      min: @resources
+                    }
                   }
                 }
-              }
+              },
+              "x-kubernetes-validations": [
+                # D-98: the operator seeds and drops data only where an environment says it is
+                # ephemeral, so the type an environment was made with is the one it keeps.
+                %{
+                  rule: "self.type == oldSelf.type",
+                  message: "An environment's type does not change."
+                }
+              ]
             },
-            "x-kubernetes-validations": [
-              # D-98: the operator seeds and drops data only where an environment says it is
-              # ephemeral, so the type an environment was made with is the one it keeps.
-              %{
-                rule: "self.type == oldSelf.type",
-                message: "An environment's type does not change."
+            %{
+              eventsAccountBytes: %{
+                type: :integer,
+                format: :int64,
+                minimum: 1,
+                description:
+                  "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
               }
-            ]
-          })
+            }
+          )
       },
       subresources: %{status: %{}},
       additionalPrinterColumns: [

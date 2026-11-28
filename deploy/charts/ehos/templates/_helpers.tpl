@@ -1664,6 +1664,33 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 ehos-governance-internal
 {{- end -}}
 
+{{- /* D-206: the limits of the accounts the operator makes for environments, checked, as JSON:
+each a whole number above 0, and one account of each type within the store. */ -}}
+{{- define "ehos.natsAccounts" -}}
+{{- $events := .Values.events -}}
+{{- $store := include "ehos.natsStoreBytes" . | int64 -}}
+{{- $max := $events.streams.maxBytes -}}
+{{- if not (and (or (kindIs "float64" $max) (kindIs "int64" $max) (kindIs "int" $max)) (gt (int64 $max) 0) (eq (float64 (int64 $max)) (float64 $max))) -}}
+{{- fail (printf "events.streams.maxBytes must be a whole number of bytes above 0, not %v" $max) -}}
+{{- end -}}
+{{- $result := dict "streamMaxBytes" (int64 $max) -}}
+{{- range $type := list "production" "ephemeral" -}}
+{{- $account := index $events.accounts $type -}}
+{{- range $field := list "streams" "consumers" -}}
+{{- $value := index $account $field -}}
+{{- if not (and (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value)) (gt (int64 $value) 0) (eq (float64 (int64 $value)) (float64 $value))) -}}
+{{- fail (printf "events.accounts.%s.%s must be a whole number above 0, not %v" $type $field $value) -}}
+{{- end -}}
+{{- end -}}
+{{- /* streams times maxBytes above the store, without a product that could pass int64's range */ -}}
+{{- if gt (int64 $account.streams) (div $store (int64 $max)) -}}
+{{- fail (printf "events.accounts.%s.streams times events.streams.maxBytes is more than the server's store, events.nats.storageSize times storePercent: one %s environment's account would not fit (D-206)" $type $type) -}}
+{{- end -}}
+{{- $_ := set $result $type (dict "streams" (int64 $account.streams) "consumers" (int64 $account.consumers)) -}}
+{{- end -}}
+{{- toJson $result -}}
+{{- end -}}
+
 {{- /*
 D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent` of `storageSize`.
 */ -}}

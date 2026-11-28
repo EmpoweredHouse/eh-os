@@ -254,6 +254,20 @@ spec:
             # D-206: the NATS server it administers, by the name its certificate carries.
             - name: EHOS_NATS_URL
               value: "tls://ehos-nats.{{ $namespace }}.svc.cluster.local:4222"
+            # The limits of the accounts it makes for environments, and the store they must fit.
+            {{- $accounts := include "ehos.natsAccounts" . | fromJson }}
+            - name: EHOS_NATS_STORE_BYTES
+              value: {{ include "ehos.natsStoreBytes" . | quote }}
+            - name: EHOS_NATS_STREAM_MAX_BYTES
+              value: {{ printf "%d" (int64 $accounts.streamMaxBytes) | quote }}
+            - name: EHOS_NATS_PRODUCTION_STREAMS
+              value: {{ printf "%d" (int64 $accounts.production.streams) | quote }}
+            - name: EHOS_NATS_PRODUCTION_CONSUMERS
+              value: {{ printf "%d" (int64 $accounts.production.consumers) | quote }}
+            - name: EHOS_NATS_EPHEMERAL_STREAMS
+              value: {{ printf "%d" (int64 $accounts.ephemeral.streams) | quote }}
+            - name: EHOS_NATS_EPHEMERAL_CONSUMERS
+              value: {{ printf "%d" (int64 $accounts.ephemeral.consumers) | quote }}
             {{- end }}
           resources:
             {{- toYaml .Values.operator.resources | nindent 12 }}

@@ -17,6 +17,15 @@ defmodule Ehos.Operator.Nats.NkeyTest do
     end
   end
 
+  test "a key made from the same 32 bytes is the same key, and gives them back" do
+    raw = :crypto.strong_rand_bytes(32)
+    seed = Nkey.from_raw(:account, raw)
+
+    assert Nkey.kind(seed) == {:ok, :account}
+    assert Nkey.from_raw(:account, raw) == seed
+    assert Nkey.raw(seed) == raw
+  end
+
   test "two new keys differ" do
     refute Nkey.new(:account) == Nkey.new(:account)
   end

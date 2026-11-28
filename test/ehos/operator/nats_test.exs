@@ -10,11 +10,10 @@ defmodule Ehos.Operator.NatsTest do
   alias Ehos.NatsJwt
   alias Ehos.Operator.KubeMock
   alias Ehos.Operator.Nats
-  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey, Settings}
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey}
 
   @namespace "ehos-system"
   @conn %K8s.Conn{}
-  @settings %Settings{host: "ehos-nats.ehos-system.svc.cluster.local", port: 4222}
 
   setup :verify_on_exit!
 
@@ -22,18 +21,35 @@ defmodule Ehos.Operator.NatsTest do
     name = :"nats_#{System.unique_integer([:positive])}"
     allow(KubeMock, self(), fn -> GenServer.whereis(name) end)
     allow(ConnectorMock, self(), fn -> GenServer.whereis(name) end)
-    %{name: name, keys: Keys.new(), ca: ca()}
+
+    # #1937: the process that runs only on the replica that leads, as bonny's supervisor of the
+    # controllers does.
+    leader = :"leader_#{System.unique_integer([:positive])}"
+    start_supervised!(%{id: leader, start: {Agent, :start_link, [fn -> nil end, [name: leader]]}})
+
+    %{
+      name: name,
+      keys: Keys.new(),
+      ca: ca(),
+      leader: leader,
+      settings: Ehos.NatsSettings.settings()
+    }
   end
 
-  test "once its keys and the NATS CA are there, it connects with them", %{
-    name: name,
-    keys: keys,
-    ca: ca
-  } do
+  defp start_nats(c, opts \\ []) do
+    start_supervised!(
+      {Nats,
+       [name: c.name, conn: @conn, settings: c.settings, namespace: @namespace, leader: c.leader] ++
+         opts}
+    )
+  end
+
+  test "once its keys and the NATS CA are there, it connects with them",
+       %{keys: keys, ca: ca} = c do
     mock_reads(keys, {:ok, ca_config_map(ca)})
     mock_connect()
 
-    start_supervised!({Nats, name: name, conn: @conn, settings: @settings, namespace: @namespace})
+    start_nats(c)
 
     assert_receive {:connect,
                     %{name: Ehos.Operator.Nats.Connection, connection_settings: [settings]}}
@@ -52,18 +68,11 @@ defmodule Ehos.Operator.NatsTest do
     assert claims["iss"] == Nkey.public_key(keys.system_account)
   end
 
-  test "it keeps no key in its state, which a crash report prints", %{
-    name: name,
-    keys: keys,
-    ca: ca
-  } do
+  test "it keeps no key in its state, which a crash report prints", %{keys: keys, ca: ca} = c do
     mock_reads(keys, {:ok, ca_config_map(ca)})
     mock_connect()
 
-    pid =
-      start_supervised!(
-        {Nats, name: name, conn: @conn, settings: @settings, namespace: @namespace}
-      )
+    pid = start_nats(c)
 
     assert_receive {:connect, _options}
 
@@ -72,26 +81,50 @@ defmodule Ehos.Operator.NatsTest do
     for seed <- [keys.operator, keys.signing, keys.system_account], do: refute(shown =~ seed)
   end
 
-  test "until the NATS CA is there, it says so and tries again", %{
-    name: name,
-    keys: keys,
-    ca: ca
-  } do
+  test "until the NATS CA is there, it says so and tries again", %{keys: keys, ca: ca} = c do
     mock_reads(keys, {:error, :not_found})
     mock_reads(keys, {:ok, ca_config_map(ca)})
     mock_connect()
 
     log =
       capture_log(fn ->
-        start_supervised!(
-          {Nats,
-           name: name, conn: @conn, settings: @settings, namespace: @namespace, retry_after: 10}
-        )
-
+        start_nats(c, retry_after: 10)
         assert_receive {:connect, _options}
       end)
 
     assert log =~ "NATS is not ready: cannot read ehos-nats-ca: not_found; trying again"
+  end
+
+  # #1937: only the replica that leads writes NATS's configuration and connects.
+  test "acts only while the operator's controllers run on its replica",
+       %{keys: keys, ca: ca} = c do
+    stop_supervised!(c.leader)
+    start_nats(c, retry_after: 10)
+    refute_receive {:connect, _options}, 100
+
+    mock_reads(keys, {:ok, ca_config_map(ca)})
+    mock_connect()
+
+    start_supervised!(%{
+      id: c.leader,
+      start: {Agent, :start_link, [fn -> nil end, [name: c.leader]]}
+    })
+
+    assert_receive {:connect, _options}
+  end
+
+  test "closes its connection when another replica leads", %{keys: keys, ca: ca} = c do
+    mock_reads(keys, {:ok, ca_config_map(ca)})
+    mock_connect()
+    start_nats(c, retry_after: 60_000)
+    assert_receive {:connect, _options}
+    assert_receive {:connection, connection}
+    ref = Process.monitor(connection)
+
+    capture_log(fn ->
+      stop_supervised!(c.leader)
+      assert_receive {:DOWN, ^ref, :process, ^connection, :shutdown}
+    end)
   end
 
   test "a copy of the CA with no certificate in it is said" do
@@ -108,7 +141,9 @@ defmodule Ehos.Operator.NatsTest do
 
     expect(ConnectorMock, :start_link, fn options ->
       send(test, {:connect, options})
-      {:ok, spawn(fn -> Process.sleep(:infinity) end)}
+      connection = spawn(fn -> Process.sleep(:infinity) end)
+      send(test, {:connection, connection})
+      {:ok, connection}
     end)
   end
 

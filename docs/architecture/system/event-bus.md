@@ -14,9 +14,14 @@ Something has to carry an event from the application that published it to each o
 and refuse it to any that did not. The target is NATS JetStream, installed by the chart, reached by
 each application only through a **bus proxy** of its own
 ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
-What runs today is the server and its keys, when an installation turns events on: the chart
-installs the server, and the operator makes the keys it trusts and connects to it. No account,
-stream, consumer or bus proxy exists yet, so no event crosses ([G-16](../../ADR.md#g-16)).
+What runs today is the server, its keys and the environments' accounts, when an installation
+turns events on: the chart installs the server, and the operator's replica that leads makes the
+keys it trusts and connects to it. The operator makes each environment's account, with the limits
+of its type, when it makes the environment, and removes it with its streams when the environment
+goes. An account that does not fit the server's store beside the others is not made: an
+ephemeral environment waits for it, and a production one is ready without it
+([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). No stream, consumer
+or bus proxy exists yet, so no event crosses ([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 

@@ -13,6 +13,12 @@ defmodule Ehos.Operator.Settings do
   @doc "What the operator makes for every environment, or `nil` where it was given nothing."
   @callback environment() :: Ehos.Operator.Environment.t() | nil
 
+  @doc """
+  Where NATS is and the limits of its accounts (D-206), or `nil` where the installation runs no
+  events.
+  """
+  @callback nats() :: Ehos.Operator.Nats.Settings.t() | nil
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -30,4 +36,7 @@ defmodule Ehos.Operator.SettingsImpl do
   @impl true
   def environment,
     do: :ehos |> Application.fetch_env!(Ehos.Operator) |> Keyword.fetch!(:environment)
+
+  @impl true
+  def nats, do: :ehos |> Application.fetch_env!(Ehos.Operator) |> Keyword.get(:nats)
 end

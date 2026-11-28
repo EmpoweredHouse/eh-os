@@ -150,6 +150,17 @@ defmodule Ehos.Operator.Nats.KeysTest do
     assert config == Keys.config(keys, @namespace, @now)
   end
 
+  # D-206: an environment's account is derived, so the operator signs it again after a restart.
+  test "an environment's account is the same for its uid, another for another uid or other keys" do
+    keys = Keys.new()
+    account = Keys.account(keys, "uid-1")
+
+    assert Nkey.kind(account) == {:ok, :account}
+    assert Keys.account(keys, "uid-1") == account
+    refute Keys.account(keys, "uid-2") == account
+    refute Keys.account(Keys.new(), "uid-1") == account
+  end
+
   test "keys never show their seeds when inspected" do
     keys = Keys.new()
     shown = inspect(keys)

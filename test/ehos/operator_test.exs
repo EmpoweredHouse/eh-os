@@ -74,10 +74,7 @@ defmodule Ehos.OperatorTest do
 
     # D-206: an installation that runs events has the operator hold NATS's keys and connection.
     test "holds NATS too when the installation runs events", %{tmp_dir: dir} do
-      nats = %Ehos.Operator.Nats.Settings{
-        host: "ehos-nats.ehos-system.svc.cluster.local",
-        port: 4222
-      }
+      nats = Ehos.NatsSettings.settings()
 
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, nats: nats]
 

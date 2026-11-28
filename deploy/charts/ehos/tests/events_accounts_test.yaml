@@ -1,0 +1,93 @@
+suite: events between applications, the accounts of environments (D-206)
+templates:
+  - templates/operator.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  events.enabled: true
+tests:
+  - it: gives the operator the limits of the accounts and the store they must fit
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_STORE_BYTES
+            value: "9663676416"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_STREAM_MAX_BYTES
+            value: "1073741824"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_PRODUCTION_STREAMS
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_PRODUCTION_CONSUMERS
+            value: "64"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_EPHEMERAL_STREAMS
+            value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_EPHEMERAL_CONSUMERS
+            value: "16"
+
+  - it: gives the operator no limits of accounts while events are off
+    set:
+      events.enabled: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_STREAM_MAX_BYTES
+            value: "1073741824"
+
+  - it: refuses a production account that would not fit the store on its own
+    set:
+      events.accounts.production.streams: 10
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            events.accounts.production.streams times events.streams.maxBytes is more than the
+            server's store, events.nats.storageSize times storePercent: one production
+            environment's account would not fit (D-206)
+
+  - it: refuses streams whose product with the stream size would pass int64's range
+    set:
+      events.accounts.production.streams: 8589934592
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            events.accounts.production.streams times events.streams.maxBytes is more than the
+            server's store, events.nats.storageSize times storePercent: one production
+            environment's account would not fit (D-206)
+
+  - it: refuses a stream size that is not a whole number of bytes
+    set:
+      events.streams.maxBytes: 1.5
+    asserts:
+      - failedTemplate:
+          errorMessage: events.streams.maxBytes must be a whole number of bytes above 0, not 1.5
+
+  - it: refuses an account's limit that is not a whole number above 0
+    set:
+      events.accounts.ephemeral.consumers: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: events.accounts.ephemeral.consumers must be a whole number above 0, not 0

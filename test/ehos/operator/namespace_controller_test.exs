@@ -7,6 +7,7 @@ defmodule Ehos.Operator.NamespaceControllerTest do
   import Hammox
 
   alias Ehos.Operator.{Environment, KubeMock, NamespaceController}
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey}
 
   @moduletag evidence: "D-172"
   # What is left alone is logged, which the tests expect.
@@ -22,6 +23,7 @@ defmodule Ehos.Operator.NamespaceControllerTest do
   }
 
   setup :verify_on_exit!
+  setup {Ehos.SettingsStubs, :real}
 
   # D-174: the sweep deletes only an ephemeral environment's namespace on its own.
   defp namespace(uid \\ @uid, type \\ "ephemeral"),
@@ -65,6 +67,35 @@ defmodule Ehos.Operator.NamespaceControllerTest do
       run(:reconcile, namespace())
 
       assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    # D-206 (#1949): its account goes first, while its label still names its object's uid, and the
+    # namespace waits for it.
+    @tag evidence: "D-206"
+    test "has its account for events removed first, and waits for it" do
+      keys = Keys.new()
+      stub(Ehos.Operator.SettingsMock, :nats, fn -> Ehos.NatsSettings.settings() end)
+      lookup = "$SYS.REQ.ACCOUNT.#{Nkey.public_key(Keys.account(keys, @uid))}.CLAIMS.LOOKUP"
+
+      for answer <- [{:error, :timeout}, {:ok, ""}] do
+        mock_object({:error, :not_found})
+        mock_deployments({:ok, []})
+
+        expect(KubeMock, :get, fn _conn, "v1", "Secret", "ehos-system", "ehos-nats-keys" ->
+          {:ok, Keys.secret(keys, "ehos-system")}
+        end)
+
+        expect(ConnectorMock, :request, fn _connection, ^lookup, "", 5_000 -> answer end)
+      end
+
+      run(:reconcile, namespace())
+
+      mock_addresses("Ingress", {:ok, []})
+      mock_addresses("Service", {:ok, []})
+      mock_namespace_deleted(self())
+      run(:reconcile, namespace())
+
       assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
     end
 

@@ -18,10 +18,20 @@ defmodule Ehos.Operator.Nats.Nkey do
 
   @doc "A new key of `kind`, as its seed."
   @spec new(kind()) :: String.t()
-  def new(kind) when is_map_key(@kinds, kind) do
-    prefix = Map.fetch!(@kinds, kind)
+  def new(kind) when is_map_key(@kinds, kind), do: from_raw(kind, :crypto.strong_rand_bytes(32))
 
-    encode(<<@seed ||| prefix >>> 5, (prefix &&& 31) <<< 3>> <> :crypto.strong_rand_bytes(32))
+  @doc "The key of `kind` whose Ed25519 seed is the 32 bytes `raw`, as its seed."
+  @spec from_raw(kind(), <<_::256>>) :: String.t()
+  def from_raw(kind, <<raw::binary-32>>) when is_map_key(@kinds, kind) do
+    prefix = Map.fetch!(@kinds, kind)
+    encode(<<@seed ||| prefix >>> 5, (prefix &&& 31) <<< 3>> <> raw)
+  end
+
+  @doc "The 32 bytes of `seed`'s Ed25519 seed."
+  @spec raw(String.t()) :: <<_::256>>
+  def raw(seed) do
+    {:ok, _kind, raw} = decode_seed(seed)
+    raw
   end
 
   @doc """
