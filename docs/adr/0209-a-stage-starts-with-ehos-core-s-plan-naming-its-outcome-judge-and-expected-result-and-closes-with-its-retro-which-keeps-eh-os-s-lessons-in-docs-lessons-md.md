@@ -92,9 +92,10 @@ hold a draft that a private repository must not send.
 - Bad, because lessons are learned once a stage, which can be weeks after the step that met them.
   Mitigation: a step that meets a defect of a plugin can still file it then, under the same rule
   on what leaves eh-os; `retro` finds the issue and adds it to its record.
-- Bad, because lessons from a private repository are filed in a public one. Mitigation: T-33's rule
-  in `retro` (the class of defect only, a private report for a security one, the user reads each
-  before it leaves).
+- Bad, because lessons from a private repository are filed in a public one. Mitigation:
+  `CONTRIBUTING.md`, "What leaves eh-os", for every session, in a retro or not: the class of
+  defect only, a private report for a security one in a public repository and an eh-os issue for
+  one in eh-os, and the user reads each before it leaves.
 - Bad, because `mix ehos.review plugins` compares the installed version of `ehos-dev` alone with
   the pinned tag; it does not see whether `ehos-core` is installed, or at which version. A session
   can lack `plan` and `retro` while the gate passes. T-33's Confirmation asks for that check; until

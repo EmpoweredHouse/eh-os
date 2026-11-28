@@ -23,9 +23,8 @@ built to be read, reviewed and eventually opened by people who were not in the r
 ## Rules that are easy to break
 
 - Everything is in English: code, comments, docs, commit messages.
-- eh-os is private; ehos-tools and ehos_contract are public. Nothing of eh-os's code, data, paths or
-  output goes into an issue, a comment, a pull request or a commit there. A security defect is
-  never an issue there. `CONTRIBUTING.md`, "What leaves eh-os", has the rule.
+- eh-os is private; ehos-tools and ehos_contract are public. Before you write anything there, read
+  `CONTRIBUTING.md`, "What leaves eh-os".
 - A change that gives the console or EHOS's API something a person does gives it to `ehosctl` too:
   in the same session, its pull request or issue in ehos-tools, and its route's row in
   `docs/ehosctl.md`, which a test holds to the router.

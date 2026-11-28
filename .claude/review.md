@@ -103,9 +103,9 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
 - **A change to a procedure** changes how work is planned or looked back on, the procedures of
-  `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes the parts of
-  `CONTRIBUTING.md` that `plan` and `retro` read: "Where the work is recorded", "From a step to
-  `main`" and "What leaves eh-os". Until the benchmark
+  `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
+  "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and
+  `retro` read as this repository's part. Until the benchmark
   that ehos-tools' T-33 describes is merged, "How it was tested" has the line
   `No benchmark exists yet.` Until the benchmark holds cases for them, the two reviews and the user
   alone judge a change to `retro` or `plan`, or to this repository's part of them. The same line
