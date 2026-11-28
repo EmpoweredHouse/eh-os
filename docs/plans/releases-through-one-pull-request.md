@@ -19,13 +19,13 @@ linked from the step's issue here.
 | --- | --- | --- |
 | 0 · The settings D-205 needs first | ☑ | [#1901](https://github.com/EmpoweredHouse/eh-os/issues/1901) |
 | 1 · ehos-tools records how the shared workflow is built | ☑ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191), [EmpoweredHouse/ehos-tools#1198](https://github.com/EmpoweredHouse/ehos-tools/pull/1198) |
-| 2 · The release workflow in ehos-tools | ◐ | [#1914](https://github.com/EmpoweredHouse/eh-os/issues/1914), [EmpoweredHouse/ehos-tools#1201](https://github.com/EmpoweredHouse/ehos-tools/issues/1201) |
+| 2 · The release workflow in ehos-tools | ☑ | [#1914](https://github.com/EmpoweredHouse/eh-os/issues/1914), [EmpoweredHouse/ehos-tools#1201](https://github.com/EmpoweredHouse/ehos-tools/issues/1201), [EmpoweredHouse/ehos-tools#1211](https://github.com/EmpoweredHouse/ehos-tools/pull/1211), [EmpoweredHouse/ehos-tools#1214](https://github.com/EmpoweredHouse/ehos-tools/pull/1214), [EmpoweredHouse/ehos-tools#1216](https://github.com/EmpoweredHouse/ehos-tools/pull/1216), [EmpoweredHouse/ehos-tools#1221](https://github.com/EmpoweredHouse/ehos-tools/pull/1221) |
 | 3 · ehos-tools releases through it | ☐ | |
 | 4 · eh-os releases through it | ☐ | |
 | 5 · ehos_contract releases through it | ☐ | |
 | 6 · A month later, measured | ☐ | |
 
-**Current:** steps 0 and 1 are done. eh-os's `main` requires a pull request and its checks, with no
+**Current:** steps 0, 1 and 2 are done. eh-os's `main` requires a pull request and its checks, with no
 approval, and lets only administrators past it; every package tag in ehos-tools is protected.
 ehos-tools' [T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)
 is accepted, with six decisions; the ones that shape the next steps:
@@ -40,9 +40,15 @@ is accepted, with six decisions; the ones that shape the next steps:
   tested;
 - each repository has an App whose key is in an environment `release-app` on `main`.
 
-**Next:** step 2 is running, in ehos-tools. Before its first tag, `ehos_release-v*` goes into
-ehos-tools' two tag rulesets and into the tag patterns of its environment `release`. Ask the user
-before a step starts.
+Step 2 released `ehos_release` 0.1.0: the tag `ehos_release-v0.1.0` names
+`e268ec84e3f9f2c9330e6c9c19b8c1bfa46a4f93`, which eh-os and ehos_contract pin. The prefix is in
+ehos-tools' two tag rulesets and in the tag patterns of its environment `release`. How a repository
+creates its App, `release-app` and its rulesets is
+[`packages/ehos_release/docs/set-up-a-repository.md`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_release/docs/set-up-a-repository.md).
+No caller has run the workflow yet; step 3's is the first.
+
+**Next:** step 3, in ehos-tools: its App and `release-app`, then `release-pull-request.yml`. Ask the
+user before a step starts.
 
 Steps 0 and 1 run side by side. Step 2 needs step 1's record. Step 3 needs step 2, and ends in a
 release of ehos-tools through the workflow, which steps 4 and 5 pin. Step 4 also needs step 0, since
