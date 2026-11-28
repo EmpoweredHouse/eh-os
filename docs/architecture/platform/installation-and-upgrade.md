@@ -71,15 +71,20 @@ access can be taken back without everyone's
 ([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)).
 
 The company that owns an installation owns the cloud account its server runs in, since whoever
-controls that account controls the host. Its own people hold the role that decides who may do what
-in the account; the company that built the installation and each installation administrator hold
-only a role the owner can take away, which is root of the installation all the same. Apart from the
-administrators, the owner keeps what `ehosctl` needs to change the server, and no key to it. With no administrator
-left, the owner puts a key of its own on the server through the provider, keeping the server, and
-names a new installation administrator
+controls that account controls the host. The company's own people hold the role that decides who
+may do what in the account. The company that built the installation and each installation
+administrator hold only a role that the owning company can take away, which is root of the
+installation all the same. In a password manager of its own, apart from the installation
+administrators', the owning company keeps a recovery kit: what `ehosctl` needs to change the
+server, without its kubeconfig, a backup of OpenBao's key and the account that pulls EHOS's
+images. The kit holds no key to the server, but together with a copy of the disk it reads every
+secret, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
+server through the provider, keeping the server, and names a new installation administrator
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
-What runs falls short of this: on GCP the pieces exist and no path joins them, and on Oracle Cloud
-a key added through the module makes the server again
+What runs falls short of this: the guide does not yet say whose the account is, and an installation
+made in another company's account moves to the owning company's only as a new server. On GCP the
+pieces of the way in exist and no path joins them, on Oracle Cloud a key added through the module
+makes the server again, and AWS and OVHcloud get theirs with their first installation
 ([an owner recovers an installation](../../plans/an-owner-recovers-an-installation.md)).
 
 ## Upgrade

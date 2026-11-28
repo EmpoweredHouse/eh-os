@@ -115,7 +115,9 @@ It ends with the path, and a plan that replaces no instance on an existing insta
 - who owns the account, what the recovery kit holds and where it is kept;
 - "Share an installation" and "When an administrator leaves", rewritten for `admin add` and
   `admin remove`;
-- a new section on recovering an installation with no administrator, per provider. `ehosctl server handover` prints the same. The voice and the glossary
+- a new section on recovering an installation with no administrator, per provider. On GCP, the
+  audit log is read for disk images, machine images and snapshots shared outside the account, and
+  for changes to the firewall, as well as for the instance's metadata. `ehosctl server handover` prints the same. The voice and the glossary
 follow `ehos-dev:voice`.
 
 It ends when the guide and `handover` say the same, and no section describes a shared SSH key as
