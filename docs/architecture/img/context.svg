@@ -23,7 +23,7 @@
 #context .lbl{fill: var(--text-secondary); letter-spacing: 0.06em; font: 500 8.5px var(--mono)}
 #context .legend{}
 #context .legt{fill: var(--text-secondary); font: 400 10px var(--sans)}
-#context .m-decided{}
+#context .m-building{}
 #context .mask{fill: var(--canvas)}
 #context .n-back{fill: var(--surface-3); stroke: var(--text-primary); stroke-width: 1}
 #context .n-ext{fill: var(--border-faint); stroke: var(--border-strong); stroke-width: 1}
@@ -106,9 +106,9 @@
   <text class="tagt" x="70" y="361" text-anchor="middle">SHARED</text>
   <text class="name" x="56" y="392">Shared services</text>
   <text class="sub" x="56" y="408">bound per environment</text>
-  <rect id="context-bus" class="chip m-decided" x="220" y="368" width="72" height="32" rx="4"/>
-  <rect class="tag" x="232" y="372" width="48" height="10" rx="2"/>
-  <text class="tagt" x="256" y="380" text-anchor="middle">DECIDED</text>
+  <rect id="context-bus" class="chip m-building" x="220" y="368" width="72" height="32" rx="4"/>
+  <rect class="tag" x="228" y="372" width="56" height="10" rx="2"/>
+  <text class="tagt" x="256" y="380" text-anchor="middle">BUILDING</text>
   <text class="chipt" x="256" y="394" text-anchor="middle">Bus</text>
   <rect id="context-data" class="chip" x="300" y="368" width="104" height="32" rx="4"/>
   <text class="chipt" x="352" y="388" text-anchor="middle">Data services</text>

@@ -17,7 +17,11 @@ defmodule Ehos.Operator do
     * `environment:` — what it makes for every environment (`Ehos.Operator.Environment`), read
       from the chart's variables in `config/runtime.exs`;
     * `environment_error:` — why those variables were refused, in production, which stops the
-      manager from starting.
+      manager from starting;
+    * `nats:` — where NATS is (`Ehos.Operator.Nats.Settings`), when the installation runs events:
+      the tree then also runs `Ehos.Operator.Nats` (D-206);
+    * `nats_error:` — why that variable was refused, in production, which stops the manager from
+      starting too.
   """
 
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
@@ -52,20 +56,27 @@ defmodule Ehos.Operator do
   def children(config) do
     if Keyword.get(config, :manager, true) do
       if message = config[:environment_error], do: raise("cannot start the operator: #{message}")
+      if message = config[:nats_error], do: raise("cannot start the operator: #{message}")
+
+      conn = connect!(Keyword.fetch!(config, :conn))
+      namespace = Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())
 
       [
         # D-65: which objects a pass holds, which the manager's pipeline asks before each pass.
         {Ehos.Operator.Taken, []},
         # D-173: the periodic passes that outlast bonny's wait for them, at most this many at once.
         {Task.Supervisor, name: Ehos.Operator.Passes, max_children: 20},
-        {Ehos.Operator.Manager,
-         conn: connect!(Keyword.fetch!(config, :conn)),
-         watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
-      ]
+        {Ehos.Operator.Manager, conn: conn, watch_namespace: namespace}
+      ] ++ nats(config[:nats], conn, namespace)
     else
       []
     end
   end
+
+  defp nats(nil, _conn, _namespace), do: []
+
+  defp nats(settings, conn, namespace),
+    do: [{Ehos.Operator.Nats, conn: conn, settings: settings, namespace: namespace}]
 
   defp connect!(connection) do
     case Client.current().connect(connection) do

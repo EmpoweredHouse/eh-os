@@ -155,6 +155,23 @@ defmodule Ehos.Cluster.DataCaTest do
     refute create_as_admin("default", theirs, dir) =~ @policy
   end
 
+  # D-206 (#1931): the NATS server's certificate is the one the data CA issues outside ehos-data,
+  # under its own name; another in ehos-system is refused.
+  test "in ehos-system, only the NATS server's certificate is issued from the data CA", %{
+    tmp_dir: dir
+  } do
+    issued = %{
+      "secretName" => "x",
+      "dnsNames" => ["ehos-nats"],
+      "issuerRef" => %{"name" => "ehos-data", "kind" => "ClusterIssuer"}
+    }
+
+    assert create_as_admin(namespace(), certificate("Certificate", issued), dir) =~ @policy
+
+    nats = put_in(certificate("Certificate", issued), ["metadata", "name"], "ehos-nats")
+    refute create_as_admin(namespace(), nats, dir) =~ @policy
+  end
+
   # A real request, since the API server reads it before any policy does; its key is thrown away.
   defp signing_request do
     {pem, 0} =

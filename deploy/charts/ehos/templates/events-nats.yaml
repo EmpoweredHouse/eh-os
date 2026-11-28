@@ -1,0 +1,337 @@
+{{- /*
+D-206: the NATS JetStream server events between applications travel through. One server, or a
+cluster of three, in ehos-system, on a volume each, in operator mode: it trusts only the JWTs the
+EHOS operator signs, and waits for the configuration the operator writes into ehos-nats-config on
+its first start (Ehos.Operator.Nats.Keys). Clients and peers connect over TLS under the data CA
+(D-59). The operator and, in ehos-bus, the bus proxies reach it; nothing else does, and it opens no
+monitoring port. A sidecar sends the server SIGHUP when its certificate or configuration changes,
+since the server reads them only when it starts or reloads. Its volumes outlive an uninstall, as
+StatefulSets' do.
+*/ -}}
+{{- if .Values.events.enabled }}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $nats := .Values.events.nats -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "events.nats.imageName" "image" $nats.imageName) -}}
+{{- $reloader := include "ehos.pinnedImage" (dict "name" "events.nats.reloaderImageName" "image" $nats.reloaderImageName) -}}
+{{- $replicas := int $nats.replicas -}}
+{{- if not (has $replicas (list 1 3)) -}}
+{{- fail (printf "events.nats.replicas must be 1, or 3 for a cluster (D-206), not %v" $nats.replicas) -}}
+{{- end -}}
+{{- $store := include "ehos.natsStoreBytes" . -}}
+{{- $headless := "ehos-nats-headless" -}}
+{{- $domain := printf "%s.svc.cluster.local" $namespace -}}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ehos-nats
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  secretName: ehos-nats-tls
+  commonName: ehos-nats.{{ $domain }}
+  dnsNames:
+    - ehos-nats
+    - ehos-nats.{{ $namespace }}
+    - ehos-nats.{{ $namespace }}.svc
+    - ehos-nats.{{ $domain }}
+    - "*.{{ $headless }}.{{ $domain }}"
+  # A peer presents it as a client too, when it opens a route to another (verify: true).
+  usages: ["server auth", "client auth"]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: ehos-data
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ehos-nats
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+data:
+  nats.conf: |
+    server_name: $POD_NAME
+    listen: 0.0.0.0:4222
+    pid_file: /var/run/nats/nats.pid
+    # Before it stops, its clients move to another server; the pod's grace period outlasts both.
+    lame_duck_duration: "30s"
+    lame_duck_grace_period: "10s"
+    tls {
+      cert_file: /etc/nats/tls/tls.crt
+      key_file: /etc/nats/tls/tls.key
+      ca_file: /etc/nats/tls/ca.crt
+      timeout: 2
+    }
+    jetstream {
+      store_dir: /data/jetstream
+      max_file_store: {{ $store }}
+      max_memory_store: {{ int $nats.maxMemoryStore }}
+    }
+    {{- if eq $replicas 3 }}
+    cluster {
+      name: ehos
+      listen: 0.0.0.0:6222
+      routes: [
+        {{- range $i := until $replicas }}
+        nats-route://ehos-nats-{{ $i }}.{{ $headless }}.{{ $domain }}:6222
+        {{- end }}
+      ]
+      tls {
+        cert_file: /etc/nats/tls/tls.crt
+        key_file: /etc/nats/tls/tls.key
+        ca_file: /etc/nats/tls/ca.crt
+        verify: true
+        # The data CA certifies the databases too: a peer's certificate must name a route.
+        verify_cert_and_check_known_urls: true
+        timeout: 2
+      }
+    }
+    {{- end }}
+    # The operator's JWT, the system account and the resolver: written by the EHOS operator.
+    include ./operator.conf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehos-nats
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 4 }}
+  ports:
+    - name: nats
+      port: 4222
+      targetPort: nats
+---
+# Each server's own name, for the routes between peers.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $headless }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 4 }}
+  ports:
+    - name: nats
+      port: 4222
+      targetPort: nats
+    - name: cluster
+      port: 6222
+      targetPort: cluster
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ehos-nats
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  replicas: {{ $replicas }}
+  serviceName: {{ $headless }}
+  # The peers find each other only once all are started.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: nats
+      annotations:
+        # A changed configuration of the chart's is a new pod; the operator's file is reloaded.
+        checksum/config: {{ printf "%s/%d/%d/%s" $image $replicas (int $nats.maxMemoryStore) $store | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      # The sidecar signals the server, which it must see.
+      shareProcessNamespace: true
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: nats
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          args: ["--config", "/etc/nats/nats.conf"]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: GOMEMLIMIT
+              value: {{ $nats.goMemLimit | quote }}
+          ports:
+            - name: nats
+              containerPort: 4222
+            - name: cluster
+              containerPort: 6222
+          # The monitoring port is off, so its health endpoint is too: the client port answers.
+          readinessProbe:
+            tcpSocket:
+              port: nats
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: nats
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              exec:
+                # Lame duck mode: clients move to another server before this one stops.
+                command: ["/nats-server", "--signal", "ldm=/var/run/nats/nats.pid"]
+          resources:
+            {{- toYaml $nats.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nats
+              readOnly: true
+            - name: pid
+              mountPath: /var/run/nats
+            - name: data
+              mountPath: /data
+        - name: reloader
+          image: {{ $reloader }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - -pid
+            - /var/run/nats/nats.pid
+            - -config
+            - /etc/nats/nats.conf
+            - -config
+            - /etc/nats/operator.conf
+            - -config
+            - /etc/nats/tls/tls.crt
+            - -config
+            - /etc/nats/tls/tls.key
+            - -config
+            - /etc/nats/tls/ca.crt
+          resources:
+            {{- toYaml $nats.reloaderResources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nats
+              readOnly: true
+            - name: pid
+              mountPath: /var/run/nats
+      volumes:
+        # One directory: the chart's file, the operator's it includes, and the certificate. The
+        # operator's Secret is not optional, so the pod waits until the operator writes it.
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: ehos-nats
+                  items:
+                    - key: nats.conf
+                      path: nats.conf
+              - secret:
+                  name: ehos-nats-config
+                  items:
+                    - key: operator.conf
+                      path: operator.conf
+              - secret:
+                  name: ehos-nats-tls
+                  items:
+                    - key: tls.crt
+                      path: tls/tls.crt
+                    - key: tls.key
+                      path: tls/tls.key
+                    - key: ca.crt
+                      path: tls/ca.crt
+        - name: pid
+          emptyDir:
+            sizeLimit: 1Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "ehos.labels" . | nindent 10 }}
+          app.kubernetes.io/component: nats
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with $nats.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $nats.storageSize }}
+---
+# D-206: the operator, which administers it, and the bus proxies of ehos-bus, each with its own
+# application's user, reach its client port; in a cluster, its peers reach their route port. It
+# reaches nothing but its peers, and DNS to find them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-nats
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "operator") | nindent 14 }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ehos-bus
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: bus-proxy
+      ports:
+        - port: 4222
+          protocol: TCP
+    {{- if eq $replicas 3 }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 14 }}
+      ports:
+        - port: 6222
+          protocol: TCP
+    {{- end }}
+  {{- if eq $replicas 3 }}
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 14 }}
+      ports:
+        - port: 6222
+          protocol: TCP
+  {{- else }}
+  egress: []
+  {{- end }}
+{{- end }}

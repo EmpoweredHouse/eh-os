@@ -1663,3 +1663,20 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 {{- define "ehos.internalAudience" -}}
 ehos-governance-internal
 {{- end -}}
+
+{{- /*
+D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent` of `storageSize`.
+*/ -}}
+{{- define "ehos.natsStoreBytes" -}}
+{{- $nats := .Values.events.nats -}}
+{{- $size := toString $nats.storageSize -}}
+{{- if not (regexMatch "^[1-9][0-9]*(Mi|Gi)$" $size) -}}
+{{- fail (printf "events.nats.storageSize must be a whole number of Mi or Gi, such as 10Gi, not %q" $size) -}}
+{{- end -}}
+{{- $percent := int $nats.storePercent -}}
+{{- if or (lt $percent 1) (gt $percent 95) -}}
+{{- fail (printf "events.nats.storePercent must be between 1 and 95, not %v: the volume also holds the accounts and a margin (D-206)" $nats.storePercent) -}}
+{{- end -}}
+{{- $unit := ternary 1048576 1073741824 (hasSuffix "Mi" $size) -}}
+{{- div (mul (int64 (trimSuffix "Mi" (trimSuffix "Gi" $size))) $unit $percent) 100 -}}
+{{- end -}}

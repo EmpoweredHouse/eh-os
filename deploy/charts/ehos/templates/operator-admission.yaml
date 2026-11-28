@@ -295,6 +295,17 @@ spec:
         variables.managed ||
         (request.namespace == {{ $namespace | squote }} &&
          request.resource.group in ['ehos.empowered.house', 'coordination.k8s.io', 'events.k8s.io']) ||
+        {{- if .Values.events.enabled }}
+        (request.namespace == {{ $namespace | squote }} && request.?subResource.orValue('') == '' &&
+         request.resource.group == '' && request.resource.resource == 'secrets' &&
+         request.operation in ['CREATE', 'UPDATE'] &&
+         object.metadata.name in ['ehos-nats-keys', 'ehos-nats-config'] &&
+         object.?type.orValue('Opaque') == 'Opaque') ||
+        (request.namespace == {{ $namespace | squote }} && request.?subResource.orValue('') == '' &&
+         request.resource.group == '' && request.resource.resource == 'pods' &&
+         request.operation == 'DELETE' &&
+         request.name in ['ehos-nats-0', 'ehos-nats-1', 'ehos-nats-2']) ||
+        {{- end }}
         (request.namespace == {{ $data | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == 'postgresql.cnpg.io' &&
            request.resource.resource in ['databaseroles', 'databases']) ||
@@ -313,7 +324,7 @@ spec:
            (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson'))))
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
-        lease and its events; in {{ $data }} only database roles, databases, their passwords'
+        lease and its events{{ if .Values.events.enabled }}, NATS's keys and configuration, each an Opaque Secret, and the deletion of the NATS server's pods{{ end }}; in {{ $data }} only database roles, databases, their passwords'
         Secrets and the check and provisioning Jobs of databases outside the installation; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
         only each proxy's Deployment, configuration, Service and rules, labelled with its
         application and environment, and the pull credential's copy.

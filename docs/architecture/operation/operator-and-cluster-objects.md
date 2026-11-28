@@ -25,6 +25,9 @@ namespace, it ends a database session's connections on each instance at the sess
 ([reaching an application's data](data-sessions.md)). A further role, the bus proxy, is decided and
 not built: the operator runs one for each application that publishes or subscribes, and holds the
 NATS signing keys from which their users come ([what carries the events](../system/event-bus.md)).
+The keys exist already where an installation runs events: the operator makes them on its first
+start, in a Secret of EHOS's namespace, which with the server's configuration is the only Secret
+there it reads.
 
 Neither calls the other. What crosses between them is the objects, in EHOS's namespace, and
 secrets' values, through OpenBao ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).

@@ -688,6 +688,9 @@ defmodule Ehos.Dev.Cluster do
     values = %{
       "dataResources" => Map.put(outside, "postgres", instances),
       "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
+      # D-206: events between applications are off by default until they are complete; the
+      # cluster tests run the NATS server, on a volume smaller than the chart's.
+      "events" => %{"enabled" => true, "nats" => %{"storageSize" => "1Gi"}},
       "environments" => %{
         "limits" => small_requests(get_in(chart, ["environments", "limits"])),
         "ephemeral" => %{

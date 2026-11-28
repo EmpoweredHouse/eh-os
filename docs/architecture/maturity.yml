@@ -155,8 +155,9 @@ concepts:
   event-bus:
     area: system
     title: What carries the events
-    badge: decided
+    badge: building
     records: [D-41, D-206]
+    plans: [stage-17-events-between-applications.md]
     gaps: [G-16, G-14]
   dependencies-and-collisions:
     area: system

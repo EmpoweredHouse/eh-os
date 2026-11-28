@@ -2,7 +2,7 @@
 
 <!-- generated: concept event-bus -->
 
-**Maturity:** [Decided](../../adr/0041-integration-events-publish-consumes-and-inbox.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/stage-17-events-between-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)
 
@@ -13,8 +13,10 @@
 Something has to carry an event from the application that published it to each one that subscribed,
 and refuse it to any that did not. The target is NATS JetStream, installed by the chart, reached by
 each application only through a **bus proxy** of its own
-([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)). None of it is built
-([G-16](../../ADR.md#g-16)).
+([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
+What runs today is the server and its keys, when an installation turns events on: the chart
+installs the server, and the operator makes the keys it trusts and connects to it. No account,
+stream, consumer or bus proxy exists yet, so no event crosses ([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 
@@ -48,7 +50,13 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   approved names with approved fields, and fetches only from that application's own durable
   consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP.
 - **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
-  stream and consumer from what is in force. The governance plane never reaches NATS. With EHOS
+  stream and consumer from what is in force. It makes the keys on its first start, keeps them in a
+  Secret of EHOS's namespace that Helm never renders, and writes the server's configuration, which
+  the server waits for ([`Ehos.Operator.Nats.Keys`](../../../lib/ehos/operator/nats/keys.ex)). The
+  server trusts only what those keys sign, takes connections only over TLS, and admits only the
+  operator and the bus proxies through its network rule
+  ([`events-nats.yaml`](../../../deploy/charts/ehos/templates/events-nats.yaml),
+  `test/cluster/nats_test.exs`). The governance plane never reaches NATS. With EHOS
   down, events keep moving on what is in force, and a publication or grant dropped meanwhile takes
   effect only when the operator runs again ([G-20](../../ADR.md#g-20)).
 - **What it does not protect.**
