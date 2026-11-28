@@ -154,9 +154,9 @@ D-105 names how what runs departs from the target, which is D-16's build stage (
 - **A promotion trusts the trial, not a verification.** Nothing checks that the running image serves
   what its manifest declares; the approval page says so.
 - **The collision check covers names, not fields.** A reader is protected by the names and versions
-  it declares it subscribes to; a field it reads, removed by its publisher, is not checked, and an
-  application whose deployments send no graph documents is neither checked nor protected
-  ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
+  it declares it subscribes to; a field it reads, removed by its publisher, is not checked. An
+  application whose deployments send no graph documents is protected only by the subscriptions its
+  version in force holds there ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).
 - **An approval is of a deployment's digest and authority**, not of a version of a contract, which
   has no lifecycle of its own yet ([G-17](../../ADR.md#g-17)).
 - **A rollback takes the full path**, through an ephemeral environment and an approval.

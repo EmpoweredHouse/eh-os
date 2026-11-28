@@ -26,6 +26,10 @@ GitHub (`docs/releases.md`).
   `GET /api/v1/environments/:name/events` lists the events in force in an environment, for the
   applications the caller may see there.
 
+- A promotion that stops publishing an event is refused when another application's version in force
+  in production subscribes to it, also when that application's deployments carry no description of
+  their contracts. The refusal names the event and the reader as before (#1924).
+
 - A people manager can send the invitation of an application again, from the page of an invited
   person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
   `ehosctl people resend-invitation`. EHOS mails a new link that opens the same application. The
