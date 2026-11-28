@@ -455,6 +455,41 @@ defmodule EhosWeb.PromotionsLiveTest do
            )
   end
 
+  # D-41 (#1918): a candidate that starts to publish and subscribe to events puts another
+  # authority in force, and its review names them for whoever approves it.
+  @tag evidence: "D-41"
+  test "a review names the events a candidate starts to publish and subscribe to", c do
+    manifest =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [
+        %{
+          "name" => "ledger.entry_recorded.v1",
+          "fields" => [%{"name" => "entry_id", "type" => "id"}]
+        }
+      ])
+      |> put_in(["needs", "subscribes"], [
+        %{"name" => "billing.invoice_issued.v1", "consumers" => ["ledger.books:inbox:issued"]}
+      ])
+      |> Jason.encode!()
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, manifest)
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    {:ok, promotion} =
+      Promotions.request(Scope.for_person(c.developer), "ledger", candidate.id, c.production.name)
+
+    view = reviewed(c, promotion)
+
+    assert has_element?(view, "#promotion-publications-added", "ledger.entry_recorded.v1")
+    assert has_element?(view, "#promotion-publications-added", "entry_id: id")
+    assert has_element?(view, "#promotion-subscriptions-added", "billing.invoice_issued.v1")
+    assert has_element?(view, "#register-needed")
+  end
+
   # #722: production's clerk may grant auditor, and the candidate grows auditor under that rule.
   @tag evidence: "D-112"
   test "a review says who may grant a role that grows under a rule that does not change", c do
