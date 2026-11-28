@@ -1,6 +1,7 @@
 defmodule Ehos.Applications.VersionsKeptTest do
-  # #1620: the hosts a manifest version names are read from it once on a node, since a version
-  # never changes and the poller asks for them each pass.
+  # #1620, D-41: the hosts and the events a manifest version names are read from it once on a
+  # node, since a version never changes, and the poller, the landscape and a promotion's reader
+  # check ask for them again and again.
   use Ehos.DataCase, async: true
 
   import Ehos.AccountsFixtures
@@ -10,7 +11,7 @@ defmodule Ehos.Applications.VersionsKeptTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.{ManifestVersion, VersionsKept, VersionInForce}
+  alias Ehos.Applications.{ManifestVersion, VersionInForce, VersionsKept}
   alias Ehos.Deployments
 
   @moduletag evidence: "D-135"
@@ -103,6 +104,7 @@ defmodule Ehos.Applications.VersionsKeptTest do
   end
 
   # D-41: the events of a version, kept apart from its hosts, read from its manifest once.
+  @tag evidence: "D-41"
   test "the events in force are read from a version's manifest once" do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -137,17 +139,22 @@ defmodule Ehos.Applications.VersionsKeptTest do
 
     assert Applications.events_in_force(environment.id, [issuer.id]) == expected
 
-    # A version never changes; were it read again, this manifest would publish nothing.
-    Repo.update_all(
-      from(v in ManifestVersion,
-        join: f in VersionInForce,
-        on: f.manifest_version_id == v.id,
-        where: f.application_id == ^issuer.id
-      ),
-      set: [canonical: Jason.encode!(%{"needs" => %{}})]
-    )
+    # Kept by the version's id, so the next read takes it from the node's table: read here rather
+    # than by changing the manifest and reading again, since any test may empty the shared table.
+    version_id =
+      Repo.one!(
+        from f in VersionInForce,
+          where: f.application_id == ^issuer.id,
+          select: f.manifest_version_id
+      )
 
-    assert Applications.events_in_force(environment.id, [issuer.id]) == expected
+    assert :ets.lookup(VersionsKept, {:events, version_id}) == [
+             {{:events, version_id},
+              %{
+                publishes: [%{name: "#{name}.issued.v1", fields: [], idempotent_on: []}],
+                subscribes: []
+              }}
+           ]
   end
 
   test "keeps a version's hosts and its events apart" do

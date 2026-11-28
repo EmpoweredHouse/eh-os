@@ -1012,11 +1012,8 @@ defmodule Ehos.Applications do
 
   defp events_of_versions(version_ids),
     do:
-      Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
-      |> Map.new(fn version ->
-        authority = ManifestVersion.authority(version)
-
-        {version.id,
+      Map.new(authorities_of(version_ids), fn {id, authority} ->
+        {id,
          %{
            publishes: described_publications(authority, Map.keys(publications(authority))),
            subscribes: Enum.sort(subscriptions(authority))
@@ -1024,9 +1021,13 @@ defmodule Ehos.Applications do
       end)
 
   defp egress_of_versions(version_ids),
+    do: Map.new(authorities_of(version_ids), fn {id, authority} -> {id, egress(authority)} end)
+
+  # The authority form of each version in `version_ids`, by id.
+  defp authorities_of(version_ids),
     do:
       Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
-      |> Map.new(&{&1.id, &1 |> ManifestVersion.authority() |> egress()})
+      |> Map.new(&{&1.id, ManifestVersion.authority(&1)})
 
   # The id of the version in force for each pair that has one: over every application ×
   # environment the pairs name, then only where a pair asks.

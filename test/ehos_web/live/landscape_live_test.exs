@@ -19,6 +19,7 @@ defmodule EhosWeb.LandscapeLiveTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.{SettingsImpl, SettingsMock}
   alias Ehos.Repo
 
   @moduletag evidence: "D-123"
@@ -198,8 +199,8 @@ defmodule EhosWeb.LandscapeLiveTest do
     # D-143: room for five applications, more than the chart's ephemeral quota has.
     room = %{"requests.cpu" => "8", "requests.memory" => "32Gi", "limits.memory" => "64Gi"}
 
-    stub(Ehos.Environments.SettingsMock, :ephemeral, fn ->
-      Map.merge(Ehos.Environments.SettingsImpl.ephemeral(), %{quota: room, ceiling: room})
+    stub(SettingsMock, :ephemeral, fn ->
+      Map.merge(SettingsImpl.ephemeral(), %{quota: room, ceiling: room})
     end)
 
     subscriber =
@@ -221,8 +222,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert has_element?(view, ~s|[id="landscape-event-issuer.issued.v1"][data-state="in_force"]|)
     assert has_element?(view, ~s|[id="landscape-event-issuer.voided.v1"][data-state="declared"]|)
 
-    assert view |> element(~s|[id="landscape-event-issuer.issued.v1-hidden"]|) |> render() =~
-             "1 application that you cannot see is granted this event."
+    assert has_element?(view, ~s|[id="landscape-event-issuer.issued.v1-hidden"][data-count="1"]|)
 
     refute render(view) =~ "granted-one"
 

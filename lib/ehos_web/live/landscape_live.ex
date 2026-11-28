@@ -152,6 +152,7 @@ defmodule EhosWeb.LandscapeLive do
               <span
                 :if={publication.hidden_readers > 0}
                 id={"landscape-event-#{publication.name}-hidden"}
+                data-count={publication.hidden_readers}
               >
                 {hidden_readers(publication.hidden_readers)}
               </span>

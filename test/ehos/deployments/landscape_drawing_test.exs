@@ -422,16 +422,33 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
     end
 
     test "an administrator sees every granted reader by name, and none hidden", c do
-      [%{publications: [recorded, _voided]}] =
-        Deployments.landscape_of_environment(c.admin, c.target).events
-
-      assert recorded.readers == [
-               %{application: "audit", state: :declared},
-               %{application: "billing", state: :granted},
-               %{application: "vault", state: :granted}
+      assert Deployments.landscape_of_environment(c.admin, c.target).events == [
+               %{
+                 application: "ledger",
+                 publications: [
+                   %{
+                     name: "ledger.entry_recorded.v1",
+                     state: :in_force,
+                     fields: ["amount: string", "entry_id: string"],
+                     idempotent_on: ["entry_id"],
+                     readers: [
+                       %{application: "audit", state: :declared},
+                       %{application: "billing", state: :granted},
+                       %{application: "vault", state: :granted}
+                     ],
+                     hidden_readers: 0
+                   },
+                   %{
+                     name: "ledger.entry_voided.v1",
+                     state: :declared,
+                     fields: nil,
+                     idempotent_on: nil,
+                     readers: [%{application: "audit", state: :declared}],
+                     hidden_readers: 0
+                   }
+                 ]
+               }
              ]
-
-      assert recorded.hidden_readers == 0
     end
 
     test "a reader who may not see the publisher sees nothing of its events", c do
@@ -446,7 +463,6 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
       landscape = Deployments.landscape_of_environment(Scope.for_person(reader), c.target)
 
       assert landscape.events == []
-      refute inspect(landscape.events) =~ "ledger"
     end
   end
 

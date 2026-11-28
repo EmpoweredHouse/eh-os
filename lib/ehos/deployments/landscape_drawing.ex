@@ -87,18 +87,25 @@ defmodule Ehos.Deployments.LandscapeDrawing do
       |> Applications.events_in_force(Applications.applications_in_force(environment_id))
       |> Map.new(&{&1.application, &1})
 
+    # Each name, with the applications whose version in force subscribes to it: read once, not
+    # once for each name of each publisher.
+    granted =
+      for {reader, events} <- in_force, name <- events.subscribes, reduce: %{} do
+        by_name -> Map.update(by_name, name, [reader], &[reader | &1])
+      end
+
     seen
     |> Enum.sort()
     |> Enum.map(fn publisher ->
       %{
         application: publisher,
-        publications: publications(publisher, in_force, declared, seen)
+        publications: publications(publisher, {in_force, granted}, declared, seen)
       }
     end)
     |> Enum.reject(&(&1.publications == []))
   end
 
-  defp publications(publisher, in_force, declared, seen) do
+  defp publications(publisher, {in_force, granted_by_name}, declared, seen) do
     approved =
       in_force |> Map.get(publisher, %{publishes: []}) |> Map.fetch!(:publishes)
 
@@ -111,18 +118,13 @@ defmodule Ehos.Deployments.LandscapeDrawing do
       |> Enum.reject(&Map.has_key?(by_name, &1))
 
     for name <- Enum.sort(Map.keys(by_name) ++ only_declared) do
-      granted =
-        for {reader, events} <- in_force,
-            reader != publisher,
-            name in events.subscribes,
-            do: reader
-
+      granted = granted_by_name |> Map.get(name, []) |> List.delete(publisher)
       {named, hidden} = Enum.split_with(granted, &MapSet.member?(seen, &1))
 
       declaring =
         for {reader, names} <- declared,
             reader != publisher,
-            reader not in granted,
+            not Enum.member?(granted, reader),
             MapSet.member?(names.subscribed, name),
             do: %{application: reader, state: :declared}
 

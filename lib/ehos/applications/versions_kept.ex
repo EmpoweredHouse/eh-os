@@ -6,15 +6,17 @@ defmodule Ehos.Applications.VersionsKept do
   agreement, and the landscape and a promotion's reader check, which ask for the events of every
   version in force in an environment, decode a version's manifest only the first time.
 
-  About 4096 entries are kept on a node, one for each version and what is kept of it: past that,
-  the table is emptied and filled again from what is asked next, and one read of more versions
-  than that keeps none of them. The table is this process's; a read takes it directly, and reads
+  About 4096 entries are kept on a node, one for each version and what is kept of it, in at most
+  about 64 MiB: past either, the table is emptied and filled again from what is asked next, and one
+  read of more versions than that keeps none of them. A version's events are bounded by its
+  manifest, at most 1 MiB, so the bytes bind before the count where manifests are large. The table is this process's; a read takes it directly, and reads
   every version itself while the table is not there, as in a Mix task, or goes while it reads.
   """
 
   use GenServer
 
   @most 4096
+  @most_bytes 64 * 1024 * 1024
 
   @typedoc "What is kept of a version: its hosts, or its events."
   @type what :: :hosts | :events
@@ -45,18 +47,25 @@ defmodule Ehos.Applications.VersionsKept do
   defp read_all(ids, read), do: read.(ids)
 
   defp from_table(table, what, ids, read) do
-    kept =
-      for id <- ids,
-          [{_key, value}] <- [:ets.lookup(table, {what, id})],
-          into: %{},
-          do: {id, value}
+    case kept_in(table, what, ids) do
+      :gone ->
+        read_all(ids, read)
 
-    read_now = read_all(Enum.reject(ids, &Map.has_key?(kept, &1)), read)
-    keep(table, what, read_now)
-    Map.merge(kept, read_now)
+      kept ->
+        read_now = read_all(Enum.reject(ids, &Map.has_key?(kept, &1)), read)
+        keep(table, what, read_now)
+        Map.merge(kept, read_now)
+    end
+  end
+
+  defp kept_in(table, what, ids) do
+    for id <- ids,
+        [{_key, value}] <- [:ets.lookup(table, {what, id})],
+        into: %{},
+        do: {id, value}
   rescue
     # The table went, with its process, between the check and the read.
-    ArgumentError -> read_all(ids, read)
+    ArgumentError -> :gone
   end
 
   defp keep(_table, _what, read_now)
@@ -64,8 +73,14 @@ defmodule Ehos.Applications.VersionsKept do
        do: :ok
 
   defp keep(table, what, read_now) do
-    if :ets.info(table, :size) + map_size(read_now) > @most, do: :ets.delete_all_objects(table)
+    if :ets.info(table, :size) + map_size(read_now) > @most or
+         :ets.info(table, :memory) * :erlang.system_info(:wordsize) > @most_bytes,
+       do: :ets.delete_all_objects(table)
+
     :ets.insert(table, for({id, value} <- read_now, do: {{what, id}, value}))
+  rescue
+    # The table went, with its process: nothing is kept.
+    ArgumentError -> :ok
   end
 
   @impl true
