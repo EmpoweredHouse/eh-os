@@ -209,9 +209,8 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_lookup(c.keys, "uid-1", "eyJ0eXAi.account.jwt")
       connection = expect_connect(account)
 
-      expect_names(connection, ~s({"total":2,"streams":["office","billing"]}))
+      expect_names(connection, 0, ~s({"total":2,"streams":["office","billing"]}))
       expect_stream_deleted(connection, 2)
-      expect_names(connection, ~s({"total":0,"streams":null}))
 
       expect(ConnectorMock, :close, fn ^connection -> :ok end)
       expect_deletion()
@@ -225,18 +224,16 @@ defmodule Ehos.Operator.Nats.AccountsTest do
     end
 
     # The server answers a page of names at a time.
-    test "lists the streams again after each round, until none are left", c do
+    test "reads every page of the streams' names", c do
       account = Keys.account(c.keys, "uid-1")
       mock_keys(c.keys)
       mock_ca()
       expect_lookup(c.keys, "uid-1", "eyJ0eXAi.account.jwt")
       connection = expect_connect(account)
 
-      expect_names(connection, ~s({"total":2,"streams":["office"]}))
-      expect_stream_deleted(connection, 1)
-      expect_names(connection, ~s({"total":1,"streams":["billing"]}))
-      expect_stream_deleted(connection, 1)
-      expect_names(connection, ~s({"total":0,"streams":[]}))
+      expect_names(connection, 0, ~s({"total":2,"streams":["office"]}))
+      expect_names(connection, 1, ~s({"total":2,"streams":["billing"]}))
+      expect_stream_deleted(connection, 2)
       expect(ConnectorMock, :close, fn ^connection -> :ok end)
       expect_deletion()
 
@@ -253,7 +250,10 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_lookup(c.keys, "uid-1", "eyJ0eXAi.account.jwt")
       connection = expect_connect(account)
 
-      expect(ConnectorMock, :request, fn ^connection, "$JS.API.STREAM.NAMES", "{}", 5_000 ->
+      expect(ConnectorMock, :request, fn ^connection,
+                                         "$JS.API.STREAM.NAMES",
+                                         ~s({"offset":0}),
+                                         5_000 ->
         {:error, :no_responders}
       end)
 
@@ -271,7 +271,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       connection = expect_connect(account)
 
       expect(ConnectorMock, :request, 2, fn
-        ^connection, "$JS.API.STREAM.NAMES", "{}", 5_000 ->
+        ^connection, "$JS.API.STREAM.NAMES", ~s({"offset":0}), 5_000 ->
           {:ok, ~s({"total":1,"streams":["office"]})}
 
         ^connection, "$JS.API.STREAM.DELETE.office", "", 5_000 ->
@@ -375,8 +375,10 @@ defmodule Ehos.Operator.Nats.AccountsTest do
     end)
   end
 
-  defp expect_names(connection, reply) do
-    expect(ConnectorMock, :request, fn ^connection, "$JS.API.STREAM.NAMES", "{}", 5_000 ->
+  defp expect_names(connection, offset, reply) do
+    body = ~s({"offset":#{offset}})
+
+    expect(ConnectorMock, :request, fn ^connection, "$JS.API.STREAM.NAMES", ^body, 5_000 ->
       {:ok, reply}
     end)
   end

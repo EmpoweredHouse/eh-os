@@ -31,8 +31,6 @@ defmodule Ehos.Operator.Nats.Accounts do
   # How often a pass asks for the lock, about a second apart, before it leaves the account to the
   # next pass.
   @lock_retries 10
-  # Rounds of the server's pages of 1024 stream names: far more than an account may have.
-  @stream_rounds 16
 
   @doc """
   The field of an environment's status that records the storage of its account. Its only writer is
@@ -238,48 +236,16 @@ defmodule Ehos.Operator.Nats.Accounts do
     JetStream.as_account(settings, ca, account, now, "ehos-teardown", &delete_streams/1)
   end
 
-  # The server answers at most a page of names, so the first page is listed again after each round
-  # of deletions until it is empty. Each round deletes at least one stream, or fails.
-  defp delete_streams(connection, rounds \\ @stream_rounds)
-
-  defp delete_streams(_connection, 0),
-    do: {:error, "the account's streams were not all deleted; it is tried again"}
-
-  defp delete_streams(connection, rounds) do
-    with {:ok, names} <- stream_names(connection) do
-      deleted_round(names, connection, rounds)
+  defp delete_streams(connection) do
+    with {:ok, names} <- JetStream.stream_names(connection) do
+      Enum.reduce_while(names, :ok, fn name, :ok ->
+        case JetStream.delete_stream(connection, name) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+      end)
     end
   end
-
-  defp deleted_round([], _connection, _rounds), do: :ok
-
-  defp deleted_round(names, connection, rounds) do
-    names
-    |> Enum.reduce_while(:ok, fn name, :ok ->
-      go_on(JetStream.delete_stream(connection, name))
-    end)
-    |> then(fn
-      :ok -> delete_streams(connection, rounds - 1)
-      error -> error
-    end)
-  end
-
-  defp go_on(:ok), do: {:cont, :ok}
-  defp go_on(error), do: {:halt, error}
-
-  # An account without JetStream has no streams, and nothing answers its API.
-  defp stream_names(connection) do
-    case Connector.current().request(connection, "$JS.API.STREAM.NAMES", "{}", @timeout) do
-      {:error, :no_responders} -> {:ok, []}
-      answer -> names(JetStream.reply(answer))
-    end
-  end
-
-  defp names({:ok, %{"error" => %{} = error}}),
-    do: {:error, "NATS did not list the streams: #{JetStream.described(error)}"}
-
-  defp names({:ok, reply}), do: {:ok, Map.get(reply, "streams") || []}
-  defp names({:error, message}), do: {:error, message}
 
   defp request(subject, body), do: JetStream.request(Nats.connection(), subject, body)
 
