@@ -1310,7 +1310,12 @@ right to end connections.
   not complete yet, and no event crosses. With them on, the chart runs a NATS server in
   `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
-  it. `events.nats` in the chart's values changes these numbers. The operator makes the keys the
+  it. `events.nats` in the chart's values changes these numbers. The operator gives each
+  environment an account on the server. An account holds at most 256 MiB for each of its streams:
+  2 GiB for a production environment, with 8 streams, and 256 MiB for an ephemeral one, with 1.
+  A production environment always gets its account. If the account of a new ephemeral environment
+  does not fit beside the others, the environment waits, and EHOS says why, until another one is
+  removed. `events.streams` and `events.accounts` change these numbers. The operator makes the keys the
   server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
   deleted, the operator makes new keys at its next start and restarts the server, which then trusts
   only the new keys. Uninstalling EHOS keeps the

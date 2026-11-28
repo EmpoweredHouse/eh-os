@@ -32,6 +32,12 @@ GitHub (`docs/releases.md`).
   `ehos-nats-keys`. The server takes connections only over TLS, and its network rule admits the operator. No event
   crosses yet (#1931).
 
+- With events on, EHOS's operator gives each environment an account on the NATS server, with limits
+  from the chart's `events.streams` and `events.accounts`, and removes it, with what it stored,
+  when the environment is removed. A production environment always gets its account. An ephemeral
+  environment whose account does not fit the server's store waits, and says why, until another one
+  is removed (#1949).
+
 - A promotion that stops publishing an event is refused when another application's version in force
   in production subscribes to it, also when that application's deployments carry no description of
   their contracts. The refusal names the event and the reader as before (#1924).
