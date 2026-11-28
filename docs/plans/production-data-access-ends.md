@@ -23,11 +23,11 @@ steps 1, 3 and 4 feed.
 | 3 · Ended role bindings are removed, and a session never outlives its role binding | ☑ | [#1889](https://github.com/EmpoweredHouse/eh-os/issues/1889), [#1890](https://github.com/EmpoweredHouse/eh-os/pull/1890) |
 | 4 · The console | ☑ | [#1891](https://github.com/EmpoweredHouse/eh-os/issues/1891), [#1894](https://github.com/EmpoweredHouse/eh-os/pull/1894) |
 | 5 · The cluster end to end | ☑ | [#1930](https://github.com/EmpoweredHouse/eh-os/issues/1930), [#1933](https://github.com/EmpoweredHouse/eh-os/pull/1933) |
-| 6 · The architecture, the pages and the changelog | ◐ | [#1941](https://github.com/EmpoweredHouse/eh-os/issues/1941) |
+| 6 · The architecture, the pages and the changelog | ☑ | [#1941](https://github.com/EmpoweredHouse/eh-os/issues/1941), [#1945](https://github.com/EmpoweredHouse/eh-os/pull/1945) |
 
-**Current:** step 5 is done, in [#1933](https://github.com/EmpoweredHouse/eh-os/pull/1933). Point 9 of Stage 14's closing test, in CI's Cluster job, shows the whole path with `ehosctl` 0.53.0: a role binding of `ehos.data_reader` in production, given with `--for` and `--reason`, then shortened; with the governance plane stopped, the keeper ends the held connection at the session's moved end, and a new sign-in is refused.
+**Current:** the plan is done. Step 6, in [#1945](https://github.com/EmpoweredHouse/eh-os/pull/1945), made the architecture pages, D-203's Confirmation and the changelog say what steps 1 to 5 built. The milestone and #1072 are closed with what came of the plan.
 
-**Next:** step 6, the architecture, the pages and the changelog, which closes the plan. Steps 1 to 5 are merged and can go into one release of EHOS, which is the user's decision. Ask the user before a step starts: this plan may run on another computer.
+**Next:** nothing in this plan. Its changes reach installations with the next release of EHOS, which is the user's decision. What is left is on its own issues: #1923 (what the role bindings listing and `binding_ends` say), #1885 and #1942 (follow-ups, under Hardening). A second person's approval waits for an installation that asks for it (D-203).
 
 Steps 1, 2 and 3 each depend on the one before, and go into one release of EHOS: after step 2 alone,
 a session can outlive its role binding's end by up to one check of the data gateway, and after
