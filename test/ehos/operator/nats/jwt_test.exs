@@ -61,6 +61,48 @@ defmodule Ehos.Operator.Nats.JwtTest do
            }
   end
 
+  # D-206: an environment's account, with JetStream's limits, every stream stating its size.
+  test "an environment's account states JetStream's limits, and keeps nothing in memory" do
+    signing = Nkey.new(:operator)
+    account = Nkey.public_key(Nkey.new(:account))
+
+    limits = %{storage: 2_147_483_648, streams: 8, consumers: 64, stream_max_bytes: 268_435_456}
+
+    assert {:ok, claims} =
+             NatsJwt.verify(
+               Jwt.account(signing, account, name: "staging", issued_at: @now, jetstream: limits)
+             )
+
+    assert claims["nats"]["limits"] == %{
+             "subs" => -1,
+             "data" => -1,
+             "payload" => -1,
+             "imports" => -1,
+             "exports" => -1,
+             "wildcards" => true,
+             "conn" => -1,
+             "leaf" => -1,
+             "mem_storage" => 0,
+             "disk_storage" => 2_147_483_648,
+             "streams" => 8,
+             "consumer" => 64,
+             "mem_max_stream_bytes" => 0,
+             "disk_max_stream_bytes" => 268_435_456,
+             "max_bytes_required" => true,
+             "max_ack_pending" => -1
+           }
+  end
+
+  test "the request that removes accounts is about the signing key itself, signed by it" do
+    signing = Nkey.new(:operator)
+    accounts = [Nkey.public_key(Nkey.new(:account))]
+
+    assert {:ok, claims} = NatsJwt.verify(Jwt.deletion(signing, accounts, @now))
+    assert claims["iss"] == Nkey.public_key(signing)
+    assert claims["sub"] == Nkey.public_key(signing)
+    assert claims["nats"] == %{"type" => "generic", "version" => 2, "accounts" => accounts}
+  end
+
   test "a user's JWT is signed by its account's key" do
     account = Nkey.new(:account)
     user = Nkey.public_key(Nkey.new(:user))

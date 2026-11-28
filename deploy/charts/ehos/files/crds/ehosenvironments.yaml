@@ -152,6 +152,11 @@ spec:
                   x-kubernetes-list-map-keys:
                     - type
                   x-kubernetes-list-type: map
+                eventsAccountBytes:
+                  description: "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
+                  format: int64
+                  minimum: 1
+                  type: integer
                 observedGeneration:
                   format: int64
                   type: integer

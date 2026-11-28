@@ -50,19 +50,54 @@ defmodule Ehos.Operator.Nats.Jwt do
   @doc """
   An account's JWT for the account `public_key`, signed by `signing_seed`, a signing key the
   operator's JWT names. Its limits are NATS's own, unlimited, except JetStream's, which are off
-  until an account is given some.
+  unless `:jetstream` gives them (D-206): `storage`, the bytes its streams may hold on disk in
+  all, `streams` and `consumers`, how many it may have, and `stream_max_bytes`, the most one
+  stream may hold, which every stream must then state. Nothing of it is kept in memory.
   """
   @spec account(String.t(), String.t(), keyword()) :: String.t()
   def account(signing_seed, public_key, opts) do
+    limits = Map.merge(@account_limits, jetstream(Keyword.get(opts, :jetstream)))
+
     claims(
       Nkey.public_key(signing_seed),
       public_key,
       Keyword.fetch!(opts, :name),
       Keyword.fetch!(opts, :issued_at),
-      %{"type" => "account", "version" => 2, "limits" => @account_limits}
+      %{"type" => "account", "version" => 2, "limits" => limits}
     )
     |> signed(signing_seed)
   end
+
+  @doc """
+  The request that removes the accounts `public_keys` from the server's resolver, as
+  `$SYS.REQ.CLAIMS.DELETE` takes it: claims about themselves, signed by `signing_seed`, a key the
+  server trusts as its operator's.
+  """
+  @spec deletion(String.t(), [String.t()], DateTime.t()) :: String.t()
+  def deletion(signing_seed, public_keys, issued_at) do
+    public = Nkey.public_key(signing_seed)
+
+    claims(public, public, "ehos-delete", issued_at, %{
+      "type" => "generic",
+      "version" => 2,
+      "accounts" => public_keys
+    })
+    |> signed(signing_seed)
+  end
+
+  defp jetstream(nil), do: %{}
+
+  defp jetstream(%{storage: storage, streams: streams, consumers: consumers} = limits),
+    do: %{
+      "mem_storage" => 0,
+      "disk_storage" => storage,
+      "streams" => streams,
+      "consumer" => consumers,
+      "mem_max_stream_bytes" => 0,
+      "disk_max_stream_bytes" => limits.stream_max_bytes,
+      "max_bytes_required" => true,
+      "max_ack_pending" => @unlimited
+    }
 
   @doc """
   A user's JWT for the user `public_key`, signed by its account's key `account_seed`. The user may

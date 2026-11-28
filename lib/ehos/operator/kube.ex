@@ -47,6 +47,14 @@ defmodule Ehos.Operator.Kube do
               {:ok, [map()]} | {:error, error()}
 
   @doc """
+  Lists every object of a kind in `namespace`, in pages as `list_every/3` does: for what the
+  operator adds up across one kind of its own objects, which carry no label to select them by,
+  such as the storage of every environment's account for events (D-206).
+  """
+  @callback list_namespace(K8s.Conn.t(), String.t(), String.t(), String.t()) ::
+              {:ok, [map()]} | {:error, error()}
+
+  @doc """
   The log of the pod `name` in `namespace`, at most `limit_bytes` of it: a check Job's, whose last
   line holds its result (D-170).
   """
@@ -89,6 +97,14 @@ defmodule Ehos.Operator.Kube do
   a pass that ends before that step: a removal, whose pipeline is halted (#652).
   """
   @callback apply_status(K8s.Conn.t(), object :: map()) :: :ok | {:error, error()}
+
+  @doc """
+  Applies `object`'s `status` to its status subresource as `field_manager`, which then owns only
+  the fields `object` names: for a field written in the middle of a pass, which the pass's own
+  status, written by `ehos-operator` at its end, must neither drop nor be dropped by.
+  """
+  @callback apply_status_as(K8s.Conn.t(), object :: map(), field_manager :: String.t()) ::
+              :ok | {:error, error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -150,15 +166,20 @@ defmodule Ehos.Operator.KubeImpl do
   # k8s's own pager (K8s.Client.stream/3) runs its requests itself, without the bound of each call
   # here (Ehos.Cluster.Client.read/3), and past the behaviour the tests replace.
   @impl true
-  def list_every(conn, api_version, kind), do: pages(conn, {api_version, kind}, nil, 1, [])
+  def list_every(conn, api_version, kind),
+    do: pages(conn, {api_version, kind, :all}, nil, 1, [])
+
+  @impl true
+  def list_namespace(conn, api_version, kind, namespace) when is_binary(namespace),
+    do: pages(conn, {api_version, kind, namespace}, nil, 1, [])
 
   defp pages(_conn, _kind, _continue, page, _read_so_far) when page > @pages,
     do: {:error, :too_many_pages}
 
-  defp pages(conn, {api_version, kind} = of, continue, page, read_so_far) do
+  defp pages(conn, {api_version, kind, namespace} = of, continue, page, read_so_far) do
     operation =
       api_version
-      |> K8s.Client.list(kind, namespace: :all)
+      |> K8s.Client.list(kind, namespace: namespace)
       |> K8s.Operation.put_query_param(:limit, @page)
       |> continued(continue)
 
@@ -242,7 +263,10 @@ defmodule Ehos.Operator.KubeImpl do
   # As bonny's own status step applies it, under the same field manager, and bounded as every call
   # here is.
   @impl true
-  def apply_status(conn, object) do
+  def apply_status(conn, object), do: apply_status_as(conn, object, @field_manager)
+
+  @impl true
+  def apply_status_as(conn, object, field_manager) do
     object = object |> Bonny.Resource.drop_managed_fields() |> Bonny.Resource.drop_rv()
 
     object["apiVersion"]
@@ -250,7 +274,7 @@ defmodule Ehos.Operator.KubeImpl do
       {object["kind"], "Status"},
       [namespace: object["metadata"]["namespace"], name: object["metadata"]["name"]],
       object,
-      field_manager: @field_manager,
+      field_manager: field_manager,
       force: true
     )
     |> run(conn)

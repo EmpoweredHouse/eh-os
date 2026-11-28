@@ -1,13 +1,40 @@
 defmodule Ehos.Operator.Nats.SettingsTest do
+  # D-206: where the operator reaches NATS, and the limits of the accounts it makes there, from the
+  # chart's variables.
   use ExUnit.Case, async: true
 
   alias Ehos.Operator.Nats.Settings
 
-  test "reads the server's name and port from a tls:// address" do
-    assert Settings.from_env(%{
-             "EHOS_NATS_URL" => "tls://ehos-nats.ehos-system.svc.cluster.local:4222"
-           }) ==
-             {:ok, %Settings{host: "ehos-nats.ehos-system.svc.cluster.local", port: 4222}}
+  @env %{
+    "EHOS_NATS_URL" => "tls://ehos-nats.ehos-system.svc.cluster.local:4222",
+    "EHOS_NATS_STORE_BYTES" => "9663676416",
+    "EHOS_NATS_STREAM_MAX_BYTES" => "268435456",
+    "EHOS_NATS_PRODUCTION_STREAMS" => "8",
+    "EHOS_NATS_PRODUCTION_CONSUMERS" => "64",
+    "EHOS_NATS_EPHEMERAL_STREAMS" => "1",
+    "EHOS_NATS_EPHEMERAL_CONSUMERS" => "16"
+  }
+
+  test "reads the server's name and port and the accounts' limits from the chart's variables" do
+    assert Settings.from_env(@env) == {:ok, Ehos.NatsSettings.settings()}
+  end
+
+  test "an account's storage is its streams times the most one stream holds" do
+    settings = Ehos.NatsSettings.settings()
+
+    assert Settings.limits(settings, "production") == %{
+             storage: 8 * 268_435_456,
+             streams: 8,
+             consumers: 64,
+             stream_max_bytes: 268_435_456
+           }
+
+    assert Settings.limits(settings, "ephemeral") == %{
+             storage: 268_435_456,
+             streams: 1,
+             consumers: 16,
+             stream_max_bytes: 268_435_456
+           }
   end
 
   test "is none when the installation runs no events" do
@@ -22,10 +49,24 @@ defmodule Ehos.Operator.Nats.SettingsTest do
           "tls://user:secret@ehos-nats:4222",
           "tls://:4222"
         ] do
-      assert {:error, message} = Settings.from_env(%{"EHOS_NATS_URL" => url})
-
-      assert message ==
-               "EHOS_NATS_URL must be tls://<host>:<port>, the NATS server the chart installs"
+      assert Settings.from_env(%{@env | "EHOS_NATS_URL" => url}) ==
+               {:error,
+                "EHOS_NATS_URL must be tls://<host>:<port>, the NATS server the chart installs"}
     end
+  end
+
+  test "refuses a limit that is missing or not a whole number above 0, naming its variable" do
+    for variable <- Map.keys(@env) -- ["EHOS_NATS_URL"], value <- [nil, "0", "-1", "1.5", "a"] do
+      env = if value, do: %{@env | variable => value}, else: Map.delete(@env, variable)
+      assert Settings.from_env(env) == {:error, "#{variable} must be a whole number above 0"}
+    end
+  end
+
+  test "refuses limits under which one ephemeral environment's account would not fit the store" do
+    assert Settings.from_env(%{@env | "EHOS_NATS_EPHEMERAL_STREAMS" => "37"}) ==
+             {:error,
+              "EHOS_NATS_EPHEMERAL_STREAMS times EHOS_NATS_STREAM_MAX_BYTES must fit " <>
+                "EHOS_NATS_STORE_BYTES: one ephemeral environment's account must fit the " <>
+                "server's store"}
   end
 end
