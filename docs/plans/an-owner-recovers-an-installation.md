@@ -13,13 +13,13 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The decision | ◐ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919) |
+| 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
 | 1 · On GCP, the owner gets in with no administrator | ☐ | |
 | 2 · On Oracle Cloud, a way in that keeps the server | ☐ | |
 | 3 · The guide and `handover` follow the owner | ☐ | |
 | 4 · A run on a real server | ☐ | |
 
-**Current:** step 0, D-208, is written as proposed and waits for the user. **Next:** step 1, once D-208 is accepted.
+**Current:** step 0 is done: the user accepted D-208. **Next:** step 1, on GCP, the owner gets in with no administrator.
 
 ## Context
 
