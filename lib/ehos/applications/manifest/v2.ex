@@ -1,6 +1,6 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  Reads an application manifest `ehos.manifest/v2` to `v9`: an `ehos.yaml` that `ehos_contract`
+  Reads an application manifest `ehos.manifest/v2` to `v10`: an `ehos.yaml` that `ehos_contract`
   has extended with what the application's contracts offer (D-52). Every key of that `ehos.yaml`
   but `schema` is at the same path, and `ehos_yaml` names the version it was written in.
 
@@ -11,6 +11,10 @@ defmodule Ehos.Applications.Manifest.V2 do
   (`needs.compute`), and v9 also `/v8` (`kind` and `needs.services`). v5 adds one thing beside
   them, which every later version keeps: a role may say which of the manifest's other roles it may
   grant.
+
+  v10 takes what v9 takes, and two keys the contracts add, not `ehos.yaml` (D-41):
+  `offers.publishes`, the integration events the application publishes, and `needs.subscribes`,
+  those of other applications it subscribes to. A utility service's manifest has neither.
 
   From v9, a manifest whose `kind` is `service` is a utility service's (D-175): it offers no
   capability and no role, and names no contract. Every other manifest offers at least one of each.
@@ -28,7 +32,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   import Ecto.Changeset
 
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.Manifest.{Contract, Engine, Offers, Strict}
+  alias Ehos.Applications.Manifest.{Contract, Engine, Offers, Strict, Subscription, Subscriptions}
 
   @type t :: %__MODULE__{}
 
@@ -45,6 +49,11 @@ defmodule Ehos.Applications.Manifest.V2 do
     "ehos.manifest/v8" =>
       ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5 ehos.yaml/v6 ehos.yaml/v7),
     "ehos.manifest/v9" =>
+      ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5 ehos.yaml/v6 ehos.yaml/v7
+         ehos.yaml/v8),
+    # D-41: v10 takes what v9 takes; it adds `offers.publishes` and `needs.subscribes`, which come
+    # from the contracts.
+    "ehos.manifest/v10" =>
       ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3 ehos.yaml/v4 ehos.yaml/v5 ehos.yaml/v6 ehos.yaml/v7
          ehos.yaml/v8)
   }
@@ -75,8 +84,13 @@ defmodule Ehos.Applications.Manifest.V2 do
     # D-175: asking for a utility service widens nothing until a service agreement for it holds,
     # per environment, as reading the people waits.
     "services" => :runtime,
-    "egress" => :authority
+    "egress" => :authority,
+    # D-41: the integration events of other applications the application takes in, a key the
+    # contracts add from v10, read by `Ehos.Applications.Manifest.Subscriptions`, never by
+    # `ehos.yaml`.
+    "subscribes" => :authority
   }
+  @contract_needs ~w(subscribes)
 
   @primary_key false
   embedded_schema do
@@ -94,6 +108,8 @@ defmodule Ehos.Applications.Manifest.V2 do
     field :sign_in, :any, virtual: true
     field :kind, :any, virtual: true
     field :runtime, :any, virtual: true
+    # D-41: `needs.subscribes`, read apart from `ehos.yaml`'s keys.
+    field :subscribes, :any, virtual: true, default: []
   end
 
   @doc "The first version this module reads."
@@ -222,6 +238,7 @@ defmodule Ehos.Applications.Manifest.V2 do
     if version in ehos_yamls(params["schema"]) do
       params
       |> Map.take(ehos_yaml_keys(params["schema"]))
+      |> without_contract_needs(params["schema"])
       |> Map.put("schema", version)
       |> with_application(params)
       |> EhosYaml.read()
@@ -232,6 +249,54 @@ defmodule Ehos.Applications.Manifest.V2 do
   end
 
   def read_runtime(_params), do: {:error, []}
+
+  # D-41: from v10, `needs` also holds keys the contracts add, which `ehos.yaml` does not have and
+  # `read_subscribes/1` reads. A `needs` left with nothing is no `needs`. In an earlier version they
+  # stay, and `ehos.yaml` refuses them as keys it does not have.
+  defp without_contract_needs(data, schema),
+    do: if(Strict.events?(schema), do: drop_contract_needs(data), else: data)
+
+  defp drop_contract_needs(%{"needs" => %{} = needs} = data) do
+    case Map.drop(needs, @contract_needs) do
+      empty when empty == %{} -> Map.delete(data, "needs")
+      rest -> Map.put(data, "needs", rest)
+    end
+  end
+
+  defp drop_contract_needs(data), do: data
+
+  @doc """
+  Reads `needs.subscribes` of a v10 or later manifest (D-41), as
+  `Ehos.Applications.Manifest.Subscriptions` holds it. An earlier version, a `needs` that is not an
+  object, or a refused version is read as subscribing to nothing: `ehos.yaml` or `changeset/1`
+  says why it is refused.
+  """
+  @spec read_subscribes(map()) ::
+          {:ok, [Subscription.t()]} | {:error, Ecto.Changeset.t()}
+  def read_subscribes(%{"schema" => schema, "needs" => %{} = needs} = params) do
+    if Strict.events?(schema) and schema in schemas() do
+      application = if Ehos.Applications.name?(params["application"]), do: params["application"]
+
+      needs
+      |> Map.take(@contract_needs)
+      |> Subscriptions.changeset(application, schema, service?(params, schema))
+      |> apply_action(:parse)
+      |> subscriptions()
+    else
+      {:ok, []}
+    end
+  end
+
+  def read_subscribes(_params), do: {:ok, []}
+
+  defp subscriptions({:ok, %Subscriptions{subscribes: subscribes}}), do: {:ok, subscribes}
+  defp subscriptions({:error, changeset}), do: {:error, changeset}
+
+  @doc false
+  # The manifest, valid, with the subscriptions `read_subscribes/1` read.
+  @spec put_subscribes(t(), [Subscription.t()]) :: t()
+  def put_subscribes(%__MODULE__{} = manifest, subscribes),
+    do: %{manifest | subscribes: subscribes}
 
   # D-175: a file that may be a utility service's names it in `application`, which such a file
   # requires and never lists among the services it calls. The manifest has its application at the

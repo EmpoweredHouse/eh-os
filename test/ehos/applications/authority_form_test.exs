@@ -47,7 +47,7 @@ defmodule Ehos.Applications.AuthorityFormTest do
       capability_changes() ++
         role_changes() ++
         [{{:manifest, "contracts"}, Map.put(read(@v2), "contracts", @contracts)}] ++
-        egress_changes()
+        egress_changes() ++ event_changes()
 
     valid =
       for {field, change} <- changes,
@@ -68,9 +68,10 @@ defmodule Ehos.Applications.AuthorityFormTest do
   end
 
   # The keys of `needs` marked as authority are in the form too, and each is in the test above:
-  # `egress` (D-135), which the review shows as hosts added and removed.
-  test "egress is the one key of needs that is authority" do
-    assert V2.authority_needs() == ["egress"]
+  # `egress` (D-135), which the review shows as hosts added and removed, and `subscribes` (D-41),
+  # which it shows as names subscribed to added and removed.
+  test "egress and subscribes are the keys of needs that are authority" do
+    assert V2.authority_needs() == ["egress", "subscribes"]
   end
 
   # Each key of each capability changed in each way that can be valid, each declaration turned into
@@ -146,5 +147,33 @@ defmodule Ehos.Applications.AuthorityFormTest do
           [%{"host" => "registry.example.org"}, %{"host" => "other.example.org"}]
         ],
         do: {{:needs, "egress"}, put_in(v6, ["needs", "egress"], egress)}
+  end
+
+  # D-41: an ehos.manifest/v10 that publishes and subscribes, against the fixture, which names
+  # neither, and against itself with one of its parts changed.
+  defp event_changes do
+    v10 = Map.put(read(@v2), "schema", "ehos.manifest/v10")
+
+    publication = %{
+      "name" => "ledger.entry_recorded.v1",
+      "fields" => [%{"name" => "entry_id", "type" => "id"}],
+      "idempotent_on" => ["entry_id"]
+    }
+
+    subscription = %{
+      "name" => "billing.invoice_issued.v1",
+      "consumers" => ["ledger.entries:inbox:invoice_issued"]
+    }
+
+    [
+      {{:offers, "publishes"}, put_in(v10, ["offers", "publishes"], [publication])},
+      {{:publication, "fields"},
+       put_in(v10, ["offers", "publishes"], [
+         %{publication | "fields" => [%{"name" => "entry_id", "type" => "string"}]}
+       ])},
+      {{:publication, "idempotent_on"},
+       put_in(v10, ["offers", "publishes"], [Map.delete(publication, "idempotent_on")])},
+      {{:needs, "subscribes"}, put_in(v10, ["needs", "subscribes"], [subscription])}
+    ]
   end
 end

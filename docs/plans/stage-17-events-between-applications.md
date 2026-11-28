@@ -16,7 +16,7 @@ both accepted on 27 November 2026.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decisions, this plan, the milestone | ☑ | D-41 in [#1892](https://github.com/EmpoweredHouse/eh-os/pull/1892), D-206 in [#1898](https://github.com/EmpoweredHouse/eh-os/pull/1898) and [#1904](https://github.com/EmpoweredHouse/eh-os/pull/1904); this plan |
-| 1 · `ehos.manifest/v10` carries publications and subscriptions, as authority | ☐ | |
+| 1 · `ehos.manifest/v10` carries publications and subscriptions, as authority | ◐ | [#1907](https://github.com/EmpoweredHouse/eh-os/issues/1907) |
 | 2 · `ehos_contract` writes the two keys | ☐ | |
 | 3 · A deployment shows them, and the version in force grants them | ☐ | |
 | 4 · A promotion's reader check reads the subscriptions in force | ☐ | |
@@ -33,7 +33,7 @@ both accepted on 27 November 2026.
 **Current:** the user agreed to the plan on 27 November 2026, with the proposed answers under
 [Decided with the plan](#decided-with-the-plan). Nothing of EHOS's half is built.
 
-**Next:** step 1.
+**Next:** step 1, [#1907](https://github.com/EmpoweredHouse/eh-os/issues/1907).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.

@@ -11,6 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- EHOS accepts `ehos.manifest/v10`. Its `offers.publishes` lists the events the application sends
+  to other applications, with their fields. Its `needs.subscribes` lists the events of other
+  applications that it takes in. Both are authority: a version that adds an event, a field or a
+  subscription waits for a person who may approve authority changes there. EHOS refuses an event
+  published under another application's name, and a utility service that lists either key. A
+  version's review in EHOS's API names each event and subscription added, removed or changed. EHOS
+  does not deliver events between applications yet.
+
 - A people manager can send the invitation of an application again, from the page of an invited
   person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
   `ehosctl people resend-invitation`. EHOS mails a new link that opens the same application. The
