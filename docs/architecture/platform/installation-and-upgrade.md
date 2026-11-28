@@ -60,14 +60,16 @@ certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
 Each installation administrator reaches the server with an SSH key of their own, and the cluster
 with a short-lived certificate of their own. Removing their role binding in the cluster
-ends what their certificates can do at once. It does not end access they made or copied while
-they had it: a rotation of the cluster's keys ends some of it, and the rest ends only when someone
-finds and deletes it, or the server is made again. k3s's admin kubeconfig stays on the server, and an
+ends what their certificates can do at once. Removing their SSH key ends their new ways to the
+cluster's API, which no provider opens to the internet; a session they have open lasts until it
+closes. A certificate they copied works only from the server, or from the pods of EHOS's own
+components that may reach the API. It does not end access they made or left there while
+they had it: that ends only when someone finds and deletes it, or the server is made again. k3s's admin kubeconfig stays on the server, and an
 installation always has at least one administrator
 ([D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md)).
-What runs falls short of this: every administrator holds the same SSH key, which gives root, and
-the same copy of k3s's admin kubeconfig, a certificate in `system:masters`. So no one person's
-access can be taken back without everyone's
+What runs falls short of this: an installation made before D-199 keeps the SSH key that every
+administrator shares, which gives root, until its administrators each get a key of their own and
+remove the shared one. Until then no one person's access can be taken back without everyone's
 ([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)).
 
 The company that owns an installation owns the cloud account its server runs in, since whoever
