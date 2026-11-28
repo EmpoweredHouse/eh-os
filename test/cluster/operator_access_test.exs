@@ -50,26 +50,43 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       assert can_i?(operator, "get", "secrets", managed)
     end
 
-    # D-206 (#1931): in ehos-system, NATS's keys, the server's configuration and its certificate,
-    # each by its name, and not the keys that sign credentials.
-    test "in ehos-system, only NATS's three Secrets", %{operator: operator} do
-      for name <- ["ehos-nats-keys", "ehos-nats-config", "ehos-nats-tls"] do
+    # D-206 (#1931): in ehos-system, NATS's keys and the server's configuration, and the data CA's
+    # copy, each by its name; not the server's own Secret, which holds its key, nor the keys that
+    # sign credentials.
+    test "in ehos-system, only NATS's two Secrets and the CA's copy", %{operator: operator} do
+      for name <- ["ehos-nats-keys", "ehos-nats-config"] do
         assert can_i?(operator, "get", "secrets/#{name}", namespace()), name
       end
 
+      assert can_i?(operator, "get", "configmaps/ehos-nats-ca", namespace())
+      refute can_i?(operator, "get", "secrets/ehos-nats-tls", namespace())
       refute can_i?(operator, "get", "secrets/ehos-governance-signing-keys", namespace())
-      refute can_i?(operator, "update", "secrets/ehos-nats-tls", namespace())
     end
 
-    # RBAC cannot name what is created: admission holds it to NATS's two names.
-    test "in ehos-system, it creates no Secret but NATS's", %{operator: operator, tmp_dir: dir} do
-      secret = %{
+    # RBAC cannot name what is created: admission holds it to NATS's two names, as Opaque Secrets.
+    # A token Secret of either name would have the cluster write an account's token into it.
+    test "in ehos-system, it creates no Secret but NATS's two, and no token", %{
+      operator: operator,
+      tmp_dir: dir
+    } do
+      other = %{
         "apiVersion" => "v1",
         "kind" => "Secret",
         "metadata" => %{"name" => "ehos-nats-other"}
       }
 
-      assert create_as(operator, namespace(), secret, dir) == {:denied, @writes}
+      token = %{
+        "apiVersion" => "v1",
+        "kind" => "Secret",
+        "type" => "kubernetes.io/service-account-token",
+        "metadata" => %{
+          "name" => "ehos-nats-config",
+          "annotations" => %{"kubernetes.io/service-account.name" => "ehos-governance"}
+        }
+      }
+
+      assert create_as(operator, namespace(), other, dir) == {:denied, @writes}
+      assert create_as(operator, namespace(), token, dir) == {:denied, @writes}
     end
   end
 

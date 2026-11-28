@@ -183,6 +183,29 @@ spec:
   policyName: {{ include "ehos.name" (dict "context" . "component" "data-ca") }}
   validationActions: ["Deny"]
 {{- end }}
+{{- if $events }}
+---
+# D-206: the data CA's certificate alone in the operator's namespace, which it checks the NATS
+# server against without reading the server's Secret, which holds the server's key too.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-nats-ca
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+spec:
+  sources:
+    - secret:
+        name: ehos-data-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $namespace }}
+{{- end }}
 {{- with (.Values.environments | default dict).caCertificate }}
 ---
 # D-59: EHOS's own CA, when the installation's address is certified by a CA of its own (D-45),

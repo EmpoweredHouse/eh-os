@@ -5,6 +5,9 @@ defmodule Ehos.Cluster.NatsTest do
   # neither an upgrade nor an uninstall touches them.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Dev.Cluster
+  alias Ehos.Operator.Nats.Nkey
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-206"
   @moduletag timeout: :timer.minutes(6)
@@ -114,7 +117,7 @@ defmodule Ehos.Cluster.NatsTest do
     {:ok, seed} = Base.decode64(keys["data"]["operator.seed"])
 
     assert config["metadata"]["annotations"]["ehos.empowered.house/nats-operator"] ==
-             Ehos.Operator.Nats.Nkey.public_key(seed)
+             Nkey.public_key(seed)
   end
 
   defp secret!(name),
@@ -126,7 +129,7 @@ defmodule Ehos.Cluster.NatsTest do
       System.cmd(
         "helm",
         args ++
-          ["--namespace", namespace(), "--kube-context", Ehos.Dev.Cluster.context(cluster())]
+          ["--namespace", namespace(), "--kube-context", Cluster.context(cluster())]
       )
 
     output

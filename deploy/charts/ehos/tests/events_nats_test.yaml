@@ -152,7 +152,7 @@ tests:
           pattern: "nats-route://ehos-nats-2.ehos-nats-headless.ehos-system.svc.cluster.local:6222"
       - matchRegex:
           path: data["nats.conf"]
-          pattern: "verify: true"
+          pattern: "verify: true\\n\\s+# .*\\n\\s+verify_cert_and_check_known_urls: true"
 
   - it: as a cluster of three, lets only its peers reach their route port
     set:
@@ -231,7 +231,7 @@ tests:
             name: EHOS_NATS_URL
             value: tls://ehos-nats.ehos-system.svc.cluster.local:4222
 
-  - it: lets the operator write only NATS's two Secrets in ehos-system, and read the server's certificate
+  - it: lets the operator write only NATS's two Secrets in ehos-system, read the CA's copy, and restart the server
     template: templates/operator.yaml
     documentSelector:
       path: kind
@@ -245,6 +245,21 @@ tests:
             resourceNames: ["ehos-nats-keys", "ehos-nats-config"]
             verbs: ["get", "update", "patch"]
       - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["configmaps"]
+            resourceNames: ["ehos-nats-ca"]
+            verbs: ["get"]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["pods"]
+            resourceNames: ["ehos-nats-0", "ehos-nats-1", "ehos-nats-2"]
+            verbs: ["delete"]
+      # Not the server's own Secret, which holds its key.
+      - notContains:
           path: rules
           content:
             apiGroups: [""]
@@ -274,7 +289,10 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "object.metadata.name in \\['ehos-nats-keys', 'ehos-nats-config'\\]"
+          pattern: "object.metadata.name in \\['ehos-nats-keys', 'ehos-nats-config'\\] &&\\s+object.\\?type.orValue\\('Opaque'\\) == 'Opaque'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.operation == 'DELETE' &&\\s+request.name in \\['ehos-nats-0', 'ehos-nats-1', 'ehos-nats-2'\\]"
 
   - it: makes the data CA for the server's certificate even with no database, and admits that certificate alone in ehos-system
     set:
@@ -290,3 +308,34 @@ tests:
       - matchRegex:
           path: spec.validations[0].expression
           pattern: "== 'ehos-nats'\\)"
+
+  - it: copies the data CA alone into ehos-system for the operator
+    template: templates/data-ca.yaml
+    documentSelector:
+      path: metadata.name
+      value: ehos-nats-ca
+    asserts:
+      - equal:
+          path: spec.target
+          value:
+            configMap:
+              key: ca.crt
+            namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: ehos-system
+
+  - it: states its probes' timeouts, and gives lame duck mode time to finish
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60

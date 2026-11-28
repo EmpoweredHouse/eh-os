@@ -60,6 +60,9 @@ data:
     server_name: $POD_NAME
     listen: 0.0.0.0:4222
     pid_file: /var/run/nats/nats.pid
+    # Before it stops, its clients move to another server; the pod's grace period outlasts both.
+    lame_duck_duration: "30s"
+    lame_duck_grace_period: "10s"
     tls {
       cert_file: /etc/nats/tls/tls.crt
       key_file: /etc/nats/tls/tls.key
@@ -85,6 +88,8 @@ data:
         key_file: /etc/nats/tls/tls.key
         ca_file: /etc/nats/tls/ca.crt
         verify: true
+        # The data CA certifies the databases too: a peer's certificate must name a route.
+        verify_cert_and_check_known_urls: true
         timeout: 2
       }
     }
@@ -156,6 +161,7 @@ spec:
         checksum/config: {{ printf "%s/%d/%d/%s" $image $replicas (int $nats.maxMemoryStore) $store | sha256sum }}
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
       # The sidecar signals the server, which it must see.
       shareProcessNamespace: true
       priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
@@ -183,11 +189,13 @@ spec:
             tcpSocket:
               port: nats
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             tcpSocket:
               port: nats
             initialDelaySeconds: 10
             periodSeconds: 30
+            timeoutSeconds: 5
           lifecycle:
             preStop:
               exec:

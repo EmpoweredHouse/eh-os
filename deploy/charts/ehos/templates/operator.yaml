@@ -63,9 +63,9 @@ rules:
     resources: ["events"]
     verbs: ["create", "patch"]
   {{- if .Values.events.enabled }}
-  # D-206: NATS's keys and the server's configuration, which it makes on its first start, and the
-  # server's certificate, whose CA it checks the server against. RBAC cannot name what is created,
-  # so the admission policy holds creation to the two names.
+  # D-206: NATS's keys and the server's configuration, which it makes on its first start. RBAC
+  # cannot name what is created, so the admission policy holds creation to the two names, each an
+  # Opaque Secret: a token Secret of that name would get it an account's token.
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["create"]
@@ -73,10 +73,17 @@ rules:
     resources: ["secrets"]
     resourceNames: ["ehos-nats-keys", "ehos-nats-config"]
     verbs: ["get", "update", "patch"]
+  # trust-manager's copy of the data CA, which it checks the server against: not the server's own
+  # Secret, which holds the server's key too.
   - apiGroups: [""]
-    resources: ["secrets"]
-    resourceNames: ["ehos-nats-tls"]
+    resources: ["configmaps"]
+    resourceNames: ["ehos-nats-ca"]
     verbs: ["get"]
+  # NATS reads its operator only when it starts: a configuration it rewrote restarts the server.
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["ehos-nats-0", "ehos-nats-1", "ehos-nats-2"]
+    verbs: ["delete"]
   {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
