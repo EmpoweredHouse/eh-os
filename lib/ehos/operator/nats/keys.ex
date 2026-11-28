@@ -137,7 +137,7 @@ defmodule Ehos.Operator.Nats.Keys do
   `now`, annotated with the operator's public key, what it was written from, and `started_for`,
   the keys the server's pods last started for; by default, these keys.
   """
-  @spec config(t(), String.t(), DateTime.t(), String.t()) :: map()
+  @spec config(t(), String.t(), DateTime.t(), String.t() | nil) :: map()
   def config(%__MODULE__{} = keys, namespace, now, started_for \\ nil) do
     operator = Nkey.public_key(keys.operator)
     system_account = Nkey.public_key(keys.system_account)
