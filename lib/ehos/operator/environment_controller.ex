@@ -16,6 +16,13 @@ defmodule Ehos.Operator.EnvironmentController do
   none of an environment made again under its name. It never deletes a namespace it did not make:
   one that lacks its labels is left, and the object let go.
 
+  Once the namespace is in place, and when the installation runs events, it makes the
+  environment's NATS account (`Ehos.Operator.Nats.Accounts`, D-206) and says how that went in the
+  condition `EventsAccount`. An ephemeral environment whose account does not fit the server's store
+  is `Ready: False` until it does; one whose account NATS did not take is ready all the same, since
+  nothing uses the account yet, and the account is tried again at the next pass. When the
+  environment is removed, its account goes before the object is let go.
+
   The namespace is tied to the object by its uid (D-172): a namespace an earlier object of the same
   name left is not taken over, and the environment is not ready until it is gone. An object deleted
   without the finalizer, or while a pass was still making its namespace, leaves that namespace with
@@ -29,6 +36,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
+  alias Ehos.Operator.Nats.Accounts
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
@@ -83,6 +91,8 @@ defmodule Ehos.Operator.EnvironmentController do
         {:error, reason, message} -> {:error, axn, reason, message, nil}
       end
 
+    {result, account} = with_account(result)
+
     case result do
       {:ok, axn, applied} ->
         axn
@@ -93,6 +103,7 @@ defmodule Ehos.Operator.EnvironmentController do
             dropped(applied.dropped)
         )
         |> clamped(applied.held)
+        |> account_condition(account)
         |> announce(action)
 
       {:error, axn, reason, message, applied} ->
@@ -101,6 +112,7 @@ defmodule Ehos.Operator.EnvironmentController do
         axn
         |> ready("False", reason, message)
         |> then(&if(applied, do: clamped(&1, applied.held), else: not_clamped(&1)))
+        |> account_condition(account)
         |> announce(action, reason: reason, message: message)
     end
   end
@@ -123,6 +135,58 @@ defmodule Ehos.Operator.EnvironmentController do
     end
 
     axn
+  end
+
+  # D-206: the account is made once everything else is; an ephemeral environment with no room for
+  # it waits.
+  defp with_account({:ok, axn, applied} = realised) do
+    case account(axn) do
+      {:no_room, message} = account ->
+        {{:error, axn, "NoRoomForEvents", message, applied}, account}
+
+      account ->
+        {realised, account}
+    end
+  end
+
+  defp with_account(not_realised), do: {not_realised, :skipped}
+
+  defp account(axn) do
+    case Settings.current().nats() do
+      nil -> :off
+      nats -> Accounts.ensure(axn.conn, axn.resource, nats, DateTime.utc_now())
+    end
+  end
+
+  defp account_condition(axn, account) when account in [:off, :skipped], do: axn
+
+  # The storage the account was recorded with under the lock, kept by the pass's own status.
+  defp account_condition(axn, :ok) do
+    storage = Accounts.storage(Settings.current().nats(), axn.resource["spec"]["type"])
+
+    axn
+    |> Axn.update_status(&Map.put(&1, Accounts.storage_field(), storage))
+    |> condition(
+      "EventsAccount",
+      "True",
+      "Made",
+      "The environment's account on the server for events is in place."
+    )
+  end
+
+  defp account_condition(axn, {:no_room, message}),
+    do: condition(axn, "EventsAccount", "False", "NoRoom", message)
+
+  defp account_condition(axn, {:error, message}) do
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: no account: #{message}")
+
+    condition(
+      axn,
+      "EventsAccount",
+      "False",
+      "NotMade",
+      "The environment's account for events is not made: #{message}. The operator tries again."
+    )
   end
 
   defp realised(axn, applied, :ok), do: {:ok, axn, applied}
@@ -350,10 +414,15 @@ defmodule Ehos.Operator.EnvironmentController do
   defp gone(axn, name) do
     cond do
       EnvironmentTeardown.deployments_left?(axn.conn, name) -> axn
-      EnvironmentTeardown.addresses_removed(axn.conn, name, nil) == :ok -> release(axn)
+      EnvironmentTeardown.addresses_removed(axn.conn, name, nil) != :ok -> axn
+      account_removed(axn) == :ok -> release(axn)
       true -> axn
     end
   end
+
+  # D-206: its account, with its streams, before the object is let go.
+  defp account_removed(%Axn{resource: %{"metadata" => metadata}} = axn),
+    do: EnvironmentTeardown.account_removed(axn.conn, metadata["name"], metadata["uid"])
 
   # Logged, not an event: the pipeline halts here, and a halted one publishes no events. The object
   # is let go at the next pass, once the namespace is gone.

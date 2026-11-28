@@ -7,6 +7,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   import Hammox
 
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -588,6 +589,126 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert events(result) == []
   end
 
+  # D-206 (#1949): once everything else is in place, the environment's account on the server for
+  # events; an ephemeral one with no room for it waits.
+  describe "its account for events (D-206)" do
+    @describetag evidence: "D-206"
+
+    setup do
+      keys = Keys.new()
+      stub(Ehos.Operator.SettingsMock, :nats, fn -> Ehos.NatsSettings.settings() end)
+
+      %{keys: keys}
+    end
+
+    test "is made, and its storage kept in the status", %{keys: keys} do
+      mock_resources(self())
+      mock_keys(keys)
+      expect(KubeMock, :apply_status_as, fn _conn, _object, "ehos-operator-accounts" -> :ok end)
+
+      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.CLAIMS.UPDATE", _jwt, 5_000 ->
+        {:ok, ~s({"data":{"code":200}})}
+      end)
+
+      result = run(:add, environment(3, finalizers: [@finalizer]))
+
+      assert %{"status" => "True", "reason" => "Realised"} = ready(result)
+      assert %{"status" => "True", "reason" => "Made"} = condition(result, "EventsAccount")
+      assert status(result)["eventsAccountBytes"] == 8 * 268_435_456
+    end
+
+    test "that NATS does not take leaves the environment ready, and says so", %{keys: keys} do
+      mock_resources(self())
+      mock_keys(keys)
+      expect(KubeMock, :apply_status_as, fn _conn, _object, "ehos-operator-accounts" -> :ok end)
+
+      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.CLAIMS.UPDATE", _jwt, 5_000 ->
+        {:error, :not_connected}
+      end)
+
+      result = run(:add, environment(3, finalizers: [@finalizer]))
+
+      assert %{"status" => "True"} = ready(result)
+
+      assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "NotMade",
+               "message" =>
+                 "The environment's account for events is not made: the operator is not " <>
+                   "connected to NATS. The operator tries again."
+             }
+    end
+
+    test "that does not fit leaves an ephemeral environment not ready, saying why" do
+      stub(Ehos.Operator.SettingsMock, :nats, fn ->
+        Ehos.NatsSettings.settings(%{store_bytes: 268_435_456})
+      end)
+
+      mock_resources(self())
+
+      expect(KubeMock, :list_namespace, fn _conn, _api, "EhosEnvironment", "ehos-system" ->
+        {:ok, [%{"metadata" => %{"uid" => "another"}, "status" => %{"eventsAccountBytes" => 1}}]}
+      end)
+
+      result =
+        run(
+          :add,
+          put_in(environment(3, finalizers: [@finalizer]), ["spec"], %{"type" => "ephemeral"})
+        )
+
+      assert %{"status" => "False", "reason" => "NoRoomForEvents", "message" => message} =
+               ready(result)
+
+      assert message =~ "The server for events has no room for this environment"
+      assert %{"status" => "False", "reason" => "NoRoom"} = condition(result, "EventsAccount")
+      refute Map.has_key?(status(result), "eventsAccountBytes")
+    end
+
+    test "goes before a removed environment's namespace, which waits for it", %{keys: keys} do
+      mock_namespace({:ok, our_namespace()})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", @addresses, {:ok, []})
+      mock_addresses("Service", @addresses, {:ok, []})
+      mock_keys(keys)
+
+      lookup = "$SYS.REQ.ACCOUNT.#{Nkey.public_key(Keys.account(keys, @uid))}.CLAIMS.LOOKUP"
+
+      expect(ConnectorMock, :request, fn _connection, ^lookup, "", 5_000 -> {:ok, ""} end)
+      mock_namespace_deleted(self())
+
+      assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "goes before a removed environment is let go", %{keys: keys} do
+      mock_namespace({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", @left, {:ok, []})
+      mock_addresses("Service", @left, {:ok, []})
+      mock_keys(keys)
+
+      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
+        {:error, :timeout}
+      end)
+
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+      assert run(:reconcile, deleted).halted
+
+      mock_namespace({:error, :not_found})
+      mock_deployments({:ok, []})
+      mock_addresses("Ingress", @left, {:ok, []})
+      mock_addresses("Service", @left, {:ok, []})
+      mock_keys(keys)
+
+      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
+        {:ok, ""}
+      end)
+
+      mock_put_finalizers([], :ok)
+      assert run(:reconcile, deleted).halted
+    end
+  end
+
   describe "a deleted environment" do
     test "has its namespace deleted, and keeps its finalizer until the namespace is gone" do
       mock_namespace({:ok, our_namespace()})
@@ -806,6 +927,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                                          %{"metadata" => %{"resourceVersion" => "7"}},
                                          [@finalizer] ->
       :ok
+    end)
+  end
+
+  defp mock_keys(keys) do
+    expect(KubeMock, :get, fn _conn, "v1", "Secret", "ehos-system", "ehos-nats-keys" ->
+      {:ok, Keys.secret(keys, "ehos-system")}
     end)
   end
 

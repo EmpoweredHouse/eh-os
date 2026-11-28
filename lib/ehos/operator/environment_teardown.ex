@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.EnvironmentTeardown do
   @moduledoc """
-  Takes an environment's namespace down: its addresses in `ehos-addresses` first, then the
-  namespace, which takes everything in it, once no deployment that may run there names the
+  Takes an environment's namespace down: its addresses in `ehos-addresses` first, then its NATS
+  account with its streams when the installation runs events (D-206), then the namespace, which takes everything in it, once no deployment that may run there names the
   environment (D-100).
 
   `Ehos.Operator.EnvironmentController` does it for an object it holds with its finalizer, and for
@@ -11,7 +11,8 @@ defmodule Ehos.Operator.EnvironmentTeardown do
 
   require Logger
 
-  alias Ehos.Operator.{Environment, Kube, Workload}
+  alias Ehos.Operator.{Environment, Kube, Settings, Workload}
+  alias Ehos.Operator.Nats.Accounts
 
   @doc """
   Deletes `namespace`, a namespace as the API server returned it, when it is an environment's that
@@ -154,8 +155,41 @@ defmodule Ehos.Operator.EnvironmentTeardown do
   """
   @spec torn_down(K8s.Conn.t(), String.t(), map()) :: :ok | :error
   def torn_down(conn, name, namespace) do
+    uid = get_in(namespace, ["metadata", "labels", Environment.environment_uid_label()])
+
     with :ok <- addresses_removed(conn, name, namespace),
+         :ok <- account_removed(conn, name, uid),
          do: namespace_deleted(conn, namespace["metadata"])
+  end
+
+  @doc """
+  Removes the NATS account of the environment `name` whose object had the uid `uid`, with its
+  streams (D-206): `:ok` when it is gone, was never made, or the installation runs no events;
+  `:error`, logged, to try again at the next pass.
+  """
+  @spec account_removed(K8s.Conn.t(), String.t(), String.t() | nil) :: :ok | :error
+  def account_removed(conn, name, uid) do
+    case {Settings.current().nats(), uid} do
+      {nil, _uid} ->
+        :ok
+
+      # A namespace from before its uid label: no account was made from a uid it does not carry.
+      {_nats, nil} ->
+        :ok
+
+      {nats, uid} ->
+        case Accounts.remove(conn, Ehos.Cluster.namespace(), uid, nats, DateTime.utc_now()) do
+          :ok ->
+            :ok
+
+          {:error, message} ->
+            Logger.warning(
+              "Environment #{name}: cannot remove its account for events: #{message}"
+            )
+
+            :error
+        end
+    end
   end
 
   @doc """
