@@ -21,7 +21,7 @@ both accepted on 27 November 2026.
 | 3 · A deployment shows them, and the version in force grants them | ☑ | [#1918](https://github.com/EmpoweredHouse/eh-os/issues/1918); [#1922](https://github.com/EmpoweredHouse/eh-os/pull/1922) |
 | 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
 | 5 · The landscape shows what is in force | ☑ | [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929); [#1934](https://github.com/EmpoweredHouse/eh-os/pull/1934) |
-| 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944) |
+| 6 · The chart installs NATS, and the operator holds its keys | ◐ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944) |
 | 7 · An account per environment, with limits | ☐ | |
 | 8 · Streams and durable consumers from what is in force | ☐ | |
 | 9 · The `bus-proxy` role | ☐ | |

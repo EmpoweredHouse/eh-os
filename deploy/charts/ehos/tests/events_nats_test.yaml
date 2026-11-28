@@ -4,7 +4,7 @@ templates:
   - templates/operator.yaml
   - templates/operator-network.yaml
   - templates/operator-admission.yaml
-  - templates/data-ca.yaml
+  - templates/events-nats-ca.yaml
 release:
   name: ehos
   namespace: ehos-system
@@ -89,7 +89,7 @@ tests:
           path: data["nats.conf"]
           pattern: "cluster \\{"
 
-  - it: has its certificate issued by the data CA, for its Service and each peer
+  - it: has its certificate issued by the NATS CA, for its Service and each peer
     template: templates/events-nats.yaml
     documentSelector:
       path: kind
@@ -98,7 +98,7 @@ tests:
       - equal:
           path: spec.issuerRef
           value:
-            name: ehos-data
+            name: ehos-nats
             kind: ClusterIssuer
             group: cert-manager.io
       - equal:
@@ -294,10 +294,49 @@ tests:
           path: spec.validations[0].expression
           pattern: "request.operation == 'DELETE' &&\\s+request.name in \\['ehos-nats-0', 'ehos-nats-1', 'ehos-nats-2'\\]"
 
-  - it: makes the data CA for the server's certificate even with no database, and admits that certificate alone in ehos-system
+  - it: makes no NATS CA while events are off
     set:
-      dataResources.postgres: []
-    template: templates/data-ca.yaml
+      events.enabled: false
+    template: templates/events-nats-ca.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: copies the NATS CA alone into ehos-system for the operator
+    template: templates/events-nats-ca.yaml
+    documentSelector:
+      path: kind
+      value: Bundle
+    asserts:
+      - equal:
+          path: spec.sources
+          value:
+            - secret:
+                name: ehos-nats-ca
+                key: ca.crt
+      - equal:
+          path: spec.target
+          value:
+            configMap:
+              key: ca.crt
+            namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: ehos-system
+
+  - it: signs from a CA of its own, whose key stays in cert-manager's namespace
+    template: templates/events-nats-ca.yaml
+    documentSelector:
+      path: kind
+      value: ClusterIssuer
+    asserts:
+      - equal:
+          path: spec
+          value:
+            ca:
+              secretName: ehos-nats-ca
+
+  - it: admits a certificate of the NATS CA only for the server, in ehos-system
+    template: templates/events-nats-ca.yaml
     documentSelector:
       path: kind
       value: ValidatingAdmissionPolicy
@@ -308,22 +347,11 @@ tests:
       - matchRegex:
           path: spec.validations[0].expression
           pattern: "== 'ehos-nats'\\)"
-
-  - it: copies the data CA alone into ehos-system for the operator
-    template: templates/data-ca.yaml
-    documentSelector:
-      path: metadata.name
-      value: ehos-nats-ca
-    asserts:
       - equal:
-          path: spec.target
-          value:
-            configMap:
-              key: ca.crt
-            namespaceSelector:
-              matchLabels:
-                kubernetes.io/metadata.name: ehos-system
-
+          path: spec.validations[1].expression
+          value: >-
+            request.resource.group != 'certificates.k8s.io' ||
+            object.spec.signerName != 'clusterissuers.cert-manager.io/ehos-nats'
   - it: states its probes' timeouts, and gives lame duck mode time to finish
     template: templates/events-nats.yaml
     documentSelector:

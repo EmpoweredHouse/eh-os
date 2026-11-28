@@ -747,8 +747,8 @@ telemetry:
 # its keys on its first start and keeps them in the Secret `ehos-nats-keys`; the server waits for
 # the configuration it writes.
 events:
-  # -- Run the NATS server. Off until events between applications are complete; on, it needs
-  # cert-manager's ClusterIssuer of the data CA, which the chart then makes.
+  # -- Run the NATS server. Off until events between applications are complete. On, the chart also
+  # makes the NATS CA, as it makes the data CA, with cert-manager and trust-manager.
   enabled: false
   nats:
     # -- NATS, pinned by digest: 2.15.3.

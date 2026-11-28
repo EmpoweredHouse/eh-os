@@ -2,8 +2,8 @@
 D-206: the NATS JetStream server events between applications travel through. One server, or a
 cluster of three, in ehos-system, on a volume each, in operator mode: it trusts only the JWTs the
 EHOS operator signs, and waits for the configuration the operator writes into ehos-nats-config on
-its first start (Ehos.Operator.Nats.Keys). Clients and peers connect over TLS under the data CA
-(D-59). The operator and, in ehos-bus, the bus proxies reach it; nothing else does, and it opens no
+its first start (Ehos.Operator.Nats.Keys). Clients and peers connect over TLS under the NATS CA
+(events-nats-ca.yaml). The operator and, in ehos-bus, the bus proxies reach it; nothing else does, and it opens no
 monitoring port. A sidecar sends the server SIGHUP when its certificate or configuration changes,
 since the server reads them only when it starts or reloads. Its volumes outlive an uninstall, as
 StatefulSets' do.
@@ -43,7 +43,7 @@ spec:
     algorithm: ECDSA
     size: 256
   issuerRef:
-    name: ehos-data
+    name: ehos-nats
     kind: ClusterIssuer
     group: cert-manager.io
 ---
@@ -88,7 +88,7 @@ data:
         key_file: /etc/nats/tls/tls.key
         ca_file: /etc/nats/tls/ca.crt
         verify: true
-        # The data CA certifies the databases too: a peer's certificate must name a route.
+        # A peer's certificate must name a route, not only come from the NATS CA.
         verify_cert_and_check_known_urls: true
         timeout: 2
       }

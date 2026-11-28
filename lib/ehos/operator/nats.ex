@@ -2,7 +2,7 @@ defmodule Ehos.Operator.Nats do
   @moduledoc """
   The operator's hold on NATS JetStream, the server events between applications travel through
   (D-206): it makes and keeps NATS's keys and the server's configuration (`Ehos.Operator.Nats.Keys`),
-  then starts a connection to the server, over TLS checked against the installation's data CA, as a
+  then starts a connection to the server, over TLS checked against the NATS CA of the installation, as a
   user of the system account it issues itself.
 
   The server waits for the configuration this writes. Until the API server answers with the keys,
@@ -20,7 +20,7 @@ defmodule Ehos.Operator.Nats do
   alias Ehos.Operator.Nats.Keys
   alias Ehos.Operator.Nats.Settings
 
-  # trust-manager's copy of the data CA's certificate in the operator's namespace, which the
+  # trust-manager's copy of the NATS CA's certificate in the operator's namespace, which the
   # connection checks the server against: the server's own Secret holds its private key too.
   @ca_config_map "ehos-nats-ca"
 
@@ -43,7 +43,7 @@ defmodule Ehos.Operator.Nats do
   end
 
   @doc """
-  The data CA's certificate, in DER, from trust-manager's copy of it in `namespace`.
+  The NATS CA's certificate, in DER, from trust-manager's copy of it in `namespace`.
   """
   @spec ca(K8s.Conn.t(), String.t()) :: {:ok, binary()} | {:error, String.t()}
   def ca(conn, namespace) do
