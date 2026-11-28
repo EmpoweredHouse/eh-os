@@ -22,7 +22,7 @@ both accepted on 27 November 2026.
 | 4 · A promotion's reader check reads the subscriptions in force | ☑ | [#1924](https://github.com/EmpoweredHouse/eh-os/issues/1924); [#1927](https://github.com/EmpoweredHouse/eh-os/pull/1927) |
 | 5 · The landscape shows what is in force | ☑ | [#1929](https://github.com/EmpoweredHouse/eh-os/issues/1929); [#1934](https://github.com/EmpoweredHouse/eh-os/pull/1934) |
 | 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944), [#1948](https://github.com/EmpoweredHouse/eh-os/pull/1948), [#1952](https://github.com/EmpoweredHouse/eh-os/pull/1952) |
-| 7 · An account per environment, with limits | ◐ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949) |
+| 7 · An account per environment, with limits | ☑ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949); [#1951](https://github.com/EmpoweredHouse/eh-os/pull/1951) |
 | 8 · Streams and durable consumers from what is in force | ☐ | |
 | 9 · The `bus-proxy` role | ☐ | |
 | 10 · The operator runs a bus proxy per application and environment | ☐ | |
@@ -38,12 +38,12 @@ EhosDeployment carries the publications and subscriptions of its version, and th
 lists the events in force. A promotion's reader check counts the subscriptions in force as
 readers, and the landscape lists, beside the picture, which events are in force and who is granted
 them. With `events.enabled`, off by default, the chart runs a NATS server in operator mode, under a
-CA of its own, and the operator makes and holds its keys and connects to it over TLS. No EHOS release reads v10 yet
+CA of its own, and the operator makes and holds its keys and connects to it over TLS, from the
+replica that leads. Each environment has an account there, with limits, within the server's store,
+removed with the environment. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 7, [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949), which takes in
-[#1937](https://github.com/EmpoweredHouse/eh-os/issues/1937), so that only the operator's leader
-writes to NATS before it pushes accounts.
+**Next:** step 8: its issue is not opened yet.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
