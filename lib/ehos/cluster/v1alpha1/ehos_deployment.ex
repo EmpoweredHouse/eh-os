@@ -194,6 +194,30 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 rule: "!has(self.services) || !(self.application in self.services)",
                 message: "spec.services names other workloads, not its own."
               },
+              # D-41, D-206: the bus proxy lets an application publish only under its own name, and
+              # the durable consumers it is given are its own; a utility service has neither. The
+              # governance plane writes no other, and these hold any other writer to it.
+              %{
+                rule:
+                  "!has(self.publishes) || " <>
+                    "self.publishes.all(p, p.name.startsWith(self.application + '.'))",
+                message: "spec.publishes names only events under the application's own name."
+              },
+              %{
+                rule:
+                  "!has(self.subscribes) || self.subscribes.all(s, " <>
+                    "!s.name.startsWith(self.application + '.') && " <>
+                    "s.consumers.all(c, c.startsWith(self.application + '.')))",
+                message:
+                  "spec.subscribes names events of other applications, each taken by consumers " <>
+                    "of the application's own."
+              },
+              %{
+                rule:
+                  "!has(self.kind) || self.kind != 'service' || " <>
+                    "(!has(self.publishes) && !has(self.subscribes))",
+                message: "A utility service has no spec.publishes or spec.subscribes."
+              },
               %{
                 rule: "!has(self.migrate) || has(self.data)",
                 message: "spec.migrate runs as the schema's owner, so it needs spec.data."
