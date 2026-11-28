@@ -6,9 +6,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   import Hammox
 
-  alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
   alias Ehos.FakeJetStream
-  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey}
+  alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
+  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -1097,10 +1097,10 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     mock_keys(keys)
     mock_ca()
 
-    limits = Ehos.Operator.Nats.Settings.limits(Ehos.NatsSettings.settings(), "production")
+    limits = Settings.limits(Ehos.NatsSettings.settings(), "production")
 
     held =
-      Ehos.Operator.Nats.Jwt.account(keys.signing, Nkey.public_key(Keys.account(keys, @uid)),
+      Jwt.account(keys.signing, Nkey.public_key(Keys.account(keys, @uid)),
         name: "production",
         issued_at: ~U[2026-11-28 12:00:00Z],
         jetstream: limits
