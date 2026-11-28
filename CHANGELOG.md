@@ -40,6 +40,14 @@ GitHub (`docs/releases.md`).
   others is made once another environment is removed: an ephemeral environment waits for it, and
   says why; a production environment is ready without it, and says so (#1949).
 
+- With events on, EHOS's operator makes, in each environment, a stream for each application whose
+  version in force publishes events, and a durable consumer for each part of an application that
+  takes an event it subscribes to. It deletes a consumer when its subscription is dropped, and a
+  stream when its application no longer publishes. A stream keeps a message for 7 days at most
+  (`events.streams.maxAgeHours`). If the server loses a stream, the operator makes it again, and
+  the environment's status and an event name the application whose relay a person must reset.
+  The condition `EventsStreams` says what is in place. No event crosses yet (#1954).
+
 - A promotion that stops publishing an event is refused when another application's version in force
   in production subscribes to it, also when that application's deployments carry no description of
   their contracts. The refusal names the event and the reader as before (#1924).
