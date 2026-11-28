@@ -14,12 +14,12 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
-| 1 · On GCP, the owner gets in with no administrator | ☐ | |
+| 1 · On GCP, the owner gets in with no administrator | ◐ | [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925) |
 | 2 · On Oracle Cloud, a way in that keeps the server | ☐ | |
 | 3 · The guide and `handover` follow the owner | ☐ | |
 | 4 · A run on a real server | ☐ | |
 
-**Current:** step 0 is done: the user accepted D-208. **Next:** step 1, on GCP, the owner gets in with no administrator.
+**Current:** step 1, [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925): `up --provisioning-key --administrator` names the owner, and the path on GCP goes in the guide. **Next:** step 2, on Oracle Cloud.
 
 ## Context
 
@@ -90,13 +90,27 @@ It ends when the user accepts the record.
 
 ### 1 · On GCP, the owner gets in with no administrator
 
-The pieces exist: `ehosctl server up --provisioning-key` puts a key in the instance's metadata in
-place, and GCP's guest agent makes it a login with `sudo`. The step makes them one path that the
-owner can follow alone, with the folder and the passphrase, and says what to do without them
-(`gcloud compute instances add-metadata`, then `admin add` over SSH). It checks the firewall:
-`--ssh-from` admits only the recorded addresses, so the owner's address must get in too.
+With the recovery kit, the owner runs `ehosctl server up --provisioning-key` with a key of its own.
+GCP's guest agent makes that key a login with `sudo`, and `up` admits the owner's address in place
+of those recorded. The owner's key is then on no person's line, so `ehosctl` takes it for the key
+that every administrator shared before D-199: every command warns, `tunnel` copies k3s's admin
+file to the owner, and `admin add` refuses that key for a person. So the owner cannot name itself
+with the key it got in with.
 
-It ends with the path in `ehosctl` or in the guide, and a test of what `ehosctl` does in it.
+The step makes `up --provisioning-key FILE --administrator NAME` name `NAME` with that key, when
+`FILE` is the key this workstation logs in with and replaces the provisioning key recorded before,
+on a server that has installation administrators already. Then the owner is an installation
+administrator, adds a new one, and removes those who left, with `admin add` and `admin remove`.
+The guide gets the path on GCP, with the commands of the provider for what the kit does not
+cover; without the folder and the passphrase, `ehosctl` cannot change the server, and the guide
+says what the owner can still do.
+
+Depends on D-208. It ends with:
+
+- a test in ehos-tools of that `up` on a folder copied as the guide says, from another
+  workstation, on a server whose installation administrators are other people;
+- the path in `docs/INSTALLING.md`, which step 3 then joins to the owner's model. The run on a
+  real server is step 4.
 
 ### 2 · On Oracle Cloud, a way in that keeps the server
 
