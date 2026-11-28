@@ -110,7 +110,8 @@ every session, in a retro or not.
 - **What does not cross.** eh-os's code, data, file paths, logs and command output do not cross.
   Names inside eh-os do not cross: a module, a host, a client's application. This holds for the
   files of a commit, as for an issue, a comment, a pull request description and a commit message.
-- **A defect or a lesson** is described by its class and the step that missed it. A case is
+- **A defect or a lesson** is described by its class and the step of the method that missed it:
+  the plan, a review, a check or a test, not a stage or a step of eh-os. A case is
   rebuilt in the public repository's own words, or on the demo application that `ehos_app`
   generates.
 - **The user reads it first.** An assistant shows the user each issue, comment or report about a

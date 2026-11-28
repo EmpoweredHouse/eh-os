@@ -5,7 +5,8 @@ in eh-os when each is fixed. The `ehos-core:retro` skill writes it when a stage 
 (`CONTRIBUTING.md`, "From a step to `main`"). The next retro reads it first.
 
 A row says no more than its issue says. An issue in ehos-tools or ehos_contract, which are public,
-holds the class of the defect and the step that missed it, and nothing of eh-os. A draft that was
+holds the class of the defect and the step of the method that missed it, and nothing more of
+eh-os than "What leaves eh-os" lets cross. A draft that was
 not sent has a row too, with "not filed" and the reason in place of the issue.
 
 ## Open

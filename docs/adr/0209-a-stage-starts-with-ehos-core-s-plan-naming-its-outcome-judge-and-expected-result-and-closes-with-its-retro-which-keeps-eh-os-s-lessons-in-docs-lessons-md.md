@@ -66,7 +66,8 @@ hold a draft that a private repository must not send.
   the findings of each review, and the follow-ups those reviews filed.
 - **Where it sends.** A defect of a part of ehos-tools is an issue there, and one of ehos_contract
   an issue in ehos_contract; one about a plugin is a `lesson`. Each holds the class of defect and
-  the step that missed it, and nothing of eh-os. A defect that may be a security one goes through
+  the step of the method that missed it, and nothing of eh-os beyond what `CONTRIBUTING.md`,
+  "What leaves eh-os", lets cross. A defect that may be a security one goes through
   the private report of the public repository that owns it, which follows the same rule, or is an
   issue here when it is eh-os's. A defect of eh-os itself is a follow-up here, under the stage's
   milestone. A lesson about eh-os's own rules (`AGENTS.md`, `CONTRIBUTING.md`,
