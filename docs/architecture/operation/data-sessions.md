@@ -155,18 +155,23 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   the session's password ([D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)).
 - **A database outside the installation** has rules of its own, which EHOS does not write. EHOS
   opens no session there, and its administrator holds a session's role to the relay if one is.
-- **A role binding to production's data, shortened or removed just before the governance plane,
-  the operator or CloudNativePG stops,** leaves an open session to the end it had. Only the governance plane shortens or removes
-  a role binding, and its watch moves an open session's end on its next pass, within 10 seconds.
-  The keeper ends the session at the moved end only once the operator has written it and
-  CloudNativePG has applied it; the gateway, cut off from the governance plane, keeps its tunnels
-  to the end it was given. A session's role never outlives the end its role binding had when the
-  session opened, nor do its connections while the keeper reaches its instance, unless the governance plane or the
-  operator is compromised: either can write any end up to the installation's session maximum
+- **A role binding to production's data, shortened or removed just before the governance plane
+  stops,** leaves an open session to the end it had. Only the governance plane shortens or
+  removes a role binding. Its watch moves an open session's end at its next pass, in about 10
+  seconds. The keeper ends the connections at the moved end only once the operator has written it
+  and CloudNativePG has applied it. Until then, a gateway cut off from the governance plane keeps
+  its tunnels to the end it was given.
+- **The same just before the operator or CloudNativePG stops** leaves the session's role with the
+  end it had in the database. The gateway still closes the session's tunnels at the moved end and
+  opens no new one, and only the gateway reaches the data relay.
+- **A session outlives its role binding only with a part compromised.** While the keeper reaches
+  its instance, neither a session's role nor its connections outlive the end its role binding had
+  when the session opened. A compromised governance plane or operator can make a session whose
+  role ends up to `dataAccess.maxSessionTtl` after it is made, whatever the role binding says
   ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
 - **One person still gives themselves production's data.** An installation's administrator binds
-  either data role to themselves, and an application's administrator the reader, with a reason
-  that nobody checks; a second person's approval is not built until an installation asks for it.
+  either data role to themselves, and an application's administrator `ehos.data_reader`. Nobody
+  checks the reason. A second person's approval is not built until an installation asks for it.
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
 
@@ -220,7 +225,7 @@ binding there of `ehos.data_reader` or `ehos.data_writer` whose end has not pass
 (`Ehos.Authority.allowed_by_name?/3`). A session there ends ten seconds before the latest end of
 the role bindings it holds from, and is refused as `binding_ends` when less than a minute would be
 left (`Ehos.DataAccess.open/5`); each pass of the watch moves an open session's end, and its
-object's, earlier when such a role binding is shortened, and, once the operator has written that end and
+object's, earlier when such a role binding is shortened. Once the operator has written that end and
 CloudNativePG has applied it, the keeper ends its connections at that end with the governance
 plane stopped (`revoke_unheld/1`, point 9 of
 `test/cluster/data_sessions_closing_test.exs`). The console's data pages and `ehosctl` say when a

@@ -112,23 +112,23 @@ GitHub (`docs/releases.md`).
   `ehos.data_writer` there opens the data of an application. `ehos.administrator` and
   `ehos.application_administrator` bound in a production environment stop opening its data at the
   upgrade, and keep their other capabilities. EHOS ends a data session opened through them within
-  about 10 seconds, and closes its connections within about half a minute. To reach the data, bind one of the two data roles with a reason.
+  about 10 seconds, and closes its connections within about half a minute. To reach the data, bind
+  one of the two data roles with a reason.
 
-  At the upgrade, EHOS gives each role binding of the two data roles in production the default
-  end, `dataAccess.productionBinding.defaultDuration`, counted from the upgrade. The audit record
-  shows each one as `role_binding.expire_set`. To keep the access, bind the role again before that
-  end.
-  A role binding of the two data roles in production that has no end opens no data. During a
-  rolling upgrade, a pod of the older version can still make one. The next start of the
-  governance plane gives it the default end, or bind the role again.
-- A data session in a production environment ends 10 seconds before the end of the role binding
-  that it is held through, if that comes before the end that the session asked for. EHOS refuses a
+  At the upgrade, EHOS gives each role binding of the two data roles in production the default end,
+  `dataAccess.productionBinding.defaultDuration`, counted from the upgrade. The audit record shows
+  each one as `role_binding.expire_set`. To keep the access, bind the role again before that end. A
+  role binding of the two data roles in production that has no end opens no data. During a rolling
+  upgrade, a pod of the older version can still make one. The next start of the governance plane
+  gives it the default end. To use it before then, bind the role again.
+- A data session in a production environment ends 10 seconds before the end of the role binding that
+  it is held through, if that comes before the end that the session asked for. EHOS refuses a
   session with `binding_ends` when that role binding ends in less than a minute. If a person
-  shortens the role binding, EHOS moves the end of the open session earlier. Once the database has the
-  new end, EHOS ends the connections of the session at that end, also when the
-  governance plane is stopped. The session's JSON says in `ends_with_role_binding` whether the role binding sets its
-  end. The data sessions pages of the console, `ehosctl db connect` and `ehosctl db tunnel` say
-  so, `ehosctl` from 0.52.0.
+  shortens the role binding, EHOS moves the end of the open session earlier. Once the database has
+  the new end, EHOS ends the connections of the session at that end, also when the governance plane
+  is stopped. The session's JSON says in `ends_with_role_binding` whether the role binding sets its
+  end. The data sessions pages of the console, `ehosctl db connect` and `ehosctl db tunnel` say so,
+  `ehosctl` from 0.52.0.
 
 ### Fixed
 
