@@ -18,8 +18,9 @@ defmodule Ehos.Operator.Nats.JetStream do
 
   @doc """
   Runs `fun` with a connection to the server in `settings`, checked against `ca`, as a user named
-  `name` of `account`, an account's seed, issued at `now`; closes the connection, and answers what
-  `fun` answered, or `{:error, message}` when the server refuses the connection.
+  `name` of `account`, an account's seed, issued at `now`, which may only call the JetStream API
+  and take its replies; closes the connection, also when `fun` raises, and answers what `fun`
+  answered, or `{:error, message}` when the server refuses the connection.
 
   The connection is told to say at once when nothing answers a request: an account without
   JetStream has nothing answering its API.
@@ -34,7 +35,9 @@ defmodule Ehos.Operator.Nats.JetStream do
       Jwt.user(account, Nkey.public_key(seed),
         name: name,
         issued_at: now,
-        expires_at: DateTime.add(now, @user_minutes, :minute)
+        expires_at: DateTime.add(now, @user_minutes, :minute),
+        publish: ["$JS.API.>"],
+        subscribe: ["_INBOX.>"]
       )
 
     user_settings =
@@ -46,9 +49,11 @@ defmodule Ehos.Operator.Nats.JetStream do
 
     case connector.connect(user_settings) do
       {:ok, connection} ->
-        result = fun.(connection)
-        connector.close(connection)
-        result
+        try do
+          fun.(connection)
+        after
+          connector.close(connection)
+        end
 
       {:error, _reason} ->
         {:error, "cannot connect to NATS as the account"}
