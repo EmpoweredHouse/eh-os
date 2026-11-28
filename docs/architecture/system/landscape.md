@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-16.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md), [D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md), [D-137](../../adr/0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md), [D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md), [D-137](../../adr/0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md)
 
 <!-- /generated -->
 
@@ -81,11 +81,16 @@ pipeline writes every document, which `ehosctl graph` reads
   application publishes it, as the subscribing application's own document already says. Of the
   other applications running there the reader learns only how many there are
   ([D-137](../../adr/0137-the-landscape-tells-a-reader-how-many-applications-there-it-leaves-out-for-them-and-names-none-of-them.md)).
-  Once EHOS approves publications and grants subscriptions, which it does not yet, the landscape
-  also shows what is in force: whether each subscription is granted; for a publisher the reader
-  may open, whether each of its publications is approved and its fields; and, for each name such a
-  publisher publishes, how many applications the reader may not open are granted it
-  ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)).
+  The landscape also says what is in force there, from the versions in force: for each publisher
+  the reader may open, whether each of its names is in force or only declared by its documents,
+  the fields of one in force, its readers the reader may open, each granted or only declared, also
+  one whose deployments carry no documents, and how many applications the reader may not open are
+  granted it, none of them named. Of a publisher the reader may not open it says nothing of the
+  kind ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md),
+  [`Ehos.Deployments.LandscapeDrawing`](../../../lib/ehos/deployments/landscape_drawing.ex)).
+  The console and the API give it as a list beside the picture; the arrows on the picture carry
+  no mark of their state yet
+  ([EmpoweredHouse/ehos_contract#708](https://github.com/EmpoweredHouse/ehos_contract/issues/708)).
 - **What it leaves out, said beside it.** A domain with nothing published or subscribed has a box
   all the same, empty and saying how many contracts it has, so an application that sent its
   domain's document is drawn and its domain can be opened from it

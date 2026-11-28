@@ -8,7 +8,7 @@ consulted: []
 # D-137 · The landscape tells a reader how many applications there it leaves out for them, and names none of them
 
 *Amended by [D-41](0041-integration-events-publish-consumes-and-inbox.md) (accepted, 27 November
-2026, not built yet):* once EHOS grants subscriptions, a reader also learns, for each name published
+2026):* a reader also learns, for each name published
 by an application the reader may open there, how many applications it may not open are granted
 that name, and none of their names. Whether a publication is in force, and its fields, are shown
 only to a reader who may open the publishing application.
