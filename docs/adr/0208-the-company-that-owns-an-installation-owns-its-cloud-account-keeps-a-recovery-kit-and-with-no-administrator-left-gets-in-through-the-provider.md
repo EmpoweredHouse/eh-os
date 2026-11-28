@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-28
-decision-makers: []
+decision-makers: [Emil]
 consulted: [docs/INSTALLING.md, "Share an installation"; deploy/tofu/gcp/main.tf; deploy/tofu/oci/main.tf; ehos-tools packages/ehos_platform/lib/ehos_platform/server.ex and secret.ex; ehos-tools packages/ehosctl/lib/ehosctl/server_handover.ex; ehos-tools packages/ehosctl/docs/commands/server-admin.md]
 ---
 
