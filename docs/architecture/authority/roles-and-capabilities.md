@@ -66,12 +66,11 @@ environments, and one to an environment holds only there. `ehos.data.read` and `
 of `ehos.data_reader` or `ehos.data_writer` at that environment, which ends on its own and is given
 for a reason ([D-149](../../adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md),
 [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md);
-[reaching an application's data](../operation/data-sessions.md)). Built in part, by [the plan that builds it](../../plans/production-data-access-ends.md): such
-a role binding is made with an end and grants nothing past it (`Ehos.Authority.unended/0`,
-`allowed_by_name?/3`), and a role binding that existed before gets the installation's default end at
-the upgrade; a role binding past its end is removed within a minute (`Ehos.RoleBindings.Expirer`),
-and the console shows its end and reason and extends it (`EhosWeb.BindingsLive`), but `ehosctl`
-does not yet show them. A role the version in force no longer
+[reaching an application's data](../operation/data-sessions.md)). Such a role binding is made with an end and a reason and grants
+nothing past its end (`Ehos.Authority.unended/0`, `allowed_by_name?/3`); one made before had the
+installation's default end set at the upgrade; one past its end is removed within a minute
+(`Ehos.RoleBindings.Expirer`); and the console and `ehosctl` show its end and reason and extend it
+by binding it again (`EhosWeb.BindingsLive`, `Ehos.RoleBindings`). A role the version in force no longer
 declares grants nothing; its role binding stays, is shown as such, and grants again if a later
 version declares the role again.
 

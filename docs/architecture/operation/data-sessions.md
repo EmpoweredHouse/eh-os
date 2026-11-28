@@ -98,11 +98,7 @@ bound there by name to `ehos.data_reader` or `ehos.data_writer`, which a holder 
 themselves (a holder of `ehos.application_administrator` only to read), with a role binding that ends on its own
 and is given for a reason; a session never outlives the latest end, at its opening, of the role
 bindings it holds from. A second person's approval is an option no installation has yet
-([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). Built in part, by [the plan that builds it](../../plans/production-data-access-ends.md): such a role binding is
-made with an end and a reason, opens nothing past that end, and is the only one that opens the
-data there (`Ehos.Authority.allowed_by_name?/3`), and a session ends at its end
-(`Ehos.DataAccess.open/5`, `revoke_unheld/1`), and the console's data pages say when the role
-binding ends a session, but `ehosctl` does not yet say it. `ehosctl` keeps the data CA from a
+([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)). `ehosctl` keeps the data CA from a
 person's first login on a machine, so a later false one is refused; a session's role never takes
 the connections kept for the applications; and a deployment ends every open database session on
 its application × environment before it runs. Port sessions, which D-116 also decided, wait for a
@@ -159,6 +155,23 @@ decision of their own ([#1070](https://github.com/EmpoweredHouse/eh-os/issues/10
   the session's password ([D-194](../../adr/0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md)).
 - **A database outside the installation** has rules of its own, which EHOS does not write. EHOS
   opens no session there, and its administrator holds a session's role to the relay if one is.
+- **A role binding to production's data, shortened or removed just before the governance plane
+  stops,** leaves an open session to the end it had. Only the governance plane shortens or
+  removes a role binding. Its watch moves an open session's end at its next pass, in about 10
+  seconds. The keeper ends the connections at the moved end only once the operator has written it
+  and CloudNativePG has applied it. Until then, a gateway cut off from the governance plane keeps
+  its tunnels to the end it was given.
+- **The same just before the operator or CloudNativePG stops** leaves the session's role with the
+  end it had in the database. The gateway still closes the session's tunnels at the moved end and
+  opens no new one, and only the gateway reaches the data relay.
+- **A session outlives its role binding only with a part compromised.** While the keeper reaches
+  its instance, neither a session's role nor its connections outlive the end its role binding had
+  when the session opened. A compromised governance plane or operator can make a session whose
+  role ends up to `dataAccess.maxSessionTtl` after it is made, whatever the role binding says
+  ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
+- **One person still gives themselves production's data.** An installation's administrator binds
+  either data role to themselves, and an application's administrator `ehos.data_reader`. Nobody
+  checks the reason. A second person's approval is not built until an installation asks for it.
 - **A session holds what its person chooses to** until something ends it: it can keep a transaction
   open and hold locks, which a deployment ends before it runs.
 
@@ -208,7 +221,15 @@ the lock it writes the session's object and waits, through one watch per server,
 operator says the role is applied, and ends the session when that does not come in time or
 the cluster does not take its object
 (`Ehos.DataAccess`, `test/ehos/data_access_test.exs`). In a production environment only a role
-binding there of `ehos.data_reader` or `ehos.data_writer` whose end has not passed opens one. An instance's sessions, each counted at its role's three connections,
+binding there of `ehos.data_reader` or `ehos.data_writer` whose end has not passed opens one
+(`Ehos.Authority.allowed_by_name?/3`). A session there ends ten seconds before the latest end of
+the role bindings it holds from, and is refused as `binding_ends` when less than a minute would be
+left (`Ehos.DataAccess.open/5`); each pass of the watch moves an open session's end, and its
+object's, earlier when such a role binding is shortened. Once the operator has written that end and
+CloudNativePG has applied it, the keeper ends its connections at that end with the governance
+plane stopped (`revoke_unheld/1`, point 9 of
+`test/cluster/data_sessions_closing_test.exs`). The console's data pages and `ehosctl` say when a
+role binding ends a session. An instance's sessions, each counted at its role's three connections,
 stay within its share; the instance can still refuse a sign-in when its applications hold every
 other connection, since the share is a limit and no reservation ([#1606](https://github.com/EmpoweredHouse/eh-os/issues/1606)). Ending a session moves
 its object's end to now; the governance plane deletes the object once the role is dropped. A
