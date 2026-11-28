@@ -9,6 +9,7 @@ defmodule Ehos.Deployments.ClusterTest do
   import Plug.Conn, only: [get_req_header: 2]
 
   alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.Manifest.{Publication, PublishedField, Subscription}
   alias Ehos.Deployments.Cluster
   alias Ehos.FakeKubernetes
 
@@ -76,6 +77,48 @@ defmodule Ehos.Deployments.ClusterTest do
              "metadata" => %{"name" => "ledger", "namespace" => "ehos-system"},
              "spec" => %{"displayName" => "ledger"}
            }
+  end
+
+  # D-41, D-206 (#1918): the operator reads the events from the spec, never from the governance
+  # plane, so the spec carries each publication's field names and each subscription's consumers.
+  test "carries the events it publishes and subscribes to, sorted, and none when it names none" do
+    events = %{
+      publishes: [
+        %Publication{
+          name: "ledger.entry_recorded.v1",
+          fields: [
+            %PublishedField{name: "entry_id", type: "id"},
+            %PublishedField{name: "amount", type: "decimal"}
+          ]
+        },
+        %Publication{name: "ledger.entry_flagged.v1", fields: []}
+      ],
+      subscribes: [
+        %Subscription{
+          name: "billing.invoice_issued.v1",
+          consumers: ["ledger.books:inbox:issued", "ledger.audit:inbox:issued"]
+        }
+      ]
+    }
+
+    spec = Cluster.spec(Map.merge(deployment(), events), @id)
+
+    assert Map.take(spec, ["publishes", "subscribes"]) == %{
+             "publishes" => [
+               %{"name" => "ledger.entry_flagged.v1", "fields" => []},
+               %{"name" => "ledger.entry_recorded.v1", "fields" => ["amount", "entry_id"]}
+             ],
+             "subscribes" => [
+               %{
+                 "name" => "billing.invoice_issued.v1",
+                 "consumers" => ["ledger.audit:inbox:issued", "ledger.books:inbox:issued"]
+               }
+             ]
+           }
+
+    none = Cluster.spec(Map.merge(deployment(), %{publishes: [], subscribes: []}), @id)
+    refute Map.has_key?(none, "publishes")
+    refute Map.has_key?(none, "subscribes")
   end
 
   test "writes the deployment's object, named <application>-<environment>, with its spec",

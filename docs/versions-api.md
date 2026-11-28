@@ -69,7 +69,10 @@ deployment of it there would put in force:
            "subscriptions_added": ["billing.invoice_issued.v1"], "subscriptions_removed": []},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
                 "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
-                                     "gains": ["ledger.close_month"], "may_grant": []}]}
+                                     "gains": ["ledger.close_month"], "may_grant": []}],
+                "publications_added": [{"name": "ledger.entry_recorded.v1",
+                                        "fields": ["amount: decimal", "entry_id: id"],
+                                        "idempotent_on": ["entry_id"]}]}
 }}
 ```
 
@@ -93,7 +96,8 @@ deployment of it there would put in force:
 - `described` says each capability the diff names as a person reads it, each role added with what
   binding it grants, and each capability or role whose label, kind or principals changed under the
   same name; `grants_changed` are those whose kind or principals did, which change what a binding
-  lets someone do.
+  lets someone do. `publications_added` gives each event the version starts to publish with the
+  fields it carries, each `name: type`, and its `idempotent_on`: what would leave the application.
 - `grantable_grown` names each role that grows, or whose grant rule widens, under a rule that named
   it before and still does, with the roles whose rule that is, `granted_by`: everyone bound to one
   of them may give more than before, though their own rule did not change. Above, the clerk's rule

@@ -1144,7 +1144,9 @@ defmodule Ehos.Promotions do
     Keyword.update!(
       entry(promotion, capability),
       :details,
-      &Map.merge(&1, Deployments.egress_details(parsed))
+      &(&1
+        |> Map.merge(Deployments.egress_details(parsed))
+        |> Map.merge(Deployments.events_details(parsed)))
     )
   end
 end

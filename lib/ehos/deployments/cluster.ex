@@ -138,8 +138,8 @@ defmodule Ehos.Deployments.Cluster do
     |> put_compute(runtime.compute)
     |> put_egress(runtime.egress)
     |> put_services(runtime.services)
-    |> put_publishes(deployment.publishes)
-    |> put_subscribes(deployment.subscribes)
+    |> put_publishes(Map.get(deployment, :publishes, []))
+    |> put_subscribes(Map.get(deployment, :subscribes, []))
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
 

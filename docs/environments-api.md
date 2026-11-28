@@ -28,6 +28,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Setting, changing and clearing the quota and limits of an environment that is not ephemeral | `ehos.environment.manage`, at the whole platform ([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
+| Reading the events in force in an environment | `ehos.application.deploy` or `ehos.application.register` on an application there, or at the whole platform. The answer names only the applications the caller holds one of them on there, as the environment's landscape does. A refused read is recorded as `deployment.read` |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
 change EHOS decides is recorded, allowed or refused, as on its page; a 404 for a name or id that
@@ -41,6 +42,7 @@ names exist, and the record keeps what they gave.
 | --- | --- |
 | `GET /api/v1/environments` | 200 `{"environments": [...]}`, those not removed, by name |
 | `GET /api/v1/environments/:name` | 200 `{"environment": {..., "bindings": [...]}}`; 404 `not_found` |
+| `GET /api/v1/environments/:name/events` | 200 `{"environment", "applications": [{"name", "publishes": [{"name", "fields", "idempotent_on"}], "subscribes": [names]}]}`: the integration events that the version in force of each application publishes and subscribes to there, for the applications the caller may see there, by name. Each field is `name: type`. An application whose version names neither is left out. 403 and 404 as for the environment's landscape ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)) |
 | `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
 | `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |

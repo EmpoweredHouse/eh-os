@@ -332,6 +332,73 @@ defmodule EhosWeb.DeployLiveTest do
     assert said.(nil) =~ "asks to send no mail"
   end
 
+  # D-41 (#1918): the events a version publishes and subscribes to are authority, so the review
+  # names those it adds, removes and changes against the version in force.
+  @tag evidence: "D-41"
+  test "names the events the deployment adds, removes and changes", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+
+    eventful = fn publishes, subscribes ->
+      v2()
+      |> Jason.decode!()
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], publishes)
+      |> put_in(["needs", "subscribes"], subscribes)
+      |> Jason.encode!()
+    end
+
+    recorded = fn fields ->
+      %{
+        "name" => "ledger.entry_recorded.v1",
+        "fields" => Enum.map(fields, &%{"name" => &1, "type" => "id"})
+      }
+    end
+
+    flagged = %{"name" => "ledger.entry_flagged.v1", "fields" => [], "idempotent_on" => []}
+
+    voided = %{
+      "name" => "billing.invoice_voided.v1",
+      "consumers" => ["ledger.books:inbox:voided"]
+    }
+
+    issued = %{
+      "name" => "billing.invoice_issued.v1",
+      "consumers" => ["ledger.books:inbox:issued"]
+    }
+
+    in_force = eventful.([recorded.(["entry_id"]), flagged], [voided])
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, in_force)
+
+    added = %{
+      "name" => "ledger.entry_closed.v1",
+      "fields" => [%{"name" => "closed_at", "type" => "timestamp"}],
+      "idempotent_on" => ["closed_at"]
+    }
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, c.target, %{
+      image: @image,
+      manifest: eventful.([recorded.(["entry_id", "amount"]), added], [issued])
+    })
+
+    assert view |> element("#deploy-publications-added") |> render() =~
+             ~r/ledger\.entry_closed\.v1.*closed_at: timestamp.*one event for each.*closed_at/s
+
+    assert view |> element("#deploy-publications-removed") |> render() =~
+             "ledger.entry_flagged.v1"
+
+    assert view |> element("#deploy-publications-changed") |> render() =~
+             ~r/ledger\.entry_recorded\.v1.*adds.*amount: id/s
+
+    assert view |> element("#deploy-subscriptions-added") |> render() =~
+             "billing.invoice_issued.v1"
+
+    assert view |> element("#deploy-subscriptions-removed") |> render() =~
+             "billing.invoice_voided.v1"
+  end
+
   # D-135: hosts outside the installation are authority, so the review names those added and
   # removed against the version in force.
   @tag evidence: "D-135"

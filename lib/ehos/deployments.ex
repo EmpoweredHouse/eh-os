@@ -334,7 +334,7 @@ defmodule Ehos.Deployments do
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          # D-135: what is recorded from here on names the hosts, refused or allowed.
-         about = Map.merge(about, egress_details(parsed)),
+         about = about |> Map.merge(egress_details(parsed)) |> Map.merge(events_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, build, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
@@ -852,6 +852,21 @@ defmodule Ehos.Deployments do
 
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
     do: %{"egress" => for(host <- Checks.sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+
+  @doc """
+  What a record of a deployment or a promotion's approval of `parsed`, once the manifest is read,
+  says of the integration events it publishes and subscribes to (D-41): `"publishes"` and
+  `"subscribes"`, each the events' names, sorted, and each left out when it names none.
+  """
+  @spec events_details(Manifest.parsed()) :: map()
+  def events_details(%{manifest: manifest}) do
+    %{}
+    |> put_names("publishes", Enum.map(published(manifest), & &1.name))
+    |> put_names("subscribes", Enum.map(manifest.subscribes, & &1.name))
+  end
+
+  defp put_names(details, _key, []), do: details
+  defp put_names(details, key, names), do: Map.put(details, key, Enum.sort(names))
 
   @doc """
   The deployment in force of an application in each environment where one is, by the
