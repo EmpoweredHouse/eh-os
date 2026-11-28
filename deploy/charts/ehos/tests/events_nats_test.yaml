@@ -67,7 +67,7 @@ tests:
           path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
 
-  - it: serves TLS under the data CA, opens no monitoring port, and fills at most 90% of its volume
+  - it: serves TLS under the NATS CA, opens no monitoring port, and fills at most 90% of its volume
     template: templates/events-nats.yaml
     documentSelector:
       path: kind

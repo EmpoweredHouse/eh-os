@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.NatsTest do
   # D-206: the operator holds NATS's keys and connects to the server over TLS checked against the
-  # data CA, as a user of the system account it issues itself. That the server answers is CI's
+  # NATS CA, as a user of the system account it issues itself. That the server answers is CI's
   # Cluster job's (test/cluster/nats_test.exs).
   use ExUnit.Case, async: true
 
@@ -25,7 +25,7 @@ defmodule Ehos.Operator.NatsTest do
     %{name: name, keys: Keys.new(), ca: ca()}
   end
 
-  test "once its keys and the data CA are there, it connects with them", %{
+  test "once its keys and the NATS CA are there, it connects with them", %{
     name: name,
     keys: keys,
     ca: ca
@@ -72,7 +72,7 @@ defmodule Ehos.Operator.NatsTest do
     for seed <- [keys.operator, keys.signing, keys.system_account], do: refute(shown =~ seed)
   end
 
-  test "until the data CA is there, it says so and tries again", %{
+  test "until the NATS CA is there, it says so and tries again", %{
     name: name,
     keys: keys,
     ca: ca

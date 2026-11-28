@@ -408,7 +408,7 @@ dataResources:
     # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and
     # trust-manager's trust namespace, which copies the CA's certificate from there. Anyone who
     # may create an Issuer there, or a ClusterIssuer, can issue from the same key: keep both to
-    # the cluster's administrators.
+    # the cluster's administrators. With `events.enabled`, the NATS CA's key is kept there too.
     namespace: cert-manager
     # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
     # certificates it signed still verify; a new key is a rotation the chart's README describes.

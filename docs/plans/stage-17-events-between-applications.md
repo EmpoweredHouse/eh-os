@@ -203,7 +203,9 @@ reader who may open the publisher sees, and that a reader who may not sees nothi
 
 The chart installs NATS with JetStream, in `ehos-system`, from the official image pinned by digest,
 on a volume, in operator mode, with a resolver the operator pushes accounts to. Connections use TLS
-under the installation's data CA. Its network rule admits in only the bus proxies and the operator
+under a CA of its own, not the data CA, whose admission policy an upgrade from a release would
+still enforce ([#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931)). Its network rule
+admits in only the bus proxies and the operator
 (and its peers, in a cluster); its monitoring port is off. A chart value makes it a cluster of three.
 Its resources and its volume's size are chart values; the first values are measured in CI's Cluster
 job, not on the shared local cluster.
