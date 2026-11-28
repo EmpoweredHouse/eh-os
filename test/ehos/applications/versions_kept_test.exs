@@ -1,15 +1,16 @@
-defmodule Ehos.Applications.HostsKeptTest do
+defmodule Ehos.Applications.VersionsKeptTest do
   # #1620: the hosts a manifest version names are read from it once on a node, since a version
   # never changes and the poller asks for them each pass.
   use Ehos.DataCase, async: true
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
   import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.{HostsKept, ManifestVersion, VersionInForce}
+  alias Ehos.Applications.{ManifestVersion, VersionsKept, VersionInForce}
   alias Ehos.Deployments
 
   @moduletag evidence: "D-135"
@@ -27,36 +28,36 @@ defmodule Ehos.Applications.HostsKeptTest do
 
   describe "a table" do
     setup do
-      name = :"hosts_kept_#{System.unique_integer([:positive])}"
-      start_supervised!({HostsKept, name: name})
+      name = :"versions_kept_#{System.unique_integer([:positive])}"
+      start_supervised!({VersionsKept, name: name})
       %{name: name}
     end
 
     test "reads only the versions it does not keep", c do
-      assert HostsKept.hosts(["a", "b"], &read/1, name: c.name) == hosts_of(["a", "b"])
+      assert VersionsKept.kept(:hosts, ["a", "b"], &read/1, name: c.name) == hosts_of(["a", "b"])
       assert_received {:read, ["a", "b"]}
 
-      assert HostsKept.hosts(["a", "c"], &read/1, name: c.name) == hosts_of(["a", "c"])
+      assert VersionsKept.kept(:hosts, ["a", "c"], &read/1, name: c.name) == hosts_of(["a", "c"])
       assert_received {:read, ["c"]}
 
-      assert HostsKept.hosts(["b", "c"], &read/1, name: c.name) == hosts_of(["b", "c"])
+      assert VersionsKept.kept(:hosts, ["b", "c"], &read/1, name: c.name) == hosts_of(["b", "c"])
       refute_received {:read, _ids}
     end
 
     test "keeps none of a read of more versions than it keeps", c do
       ids = for n <- 1..4097, do: "v#{n}"
-      assert HostsKept.hosts(ids, &hosts_of/1, name: c.name) == hosts_of(ids)
+      assert VersionsKept.kept(:hosts, ids, &hosts_of/1, name: c.name) == hosts_of(ids)
       assert :ets.info(c.name, :size) == 0
     end
 
     test "reads nothing for no version", c do
-      assert HostsKept.hosts([], &read/1, name: c.name) == %{}
+      assert VersionsKept.kept(:hosts, [], &read/1, name: c.name) == %{}
       refute_received {:read, _ids}
     end
   end
 
   test "reads every version while its table is not there" do
-    assert HostsKept.hosts(["a"], &read/1, name: :no_such_table) == hosts_of(["a"])
+    assert VersionsKept.kept(:hosts, ["a"], &read/1, name: :no_such_table) == hosts_of(["a"])
     assert_received {:read, ["a"]}
   end
 
@@ -99,6 +100,65 @@ defmodule Ehos.Applications.HostsKeptTest do
       Deployments.deploy(admin, environment, @image, service(name, "b.example.net"))
 
     assert Applications.egress_in_force([pair]) == %{pair => ["b.example.net:443"]}
+  end
+
+  # D-41: the events of a version, kept apart from its hosts, read from its manifest once.
+  test "the events in force are read from a version's manifest once" do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    environment = environment_fixture()
+
+    Ehos.Deployments.ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    default_binding_fixture(environment, resource_fixture(serves: :non_production))
+    name = "issuer-#{System.unique_integer([:positive])}"
+
+    manifest =
+      File.read!("test/support/fixtures/manifests/ledger.v2.json")
+      |> Jason.decode!()
+      |> rename_manifest_v2(name)
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [%{"name" => "#{name}.issued.v1", "fields" => []}])
+
+    {:ok, _deployment} = Deployments.deploy(admin, environment, @image, Jason.encode!(manifest))
+    issuer = Applications.get_application_by_name(name)
+
+    expected = [
+      %{
+        application_id: issuer.id,
+        application: name,
+        publishes: [%{name: "#{name}.issued.v1", fields: [], idempotent_on: []}],
+        subscribes: []
+      }
+    ]
+
+    assert Applications.events_in_force(environment.id, [issuer.id]) == expected
+
+    # A version never changes; were it read again, this manifest would publish nothing.
+    Repo.update_all(
+      from(v in ManifestVersion,
+        join: f in VersionInForce,
+        on: f.manifest_version_id == v.id,
+        where: f.application_id == ^issuer.id
+      ),
+      set: [canonical: Jason.encode!(%{"needs" => %{}})]
+    )
+
+    assert Applications.events_in_force(environment.id, [issuer.id]) == expected
+  end
+
+  test "keeps a version's hosts and its events apart" do
+    name = :"versions_kept_#{System.unique_integer([:positive])}"
+    start_supervised!({VersionsKept, name: name})
+
+    assert VersionsKept.kept(:hosts, ["a"], &read/1, name: name) == hosts_of(["a"])
+    events = fn ids -> Map.new(ids, &{&1, %{publishes: [], subscribes: []}}) end
+
+    assert VersionsKept.kept(:events, ["a"], events, name: name) == events.(["a"])
+    assert VersionsKept.kept(:hosts, ["a"], &read/1, name: name) == hosts_of(["a"])
   end
 
   defp service(name, host) do
