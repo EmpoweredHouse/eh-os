@@ -57,6 +57,10 @@ When a person loses a role binding, or is disabled:
   ten minutes after EHOS issued it where the clocks agree, longer where the application's clock lags
   ([credentials and keys](credentials-and-keys.md)). The next renewal carries only what is left, or
   is refused.
+- **A data session** that the role binding held ends at the next pass of the governance plane's
+  watch, within 10 seconds, and the data gateway closes its tunnels at its next check, within 15
+  seconds more. With the governance plane stopped, the session lasts to the end it had
+  ([reaching an application's data](../operation/data-sessions.md)).
 - **An application reading the people directory** is refused at its next read once its people
   agreement is withdrawn ([people directory](people-directory.md)).
 
