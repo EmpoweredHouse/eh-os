@@ -915,7 +915,7 @@ defmodule Ehos.Applications do
     Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(hosts, version_id)} end)
   end
 
-  @typedoc "The integration events of the version in force for one application, in `events_in_force/1`."
+  @typedoc "The integration events of the version in force for one application, in `events_in_force/2`."
   @type events_in_force :: %{
           application_id: Ecto.UUID.t(),
           application: String.t(),
@@ -923,19 +923,32 @@ defmodule Ehos.Applications do
           subscribes: [String.t()]
         }
 
+  @doc "The applications with a version in force in the environment `environment_id`, by id."
+  @spec applications_in_force(Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def applications_in_force(environment_id),
+    do:
+      Repo.all(
+        from f in VersionInForce,
+          where: f.environment_id == ^environment_id,
+          select: f.application_id
+      )
+
   @doc """
-  For each application with a version in force in the environment `environment_id`, the
-  integration events that version publishes, as `t:described_publication/0`, and the names of
-  those of other applications it subscribes to (D-41), from its authority form: what is granted
-  there. An application whose version names neither is left out. By the application's name.
+  For each of the applications `application_ids` with a version in force in the environment
+  `environment_id`, the integration events that version publishes, as `t:described_publication/0`,
+  and the names of those of other applications it subscribes to (D-41), from its authority form:
+  what is granted there. An application whose version names neither is left out. By the
+  application's name. Only those applications' versions are read.
   """
-  @spec events_in_force(Ecto.UUID.t()) :: [events_in_force()]
-  def events_in_force(environment_id) do
+  @spec events_in_force(Ecto.UUID.t(), [Ecto.UUID.t()]) :: [events_in_force()]
+  def events_in_force(_environment_id, []), do: []
+
+  def events_in_force(environment_id, application_ids) do
     Repo.all(
       from f in VersionInForce,
         join: a in assoc(f, :application),
         join: v in assoc(f, :manifest_version),
-        where: f.environment_id == ^environment_id,
+        where: f.environment_id == ^environment_id and f.application_id in ^application_ids,
         order_by: a.name,
         select: {a, v}
     )

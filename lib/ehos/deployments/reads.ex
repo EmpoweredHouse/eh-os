@@ -65,13 +65,11 @@ defmodule Ehos.Deployments.Reads do
           {:ok, Environment.t(), [Applications.events_in_force()]}
           | {:error, :not_found | :forbidden}
   def events_in_force(scope, name) when is_binary(name) do
+    # Whom the reader may see first, so only their versions are read and decoded.
     with {:ok, environment, held} <- landscape_environment(scope, name) do
-      events = Applications.events_in_force(environment.id)
-
-      visible =
-        visible_applications({:held, held}, environment, Enum.map(events, & &1.application_id))
-
-      {:ok, environment, Enum.filter(events, &(&1.application_id in visible))}
+      in_force = Applications.applications_in_force(environment.id)
+      visible = visible_applications({:held, held}, environment, in_force)
+      {:ok, environment, Applications.events_in_force(environment.id, visible)}
     end
   end
 

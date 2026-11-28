@@ -1421,7 +1421,7 @@ defmodule Ehos.Deployments do
   @doc """
   The integration events in force in the environment named `name` (D-41): for each application
   `scope` may see there by D-98's rule, the events its version in force publishes and those of
-  other applications it subscribes to, as `Ehos.Applications.events_in_force/1` gives them. The
+  other applications it subscribes to, as `Ehos.Applications.events_in_force/2` gives them. The
   environment is found, or refused, as `landscape_environment/2` finds it. Nothing is recorded
   when it is read.
   """
