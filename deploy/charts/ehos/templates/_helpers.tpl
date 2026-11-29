@@ -1640,7 +1640,7 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
   "maxTunnels" 500
   "connectionsPerClient" 20
   "resources" (dict
-    "requests" (dict "cpu" "50m" "memory" "96Mi" "ephemeral-storage" "32Mi")
+    "requests" (dict "cpu" "100m" "memory" "96Mi" "ephemeral-storage" "32Mi")
     "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
   "relayResources" (dict
     "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")

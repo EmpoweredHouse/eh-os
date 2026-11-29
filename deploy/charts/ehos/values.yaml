@@ -296,10 +296,10 @@ gateway:
   # -- Requests and limits of the gateway container. Its `ephemeral-storage` limit is also the most
   # it may write to its `/tmp` (#586). The CPU request is the gateway's share of a busy node: with
   # 10m, a gateway started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica
-  # reserves it.
+  # reserves it, so the default 2 replicas reserve 200m of the server's CPU.
   resources:
     requests:
-      cpu: 50m
+      cpu: 100m
       memory: 96Mi
       ephemeral-storage: 32Mi
     limits:
