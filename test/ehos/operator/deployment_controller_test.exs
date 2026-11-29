@@ -81,18 +81,18 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   # The API server keeps stringData as base64 data, and versions every object.
   defp stored(%{"stringData" => _string_data} = manifest), do: stored(string_data(manifest))
 
+  defp stored(manifest) do
+    manifest
+    |> put_in([Access.key("metadata", %{}), "resourceVersion"], "1")
+    |> put_in(["metadata", "generation"], 1)
+  end
+
   defp string_data(%{"stringData" => string_data} = manifest) do
     data = Map.new(string_data, fn {key, value} -> {key, Base.encode64(value)} end)
     manifest |> Map.delete("stringData") |> Map.put("data", data)
   end
 
   defp string_data(manifest), do: manifest
-
-  defp stored(manifest) do
-    manifest
-    |> put_in([Access.key("metadata", %{}), "resourceVersion"], "1")
-    |> put_in(["metadata", "generation"], 1)
-  end
 
   defp deep_merge(left, right) when is_map(left) and is_map(right),
     do: Map.merge(left, right, fn _key, l, r -> deep_merge(l, r) end)
@@ -4845,6 +4845,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       stub(SettingsMock, :nats, fn -> nil end)
       stub(SettingsMock, :environment, &settings/0)
       test = self()
+
+      stub(KubeMock, :list, fn
+        _conn, _api, _kind, "ehos-bus", _labels ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, labels ->
+          {:ok, listed(cluster, kind, namespace, labels)}
+      end)
 
       stub(KubeMock, :get, fn
         _conn, _api, _kind, "ehos-bus", _name ->
