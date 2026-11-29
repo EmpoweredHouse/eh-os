@@ -4731,6 +4731,68 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:reconcile, resource)
 
       refute bus_user(cluster)["sub"] == user
+      # Revoked again, so a revocation that NATS never took is pushed now.
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "narrows once the old pods are gone, though one that ended is still listed", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-evicted",
+          "namespace" => "ehos-env-production",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        },
+        "status" => %{"phase" => "Failed", "reason" => "Evicted"}
+      })
+
+      run(:reconcile, v2)
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry]
+    end
+
+    test "goes with a deleted deployment though its account revokes as many users as it keeps", %{
+      cluster: cluster
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      at = DateTime.to_unix(DateTime.utc_now())
+
+      update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+        put_in(
+          environment,
+          ["status", "eventsRevokedUsers"],
+          for(n <- 1..1000, do: %{"user" => "U#{n}", "at" => at})
+        )
+      end)
+
+      result =
+        run(
+          :modify,
+          publishing(deployment(deleting: true, data: false), [
+            %{"name" => @entry, "fields" => []}
+          ])
+        )
+
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      assert result.halted
     end
 
     test "is refused for a name not the application's own", %{cluster: cluster} do
@@ -4747,12 +4809,56 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       stub(SettingsMock, :nats, fn -> nil end)
       stub(SettingsMock, :environment, &settings/0)
 
+      # The operator has no Role in ehos-bus there: nothing is read or written in it.
+      test = self()
+
+      stub(KubeMock, :list, fn
+        _conn, _api, _kind, "ehos-bus", _labels ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, labels ->
+          {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, _kind, "ehos-bus", _name ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, name ->
+          found(fetch(cluster, kind, namespace, name))
+      end)
+
       result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      refute_received :touched_bus
 
       assert %{"status" => "False", "reason" => "EventsNotInstalled"} = ready(result)
       assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
       refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
       refute bus(cluster, "Deployment")
+    end
+
+    test "touches nothing in ehos-bus for a deployment that never used events, where none run", %{
+      cluster: cluster
+    } do
+      stub(SettingsMock, :nats, fn -> nil end)
+      stub(SettingsMock, :environment, &settings/0)
+      test = self()
+
+      stub(KubeMock, :get, fn
+        _conn, _api, _kind, "ehos-bus", _name ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, name ->
+          found(fetch(cluster, kind, namespace, name))
+      end)
+
+      assert %{"status" => "True"} = ready(run(:add, generation(1, @old)))
+      run(:modify, deployment(deleting: true, data: false))
+
+      refute_received :touched_bus
     end
 
     test "is never made for a deployment that neither publishes nor subscribes", %{

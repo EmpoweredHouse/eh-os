@@ -7,19 +7,27 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   While pods of two versions may run, the proxy holds both versions' publications and consumers: it
   is narrowed to the applied one's once its `Deployment` is complete with no other pod left. A user
   whose rights narrow, or whose proxy goes, is revoked in the environment's account first
-  (`Ehos.Operator.Nats.Accounts.revoke/4`), so a pass that stops after it leaves no wider user
-  working, and the next pass finds the user it holds revoked and issues another.
+  (`Ehos.Operator.Nats.Accounts.revoke/4`). A pass that stops after the revocation is recorded finds
+  the user it holds revoked, revokes it again, which pushes the revocation to NATS, and issues
+  another.
+
+  Where the installation runs no events, nothing is read or written in `ehos-bus`, which then has no
+  Role of the operator's: a deployment that publishes or subscribes is applied without a proxy, and
+  says why.
   """
 
   import Ehos.Operator.DeploymentController.Objects,
     only: [applied: 3, deleted: 6, listed: 6, each: 2, describe: 1, deployment: 2]
 
-  alias Ehos.Operator.DeploymentController.{Egress, Objects, Target}
+  require Logger
+
   alias Ehos.Operator.{BusProxy, Environment, Kube, Rollout, Settings, Workload}
+  alias Ehos.Operator.DeploymentController.{Egress, Objects, Target}
   alias Ehos.Operator.Nats
   alias Ehos.Operator.Nats.{Accounts, Keys, Nkey, Users}
 
   @reason "BusProxyNotApplied"
+  @terminal ["Succeeded", "Failed"]
 
   @doc """
   Applies `workload`'s bus proxy for `resource`, its `EhosDeployment`, applied from `source`, in
@@ -37,25 +45,104 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         ) ::
           {:ok, Objects.result()} | Objects.error()
   def bus_proxy(conn, resource, workload, settings, source, environment) do
-    with {:ok, settled?} <- settled(conn, resource, workload, source),
-         {:ok, held} <- held(resource, source, settled?) do
-      placed(conn, workload, held, {settings, Settings.current().nats()}, environment)
+    with {:ok, held} <- held(resource, specs(resource, source)) do
+      placed(conn, {resource, workload, source}, held, events(settings), environment)
     end
   end
 
   @doc """
-  Removes the bus proxy of `workload`, its names, revoking its user first when the installation
-  runs events and its environment is there; a failure is `reason`.
+  Removes the bus proxy of `workload`, its names, revoking its user first, where the installation
+  runs events; a failure is `reason`. The workload's rule to it is the caller's, by its name.
   """
   @spec bus_removed(K8s.Conn.t(), Workload.names(), String.t()) :: Objects.result()
   def bus_removed(conn, workload, reason) do
-    with :ok <- user_revoked(conn, workload, Settings.current().nats(), reason) do
-      removed(conn, workload, reason)
+    case Settings.current().environment() do
+      %Environment{} = settings -> removed_where(events(settings), conn, workload, reason)
+      nil -> :ok
     end
   end
 
-  # The pods that may run are of the applied spec alone once the Deployment made from it is
-  # complete, with no other pod left, a terminating one included.
+  defp removed_where(nil, _conn, _workload, _reason), do: :ok
+
+  defp removed_where(_events, conn, workload, reason) do
+    with {:ok, current} <- current_user(conn, workload, reason),
+         do: proxy_removed(conn, workload, current, reason)
+  end
+
+  # The installation's settings and NATS's, or nil where it runs no events.
+  defp events(%Environment{events: %{}} = settings) do
+    case Settings.current().nats() do
+      nil -> nil
+      nats -> {settings, nats}
+    end
+  end
+
+  defp events(_settings), do: nil
+
+  # Every spec whose pods may run: the spec, the one applied in its place, and the last available.
+  defp specs(resource, source),
+    do:
+      Enum.uniq(
+        Enum.reject(
+          [resource["spec"], applied_spec(resource, source), last_available(resource)],
+          &is_nil/1
+        )
+      )
+
+  defp applied_spec(_resource, {:spec, spec}), do: spec
+  defp applied_spec(_resource, {:restore, spec}), do: spec
+  defp applied_spec(resource, :scaled_to_zero), do: resource["spec"]
+
+  defp last_available(resource), do: get_in(resource, ["status", "lastAvailable"])
+
+  defp held(resource, specs) do
+    case BusProxy.held(resource["spec"]["application"], specs) do
+      {:ok, held} -> {:ok, held}
+      {:error, message} -> {:error, @reason, message}
+    end
+  end
+
+  defp placed(conn, {_resource, workload, _source}, held, nil, _environment) do
+    if BusProxy.any?(held) do
+      with :ok <- policy_removed(conn, workload, @reason) do
+        {:ok,
+         {:error, "EventsNotInstalled",
+          "The deployment publishes or subscribes to events, which this installation does " <>
+            "not run: it is applied with no bus proxy and no EHOS_BUS_URL."}}
+      end
+    else
+      {:ok, :ok}
+    end
+  end
+
+  defp placed(conn, {_resource, workload, _source} = applying, held, events, environment) do
+    cond do
+      not BusProxy.any?(held) ->
+        with :ok <- removed_where(events, conn, workload, @reason),
+             :ok <- policy_removed(conn, workload, @reason),
+             do: {:ok, :ok}
+
+      environment == nil ->
+        {:error, @reason, "The environment's EhosEnvironment is not found."}
+
+      true ->
+        with {:ok, held} <- narrowed(conn, applying, held),
+             :ok <- applied_proxy(conn, workload, held, events, environment),
+             do: {:ok, :ok}
+    end
+  end
+
+  # Once the pods that may run are the applied spec's alone, the proxy holds that spec's alone.
+  defp narrowed(conn, {resource, workload, source}, held) do
+    case settled(conn, resource, workload, source) do
+      {:ok, true} -> held(resource, [applied_spec(resource, source)])
+      {:ok, false} -> {:ok, held}
+      error -> error
+    end
+  end
+
+  # The Deployment made from the applied spec is complete, with no other pod left, a terminating
+  # one included. A pod that ended stays listed until it is collected, and runs nothing.
   defp settled(conn, resource, workload, source) do
     with {:ok, current} <- read(deployment(conn, workload)),
          {:ok, pods} <-
@@ -68,60 +155,18 @@ defmodule Ehos.Operator.DeploymentController.Bus do
                Workload.selector(workload)
              )
            ) do
-      observation = Rollout.observe(current, pods)
+      running = Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in @terminal))
+      observation = Rollout.observe(current, running)
 
       {:ok,
        observation.made_from == Rollout.made_for(resource, source) and observation.complete? and
-         length(pods) == observation.wanted and
-         not Enum.any?(pods, &is_map_key(&1["metadata"], "deletionTimestamp"))}
+         length(running) == observation.wanted and
+         not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))}
     end
   end
 
   defp read({:ok, found}), do: {:ok, found}
   defp read({:error, error}), do: {:error, @reason, describe(error)}
-
-  defp held(resource, source, settled?) do
-    applied = applied_spec(resource, source)
-
-    specs =
-      if settled?,
-        do: [applied],
-        else:
-          Enum.uniq(Enum.reject([resource["spec"], applied, last_available(resource)], &is_nil/1))
-
-    case BusProxy.held(resource["spec"]["application"], specs) do
-      {:ok, held} -> {:ok, held}
-      {:error, message} -> {:error, @reason, message}
-    end
-  end
-
-  defp applied_spec(_resource, {:spec, spec}), do: spec
-  defp applied_spec(_resource, {:restore, spec}), do: spec
-  defp applied_spec(resource, :scaled_to_zero), do: resource["spec"]
-
-  defp last_available(resource), do: get_in(resource, ["status", "lastAvailable"])
-
-  defp placed(conn, workload, held, {settings, nats}, environment) do
-    cond do
-      not BusProxy.any?(held) ->
-        with :ok <- bus_removed(conn, workload, @reason), do: {:ok, :ok}
-
-      settings.events == nil or nats == nil ->
-        with :ok <- removed(conn, workload, @reason) do
-          {:ok,
-           {:error, "EventsNotInstalled",
-            "The deployment publishes or subscribes to events, which this installation does " <>
-              "not run: it is applied with no bus proxy and no EHOS_BUS_URL."}}
-        end
-
-      environment == nil ->
-        {:error, @reason, "The environment's EhosEnvironment is not found."}
-
-      true ->
-        with :ok <- applied_proxy(conn, workload, held, {settings, nats}, environment),
-             do: {:ok, :ok}
-    end
-  end
 
   # The keys stay in this function: nothing of them reaches a message.
   defp applied_proxy(conn, workload, held, {settings, nats}, environment) do
@@ -131,7 +176,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
     with :ok <- Egress.pull_credential(conn, settings, BusProxy.namespace(), @reason),
          {:ok, keys} <- nats_read(Keys.read(conn, namespace)),
          {:ok, ca} <- nats_read(Nats.ca(conn, namespace)),
-         {:ok, current} <- current_user(conn, workload),
+         {:ok, current} <- current_user(conn, workload, @reason),
          account = Keys.account(keys, uid),
          {:ok, user} <- user(conn, environment, account, current, {workload, held, now}) do
       config =
@@ -142,13 +187,16 @@ defmodule Ehos.Operator.DeploymentController.Bus do
           seed: user.seed
         })
 
-      with :ok <-
-             each(
-               BusProxy.objects(workload, settings, config, workload.environment_type),
-               &applied(conn, &1, @reason)
-             ),
-           do: applied(conn, BusProxy.workload_policy(workload), @reason)
+      objects_applied(conn, workload, settings, config)
     end
+  end
+
+  defp objects_applied(conn, workload, settings, config) do
+    objects =
+      BusProxy.objects(workload, settings, config, workload.environment_type) ++
+        [BusProxy.workload_policy(workload)]
+
+    each(objects, &applied(conn, &1, @reason))
   end
 
   defp nats_read({:ok, value}), do: {:ok, value}
@@ -167,19 +215,25 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:ok, Users.issue(account, user_name(workload), rights, now)}
 
       {:revoke, public_key} ->
-        case Accounts.revoke(conn, environment, public_key, now) do
-          :ok -> {:ok, Users.issue(account, user_name(workload), rights, now)}
-          {:error, message} -> {:error, @reason, message}
-        end
+        conn
+        |> Accounts.revoke(environment, public_key, now)
+        |> issued_after_revocation(account, {workload, rights, now})
     end
   end
+
+  # A narrowing that the account has no room to revoke waits, the wider user kept.
+  defp issued_after_revocation(:ok, account, {workload, rights, now}),
+    do: {:ok, Users.issue(account, user_name(workload), rights, now)}
+
+  defp issued_after_revocation({_refused, message}, _account, _issuing),
+    do: {:error, @reason, message}
 
   defp user_name(%{application: application, environment: environment}),
     do: "ehos-bus-proxy:#{environment}/#{application}"
 
   # The user the proxy's configuration holds, with what its JWT says, or nil when there is none it
   # can read.
-  defp current_user(conn, workload) do
+  defp current_user(conn, workload, reason) do
     case Kube.current().get(conn, "v1", "Secret", BusProxy.namespace(), BusProxy.name(workload)) do
       {:ok, secret} ->
         {:ok, held_user(secret)}
@@ -188,7 +242,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:ok, nil}
 
       {:error, error} ->
-        {:error, @reason, "Secret #{BusProxy.name(workload)}: #{describe(error)}"}
+        {:error, reason, "Secret #{BusProxy.name(workload)}: #{describe(error)}"}
     end
   end
 
@@ -203,49 +257,59 @@ defmodule Ehos.Operator.DeploymentController.Bus do
     end
   end
 
-  defp user_revoked(_conn, _workload, nil, _reason), do: :ok
+  # The configuration is applied first and removed last, so a proxy with none has nothing left:
+  # one read, on a pass that finds nothing to remove.
+  defp proxy_removed(_conn, _workload, nil, _reason), do: :ok
 
-  defp user_revoked(conn, workload, _nats, reason) do
-    with {:ok, current} <- current_user(conn, workload) |> reasoned(reason),
-         {:ok, environment} <- environment(conn, workload, current, reason) do
-      revoke_held(conn, environment, current, reason)
+  defp proxy_removed(conn, workload, %{claims: claims}, reason) do
+    with :ok <- revoked_with(conn, workload, claims.public_key, reason),
+         do: objects_removed(conn, workload, reason)
+  end
+
+  defp revoked_with(conn, workload, public_key, reason) do
+    case Target.object(conn, workload.environment) do
+      # Gone, and its account with it.
+      {:ok, nil} ->
+        :ok
+
+      {:ok, environment} ->
+        conn
+        |> Accounts.revoke(environment, public_key, DateTime.utc_now())
+        |> removal_revoked(workload, reason)
+
+      {:error, _given, message} ->
+        {:error, reason, message}
     end
   end
 
-  defp environment(_conn, _workload, nil, _reason), do: {:ok, nil}
+  # A full account does not keep a proxy that goes: its user expires within 30 days.
+  defp removal_revoked(:ok, _workload, _reason), do: :ok
 
-  defp environment(conn, workload, _current, reason),
-    do: Target.object(conn, workload.environment) |> reasoned(reason)
+  defp removal_revoked({:full, message}, workload, _reason) do
+    Logger.warning(
+      "The bus proxy of #{workload.application} in #{workload.environment} goes with its user " <>
+        "not revoked: #{message}"
+    )
 
-  defp revoke_held(_conn, nil, _current, _reason), do: :ok
-  defp revoke_held(_conn, _environment, nil, _reason), do: :ok
-
-  defp revoke_held(conn, environment, %{claims: claims}, reason) do
-    case Accounts.revoke(conn, environment, claims.public_key, DateTime.utc_now()) do
-      :ok -> :ok
-      {:error, message} -> {:error, reason, message}
-    end
+    :ok
   end
 
-  defp reasoned({:ok, value}, _reason), do: {:ok, value}
-  defp reasoned({:error, _given, message}, reason), do: {:error, reason, message}
+  defp removal_revoked({:error, message}, _workload, reason), do: {:error, reason, message}
 
-  # The proxy first, so no pod runs on without its rule, then its rule, address and configuration;
-  # then the workload's rule to it.
-  defp removed(conn, workload, reason) do
-    namespace = BusProxy.namespace()
+  # The proxy first, so no pod runs on without its rule, then its rule, address and configuration.
+  defp objects_removed(conn, workload, reason) do
     labels = Workload.labels(workload)
 
-    with :ok <-
-           each(BusProxy.kinds(), fn {api_version, kind} ->
-             with {:ok, objects} <- listed(conn, api_version, kind, namespace, labels, reason) do
-               each(
-                 objects,
-                 &deleted(conn, api_version, kind, namespace, &1["metadata"]["name"], reason)
-               )
-             end
-           end) do
-      policy_removed(conn, workload, reason)
+    each(BusProxy.kinds(), fn {api_version, kind} ->
+      kind_removed(conn, {api_version, kind}, labels, reason)
+    end)
+  end
+
+  defp kind_removed(conn, {api_version, kind}, labels, reason) do
+    namespace = BusProxy.namespace()
+
+    with {:ok, objects} <- listed(conn, api_version, kind, namespace, labels, reason) do
+      each(objects, &deleted(conn, api_version, kind, namespace, &1["metadata"]["name"], reason))
     end
   end
 

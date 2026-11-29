@@ -51,7 +51,7 @@ defmodule Ehos.Operator.Workload do
 
   alias Ehos.Cluster.{Quantity, Room, SecretStore}
   alias Ehos.Cluster.V1Alpha1.EhosDeployment
-  alias Ehos.Operator.{Binding, Environment}
+  alias Ehos.Operator.{Binding, BusProxy, Environment}
 
   # An address's host's first label, and the uid of the namespace of the environment it was made
   # for, by which it is found again and no environment made again under its name is given it.
@@ -1167,7 +1167,7 @@ defmodule Ehos.Operator.Workload do
   # D-206, D-56: a workload that publishes or subscribes is given its bus proxy's address, where
   # the installation runs events.
   defp bus(%__MODULE__{events: true} = workload, %{events: %{}}),
-    do: [value("EHOS_BUS_URL", Ehos.Operator.BusProxy.url(workload))]
+    do: [value("EHOS_BUS_URL", BusProxy.url(workload))]
 
   defp bus(_workload, _settings), do: []
 
