@@ -23,9 +23,10 @@ defmodule Ehos.BusProxy do
 
   alias Ehos.BusProxy.{Config, Nats, Proxy, Router, Settings}
 
-  # How many publishes are served at once: each may hold a body of about 26 MiB while it is
-  # checked, and the proxy's memory is sized for this many.
-  @max_publishing 4
+  # How many publishes are served at once. Each may hold a body of about 26 MiB while it is
+  # checked: decoding the worst one the bounds admit (13 million numbers in one list) took 2
+  # seconds and left about 360 MB live, so the proxy's memory is sized for one.
+  @max_publishing 1
 
   @doc "Starts the bus proxy's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -60,6 +61,7 @@ defmodule Ehos.BusProxy do
 
     proxy = %Proxy{
       config: settings.config,
+      inbox_prefix: Config.inbox_prefix(settings.config),
       connection: connection,
       polls: polls,
       publishing: :atomics.new(1, signed: true),

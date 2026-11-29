@@ -33,7 +33,7 @@ defmodule Ehos.BusProxyTest do
     assert Keyword.fetch!(connection.ssl_opts, :verify) == :verify_peer
     assert Keyword.fetch!(connection.ssl_opts, :cacerts) == [settings.config.ca]
 
-    assert {Router, %Proxy{connection: Ehos.BusProxy.Connection, max_publishing: 4}} =
+    assert {Router, %Proxy{connection: Ehos.BusProxy.Connection, max_publishing: 1}} =
              Keyword.fetch!(bandit, :plug)
 
     assert Keyword.fetch!(bandit, :port) == 9090

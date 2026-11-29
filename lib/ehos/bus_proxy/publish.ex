@@ -1,10 +1,12 @@
 defmodule Ehos.BusProxy.Publish do
+  @max_messages 100
+
   @moduledoc """
   Publishes a batch of an application's messages to JetStream, once each is checked against what is
   approved for the application in its environment (D-206, D-210).
 
   The batch is refused whole, before anything is published, as an error a new try does not
-  correct: when it holds no message or more than #{100}, when a message cannot be read, when a name
+  correct: when it holds no message or more than #{@max_messages}, when a message cannot be read, when a name
   is not approved for the application, when a payload carries a field not approved for its name,
   and when a message, its payload and headers as NATS carries them, is over 256 KiB. Otherwise
   every message is published at once, with `Nats-Msg-Id` set to its id, and the batch is published
@@ -15,7 +17,6 @@ defmodule Ehos.BusProxy.Publish do
 
   alias Ehos.BusProxy.{Nats, Proxy}
 
-  @max_messages 100
   @max_message_bytes 256 * 1024
   # The longest id, key or correlation a message may carry, each a NATS header's value.
   @max_header_bytes 512
@@ -124,7 +125,8 @@ defmodule Ehos.BusProxy.Publish do
         {:ok, fields}
 
       :error ->
-        {:refused, 403, "not_approved", "#{name} is not approved for this application here"}
+        {:refused, 403, "not_approved",
+         "#{Proxy.shown(name)} is not approved for this application here"}
     end
   end
 
@@ -137,7 +139,8 @@ defmodule Ehos.BusProxy.Publish do
         :ok
 
       [field | _rest] ->
-        {:refused, 403, "not_approved", "the field #{inspect(field)} is not approved for #{name}"}
+        {:refused, 403, "not_approved",
+         "the field #{inspect(Proxy.shown(field))} is not approved for #{name}"}
     end
   end
 
@@ -186,6 +189,13 @@ defmodule Ehos.BusProxy.Publish do
 
   defp unavailable({:ok, {:error, :no_responders}}, subject),
     do: {:refused, 503, "unavailable", "no stream takes #{subject} yet"}
+
+  defp unavailable({:ok, {:error, :too_large}}, subject),
+    do:
+      {:refused, 413, "too_large", "a message of #{subject} is larger than the NATS server takes"}
+
+  defp unavailable({:ok, {:error, :refused}}, subject),
+    do: {:refused, 503, "unavailable", "NATS refused to send a message of #{subject}"}
 
   defp unavailable({:ok, {:error, _failure}}, _subject),
     do:

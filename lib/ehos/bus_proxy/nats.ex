@@ -7,7 +7,7 @@ defmodule Ehos.BusProxy.Nats do
   """
 
   @typedoc "Why an operation got no answer."
-  @type failure :: :timeout | :no_responders | :not_connected | :refused
+  @type failure :: :timeout | :no_responders | :not_connected | :refused | :too_large
 
   @typedoc "A NATS header, its name in lower case."
   @type header :: {String.t(), String.t()}
@@ -35,8 +35,8 @@ defmodule Ehos.BusProxy.Nats do
   @doc """
   Sends `body` with `headers` on `subject` and answers the body of the reply; or a `t:failure/0`:
   `:timeout` when none comes within `timeout` milliseconds, `:no_responders` when nothing listens on
-  the subject, `:not_connected` when the connection is not there, `:refused` when it refuses to
-  send.
+  the subject, `:not_connected` when the connection is not there, `:too_large` when the message is
+  larger than the server takes, `:refused` when the connection refuses to send it otherwise.
   """
   @callback request(
               connection :: atom(),
@@ -93,6 +93,7 @@ defmodule Ehos.BusProxy.NatsImpl do
       {:ok, %{status: "503"}} -> {:error, :no_responders}
       {:ok, %{body: reply}} -> {:ok, reply}
       {:error, reason} when reason in [:timeout, :no_responders] -> {:error, reason}
+      {:error, :max_payload_exceeded} -> {:error, :too_large}
       {:error, _other} -> {:error, :refused}
     end
   catch

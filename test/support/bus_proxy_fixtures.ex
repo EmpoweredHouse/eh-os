@@ -55,12 +55,15 @@ defmodule Ehos.BusProxyFixtures do
     polls = :"bus_proxy_polls_#{System.unique_integer([:positive])}"
     ExUnit.Callbacks.start_supervised!({Registry, keys: :unique, name: polls})
 
+    config = config(overrides)
+
     %Proxy{
-      config: config(overrides),
+      config: config,
+      inbox_prefix: Config.inbox_prefix(config),
       connection: :bus_proxy_test_connection,
       polls: polls,
       publishing: :atomics.new(1, signed: true),
-      max_publishing: 4
+      max_publishing: 1
     }
   end
 

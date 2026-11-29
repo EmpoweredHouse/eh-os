@@ -8,17 +8,24 @@ defmodule Ehos.BusProxy.Router do
     * `GET /health/live` — 200 while the node runs;
     * `GET /health/ready` — 200 while the proxy is connected to NATS, 503 before.
 
-  Every body is JSON. A refusal is `{"error": {"reason": …, "message": …}}`, its status a 4xx for an
-  error a new try does not correct and 503 for one it does. A body longer than its route takes is
-  refused unread, with 413; a publish beyond those the proxy serves at once, with 503.
+  The body of each call is JSON, as is each answer but a probe's. A refusal is
+  `{"error": {"reason": …, "message": …}}`, its status a 4xx for an error a new try does not correct
+  and 503 for one it does. A body longer than its route takes is refused with 413 once that much
+  was read, one nested deeper than 32 levels with 400 before it is decoded, and one that does not
+  arrive within 30 seconds with 503; a publish beyond those the proxy serves at once, with 503.
   """
 
   use Plug.Router, copy_opts_to_assign: :proxy
 
-  alias Ehos.BusProxy.{Consume, Nats, Proxy, Publish}
+  alias Ehos.BusProxy.{Consume, Depth, Nats, Proxy, Publish}
 
   # A fetch or an acknowledgement is a few names.
   @small_body 64 * 1024
+  # How long a body may take to arrive, and how much of it is read at a time.
+  @body_ms 30_000
+  @piece 1_048_576
+  # A message's payload is a JSON object of fields, inside the batch's object and list.
+  @max_depth 32
 
   plug :match
   plug :dispatch
@@ -67,27 +74,65 @@ defmodule Ehos.BusProxy.Router do
   defp served(conn, limit, fun) do
     case body(conn, limit) do
       {:ok, decoded, conn} -> answer(conn, fun.(decoded))
-      {:refused, conn, refusal} -> refused(conn, refusal)
+      {:refused, nil, refusal} -> conn |> close() |> refused(refusal)
+      {:refused, read, refusal} -> refused(read, refusal)
     end
   end
+
+  # A body read only in part leaves the connection unusable for another request.
+  defp close(conn), do: put_resp_header(conn, "connection", "close")
 
   defp body(conn, limit) do
-    case Plug.Conn.read_body(conn, length: limit, read_length: min(limit, 1_048_576)) do
-      {:ok, body, conn} ->
-        decoded(conn, body)
-
-      {:more, _partial, conn} ->
-        {:refused, conn, too_large(limit)}
-
-      {:error, _reason} ->
-        {:refused, conn, {:refused, 400, "invalid", "the body could not be read"}}
-    end
+    deadline = System.monotonic_time(:millisecond) + @body_ms
+    read(conn, limit, deadline, {[], 0})
   end
 
+  # A body is read in pieces, all within one deadline, so a client that sends slowly holds the
+  # proxy, and a publish's place among those served at once, for no longer.
+  defp read(conn, limit, deadline, {taken, size}) do
+    remaining = max(deadline - System.monotonic_time(:millisecond), 1)
+
+    conn
+    |> Plug.Conn.read_body(length: @piece, read_length: @piece, read_timeout: remaining)
+    |> piece(limit, deadline, {taken, size})
+  end
+
+  defp piece({:ok, data, conn}, limit, _deadline, {taken, size}) do
+    if size + byte_size(data) > limit,
+      do: {:refused, conn, too_large(limit)},
+      else: decoded(conn, IO.iodata_to_binary([taken, data]))
+  end
+
+  defp piece({:more, data, conn}, limit, deadline, {taken, size}) do
+    size = size + byte_size(data)
+
+    if size > limit,
+      do: {:refused, conn, too_large(limit)},
+      else: read(conn, limit, deadline, {[taken, data], size})
+  end
+
+  defp piece({:error, :timeout}, _limit, _deadline, _taken) do
+    {:refused, nil,
+     {:refused, 503, "unavailable",
+      "the body did not arrive within #{div(@body_ms, 1000)} seconds; try again"}}
+  end
+
+  defp piece({:error, _reason}, _limit, _deadline, _taken),
+    do: {:refused, nil, {:refused, 400, "invalid", "the body could not be read"}}
+
+  # The depth is bounded before the body is decoded: a body of the largest size nested deeply
+  # takes gigabytes to decode.
   defp decoded(conn, body) do
-    case Jason.decode(body) do
-      {:ok, decoded} -> {:ok, decoded, conn}
-      {:error, _reason} -> {:refused, conn, {:refused, 400, "invalid", "the body is not JSON"}}
+    with true <- Depth.within?(body, @max_depth),
+         {:ok, decoded} <- Jason.decode(body) do
+      {:ok, decoded, conn}
+    else
+      false ->
+        {:refused, conn,
+         {:refused, 400, "invalid", "the body nests deeper than #{@max_depth} levels"}}
+
+      {:error, _reason} ->
+        {:refused, conn, {:refused, 400, "invalid", "the body is not JSON"}}
     end
   end
 

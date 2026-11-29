@@ -115,6 +115,29 @@ defmodule Ehos.BusProxy.PublishTest do
              refusal(400, "invalid", "the body is not JSON")
   end
 
+  test "refuses a body nested deeper than 32 levels before it decodes it", c do
+    deep = put_in(message("1"), ["payload", "total"], nested(31))
+
+    assert post(c.proxy, "/v1/publish", %{"messages" => [deep]}) ==
+             refusal(400, "invalid", "the body nests deeper than 32 levels")
+
+    # 1,000,000 levels, which would take hundreds of megabytes to decode.
+    body = String.duplicate("[", 1_000_000) <> String.duplicate("]", 1_000_000)
+
+    assert post_raw(c.proxy, "/v1/publish", body) ==
+             refusal(400, "invalid", "the body nests deeper than 32 levels")
+  end
+
+  test "shows no more than the start of a long name it refuses", c do
+    name = "billing." <> String.duplicate("x", 100_000) <> ".v1"
+
+    assert {403, %{"error" => %{"message" => message}}} =
+             post(c.proxy, "/v1/publish", %{"messages" => [%{message("1") | "name" => name}]})
+
+    assert message ==
+             "message 0: #{String.slice(name, 0, 64)}… is not approved for this application here"
+  end
+
   test "answers an error a new try corrects when no stream takes the name or NATS does not answer",
        c do
     batch = %{"messages" => [message("1")]}
@@ -149,6 +172,21 @@ defmodule Ehos.BusProxy.PublishTest do
 
     assert :atomics.get(c.proxy.publishing, 1) == c.proxy.max_publishing
   end
+
+  test "refuses a message larger than the NATS server takes, as an error a new try does not correct",
+       c do
+    mock_request({:error, :too_large})
+
+    assert post(c.proxy, "/v1/publish", %{"messages" => [message("1")]}) ==
+             refusal(
+               413,
+               "too_large",
+               "a message of billing.invoice_issued.v1 is larger than the NATS server takes"
+             )
+  end
+
+  defp nested(0), do: []
+  defp nested(depth), do: [nested(depth - 1)]
 
   defp message(n) do
     %{

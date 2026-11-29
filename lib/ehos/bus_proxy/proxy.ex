@@ -8,16 +8,18 @@ defmodule Ehos.BusProxy.Proxy do
 
   alias Ehos.BusProxy.Config
 
-  @enforce_keys [:config, :connection, :polls, :publishing, :max_publishing]
+  @enforce_keys [:config, :inbox_prefix, :connection, :polls, :publishing, :max_publishing]
   @derive {Inspect, only: [:connection, :polls, :max_publishing]}
   defstruct @enforce_keys
 
   @typedoc """
-  The configuration; the connection's registered name; the polls' registry; an `:atomics` counter
+  The configuration; the prefix of the user's inbox (`Ehos.BusProxy.Config.inbox_prefix/1`); the
+  connection's registered name; the polls' registry; an `:atomics` counter
   of the publishes being served, and how many may be served at once.
   """
   @type t :: %__MODULE__{
           config: Config.t(),
+          inbox_prefix: String.t(),
           connection: atom(),
           polls: atom(),
           publishing: :atomics.atomics_ref(),
@@ -29,4 +31,15 @@ defmodule Ehos.BusProxy.Proxy do
   of 4xx is an error a new try does not correct, 503 one it does (D-210).
   """
   @type refusal :: {:refused, 400..599, String.t(), String.t()}
+
+  # The longest a name a client sent is shown in a refusal.
+  @shown_bytes 255
+
+  @doc """
+  `text`, a name a client sent, as a refusal shows it: whole up to #{@shown_bytes} bytes, and its first
+  64 characters, marked as cut, past that, so a refusal never echoes a long body.
+  """
+  @spec shown(String.t()) :: String.t()
+  def shown(text) when byte_size(text) <= @shown_bytes, do: text
+  def shown(text), do: String.slice(text, 0, 64) <> "…"
 end

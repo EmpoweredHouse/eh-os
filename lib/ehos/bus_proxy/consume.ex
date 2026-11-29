@@ -25,12 +25,10 @@ defmodule Ehos.BusProxy.Consume do
   @max_messages 100
   @max_wait_ms 30_000
   @default_messages 10
-  # How long the proxy waits for NATS to answer beyond the wait it asked for.
+  # How long the proxy waits for JetStream's status beyond the wait it asked for.
   @margin_ms 1_000
   @timeout 5_000
   @max_ack_bytes 512
-  # One token of a subject, with no wildcard.
-  @token ~r/\A[A-Za-z0-9_-]+\z/
 
   @doc "The longest a fetch may wait, in milliseconds."
   @spec max_wait_ms() :: pos_integer()
@@ -68,6 +66,8 @@ defmodule Ehos.BusProxy.Consume do
   defp acknowledged(proxy, subject) do
     case Nats.current().request(proxy.connection, subject, "+ACK", [], @timeout) do
       {:ok, _reply} -> {:ok, %{}}
+      # The consumer is gone, as its grant was dropped, and its messages with it.
+      {:error, :no_responders} -> {:ok, %{}}
       {:error, _failure} -> unavailable()
     end
   end
@@ -95,7 +95,7 @@ defmodule Ehos.BusProxy.Consume do
 
       :error ->
         {:refused, 403, "not_granted",
-         "#{consumer} is not granted #{name} for this application here"}
+         "#{Proxy.shown(consumer)} is not granted #{Proxy.shown(name)} for this application here"}
     end
   end
 
@@ -104,15 +104,17 @@ defmodule Ehos.BusProxy.Consume do
       {:ok, _owner} ->
         :ok
 
+      # Another pod of the application, or a poll its client gave up on, holds it: it ends within
+      # the wait it asked for.
       {:error, {:already_registered, _owner}} ->
-        {:refused, 409, "busy",
-         "a fetch for this consumer and name is already in progress; one is served at a time"}
+        {:refused, 503, "busy",
+         "a fetch for this consumer and name is already in progress; try again"}
     end
   end
 
   defp pulled(proxy, durable, batch, wait) do
     nats = Nats.current()
-    inbox = Config.inbox_prefix(proxy.config) <> "fetch." <> unique()
+    inbox = proxy.inbox_prefix <> "fetch." <> unique()
 
     case nats.subscribe(proxy.connection, inbox) do
       {:ok, subscription} ->
@@ -147,8 +149,8 @@ defmodule Ehos.BusProxy.Consume do
 
     case Nats.current().publish(proxy.connection, subject, Jason.encode!(request), inbox) do
       :ok ->
-        deadline = System.monotonic_time(:millisecond) + wait + @margin_ms + @timeout
-        collected(subscription, request["batch"], deadline, [])
+        bound = if wait == 0, do: @timeout, else: wait + @margin_ms
+        collected(subscription, request["batch"], System.monotonic_time(:millisecond) + bound, [])
 
       {:error, _not_connected} ->
         {:error, :unavailable}
@@ -156,7 +158,8 @@ defmodule Ehos.BusProxy.Consume do
   end
 
   # JetStream ends a pull that delivered fewer than asked with a status: 404 or 408 when there
-  # is nothing more, 409 when it cannot serve it, 503 when no consumer answers.
+  # is nothing more, 409 when it cannot serve it, 503 when no consumer answers. A pull that brings
+  # neither a message nor a status by its deadline was not answered.
   defp collected(_subscription, 0, _deadline, taken), do: {:ok, Enum.reverse(taken)}
 
   defp collected(subscription, left, deadline, taken) do
@@ -175,7 +178,7 @@ defmodule Ehos.BusProxy.Consume do
       {:msg, %{sid: ^subscription} = message} ->
         collected(subscription, left - 1, deadline, [message | taken])
     after
-      wait -> {:ok, Enum.reverse(taken)}
+      wait -> if taken == [], do: {:error, :unavailable}, else: {:ok, Enum.reverse(taken)}
     end
   end
 
@@ -231,18 +234,18 @@ defmodule Ehos.BusProxy.Consume do
        "an acknowledgement is the ack of a message this proxy handed out"}
 
   # NATS writes `$JS.ACK.<stream>.<consumer>.<delivered>.<stream seq>.<consumer seq>.<time>.<pending>`,
-  # or, with a domain and an account's hash before the stream, 11 or 12 tokens.
+  # or, with a domain and an account's hash before the stream and a token after, 12 tokens.
   defp own_ack(consumers, subject) do
     tokens = String.split(subject, ".")
 
     pair =
       case tokens do
         ["$JS", "ACK", stream, durable, _, _, _, _, _] -> {stream, durable}
-        ["$JS", "ACK", _domain, _hash, stream, durable, _, _, _, _, _ | _] -> {stream, durable}
+        ["$JS", "ACK", _domain, _hash, stream, durable, _, _, _, _, _, _] -> {stream, durable}
         _other -> nil
       end
 
-    if pair != nil and Enum.all?(Enum.drop(tokens, 2), &Regex.match?(@token, &1)) and
+    if pair != nil and Enum.all?(Enum.drop(tokens, 2), &Config.token?/1) and
          Enum.any?(consumers, fn {_key, d} -> {d.stream, d.durable} == pair end),
        do: :ok,
        else:

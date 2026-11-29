@@ -18,7 +18,9 @@ defmodule Ehos.BusProxy.Config do
 
   A name listed twice holds the fields of both, as during a rollout the operator writes the union of
   the old and the new version's. The user's seed is kept in a function, and neither it nor the JWT
-  shows when the configuration is inspected, so neither reaches a log through a crash.
+  shows when the configuration is inspected, so neither reaches a log through a crash. The JWT,
+  which alone signs no connection, is a plain value in the connection's start options, as gnat
+  takes it.
   """
 
   @enforce_keys [
@@ -195,5 +197,8 @@ defmodule Ehos.BusProxy.Config do
     do: {:error, "each consumer must hold consumer, name, stream and durable, each a string"}
 
   defp subject?(name), do: Regex.match?(@subject, name)
-  defp token?(name), do: Regex.match?(@token, name)
+
+  @doc "Whether `text` is one token of a NATS subject: letters, digits, `_` and `-`, no wildcard."
+  @spec token?(String.t()) :: boolean()
+  def token?(text), do: Regex.match?(@token, text)
 end

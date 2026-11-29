@@ -83,6 +83,15 @@ defmodule Ehos.BusProxy.ConsumeTest do
 
     assert {403, %{"error" => %{"reason" => "not_granted"}}} =
              fetch(c.proxy, %{"name" => "office.refund_voided.v1"})
+
+    long = String.duplicate("x", 10_000)
+
+    assert fetch(c.proxy, %{"consumer" => long}) ==
+             refusal(
+               403,
+               "not_granted",
+               "#{String.duplicate("x", 64)}… is not granted office.refund_paid.v1 for this application here"
+             )
   end
 
   test "refuses a wait over 30 seconds and a batch over 100 messages", c do
@@ -109,9 +118,9 @@ defmodule Ehos.BusProxy.ConsumeTest do
 
     assert fetch(c.proxy, %{}) ==
              refusal(
-               409,
+               503,
                "busy",
-               "a fetch for this consumer and name is already in progress; one is served at a time"
+               "a fetch for this consumer and name is already in progress; try again"
              )
 
     send(poll.pid, :done)
@@ -162,6 +171,14 @@ defmodule Ehos.BusProxy.ConsumeTest do
     expect(NatsMock, :subscribe, fn _connection, _inbox -> {:error, :not_connected} end)
 
     assert fetch(c.proxy, %{}) == refusal(503, "unavailable", "NATS did not answer; try again")
+
+    # A pull that brings neither a message nor a status by its deadline.
+    mock_subscribe(c.inbox)
+    mock_unsubscribe()
+    expect(NatsMock, :publish, fn _connection, @next, _request, _inbox -> :ok end)
+
+    assert fetch(c.proxy, %{"wait_ms" => 0}) ==
+             refusal(503, "unavailable", "NATS did not answer; try again")
   end
 
   test "passes an acknowledgement of its own consumers to NATS, once NATS confirms it", c do
@@ -173,6 +190,7 @@ defmodule Ehos.BusProxy.ConsumeTest do
     assert post(c.proxy, "/v1/ack", %{"ack" => ack("1")}) == {200, %{}}
 
     domain = "$JS.ACK.hub.ACCHASH.office.#{@durable}.1.7.7.1700000000000000000.0.token"
+
     expect(NatsMock, :request, fn _connection, ^domain, "+ACK", [], 5_000 -> {:ok, ""} end)
 
     assert post(c.proxy, "/v1/ack", %{"ack" => domain}) == {200, %{}}
@@ -193,6 +211,9 @@ defmodule Ehos.BusProxy.ConsumeTest do
           "$JS.ACK.office.office_sother.1.7.7.1700000000000000000.0",
           "$JS.ACK.billing.#{@durable}.1.7.7.1700000000000000000.0",
           "$JS.ACK.office.#{@durable}.*.7.7.1700000000000000000.0",
+          # Another consumer's pair first, this proxy's where an 11-token form would read it.
+          "$JS.ACK.office.office_sother.office.#{@durable}.1.1.1.1.1",
+          "$JS.ACK.hub.ACCHASH.office.#{@durable}.1.7.7.1700000000000000000.0.token.more",
           "$JS.ACK.office.#{@durable}"
         ] do
       assert post(c.proxy, "/v1/ack", %{"ack" => ack}) ==
