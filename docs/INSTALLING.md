@@ -1547,30 +1547,45 @@ the copy go in with the CLI (`op item create`, `op document create`).
 ### Get in when no installation administrator is left
 
 If no installation administrator is left, the company that owns the installation gets in through
-its cloud project. It needs no installation administrator and not the company that built the
-installation. This section is for GCP. On AWS, Oracle and OVHcloud, a new SSH key makes the server
-again.
+its cloud account. It needs no installation administrator and not the company that built the
+installation. This section is for GCP, and for Oracle Cloud on a server made with EHOS 0.34.0 or
+later. On AWS, OVHcloud and an older Oracle Cloud server, a new SSH key makes the server again.
 
 Prerequisites:
 
-- A sign-in to the GCP project with a role that changes its roles, such as Owner.
+- On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
+- On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
+  `oci` command with an API key of your own.
 - From the password manager of the company: a copy of `~/.ehos/<installation>/`, the state
   passphrase, and the token of the machine account that the cluster pulls images with.
 
-1. In the project, remove every role of each person who left and of the company that built the
-   installation. Look also at the roles on each service account, and on the folder or organization
-   above the project. List the keys of each service account, and delete each key that nobody
-   accounts for.
-2. Read the audit log of the project since they left:
+1. Remove the access to the cloud account of each person who left and of the company that built
+   the installation:
+   - On GCP, remove every role in the project. Look also at the roles on each service account, and
+     on the folder or organization above the project. List the keys of each service account, and
+     delete each key that nobody accounts for.
+   - On Oracle Cloud, remove each of them from the groups of the tenancy, and delete their API
+     keys, auth tokens and customer secret keys. Read the policies of the tenancy, and delete each
+     statement that gives them access by another group or a dynamic group.
+2. Read the audit log of the account since they left. On GCP:
 
    ```bash
    gcloud logging read 'logName="projects/<project>/logs/cloudaudit.googleapis.com%2Factivity" AND timestamp>="<date>"' \
      --project <project> --format 'table(timestamp, protoPayload.authenticationInfo.principalEmail, protoPayload.methodName, protoPayload.resourceName)'
    ```
 
-   Look for changes to the metadata of the instance `ehos-<installation>` and to its firewall, and
-   for snapshots, disk images and machine images, and to whom they were shared. A copy of the disk
-   reads every secret. Delete each copy that you do not need, and replace the secrets that people
+   On Oracle Cloud:
+
+   ```bash
+   oci audit event list --compartment-id <tenancy OCID> --start-time <date> --end-time <now> \
+     --all --query 'data[].{time:"event-time", who:data."identity"."principal-name", what:"event-type", on:data."resource-name"}' \
+     --output table
+   ```
+
+   Look for changes to the metadata of the instance `ehos-<installation>` and to its firewall (the
+   security list on Oracle Cloud), and for snapshots, boot volume backups and clones, disk images
+   and machine images, and to whom they were shared or exported. A copy of the disk reads every
+   secret. Delete each copy that you do not need, and replace the secrets that people
    supplied if a copy left the project.
 3. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
 4. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
@@ -1582,7 +1597,8 @@ Prerequisites:
      --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name>
    ```
 
-   The server keeps its disk and its address. The report shows your name. The old provisioning key
+   The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
+   on the server adds your key within 1 minute, and `up` waits for it. The old provisioning key
    leaves the metadata of the instance, but it logs in from the line of an installation
    administrator, or from `shared`, until step 6 removes it. SSH admits your address only. If `up`
    stops after the apply, run it again with the same options.
@@ -1604,13 +1620,13 @@ Prerequisites:
 8. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
    that the cluster pulls with, and OpenBao.
 
-You stay an installation administrator with the provisioning key, and `admin remove` refuses to
-remove you while your key is the provisioning key. Keep the key in the password manager of the
+You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
+to remove you while your key is the provisioning key. Keep the key in the password manager of the
 company: it is the way in next time.
 
 Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
-server. You can still get root on it. Put your key in the metadata of the instance in place of the
-old one, and admit your address:
+server. You can still get root on it. On GCP, put your key in the metadata of the instance in place
+of the old one, and admit your address:
 
 ```bash
 gcloud compute instances add-metadata ehos-<installation> --zone <zone> --project <project> \
@@ -1625,6 +1641,19 @@ The user `ubuntu` has `sudo`. Read the rest of the metadata with
 expect. The installation administrators who left still log in with the keys on their lines in
 `/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand. An `up`
 from a copy found later puts the old provisioning key back.
+
+On Oracle Cloud, put your key in the extended metadata of the instance. In the console of Oracle
+Cloud, add an ingress rule for TCP port 22 from `<your address>/32` to the security list
+`ehos-<installation>`. Then log in within 1 minute:
+
+```bash
+oci compute instance update --instance-id <instance OCID> --force \
+  --extended-metadata "{\"ehos-provisioning-key\": \"$(cat ~/.ssh/<installation>_owner.pub)\"}"
+ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
+```
+
+The timer adds the key on a line `ehos-provisioning-key`. Delete the lines of the people who left
+by hand, as on GCP.
 
 ### Backing up and restoring OpenBao
 
