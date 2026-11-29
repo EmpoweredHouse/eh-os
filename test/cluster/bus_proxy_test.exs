@@ -5,9 +5,10 @@ defmodule Ehos.Cluster.BusProxyTest do
   # or a batch over 100 messages is refused whole; a fetch for a consumer not held, a second poll on
   # one consumer, a wait over 30 seconds and an acknowledgement of another consumer are refused.
   #
-  # Step 10 runs a proxy per application; until then both proxies run in the operator's container,
-  # which reaches NATS, with a user of the environment's account each, issued here with the rights
-  # step 10 gives them. Async: its environment and deployments are its own.
+  # Both proxies run in the operator's container, which reaches NATS and the test's calls, each with
+  # a user of the environment's account issued here with the rights the operator gives a proxy; the
+  # proxies the operator runs, their rule and their users are bus_proxies_test.exs's. Async: its
+  # environment and deployments are its own.
   use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-206"
