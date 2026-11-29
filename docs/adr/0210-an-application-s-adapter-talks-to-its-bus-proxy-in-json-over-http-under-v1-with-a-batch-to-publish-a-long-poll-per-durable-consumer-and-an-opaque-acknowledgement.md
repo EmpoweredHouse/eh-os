@@ -70,17 +70,18 @@ complete in one response, and the proxy's only state is the poll it is serving.
 - **Fetch.** `POST /v1/fetch` carries an engine consumer, one name it takes, at most how many
   messages (1 to 100) and how long to wait (0 to 30 000 ms). It answers as soon as there is at least
   one message, or with none when the wait ends. A second fetch for the same engine consumer and name
-  while one is served is refused, so the polls held are at most the durable consumers the operator
-  made.
+  while one is served is refused, as an error a new try corrects, so the polls held are at most the
+  durable consumers the operator made.
 - **Acknowledge.** Each delivered message carries `ack`, a string the adapter treats as opaque and
   sends back in `POST /v1/ack`. The proxy checks it names one of its own durable consumers before
   it passes it to NATS, and answers once NATS confirms. A message never acknowledged is delivered
   again after NATS's acknowledgement wait.
 - **Errors.** Every refusal is `{"error": {"reason": "...", "message": "..."}}`. A status of `4xx`
   is an error a new try does not correct: `400` a request it cannot read or outside a bound, `403`
-  a name, a field, a consumer or an acknowledgement not granted, `409` a poll already in progress,
-  `413` a body or a message too large. `503` is an error a new try corrects: NATS does not answer,
-  no stream takes the name, or the proxy is serving as many publishes as it may at once. The adapter
+  a name, a field, a consumer or an acknowledgement not granted, `413` a body or a message too
+  large. `503` is an error a new try corrects: NATS does not answer, no stream takes the name, a
+  poll on the same durable consumer is in progress, as another pod of the application holds one,
+  or the proxy is serving as many publishes as it may at once. The adapter
   raises on `4xx` and returns `{:error, _}` on `503`, on any other `5xx` and on a lost connection.
 
 The reference is [docs/bus-proxy.md](../bus-proxy.md).
@@ -107,8 +108,8 @@ runs one loop per name.
 - Bad, because an adapter with an engine consumer of many names holds as many open polls. Mitigation:
   they are bounded by what the operator made, and the manifest bounds the names and consumers.
 - Bad, because a batch's body can be about 26 MiB, read whole before it is checked. Mitigation: the
-  proxy reads no more than that, refuses a larger body with `413`, and serves a bounded number of
-  publishes at once.
+  proxy reads no more than that within 30 seconds, refuses a body nested deeper than 32 levels
+  before it decodes it, and serves one publish at a time.
 - Neutral: the wire format is between EHOS and its own adapter; an application never calls it except
   through that adapter.
 

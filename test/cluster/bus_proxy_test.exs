@@ -10,7 +10,6 @@ defmodule Ehos.Cluster.BusProxyTest do
   # step 10 gives them. Async: its environment and deployments are its own.
   use Ehos.ClusterCase, async: true
 
-  @moduletag :tmp_dir
   @moduletag evidence: "D-206"
   @moduletag timeout: :timer.minutes(10)
 

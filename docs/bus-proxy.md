@@ -36,15 +36,14 @@ The adapter decides from the HTTP status what to do. The `message` is for a pers
 
 | Status | `reason` | What it means | What the adapter does |
 | --- | --- | --- | --- |
-| 400 | `invalid` | The proxy cannot read the request, or a value is outside its bound. | Raise. A new try gives the same answer. |
+| 400 | `invalid` | The proxy cannot read the request, a value is outside its bound, or the body nests deeper than 32 levels. | Raise. A new try gives the same answer. |
 | 403 | `not_approved` | A name or a field of a message is not approved for the application in this environment. | Raise. |
 | 403 | `not_granted` | The application is not granted this consumer or name, or the acknowledgement is not of its own consumers. | Raise. |
 | 404 | `not_found` | The path is not a route of the proxy. | Raise. |
-| 409 | `busy` | A fetch for the same consumer and name is in progress. | Raise. Run one fetch at a time for each consumer and name. |
 | 413 | `too_many` | The batch has more than 100 messages. | Raise. |
-| 413 | `too_large` | A message is larger than 256 KiB, or the body is larger than the route accepts. | Raise. |
-| 503 | `unavailable` | NATS does not answer, no stream takes the name yet, or the consumer is not there yet. | Return an error and try again later. |
-| 503 | `busy` | The proxy serves as many publishes as it can at one time. | Return an error and try again later. |
+| 413 | `too_large` | A message is larger than 256 KiB or than the NATS server accepts, or the body is larger than the route accepts. | Raise. |
+| 503 | `unavailable` | NATS does not answer, no stream takes the name yet, the consumer is not there yet, or the body did not arrive within 30 seconds. | Return an error and try again later. |
+| 503 | `busy` | The proxy serves a publish already, or a fetch for the same consumer and name. | Return an error and try again later. |
 
 A status of 4xx is an error that a new try does not correct. A status of 503, any other 5xx and a
 lost connection are errors that a new try can correct.
@@ -98,8 +97,9 @@ check, the proxy refuses the whole batch and publishes nothing.
 3. The payload in JSON, with the headers of the message, is 256 KiB or smaller. If not, the answer
    is `413 too_large`.
 
-The body of a publish is at most 100 times 260 KiB. The proxy does not read a larger body, and
-answers `413 too_large`.
+The body of a publish is at most 100 times 260 KiB. The proxy stops when it has read that much,
+and answers `413 too_large`. The proxy refuses a body that nests deeper than 32 levels before it
+decodes the body.
 
 ### What JetStream receives
 
@@ -161,7 +161,10 @@ back without a change, to acknowledge the message.
 
 If the application is not granted the consumer and the name, the answer is `403 not_granted`. The
 proxy serves one fetch at a time for each consumer and name. A second fetch for the same pair gets
-`409 busy`.
+`503 busy`, for example when two pods of the application poll the same consumer.
+
+Set the receive timeout of the HTTP client to more than `wait_ms` plus 6 seconds. The proxy answers
+within `wait_ms` plus 1 second when NATS answers, and within 5 seconds more when it does not.
 
 A message can come more than one time, and in any order. The inbox of the application drops a
 second copy by its key.
@@ -176,7 +179,8 @@ second copy by its key.
 
 The proxy sends the acknowledgement to NATS when it is for one of the durable consumers of the
 application. If not, the answer is `403 not_granted`. The proxy answers `200` with `{}` when NATS
-confirms the acknowledgement.
+confirms the acknowledgement. The proxy also answers `200` when the consumer is gone, because its
+grant was removed: NATS removed its messages with it.
 
 Acknowledge a message only after the inbox commits it. If the adapter does not acknowledge a
 message, NATS gives it again after 30 seconds.
@@ -193,7 +197,7 @@ message, NATS gives it again after 30 seconds.
 - The interface does not use TLS. A person who can read the network inside the installation can
   read the messages.
 - The proxy does not check the types or the values of the fields. It checks only their names.
-- The proxy serves at most 4 publishes at one time.
+- The proxy serves 1 publish at a time. It reads a body for at most 30 seconds.
 
 ## Background
 
