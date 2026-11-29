@@ -24,7 +24,7 @@ both accepted on 27 November 2026.
 | 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944), [#1948](https://github.com/EmpoweredHouse/eh-os/pull/1948), [#1952](https://github.com/EmpoweredHouse/eh-os/pull/1952) |
 | 7 · An account per environment, with limits | ☑ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949); [#1951](https://github.com/EmpoweredHouse/eh-os/pull/1951) |
 | 8 · Streams and durable consumers from what is in force | ☑ | [#1954](https://github.com/EmpoweredHouse/eh-os/issues/1954); [#1957](https://github.com/EmpoweredHouse/eh-os/pull/1957) |
-| 9 · The `bus-proxy` role | ◐ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959) |
+| 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
 | 10 · The operator runs a bus proxy per application and environment | ☐ | |
 | 11 · The application's adapter, and the template uses it | ☐ | |
 | 12 · The closing test | ☐ | |
@@ -42,10 +42,13 @@ CA of its own, and the operator makes and holds its keys and connects to it over
 replica that leads. Each environment has an account there, with limits, within the server's store,
 removed with the environment. In each account, the operator makes a stream per
 publishing application and a durable consumer per granted subscriber, from what is in force, and
-records a stream the server lost. No EHOS release reads v10 yet
+records a stream the server lost. EHOS's image has a `bus-proxy` role that holds an
+application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
+[D-210](../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
+decides; the operator runs none yet. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 9, the `bus-proxy` role, in [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959).
+**Next:** step 10, the operator runs a bus proxy per application and environment; its issue is not open yet.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
