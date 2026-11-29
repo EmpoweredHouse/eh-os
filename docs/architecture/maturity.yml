@@ -156,7 +156,7 @@ concepts:
     area: system
     title: What carries the events
     badge: building
-    records: [D-41, D-206]
+    records: [D-41, D-206, D-210]
     plans: [stage-17-events-between-applications.md]
     gaps: [G-16, G-14]
   dependencies-and-collisions:

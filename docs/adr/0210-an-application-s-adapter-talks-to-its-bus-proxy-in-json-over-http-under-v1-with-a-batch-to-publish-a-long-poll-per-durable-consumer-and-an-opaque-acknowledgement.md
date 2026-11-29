@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-26, D-41, D-56, D-206, "ehos_contract's EhosContract.Bus"]
 ---
 
 # D-210 · An application's adapter talks to its bus proxy in JSON over HTTP under `/v1`, with a batch to publish, a long poll per durable consumer and an opaque acknowledgement
 
-*Proposed, 29 November 2026,* under [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959).
+*Accepted, 29 November 2026,* by Emil, under [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959).
 
 ## Context and problem statement
 
