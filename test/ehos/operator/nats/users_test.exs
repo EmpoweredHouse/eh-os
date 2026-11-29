@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.Nats.UsersTest do
   # D-206 (#1969): a bus proxy's NATS user, with its rights and its 30 days, and when the operator
-  # keeps it, issues another, or revokes it first.
+  # keeps it, or issues another and names the one it replaces to be revoked.
   use ExUnit.Case, async: true
 
   alias Ehos.NatsJwt
@@ -75,14 +75,14 @@ defmodule Ehos.Operator.Nats.UsersTest do
                :keep
     end
 
-    test "is replaced, and is to be revoked,, after 20 days, before it expires", c do
+    test "is replaced, and is to be revoked, after 20 days, before it expires", c do
       assert Users.next(c.claims, c.public, @rights, {[], DateTime.add(@now, 20, :day)}) ==
                {:replace, c.claims.public_key}
     end
 
     # An earlier user left valid at a widening would keep, after a later narrowing, the rights
     # that narrowing takes away.
-    test "is replaced, and is to be revoked,, when its rights widen too", c do
+    test "is replaced, and is to be revoked, when its rights widen too", c do
       assert Users.next(c.claims, c.public, ["billing.invoice_voided.v1" | @rights], {[], @now}) ==
                {:replace, c.claims.public_key}
     end
@@ -99,7 +99,7 @@ defmodule Ehos.Operator.Nats.UsersTest do
       end
     end
 
-    test "is replaced, and is to be revoked,, when its rights narrow", c do
+    test "is replaced, and is to be revoked, when its rights narrow", c do
       assert Users.next(c.claims, c.public, tl(@rights), {[], @now}) ==
                {:replace, c.claims.public_key}
     end

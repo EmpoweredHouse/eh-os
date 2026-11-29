@@ -17,8 +17,8 @@ GitHub (`docs/releases.md`).
 - Where `events.enabled` is on, the operator runs a bus proxy in the new namespace `ehos-bus` for
   each application that publishes or subscribes in an environment, with a NATS user of its own
   that lasts 30 days, and gives the application's workload its address as `EHOS_BUS_URL`. During a
-  rollout the proxy accepts the names and fields of both versions; when it narrows, the operator
-  revokes its old user. Without events, such a deployment shows `EventsNotInstalled` (#1969).
+  rollout the proxy accepts the names and fields of both versions; the operator revokes each user
+  it replaces once the proxy's new pod serves. Without events, such a deployment shows `EventsNotInstalled` (#1969).
 
 - On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
   --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within

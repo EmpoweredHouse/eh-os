@@ -8,7 +8,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   what it held: it is narrowed to the applied one's once its `Deployment` is complete with no other
   pod left. A user replaced while still valid is named on the proxy's Secret, and revoked in the
   environment's account (`Ehos.Operator.Nats.Accounts.revoke/4`) once the proxy's pod that holds
-  its successor is available and no other runs: so the proxy serves throughout, and once it has
+  its successor is available and no other pod of it is left: so the proxy serves throughout, and once it has
   rolled out, one user of it works. A proxy that goes has its user and those it names revoked
   first. Where the account revokes as many users as it keeps, a replaced user stays named until it
   expires, and a proxy that goes leaves its users to expire, logged.
@@ -235,19 +235,45 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   end
 
   # The users the proxy held before are revoked once its pod that holds the current one is
-  # available and no other runs; one that has expired is forgotten. One the account has no room for
-  # stays named, and is tried again.
+  # available and no other pod of it is left, a terminating one included. One the account has no
+  # room for stays named, and is tried again. The proxy's rollout reaches no pass of its own: the
+  # deployment's next pass revokes them.
   defp retired_revoked(_conn, _workload, {_settings, _config, []}, _environment_now), do: :ok
 
   defp retired_revoked(conn, workload, {settings, config, retired}, {environment, now}) do
-    live =
-      Enum.reject(retired, fn {_user, at} -> DateTime.to_unix(now) - at >= Users.lifetime() end)
-
-    with {:ok, proxy} <- read(proxy_deployment(conn, workload)) do
-      if BusProxy.rolled_out?(proxy, BusProxy.digest(config)),
-        do: revoked_each(conn, workload, {settings, config, retired}, {environment, now}, live),
+    with {:ok, proxy} <- read(proxy_deployment(conn, workload)),
+         {:ok, pods} <-
+           read(
+             Kube.current().list(
+               conn,
+               "v1",
+               "Pod",
+               BusProxy.namespace(),
+               BusProxy.selector(workload)
+             )
+           ) do
+      if BusProxy.rolled_out?(proxy, BusProxy.digest(config)) and alone?(pods),
+        do:
+          revoked_each(conn, workload, {settings, config, retired}, {environment, now}, retired),
         else: :ok
     end
+  end
+
+  defp alone?(pods) do
+    running = Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in @terminal))
+
+    length(running) == 1 and
+      not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))
+  end
+
+  # A user named as replaced is one of this account's (`U…`), issued no later than now and not yet
+  # expired: any other works no more, or was never the operator's to name.
+  defp live(retired, now) do
+    unix = DateTime.to_unix(now)
+
+    Enum.filter(retired, fn {user, at} ->
+      String.starts_with?(user, "U") and at <= unix and unix - at < Users.lifetime()
+    end)
   end
 
   defp revoked_each(conn, workload, {settings, config, retired}, {environment, now}, live) do
@@ -300,7 +326,9 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp user(environment, account, current, {workload, held, now}) do
     rights = BusProxy.rights(held)
     revoked = Accounts.revoked(environment, now)
-    {claims, retired} = if is_map(current), do: {current.claims, current.retired}, else: {nil, []}
+
+    {claims, retired} =
+      if is_map(current), do: {current.claims, live(current.retired, now)}, else: {nil, []}
 
     case Users.next(claims, Nkey.public_key(account), rights, {revoked, now}) do
       :keep ->
@@ -318,8 +346,9 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp user_name(%{application: application, environment: environment}),
     do: "ehos-bus-proxy:#{environment}/#{application}"
 
-  # The user the proxy's configuration holds, with what its JWT says; `:none` when it has no
-  # configuration, `:unreadable` when it has one that cannot be read.
+  # The user the proxy's configuration holds, with what its JWT says, and the users it names as
+  # replaced; `:none` when it has no configuration. A configuration that cannot be read holds no
+  # user and nothing, and the users it names are still read.
   defp current_user(conn, workload, reason) do
     case Kube.current().get(conn, "v1", "Secret", BusProxy.namespace(), BusProxy.name(workload)) do
       {:ok, secret} ->
@@ -345,26 +374,33 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         retired: BusProxy.retired_of(secret)
       }
     else
-      _unreadable -> :unreadable
+      _unreadable ->
+        %{
+          claims: nil,
+          user: nil,
+          held: %{publishes: [], consumers: []},
+          retired: BusProxy.retired_of(secret)
+        }
     end
   end
 
   # The configuration is applied first and removed last, so a proxy with none has nothing left:
-  # one read, on a pass that finds nothing to remove. One that cannot be read names no user to
-  # revoke, which is left to expire.
+  # one read, on a pass that finds nothing to remove. One that cannot be read names no current user
+  # to revoke, which is left to expire; the users it names as replaced are revoked.
   defp proxy_removed(_conn, _workload, :none, _reason), do: :ok
 
-  defp proxy_removed(conn, workload, :unreadable, reason) do
+  defp proxy_removed(conn, workload, %{claims: nil, retired: retired}, reason) do
     Logger.warning(
       "The bus proxy of #{workload.application} in #{workload.environment} goes with its user " <>
         "not revoked: its configuration cannot be read"
     )
 
-    objects_removed(conn, workload, reason)
+    with :ok <- revoked_with(conn, workload, live(retired, DateTime.utc_now()), reason),
+         do: objects_removed(conn, workload, reason)
   end
 
   defp proxy_removed(conn, workload, %{claims: claims, retired: retired}, reason) do
-    users = [{claims.public_key, claims.issued_at} | retired]
+    users = [{claims.public_key, claims.issued_at} | live(retired, DateTime.utc_now())]
 
     with :ok <- revoked_with(conn, workload, users, reason),
          do: objects_removed(conn, workload, reason)

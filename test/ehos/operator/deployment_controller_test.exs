@@ -4524,6 +4524,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     # What the proxy's Deployment controller reports once the pod of its current configuration is
     # available and no other runs.
     defp bus_rolled_out(cluster) do
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "bus-proxy-1",
+          "namespace" => "ehos-bus",
+          "labels" => BusProxy.selector(%{application: "ledger", environment: "production"})
+        },
+        "status" => %{"phase" => "Running"}
+      })
+
       update(
         cluster,
         "Deployment",
@@ -4838,6 +4849,69 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"status" => "True"} = ready(run(:reconcile, narrowed))
       assert [{^old, _at}] = BusProxy.retired_of(bus(cluster, "Secret"))
+    end
+
+    test "revokes the user it replaced only once the old proxy pod is gone", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      old = bus_user(cluster)["sub"]
+
+      wider =
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+
+      run(:modify, wider)
+      bus_rolled_out(cluster)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "bus-proxy-0",
+          "namespace" => "ehos-bus",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => BusProxy.selector(%{application: "ledger", environment: "production"})
+        },
+        "status" => %{"phase" => "Running"}
+      })
+
+      run(:reconcile, wider)
+      refute_received {:revoked, _users}
+
+      remove(cluster, "Pod", "ehos-bus", "bus-proxy-0")
+      run(:reconcile, wider)
+      assert_received {:revoked, [%{"user" => ^old}]}
+    end
+
+    test "revokes the users its configuration names as replaced, though it cannot read the rest",
+         %{
+           cluster: cluster
+         } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      old = bus_user(cluster)["sub"]
+
+      run(
+        :modify,
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+      )
+
+      name = BusProxy.name(%{application: "ledger", environment: "production"})
+
+      update(cluster, "Secret", "ehos-bus", name, fn secret ->
+        put_in(secret, ["data", "config.json"], Base.encode64("not json"))
+      end)
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      refute bus(cluster, "Deployment")
+      assert_received {:revoked, [%{"user" => ^old}]}
     end
 
     test "fetches only its own durable consumers", %{cluster: cluster} do

@@ -26,8 +26,8 @@ defmodule Ehos.Operator.BusProxy do
   @config_mode 0o440
   # The digest of the configuration on a proxy's pods.
   @config_annotation "ehos.empowered.house/config"
-  # The users a proxy held before the one its configuration holds, still to revoke once no pod of
-  # it runs: on the Secret, outside the configuration, so writing it rolls no pod.
+  # The users a proxy held before the one its configuration holds, still to revoke once the pod of
+  # its successor serves alone: on the Secret, outside the configuration, so writing it rolls no pod.
   @retired "ehos.empowered.house/retired-users"
 
   @event ~r/\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*\z/
