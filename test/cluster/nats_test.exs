@@ -7,7 +7,7 @@ defmodule Ehos.Cluster.NatsTest do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Operator.Nats
-  alias Ehos.Operator.Nats.{Keys, Nkey, Settings}
+  alias Ehos.Operator.Nats.{Keys, Nkey}
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-206"
@@ -57,7 +57,7 @@ defmodule Ehos.Cluster.NatsTest do
     connections =
       with_port_forward(namespace(), "pod/ehos-nats-0", 4222, fn port ->
         settings =
-          %Settings{host: @server, port: port}
+          Ehos.NatsSettings.settings(%{host: @server, port: port})
           |> Nats.connection_settings(ca, Keys.operator_user(keys, DateTime.utc_now()))
           |> Map.merge(%{host: "127.0.0.1", name: "cluster-test"})
 

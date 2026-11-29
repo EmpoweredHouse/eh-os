@@ -7,6 +7,9 @@ defmodule Ehos.Operator.Nats.Connector do
   `config :ehos, Ehos.Operator.Nats.Connector, impl: …`.
   """
 
+  @typedoc "Why a request got no reply."
+  @type failure :: :timeout | :no_responders | :not_connected | :refused
+
   @doc """
   Starts a process, linked to the caller, that connects to NATS with `options`, a
   `Gnat.ConnectionSupervisor`'s, and connects again whenever the connection is lost. It answers at
@@ -26,7 +29,7 @@ defmodule Ehos.Operator.Nats.Connector do
               subject :: String.t(),
               body :: iodata(),
               timeout :: pos_integer()
-            ) :: {:ok, binary()} | {:error, :timeout | :no_responders | :not_connected | :refused}
+            ) :: {:ok, binary()} | {:error, failure()}
 
   @doc """
   Opens a connection of its own with `settings`, a `Gnat` connection's, for a few requests and

@@ -108,8 +108,9 @@ defmodule Ehos.Operator.Nats.Jwt do
 
   @doc """
   A user's JWT for the user `public_key`, signed by its account's key `account_seed`. The user may
-  publish and subscribe on every subject its account has, with no limit of its own. Its JWT expires
-  at `:expires_at` when given, and never otherwise.
+  publish only on the subjects `:publish` lists and subscribe only on those `:subscribe` lists,
+  when given (an empty list allows none), and on every subject its account has otherwise, with no
+  limit of its own. Its JWT expires at `:expires_at` when given, and never otherwise.
   """
   @spec user(String.t(), String.t(), keyword()) :: String.t()
   def user(account_seed, public_key, opts) do
@@ -118,11 +119,21 @@ defmodule Ehos.Operator.Nats.Jwt do
       public_key,
       Keyword.fetch!(opts, :name),
       Keyword.fetch!(opts, :issued_at),
-      Map.merge(@user_limits, %{"type" => "user", "version" => 2, "pub" => %{}, "sub" => %{}}),
+      Map.merge(@user_limits, %{
+        "type" => "user",
+        "version" => 2,
+        "pub" => allowed(opts[:publish]),
+        "sub" => allowed(opts[:subscribe])
+      }),
       Keyword.get(opts, :expires_at)
     )
     |> signed(account_seed)
   end
+
+  defp allowed(nil), do: %{}
+  # NATS restricts a direction only when it lists a subject: an empty list allows none.
+  defp allowed([]), do: %{"deny" => [">"]}
+  defp allowed(subjects), do: %{"allow" => subjects}
 
   defp claims(issuer, subject, name, issued_at, nats, expires_at \\ nil) do
     claims =

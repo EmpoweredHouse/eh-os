@@ -790,11 +790,15 @@ events:
         cpu: 100m
         memory: 64Mi
         ephemeral-storage: 32Mi
-  # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
-  # environment's account holds its streams times this, and every account together must fit
-  # `nats.storageSize` times `nats.storePercent` (D-206).
+  # The stream of each application that publishes in an environment (D-206).
   streams:
+    # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
+    # environment's account holds its streams times this, and every account together must fit
+    # `nats.storageSize` times `nats.storePercent`.
     maxBytes: 1073741824
+    # -- How many hours a stream keeps a message, taken or not; then it goes. A subscriber away
+    # longer gets what it missed only when a person resets its publisher's relay.
+    maxAgeHours: 168
   # -- How many streams, one for each application that publishes, and consumers, one for each
   # engine consumer that takes a granted event, an environment's account may have. An account that
   # does not fit beside the others is made once another environment is removed; an ephemeral

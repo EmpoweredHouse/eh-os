@@ -1664,8 +1664,8 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 ehos-governance-internal
 {{- end -}}
 
-{{- /* D-206: the limits of the accounts the operator makes for environments, checked, as JSON:
-each a whole number above 0, and one account of each type within the store. */ -}}
+{{- /* D-206: the limits of the streams and of the accounts the operator makes for environments,
+checked, as JSON: each a whole number above 0, and one account of each type within the store. */ -}}
 {{- define "ehos.natsAccounts" -}}
 {{- $events := .Values.events -}}
 {{- $store := include "ehos.natsStoreBytes" . | int64 -}}
@@ -1673,7 +1673,11 @@ each a whole number above 0, and one account of each type within the store. */ -
 {{- if not (and (or (kindIs "float64" $max) (kindIs "int64" $max) (kindIs "int" $max)) (gt (int64 $max) 0) (eq (float64 (int64 $max)) (float64 $max))) -}}
 {{- fail (printf "events.streams.maxBytes must be a whole number of bytes above 0, not %v" $max) -}}
 {{- end -}}
-{{- $result := dict "streamMaxBytes" (int64 $max) -}}
+{{- $age := $events.streams.maxAgeHours -}}
+{{- if not (and (or (kindIs "float64" $age) (kindIs "int64" $age) (kindIs "int" $age)) (gt (int64 $age) 0) (eq (float64 (int64 $age)) (float64 $age))) -}}
+{{- fail (printf "events.streams.maxAgeHours must be a whole number of hours above 0, not %v" $age) -}}
+{{- end -}}
+{{- $result := dict "streamMaxBytes" (int64 $max) "streamMaxAgeHours" (int64 $age) -}}
 {{- range $type := list "production" "ephemeral" -}}
 {{- $account := index $events.accounts $type -}}
 {{- range $field := list "streams" "consumers" -}}

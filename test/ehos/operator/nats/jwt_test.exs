@@ -125,6 +125,27 @@ defmodule Ehos.Operator.Nats.JwtTest do
            }
   end
 
+  # #1957's review: NATS restricts a direction only when it names a subject.
+  test "a user given no subject in a direction may use none there, and one given none is unlimited" do
+    account = Nkey.new(:account)
+    user = Nkey.public_key(Nkey.new(:user))
+
+    jwt =
+      Jwt.user(account, user, name: "u", issued_at: @now, publish: [], subscribe: ["_INBOX.a.>"])
+
+    assert {:ok, %{"nats" => nats}} = NatsJwt.verify(jwt)
+
+    assert Map.take(nats, ["pub", "sub"]) == %{
+             "pub" => %{"deny" => [">"]},
+             "sub" => %{"allow" => ["_INBOX.a.>"]}
+           }
+
+    assert {:ok, %{"nats" => open}} =
+             NatsJwt.verify(Jwt.user(account, user, name: "u", issued_at: @now))
+
+    assert Map.take(open, ["pub", "sub"]) == %{"pub" => %{}, "sub" => %{}}
+  end
+
   test "its jti is the hash of the claims without it, as NATS's library writes it" do
     token =
       Jwt.user(Nkey.new(:account), Nkey.public_key(Nkey.new(:user)), name: "u", issued_at: @now)

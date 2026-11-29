@@ -157,6 +157,33 @@ spec:
                   format: int64
                   minimum: 1
                   type: integer
+                eventsStreams:
+                  description: The streams the operator made on the server for events, one for each application that publishes there (D-206).
+                  items:
+                    maxLength: 63
+                    type: string
+                  maxItems: 1024
+                  type: array
+                  x-kubernetes-list-type: set
+                eventsStreamsLost:
+                  description: "The streams the server lost with its store, which the operator made again, and when it found each so: a person resets those publishers' relays (D-206)."
+                  items:
+                    properties:
+                      at:
+                        format: date-time
+                        type: string
+                      stream:
+                        maxLength: 63
+                        type: string
+                    required:
+                      - stream
+                      - at
+                    type: object
+                  maxItems: 1024
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - stream
+                  x-kubernetes-list-type: map
                 observedGeneration:
                   format: int64
                   type: integer

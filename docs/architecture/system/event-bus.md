@@ -20,8 +20,14 @@ keys it trusts and connects to it. The operator makes each environment's account
 of its type, when it makes the environment, and removes it with its streams when the environment
 goes. An account that does not fit the server's store beside the others is not made: an
 ephemeral environment waits for it, and a production one is ready without it
-([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). No stream, consumer
-or bus proxy exists yet, so no event crosses ([G-16](../../ADR.md#g-16)).
+([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). In each
+environment's account, the operator makes a stream for each application that publishes there and a
+durable consumer for each engine consumer granted a name, from the environment's deployments, and
+deletes those no longer in force. A stream the server lost is made again, and the environment's
+status names its publisher, whose relay a person resets
+([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
+`test/cluster/nats_streams_test.exs`). No bus proxy exists yet, so no event crosses
+([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 

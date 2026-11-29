@@ -1316,7 +1316,13 @@ right to end connections.
   volume of 10 GiB holds one production environment and five ephemeral ones. If an account does not
   fit beside the others, the operator makes it once another environment is removed: an ephemeral
   environment waits for it, and EHOS says why; a production environment is ready without it, and
-  its events wait. `events.streams` and `events.accounts` change these numbers. The operator makes the keys the
+  its events wait. `events.streams` and `events.accounts` change these numbers. In each
+  environment, the operator makes a stream for each application that publishes events. A stream
+  deletes a message after 7 days by default, or earlier when the stream is full: it then deletes its
+  oldest messages first. `events.streams.maxAgeHours` changes the 7 days. If the
+  server loses its volume, the operator makes the streams again. The status of the environment then
+  names each application that lost its stream, under `eventsStreamsLost`: reset the relay of each
+  of these applications, so that it publishes its events again. The operator makes the keys the
   server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
   deleted, the operator makes new keys at its next start and restarts the server, which then trusts
   only the new keys. Uninstalling EHOS keeps the

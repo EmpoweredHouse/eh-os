@@ -7,6 +7,7 @@ defmodule Ehos.Operator.Nats.Settings do
     * `EHOS_NATS_STORE_BYTES` — what JetStream may store on the server's volume, which every
       account's storage together must fit;
     * `EHOS_NATS_STREAM_MAX_BYTES` — the most one stream may hold;
+    * `EHOS_NATS_STREAM_MAX_AGE_HOURS` — how long a stream keeps a message;
     * `EHOS_NATS_PRODUCTION_STREAMS`, `EHOS_NATS_PRODUCTION_CONSUMERS` — how many streams and
       consumers a production environment's account may have;
     * `EHOS_NATS_EPHEMERAL_STREAMS`, `EHOS_NATS_EPHEMERAL_CONSUMERS` — the same for an ephemeral
@@ -16,7 +17,7 @@ defmodule Ehos.Operator.Nats.Settings do
   discards its oldest (D-206's first sum).
   """
 
-  @enforce_keys [:host, :port, :store_bytes, :stream_max_bytes, :accounts]
+  @enforce_keys [:host, :port, :store_bytes, :stream_max_bytes, :stream_max_age, :accounts]
   defstruct @enforce_keys
 
   @typedoc "How many streams and consumers an account of one type of environment may have."
@@ -24,13 +25,15 @@ defmodule Ehos.Operator.Nats.Settings do
 
   @typedoc """
   The server's name, which its certificate names, and its client port; what JetStream may store;
-  the most one stream may hold; and an account's limits for each type of environment.
+  the most one stream may hold, and for how many seconds; and an account's limits for each type of
+  environment.
   """
   @type t :: %__MODULE__{
           host: String.t(),
           port: pos_integer(),
           store_bytes: pos_integer(),
           stream_max_bytes: pos_integer(),
+          stream_max_age: pos_integer(),
           accounts: %{String.t() => account()}
         }
 
@@ -77,12 +80,14 @@ defmodule Ehos.Operator.Nats.Settings do
     with {:ok, host, port} <- address(uri),
          {:ok, store} <- positive(env, "EHOS_NATS_STORE_BYTES"),
          {:ok, stream} <- positive(env, "EHOS_NATS_STREAM_MAX_BYTES"),
+         {:ok, hours} <- positive(env, "EHOS_NATS_STREAM_MAX_AGE_HOURS"),
          {:ok, accounts} <- accounts(env) do
       fits(%__MODULE__{
         host: host,
         port: port,
         store_bytes: store,
         stream_max_bytes: stream,
+        stream_max_age: hours * 3600,
         accounts: accounts
       })
     end

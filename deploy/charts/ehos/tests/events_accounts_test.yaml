@@ -9,7 +9,7 @@ set:
   governance.host: ehos.example.com
   events.enabled: true
 tests:
-  - it: gives the operator the limits of the accounts and the store they must fit
+  - it: gives the operator the limits of the streams and accounts and the store they must fit
     documentSelector:
       path: kind
       value: Deployment
@@ -24,6 +24,11 @@ tests:
           content:
             name: EHOS_NATS_STREAM_MAX_BYTES
             value: "1073741824"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_STREAM_MAX_AGE_HOURS
+            value: "168"
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -91,3 +96,10 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: events.accounts.ephemeral.consumers must be a whole number above 0, not 0
+
+  - it: refuses a maximum age of streams that is not a whole number of hours above 0
+    set:
+      events.streams.maxAgeHours: 0.5
+    asserts:
+      - failedTemplate:
+          errorMessage: events.streams.maxAgeHours must be a whole number of hours above 0, not 0.5

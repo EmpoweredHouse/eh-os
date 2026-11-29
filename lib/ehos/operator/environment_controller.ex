@@ -24,6 +24,12 @@ defmodule Ehos.Operator.EnvironmentController do
   next pass. When the environment is removed, its account goes once its namespace is gone, before
   the object is let go.
 
+  Once its account is in place, it makes the environment's streams and durable consumers from what
+  its deployments carry (`Ehos.Operator.Nats.Streams`), and says how that went in the condition
+  `EventsStreams`. It records the streams it made in the status, `eventsStreams`; one the server
+  lost with its store is made again, and the status (`eventsStreamsLost`), the condition and an
+  event say whose, so that a person resets those publishers' relays.
+
   The namespace is tied to the object by its uid (D-172): a namespace an earlier object of the same
   name left is not taken over, and the environment is not ready until it is gone. An object deleted
   without the finalizer, or while a pass was still making its namespace, leaves that namespace with
@@ -37,10 +43,14 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
-  alias Ehos.Operator.Nats.Accounts
+  alias Ehos.Operator.Nats.{Accounts, Streams}
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
+  # The streams the server lost, each with when the operator found it so (D-206).
+  @lost "eventsStreamsLost"
+  # How many of NATS's refusals the condition quotes.
+  @refusals_shown 3
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -93,6 +103,7 @@ defmodule Ehos.Operator.EnvironmentController do
       end
 
     {result, account} = with_account(result)
+    streams = streams(result, account)
 
     case result do
       {:ok, axn, applied} ->
@@ -105,6 +116,7 @@ defmodule Ehos.Operator.EnvironmentController do
         )
         |> clamped(applied.held)
         |> account_condition(account)
+        |> streams_status(streams)
         |> without_storage()
         |> announce(action)
 
@@ -115,6 +127,7 @@ defmodule Ehos.Operator.EnvironmentController do
         |> ready("False", reason, message)
         |> then(&if(applied, do: clamped(&1, applied.held), else: not_clamped(&1)))
         |> account_condition(account)
+        |> streams_status(streams)
         |> without_storage()
         |> announce(action, reason: reason, message: message)
     end
@@ -184,6 +197,134 @@ defmodule Ehos.Operator.EnvironmentController do
       "NotMade",
       "The environment's account for events is not made: #{message}. The operator tries again."
     )
+  end
+
+  # D-206: the streams and consumers once the account is in place; nothing of them otherwise, and
+  # what the status recorded stays.
+  defp streams({:ok, axn, _applied}, :ok), do: streams(axn)
+  defp streams(_result, _account), do: :skipped
+
+  defp streams(axn) do
+    name = axn.resource["metadata"]["name"]
+
+    with {:ok, deployments} <- deployments(axn.conn, name) do
+      Streams.ensure(
+        axn.conn,
+        axn.resource,
+        deployments,
+        Settings.current().nats(),
+        DateTime.utc_now()
+      )
+    end
+  end
+
+  # The environment's deployments, by its label, each also naming it in its spec.
+  defp deployments(conn, name) do
+    case Kube.current().list(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosDeployment",
+           Ehos.Cluster.namespace(),
+           %{Environment.environment_label() => name}
+         ) do
+      {:ok, deployments} ->
+        {:ok, Enum.filter(deployments, &(get_in(&1, ["spec", "environment"]) == name))}
+
+      {:error, reason} ->
+        {:error, "cannot list the environment's deployments: #{describe(reason)}"}
+    end
+  end
+
+  defp streams_status(axn, :skipped), do: axn
+
+  defp streams_status(axn, {:ok, result}) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    lost = lost(axn.resource, result, now)
+
+    axn
+    |> Axn.update_status(fn status ->
+      status
+      |> Map.put(Streams.recorded_field(), result.streams)
+      |> put_lost(lost)
+    end)
+    |> streams_condition(result.refused, streams_message(result, lost))
+    |> lost_event(result.lost)
+  end
+
+  defp streams_status(axn, {:error, message}), do: streams_condition(axn, [message], "")
+
+  defp streams_condition(axn, [], message),
+    do: condition(axn, "EventsStreams", "True", "Made", message)
+
+  defp streams_condition(axn, refused, message) do
+    shown = Enum.take(refused, @refusals_shown)
+
+    more =
+      if length(refused) > @refusals_shown,
+        do: "; and #{length(refused) - @refusals_shown} more",
+        else: ""
+
+    why = Enum.join(shown, "; ") <> more
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: streams: #{why}")
+
+    condition(
+      axn,
+      "EventsStreams",
+      "False",
+      "NotMade",
+      String.trim(
+        "The environment's streams for events are not all made: #{why}. " <>
+          "The operator tries again. #{message}"
+      )
+    )
+  end
+
+  # The losses recorded before, of applications that still publish, and this pass's, at `now`.
+  defp lost(resource, result, now) do
+    before =
+      for %{"stream" => stream} = loss <- get_in(resource, ["status", @lost]) || [],
+          stream in result.published and stream not in result.lost,
+          do: loss
+
+    Enum.sort_by(before ++ Enum.map(result.lost, &%{"stream" => &1, "at" => now}), & &1["stream"])
+  end
+
+  defp put_lost(status, []), do: Map.delete(status, @lost)
+  defp put_lost(status, lost), do: Map.put(status, @lost, lost)
+
+  defp streams_message(result, lost) do
+    "#{result.streams |> length() |> count("stream")} and " <>
+      "#{count(result.consumers, "durable consumer")} are in place." <>
+      waiting(result.waiting) <> lost_message(lost)
+  end
+
+  defp count(1, noun), do: "1 #{noun}"
+  defp count(n, noun), do: "#{n} #{noun}s"
+
+  defp waiting(0), do: ""
+
+  defp waiting(n),
+    do: " #{count(n, "consumer")} wait for a publisher that has no stream in the environment."
+
+  defp lost_message([]), do: ""
+
+  defp lost_message(lost),
+    do:
+      " The server lost the stream of " <>
+        Enum.map_join(lost, ", ", &"#{&1["stream"]} at #{&1["at"]}") <>
+        ", which the operator makes again: reset those publishers' relays, so they publish " <>
+        "their logs again."
+
+  # Published on any pass: a loss is found by a periodic one.
+  defp lost_event(axn, []), do: axn
+
+  defp lost_event(axn, lost) do
+    message =
+      "The server for events lost the stream of #{Enum.join(lost, ", ")}, which the operator " <>
+        "makes again: reset those publishers' relays, so they publish their logs again."
+
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
+    Axn.failure_event(axn, reason: "StreamsLost", message: message)
   end
 
   # The account's storage has one writer, `Ehos.Operator.Nats.Accounts`, under its lock: the status
