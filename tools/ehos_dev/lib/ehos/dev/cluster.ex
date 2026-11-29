@@ -21,11 +21,11 @@ defmodule Ehos.Dev.Cluster do
       unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, with more connections and memory for the PostgreSQL
-      instance `shared` than the chart gives, a smaller CPU request for the keeper and for an
-      environment's container that names none, for the cluster tests, and waits until everything is
-      ready and the console's certificate is issued. When `ehos-system` holds the Secret
-      `ehos-pull-credential`, which the developer creates, the chart gives it to environments as
-      their pull credential;
+      instance `shared` than the chart gives, a smaller CPU request for the keeper, the data gateway
+      and an environment's container that names none, for the cluster tests, and waits until
+      everything is ready and the console's certificate is issued. When `ehos-system` holds the
+      Secret `ehos-pull-credential`, which the developer creates, the chart gives it to environments
+      as their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 
@@ -666,8 +666,9 @@ defmodule Ehos.Dev.Cluster do
   # container gets when it asks for none. Helm replaces a list whole, so the file repeats every
   # instance and every LimitRange item, read from the checkout's chart, whose images Renovate
   # keeps; it merges a map, so the keeper's and the gateway's other resources and the environments'
-  # other settings stay the chart's. It is JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
-  # caller of this module passes, never input from a request.
+  # other settings stay the chart's. It is JSON, which Helm reads as YAML. The path is
+  # `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input from
+  # a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path, runner, outside_dir) do
     # D-170: the stand-in for a database outside the installation stays listed once
