@@ -143,10 +143,23 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
-        with :ok <- applied_proxy(conn, workload, {held, current}, events, environment),
-             do: {:ok, :ok}
+        conn
+        |> applied_proxy(workload, {held, current}, events, environment)
+        |> proxy_outcome()
     end
   end
+
+  defp proxy_outcome(:ok), do: {:ok, :ok}
+
+  # Applied, and the workload with it, but a user it replaced still works: said in `Ready`.
+  defp proxy_outcome({:full, message}),
+    do:
+      {:ok,
+       {:error, "UsersNotRevoked",
+        "The bus proxy holds its new user, but a user it replaced is not revoked and works until " <>
+          "it expires: #{message}"}}
+
+  defp proxy_outcome(error), do: error
 
   defp gone(conn, workload, events) do
     with :ok <- removed_where(events, conn, workload, @reason),
@@ -289,7 +302,9 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   end
 
   defp retired_answer(:ok, _user, acc), do: acc
-  defp retired_answer({:full, _message}, user, {kept, errors}), do: {[user | kept], errors}
+
+  defp retired_answer({:full, message}, user, {kept, errors}),
+    do: {[user | kept], [{:full, message} | errors]}
 
   defp retired_answer({:error, message}, user, {kept, errors}),
     do: {[user | kept], [message | errors]}
@@ -303,8 +318,15 @@ defmodule Ehos.Operator.DeploymentController.Bus do
     applied(conn, secret, @reason)
   end
 
+  # An error the next pass may correct first; a full account, which only time empties, after it.
   defp first_error([]), do: :ok
-  defp first_error(errors), do: {:error, @reason, List.last(errors)}
+
+  defp first_error(errors) do
+    case Enum.reject(errors, &match?({:full, _message}, &1)) do
+      [] -> List.last(errors)
+      messages -> {:error, @reason, List.last(messages)}
+    end
+  end
 
   defp proxy_deployment(conn, workload) do
     case Kube.current().get(

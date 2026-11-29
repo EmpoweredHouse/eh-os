@@ -291,7 +291,7 @@ the union of the spec's and the last available spec's publications, fields and c
 what it held. The
 revocations are kept in the environment's status, so a lost volume does not lose them, and pushed
 in the account's JWT. An account keeps at most 1000: past that a replaced user, and the user of a
-proxy that goes, work until they expire, within 30 days. A
+proxy that goes, work until they expire, within 30 days, and `Ready` says so while the proxy runs. A
 workload of such an application is given `EHOS_BUS_URL` and a rule to its proxy (D-56's amendment);
 one with neither key is given no proxy and no address. Without `events.enabled`, a deployment that
 publishes or subscribes is applied without them, and its `Ready` says why.

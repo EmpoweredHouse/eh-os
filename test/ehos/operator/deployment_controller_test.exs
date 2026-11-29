@@ -4819,9 +4819,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry, @closed]}
     end
 
-    test "replaces its user though the account revokes as many as it keeps, which stays named", %{
-      cluster: cluster
-    } do
+    test "replaces its user though the account revokes as many as it keeps, and says the old one still works",
+         %{
+           cluster: cluster
+         } do
       run(
         :add,
         publishing(generation(1, @old), [
@@ -4847,7 +4848,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:modify, narrowed)
       bus_rolled_out(cluster)
 
-      assert %{"status" => "True"} = ready(run(:reconcile, narrowed))
+      # Applied, with its new user, and Ready says that the user it replaced still works.
+      assert %{"status" => "False", "reason" => "UsersNotRevoked"} =
+               ready(run(:reconcile, narrowed))
+
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
       assert [{^old, _at}] = BusProxy.retired_of(bus(cluster, "Secret"))
     end
 
