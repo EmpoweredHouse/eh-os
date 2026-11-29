@@ -51,6 +51,8 @@ In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `
   and pull requests").
 - In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`),
   and a release pushes the chart to `oci://ghcr.io/empoweredhouse/charts/ehos` under that version.
+  The chart's `README.md` does not name the version, so a change of the version changes only
+  `mix.exs` and `Chart.yaml`, and `helm-docs` has nothing to write again.
 
 ## The changelog
 
@@ -95,8 +97,8 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 
    Otherwise it publishes a GitHub release whose notes are the section and which carries
    `release.json`; in eh-os also the chart, in GHCR, and the modules' archive.
-5. **The next pull request** moves the version to the next minor's `-dev`. It changes `mix.exs`
-   and nothing a user sees, so its description says `No changelog: the next -dev after X.Y.Z`. In
+5. **The next pull request** moves the version to the next minor's `-dev`. It changes `mix.exs`,
+   in eh-os also the chart's `version` and `appVersion`, and nothing a user sees, so its description says `No changelog: the next -dev after X.Y.Z`. In
    ehos_contract, while applications follow its `main` (ehos-tools' T-05), it is the next patch's
    `-dev` instead: they require `~> X.Y.0-dev`, which the next minor's would refuse.
 
