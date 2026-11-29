@@ -189,6 +189,34 @@ grant was removed: NATS removed its messages with it.
 Acknowledge a message only after the inbox commits it. If the adapter does not acknowledge a
 message, NATS gives it again after 30 seconds.
 
+## Where the proxy runs
+
+The operator of EHOS runs the proxy and keeps it current. An installation runs proxies only when
+the chart value `events.enabled` is `true`.
+
+| Item | Value |
+| --- | --- |
+| Namespace | `ehos-bus`. |
+| Count | 1 proxy for each application that publishes or subscribes in an environment. |
+| Address | The value of `EHOS_BUS_URL`, on port `8080`. |
+| Who can connect | The pods of the workload of the application in that environment. |
+| What the proxy can connect to | DNS and the NATS server. |
+| Configuration | A Secret that the operator writes. A change of the configuration starts a new pod of the proxy. |
+| Memory | At most 1 GiB. |
+
+The NATS user of the proxy can publish only the approved names of the application. It can take and
+acknowledge messages only from the durable consumers of the application. The operator gives the
+proxy a new user after 20 days. Each user expires after 30 days.
+
+While a new version of the application rolls out, the proxy accepts the names and fields of the
+old version and of the new version. When no pod of the old version runs, the proxy accepts only
+those of the new version. If the new version publishes fewer names, the operator revokes the old
+user of the proxy, so that a copy of it stops working.
+
+If the installation does not run events, the operator applies a deployment that publishes or
+subscribes without a proxy and without `EHOS_BUS_URL`. The deployment then shows the reason
+`EventsNotInstalled`.
+
 ## Probes
 
 | Path | Answer |
