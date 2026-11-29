@@ -369,6 +369,17 @@ tests:
             failureThreshold: 90
             timeoutSeconds: 1
 
+  # #1984: on 2 CPUs with the rest of the node busy, 10m booted in 64 to 196 seconds, 50m in 35 to
+  # 127, inside the startup probe's 180.
+  - it: asks for 50m of CPU, its share of a busy node while it boots
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 50m
+
   - it: runs with the chart's defaults when an upgrade reuses values from before the gateway
     set:
       gateway: null
@@ -379,6 +390,9 @@ tests:
       - equal:
           path: spec.replicas
           value: 2
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 50m
       - matchRegex:
           path: spec.template.spec.containers[0].env[2].value
           pattern: '"maxTunnels":500'

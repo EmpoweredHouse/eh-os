@@ -28,6 +28,10 @@ GitHub (`docs/releases.md`).
   so an upgrade on a server with 2 CPUs does not restart a pod that starts in up to 3 minutes
   (#1980).
 
+- The data gateway asks for 50m of CPU, not 10m (`gateway.resources.requests.cpu`), so it starts
+  faster on a busy node. On 2 CPUs with the rest of EHOS busy, it started in about 35 seconds, not
+  64. The 2 gateway pods reserve 80m more of the server's CPU (#1984).
+
 ## [0.33.0] - 2026-11-28
 
 ### Added

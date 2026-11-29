@@ -294,10 +294,12 @@ gateway:
   # controller's PROXY header names it.
   connectionsPerClient: 20
   # -- Requests and limits of the gateway container. Its `ephemeral-storage` limit is also the most
-  # it may write to its `/tmp` (#586).
+  # it may write to its `/tmp` (#586). The CPU request is the gateway's share of a busy node: with
+  # 10m, a gateway started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica
+  # reserves it.
   resources:
     requests:
-      cpu: 10m
+      cpu: 50m
       memory: 96Mi
       ephemeral-storage: 32Mi
     limits:
