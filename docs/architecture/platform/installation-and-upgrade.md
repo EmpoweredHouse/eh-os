@@ -83,6 +83,11 @@ images. The kit holds no key to the server, but together with a snapshot of Open
 secret, as a copy of the disk does alone, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
 server through the provider, keeping the server, and names a new installation administrator
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
+When its copy of the state is old or lost, `ehosctl` writes a new state from the resources that the
+module makes in the account, and changes nothing there. It refuses an account that holds more or
+fewer of them than the module makes, or a plan with the new state that would make, remove or
+replace one, on GCP and Oracle Cloud only
+([ehos-tools T-39](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0039-ehosctl-server-adopt-writes-a-new-state-for-a-server-that-exists-from-the-resources-its-module-names-in-the-cloud-account.md)).
 The guide says so before the first server is made
 ([who owns the installation](../../INSTALLING.md#who-owns-the-installation)). What runs falls short
 of this: an installation made in another company's account moves to the owning company's only as a
