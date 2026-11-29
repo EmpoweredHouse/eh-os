@@ -57,8 +57,8 @@ GitHub (`docs/releases.md`).
   publishes there: in force, with their fields, or only declared in the description of a contract.
   For each event it names the applications you can see that read it, granted or only declared, and
   says how many applications that you cannot see are granted it.
-  `GET /api/v1/environments/:name/landscape` gives the same as `events`. `ehosctl landscape` needs
-  a release that shows it (#1929).
+  `GET /api/v1/environments/:name/landscape` gives the same as `events`. From 0.56.0,
+  `ehosctl landscape` shows it too (#1929).
 
 - A people manager can send the invitation of an application again, from the page of an invited
   person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
