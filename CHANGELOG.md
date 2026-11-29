@@ -12,8 +12,14 @@ GitHub (`docs/releases.md`).
 ### Added
 
 - EHOS's image has a bus proxy role, and its release record and `GET /api/v1` list
-  `ehos.bus/v1`, the interface that role serves an application's bus adapter. No installation runs
-  the role yet.
+  `ehos.bus/v1`, the interface that role serves an application's bus adapter.
+
+- Where `events.enabled` is on, the operator runs a bus proxy in the new namespace `ehos-bus` for
+  each application that publishes or subscribes in an environment, with a NATS user of its own
+  that lasts 30 days, and gives the application's workload its address as `EHOS_BUS_URL`. During a
+  rollout the proxy accepts the names and fields of both versions. The operator revokes each user
+  it replaces once the proxy's new pod serves and its old pod has stopped; where the account
+  already revokes 1000 users, the replaced user works until it expires, and the deployment says so. Without events, such a deployment shows `EventsNotInstalled` (#1969).
 
 - On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
   --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
@@ -27,6 +33,14 @@ GitHub (`docs/releases.md`).
   EHOS to start. Kubernetes restarts such a pod only when it has not started in 180 seconds,
   so an upgrade on a server with 2 CPUs does not restart a pod that starts in up to 3 minutes
   (#1980).
+
+### Fixed
+
+- An installation that turned `events.enabled` on with 0.33.0 can be upgraded: the NATS server's
+  volume template no longer carries the chart's version, which Kubernetes does not let an upgrade
+  change. Before the first upgrade from 0.33.0, delete that StatefulSet with its pods and volumes
+  kept, `kubectl -n ehos-system delete statefulset ehos-nats --cascade=orphan`, and the upgrade
+  makes it again (#1976).
 
 ## [0.33.0] - 2026-11-28
 

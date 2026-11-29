@@ -54,6 +54,13 @@ tests:
       - equal:
           path: spec.volumeClaimTemplates[0].spec.resources.requests.storage
           value: 10Gi
+      # #1976: no label a release changes, since Kubernetes refuses any change to the template.
+      - equal:
+          path: spec.volumeClaimTemplates[0].metadata.labels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: nats
       # The server waits for the operator's configuration: its Secret is not optional.
       - contains:
           path: spec.template.spec.volumes[0].projected.sources

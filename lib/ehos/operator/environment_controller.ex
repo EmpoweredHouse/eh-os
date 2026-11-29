@@ -327,10 +327,15 @@ defmodule Ehos.Operator.EnvironmentController do
     Axn.failure_event(axn, reason: "StreamsLost", message: message)
   end
 
-  # The account's storage has one writer, `Ehos.Operator.Nats.Accounts`, under its lock: the status
-  # this pass writes leaves it out, or it would take it over with the value it read when it began.
+  # The account's storage and its revoked users have one writer each, `Ehos.Operator.Nats.Accounts`,
+  # under its lock: the status this pass writes leaves them out, or it would take them over with the
+  # values it read when it began.
   defp without_storage(axn),
-    do: Axn.update_status(axn, &Map.delete(&1, Accounts.storage_field()))
+    do:
+      Axn.update_status(
+        axn,
+        &Map.drop(&1, [Accounts.storage_field(), Accounts.revoked_field()])
+      )
 
   defp realised(axn, applied, :ok), do: {:ok, axn, applied}
 

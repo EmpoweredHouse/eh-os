@@ -22,9 +22,15 @@ Squid, through which the governance plane reaches the hosts it names on the inte
 ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 Its fourth role, the keeper, decides nothing and holds no account's token either: in the data's
 namespace, it ends a database session's connections on each instance at the session's end
-([reaching an application's data](data-sessions.md)). A further role, the bus proxy, is in the image
-and not run yet: the operator will run one for each application that publishes or subscribes, and holds the
-NATS signing keys from which their users come ([what carries the events](../system/event-bus.md)).
+([reaching an application's data](data-sessions.md)). A further role, the bus proxy, holds one
+application's NATS user in one environment: the operator runs one for each application that publishes
+or subscribes, in `ehos-bus`, which the chart makes where events run, and holds the NATS signing keys
+from which their users come ([what carries the events](../system/event-bus.md)). Admission holds
+what the operator writes there as it does in `ehos-egress`: each proxy's objects, labelled as its,
+its Deployment EHOS's image in that role mounting only its own Secret, and its rule out to DNS and
+NATS alone (`deploy/charts/ehos/templates/operator-admission.yaml`,
+`test/cluster/operator_bus_admission_test.exs`). The operator reads each proxy's Secret, with its
+user's seed.
 The keys exist already where an installation runs events: the operator makes them on its first
 start, in a Secret of EHOS's namespace, which with the server's configuration is the only Secret
 there it reads.
@@ -141,6 +147,10 @@ What reaches the server from the internet, and what leaves it, is on
   installation it must reach, as authority, and reaches them only through a proxy of its own in
   `ehos-egress`, which the chart makes and the operator fills; only a deployment changes the hosts
   it admits ([reaching a host outside the installation](hosts-outside.md)).
+- **Events, through a proxy of its own.** An application that publishes or subscribes reaches its
+  own bus proxy in `ehos-bus`, and no other; the NATS server admits only the bus proxies and the
+  operator
+  ([what carries the events](../system/event-bus.md)).
 - **Not by application, but for a utility service.** Inside one environment every application's
   workload reaches every other. A utility service's pods open no connection to the other pods of
   their environment; they still reach DNS, the log collector and the ingress controller, as every
@@ -165,7 +175,8 @@ What reaches the server from the internet, and what leaves it, is on
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
+  watches and writes, OpenBao, which it reads, and, where events run, the NATS server, which it
+  administers; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
