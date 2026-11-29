@@ -57,6 +57,7 @@ config :ehos, Ehos.Health, impl: Ehos.HealthMock
 config :ehos, Ehos.Operator, manager: false
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
 config :ehos, Ehos.Operator.Nats.Connector, impl: Ehos.Operator.Nats.ConnectorMock
+config :ehos, Ehos.BusProxy.Nats, impl: Ehos.BusProxy.NatsMock
 config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentMock
 
 # D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults

@@ -24,7 +24,7 @@ both accepted on 27 November 2026.
 | 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944), [#1948](https://github.com/EmpoweredHouse/eh-os/pull/1948), [#1952](https://github.com/EmpoweredHouse/eh-os/pull/1952) |
 | 7 · An account per environment, with limits | ☑ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949); [#1951](https://github.com/EmpoweredHouse/eh-os/pull/1951) |
 | 8 · Streams and durable consumers from what is in force | ☑ | [#1954](https://github.com/EmpoweredHouse/eh-os/issues/1954); [#1957](https://github.com/EmpoweredHouse/eh-os/pull/1957) |
-| 9 · The `bus-proxy` role | ☐ | |
+| 9 · The `bus-proxy` role | ◐ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959) |
 | 10 · The operator runs a bus proxy per application and environment | ☐ | |
 | 11 · The application's adapter, and the template uses it | ☐ | |
 | 12 · The closing test | ☐ | |
@@ -45,7 +45,7 @@ publishing application and a durable consumer per granted subscriber, from what 
 records a stream the server lost. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 9, the `bus-proxy` role; its issue is not open yet.
+**Next:** step 9, the `bus-proxy` role, in [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.

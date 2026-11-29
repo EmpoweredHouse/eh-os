@@ -7,7 +7,9 @@ defmodule Ehos.Role do
   **keeper**, which ends database sessions' connections on the data instances and has no access to
   the cluster's API (D-171), or as the **data gateway**, which carries people's database sessions to
   the instances and holds nothing that opens them (D-149), or as the **data relay**, which carries
-  the gateway's connections to the instances from inside their namespace (D-194). A node never runs two: the separation between them is enforced by the
+  the gateway's connections to the instances from inside their namespace (D-194), or as the **bus
+  proxy**, which holds one application's NATS user in one environment and checks what it publishes
+  and fetches (D-206). A node never runs two: the separation between them is enforced by the
   cluster through different service accounts, and it only means something if each process holds
   just one of them.
 
@@ -17,14 +19,15 @@ defmodule Ehos.Role do
   use Boundary
 
   @typedoc "What a node runs as."
-  @type t :: :governance | :operator | :keeper | :gateway | :relay
+  @type t :: :governance | :operator | :keeper | :gateway | :relay | :bus_proxy
 
   @roles %{
     "governance" => :governance,
     "operator" => :operator,
     "keeper" => :keeper,
     "gateway" => :gateway,
-    "relay" => :relay
+    "relay" => :relay,
+    "bus-proxy" => :bus_proxy
   }
 
   @doc """

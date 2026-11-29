@@ -97,6 +97,15 @@ if config_env() != :test and role == :relay do
   end
 end
 
+# D-206, D-210: the bus proxy's configuration, which the operator writes; one it cannot read stops it,
+# saying why (Ehos.BusProxy.children/1).
+if config_env() != :test and role == :bus_proxy do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.BusProxy.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.BusProxy, settings: settings
+    {:error, message} -> config :ehos, Ehos.BusProxy, settings_error: message
+  end
+end
+
 # D-99: OpenBao, which the chart mounts a token for in the governance plane's server and in the
 # operator, each with the role it logs in as; without it, secrets are neither set nor given.
 if config_env() == :prod do
