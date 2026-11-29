@@ -25,7 +25,7 @@ both accepted on 27 November 2026.
 | 7 · An account per environment, with limits | ☑ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949); [#1951](https://github.com/EmpoweredHouse/eh-os/pull/1951) |
 | 8 · Streams and durable consumers from what is in force | ☑ | [#1954](https://github.com/EmpoweredHouse/eh-os/issues/1954); [#1957](https://github.com/EmpoweredHouse/eh-os/pull/1957) |
 | 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
-| 10 · The operator runs a bus proxy per application and environment | ☐ | |
+| 10 · The operator runs a bus proxy per application and environment | ◐ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969) |
 | 11 · The application's adapter, and the template uses it | ☐ | |
 | 12 · The closing test | ☐ | |
 | 13 · Two applications on a server, and the stage closes | ☐ | |
@@ -48,7 +48,8 @@ application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
 decides; the operator runs none yet. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 10, the operator runs a bus proxy per application and environment; its issue is not open yet.
+**Next:** step 10, the operator runs a bus proxy per application and environment
+([#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969)).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
@@ -272,20 +273,27 @@ in CI show each refusal and bound of D-206's proxy confirmation.
 
 ### 10 · The operator runs a bus proxy per application and environment
 
-The chart adds the namespace `ehos-bus`. For each application that publishes or subscribes in an
-environment, the operator runs a proxy there: no service account token, a read-only root, a network
-rule that admits in only pods labelled as that application's workloads in that environment and out
-only NATS, and a configuration from what is in force. It issues the proxy's NATS user, which may
-publish only on its approved subjects, may fetch and acknowledge only on its own durable consumers
-by their exact names, and receives replies only on an inbox prefix of its own. A narrowed user is
-revoked in the account; every user expires after 30 days and is issued again. During a rollout the
-proxy holds the union of the old and the new version's publications and fields, and is narrowed
-only once no old pod runs. A workload of such an application is given `EHOS_BUS_URL` (D-56's
-amendment); one with neither key is given no proxy and no address.
+When `events.enabled` is on, the chart adds the namespace `ehos-bus`, with a deny-by-default, the
+operator's rights there, and admission that holds what the operator writes there to a proxy's
+shape, as for `ehos-egress`. For each deployment that publishes or subscribes, the operator runs a
+proxy there, from step 9's role, before the workload: no service account token, a read-only root,
+its configuration in a Secret whose digest is on its pods, a rule that admits in only pods labelled
+as that application's workloads in that environment and out only DNS and NATS, and a Service. It
+issues the proxy's NATS user, with step 9's rights: publish only its approved names, request the
+next messages and acknowledge only on its own durable consumers by their exact names, receive only
+on an inbox prefix of its own. A user expires after 30 days and is issued again after 20. During a
+rollout, until the `Deployment` is complete with no pod of another version left, the proxy holds
+the union of the spec's and the last available spec's publications, fields and consumers. A user
+whose rights narrow, or whose proxy goes, is revoked in the account: the revocations are kept in the
+environment's status, so a lost volume does not lose them, and pushed in the account's JWT. A
+workload of such an application is given `EHOS_BUS_URL` and a rule to its proxy (D-56's amendment);
+one with neither key is given no proxy and no address. Without `events.enabled`, a deployment that
+publishes or subscribes is applied without them, and its `Ready` says why.
 
 The threat model gains the rows for a workload to its bus proxy and a bus proxy to NATS. Done when
-tests show the proxy's rule, its configuration and its rollout union, and CI's Cluster job shows
-D-206's network rule and NATS user confirmations.
+tests show the proxy's rule, its configuration, its user's rights and renewal, the revocation and
+the rollout union, and CI's Cluster job shows D-206's network rule and NATS user confirmations
+through a proxy the operator runs.
 
 ### 11 · The application's adapter, and the template uses it
 
