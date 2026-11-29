@@ -1,7 +1,7 @@
 defmodule Ehos.Cluster.BusSuiteTest do
   # D-206's and D-210's confirmation of an application's adapter (#1995): `EhosContract.Bus.Suite`,
-  # the tests every bus adapter must pass, through `EhosBus`, the adapter every application made by
-  # `ehos_app` uses, against the bus proxies the operator runs and the chart's NATS server.
+  # the tests every bus adapter must pass, through `EhosBus`, ehos-tools' adapter of an application
+  # to its bus proxy, against the bus proxies the operator runs and the chart's NATS server.
   #
   # Two deployments in a production environment of its own: `bus-suite` publishes a pool of names
   # with the suite's fields, and `bus-suite-reader` is granted each of them for two engine
@@ -11,8 +11,9 @@ defmodule Ehos.Cluster.BusSuiteTest do
   #
   # A message comes again after NATS's acknowledgement wait, 30 seconds, so the suite waits 45 for
   # a delivery; a poll lasts 2 seconds, so one left behind by a stopped consumer ends soon.
-  # Not async: the suite shares one pool.
-  use Ehos.ClusterCase, async: false
+  # Async with the other modules: its environment, deployments, proxies and pool are its own. Its
+  # own tests run one after another, as the suite asks.
+  use Ehos.ClusterCase, async: true
 
   use EhosContract.Bus.Suite, bus: {Ehos.ClusterBusSuite, []}, wait: 45_000
 
@@ -97,26 +98,34 @@ defmodule Ehos.Cluster.BusSuiteTest do
           |> then(fn {output, status} -> status == 0 and last_line(output) == "1" end)
         end)
 
-        {forward, port} = port_forward(@bus, "service/#{name}", BusProxy.port())
-        on_exit(fn -> stop_port_forward(forward) end)
-        "http://localhost:#{port}"
+        name
       end
 
     await("#{ClusterBusSuite.publisher()}'s stream was not made", 180, fn ->
       get(environment, "{.status.eventsStreams}") == ~s(["#{ClusterBusSuite.publisher()}"])
     end)
 
-    # The operator makes the durable consumers in the environment's pass after the stream; until
-    # then the reader's proxy answers 503 for each.
+    start_supervised!(
+      {ClusterBusSuite,
+       namespace: @bus,
+       publisher: publisher,
+       reader: reader,
+       port: BusProxy.port(),
+       forward: &port_forward/4,
+       stop: &stop_port_forward/1,
+       bus: @adapter}
+    )
+
+    # The operator makes the durable consumers in the pass that lists the reader's deployment,
+    # which can come after the stream's; until then the reader's proxy answers 503 for each.
     await("the reader's durable consumers were not made", 180, fn ->
-      opts = [url: reader, wait_ms: 0, max_messages: 1]
+      opts = [url: ClusterBusSuite.url(:reader), wait_ms: 0, max_messages: 1]
 
       Enum.all?(ClusterBusSuite.durables(), fn {consumer, name} ->
         match?({:ok, _}, EhosBus.ProxyImpl.fetch(consumer, name, opts))
       end)
     end)
 
-    start_supervised!({ClusterBusSuite, publisher: publisher, reader: reader, bus: @adapter})
     :ok
   end
 

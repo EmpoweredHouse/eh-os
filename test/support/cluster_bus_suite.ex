@@ -13,13 +13,14 @@ defmodule Ehos.ClusterBusSuite do
   Everything else, the batches, the polls, the acknowledgements and the errors, is `EhosBus`'s,
   unchanged.
 
-  The pool and the two proxies' addresses are held by a process `start_link/1` starts, named
-  `#{inspect(__MODULE__)}`, which the suite's tests share.
+  The pool and the port forwards to the two proxies are held by a process `start_link/1` starts,
+  named `#{inspect(__MODULE__)}`, which the suite's tests share. It starts a forward again when
+  kubectl exits, as when a connection to the pod is lost, and ends both when it stops.
   """
 
   @behaviour EhosContract.Bus
 
-  use Agent
+  use GenServer
 
   @publisher "bus-suite"
   @reader "bus-suite-reader"
@@ -49,34 +50,106 @@ defmodule Ehos.ClusterBusSuite do
   def durables, do: for(name <- pool(), consumer <- consumers(), do: {consumer, name})
 
   @doc """
-  Starts the pool, with the addresses of the publisher's and the reader's proxies and `EhosBus`'s
-  own options for both.
+  Starts the pool, with the namespace and the Services of the publisher's and the reader's proxies,
+  their port, the cluster case's `port_forward/4` and `stop_port_forward/1` as `:forward` and
+  `:stop`, and `EhosBus`'s own options for both.
   """
-  @spec start_link(keyword()) :: Agent.on_start()
-  def start_link(opts) do
-    Agent.start_link(
-      fn ->
-        %{
-          publisher: Keyword.fetch!(opts, :publisher),
-          reader: Keyword.fetch!(opts, :reader),
-          bus: Keyword.get(opts, :bus, []),
-          names: %{},
-          consumers: %{}
-        }
-      end,
-      name: __MODULE__
-    )
+  @spec start_link(keyword()) :: GenServer.on_start()
+  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @doc "The address of the `:publisher`'s or the `:reader`'s proxy, through its port forward."
+  @spec url(:publisher | :reader) :: String.t()
+  def url(side), do: __MODULE__ |> GenServer.call({:url, side}) |> elem(0)
+
+  @impl GenServer
+  def init(opts) do
+    Process.flag(:trap_exit, true)
+    targets = Map.new([:publisher, :reader], &{&1, Keyword.fetch!(opts, &1)})
+    namespace = Keyword.fetch!(opts, :namespace)
+    port = Keyword.fetch!(opts, :port)
+
+    state = %{
+      namespace: namespace,
+      port: port,
+      targets: targets,
+      start_forward: Keyword.fetch!(opts, :forward),
+      stop_forward: Keyword.fetch!(opts, :stop),
+      forwards: %{},
+      urls: %{},
+      bus: Keyword.get(opts, :bus, []),
+      names: %{},
+      consumers: %{}
+    }
+
+    {:ok, Enum.reduce(Map.keys(targets), state, &forward/2)}
+  end
+
+  @impl GenServer
+  def handle_call({:url, side}, _from, state), do: {:reply, {state.urls[side], state.bus}, state}
+
+  def handle_call({:pooled, name}, _from, state) do
+    case state.names do
+      %{^name => pooled} ->
+        {:reply, pooled, state}
+
+      names ->
+        pooled = Enum.at(pool(), map_size(names)) || raise "the suite used more than the pool"
+        {:reply, pooled, put_in(state.names[name], pooled)}
+    end
+  end
+
+  def handle_call({:granted, name, pooled}, _from, state) do
+    taken = Map.get(state.consumers, pooled, %{})
+
+    case taken do
+      %{^name => consumer} ->
+        {:reply, consumer, state}
+
+      taken ->
+        consumer =
+          Enum.at(consumers(), map_size(taken)) || raise "a name had more than two consumers"
+
+        {:reply, consumer, put_in(state.consumers[pooled], Map.put(taken, name, consumer))}
+    end
+  end
+
+  # Again on the same local port, so the address the consumers already hold still reaches it.
+  @impl GenServer
+  def handle_info({port, {:exit_status, _status}}, state) do
+    case Enum.find(state.forwards, fn {_side, {forwarded, _os_pid}} -> forwarded == port end) do
+      {side, _forward} -> {:noreply, forward(side, state)}
+      nil -> {:noreply, state}
+    end
+  end
+
+  def handle_info(_message, state), do: {:noreply, state}
+
+  @impl GenServer
+  def terminate(_reason, state), do: Enum.each(Map.values(state.forwards), state.stop_forward)
+
+  defp forward(side, state) do
+    target = "service/#{Map.fetch!(state.targets, side)}"
+    local_port = with "http://localhost:" <> port <- state.urls[side], do: String.to_integer(port)
+
+    {forward, local_port} =
+      state.start_forward.(state.namespace, target, state.port, local_port || 0)
+
+    %{
+      state
+      | forwards: Map.put(state.forwards, side, forward),
+        urls: Map.put(state.urls, side, "http://localhost:#{local_port}")
+    }
   end
 
   @impl EhosContract.Bus
   def publish(_opts, messages) do
-    {url, bus} = Agent.get(__MODULE__, &{&1.publisher, &1.bus})
+    {url, bus} = GenServer.call(__MODULE__, {:url, :publisher})
     EhosBus.publish([url: url] ++ bus, Enum.map(messages, &%{&1 | name: pooled(&1.name)}))
   end
 
   @impl EhosContract.Bus
   def consumer(_opts, %{name: name, names: names, handler: handler}) do
-    {url, bus} = Agent.get(__MODULE__, &{&1.reader, &1.bus})
+    {url, bus} = GenServer.call(__MODULE__, {:url, :reader})
 
     children =
       for suite_name <- names do
@@ -98,35 +171,9 @@ defmodule Ehos.ClusterBusSuite do
   defp consumers, do: for(slot <- @slots, do: "#{@reader}.#{slot}:inbox:pool")
 
   # The pooled name of the suite's `name`, the same each time it is asked.
-  defp pooled(name) do
-    Agent.get_and_update(__MODULE__, fn state ->
-      case state.names do
-        %{^name => pooled} ->
-          {pooled, state}
-
-        names ->
-          pooled = Enum.at(pool(), map_size(names)) || raise "the suite used more than the pool"
-          {pooled, put_in(state.names[name], pooled)}
-      end
-    end)
-  end
+  defp pooled(name), do: GenServer.call(__MODULE__, {:pooled, name})
 
   # The engine consumer granted `pooled` that the suite's consumer `name` polls as, the same each
   # time it starts again.
-  defp granted(name, pooled) do
-    Agent.get_and_update(__MODULE__, fn state ->
-      taken = Map.get(state.consumers, pooled, %{})
-
-      case taken do
-        %{^name => consumer} ->
-          {consumer, state}
-
-        taken ->
-          consumer =
-            Enum.at(consumers(), map_size(taken)) || raise "a name had more than two consumers"
-
-          {consumer, put_in(state.consumers[pooled], Map.put(taken, name, consumer))}
-      end
-    end)
-  end
+  defp granted(name, pooled), do: GenServer.call(__MODULE__, {:granted, name, pooled})
 end
