@@ -435,7 +435,10 @@ tests:
       # Each rule's ports are its peer's: DNS's, or NATS's client port alone.
       - matchRegex:
           path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
-          pattern: "rule.\\?ports.orValue\\(\\[\\]\\) == \\[\\{'port': 4222, 'protocol': 'TCP'\\}\\]"
+          pattern: "port.\\?protocol.orValue\\('TCP'\\)\\) ==\\s+\\['4222/TCP'\\]"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "==\\s+\\[\"53/UDP\",\"53/TCP\"\\]"
 
   - it: holds a bus proxy's Deployment in ehos-bus to EHOS's image in the bus-proxy role and its own Secret
     documentIndex: 0
