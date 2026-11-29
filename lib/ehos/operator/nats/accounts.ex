@@ -85,9 +85,11 @@ defmodule Ehos.Operator.Nats.Accounts do
   server returned it, at `now`: recorded in the environment's status, then pushed in the account's
   JWT when the server holds the account, with the limits it holds; one it does not hold yet gets
   the revocation when `ensure/4` pushes it. `:ok`, also when the environment is gone, whose account
-  goes with it; `{:error, message}` to try again, the user not yet revoked.
+  goes with it; `{:full, message}` when the account revokes as many users as it keeps, the user not
+  revoked; `{:error, message}` to try again, the user not yet revoked.
   """
-  @spec revoke(K8s.Conn.t(), map(), String.t(), DateTime.t()) :: :ok | {:error, String.t()}
+  @spec revoke(K8s.Conn.t(), map(), String.t(), DateTime.t()) ::
+          :ok | {:full, String.t()} | {:error, String.t()}
   def revoke(conn, environment, public_key, now) do
     locked(fn ->
       case fresh(conn, environment) do
@@ -126,7 +128,7 @@ defmodule Ehos.Operator.Nats.Accounts do
 
   defp bounded(_entries),
     do:
-      {:error,
+      {:full,
        "the environment's account revokes #{@max_revoked} users already, the most it keeps; " <>
          "the oldest expire within 30 days"}
 
@@ -185,12 +187,18 @@ defmodule Ehos.Operator.Nats.Accounts do
 
   defp repushed(nil, _account, _entries, _now), do: :ok
 
-  defp repushed(jwt, {keys, public, name}, entries, now) do
+  defp repushed(jwt, account, entries, now),
+    do: repushed_with(jwt, limits_of(jwt), account, {entries, now})
+
+  # A JWT whose limits cannot be read is pushed again by `ensure/4`, with the environment's.
+  defp repushed_with(_jwt, nil, _account, _entries_now), do: :ok
+
+  defp repushed_with(jwt, limits, {keys, public, name}, {entries, now}) do
     pushed(
       Jwt.account(keys.signing, public,
         name: name,
         issued_at: issued_after(jwt, now),
-        limits: limits_of(jwt),
+        limits: limits,
         revocations: entries
       )
     )

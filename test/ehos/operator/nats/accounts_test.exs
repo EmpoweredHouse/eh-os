@@ -270,7 +270,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_fresh(environment)
 
       assert Accounts.revoke(@conn, environment, "UNEW", @now) ==
-               {:error,
+               {:full,
                 "the environment's account revokes 1000 users already, the most it keeps; " <>
                   "the oldest expire within 30 days"}
     end
