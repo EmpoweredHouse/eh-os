@@ -1,6 +1,7 @@
 #cloud-config
 # D-77: what a new server runs on its first boot, on every provider. It runs once; a change reaches
-# a server only when the server is made again. `ehosctl server up` waits for it to finish.
+# a server only when the server is made again. `ehosctl server up` waits for it to finish. On
+# Oracle Cloud it also installs a timer that runs on every boot (D-208, below).
 
 # Password login and root's keys are turned off here rather than left to the image (#1839).
 # `ssh_pwauth: false` makes cloud-init set `PasswordAuthentication no` for sshd; keyboard-interactive
@@ -25,8 +26,80 @@ write_files:
       disable:
         - traefik
         - gateway-api-crd
+%{ if provisioning_key_from_metadata ~}
+  # D-208, on Oracle Cloud: Oracle sets `ssh_authorized_keys` only when it makes an instance, so
+  # the module also puts the provisioning key in the instance's extended metadata, which it changes
+  # in place. This script, run by the timer below as root, adds a key it finds there to `ubuntu`'s
+  # authorized_keys only when the metadata's key changes: its first run records the key that
+  # cloud-init put on the server, and a key removed with `ehosctl server admin remove` stays
+  # removed until the metadata changes again. Oracle's metadata service shows the extended metadata
+  # in `metadata`; `extendedMetadata` is read too, should it ever show it apart. It writes under the lock that `ehosctl` writes the
+  # file under, with a rename, and marks its line `ehos-provisioning-key`, which `ehosctl` reads.
+  - path: /usr/local/sbin/ehos-provisioning-key
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -euf
+      stamp=/var/lib/ehos/provisioning-key
+      key=$(curl -sSf --noproxy '*' --max-time 10 -H 'Authorization: Bearer Oracle' \
+        http://169.254.169.254/opc/v2/instance/ |
+        python3 -I -c 'import json, sys; d = json.load(sys.stdin); k = "ehos-provisioning-key"; v = (d.get("metadata") or {}).get(k) or (d.get("extendedMetadata") or {}).get(k) or ""; print(str(v).split("\n")[0])')
+      # shellcheck disable=SC2086
+      set -- $key
+      [ "$#" -ge 2 ] || exit 0
+      case "$1" in ssh-ed25519|ecdsa-sha2-nistp256) ;; *) exit 0 ;; esac
+      case "$2" in *[!A-Za-z0-9+/=]*) exit 0 ;; esac
+      words="$1 $2"
+      mkdir -p -m 0700 /var/lib/ehos
+      if [ ! -e "$stamp" ]; then
+        printf '%s\n' "$words" >"$stamp.new" && sync "$stamp.new" && mv -f "$stamp.new" "$stamp"
+        exit 0
+      fi
+      [ "$(cat "$stamp")" = "$words" ] && exit 0
+      runuser -u ubuntu -- sh -s "$words" <<'EOF'
+      set -eu
+      umask 077
+      d=/home/ubuntu/.ssh
+      f="$d/authorized_keys"
+      p="$d/.ehosctl-authorized_keys"
+      mkdir -p "$d"
+      exec 9>"$p.lock"
+      flock -w 120 9
+      if [ -e "$f" ] && grep -v '^[[:space:]]*#' "$f" | grep -qF -- "$1"; then exit 0; fi
+      n=$(mktemp "$p.XXXXXX")
+      if [ -s "$f" ]; then
+        cat "$f" >"$n"
+        [ -z "$(tail -c 1 "$f")" ] || echo >>"$n"
+      fi
+      printf '%s ehos-provisioning-key\n' "$1" >>"$n"
+      mv -f "$n" "$f"
+      EOF
+      printf '%s\n' "$words" >"$stamp.new" && sync "$stamp.new" && mv -f "$stamp.new" "$stamp"
+  - path: /etc/systemd/system/ehos-provisioning-key.service
+    content: |
+      [Unit]
+      Description=Add a new provisioning key from the instance's metadata to ubuntu's authorized_keys
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/ehos-provisioning-key
+      # A run every 30 seconds would fill the journal with its start and end.
+      LogLevelMax=warning
+  - path: /etc/systemd/system/ehos-provisioning-key.timer
+    content: |
+      [Unit]
+      Description=Read the provisioning key in the instance's metadata every 30 seconds
+      [Timer]
+      OnBootSec=30s
+      OnUnitActiveSec=30s
+      AccuracySec=1s
+      [Install]
+      WantedBy=timers.target
+%{ endif ~}
 
 runcmd:
+%{ if provisioning_key_from_metadata ~}
+  - [systemctl, enable, --now, ehos-provisioning-key.timer]
+%{ endif ~}
   # Oracle's Ubuntu images end iptables' INPUT and FORWARD chains with a REJECT, which refuses HTTP
   # and HTTPS whatever the cloud's rules say, and drops pod traffic k3s forwards. The cloud's
   # security list, which admits only SSH from the operator, HTTP and HTTPS, and DNS on a server

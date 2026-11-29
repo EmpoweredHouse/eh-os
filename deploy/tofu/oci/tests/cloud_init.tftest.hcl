@@ -63,3 +63,35 @@ run "turns_off_ssh_password_and_root_login" {
     error_message = "The cloud-init document does not set disable_root: true."
   }
 }
+
+# D-208: the provisioning key is in the extended metadata too, which Oracle changes in place, and
+# the document installs the timer that adds a new key from there to the server.
+run "takes_a_new_provisioning_key_in_place" {
+  command = plan
+
+  assert {
+    condition     = oci_core_instance.server.extended_metadata["ehos-provisioning-key"] == var.ssh_public_key
+    error_message = "The extended metadata does not hold the provisioning key."
+  }
+
+  assert {
+    condition = contains(
+      [for file in yamldecode(base64decode(oci_core_instance.server.metadata["user_data"])).write_files : file.path],
+      "/usr/local/sbin/ehos-provisioning-key"
+    )
+    error_message = "The cloud-init document does not install the script that adds a new provisioning key."
+  }
+
+  assert {
+    condition = contains(
+      yamldecode(base64decode(oci_core_instance.server.metadata["user_data"])).runcmd,
+      ["systemctl", "enable", "--now", "ehos-provisioning-key.timer"]
+    )
+    error_message = "The cloud-init document does not start the timer."
+  }
+
+  assert {
+    condition     = output.provisioning_key_in_place
+    error_message = "A new server does not say that it takes a new provisioning key in place."
+  }
+}
