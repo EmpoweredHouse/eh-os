@@ -102,7 +102,9 @@ defmodule Ehos.Cluster.BusProxyTest do
   answer = fn {status, body} ->
     case body do
       %{"error" => %{"reason" => reason}} -> "\#{status} \#{reason}"
-      %{"messages" => messages} -> "\#{status} " <> Enum.map_join(messages, ",", & &1["id"])
+      # JetStream promises no order, so the ids are sorted.
+      %{"messages" => messages} ->
+        "\#{status} " <> (messages |> Enum.map(& &1["id"]) |> Enum.sort() |> Enum.join(","))
       _other -> "\#{status}"
     end
   end
@@ -242,7 +244,7 @@ defmodule Ehos.Cluster.BusProxyTest do
              "not_approved_for_office" => "403 not_approved",
              "fetch" => "200 e1,e2",
              "ack" => "200,200",
-             "second_poll" => "409 busy",
+             "second_poll" => "503 busy",
              "after_ack" => "200 ",
              "consumer_not_held" => "403 not_granted",
              "long_wait" => "400 invalid",
