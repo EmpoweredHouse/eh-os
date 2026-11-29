@@ -25,7 +25,8 @@ defmodule Ehos.Cluster.BusProxiesTest do
   # Run in the operator's container with `bin/ehos eval`: connects to NATS as billing's and office's
   # proxies' users, read from their configurations, tries what each may and may not, and prints
   # what each request was answered as one JSON object. A request NATS does not let the user send is
-  # dropped, so it times out; one it lets through is answered, or `no_responders`.
+  # dropped, so it times out; one it lets through is answered, or `no_responders`. A request to a
+  # consumer that is not made yet times out too, so each fetch is asked once office's own answers.
   @rights """
   for app <- [:gnat], do: {:ok, _apps} = Application.ensure_all_started(app)
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
@@ -58,11 +59,23 @@ defmodule Ehos.Cluster.BusProxiesTest do
     end
   end
 
+  next = "$JS.API.CONSUMER.MSG.NEXT.billing." <> durable
+  pull = ~s({"batch":1,"no_wait":true})
+
+  # Office's consumer is made in the stream's pass or the next: until then nothing answers its
+  # requests, so its own fetch is asked again for a minute, and billing's only once it answers.
+  own_fetch =
+    Enum.find_value(1..30, "refused", fn _ ->
+      case ask.(office, next, pull) do
+        "answered" -> "answered"
+        _not_yet -> Process.sleep(2_000) && nil
+      end
+    end)
+
   results = %{
     "billing_publishes_its_own" => ask.(billing, "INVOICES", ~s({"invoice_id":"1"})),
     "office_publishes_billings" => ask.(office, "INVOICES", ~s({"invoice_id":"2"})),
-    "office_fetches_its_own" =>
-      ask.(office, "$JS.API.CONSUMER.MSG.NEXT.billing." <> durable, ~s({"batch":1,"no_wait":true})),
+    "office_fetches_its_own" => own_fetch,
     "billing_fetches_offices" =>
       ask.(billing, "$JS.API.CONSUMER.MSG.NEXT.billing." <> durable, ~s({"batch":1,"no_wait":true})),
     "office_gets_by_sequence" => ask.(office, "$JS.API.STREAM.MSG.GET.billing", ~s({"seq":1})),
