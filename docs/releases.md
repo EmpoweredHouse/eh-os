@@ -51,8 +51,8 @@ In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `
   and pull requests").
 - In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`),
   and a release pushes the chart to `oci://ghcr.io/empoweredhouse/charts/ehos` under that version.
-  The chart's `README.md` does not name the version, so a change of the version changes only
-  `mix.exs` and `Chart.yaml`, and `helm-docs` has nothing to write again.
+  A change of the version in eh-os changes `mix.exs` and these two lines of `Chart.yaml`. The
+  chart's `README.md` does not name the version, so `helm-docs` does not need to run again.
 
 ## The changelog
 
@@ -74,8 +74,9 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 
 ## Making a release
 
-1. **The release's pull request** sets the version (`X.Y.Z`, no `-dev`) and moves the lines under
-   `## [Unreleased]` to a new `## [X.Y.Z] - YYYY-MM-DD`, leaving `## [Unreleased]` empty.
+1. **The release's pull request** sets the version (`X.Y.Z`, no `-dev`) as "Versions" says, and
+   moves the lines under `## [Unreleased]` to a new `## [X.Y.Z] - YYYY-MM-DD`, leaving
+   `## [Unreleased]` empty.
 2. **It is merged**, and CI on `main` passes. In eh-os that includes Publish index, whose image the
    release names, and a run by hand of the release job on that commit shows the notes the tag will
    publish. In eh-os, every tier of the cluster tests must also pass on that commit. A nightly run
@@ -97,10 +98,11 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 
    Otherwise it publishes a GitHub release whose notes are the section and which carries
    `release.json`; in eh-os also the chart, in GHCR, and the modules' archive.
-5. **The next pull request** moves the version to the next minor's `-dev`. It changes `mix.exs`,
-   in eh-os also the chart's `version` and `appVersion`, and nothing a user sees, so its description says `No changelog: the next -dev after X.Y.Z`. In
-   ehos_contract, while applications follow its `main` (ehos-tools' T-05), it is the next patch's
-   `-dev` instead: they require `~> X.Y.0-dev`, which the next minor's would refuse.
+5. **The next pull request** moves the version to the next minor's `-dev`. It changes the version
+   as "Versions" says, and nothing a user sees. Its description says
+   `No changelog: the next -dev after X.Y.Z`. In ehos_contract, while applications follow its
+   `main` (ehos-tools' T-05), it is the next patch's `-dev` instead: they require `~> X.Y.0-dev`,
+   which the next minor's would refuse.
 
 The job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
 ref=main`, in ehos_contract `gh workflow run release.yml -f ref=main`, for `ehos_app`,
