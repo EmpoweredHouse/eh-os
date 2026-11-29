@@ -21,6 +21,12 @@ GitHub (`docs/releases.md`).
   when no installation administrator is left. A server made before keeps its key until it is made
   again (#1960).
 
+### Changed
+
+- The startup probes of the governance plane and the data gateway wait 180 seconds, not 60, for
+  EHOS to start. On a server with 2 CPUs, an upgrade no longer restarts a pod that is still
+  starting (#1980).
+
 ## [0.33.0] - 2026-11-28
 
 ### Added
