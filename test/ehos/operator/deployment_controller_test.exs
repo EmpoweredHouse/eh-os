@@ -4650,6 +4650,62 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry, @closed]
     end
 
+    # The last available spec moves to the new one once its pods serve, while an old pod may
+    # still be terminating: the proxy keeps what it held until that pod is gone.
+    test "stays wide on a later pass that finds the new spec last available, while an old pod terminates",
+         %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      run(:modify, v2)
+      wide = bus_user(cluster)["sub"]
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+      flushed()
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-0",
+          "namespace" => "ehos-env-production",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        }
+      })
+
+      run(:reconcile, put_in(v2, ["status", "lastAvailable"], v2["spec"]))
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry, @closed]
+      assert bus_user(cluster)["sub"] == wide
+      refute_received {:revoked, _users}
+    end
+
+    # A user left valid at a widening would keep, after a later narrowing, what that takes away.
+    test "revokes the user it replaces when the rights widen too", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      narrow = bus_user(cluster)["sub"]
+
+      run(
+        :modify,
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+      )
+
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry, @closed]}
+      assert_received {:revoked, [%{"user" => ^narrow}]}
+    end
+
     test "fetches only its own durable consumers", %{cluster: cluster} do
       subscriber =
         put_in(generation(1, @old), ["spec", "subscribes"], [
@@ -4867,6 +4923,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         ])
 
       run(:add, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
       stub(KubeMock, :apply_status_as, fn _conn, _object, _manager -> {:error, :timeout} end)
 
       narrowed = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])

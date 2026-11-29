@@ -81,20 +81,22 @@ defmodule Ehos.Operator.Nats.Accounts do
   end
 
   @doc """
-  Revokes the user `public_key` in the account of `environment`, an `EhosEnvironment` as the API
-  server returned it, at `now`: recorded in the environment's status, then pushed in the account's
+  Revokes `user`, a user's public key and when it was issued in Unix seconds, in the account of
+  `environment`, an `EhosEnvironment` as the API server returned it, at `now`, or at its issue if
+  the clock reads earlier, since NATS refuses only a JWT issued at or before the time revoked:
+  recorded in the environment's status, then pushed in the account's
   JWT when the server holds the account, with the limits it holds; one it does not hold yet gets
   the revocation when `ensure/4` pushes it. `:ok`, also when the environment is gone, whose account
   goes with it; `{:full, message}` when the account revokes as many users as it keeps, the user not
   revoked; `{:error, message}` to try again, the user not yet revoked.
   """
-  @spec revoke(K8s.Conn.t(), map(), String.t(), DateTime.t()) ::
+  @spec revoke(K8s.Conn.t(), map(), {String.t(), integer()}, DateTime.t()) ::
           :ok | {:full, String.t()} | {:error, String.t()}
-  def revoke(conn, environment, public_key, now) do
+  def revoke(conn, environment, {_public_key, _issued_at} = user, now) do
     locked(fn ->
       case fresh(conn, environment) do
         {:ok, nil} -> :ok
-        {:ok, fresh} -> revoked(conn, fresh, public_key, now)
+        {:ok, fresh} -> revoked(conn, fresh, user, now)
         {:error, message} -> {:error, message}
       end
     end)
@@ -107,13 +109,13 @@ defmodule Ehos.Operator.Nats.Accounts do
   @spec revoked(map(), DateTime.t()) :: [String.t()]
   def revoked(environment, now), do: Map.keys(revocations(environment, now))
 
-  defp revoked(conn, environment, public_key, now) do
+  defp revoked(conn, environment, {public_key, issued_at}, now) do
     %{"metadata" => %{"name" => name, "uid" => uid, "namespace" => namespace}} = environment
 
     entries =
       environment
       |> revocations(now)
-      |> Map.put(public_key, DateTime.to_unix(now))
+      |> Map.put(public_key, max(DateTime.to_unix(now), issued_at))
 
     with :ok <- bounded(entries),
          :ok <- marked_revoked(conn, environment, entries),

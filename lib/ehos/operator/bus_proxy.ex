@@ -126,6 +126,35 @@ defmodule Ehos.Operator.BusProxy do
     end
   end
 
+  @doc """
+  What a proxy's configuration, `document`, the JSON object `config/3` wrote, decoded, holds; what
+  it does not hold in that form is left out.
+  """
+  @spec held_of(map()) :: held()
+  def held_of(document) do
+    publishes =
+      for %{"name" => name, "fields" => fields} <- List.wrap(document["publishes"]),
+          is_binary(name) and is_list(fields),
+          do: %{name: name, fields: fields}
+
+    consumers =
+      for %{"consumer" => consumer, "name" => name, "stream" => stream, "durable" => durable} <-
+            List.wrap(document["consumers"]),
+          do: %{consumer: consumer, name: name, stream: stream, durable: durable}
+
+    %{publishes: publishes, consumers: consumers}
+  end
+
+  @doc "What `held` and `other` hold together, each publication and consumer once."
+  @spec union(held(), held()) :: held()
+  def union(held, other) do
+    %{
+      publishes:
+        Enum.sort_by(Enum.uniq(held.publishes ++ other.publishes), &{&1.name, &1.fields}),
+      consumers: Enum.sort_by(Enum.uniq(held.consumers ++ other.consumers), & &1.durable)
+    }
+  end
+
   @doc "Whether `held` names anything: a proxy holding nothing is not run."
   @spec any?(held()) :: boolean()
   def any?(%{publishes: publishes, consumers: consumers}),

@@ -75,13 +75,28 @@ defmodule Ehos.Operator.Nats.UsersTest do
                :keep
     end
 
-    test "is issued again after 20 days, before it expires", c do
-      assert Users.next(c.claims, c.public, @rights, {[], DateTime.add(@now, 20, :day)}) == :issue
+    test "is revoked, then issued again, after 20 days, before it expires", c do
+      assert Users.next(c.claims, c.public, @rights, {[], DateTime.add(@now, 20, :day)}) ==
+               {:revoke, c.claims.public_key}
     end
 
-    test "is issued again, with nothing revoked, when its rights widen", c do
+    # An earlier user left valid at a widening would keep, after a later narrowing, the rights
+    # that narrowing takes away.
+    test "is revoked, then issued again, when its rights widen too", c do
       assert Users.next(c.claims, c.public, ["billing.invoice_voided.v1" | @rights], {[], @now}) ==
-               :issue
+               {:revoke, c.claims.public_key}
+    end
+
+    test "is issued again with nothing revoked once it has expired, revoked or narrowed", c do
+      expired = DateTime.add(@now, 30, :day)
+
+      for {publish, revoked} <- [
+            {@rights, []},
+            {tl(@rights), []},
+            {@rights, [c.claims.public_key]}
+          ] do
+        assert Users.next(c.claims, c.public, publish, {revoked, expired}) == :issue
+      end
     end
 
     test "is revoked, then issued again, when its rights narrow", c do

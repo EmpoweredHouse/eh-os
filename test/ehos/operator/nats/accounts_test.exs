@@ -221,7 +221,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_lookup(c.keys, "uid-1", held)
       expect_pushed(~s({"data":{"code":200}}))
 
-      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+      assert Accounts.revoke(@conn, environment, {"UNEW", 0}, @now) == :ok
 
       assert_received {:pushed, jwt}
       assert {:ok, claims} = NatsJwt.verify(jwt)
@@ -237,6 +237,18 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       assert claims["iat"] == DateTime.to_unix(@now) + 1
     end
 
+    # A clock that stepped back would otherwise revoke before the user's issue, which NATS ignores.
+    test "revokes a user no earlier than it was issued", c do
+      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      later = DateTime.to_unix(@now) + 60
+      expect_fresh(environment)
+      expect_revoked(environment, [%{"user" => "UNEW", "at" => later}])
+      mock_keys(c.keys)
+      expect_lookup(c.keys, "uid-1", "")
+
+      assert Accounts.revoke(@conn, environment, {"UNEW", later}, @now) == :ok
+    end
+
     test "records it, and pushes nothing, for an account the server does not hold yet", c do
       environment = recorded("staging", "uid-1", "production", 4 * @gib)
       expect_fresh(environment)
@@ -244,7 +256,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       mock_keys(c.keys)
       expect_lookup(c.keys, "uid-1", "")
 
-      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+      assert Accounts.revoke(@conn, environment, {"UNEW", 0}, @now) == :ok
     end
 
     test "is recorded and tried again when the server holds the account with no limits it can read",
@@ -256,7 +268,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_lookup(c.keys, "uid-1", "eyJ0eXAi.not-claims.sig")
 
       assert {:error, "the account's JWT on the server has no limits" <> _rest} =
-               Accounts.revoke(@conn, environment, "UNEW", @now)
+               Accounts.revoke(@conn, environment, {"UNEW", 0}, @now)
     end
 
     test "is not done when the API server does not record it, nor read the environment" do
@@ -268,14 +280,14 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       end)
 
       assert {:error, "cannot record the revocation: " <> _why} =
-               Accounts.revoke(@conn, environment, "UNEW", @now)
+               Accounts.revoke(@conn, environment, {"UNEW", 0}, @now)
 
       expect(KubeMock, :get, fn @conn, _api, "EhosEnvironment", @namespace, "staging" ->
         {:error, :timeout}
       end)
 
       assert {:error, "cannot read the environment: " <> _why} =
-               Accounts.revoke(@conn, environment, "UNEW", @now)
+               Accounts.revoke(@conn, environment, {"UNEW", 0}, @now)
     end
 
     test "is done for an environment made again under its name, whose account is another" do
@@ -285,7 +297,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
         {:ok, environment("staging", "uid-2", "production")}
       end)
 
-      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+      assert Accounts.revoke(@conn, environment, {"UNEW", 0}, @now) == :ok
     end
 
     test "pushes nothing for an account the server holds with its revocations", c do
@@ -316,7 +328,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
         {:error, :not_found}
       end)
 
-      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+      assert Accounts.revoke(@conn, environment, {"UNEW", 0}, @now) == :ok
     end
 
     test "waits once the account revokes as many users as it keeps" do
@@ -331,7 +343,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
 
       expect_fresh(environment)
 
-      assert Accounts.revoke(@conn, environment, "UNEW", @now) ==
+      assert Accounts.revoke(@conn, environment, {"UNEW", 0}, @now) ==
                {:full,
                 "the environment's account revokes 1000 users already, the most it keeps; " <>
                   "the oldest expire within 30 days"}

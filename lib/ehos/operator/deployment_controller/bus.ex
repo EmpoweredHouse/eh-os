@@ -6,8 +6,9 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   While pods of two versions may run, the proxy holds both versions' publications and consumers: it
   is narrowed to the applied one's once its `Deployment` is complete with no other pod left. A user
-  whose rights narrow, or whose proxy goes, is revoked in the environment's account first
-  (`Ehos.Operator.Nats.Accounts.revoke/4`). A pass that stops after the revocation is recorded finds
+  that is replaced while still valid, or whose proxy goes, is revoked in the environment's account
+  first (`Ehos.Operator.Nats.Accounts.revoke/4`); where the account revokes as many users as it
+  keeps, a replacement waits, and a proxy that goes leaves its user to expire, logged. A pass that stops after the revocation is recorded finds
   the user it holds revoked, revokes it again, which pushes the revocation to NATS, and issues
   another.
 
@@ -116,15 +117,20 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
-        with {:ok, held} <- narrowed(conn, applying, held),
-             do: narrowed_placed(conn, workload, held, events, environment)
+        with {:ok, current} <- current_user(conn, workload, @reason),
+             {:ok, held} <- narrowed(conn, applying, held, current),
+             do: narrowed_placed(conn, workload, {held, current}, events, environment)
     end
   end
 
   # Narrowed to a spec that uses no events, as a stalled one's put back: the proxy goes.
-  defp narrowed_placed(conn, workload, held, events, environment) do
+  defp narrowed_placed(conn, workload, {held, current}, events, environment) do
     if BusProxy.any?(held),
-      do: with(:ok <- applied_proxy(conn, workload, held, events, environment), do: {:ok, :ok}),
+      do:
+        with(
+          :ok <- applied_proxy(conn, workload, {held, current}, events, environment),
+          do: {:ok, :ok}
+        ),
       else: gone(conn, workload, events)
   end
 
@@ -144,13 +150,18 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   end
 
   # Once the pods that may run are the applied spec's alone, the proxy holds that spec's alone.
-  defp narrowed(conn, {resource, workload, source}, held) do
+  # Until then it holds what it held too: a spec whose pods still run may no longer be the last
+  # available one, which moves once the new pods serve, before the old ones have stopped.
+  defp narrowed(conn, {resource, workload, source}, held, current) do
     case settled(conn, resource, workload, source) do
       {:ok, true} -> held(resource, [applied_spec(resource, source)])
-      {:ok, false} -> {:ok, held}
+      {:ok, false} -> {:ok, BusProxy.union(held, holding(current))}
       error -> error
     end
   end
+
+  defp holding(%{held: held}), do: held
+  defp holding(_none_or_unreadable), do: %{publishes: [], consumers: []}
 
   # The Deployment made from the applied spec is complete, with no other pod left, a terminating
   # one included. A pod that ended stays listed until it is collected, and runs nothing.
@@ -180,14 +191,13 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp read({:error, error}), do: {:error, @reason, describe(error)}
 
   # The keys stay in this function: nothing of them reaches a message.
-  defp applied_proxy(conn, workload, held, {settings, nats}, environment) do
+  defp applied_proxy(conn, workload, {held, current}, {settings, nats}, environment) do
     %{"metadata" => %{"namespace" => namespace, "uid" => uid}} = environment
     now = DateTime.utc_now()
 
     with :ok <- Egress.pull_credential(conn, settings, BusProxy.namespace(), @reason),
          {:ok, keys} <- nats_read(Keys.read(conn, namespace)),
          {:ok, ca} <- nats_read(Nats.ca(conn, namespace)),
-         {:ok, current} <- current_user(conn, workload, @reason),
          account = Keys.account(keys, uid),
          {:ok, user} <- user(conn, environment, account, current, {workload, held, now}) do
       config =
@@ -227,12 +237,12 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
       {:revoke, public_key} ->
         conn
-        |> Accounts.revoke(environment, public_key, now)
+        |> Accounts.revoke(environment, {public_key, claims.issued_at}, now)
         |> issued_after_revocation(account, {workload, rights, now})
     end
   end
 
-  # A narrowing that the account has no room to revoke waits, the wider user kept.
+  # A user that the account has no room to revoke is kept, and the change waits.
   defp issued_after_revocation(:ok, account, {workload, rights, now}),
     do: {:ok, Users.issue(account, user_name(workload), rights, now)}
 
@@ -259,10 +269,10 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   defp held_user(secret) do
     with {:ok, json} <- BusProxy.config_of(secret),
-         {:ok, %{"nats" => %{"jwt" => jwt, "seed" => seed}}} when is_binary(seed) <-
+         {:ok, %{"nats" => %{"jwt" => jwt, "seed" => seed}} = document} when is_binary(seed) <-
            Jason.decode(json),
          {:ok, claims} <- Users.claims(jwt) do
-      %{claims: claims, user: %{jwt: jwt, seed: seed}}
+      %{claims: claims, user: %{jwt: jwt, seed: seed}, held: BusProxy.held_of(document)}
     else
       _unreadable -> :unreadable
     end
@@ -283,11 +293,11 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   end
 
   defp proxy_removed(conn, workload, %{claims: claims}, reason) do
-    with :ok <- revoked_with(conn, workload, claims.public_key, reason),
+    with :ok <- revoked_with(conn, workload, {claims.public_key, claims.issued_at}, reason),
          do: objects_removed(conn, workload, reason)
   end
 
-  defp revoked_with(conn, workload, public_key, reason) do
+  defp revoked_with(conn, workload, user, reason) do
     case Target.object(conn, workload.environment) do
       # Gone, and its account with it.
       {:ok, nil} ->
@@ -295,7 +305,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
       {:ok, environment} ->
         conn
-        |> Accounts.revoke(environment, public_key, DateTime.utc_now())
+        |> Accounts.revoke(environment, user, DateTime.utc_now())
         |> removal_revoked(workload, reason)
 
       {:error, _given, message} ->
