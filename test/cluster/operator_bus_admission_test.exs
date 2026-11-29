@@ -98,6 +98,23 @@ defmodule Ehos.Cluster.OperatorBusAdmissionTest do
               "ghcr.io/empoweredhouse/other@sha256:" <> String.duplicate("b", 64)
             ),
             put_in(good, container ++ ["env"], [%{"name" => "EHOS_ROLE", "value" => "operator"}]),
+            update_in(
+              good,
+              container ++ ["env"],
+              &(&1 ++ [%{"name" => "EHOS_ROLE", "value" => "operator"}])
+            ),
+            put_in(good, container ++ ["command"], ["/app/bin/ehos", "eval", "IO.puts(1)"]),
+            update_in(good, container ++ ["env"], fn env ->
+              env ++
+                [
+                  %{
+                    "name" => "SEED",
+                    "valueFrom" => %{
+                      "secretKeyRef" => %{"name" => "ehos-bus-other", "key" => "config.json"}
+                    }
+                  }
+                ]
+            end),
             update_in(good, ["spec", "template", "spec", "volumes"], fn volumes ->
               [%{"name" => "other", "secret" => %{"secretName" => "ehos-bus-other"}} | volumes]
             end),

@@ -880,10 +880,11 @@ spec:
         application's workload in its environment, and out only DNS and the NATS server (D-206).
       reason: Forbidden
     # D-206: a bus proxy's Deployment in ehos-bus makes pods labelled as that proxy and only it,
-    # from EHOS's own image in the bus-proxy role, with no service account token, its volumes only
-    # emptyDirs and its own configuration's Secret: so no pod there runs another image or role,
-    # falls under another proxy's rule, reads another proxy's NATS user or holds a credential for
-    # the API.
+    # from EHOS's own image in the bus-proxy role alone, by its entrypoint, with no service account
+    # token, its volumes only emptyDirs and the Secret of its own name, and no variable taken from
+    # elsewhere: so no pod there runs another image, role or command, or holds a credential for the
+    # API. CEL cannot tell a proxy's name from its labels, so a Deployment the operator names after
+    # another proxy mounts that one's Secret: the operator reads every proxy's Secret already.
     - expression: >-
         request.namespace != {{ $bus | squote }} ||
         request.resource.resource != 'deployments' || request.operation == 'DELETE' ||
@@ -898,9 +899,12 @@ spec:
            has(volume.emptyDir) ||
            (has(volume.secret) && volume.secret.?secretName.orValue('') == object.metadata.name)) &&
          !has(object.spec.template.spec.initContainers) &&
+         !has(object.spec.template.spec.ephemeralContainers) &&
          object.spec.template.spec.containers.all(container,
            container.image == {{ include "ehos.image" . | squote }} &&
-           !has(container.envFrom) &&
+           !has(container.command) && !has(container.args) && !has(container.envFrom) &&
+           container.?env.orValue([]).all(variable, !has(variable.valueFrom)) &&
+           container.?env.orValue([]).filter(variable, variable.name == 'EHOS_ROLE').size() == 1 &&
            container.?env.orValue([]).exists(variable,
              variable.name == 'EHOS_ROLE' && variable.?value.orValue('') == 'bus-proxy')))
       message: >-
