@@ -1816,12 +1816,12 @@ change the server while you adopt it.
    mv ~/.ehos/<installation> ~/.ehos/<installation>.old
    ```
 
-2. Make a new state passphrase in the password manager of the company, and save it there first. Do
-   not use the passphrase of the old copy: the people who left can know it. Then paste it into this
-   command, which does not show it:
+2. Make a new state passphrase of at least 16 characters in the password manager of the company,
+   and save it there first. Do not use the passphrase of the old copy: the people who left can know
+   it. Then paste it into this command, which does not show it:
 
    ```bash
-   read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
+   IFS= read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
    ```
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
@@ -1838,9 +1838,11 @@ change the server while you adopt it.
      --ssh-key ~/.ssh/<installation>_owner
    ```
 
+   If `adopt` refuses, read the paragraphs after step 6.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
-   step 4 there, because the folder is new. Give `up` the `--ssh-from` options that `adopt` printed,
-   or only your own address.
+   step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
+   address. A person who left can have added an address to the firewall: give `up` an address that
+   `adopt` printed only after the audit log shows who added it.
 6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
    the old copy and its passphrase from the recovery kit and from the password manager that the
    installation administrators share. Delete `~/.ehos/<installation>.old`.
@@ -1849,28 +1851,31 @@ change the server while you adopt it.
 other resources on the network of the module:
 
 - on GCP, the firewall rules, the subnets and the instances;
-- on Oracle Cloud, the gateways of each kind, the route tables, the security lists, the network
-  security groups, the subnets, the DRG attachments and the instances attached to the subnet.
+- on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
+  tables, the security lists, the network security groups, the subnets, the DRG attachments and the
+  instances attached to the subnet.
 
 It refuses if a resource of the module is missing, if one is there two times, or if one of those
 other resources is not one that the module makes. The refusal names each resource, and `adopt`
-writes nothing. It does not list other kinds of resources, such as a firewall policy on GCP: the
-audit log of step 2 shows them.
+writes nothing. It does not list other kinds of resources, such as a firewall policy on GCP, or a
+resource in another compartment on Oracle Cloud. The audit log of step 2 of
+[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) shows them.
 
-If the refusal names two servers `ehos-<installation>`, an `up` from an old copy made the second.
-Keep the instance that holds the reserved address of the installation, because its disk holds the
-databases. Read its disk and its address in the console of the provider before you delete the
-other. You cannot undo a deletion. Remove each other resource that nobody made for the
+If the refusal names two networks or two servers `ehos-<installation>`, an `up` from an old copy
+made the second. Keep the server whose public address the domain of the installation resolves to,
+and whose boot disk is older. Check both in the console of the provider before you delete the other
+server and its network. You cannot undo a deletion. Remove each other resource that nobody made for the
 installation, then run `adopt` again.
 
 `adopt` then plans with the new state. If the plan makes, removes or replaces a resource, `adopt`
-refuses. The server can then be from an older release of EHOS than the newest: run `adopt` again
-with `--version` and that release. If the plan changes a resource in place, `adopt` names the
-attributes that change, such as the metadata of the instance. Compare each change with the audit
-log of step 2 before step 6, which applies it.
+refuses. The server can then be from an older release of EHOS than the newest. Run `adopt` again
+with `--version` and that release. A copy of the folder names its release in `release/release.json`.
+If the plan changes a resource in place, `adopt` names the attributes that change, such as the
+metadata of the instance. Compare each change with the audit log before step 5, which runs `up`
+and applies it.
 
-`adopt` shows the addresses that SSH admits and the provisioning key that it found. Step 6 replaces
-the provisioning key with yours.
+`adopt` shows the addresses that SSH admits and the provisioning key that it found. Compare them
+with the audit log too. Step 5 replaces the provisioning key with yours.
 
 Do not run `up` from an old copy that you find later. It acts on the server as the copy describes
 it, and puts the old provisioning key back in the metadata. Run `adopt` instead.
