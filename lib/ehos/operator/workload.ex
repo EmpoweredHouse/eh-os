@@ -51,7 +51,7 @@ defmodule Ehos.Operator.Workload do
 
   alias Ehos.Cluster.{Quantity, Room, SecretStore}
   alias Ehos.Cluster.V1Alpha1.EhosDeployment
-  alias Ehos.Operator.{Binding, Environment}
+  alias Ehos.Operator.{Binding, BusProxy, Environment}
 
   # An address's host's first label, and the uid of the namespace of the environment it was made
   # for, by which it is found again and no environment made again under its name is given it.
@@ -90,7 +90,8 @@ defmodule Ehos.Operator.Workload do
                 environment_type: nil,
                 kind: :application,
                 calls: [],
-                callers: []
+                callers: [],
+                events: false
               ]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
@@ -156,7 +157,8 @@ defmodule Ehos.Operator.Workload do
   reaches through its proxy, sorted (D-135), the CPU and memory it asks for (D-143), and the
   domains mapped to its entries, from the spec the governance plane last wrote (D-155), whether
   it is an application or a utility service, the utility services it may call, and, for a utility
-  service, the applications that may call it (D-175); and its
+  service, the applications that may call it (D-175); whether it publishes or subscribes to events
+  (D-206); and its
   environment's type, which the operator reads from the `EhosEnvironment`, never the deployment's
   spec, and its pods' `PriorityClass` follows (D-143).
   """
@@ -179,7 +181,8 @@ defmodule Ehos.Operator.Workload do
           environment_type: :production | :ephemeral | nil,
           kind: :application | :service,
           calls: [call()],
-          callers: [String.t()]
+          callers: [String.t()],
+          events: boolean()
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -259,12 +262,17 @@ defmodule Ehos.Operator.Workload do
          domains: domains,
          kind: kind,
          calls: calls,
-         callers: callers
+         callers: callers,
+         events: events?(spec)
        }}
     end
   end
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  # D-206: what it publishes and subscribes to are its bus proxy's (`Ehos.Operator.BusProxy`).
+  defp events?(spec),
+    do: Enum.any?(["publishes", "subscribes"], &match?([_ | _], spec[&1]))
 
   # D-135: a workload that reaches a host through its proxy is given the proxy in variables HTTP
   # clients read; a secret given under one of those names would be a second variable of that name,
@@ -1085,6 +1093,7 @@ defmodule Ehos.Operator.Workload do
       client(workload, settings, role) ++
       telemetry(settings) ++
       proxied(workload, settings) ++
+      bus(workload, settings) ++
       service_addresses(workload, role) ++ given_secrets(workload, role)
   end
 
@@ -1154,6 +1163,13 @@ defmodule Ehos.Operator.Workload do
       value("no_proxy", direct)
     ]
   end
+
+  # D-206, D-56: a workload that publishes or subscribes is given its bus proxy's address, where
+  # the installation runs events.
+  defp bus(%__MODULE__{events: true} = workload, %{events: %{}}),
+    do: [value("EHOS_BUS_URL", BusProxy.url(workload))]
+
+  defp bus(_workload, _settings), do: []
 
   # D-56: what a release made by `mix phx.gen.release` needs to start its endpoint, which only the
   # serving container does (#576).

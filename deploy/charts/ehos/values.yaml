@@ -761,7 +761,9 @@ events:
     # -- 1, or 3 for a cluster whose peers route to each other over TLS.
     replicas: 1
     # -- The size of each server's volume, in `Mi` or `Gi`, and its storage class; empty uses the
-    # cluster's default. The volumes are kept when the release is uninstalled.
+    # cluster's default. The volumes are kept when the release is uninstalled. Both are fixed once
+    # installed: Kubernetes refuses to change a StatefulSet's volume template, so an upgrade that
+    # changes either fails; grow a volume on its PersistentVolumeClaim instead.
     storageSize: 10Gi
     storageClass: ""
     # -- The percentage of the volume JetStream may fill with streams, from 1 to 95. The rest is

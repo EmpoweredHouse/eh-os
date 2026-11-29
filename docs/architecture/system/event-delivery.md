@@ -72,7 +72,8 @@ ehos_contract has the application's half:
 - **Who may publish under a name.** The design gives that check to a bus proxy of each
   application's own, which takes a request as its application's by its network rule, with the
   limits [what carries the events](event-bus.md) names
-  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)); none of it is built.
+  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)). The
+  operator runs the proxies; no application's adapter calls one yet.
 - **How long an inbox keeps what it received**: for good, today.
 
 ## Where the detail is

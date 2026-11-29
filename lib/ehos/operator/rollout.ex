@@ -302,8 +302,13 @@ defmodule Ehos.Operator.Rollout do
   defp put_or_delete(status, key, nil), do: Map.delete(status, key)
   defp put_or_delete(status, key, value), do: Map.put(status, key, value)
 
-  defp made_for(resource, {:spec, _spec}), do: Integer.to_string(generation(resource))
-  defp made_for(resource, _put_back), do: "#{generation(resource)}-restored"
+  @doc """
+  What a `Deployment` made for `resource` from `source` is marked with, which `observe/2` reports
+  as `made_from`.
+  """
+  @spec made_for(map(), source()) :: String.t()
+  def made_for(resource, {:spec, _spec}), do: Integer.to_string(generation(resource))
+  def made_for(resource, _put_back), do: "#{generation(resource)}-restored"
 
   defp generation(resource), do: get_in(resource, ["metadata", "generation"]) || 0
 

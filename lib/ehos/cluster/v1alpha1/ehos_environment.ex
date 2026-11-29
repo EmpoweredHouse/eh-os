@@ -85,6 +85,21 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                 description:
                   "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
               },
+              eventsRevokedUsers: %{
+                type: :array,
+                maxItems: 1000,
+                "x-kubernetes-list-type": :atomic,
+                description:
+                  "The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).",
+                items: %{
+                  type: :object,
+                  required: ["user", "at"],
+                  properties: %{
+                    user: %{type: :string, maxLength: 64},
+                    at: %{type: :integer, format: :int64, minimum: 0}
+                  }
+                }
+              },
               eventsStreams: %{
                 type: :array,
                 maxItems: 1024,

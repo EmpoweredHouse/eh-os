@@ -17,6 +17,9 @@ bounded by the roles in operator.yaml.
 {{- $data := include "ehos.dataNamespace" . -}}
 {{- $addresses := include "ehos.addressesNamespace" . -}}
 {{- $egress := include "ehos.egressNamespace" . -}}
+{{- $bus := include "ehos.busNamespace" . -}}
+{{- /* D-206: the NATS server's pods, which a bus proxy's rule names. */ -}}
+{{- $natsLabels := include "ehos.selectorLabels" (dict "context" . "component" "nats") | fromYaml -}}
 {{- /* D-135 (#918): the ranges a proxy's rule leaves out of every public address, as the
 governance plane's proxy's does. */ -}}
 {{- $private := (index (include "ehos.publicAddresses" . | fromYamlArray) 0).ipBlock.except -}}
@@ -286,6 +289,21 @@ spec:
         ['app.kubernetes.io/component', 'ehos.empowered.house/application',
          'ehos.empowered.house/environment'].all(key,
           variables.oldLabels[?key].orValue('') == variables.newLabels[?key].orValue('')))
+    # D-206: the same of a bus proxy's object in ehos-bus.
+    - name: busProxyLabelled
+      expression: >-
+        (request.operation == 'CREATE' || (
+        variables.oldLabels[?'app.kubernetes.io/component'].orValue('') == 'bus-proxy' &&
+        variables.oldLabels[?'ehos.empowered.house/application'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$') &&
+        variables.oldLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'))) &&
+        (request.operation == 'DELETE' || (
+        variables.newLabels[?'app.kubernetes.io/component'].orValue('') == 'bus-proxy' &&
+        variables.newLabels[?'ehos.empowered.house/application'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$') &&
+        variables.newLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'))) &&
+        (request.operation != 'UPDATE' ||
+        ['app.kubernetes.io/component', 'ehos.empowered.house/application',
+         'ehos.empowered.house/environment'].all(key,
+          variables.oldLabels[?key].orValue('') == variables.newLabels[?key].orValue('')))
   validations:
     # In its own namespace, only what its Role there is for: EHOS objects, its lease and its events.
     # Its ClusterRole lets it create RoleBindings anywhere, so without this it could bind itself
@@ -321,13 +339,25 @@ spec:
             (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'networkpolicies'))) ||
           (request.resource.group == '' && request.resource.resource == 'secrets' &&
            request.name == 'ehos-pull' &&
-           (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson'))))
+           (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson')))){{ if .Values.events.enabled }} ||
+        (request.namespace == {{ $bus | squote }} && request.?subResource.orValue('') == '' &&
+         ((variables.busProxyLabelled &&
+           ((request.resource.group == 'apps' && request.resource.resource == 'deployments') ||
+            (request.resource.group == '' && request.resource.resource == 'services') ||
+            (request.resource.group == '' && request.resource.resource == 'secrets' &&
+             (request.operation == 'DELETE' || object.?type.orValue('Opaque') == 'Opaque')) ||
+            (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'networkpolicies'))) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets' &&
+           request.name == 'ehos-pull' &&
+           (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson')))){{ end }}
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
         lease and its events{{ if .Values.events.enabled }}, NATS's keys and configuration, each an Opaque Secret, and the deletion of the NATS server's pods{{ end }}; in {{ $data }} only database roles, databases, their passwords'
         Secrets and the check and provisioning Jobs of databases outside the installation; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
         only each proxy's Deployment, configuration, Service and rules, labelled with its
-        application and environment, and the pull credential's copy.
+        application and environment, and the pull credential's copy{{ if .Values.events.enabled }}; in {{ $bus }} only each bus proxy's
+        Deployment, configuration, Service and rule, labelled with its application and environment,
+        and the pull credential's copy{{ end }}.
       reason: Forbidden
     # Its lease, and no other: CloudNativePG's lease in the same namespace elects the database's
     # primary.
@@ -809,6 +839,98 @@ spec:
         A proxy's Deployment in {{ $egress }} makes pods labelled as that proxy alone, from EHOS's
         own image, with no service account token and only ConfigMap and emptyDir volumes (D-135).
       reason: Forbidden
+    {{- if .Values.events.enabled }}
+    # D-206: a bus proxy's rule in ehos-bus selects that proxy's pods, admits in only its
+    # application's workload in that environment, and out only DNS on its ports and the NATS
+    # server on its client port, by labels, each in a rule of its own:
+    # so no proxy reaches another, an application or outside the installation, whatever its
+    # configuration names. Both directions, so a rule leaves none of its pods' traffic to the
+    # namespace's deny-by-default alone.
+    - expression: >-
+        request.namespace != {{ $bus | squote }} ||
+        request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
+        ('Egress' in object.spec.?policyTypes.orValue([]) &&
+         'Ingress' in object.spec.?policyTypes.orValue([]) &&
+         object.spec.podSelector.?matchLabels.orValue({}) == {
+           'app.kubernetes.io/component': 'bus-proxy',
+           'ehos.empowered.house/application': string(variables.proxyLabels[?'ehos.empowered.house/application'].orValue('')),
+           'ehos.empowered.house/environment': string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
+         object.spec.?ingress.orValue([]).all(rule,
+           rule.?from.orValue([]).size() > 0 &&
+           rule.from.all(peer,
+             !has(peer.ipBlock) &&
+             peer.?namespaceSelector.?matchLabels.orValue({}) == {
+               'kubernetes.io/metadata.name': 'ehos-env-' + string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
+             peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+             peer.?podSelector.?matchLabels.orValue({}) == {
+               'ehos.empowered.house/application': string(variables.proxyLabels[?'ehos.empowered.house/application'].orValue('')),
+               'app.kubernetes.io/component': 'workload'} &&
+             peer.?podSelector.?matchExpressions.orValue([]).size() == 0)) &&
+         object.spec.?egress.orValue([]).all(rule,
+           rule.?to.orValue([]).size() > 0 &&
+           rule.to.all(peer,
+             !has(peer.ipBlock) &&
+             peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+             peer.?podSelector.?matchExpressions.orValue([]).size() == 0) &&
+           ((rule.?ports.orValue([]) == {{ $dns.ports | toJson }} &&
+             rule.to.all(peer,
+               peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $dns.namespace | squote }}} &&
+               peer.?podSelector.?matchLabels.orValue({}) == {{ $dns.podLabels | toJson }})) ||
+            (rule.?ports.orValue([]) == [{'port': 4222, 'protocol': 'TCP'}] &&
+             rule.to.all(peer,
+               peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $namespace | squote }}} &&
+               peer.?podSelector.?matchLabels.orValue({}) == {{ $natsLabels | toJson }})))))
+      message: >-
+        A bus proxy's rule in {{ $bus }} selects that proxy's pods, admits in only its
+        application's workload in its environment, and out only DNS on its ports and the NATS
+        server on its client port, each in a rule of its own (D-206).
+      reason: Forbidden
+    # D-206: a bus proxy's Deployment in ehos-bus makes pods labelled as that proxy and only it,
+    # from EHOS's own image in the bus-proxy role alone, by its entrypoint, with no hook or probe
+    # that runs a command, no variable but the role's three, none taken from elsewhere, no service
+    # account token, and two volumes only, a scratch emptyDir at /tmp and the Secret of its own name
+    # read-only at /etc/ehos/bus, so neither hides the release: so no pod there runs another image,
+    # role or command, or holds a credential for the API. CEL cannot tell a proxy's name from its labels, so a Deployment the operator names after
+    # another proxy mounts that one's Secret: the operator reads every proxy's Secret already.
+    - expression: >-
+        request.namespace != {{ $bus | squote }} ||
+        request.resource.resource != 'deployments' || request.operation == 'DELETE' ||
+        (object.spec.selector.?matchLabels.orValue({}) == {
+           'app.kubernetes.io/component': 'bus-proxy',
+           'ehos.empowered.house/application': string(variables.proxyLabels[?'ehos.empowered.house/application'].orValue('')),
+           'ehos.empowered.house/environment': string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
+         object.spec.selector.?matchExpressions.orValue([]).size() == 0 &&
+         object.spec.template.metadata.?labels.orValue({}) == object.spec.selector.matchLabels &&
+         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+         object.spec.template.spec.?volumes.orValue([]).all(volume,
+           (volume.name == 'tmp' && has(volume.emptyDir)) ||
+           (volume.name == 'configuration' && has(volume.secret) &&
+            volume.secret.?secretName.orValue('') == object.metadata.name)) &&
+         !has(object.spec.template.spec.initContainers) &&
+         object.spec.template.spec.containers.all(container,
+           container.image == {{ include "ehos.image" . | squote }} &&
+           !has(container.command) && !has(container.args) && !has(container.envFrom) &&
+           !has(container.lifecycle) &&
+           container.?volumeMounts.orValue([]).all(mount,
+             !has(mount.subPath) && !has(mount.subPathExpr) &&
+             ((mount.name == 'tmp' && mount.mountPath == '/tmp') ||
+              (mount.name == 'configuration' && mount.mountPath == '/etc/ehos/bus' &&
+               mount.?readOnly.orValue(false)))) &&
+           [container.?livenessProbe, container.?readinessProbe, container.?startupProbe].all(probe,
+             !has(probe.orValue({}).exec)) &&
+           container.?env.orValue([]).all(variable,
+             variable.name in ['EHOS_ROLE', 'EHOS_BUS_PROXY_CONFIG', 'EHOS_BUS_PROXY_PORT'] &&
+             !has(variable.valueFrom)) &&
+           container.?env.orValue([]).filter(variable, variable.name == 'EHOS_ROLE').size() == 1 &&
+           container.?env.orValue([]).exists(variable,
+             variable.name == 'EHOS_ROLE' && variable.?value.orValue('') == 'bus-proxy')))
+      message: >-
+        A bus proxy's Deployment in {{ $bus }} makes pods labelled as that proxy alone, from EHOS's
+        own image in the bus-proxy role by its entrypoint, with no command in a hook or probe, only
+        the role's variables, no service account token, and only its scratch directory and its own
+        Secret, each at its own path (D-206).
+      reason: Forbidden
+    {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -853,7 +975,7 @@ spec:
     # D-135 (#918): the proxies' pods in ehos-egress too, which carries Helm's label, not the
     # operator's.
     - expression: >-
-        !(variables.managed || request.namespace == {{ $egress | squote }}) ||
+        !(variables.managed || request.namespace in [{{ $egress | squote }}, {{ $bus | squote }}]) ||
         variables.images.all(image, image.matches(r'{{ include "ehos.allowedImagesPattern" . }}'))
       message: >-
         A pod in an environment runs only images pinned by digest from
@@ -1060,7 +1182,7 @@ spec:
 # connections in sends nothing out. The list is the operator's own settings', from the same values.
 # D-135 (#918): and the application's own proxy in ehos-egress, the one peer through which a
 # workload reaches outside, by the names its proxy admits: the proxy of the application the rule
-# selects, in the rule's own environment.
+# selects, in the rule's own environment. D-206: and, the same way, its own bus proxy in ehos-bus.
 {{- $networkPolicy := include "ehos.name" (dict "context" . "component" "environment-network") }}
 {{- $settings := include "ehos.environmentSettings" . | fromJson }}
 {{- $ranges := list }}
@@ -1145,9 +1267,10 @@ spec:
                   peer.podSelector.?matchLabels.orValue({})[?'cnpg.io/cluster'].orValue('') != ''
                 ) ||
                 (
-                  peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue('') == {{ $egress | squote }} &&
+                  peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue('') in [{{ $egress | squote }}, {{ $bus | squote }}] &&
                   peer.podSelector.?matchLabels.orValue({}) == {
-                    'app.kubernetes.io/component': 'egress-proxy',
+                    'app.kubernetes.io/component':
+                      peer.namespaceSelector.matchLabels['kubernetes.io/metadata.name'] == {{ $egress | squote }} ? 'egress-proxy' : 'bus-proxy',
                     'ehos.empowered.house/application': string(object.spec.podSelector.?matchLabels.orValue({})[?'ehos.empowered.house/application'].orValue('-')),
                     'ehos.empowered.house/environment': string(namespaceObject.metadata.?labels.orValue({})[?'ehos.empowered.house/environment'].orValue('-'))}
                 )
@@ -1161,7 +1284,7 @@ spec:
       message: >-
         The operator's network rules in an environment admit, out, only the environment's own pods,
         the DNS pods, the ingress controller's, the log collector's, a data resource's instances and
-        the application's own proxy, each by its labels, and the address ranges the chart lists for
+        the application's own egress and bus proxies, each by its labels, and the address ranges the chart lists for
         a database outside the installation, on its port: never another address block, an empty
         selector or a rule with no peer (D-136, D-135, D-170).
       reason: Forbidden
@@ -1272,7 +1395,7 @@ spec:
         namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
   validations:
     - expression: >-
-        !(variables.managed || request.namespace == {{ $egress | squote }}) ||
+        !(variables.managed || request.namespace in [{{ $egress | squote }}, {{ $bus | squote }}]) ||
         object.spec.?priorityClassName.orValue('') in
           ['', {{ include "ehos.priorityClass" (dict "context" . "for" "production") | squote }},
            {{ include "ehos.priorityClass" (dict "context" . "for" "ephemeral") | squote }}]

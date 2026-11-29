@@ -605,7 +605,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     test "is made, and the status this pass writes leaves its storage to its own writer", c do
       mock_resources(self())
-      mock_keys(c.keys)
+      mock_account_keys(c.keys)
       mock_room({:ok, []})
       expect(KubeMock, :apply_status_as, fn _conn, _object, "ehos-operator-accounts" -> :ok end)
       mock_account_lookup(c.keys, {:ok, ""})
@@ -634,7 +634,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     test "that NATS does not take leaves the environment ready, and says so", c do
       mock_resources(self())
-      mock_keys(c.keys)
+      mock_account_keys(c.keys)
       mock_account_lookup(c.keys, {:error, :not_connected})
 
       recorded =
@@ -851,7 +851,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     test "are not asked for while its account is not made", c do
       mock_resources(self())
-      mock_keys(c.keys)
+      mock_account_keys(c.keys)
       mock_account_lookup(c.keys, {:error, :not_connected})
 
       result =
@@ -1111,7 +1111,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   # `streams` in it.
   defp mock_with_account(keys, streams, opts \\ []) do
     mock_resources(self())
-    mock_keys(keys)
+    mock_account_keys(keys)
     mock_keys(keys)
     mock_ca()
 
@@ -1160,6 +1160,13 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   defp mock_account_lookup(keys, answer) do
     lookup = "$SYS.REQ.ACCOUNT.#{Nkey.public_key(Keys.account(keys, @uid))}.CLAIMS.LOOKUP"
     expect(ConnectorMock, :request, fn _connection, ^lookup, "", 5_000 -> answer end)
+  end
+
+  # The keys, then the environment, read again under the accounts' lock; as nothing else has
+  # revoked a user since, the pass's own copy of it stands.
+  defp mock_account_keys(keys) do
+    mock_keys(keys)
+    mock_object({:error, :not_found})
   end
 
   defp mock_keys(keys) do

@@ -71,6 +71,7 @@ defmodule Ehos.Operator.DeploymentController do
   alias Ehos.Operator.DeploymentController.{
     Addresses,
     Apply,
+    Bus,
     Data,
     Removal,
     Secrets,
@@ -118,6 +119,7 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, axn} <- sessions_first(axn, workload.binding, settings),
            {:ok, applied, source} <- source_workload(axn, workload, source, object),
+           {:ok, bus_refusal} <- bus_proxy(axn, applied, settings, source, object),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
         axn =
@@ -128,7 +130,7 @@ defmodule Ehos.Operator.DeploymentController do
 
         # D-117, #828: after the rollout is observed, so a move that waits holds nothing back.
         # D-155: a mapping left out is said once the rest is applied.
-        outcome(axn, move.(), refusal)
+        outcome(axn, move.(), first_refusal(refusal, bus_refusal))
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -165,6 +167,17 @@ defmodule Ehos.Operator.DeploymentController do
   defp outcome(axn, :ok, :ok), do: {:ok, axn}
   defp outcome(axn, :ok, {:error, reason, message}), do: {:error, axn, reason, message}
   defp outcome(axn, {:error, reason, message}, _refusal), do: {:error, axn, reason, message}
+
+  defp first_refusal(:ok, refusal), do: refusal
+  defp first_refusal(refusal, _later), do: refusal
+
+  # D-206: the bus proxy, widened to what the applied spec publishes, before its pods start.
+  defp bus_proxy(axn, workload, settings, source, object) do
+    case Bus.bus_proxy(axn.conn, axn.resource, workload, settings, source, object) do
+      {:ok, refusal} -> {:ok, refusal}
+      {:error, reason, message} -> {:error, axn, reason, message}
+    end
+  end
 
   defp hold(%Axn{resource: resource} = axn) do
     finalizers = List.wrap(resource["metadata"]["finalizers"])
