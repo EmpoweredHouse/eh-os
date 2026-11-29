@@ -134,6 +134,22 @@ ehos_contract also attaches the notes as `notes.md`, and when they are longer th
 only points to it and to each changelog at the tag; a reader of a release's notes reads
 `notes.md` when it is there.
 
+### A published release cannot change
+
+Releases are immutable in eh-os, ehos-tools and ehos_contract: each repository has the setting on.
+After a release is published, GitHub refuses to add, replace or remove its files, and refuses to
+move its tag. GitHub also signs an attestation of the release and the digests of its files.
+
+- **Each release job creates the release with all its files**, in one `gh release create`. No job
+  adds a file to a release after it is published.
+- **If a published release is wrong, release the next version.** A fix is a patch release, as
+  "Versions" says. The wrong release stays as it is.
+- **A job that stopped before it published can run again**, because no release exists yet.
+- **Check that a release is the one that was published**:
+  `gh release verify <tag> --repo EmpoweredHouse/<repository>` checks the attestation, and
+  `gh release verify-asset <tag> <file> --repo EmpoweredHouse/<repository>` checks a downloaded
+  file against it.
+
 ## Interfaces
 
 What has to match between components is the interface between them, named and versioned as the
