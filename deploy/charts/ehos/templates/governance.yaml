@@ -255,12 +255,15 @@ spec:
             - name: internal
               containerPort: 4444
             {{- end }}
+          # The release boots before the probes' listener starts, which on a node of 2 CPUs where
+          # the rest of EHOS starts too can take more than a minute (#1980). 180 seconds, as the
+          # data gateway's, delays only a kill: readiness is its own probe.
           startupProbe:
             httpGet:
               path: /health/live
               port: health
             periodSeconds: 2
-            failureThreshold: 30
+            failureThreshold: 90
           livenessProbe:
             httpGet:
               path: /health/live

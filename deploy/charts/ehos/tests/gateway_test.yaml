@@ -353,6 +353,22 @@ tests:
           path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
           value: 1
 
+  # #1980: on a node of 2 CPUs the release took 74 seconds to boot during an upgrade.
+  - it: gives the release 180 seconds to boot before the startup probe kills it
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 1
+
   - it: runs with the chart's defaults when an upgrade reuses values from before the gateway
     set:
       gateway: null
