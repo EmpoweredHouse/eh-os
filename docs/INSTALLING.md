@@ -1423,11 +1423,11 @@ right to end connections.
   make it again, remove that folder, and remove its copy and the state passphrase from the shared
   password manager and from the recovery kit of the company
   ([The recovery kit](#the-recovery-kit)). Keep the passphrase if another installation uses it.
-  An `up` from a copy that stays makes a new server. If no other installation pulls with the
-  machine account ([A token for the cluster](#a-token-for-the-cluster)), revoke its tokens, and
-  remove the account or its access to the packages. Then remove its sign-in and its token from the
-  shared password manager and from the recovery kit. Until you revoke it, the token reads the
-  packages of the installation for up to 90 days.
+  An `up` from a copy that stays makes a new server. Until you revoke a token of the machine
+  account ([A token for the cluster](#a-token-for-the-cluster)), it reads the packages for up to
+  90 days. If no other installation pulls with the account, revoke each of its tokens. Remove the
+  account, or its access to the packages. Then remove its sign-in and its token from the shared
+  password manager and from the recovery kit.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
