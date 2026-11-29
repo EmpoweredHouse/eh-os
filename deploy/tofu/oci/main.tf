@@ -182,16 +182,26 @@ resource "oci_core_instance" "server" {
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
     user_data = base64encode(templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
-      k3s_version        = var.k3s_version
-      k3s_install_sha256 = var.k3s_install_sha256
+      k3s_version                    = var.k3s_version
+      k3s_install_sha256             = var.k3s_install_sha256
+      provisioning_key_from_metadata = true
     }))
+  }
+
+  # D-208: Oracle sets `ssh_authorized_keys` only when it makes an instance, and changes the
+  # extended metadata in place. A timer that cloud-init installs adds a new key from here to the
+  # server, so a new provisioning key keeps the server and its disk.
+  extended_metadata = {
+    ehos-provisioning-key = var.ssh_public_key
   }
 
   # A newer image or a changed cloud-init document would each replace the server, and everything
   # on it, on the next `up`. They reach a server when it is made again, which `ehosctl server up
-  # --replace` asks for explicitly (D-77).
+  # --replace` asks for explicitly (D-77). A new `ssh_authorized_keys` would too: the provisioning
+  # key reaches a server through the extended metadata above, and a server made before that has no
+  # timer takes it only when it is made again.
   lifecycle {
-    ignore_changes = [source_details[0].source_id, metadata["user_data"]]
+    ignore_changes = [source_details[0].source_id, metadata["user_data"], metadata["ssh_authorized_keys"]]
   }
 }
 

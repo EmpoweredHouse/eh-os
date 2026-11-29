@@ -176,8 +176,9 @@ resource "openstack_compute_instance_v2" "server" {
 
   # Canonical's image runs cloud-init from the user-data, which installs k3s on the first boot.
   user_data = templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
-    k3s_version        = var.k3s_version
-    k3s_install_sha256 = var.k3s_install_sha256
+    k3s_version                    = var.k3s_version
+    k3s_install_sha256             = var.k3s_install_sha256
+    provisioning_key_from_metadata = false
   })
 
   network {

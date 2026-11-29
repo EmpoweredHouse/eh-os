@@ -209,8 +209,9 @@ resource "aws_instance" "server" {
   }
 
   user_data_base64 = base64encode(templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
-    k3s_version        = var.k3s_version
-    k3s_install_sha256 = var.k3s_install_sha256
+    k3s_version                    = var.k3s_version
+    k3s_install_sha256             = var.k3s_install_sha256
+    provisioning_key_from_metadata = false
   }))
 
   # A newer image or a changed cloud-init document would each replace the server, and everything

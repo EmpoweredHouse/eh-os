@@ -114,13 +114,26 @@ Depends on D-208. It ends with:
 
 ### 2 · On Oracle Cloud, a way in that keeps the server
 
-Today a new key in the module plans the instance replaced. The step first finds a way in that
-needs no new service and keeps the disk. The candidates are the instance console connection, the
-Bastion service, and a key in the metadata that the module leaves alone and a reboot applies.
-It records the choice on its issue, changes the module as little as it can, and gives the owner
-the same path as on GCP.
+Today a new key in the module plans the instance replaced: Oracle sets `ssh_authorized_keys` only
+when it makes an instance. Bastion's managed SSH sessions need Oracle Linux on Ampere, and Run
+Command is not on Ubuntu's images, so neither fits. The user chose, on the step's issue, a key in
+the instance's `extended_metadata`, which Oracle changes in place, and a timer on the server that
+adds a new key there to `ubuntu`'s `authorized_keys`:
 
-It ends with the path, and a plan that replaces no instance on an existing installation.
+- the module puts the provisioning key in `extended_metadata` too, and leaves
+  `ssh_authorized_keys` alone after the server is made;
+- cloud-init installs the timer on a new server. It adds a key only when the metadata's key
+  changes, under `ehosctl`'s lock, on a line that says where it came from; the key of a person
+  removed with `admin remove` does not come back;
+- `ehosctl server up --provisioning-key FILE --administrator NAME` then names the owner as on
+  GCP. On a server made before, which has no timer, `up` refuses the new key unless `--replace`
+  makes the server again;
+- the guide gets the path on Oracle Cloud.
+
+Depends on step 1. It ends with a `tofu test` of the module, tests in ehos-tools of the refusal
+and of the timer's line, and the path in `docs/INSTALLING.md`. A plan that replaces no instance
+on an existing installation needs an Oracle account: it runs only when the user asks for it, in
+step 4.
 
 ### 3 · The guide and `handover` follow the owner
 
