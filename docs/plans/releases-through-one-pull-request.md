@@ -21,7 +21,7 @@ linked from the step's issue here.
 | 1 · ehos-tools records how the shared workflow is built | ☑ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191), [EmpoweredHouse/ehos-tools#1198](https://github.com/EmpoweredHouse/ehos-tools/pull/1198) |
 | 2 · The release workflow in ehos-tools | ☑ | [#1914](https://github.com/EmpoweredHouse/eh-os/issues/1914), [EmpoweredHouse/ehos-tools#1201](https://github.com/EmpoweredHouse/ehos-tools/issues/1201), [EmpoweredHouse/ehos-tools#1211](https://github.com/EmpoweredHouse/ehos-tools/pull/1211), [EmpoweredHouse/ehos-tools#1214](https://github.com/EmpoweredHouse/ehos-tools/pull/1214), [EmpoweredHouse/ehos-tools#1216](https://github.com/EmpoweredHouse/ehos-tools/pull/1216), [EmpoweredHouse/ehos-tools#1221](https://github.com/EmpoweredHouse/ehos-tools/pull/1221) |
 | 3 · ehos-tools releases through it | ☑ | [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940), [EmpoweredHouse/ehos-tools#1228](https://github.com/EmpoweredHouse/ehos-tools/issues/1228), [EmpoweredHouse/ehos-tools#1233](https://github.com/EmpoweredHouse/ehos-tools/pull/1233), [EmpoweredHouse/ehos-tools#1235](https://github.com/EmpoweredHouse/ehos-tools/pull/1235), [EmpoweredHouse/ehos-tools#1239](https://github.com/EmpoweredHouse/ehos-tools/pull/1239), [EmpoweredHouse/ehos-tools#1240](https://github.com/EmpoweredHouse/ehos-tools/pull/1240), [EmpoweredHouse/ehos-tools#1248](https://github.com/EmpoweredHouse/ehos-tools/pull/1248) |
-| 4 · eh-os releases through it | ☐ | |
+| 4 · eh-os releases through it | ◐ | [#1981](https://github.com/EmpoweredHouse/eh-os/issues/1981) |
 | 5 · ehos_contract releases through it | ☐ | |
 | 6 · A month later, measured | ☐ | |
 
@@ -53,7 +53,8 @@ environment `release-app`. `release-pull-request.yml` released `ehos_release` 0.
 protected tags. What the first runs showed is on
 [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940).
 
-**Next:** step 4 in eh-os and step 5 in ehos_contract, which may run side by side. Each repository
+**Next:** step 4 in eh-os, started on #1981, and step 5 in ehos_contract, which may run side by
+side. Each repository
 creates its App, `release-app` and rulesets as `set-up-a-repository.md` says, then calls the two
 workflows at `ehos_release-v0.1.1`. Ask the user before a step starts.
 
@@ -132,11 +133,14 @@ sets a `-dev`.
 
 ### 4 · eh-os releases through it
 
-`Ehos.Version`, `EhosWeb.Docs.url/3`, `release.yml` and `changelog.yml` drop what they read of `-dev`
-and `## [Unreleased]`; changie; a release pull request and a pull request into `feature/*` run no
-Cluster, and a release's merge starts no Cluster on `main`; the check of pins; the App's test;
-`docs/releases.md`, `CONTRIBUTING.md`, `.claude/review.md` and the pull request template say how it
-works.
+One pull request. `Ehos.Version`, `EhosWeb.Docs.url/3`, `release.yml` and `changelog.yml` drop what
+they read of `-dev` and `## [Unreleased]`, and the version goes back to 0.33.0; changie; the full
+cluster run moves to a reusable `cluster.yml`, which the release run calls once on the merge commit;
+a release pull request and a pull request into `feature/*` run no Cluster, and a release's merge
+starts no Cluster on `main`; the check of pins; the App's test; `docs/releases.md`,
+`CONTRIBUTING.md`, `.claude/review.md`, the pull request template and the threat model say how it
+works. The maintainer creates the App, `release-app` and the rulesets, and restricts pushes to `main`
+so that no App can merge.
 
 Ends with a release of EHOS through the workflow, its full cluster run once on the merge commit.
 
