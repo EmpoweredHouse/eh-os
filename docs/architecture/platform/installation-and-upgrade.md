@@ -90,7 +90,8 @@ Oracle Cloud the guide gives the way in
 and nothing has run it on a real server yet. On GCP the provider's guest agent puts the key on the
 server; on Oracle Cloud, which sets an instance's SSH key only when it makes it, a timer that the
 first boot installs adds a new key from the instance's metadata, so a server made before that timer
-takes one only by being made again. AWS and OVHcloud get theirs with their first installation
+takes one only by being made again. Whoever may update the instance, a smaller right than making it
+again, can so put a key on the server. AWS and OVHcloud get theirs with their first installation
 ([an owner recovers an installation](../../plans/an-owner-recovers-an-installation.md)).
 
 ## Upgrade

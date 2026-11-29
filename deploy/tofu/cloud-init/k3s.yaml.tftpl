@@ -51,7 +51,7 @@ write_files:
       words="$1 $2"
       mkdir -p -m 0700 /var/lib/ehos
       if [ ! -e "$stamp" ]; then
-        printf '%s\n' "$words" >"$stamp"
+        printf '%s\n' "$words" >"$stamp.new" && sync "$stamp.new" && mv -f "$stamp.new" "$stamp"
         exit 0
       fi
       [ "$(cat "$stamp")" = "$words" ] && exit 0
@@ -73,7 +73,7 @@ write_files:
       printf '%s ehos-provisioning-key\n' "$1" >>"$n"
       mv -f "$n" "$f"
       EOF
-      printf '%s\n' "$words" >"$stamp"
+      printf '%s\n' "$words" >"$stamp.new" && sync "$stamp.new" && mv -f "$stamp.new" "$stamp"
   - path: /etc/systemd/system/ehos-provisioning-key.service
     content: |
       [Unit]
@@ -81,6 +81,8 @@ write_files:
       [Service]
       Type=oneshot
       ExecStart=/usr/local/sbin/ehos-provisioning-key
+      # A run every 30 seconds would fill the journal with its start and end.
+      LogLevelMax=warning
   - path: /etc/systemd/system/ehos-provisioning-key.timer
     content: |
       [Unit]

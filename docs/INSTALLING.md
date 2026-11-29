@@ -1566,7 +1566,9 @@ Prerequisites:
      delete each key that nobody accounts for.
    - On Oracle Cloud, remove each of them from the groups of the tenancy, and delete their API
      keys, auth tokens and customer secret keys. Read the policies of the tenancy, and delete each
-     statement that gives them access by another group or a dynamic group.
+     statement that gives them access by another group or a dynamic group. Whoever may update the
+     instance (`use instances`) can put a key on the server: make sure that only the company has
+     that right, and that no dynamic group matches the instance.
 2. Read the audit log of the account since they left. On GCP:
 
    ```bash
@@ -1622,7 +1624,9 @@ Prerequisites:
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
 to remove you while your key is the provisioning key. Keep the key in the password manager of the
-company: it is the way in next time.
+company: it is the way in next time. On Oracle Cloud, the server adds a key from the metadata only
+when the key there changes: if the key in the metadata is yours already and does not log in, put
+another key there first, wait 1 minute, then put yours back.
 
 Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
 server. You can still get root on it. On GCP, put your key in the metadata of the instance in place
@@ -1643,8 +1647,9 @@ expect. The installation administrators who left still log in with the keys on t
 from a copy found later puts the old provisioning key back.
 
 On Oracle Cloud, put your key in the extended metadata of the instance. In the console of Oracle
-Cloud, add an ingress rule for TCP port 22 from `<your address>/32` to the security list
-`ehos-<installation>`. Then log in within 1 minute:
+Cloud, set the source of the ingress rule for TCP port 22 in the security list
+`ehos-<installation>` to `<your address>/32`, and delete the other rules for port 22. Then log in
+within 1 minute:
 
 ```bash
 oci compute instance update --instance-id <instance OCID> --force \
@@ -1653,7 +1658,8 @@ ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 ```
 
 The timer adds the key on a line `ehos-provisioning-key`. Delete the lines of the people who left
-by hand, as on GCP.
+by hand, as on GCP. An `up` from a copy found later puts the old provisioning key back in the
+metadata, and the server adds it again.
 
 ### Backing up and restoring OpenBao
 
