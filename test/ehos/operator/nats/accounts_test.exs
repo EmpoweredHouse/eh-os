@@ -201,6 +201,102 @@ defmodule Ehos.Operator.Nats.AccountsTest do
     end
   end
 
+  # #1969: a bus proxy's user whose rights narrow is revoked, kept in the environment's status so a
+  # lost volume loses no revocation, and carried by the account's JWT.
+  describe "revoking a bus proxy's user" do
+    @day 24 * 3600
+
+    test "records it, then pushes the account again with it and the limits the server holds", c do
+      kept = %{"user" => "UKEPT", "at" => DateTime.to_unix(@now) - 10 * @day}
+      expired = %{"user" => "UOLD", "at" => DateTime.to_unix(@now) - 31 * @day}
+
+      environment =
+        recorded("staging", "uid-1", "production", 4 * @gib)
+        |> put_in(["status", "eventsRevokedUsers"], [expired, kept])
+
+      expect_fresh(environment)
+      expect_revoked(environment, [kept, %{"user" => "UNEW", "at" => DateTime.to_unix(@now)}])
+      mock_keys(c.keys)
+      held = held_jwt(c.keys, "uid-1", %{@production | consumers: 8})
+      expect_lookup(c.keys, "uid-1", held)
+      expect_pushed(~s({"data":{"code":200}}))
+
+      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+
+      assert_received {:pushed, jwt}
+      assert {:ok, claims} = NatsJwt.verify(jwt)
+      assert claims["sub"] == Nkey.public_key(Keys.account(c.keys, "uid-1"))
+      assert claims["nats"]["limits"] == Jwt.account_limits(%{@production | consumers: 8})
+
+      assert claims["nats"]["revocations"] == %{
+               "UKEPT" => kept["at"],
+               "UNEW" => DateTime.to_unix(@now)
+             }
+
+      # NATS keeps the newer of two JWTs: this one is a second after the one it holds.
+      assert claims["iat"] == DateTime.to_unix(@now) + 1
+    end
+
+    test "records it, and pushes nothing, for an account the server does not hold yet", c do
+      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      expect_fresh(environment)
+      expect_revoked(environment, [%{"user" => "UNEW", "at" => DateTime.to_unix(@now)}])
+      mock_keys(c.keys)
+      expect_lookup(c.keys, "uid-1", "")
+
+      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+    end
+
+    test "is done for an environment that is gone, whose account goes with it" do
+      environment = environment("staging", "uid-1", "production")
+
+      expect(KubeMock, :get, fn @conn, _api, "EhosEnvironment", @namespace, "staging" ->
+        {:error, :not_found}
+      end)
+
+      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+    end
+
+    test "waits once the account revokes as many users as it keeps" do
+      at = DateTime.to_unix(@now)
+
+      environment =
+        recorded("staging", "uid-1", "production", 4 * @gib)
+        |> put_in(
+          ["status", "eventsRevokedUsers"],
+          for(n <- 1..1000, do: %{"user" => "U#{n}", "at" => at})
+        )
+
+      expect_fresh(environment)
+
+      assert Accounts.revoke(@conn, environment, "UNEW", @now) ==
+               {:error,
+                "the environment's account revokes 1000 users already, the most it keeps; " <>
+                  "the oldest expire within 30 days"}
+    end
+
+    # D-206, when the volume is lost: the account is pushed again, and its revocations with it.
+    test "are pushed again with the account when the server no longer holds them", c do
+      revoked = %{"user" => "UNEW", "at" => DateTime.to_unix(@now) - 3600}
+
+      environment =
+        recorded("staging", "uid-1", "production", 4 * @gib)
+        |> put_in(["status", "eventsRevokedUsers"], [revoked])
+
+      for held <- ["", held_jwt(c.keys, "uid-1", @production)] do
+        mock_keys(c.keys)
+        expect_lookup(c.keys, "uid-1", held)
+        expect_pushed(~s({"data":{"code":200}}))
+
+        assert ensure(c, environment) == :ok
+
+        assert_received {:pushed, jwt}
+        assert {:ok, claims} = NatsJwt.verify(jwt)
+        assert claims["nats"]["revocations"] == %{"UNEW" => revoked["at"]}
+      end
+    end
+  end
+
   describe "removing an environment's account" do
     test "is done at once for one the server does not hold", c do
       mock_keys(c.keys)
@@ -336,6 +432,19 @@ defmodule Ehos.Operator.Nats.AccountsTest do
         issued_at: @now,
         jetstream: limits
       )
+
+  defp expect_revoked(%{"metadata" => metadata}, entries) do
+    expect(KubeMock, :apply_status_as, fn @conn, object, "ehos-operator-revocations" ->
+      assert object == %{
+               "apiVersion" => "ehos.empowered.house/v1alpha1",
+               "kind" => "EhosEnvironment",
+               "metadata" => Map.take(metadata, ["name", "namespace", "uid"]),
+               "status" => %{"eventsRevokedUsers" => entries}
+             }
+
+      :ok
+    end)
+  end
 
   defp expect_environments(storages) do
     expect(KubeMock, :list_namespace, fn @conn,

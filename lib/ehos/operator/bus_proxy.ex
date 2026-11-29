@@ -243,7 +243,7 @@ defmodule Ehos.Operator.BusProxy do
       do:
         {:error,
          "A publication of the deployment is not a name of #{application}'s own with field names."},
-      else: {:ok, parsed |> Enum.uniq() |> Enum.sort()}
+      else: {:ok, parsed |> Enum.uniq() |> Enum.sort_by(&{&1.name, &1.fields})}
   end
 
   defp publication(application, %{"name" => name, "fields" => fields})

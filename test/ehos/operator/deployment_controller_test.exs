@@ -10,8 +10,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   import Ehos.OpenBao
   import Hammox
 
+  alias Ehos.NatsJwt
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey, Streams}
+
   alias Ehos.Operator.{
     Binding,
+    BusProxy,
     DeploymentController,
     Environment,
     KubeMock,
@@ -75,10 +79,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     do: {kind, metadata["namespace"], metadata["name"]}
 
   # The API server keeps stringData as base64 data, and versions every object.
-  defp stored(%{"stringData" => string_data} = manifest) do
+  defp stored(%{"stringData" => _string_data} = manifest), do: stored(string_data(manifest))
+
+  defp string_data(%{"stringData" => string_data} = manifest) do
     data = Map.new(string_data, fn {key, value} -> {key, Base.encode64(value)} end)
-    manifest |> Map.delete("stringData") |> Map.put("data", data) |> stored()
+    manifest |> Map.delete("stringData") |> Map.put("data", data)
   end
+
+  defp string_data(manifest), do: manifest
 
   defp stored(manifest) do
     manifest
@@ -4422,6 +4430,349 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
   end
 
+  # D-206 (#1969): a bus proxy per application and environment, in ehos-bus, with its own NATS user,
+  # put in force before the workload's pods start and narrowed once no old pod runs.
+  describe "a bus proxy (D-206, #1969)" do
+    @describetag evidence: "D-206"
+
+    @entry "ledger.entry_posted.v1"
+    @closed "ledger.period_closed.v1"
+    @nats_labels %{"app.kubernetes.io/component" => "nats"}
+
+    setup %{cluster: cluster} do
+      keys = Keys.new()
+      %{cert: ca} = :public_key.pkix_test_root_cert(~c"EHOS test CA", [])
+
+      put(cluster, Keys.secret(keys, "ehos-system"))
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "ConfigMap",
+        "metadata" => %{"name" => "ehos-nats-ca", "namespace" => "ehos-system"},
+        "data" => %{"ca.crt" => :public_key.pem_encode([{:Certificate, ca, :not_encrypted}])}
+      })
+
+      put(cluster, %{
+        "apiVersion" => "ehos.empowered.house/v1alpha1",
+        "kind" => "EhosEnvironment",
+        "metadata" => %{
+          "name" => "production",
+          "namespace" => "ehos-system",
+          "uid" => @environment_uid
+        },
+        "spec" => %{"type" => "production"},
+        "status" => %{}
+      })
+
+      stub(SettingsMock, :nats, fn -> Ehos.NatsSettings.settings() end)
+
+      stub(SettingsMock, :environment, fn ->
+        %{
+          settings()
+          | events: %{
+              "namespace" => "ehos-system",
+              "podLabels" => @nats_labels,
+              "ports" => [%{"port" => 4222, "protocol" => "TCP"}]
+            }
+        }
+      end)
+
+      test = self()
+
+      stub(KubeMock, :apply_status_as, fn _conn, object, "ehos-operator-revocations" ->
+        send(test, {:revoked, object["status"]["eventsRevokedUsers"]})
+
+        update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+          put_in(
+            environment,
+            ["status", "eventsRevokedUsers"],
+            object["status"]["eventsRevokedUsers"]
+          )
+        end)
+      end)
+
+      # The server does not hold the account yet: a revocation is recorded, and pushed with it.
+      stub(ConnectorMock, :request, fn _connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
+        {:ok, ""}
+      end)
+
+      %{keys: keys, account: Keys.account(keys, @environment_uid)}
+    end
+
+    defp publishing(resource, publications),
+      do: put_in(resource, ["spec", "publishes"], publications)
+
+    defp bus(cluster, kind) do
+      fetch(
+        cluster,
+        kind,
+        "ehos-bus",
+        BusProxy.name(%{application: "ledger", environment: "production"})
+      )
+    end
+
+    defp bus_config(cluster) do
+      {:ok, json} = BusProxy.config_of(bus(cluster, "Secret"))
+      Jason.decode!(json)
+    end
+
+    defp bus_user(cluster) do
+      {:ok, claims} = NatsJwt.verify(bus_config(cluster)["nats"]["jwt"])
+      claims
+    end
+
+    defp workload_env(cluster) do
+      fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      |> get_in(["spec", "template", "spec", "containers"])
+      |> hd()
+      |> Map.fetch!("env")
+      |> Map.new(&{&1["name"], &1["value"]})
+    end
+
+    test "is made before the workload, with its user, the rule to it and its address given", %{
+      cluster: cluster,
+      account: account
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}]))
+
+      for kind <- ["Secret", "Service", "NetworkPolicy", "Deployment"] do
+        assert bus(cluster, kind), "the proxy's #{kind}"
+      end
+
+      writes = for {:wrote, :apply, {kind, namespace, _name}} <- flushed(), do: {kind, namespace}
+
+      assert Enum.find_index(writes, &(&1 == {"Deployment", "ehos-bus"})) <
+               Enum.find_index(writes, &(&1 == {"Deployment", "ehos-env-production"}))
+
+      config = bus_config(cluster)
+      assert config["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
+      assert config["nats"]["url"] == "tls://ehos-nats.ehos-system.svc.cluster.local:4222"
+
+      user = bus_user(cluster)
+      assert user["iss"] == Nkey.public_key(account)
+      assert user["nats"]["pub"] == %{"allow" => [@entry]}
+      assert user["nats"]["sub"] == %{"allow" => ["_INBOX.#{user["sub"]}.>"]}
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+
+      assert workload_env(cluster)["EHOS_BUS_URL"] ==
+               BusProxy.url(%{application: "ledger", environment: "production"})
+
+      assert %{"status" => "True"} =
+               ready(
+                 run(
+                   :reconcile,
+                   publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+                 )
+               )
+    end
+
+    test "keeps its user, and so its pods, on a pass that changes nothing", %{cluster: cluster} do
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, resource)
+      before = bus(cluster, "Deployment")["spec"]["template"]["metadata"]["annotations"]
+
+      run(:reconcile, resource)
+
+      assert bus(cluster, "Deployment")["spec"]["template"]["metadata"]["annotations"] == before
+    end
+
+    test "holds both versions while old pods may run, then narrows, revoking the wider user", %{
+      cluster: cluster
+    } do
+      v1 =
+        publishing(generation(1, @old), [
+          %{"name" => @entry, "fields" => ["amount", "memo"]},
+          %{"name" => @closed, "fields" => []}
+        ])
+
+      run(:add, v1)
+      wide = bus_user(cluster)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => ["amount"]}
+        ])
+
+      # The Deployment still runs version 1's pods.
+      run(:modify, v2)
+
+      assert bus_config(cluster)["publishes"] == [
+               %{"name" => @entry, "fields" => ["amount"]},
+               %{"name" => @entry, "fields" => ["amount", "memo"]},
+               %{"name" => @closed, "fields" => []}
+             ]
+
+      assert bus_user(cluster)["sub"] == wide["sub"]
+      refute_received {:revoked, _users}
+
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+      run(:reconcile, v2)
+
+      assert bus_config(cluster)["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
+      narrow = bus_user(cluster)
+      assert narrow["nats"]["pub"] == %{"allow" => [@entry]}
+      refute narrow["sub"] == wide["sub"]
+
+      assert_received {:revoked, [%{"user" => user}]}
+      assert user == wide["sub"]
+    end
+
+    test "stays wide while an old pod is still terminating", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-0",
+          "namespace" => "ehos-env-production",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        }
+      })
+
+      run(:reconcile, v2)
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry, @closed]
+    end
+
+    test "fetches only its own durable consumers", %{cluster: cluster} do
+      subscriber =
+        put_in(generation(1, @old), ["spec", "subscribes"], [
+          %{"name" => "billing.invoice_issued.v1", "consumers" => ["ledger.books:inbox:invoices"]}
+        ])
+
+      run(:add, subscriber)
+
+      durable =
+        Streams.consumer_name(
+          "ledger",
+          "billing.invoice_issued.v1",
+          "ledger.books:inbox:invoices"
+        )
+
+      assert bus_user(cluster)["nats"]["pub"] == %{
+               "allow" => [
+                 "$JS.ACK.billing.#{durable}.>",
+                 "$JS.API.CONSUMER.MSG.NEXT.billing.#{durable}"
+               ]
+             }
+
+      assert bus_config(cluster)["consumers"] == [
+               %{
+                 "consumer" => "ledger.books:inbox:invoices",
+                 "name" => "billing.invoice_issued.v1",
+                 "stream" => "billing",
+                 "durable" => durable
+               }
+             ]
+    end
+
+    test "goes, revoking its user, once the deployment neither publishes nor subscribes", %{
+      cluster: cluster
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      user = bus_user(cluster)["sub"]
+
+      run(:modify, generation(2, @new))
+
+      for kind <- ["Secret", "Service", "NetworkPolicy", "Deployment"] do
+        refute bus(cluster, kind), "the proxy's #{kind} is left"
+      end
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+      refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "goes with a deleted deployment, revoking its user", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      user = bus_user(cluster)["sub"]
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      for kind <- ["Secret", "Service", "NetworkPolicy", "Deployment"] do
+        refute bus(cluster, kind), "the proxy's #{kind} is left"
+      end
+
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "issues its user again once it was revoked, as after a pass that stopped", %{
+      cluster: cluster
+    } do
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:add, resource)
+      user = bus_user(cluster)["sub"]
+
+      update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+        put_in(environment, ["status", "eventsRevokedUsers"], [
+          %{"user" => user, "at" => DateTime.to_unix(DateTime.utc_now())}
+        ])
+      end)
+
+      run(:reconcile, resource)
+
+      refute bus_user(cluster)["sub"] == user
+    end
+
+    test "is refused for a name not the application's own", %{cluster: cluster} do
+      result =
+        run(:add, publishing(generation(1, @old), [%{"name" => "billing.x.v1", "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+      refute bus(cluster, "Deployment")
+    end
+
+    test "is not made where the installation runs no events, and Ready says so", %{
+      cluster: cluster
+    } do
+      stub(SettingsMock, :nats, fn -> nil end)
+      stub(SettingsMock, :environment, &settings/0)
+
+      result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "EventsNotInstalled"} = ready(result)
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
+      refute bus(cluster, "Deployment")
+    end
+
+    test "is never made for a deployment that neither publishes nor subscribes", %{
+      cluster: cluster
+    } do
+      run(:add, generation(1, @old))
+
+      refute bus(cluster, "Deployment")
+      refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
+    end
+  end
+
+  defp flushed do
+    receive do
+      message -> [message | flushed()]
+    after
+      0 -> []
+    end
+  end
+
   # An in-memory cluster: `test` receives each write, the finalizers set, and each status applied.
   defp mock_cluster(cluster, test) do
     mock_get(cluster)
@@ -4434,9 +4785,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     stub(KubeMock, :apply, fn _conn, manifest ->
       send(test, {:wrote, :apply, key(manifest)})
 
+      # The API server keeps stringData as data, replacing what data held under the same key.
       Agent.update(
         cluster,
-        &Map.update(&1, key(manifest), stored(manifest), fn old -> deep_merge(old, manifest) end)
+        &Map.update(&1, key(manifest), stored(manifest), fn old ->
+          deep_merge(old, string_data(manifest))
+        end)
       )
     end)
 
