@@ -1598,10 +1598,10 @@ says what `admin add`, `admin remove` and `admin list` do.
 
 **One installation administrator owns the state.** OpenTofu keeps the state of the server in a
 file on the workstation that ran `up`. Two copies of it diverge. An `up` from an old copy can make
-a second server, and a `down` from it can remove resources that another `up` made. The installation
-administrator who owns the state does not see it. Until the state is shared and locked (#251), only that installation
-administrator runs `ehosctl server up` and `down`. The others keep the copy to restore the
-installation if that workstation is lost.
+a second server, and a `down` from it can remove resources that the current server uses. The
+installation administrator who owns the state does not see it. Until the state is shared and locked
+(#251), only that installation administrator runs `ehosctl server up` and `down`. The others keep
+the copy to restore the installation if that workstation is lost.
 
 SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
 the installation administrator who owns the state gives `up` the address of each of them as
@@ -1737,19 +1737,28 @@ Prerequisites:
    secret. Delete each copy that you do not need, and replace the secrets that people
    supplied if a copy left the project.
 3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
-   halfway. To find the date of the copy, run `tar tzvf <file> | grep terraform.tfstate`: it gives
-   the time of the state in the copy. Run the command of step 2 again with that date, and look at
-   each line on that date or later that makes, replaces or removes the instance
-   `ehos-<installation>`, its address, its network or its firewall, whoever made it. On GCP, its
-   method ends in `insert` or `delete`. On Oracle Cloud, its event type holds `Launch`, `Create`,
-   `Terminate` or `Delete`, as in `com.oraclecloud.computeApi.LaunchInstance.end`. A change in place, such as the addresses that the firewall admits, does
-   not make the copy old.
+   halfway.
+   1. Run `tar tzvf <file> | grep 'terraform.tfstate$'`. It gives the time of the state in the
+      copy, in the local time of the workstation that made it.
+   2. Run the command of step 2 again, from 1 day before that time.
+   3. Look for each line after that time that makes, replaces or removes the instance
+      `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
+      log gives the time in UTC.
 
-   If you find such a line, the copy is old: do not run `up` from it. Get root on the server
-   without the copy, as the end of this section says. Without `--replace`, `up` refuses a plan that
-   removes or replaces a resource, and changes nothing. It does not refuse a plan that makes one. If
-   `up` refuses, the copy is old too: do not run it again with `--replace`, which makes the server
-   again without its disk.
+   On GCP, the method of such a line ends in `insert` or `delete`. On Oracle Cloud, its event type
+   holds `Launch`, `Create`, `Terminate` or `Delete`, as in
+   `com.oraclecloud.computeApi.LaunchInstance.end`. If you find such a line, the copy is old: do not
+   run `up` from it. Get root on the server without the copy, as the end of this section says.
+
+   A change in place does not make the copy old. `up` sets the values of the copy again: the
+   addresses that SSH admits, and the size of the server, which restarts it. If the server was
+   resized after the copy, give `up` the size it has now (`--instance-type`, or `--ocpus` and
+   `--memory-gb`).
+
+   Without `--replace`, `up` refuses a plan that removes or replaces a resource, and changes
+   nothing. It does not refuse a plan that makes one. If `up` refuses because the plan removes or
+   replaces a resource, the copy is old too. Do not run it again with `--replace`, which makes the
+   server again without its disk.
 4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
 6. Make that key the provisioning key, and name yourself an installation administrator with it,
