@@ -248,6 +248,15 @@ defmodule Ehos.Operator.BusProxyTest do
 
       assert container["readinessProbe"]["httpGet"]["path"] == "/health/ready"
       assert container["livenessProbe"]["httpGet"]["path"] == "/health/live"
+
+      # Liveness waits for the release to start, up to 180 seconds.
+      assert container["startupProbe"] == %{
+               "httpGet" => %{"path" => "/health/live", "port" => "http"},
+               "timeoutSeconds" => 5,
+               "periodSeconds" => 2,
+               "failureThreshold" => 90
+             }
+
       assert container["resources"]["limits"]["memory"] == "1Gi"
 
       assert Enum.find(spec["volumes"], &(&1["name"] == "configuration")) == %{

@@ -482,6 +482,13 @@ defmodule Ehos.Operator.BusProxy do
                     %{"name" => "EHOS_BUS_PROXY_PORT", "value" => Integer.to_string(@port)}
                   ],
                   "ports" => [%{"name" => "http", "containerPort" => @port, "protocol" => "TCP"}],
+                  # The release takes a while to start on a busy node: liveness waits for it,
+                  # up to 180 seconds, as the governance plane's does (#1980).
+                  "startupProbe" =>
+                    Map.merge(probe.("/health/live"), %{
+                      "periodSeconds" => 2,
+                      "failureThreshold" => 90
+                    }),
                   "readinessProbe" => probe.("/health/ready"),
                   "livenessProbe" => probe.("/health/live"),
                   # D-206: one publish at a time, whose largest body took about 360 MB to decode
