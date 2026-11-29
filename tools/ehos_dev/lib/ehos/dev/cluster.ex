@@ -481,15 +481,18 @@ defmodule Ehos.Dev.Cluster do
         @nats,
         "--ignore-not-found",
         "--output",
-        ~S(jsonpath={.spec.volumeClaimTemplates[0].metadata.labels.app\.kubernetes\.io/version})
+        ~S(jsonpath=template-version={.spec.volumeClaimTemplates[0].metadata.labels.app\.kubernetes\.io/version})
       ])
 
+    # kubectl's warnings share the output, so only the line it was asked for decides.
     case target.runner.run("kubectl", args) do
-      {"", 0} -> :ok
-      {_version, 0} -> nats_orphaned(target)
+      {output, 0} -> if versioned?(output), do: nats_orphaned(target), else: :ok
       answer -> failure("kubectl", answer)
     end
   end
+
+  defp versioned?(output),
+    do: Enum.any?(String.split(output, "\n"), &String.match?(&1, ~r/\Atemplate-version=\S/))
 
   defp nats_orphaned(target) do
     target.progress.({:step, "Making #{@nats} again, its pods and volumes kept (#1976)"})
@@ -501,7 +504,8 @@ defmodule Ehos.Dev.Cluster do
         "delete",
         "statefulset",
         @nats,
-        "--cascade=orphan"
+        "--cascade=orphan",
+        "--ignore-not-found"
       ])
 
     case target.runner.run("kubectl", args) do

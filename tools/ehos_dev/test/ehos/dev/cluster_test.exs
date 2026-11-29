@@ -620,12 +620,13 @@ defmodule Ehos.Dev.ClusterTest do
   # #1976: 0.33.0 labelled the claim template with the chart's version, which no upgrade may change.
   describe "deploy/1 over a NATS server from EHOS 0.33.0" do
     test "makes its StatefulSet again, its pods and volumes kept, before the chart" do
-      calls = mock_programs_recording(exists: true, nats_version: "0.33.0")
+      calls = mock_programs_recording(exists: true, nats_version: "template-version=0.33.0")
 
       assert {:ok, _running} = deploy()
 
       kubectl = for {"kubectl", [_, _, "-n", "ehos-system" | rest]} <- calls.(), do: rest
-      assert ["delete", "statefulset", "ehos-nats", "--cascade=orphan"] in kubectl
+
+      assert ["delete", "statefulset", "ehos-nats", "--cascade=orphan", "--ignore-not-found"] in kubectl
 
       programs = Enum.map(calls.(), fn {program, args} -> {program, Enum.take(args, 6)} end)
 
@@ -639,8 +640,14 @@ defmodule Ehos.Dev.ClusterTest do
                )
     end
 
-    test "leaves one whose template keeps" do
-      calls = mock_programs_recording(exists: true)
+    test "leaves one whose template keeps, or none, whatever kubectl warns of" do
+      calls =
+        mock_programs_recording(
+          exists: true,
+          nats_version:
+            "E1129 memcache.go:265] couldn't get resource list for metrics.k8s.io/v1beta1\n" <>
+              "template-version="
+        )
 
       assert {:ok, _running} = deploy()
 
