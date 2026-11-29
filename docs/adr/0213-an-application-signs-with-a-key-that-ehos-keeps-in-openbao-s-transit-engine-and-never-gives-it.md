@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-29
 decision-makers: [Emil]
-consulted: [D-212, D-99, D-171, D-56, D-104, D-115, D-118, D-136, D-164]
+consulted: [D-212, D-99, D-171, D-56, D-98, D-104, D-115, D-118, D-136, D-164]
 ---
 
 # D-213 · An application signs with a key that EHOS keeps in OpenBao's transit engine and never gives it
@@ -11,7 +11,10 @@ Amends [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-th
 on four points: OpenBao holds signing keys besides the values of secrets, which D-99's amendment by
 [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
 had narrowed to values alone; a running workload that signs needs OpenBao, against D-99's driver
-2; which pods reach OpenBao; and what the operator may do there. Changes two rows of the
+2; which pods reach OpenBao; and what the operator may do there. Amends
+[D-136](0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)
+on one point: the peers a network rule the operator writes may name gain OpenBao's pods, only for a
+rule that selects pods that sign. Changes two rows of the
 [threat model](../architecture/cross-cutting/threat-model.md): "A workload to EHOS's database,
 OpenBao…" and "A workload to the cluster's API, the node and the metadata service".
 
@@ -64,33 +67,49 @@ installation does not already run.
 
 - **An application declares a signing key** in its `ehos.yaml`, by a name and a type (`ed25519`
   first). The exact field is written into [ehos-yaml.md](../ehos-yaml.md) with the code.
-- **One static policy, written by the upgrade step** as `ehos-admin` (D-99), grants a token signing
-  and reading the public key only under a path made from the token's own Kubernetes identity
-  (`transit/sign/{{identity…service_account_namespace}}-{{identity…service_account_name}}-*`, in
-  OpenBao's templated policy syntax), and one Kubernetes auth role, also written by the upgrade
-  step, binds that policy to the service accounts the operator makes for signing. The operator
-  never writes a policy or a role.
-- **The operator makes the key** in OpenBao's [transit engine](https://openbao.org/docs/secrets/transit/),
-  one for each application and environment, under the path the policy derives. Its own policy
-  gains `create` on `transit/keys/+` with `exportable` and `allow_plaintext_backup` denied, and is
-  refused `transit/keys/*/config`, `transit/export/*` and `transit/backup/*`, so it cannot make a key
-  exportable or read one.
-- **A service account of its own** is made by the operator for each application and environment
-  that declares a signing key, and admission holds that only that application's workload pods use
-  it. Only those pods get a projected token, with the audience `<release>-openbao` and a short life,
-  as the operator's own token is (D-99), so the token OpenBao sees is not one the cluster's API
-  accepts. Migration and seed Jobs ([D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md)),
-  and every other application's pods, get none.
-- **A network rule** lets only those pods, by a label admission holds, reach OpenBao's port.
-  OpenBao's own rule admits them.
+- **The upgrade step, as `ehos-admin`** (D-99), mounts the transit engine and writes one static
+  policy and one Kubernetes auth role. The policy grants a token, under a path made from the
+  token's own Kubernetes identity in OpenBao's templated syntax, `update` on
+  `transit/sign/<namespace>.<service account>` and `read` on `transit/keys/<namespace>.<service
+  account>`, and nothing else: one exact key, no glob. A namespace is a DNS label and holds no dot,
+  so the first dot separates the two names and no two identities make the same path. The role
+  binds that policy to service accounts named `ehos-sign-*` in namespaces named `ehos-env-*`,
+  requires the audience `<release>-openbao`, gives no default policy, and gives tokens a short
+  life. The operator never writes a policy or a role.
+- **A service account of its own** is made by the operator for each application and long-lived
+  environment that declares a signing key, named `ehos-sign-<application id>`: EHOS's identifier of
+  the application, which a later application of the same name never gets. Admission holds that only
+  that application's workload pods use it, and refuses a `kubernetes.io/service-account-token`
+  Secret in an environment's namespace, so no token outlives a pod. Only the serving container
+  mounts a projected token, with the audience `<release>-openbao` and a short life, as the
+  operator's own is (D-99), so the token OpenBao sees is not one the cluster's API accepts.
+  Admission holds that the init containers that migrate and seed
+  ([D-118](0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md))
+  mount none, nor does any other application's pod.
+- **The operator makes the key** in OpenBao's [transit engine](https://openbao.org/docs/secrets/transit/)
+  at the path the policy derives. Its own policy gains `create` and `update` on `transit/keys/+`,
+  with `type` the only parameter it may set and `ed25519` its only value, so it cannot make a key
+  exportable, and nothing on a key's configuration, export, backup or rotation. Which capabilities
+  OpenBao's transit engine asks for each of these is checked against OpenBao with the code.
+- **An ephemeral environment** ([D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md))
+  gets no signing key, so a preview leaves nothing behind in OpenBao. An application that signs is
+  refused there when it asks to.
+- **A network rule** lets only pods with the signing label, which admission holds, reach OpenBao's
+  port. OpenBao's own rule admits them.
 - **The workload is given at start** OpenBao's address, its CA and the key's path, and nothing that
   is the key. It logs in once per token's life and signs over that session.
-- **Rotating a key** is a new version in OpenBao. Signatures made with an older version stay
-  verifiable, and the public key of each version can be read.
+- **Rotating a key** is a new version in OpenBao, made by `ehos-admin` or a person, never by the
+  operator. Signatures made with an older version stay verifiable, and the public key of each
+  version can be read. An application that others verify offline signs with a pinned
+  `key_version` until those who verify know the new one.
 - **A key outlives its application.** Removing an application, or an environment, takes away its
   service account and its network rule, but not its transit key: the key's `deletion_allowed` stays
-  false, and deleting it is a step of its own that a person confirms. OpenBao's snapshots are the
-  only backup of such a key.
+  false, and deleting it is a step of its own that a person confirms. The same application, in an
+  environment made again under the same name, finds its key again. OpenBao's snapshots are the only
+  backup of such a key.
+- **A key made outside OpenBao**, such as `get-license.empowered.house`'s standby key (D-212), is
+  imported into transit, not exportable, at the application's path, by a step that `ehos-admin`
+  runs.
 - **OpenBao's audit device** records each signature request, which identity made it and when, with
   the request's data hashed.
 
@@ -123,7 +142,11 @@ release of eh-os carries under a `kid`
   installation and whose 30 days absorb an outage; an application that signs on a user's request
   has to say what it does meanwhile.
 - Bad, because losing OpenBao's volume with no snapshot loses the key for good. Mitigation: D-212
-  has every release carry a standby key kept outside the installation.
+  has every release carry a standby key kept outside the installation, which existed outside
+  OpenBao before it was imported, so the driver that no workload holds the key does not hold for
+  it until then.
+- Bad, because an application that signs cannot sign in an ephemeral environment, so its previews
+  cannot show what it signs.
 - Bad, because it adds a field to `ehos.yaml`, a policy and a role to the upgrade step, service
   accounts and a network rule to the operator, and changes two rows of the threat model; it is an
   EHOS feature, built before `get-license.empowered.house` signs its first license.
@@ -133,11 +156,17 @@ release of eh-os carries under a `kid`
 Tests to write with the code (none exists yet):
 
 - A workload that declares a signing key can sign and read its public key; a pod of another
-  application in the same environment, the application's migration Job, and the application in
-  another environment are refused by OpenBao.
+  application in the same environment, the application's init containers, and the application in
+  another environment are refused by OpenBao, and so are the pairs whose names could collide
+  (`ledger` beside `ledger-api`; environment `prod` with application `a-b` beside environment
+  `prod-a` with application `b`).
+- A later application registered under a removed one's name cannot sign with the removed one's key.
 - The operator's token is refused `sys/policies/acl/*`, `auth/kubernetes/role/*`,
-  `transit/keys/*/config`, `transit/export/*` and `transit/backup/*`, and creating a key with
-  `exportable` set.
+  `transit/keys/+/config`, `transit/keys/+/rotate`, `transit/export/*` and `transit/backup/*`, and
+  creating a key with any parameter but `type: ed25519`.
+- A token with the cluster API's audience is refused by the role, and a
+  `kubernetes.io/service-account-token` Secret in an environment's namespace is refused by
+  admission.
 - Nothing the operator gives a workload at start contains private key material, and the token a
   signing pod holds is refused by the cluster's API.
 - Removing the application leaves its transit key in place, and the key's `deletion_allowed` is

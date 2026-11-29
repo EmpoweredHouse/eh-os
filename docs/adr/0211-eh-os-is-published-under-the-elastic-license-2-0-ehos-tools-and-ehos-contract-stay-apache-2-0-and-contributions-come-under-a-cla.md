@@ -109,8 +109,8 @@ With it:
 - Bad, because a CLA adds a step before a first contribution. Mitigation: a GitHub check that asks
   once, in the pull request.
 - Neutral: the README and the vision, which today say no license is selected, change in the pull
-  request that adds `LICENSE`, once this record is accepted. D-20's status in
-  [ADR.md](../ADR.md) and its row in the index change then too.
+  request that adds `LICENSE`, once this record is accepted. D-20 in [ADR.md](../ADR.md) then gets
+  an *Amended by* paragraph, and its index row names this record.
 
 ### Confirmation
 

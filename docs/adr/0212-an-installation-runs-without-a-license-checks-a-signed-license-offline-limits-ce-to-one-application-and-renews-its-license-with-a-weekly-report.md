@@ -9,7 +9,10 @@ consulted: [D-20, D-211, D-213, D-33, D-43, D-125, "RFC 7519", "RFC 7638", "RFC 
 
 Amends [D-20](../ADR.md#d-20) on one point: a second application needs an Enterprise license.
 D-20's line through cross-application consistency stays: what it gives Enterprise is what an
-Enterprise license turns on, beyond the number of applications.
+Enterprise license turns on, beyond the number of applications. What D-20 and
+[D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
+put in Community for two applications that cooperate needs no feature's name: it is on in every
+installation, and a CE installation, with one application, does not reach it.
 
 ## Context and problem statement
 
@@ -71,12 +74,12 @@ applications each has.
 | CE | registration at `get-license.empowered.house` | one application | weekly |
 | CE lapsed | a CE license whose `exp` passed | the same as unregistered, and the request to register is shown again | weekly, still tried |
 | EE | an agreement with EmpoweredHouse | the number of applications the license names, and the features it names | weekly |
-| EE lapsed | an EE license whose `exp` passed | what exists keeps running and keeps deploying; a new application only within one; the features stop as the next paragraph says | weekly, still tried |
+| EE lapsed | an EE license whose `exp` passed | what exists keeps running and keeps deploying; a new application only within one; the features stop as the paragraph below says | weekly, still tried |
 
 Registration takes nothing away: CE and unregistered allow the same, and registration only removes
 the request to register. EE has no trial: anyone can try EHOS within CE's limit. An installation
-that was registered keeps trying its report until a person deregisters it, so that it renews on
-its own after an outage.
+that was registered keeps trying its report until the chart's setting turns the report off, so
+that it renews on its own after an outage.
 
 An Enterprise feature that stops when a license lapses never weakens a control that holds: a
 refusal it made keeps being made, a person signed in through it can still sign in, and only what it
@@ -109,20 +112,28 @@ changes by signing a new license.
 
 - A license is a JWT ([RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)) signed with Ed25519
   (`alg: "Ed25519"`, [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)), as EHOS's own credentials
-  are ([D-33](0033-credential-format-and-keys.md)), by the key `get-license.empowered.house` holds
+  are ([D-33](0033-credential-format-and-keys.md)), with a key that EHOS keeps in OpenBao for
+  `get-license.empowered.house`, which never holds it
   ([D-213](0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
-- Its claims: `iss`, `sub` (the installation's identifier), `org` (the company's name), `edition`
+- Its header's `typ` is `ehos-license+jwt`. Its claims: `iss`, `sub` (the installation's identifier), `org` (the company's name), `edition`
   (`ce` or `ee`), `applications` (the limit), `features` (a list, empty until a record names a
   feature only EE has, the first of them from D-20's list), `iat` and `exp`.
 - `exp` is 30 days after `iat`. A license for an installation with no internet access may last
   longer, at most a year; EmpoweredHouse decides that per agreement.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`: the
-  key `get-license.empowered.house` signs with, and a standby key that EmpoweredHouse keeps outside
-  any installation. A lost or leaked signing key is replaced by the standby one without a release.
-- The governance plane checks a license with no network call: the header's `alg` is `Ed25519` and
-  its `kid` one the release carries, any key the header itself carries (`jwk`, `jku`, `x5u`) is
-  ignored, the signature holds, `sub` is its own identifier, and `exp` is ahead of its clock. A
-  license whose `iat` is older than the one it holds is not installed.
+  key `get-license.empowered.house` signs with, at a pinned key version that every supported
+  release carries, and a standby key that EmpoweredHouse keeps outside any installation. A new key
+  version is signed with only once no supported release lacks it.
+- A lost or leaked signing key is replaced by the standby one without a release: `ehos-admin`
+  imports it into OpenBao (D-213), and the next release carries a new standby key. When the key was
+  leaked, the renewal also brings a statement, signed with the standby key, that the old `kid` is
+  revoked; the installation keeps it and refuses that `kid` from then on.
+- The governance plane checks a license with no network call: the header's `typ` is
+  `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries and not revoked;
+  any key the header itself carries (`jwk`, `jku`, `x5u`) is ignored; the signature holds; `iss` is
+  `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
+  more than a small skew; `exp` is ahead of its clock and at most 366 days after `iat`. A license
+  whose `iat` is older than the one it holds is not installed.
 
 ### The installation's identity
 
@@ -148,8 +159,8 @@ installation's license from elsewhere; the server flags one identifier reporting
 - **Offline**, for an installation with no internet access: the console gives a request signed with
   the installation's key, the person uploads it at `get-license.empowered.house` and downloads the
   license, then uploads that in the console or with `ehosctl license install <file>`.
-- Only the installation administrator may register, refresh or install a license, and each is an
-  audit action. Every action of the License page has its route in EHOS's API and its command in
+- Only a person bound to `ehos.administrator` for the whole platform may register, refresh or
+  install a license, and each is an audit action. Every action of the License page has its route in EHOS's API and its command in
   `ehosctl` (`show`, `register`, `refresh`, `install`), with its row in [ehosctl.md](../ehosctl.md),
   in the same change that adds it.
 
@@ -157,7 +168,7 @@ installation's license from elsewhere; the server flags one identifier reporting
 
 - Once a week, at a time chosen at random when the installation registers, a registered
   installation sends `get-license.empowered.house` its signed report, and receives its license again
-  with a new `exp`. A failed report is retried with a capped, growing delay; the license's 30 days
+  with a new `exp`. A failed report is retried with a capped, growing delay, with jitter; the license's 30 days
   absorb weeks of outage.
 - The report holds: the installation's identifier, the license's identifier, the version of EHOS,
   the number of applications, of utility services and of environments, and the number of contexts
@@ -194,8 +205,8 @@ own installation of EHOS, made with `ehosctl init`, in a repository of its own.
 ### Consequences
 
 - Good, because an outage of `get-license.empowered.house` changes nothing for 30 days, and after
-  that only stops a new application beyond the limit; with a weekly report, that is four missed
-  reports in a row.
+  that stops only a new application beyond one and what an Enterprise feature adds; with a weekly
+  report, that is four missed reports in a row.
 - Good, because moving between editions needs no action in the installation beyond a click.
 - Good, because EmpoweredHouse learns which companies run EHOS and how many applications each has,
   which is the list it offers EE to.
@@ -215,25 +226,26 @@ own installation of EHOS, made with `ehosctl init`, in a repository of its own.
 - Bad, because utility services are not counted, and a utility service can be any program.
   Accepted: one has no contract, so none of what EHOS governs in an application, and the report
   counts them.
-- Bad, because a release cannot take back a key it trusts: an installation that never upgrades
-  trusts a leaked signing key for as long as it runs that release. Mitigation: a license lasts 30
-  days, at most a year offline, and the standby key replaces a leaked one in every installation
-  that renews.
+- Bad, because an installation that stops renewing never learns that a key was revoked, and trusts
+  a leaked signing key for as long as it runs that release. Mitigation: a license lasts at most 366
+  days by the check itself, and every installation that renews receives the revocation.
 - Bad, because registration collects a person's email and a company's name, and every report is
   linked to them. Mitigation: the GDPR notice above.
 - Neutral: the console gains a License page and a banner, the API its routes and `ehosctl` its
-  `license` commands; each is built in the step that adds it. D-20's status in
-  [ADR.md](../ADR.md), its index row and the glossary's entry for an edition change once this
-  record is accepted.
+  `license` commands; each is built in the step that adds it. Once this record is accepted, D-20 in
+  [ADR.md](../ADR.md) gets an *Amended by* paragraph, its index row reads "amended by D-211 and
+  D-212", and the glossary's entry for an edition drops "open" and names CE's limit of one
+  application.
 
 ### Confirmation
 
 Tests to write with the code (none exists yet):
 
 - A license with a valid signature, the installation's `sub` and a future `exp` allows its number of
-  applications and its features; a changed claim, another `sub`, a past `exp`, an unknown `kid`, an
-  `alg` other than `Ed25519` or a key in the header is treated as no license, and a license older
-  than the one held is not installed.
+  applications and its features; a changed claim, another `sub` or `iss`, a missing `typ`, a past
+  `exp`, an `exp` more than 366 days after `iat`, an `iat` ahead of the clock, an unknown or revoked
+  `kid`, an `alg` other than `Ed25519` or a key in the header is treated as no license, and a
+  license older than the one held is not installed.
 - With no license, registering a second application is refused, and a new manifest of the first is
   accepted.
 - With a lapsed EE license and three applications, a new manifest of each of the three is accepted,
