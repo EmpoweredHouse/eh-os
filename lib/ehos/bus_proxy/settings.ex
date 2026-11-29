@@ -43,6 +43,8 @@ defmodule Ehos.BusProxy.Settings do
   defp read(nil), do: {:error, "EHOS_BUS_PROXY_CONFIG is not set"}
   defp read(""), do: {:error, "EHOS_BUS_PROXY_CONFIG is not set"}
 
+  # The path is the pod's own variable, which the operator writes; no request names it.
+  # sobelow_skip ["Traversal.FileModule"]
   defp read(path) do
     case File.read(path) do
       {:ok, json} -> {:ok, json}
