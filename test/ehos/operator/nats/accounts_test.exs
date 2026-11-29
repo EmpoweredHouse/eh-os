@@ -31,6 +31,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       mock_keys(c.keys)
       expect_environments([])
       expect_recorded(production, 4 * @gib)
+      expect_fresh(production)
       expect_lookup(c.keys, "uid-1", "")
       expect_pushed(~s({"data":{"code":200,"message":"jwt updated"}}))
 
@@ -67,6 +68,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       mock_keys(c.keys)
       expect_environments([{"uid-2", 4 * @gib}, {"uid-3", @gib}, {"uid-4", nil}])
       expect_recorded(ephemeral, @gib)
+      expect_fresh(ephemeral)
       expect_lookup(c.keys, "uid-1", "")
       expect_pushed(~s({"data":{"code":200}}))
 
@@ -93,9 +95,10 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       mock_keys(c.keys)
       expect_lookup(c.keys, "uid-1", held_jwt(c.keys, "uid-1", @ephemeral))
       settings = Ehos.NatsSettings.settings(%{store_bytes: @gib})
+      environment = recorded("try-1", "uid-1", "ephemeral", @gib)
+      expect_fresh(environment)
 
-      assert Accounts.ensure(@conn, recorded("try-1", "uid-1", "ephemeral", @gib), settings, @now) ==
-               :ok
+      assert Accounts.ensure(@conn, environment, settings, @now) == :ok
     end
 
     # A smaller account recorded before NATS held it would let another environment past the store.
@@ -135,8 +138,12 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       test = self()
       {:ok, store} = Agent.start_link(fn -> [] end)
 
-      stub(KubeMock, :get, fn @conn, "v1", "Secret", @namespace, "ehos-nats-keys" ->
-        {:ok, Keys.secret(c.keys, @namespace)}
+      stub(KubeMock, :get, fn
+        @conn, "v1", "Secret", @namespace, "ehos-nats-keys" ->
+          {:ok, Keys.secret(c.keys, @namespace)}
+
+        @conn, _api, "EhosEnvironment", @namespace, _name ->
+          {:error, :not_found}
       end)
 
       stub(KubeMock, :list_namespace, fn @conn, _api, "EhosEnvironment", @namespace ->
@@ -295,7 +302,21 @@ defmodule Ehos.Operator.Nats.AccountsTest do
     end
   end
 
-  defp ensure(c, environment), do: Accounts.ensure(@conn, environment, c.settings, @now)
+  defp ensure(c, environment) do
+    expect_fresh(environment)
+    Accounts.ensure(@conn, environment, c.settings, @now)
+  end
+
+  # The environment read again under the lock, as the API server holds it now.
+  defp expect_fresh(%{"metadata" => %{"name" => name}} = environment) do
+    expect(KubeMock, :get, fn @conn,
+                              "ehos.empowered.house/v1alpha1",
+                              "EhosEnvironment",
+                              @namespace,
+                              ^name ->
+      {:ok, environment}
+    end)
+  end
 
   defp environment(name, uid, type),
     do: %{
