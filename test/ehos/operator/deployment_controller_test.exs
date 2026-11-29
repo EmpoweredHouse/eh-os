@@ -4844,6 +4844,59 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:revoked, _users}
     end
 
+    test "goes with a deleted deployment whose environment is gone, with its account", %{
+      cluster: cluster
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      remove(cluster, "EhosEnvironment", "ehos-system", "production")
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      refute bus(cluster, "Deployment")
+      refute_received {:revoked, _users}
+    end
+
+    test "stays when its user cannot be revoked, and says why", %{cluster: cluster} do
+      v1 =
+        publishing(generation(1, @old), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+
+      run(:add, v1)
+      stub(KubeMock, :apply_status_as, fn _conn, _object, _manager -> {:error, :timeout} end)
+
+      narrowed = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} =
+               ready(run(:modify, narrowed))
+
+      deleted =
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+
+      run(:modify, deleted)
+
+      assert bus(cluster, "Deployment")
+    end
+
+    test "waits while the NATS keys or the workload's pods cannot be read", %{cluster: cluster} do
+      remove(cluster, "Secret", "ehos-system", "ehos-nats-keys")
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(run(:add, resource))
+
+      stub(KubeMock, :list, fn
+        _conn, _api, "Pod", _namespace, _labels -> {:error, :timeout}
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} =
+               ready(run(:reconcile, resource))
+    end
+
     test "waits for its environment's object", %{cluster: cluster} do
       remove(cluster, "EhosEnvironment", "ehos-system", "production")
 

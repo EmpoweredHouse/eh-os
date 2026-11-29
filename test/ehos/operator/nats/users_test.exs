@@ -47,6 +47,13 @@ defmodule Ehos.Operator.Nats.UsersTest do
     refute first.seed == second.seed
   end
 
+  test "a user with no rights publishes on nothing", c do
+    user = Users.issue(c.account, "p", [], @now)
+
+    assert {:ok, %{publish: []}} = Users.claims(user.jwt)
+    assert {:ok, %{"nats" => %{"pub" => %{"deny" => [">"]}}}} = NatsJwt.verify(user.jwt)
+  end
+
   test "a JWT it did not write is no user" do
     assert Users.claims("not.a.jwt") == :error
     assert Users.claims(nil) == :error

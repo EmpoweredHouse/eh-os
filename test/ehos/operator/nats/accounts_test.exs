@@ -259,6 +259,56 @@ defmodule Ehos.Operator.Nats.AccountsTest do
                Accounts.revoke(@conn, environment, "UNEW", @now)
     end
 
+    test "is not done when the API server does not record it, nor read the environment" do
+      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      expect_fresh(environment)
+
+      expect(KubeMock, :apply_status_as, fn @conn, _object, "ehos-operator-revocations" ->
+        {:error, :timeout}
+      end)
+
+      assert {:error, "cannot record the revocation: " <> _why} =
+               Accounts.revoke(@conn, environment, "UNEW", @now)
+
+      expect(KubeMock, :get, fn @conn, _api, "EhosEnvironment", @namespace, "staging" ->
+        {:error, :timeout}
+      end)
+
+      assert {:error, "cannot read the environment: " <> _why} =
+               Accounts.revoke(@conn, environment, "UNEW", @now)
+    end
+
+    test "is done for an environment made again under its name, whose account is another" do
+      environment = environment("staging", "uid-1", "production")
+
+      expect(KubeMock, :get, fn @conn, _api, "EhosEnvironment", @namespace, "staging" ->
+        {:ok, environment("staging", "uid-2", "production")}
+      end)
+
+      assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
+    end
+
+    test "pushes nothing for an account the server holds with its revocations", c do
+      at = DateTime.to_unix(@now) - 3600
+
+      environment =
+        recorded("staging", "uid-1", "production", 4 * @gib)
+        |> put_in(["status", "eventsRevokedUsers"], [%{"user" => "UOLD", "at" => at}])
+
+      held =
+        Jwt.account(c.keys.signing, Nkey.public_key(Keys.account(c.keys, "uid-1")),
+          name: "staging",
+          issued_at: @now,
+          jetstream: @production,
+          revocations: %{"UOLD" => at}
+        )
+
+      mock_keys(c.keys)
+      expect_lookup(c.keys, "uid-1", held)
+
+      assert ensure(c, environment) == :ok
+    end
+
     test "is done for an environment that is gone, whose account goes with it" do
       environment = environment("staging", "uid-1", "production")
 
