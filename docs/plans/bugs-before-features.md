@@ -33,17 +33,14 @@ secret holds the key any more; the key is only in eh-os's `ci-app` environment. 
 **Next:** step 5 waits for the user, who on 27 November 2026 chose not to turn on immutable
 releases yet (#1392). Step 6 stays parked.
 
-**To continue in a new session**, on 28 November 2026 every change of this plan is on `main` in its
-repository, and no branch holds unmerged work. Do these in order:
+**To continue in a new session**, on 29 November 2026 every change of this plan is on `main` in its
+repository and released, and no branch holds unmerged work. Do these in order:
 
 1. Ask the user for step 5's decision when they take it up again (#1392).
-2. Three things are left outside the table. Steps 2, 3 and 7 reach installations only with the
-   next release of EHOS. It is 0.33.0, since the tag `v0.32.0` exists without a release, and on 27
-   November 2026 the user held it until the production data access plan and
-   [EmpoweredHouse/ehos-tools#1164](https://github.com/EmpoweredHouse/ehos-tools/issues/1164) are
-   done. Step 7's side of `ehosctl` is in `ehosctl` 0.51.0 already. Step 8's refusal reaches
-   applications only with the next release of `eh_os_contract`, after 0.16.0. Nobody saw the
-   keeper's pod pull EHOS's image from GHCR on a real installation yet.
+2. One thing is left outside the table. Steps 2, 3 and 7 are in EHOS 0.33.0, released on
+   29 November 2026; step 7's side of `ehosctl` is in `ehosctl` 0.51.0, and step 8's refusal is in
+   `ehos_contract` 0.18.0. Nobody saw the keeper's pod pull EHOS's image from GHCR on a real
+   installation yet: that waits for an installation upgraded to 0.33.0, which the user upgrades.
 
 The plan closes when steps 1 to 5, 7 and 8 are ☑, or when the user drops one of them.
 
