@@ -4,7 +4,7 @@ defmodule Ehos.BusProxyTest do
   import Ehos.BusProxyFixtures
 
   alias Ehos.BusProxy
-  alias Ehos.BusProxy.{NatsMock, Proxy, Router, Settings}
+  alias Ehos.BusProxy.{Config, NatsMock, Proxy, Router, Settings}
 
   @moduletag evidence: "D-206"
 
@@ -29,7 +29,7 @@ defmodule Ehos.BusProxyTest do
            } = connection
 
     assert connection.nkey_seed.() == seed()
-    assert connection.inbox_prefix == Ehos.BusProxy.Config.inbox_prefix(settings.config)
+    assert connection.inbox_prefix == Config.inbox_prefix(settings.config)
     assert Keyword.fetch!(connection.ssl_opts, :verify) == :verify_peer
     assert Keyword.fetch!(connection.ssl_opts, :cacerts) == [settings.config.ca]
 

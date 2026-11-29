@@ -8,6 +8,7 @@ defmodule Ehos.BusProxyFixtures do
   use Boundary, top_level?: true, check: [out: false]
 
   alias Ehos.BusProxy.{Config, Proxy}
+  alias Ehos.Operator.Nats.Nkey
 
   @doc "The configuration's document, with `overrides` merged into its top level."
   @spec document(map()) :: map()
@@ -65,7 +66,7 @@ defmodule Ehos.BusProxyFixtures do
 
   @doc "A user's seed, the same in every test, so a test can name the inbox it implies."
   @spec seed() :: String.t()
-  def seed, do: Ehos.Operator.Nats.Nkey.from_raw(:user, :binary.copy(<<7>>, 32))
+  def seed, do: Nkey.from_raw(:user, :binary.copy(<<7>>, 32))
 
   @doc "A CA's certificate in PEM."
   @spec ca_pem() :: String.t()

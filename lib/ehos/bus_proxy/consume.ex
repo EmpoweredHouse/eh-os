@@ -20,7 +20,7 @@ defmodule Ehos.BusProxy.Consume do
 
   require Logger
 
-  alias Ehos.BusProxy.{Nats, Proxy}
+  alias Ehos.BusProxy.{Config, Nats, Proxy}
 
   @max_messages 100
   @max_wait_ms 30_000
@@ -61,10 +61,14 @@ defmodule Ehos.BusProxy.Consume do
   def ack(%Proxy{} = proxy, request) do
     with {:ok, subject} <- ack_request(request),
          :ok <- own_ack(proxy.config.consumers, subject) do
-      case Nats.current().request(proxy.connection, subject, "+ACK", [], @timeout) do
-        {:ok, _reply} -> {:ok, %{}}
-        {:error, _failure} -> unavailable()
-      end
+      acknowledged(proxy, subject)
+    end
+  end
+
+  defp acknowledged(proxy, subject) do
+    case Nats.current().request(proxy.connection, subject, "+ACK", [], @timeout) do
+      {:ok, _reply} -> {:ok, %{}}
+      {:error, _failure} -> unavailable()
     end
   end
 
@@ -108,7 +112,7 @@ defmodule Ehos.BusProxy.Consume do
 
   defp pulled(proxy, durable, batch, wait) do
     nats = Nats.current()
-    inbox = Ehos.BusProxy.Config.inbox_prefix(proxy.config) <> "fetch." <> unique()
+    inbox = Config.inbox_prefix(proxy.config) <> "fetch." <> unique()
 
     case nats.subscribe(proxy.connection, inbox) do
       {:ok, subscription} ->

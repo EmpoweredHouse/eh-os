@@ -8,7 +8,7 @@ defmodule Ehos.BusProxy.PublishTest do
   import Hammox
   import Plug.Test
 
-  alias Ehos.BusProxy.{NatsMock, Router}
+  alias Ehos.BusProxy.{NatsMock, Publish, Router}
 
   @moduletag evidence: "D-206"
 
@@ -86,7 +86,7 @@ defmodule Ehos.BusProxy.PublishTest do
                "message 0: a message, its payload and headers, is at most 256 KiB"
              )
 
-    body = String.duplicate(" ", Ehos.BusProxy.Publish.max_body_bytes() + 1)
+    body = String.duplicate(" ", Publish.max_body_bytes() + 1)
 
     assert {413, %{"error" => %{"reason" => "too_large"}}} =
              post_raw(c.proxy, "/v1/publish", body)
