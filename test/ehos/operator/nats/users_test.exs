@@ -82,9 +82,13 @@ defmodule Ehos.Operator.Nats.UsersTest do
                {:revoke, c.claims.public_key}
     end
 
-    test "is issued again once it is revoked already, or is of another account", c do
-      assert Users.next(c.claims, c.public, @rights, {[c.claims.public_key], @now}) == :issue
+    test "is revoked again, and issued again, once the account revokes it, so NATS gets the revocation",
+         c do
+      assert Users.next(c.claims, c.public, @rights, {[c.claims.public_key], @now}) ==
+               {:revoke, c.claims.public_key}
+    end
 
+    test "is issued again when it is of another account", c do
       assert Users.next(c.claims, Nkey.public_key(Nkey.new(:account)), [], {[], @now}) ==
                :issue
     end

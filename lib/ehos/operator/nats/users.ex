@@ -82,10 +82,11 @@ defmodule Ehos.Operator.Nats.Users do
   for a proxy that must publish on `publish`, in the account `account`, a public key, at `now`:
 
     * `:keep` — the same account and rights, issued less than 20 days ago, and not revoked;
-    * `:issue` — a new user, the one held being of another account, revoked already, older, or
-      narrower: a copy of it reaches no more than the new one;
+    * `:issue` — a new user, the one held being of another account, older, or narrower: a copy of
+      it reaches no more than the new one;
     * `{:revoke, public_key}` — a new user, with the one held revoked first, since its rights
-      reach further than `publish`.
+      reach further than `publish`, or since the account revokes it already: revoked again, so
+      that a revocation recorded by a pass that stopped before NATS took it is pushed.
 
   `revoked` are the public keys the account revokes.
   """
@@ -97,7 +98,7 @@ defmodule Ehos.Operator.Nats.Users do
 
   def next(%{public_key: public_key} = claims, _account, publish, {revoked, now}) do
     cond do
-      public_key in revoked -> :issue
+      public_key in revoked -> {:revoke, public_key}
       not MapSet.subset?(MapSet.new(claims.publish), MapSet.new(publish)) -> {:revoke, public_key}
       claims.publish != Enum.sort(publish) -> :issue
       DateTime.to_unix(now) - claims.issued_at >= @renewal -> :issue
