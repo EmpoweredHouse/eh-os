@@ -450,6 +450,12 @@ tests:
       - matchRegex:
           path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
           pattern: "filter\\(variable, variable.name == 'EHOS_ROLE'\\).size\\(\\) == 1"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "!has\\(container.lifecycle\\) &&\\s+\\[container.\\?livenessProbe, container.\\?readinessProbe, container.\\?startupProbe\\].all\\(probe,\\s+!has\\(probe.orValue\\(\\{\\}\\).exec\\)\\)"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "variable.name in \\['EHOS_ROLE', 'EHOS_BUS_PROXY_CONFIG', 'EHOS_BUS_PROXY_PORT'\\]"
 
   # D-143 (#1039): a pod in an environment, or a proxy in ehos-egress, runs as a workload's class or
   # none, never EHOS's own; the CEL itself is compiled and held on the cluster

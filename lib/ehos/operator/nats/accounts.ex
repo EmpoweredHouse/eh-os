@@ -190,8 +190,13 @@ defmodule Ehos.Operator.Nats.Accounts do
   defp repushed(jwt, account, entries, now),
     do: repushed_with(jwt, limits_of(jwt), account, {entries, now})
 
-  # A JWT whose limits cannot be read is pushed again by `ensure/4`, with the environment's.
-  defp repushed_with(_jwt, nil, _account, _entries_now), do: :ok
+  # A JWT whose limits cannot be read is pushed again by `ensure/4`, with the environment's: until
+  # then the revocation is recorded and not in force, so the caller tries again.
+  defp repushed_with(_jwt, nil, _account, _entries_now),
+    do:
+      {:error,
+       "the account's JWT on the server has no limits the operator can read; the environment's " <>
+         "next pass pushes it again, with the revocation"}
 
   defp repushed_with(jwt, limits, {keys, public, name}, {entries, now}) do
     pushed(

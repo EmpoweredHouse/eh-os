@@ -4795,6 +4795,75 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert result.halted
     end
 
+    test "goes, revoking its user, once a stalled spec is put back that uses no events", %{
+      cluster: cluster
+    } do
+      kept = generation(1, @old)["spec"]
+
+      stalled =
+        publishing(generation(2, @new, %{"lastAvailable" => kept}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      run(:add, stalled)
+      user = bus_user(cluster)["sub"]
+      rolled_out(cluster, "2", :stalled)
+      result = run(:reconcile, stalled)
+
+      # The spec put back runs, and once its rollout is complete the proxy holds nothing.
+      rolled_out(cluster, "2-restored", :complete)
+      serving_pod(cluster, @old)
+      run(:reconcile, put_in(stalled, ["status"], status(result)))
+
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "goes with its deployment though its configuration cannot be read", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      update(
+        cluster,
+        "Secret",
+        "ehos-bus",
+        BusProxy.name(%{application: "ledger", environment: "production"}),
+        fn secret ->
+          put_in(secret, ["data", "config.json"], Base.encode64("not json"))
+        end
+      )
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      refute_received {:revoked, _users}
+    end
+
+    test "waits for its environment's object", %{cluster: cluster} do
+      remove(cluster, "EhosEnvironment", "ehos-system", "production")
+
+      result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+      refute bus(cluster, "Deployment")
+    end
+
+    test "says so when its configuration cannot be read from the cluster", %{cluster: cluster} do
+      stub(KubeMock, :get, fn
+        _conn, _api, "Secret", "ehos-bus", _name -> {:error, :timeout}
+        _conn, _api, kind, namespace, name -> found(fetch(cluster, kind, namespace, name))
+      end)
+
+      result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+    end
+
     test "is refused for a name not the application's own", %{cluster: cluster} do
       result =
         run(:add, publishing(generation(1, @old), [%{"name" => "billing.x.v1", "fields" => []}]))

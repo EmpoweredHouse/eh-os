@@ -102,34 +102,45 @@ defmodule Ehos.Operator.DeploymentController.Bus do
     end
   end
 
+  # The workload's rule to a proxy goes either way: one an installation that ran events left.
   defp placed(conn, {_resource, workload, _source}, held, nil, _environment) do
-    if BusProxy.any?(held) do
-      with :ok <- policy_removed(conn, workload, @reason) do
-        {:ok,
-         {:error, "EventsNotInstalled",
-          "The deployment publishes or subscribes to events, which this installation does " <>
-            "not run: it is applied with no bus proxy and no EHOS_BUS_URL."}}
-      end
-    else
-      {:ok, :ok}
-    end
+    with :ok <- policy_removed(conn, workload, @reason), do: {:ok, without_events(held)}
   end
 
   defp placed(conn, {_resource, workload, _source} = applying, held, events, environment) do
     cond do
       not BusProxy.any?(held) ->
-        with :ok <- removed_where(events, conn, workload, @reason),
-             :ok <- policy_removed(conn, workload, @reason),
-             do: {:ok, :ok}
+        gone(conn, workload, events)
 
       environment == nil ->
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
         with {:ok, held} <- narrowed(conn, applying, held),
-             :ok <- applied_proxy(conn, workload, held, events, environment),
-             do: {:ok, :ok}
+             do: narrowed_placed(conn, workload, held, events, environment)
     end
+  end
+
+  # Narrowed to a spec that uses no events, as a stalled one's put back: the proxy goes.
+  defp narrowed_placed(conn, workload, held, events, environment) do
+    if BusProxy.any?(held),
+      do: with(:ok <- applied_proxy(conn, workload, held, events, environment), do: {:ok, :ok}),
+      else: gone(conn, workload, events)
+  end
+
+  defp gone(conn, workload, events) do
+    with :ok <- removed_where(events, conn, workload, @reason),
+         :ok <- policy_removed(conn, workload, @reason),
+         do: {:ok, :ok}
+  end
+
+  defp without_events(held) do
+    if BusProxy.any?(held),
+      do:
+        {:error, "EventsNotInstalled",
+         "The deployment publishes or subscribes to events, which this installation does " <>
+           "not run: it is applied with no bus proxy and no EHOS_BUS_URL."},
+      else: :ok
   end
 
   # Once the pods that may run are the applied spec's alone, the proxy holds that spec's alone.
@@ -205,7 +216,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp user(conn, environment, account, current, {workload, held, now}) do
     rights = BusProxy.rights(held)
     revoked = Accounts.revoked(environment, now)
-    claims = current && current.claims
+    claims = if is_map(current), do: current.claims
 
     case Users.next(claims, Nkey.public_key(account), rights, {revoked, now}) do
       :keep ->
@@ -231,15 +242,15 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp user_name(%{application: application, environment: environment}),
     do: "ehos-bus-proxy:#{environment}/#{application}"
 
-  # The user the proxy's configuration holds, with what its JWT says, or nil when there is none it
-  # can read.
+  # The user the proxy's configuration holds, with what its JWT says; `:none` when it has no
+  # configuration, `:unreadable` when it has one that cannot be read.
   defp current_user(conn, workload, reason) do
     case Kube.current().get(conn, "v1", "Secret", BusProxy.namespace(), BusProxy.name(workload)) do
       {:ok, secret} ->
         {:ok, held_user(secret)}
 
       {:error, :not_found} ->
-        {:ok, nil}
+        {:ok, :none}
 
       {:error, error} ->
         {:error, reason, "Secret #{BusProxy.name(workload)}: #{describe(error)}"}
@@ -253,13 +264,23 @@ defmodule Ehos.Operator.DeploymentController.Bus do
          {:ok, claims} <- Users.claims(jwt) do
       %{claims: claims, user: %{jwt: jwt, seed: seed}}
     else
-      _unreadable -> nil
+      _unreadable -> :unreadable
     end
   end
 
   # The configuration is applied first and removed last, so a proxy with none has nothing left:
-  # one read, on a pass that finds nothing to remove.
-  defp proxy_removed(_conn, _workload, nil, _reason), do: :ok
+  # one read, on a pass that finds nothing to remove. One that cannot be read names no user to
+  # revoke, which is left to expire.
+  defp proxy_removed(_conn, _workload, :none, _reason), do: :ok
+
+  defp proxy_removed(conn, workload, :unreadable, reason) do
+    Logger.warning(
+      "The bus proxy of #{workload.application} in #{workload.environment} goes with its user " <>
+        "not revoked: its configuration cannot be read"
+    )
+
+    objects_removed(conn, workload, reason)
+  end
 
   defp proxy_removed(conn, workload, %{claims: claims}, reason) do
     with :ok <- revoked_with(conn, workload, claims.public_key, reason),

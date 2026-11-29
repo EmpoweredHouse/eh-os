@@ -247,6 +247,18 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       assert Accounts.revoke(@conn, environment, "UNEW", @now) == :ok
     end
 
+    test "is recorded and tried again when the server holds the account with no limits it can read",
+         c do
+      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      expect_fresh(environment)
+      expect_revoked(environment, [%{"user" => "UNEW", "at" => DateTime.to_unix(@now)}])
+      mock_keys(c.keys)
+      expect_lookup(c.keys, "uid-1", "eyJ0eXAi.not-claims.sig")
+
+      assert {:error, "the account's JWT on the server has no limits" <> _rest} =
+               Accounts.revoke(@conn, environment, "UNEW", @now)
+    end
+
     test "is done for an environment that is gone, whose account goes with it" do
       environment = environment("staging", "uid-1", "production")
 

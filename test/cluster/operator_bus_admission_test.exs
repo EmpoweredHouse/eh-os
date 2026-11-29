@@ -104,6 +104,17 @@ defmodule Ehos.Cluster.OperatorBusAdmissionTest do
               &(&1 ++ [%{"name" => "EHOS_ROLE", "value" => "operator"}])
             ),
             put_in(good, container ++ ["command"], ["/app/bin/ehos", "eval", "IO.puts(1)"]),
+            put_in(good, container ++ ["lifecycle"], %{
+              "postStart" => %{"exec" => %{"command" => ["/app/bin/ehos", "eval", "IO.puts(1)"]}}
+            }),
+            put_in(good, container ++ ["livenessProbe"], %{
+              "exec" => %{"command" => ["/app/bin/ehos", "eval", "IO.puts(1)"]}
+            }),
+            update_in(
+              good,
+              container ++ ["env"],
+              &(&1 ++ [%{"name" => "ERL_AFLAGS", "value" => "-eval halt()."}])
+            ),
             update_in(good, container ++ ["env"], fn env ->
               env ++
                 [

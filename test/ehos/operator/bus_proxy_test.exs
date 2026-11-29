@@ -90,6 +90,9 @@ defmodule Ehos.Operator.BusProxyTest do
 
     test "refuses a name not the application's own, or a consumer of another's" do
       for spec <- [
+            %{"subscribes" => [%{"name" => @refunded, "consumers" => []}]},
+            %{"subscribes" => [%{"name" => @refunded}]},
+            %{"publishes" => [%{"name" => @issued}]},
             %{"publishes" => [%{"name" => "office.invoice_issued.v1", "fields" => []}]},
             %{"publishes" => [%{"name" => @issued, "fields" => ["Total"]}]},
             %{"subscribes" => [%{"name" => @issued, "consumers" => ["billing.l:inbox:a"]}]},
@@ -132,6 +135,11 @@ defmodule Ehos.Operator.BusProxyTest do
            }
 
     assert Map.keys(config.consumers) == [{"billing.ledger:inbox:refunds", @refunded}]
+  end
+
+  test "a Secret with no configuration holds none" do
+    assert BusProxy.config_of(%{"data" => %{}}) == :error
+    assert BusProxy.config_of(%{"data" => %{"config.json" => Base.encode64("{}")}}) == {:ok, "{}"}
   end
 
   test "the same holdings make the same configuration, so a pass that changes nothing rolls nothing" do
