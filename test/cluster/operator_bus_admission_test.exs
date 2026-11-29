@@ -178,7 +178,17 @@ defmodule Ehos.Cluster.OperatorBusAdmissionTest do
               ["spec", "ingress"],
               objects(context, "billing")["NetworkPolicy"]["spec"]["ingress"]
             ),
-            put_in(rule, ["spec", "policyTypes"], ["Ingress"])
+            put_in(rule, ["spec", "policyTypes"], ["Ingress"]),
+            # Every port of NATS's pods, or one rule for DNS and NATS together.
+            update_in(rule, ["spec", "egress", Access.at(1)], &Map.delete(&1, "ports")),
+            put_in(rule, ["spec", "egress"], [
+              %{
+                "to" =>
+                  get_in(rule, ["spec", "egress", Access.at(0), "to"]) ++
+                    get_in(rule, ["spec", "egress", Access.at(1), "to"]),
+                "ports" => [%{"port" => 4222, "protocol" => "TCP"}]
+              }
+            ])
           ] do
         assert create_as(context.operator, @bus, bad, context.tmp_dir) == {:denied, @writes},
                inspect(bad["spec"])

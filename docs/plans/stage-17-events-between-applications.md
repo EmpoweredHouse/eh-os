@@ -284,8 +284,8 @@ as that application's workloads in that environment and out only DNS and NATS, a
 issues the proxy's NATS user, with step 9's rights: publish only its approved names, request the
 next messages and acknowledge only on its own durable consumers by their exact names, receive only
 on an inbox prefix of its own. A user expires after 30 days and is issued again after 20; a user
-replaced while still valid is revoked once the proxy's pod that holds its successor is available,
-and one whose proxy goes is revoked first. During a
+replaced while still valid is revoked once the proxy's pod that holds its successor is available
+and its old pod has stopped, and one whose proxy goes is revoked first. During a
 rollout, until the `Deployment` is complete with no pod of another version left, the proxy holds
 the union of the spec's and the last available spec's publications, fields and consumers, and of
 what it held. The

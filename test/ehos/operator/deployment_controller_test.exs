@@ -4571,8 +4571,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       writes = for {:wrote, :apply, {kind, namespace, _name}} <- flushed(), do: {kind, namespace}
 
-      assert Enum.find_index(writes, &(&1 == {"Deployment", "ehos-bus"})) <
-               Enum.find_index(writes, &(&1 == {"Deployment", "ehos-env-production"}))
+      proxy = Enum.find_index(writes, &(&1 == {"Deployment", "ehos-bus"}))
+      workload = Enum.find_index(writes, &(&1 == {"Deployment", "ehos-env-production"}))
+      assert is_integer(proxy) and is_integer(workload)
+      assert proxy < workload
 
       config = bus_config(cluster)
       assert config["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
@@ -5169,18 +5171,52 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "waits while the NATS keys or the workload's pods cannot be read", %{cluster: cluster} do
+      keys = fetch(cluster, "Secret", "ehos-system", "ehos-nats-keys")
       remove(cluster, "Secret", "ehos-system", "ehos-nats-keys")
       resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
 
-      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(run(:add, resource))
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied", "message" => keys_message} =
+               ready(run(:add, resource))
+
+      assert keys_message =~ "ehos-nats-keys"
+
+      put(cluster, keys)
 
       stub(KubeMock, :list, fn
         _conn, _api, "Pod", _namespace, _labels -> {:error, :timeout}
         _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
       end)
 
-      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} =
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied", "message" => message} =
                ready(run(:reconcile, resource))
+
+      assert message == "the Kubernetes API did not answer in time"
+    end
+
+    # Another replica's clock may run ahead: a replaced user issued after this node's now is kept,
+    # and revoked at its issue.
+    test "keeps a replaced user issued ahead of its clock, and revokes it at its issue", %{
+      cluster: cluster
+    } do
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:add, resource)
+      ahead = DateTime.to_unix(DateTime.utc_now()) + 60
+      name = BusProxy.name(%{application: "ledger", environment: "production"})
+
+      update(cluster, "Secret", "ehos-bus", name, fn secret ->
+        put_in(
+          secret,
+          ["metadata", "annotations", "ehos.empowered.house/retired-users"],
+          Jason.encode!([%{"user" => "UAHEAD", "issuedAt" => ahead}])
+        )
+      end)
+
+      run(:reconcile, resource)
+      assert BusProxy.retired_of(bus(cluster, "Secret")) == [{"UAHEAD", ahead}]
+
+      bus_rolled_out(cluster)
+      run(:reconcile, resource)
+      assert_received {:revoked, [%{"user" => "UAHEAD", "at" => ^ahead}]}
     end
 
     test "waits for its environment's object", %{cluster: cluster} do

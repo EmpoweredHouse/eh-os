@@ -432,6 +432,10 @@ tests:
       - notMatchRegex:
           path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
           pattern: "ipBlock.cidr"
+      # Each rule's ports are its peer's: DNS's, or NATS's client port alone.
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "rule.\\?ports.orValue\\(\\[\\]\\) == \\[\\{'port': 4222, 'protocol': 'TCP'\\}\\]"
 
   - it: holds a bus proxy's Deployment in ehos-bus to EHOS's image in the bus-proxy role and its own Secret
     documentIndex: 0

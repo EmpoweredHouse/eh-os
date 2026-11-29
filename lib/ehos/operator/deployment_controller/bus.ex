@@ -30,6 +30,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   @reason "BusProxyNotApplied"
   @terminal ["Succeeded", "Failed"]
+  # How far ahead of this node's clock a replaced user's issue may be: another replica's clock.
+  @skew 24 * 3600
 
   @doc """
   Applies `workload`'s bus proxy for `resource`, its `EhosDeployment`, applied from `source`, in
@@ -279,13 +281,14 @@ defmodule Ehos.Operator.DeploymentController.Bus do
       not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))
   end
 
-  # A user named as replaced is one of this account's (`U…`), issued no later than now and not yet
-  # expired: any other works no more, or was never the operator's to name.
+  # A user named as replaced is one of this account's (`U…`), not yet expired, and issued no later
+  # than a day after now: a clock behind its issue keeps it, and `Accounts.revoke/4` revokes it at
+  # its issue; one issued further ahead was never the operator's to name.
   defp live(retired, now) do
     unix = DateTime.to_unix(now)
 
     Enum.filter(retired, fn {user, at} ->
-      String.starts_with?(user, "U") and at <= unix and unix - at < Users.lifetime()
+      String.starts_with?(user, "U") and at - unix <= @skew and unix - at < Users.lifetime()
     end)
   end
 

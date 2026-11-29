@@ -841,7 +841,8 @@ spec:
       reason: Forbidden
     {{- if .Values.events.enabled }}
     # D-206: a bus proxy's rule in ehos-bus selects that proxy's pods, admits in only its
-    # application's workload in that environment, and out only DNS and the NATS server, by labels:
+    # application's workload in that environment, and out only DNS on its ports and the NATS
+    # server on its client port, by labels, each in a rule of its own:
     # so no proxy reaches another, an application or outside the installation, whatever its
     # configuration names. Both directions, so a rule leaves none of its pods' traffic to the
     # namespace's deny-by-default alone.
@@ -870,14 +871,19 @@ spec:
            rule.to.all(peer,
              !has(peer.ipBlock) &&
              peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
-             peer.?podSelector.?matchExpressions.orValue([]).size() == 0 &&
-             ((peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $dns.namespace | squote }}} &&
-               peer.?podSelector.?matchLabels.orValue({}) == {{ $dns.podLabels | toJson }}) ||
-              (peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $namespace | squote }}} &&
+             peer.?podSelector.?matchExpressions.orValue([]).size() == 0) &&
+           ((rule.?ports.orValue([]) == {{ $dns.ports | toJson }} &&
+             rule.to.all(peer,
+               peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $dns.namespace | squote }}} &&
+               peer.?podSelector.?matchLabels.orValue({}) == {{ $dns.podLabels | toJson }})) ||
+            (rule.?ports.orValue([]) == [{'port': 4222, 'protocol': 'TCP'}] &&
+             rule.to.all(peer,
+               peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $namespace | squote }}} &&
                peer.?podSelector.?matchLabels.orValue({}) == {{ $natsLabels | toJson }})))))
       message: >-
         A bus proxy's rule in {{ $bus }} selects that proxy's pods, admits in only its
-        application's workload in its environment, and out only DNS and the NATS server (D-206).
+        application's workload in its environment, and out only DNS on its ports and the NATS
+        server on its client port, each in a rule of its own (D-206).
       reason: Forbidden
     # D-206: a bus proxy's Deployment in ehos-bus makes pods labelled as that proxy and only it,
     # from EHOS's own image in the bus-proxy role alone, by its entrypoint, with no hook or probe

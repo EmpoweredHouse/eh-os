@@ -187,9 +187,9 @@ defmodule Ehos.Cluster.BusProxiesTest do
         context.env_namespace,
         context.dir,
         Workload.selector(%{application: "billing"}),
-        reach("own", host(context, "billing"), 8080) <>
-          reach("other", host(context, "office"), 8080) <>
-          reach("nats", "ehos-nats.#{namespace()}.svc.cluster.local", 4222)
+        reach("own", proxy_ip(context, "billing"), 8080) <>
+          reach("other", proxy_ip(context, "office"), 8080) <>
+          reach("nats", cluster_ip(namespace(), "ehos-nats"), 4222)
       )
 
     assert output =~ "own-reached"
@@ -199,7 +199,7 @@ defmodule Ehos.Cluster.BusProxiesTest do
 
   test "a pod in another namespace, in ehos-egress, or in another proxy's place reaches no proxy",
        context do
-    target = reach("billing", host(context, "billing"), 8080)
+    target = reach("billing", proxy_ip(context, "billing"), 8080)
 
     assert probe(namespace(), "", 0, context.dir, %{}, script: target) =~ "billing-blocked"
 
@@ -253,11 +253,6 @@ defmodule Ehos.Cluster.BusProxiesTest do
   defp url(context, application),
     do: BusProxy.url(%{application: application, environment: context.environment})
 
-  defp host(context, application),
-    do:
-      BusProxy.name(%{application: application, environment: context.environment}) <>
-        ".#{@bus}.svc.cluster.local"
-
   defp reach(label, host, port) do
     "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}'; then echo #{label}-reached; " <>
       "else echo #{label}-blocked; fi\n"
@@ -269,11 +264,11 @@ defmodule Ehos.Cluster.BusProxiesTest do
     owner = "bus-test-owner-#{System.unique_integer([:positive])}"
     kubectl!(["-n", ns, "create", "configmap", owner])
 
-    uid =
-      kubectl!(["-n", ns, "get", "configmap", owner, "-o", "jsonpath={.metadata.uid}"])
-      |> last_line()
+    try do
+      uid =
+        kubectl!(["-n", ns, "get", "configmap", owner, "-o", "jsonpath={.metadata.uid}"])
+        |> last_line()
 
-    output =
       probe(ns, "", 0, dir, labels,
         as: replicaset_controller(),
         script: script,
@@ -285,10 +280,24 @@ defmodule Ehos.Cluster.BusProxiesTest do
           "controller" => true
         }
       )
-
-    kubectl(["-n", ns, "delete", "configmap", owner, "--wait=false"])
-    output
+    after
+      kubectl(["-n", ns, "delete", "configmap", owner, "--wait=false"])
+    end
   end
+
+  # A Service's address in the cluster, so that a connection refused is the network rule's, and
+  # never a name the probe's pod could not resolve.
+  defp cluster_ip(ns, service) do
+    kubectl!(["-n", ns, "get", "service", service, "-o", "jsonpath={.spec.clusterIP}"])
+    |> last_line()
+  end
+
+  defp proxy_ip(context, application),
+    do:
+      cluster_ip(
+        @bus,
+        BusProxy.name(%{application: application, environment: context.environment})
+      )
 
   defp get(environment, path) do
     kubectl_stdout!([
