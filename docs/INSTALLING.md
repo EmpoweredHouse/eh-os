@@ -1422,7 +1422,8 @@ right to end connections.
   `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
   make it again, remove that folder, and remove its copy and the state passphrase from the shared
   password manager and from the recovery kit of the company
-  ([The recovery kit](#the-recovery-kit)). An `up` from a copy that stays makes a new server.
+  ([The recovery kit](#the-recovery-kit)). Keep the passphrase if another installation uses it.
+  An `up` from a copy that stays makes a new server.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
@@ -1596,9 +1597,9 @@ To add an installation administrator:
 says what `admin add`, `admin remove` and `admin list` do.
 
 **One installation administrator owns the state.** OpenTofu keeps the state of the server in a
-file on the workstation that ran `up`. Two copies of it diverge. An `up` or a `down` from an old
-copy can make a second server or remove resources, and the installation administrator who owns the
-state does not see it. Until the state is shared and locked (#251), only that installation
+file on the workstation that ran `up`. Two copies of it diverge. An `up` from an old copy can make
+a second server, and a `down` from it can remove resources that another `up` made. The installation
+administrator who owns the state does not see it. Until the state is shared and locked (#251), only that installation
 administrator runs `ehosctl server up` and `down`. The others keep the copy to restore the
 installation if that workstation is lost.
 
@@ -1735,13 +1736,20 @@ Prerequisites:
    and machine images, and to whom they were shared or exported. A copy of the disk reads every
    secret. Delete each copy that you do not need, and replace the secrets that people
    supplied if a copy left the project.
-3. Make sure that the copy is current. The name of the file gives the date of the copy. In the
-   audit log of step 2, look for a change to the instance `ehos-<installation>`, its network or
-   its firewall after that date, other than one by a person who left. If you find one, the copy
-   is old: do not run `up` from it. An `up` from an old state can make a second server, remove
-   resources, or stop halfway. `up` refuses a plan that removes or replaces the server, but not
-   one that makes or removes other resources. Get root on the server as the end of this section
-   says, without the copy.
+3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
+   halfway. To find the date of the copy, run `tar tzvf <file> | grep terraform.tfstate`: it gives
+   the time of the state in the copy. Run the command of step 2 again with that date, and look at
+   each line on that date or later that makes, replaces or removes the instance
+   `ehos-<installation>`, its address, its network or its firewall, whoever made it. On GCP, its
+   method ends in `insert` or `delete`. On Oracle Cloud, its event type holds `Launch`, `Create`,
+   `Terminate` or `Delete`, as in `com.oraclecloud.computeApi.LaunchInstance.end`. A change in place, such as the addresses that the firewall admits, does
+   not make the copy old.
+
+   If you find such a line, the copy is old: do not run `up` from it. Get root on the server
+   without the copy, as the end of this section says. Without `--replace`, `up` refuses a plan that
+   removes or replaces a resource, and changes nothing. It does not refuse a plan that makes one. If
+   `up` refuses, the copy is old too: do not run it again with `--replace`, which makes the server
+   again without its disk.
 4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
 6. Make that key the provisioning key, and name yourself an installation administrator with it,
