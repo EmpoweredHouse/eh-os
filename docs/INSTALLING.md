@@ -1419,6 +1419,10 @@ right to end connections.
   installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
+  `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
+  make it again, remove that folder, and remove its copy and the state passphrase from the shared
+  password manager and from the recovery kit of the company
+  ([The recovery kit](#the-recovery-kit)). An `up` from a copy that stays makes a new server.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
@@ -1731,9 +1735,16 @@ Prerequisites:
    and machine images, and to whom they were shared or exported. A copy of the disk reads every
    secret. Delete each copy that you do not need, and replace the secrets that people
    supplied if a copy left the project.
-3. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
-4. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
-5. Make that key the provisioning key, and name yourself an installation administrator with it,
+3. Make sure that the copy is current. The name of the file gives the date of the copy. In the
+   audit log of step 2, look for a change to the instance `ehos-<installation>`, its network or
+   its firewall after that date, other than one by a person who left. If you find one, the copy
+   is old: do not run `up` from it. An `up` from an old state can make a second server, remove
+   resources, or stop halfway. `up` refuses a plan that removes or replaces the server, but not
+   one that makes or removes other resources. Get root on the server as the end of this section
+   says, without the copy.
+4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
+5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
+6. Make that key the provisioning key, and name yourself an installation administrator with it,
    with the state passphrase in `EHOS_STATE_PASSPHRASE`:
 
    ```bash
@@ -1745,9 +1756,9 @@ Prerequisites:
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
    provisioning key leaves the metadata of the instance; on Oracle Cloud, it stays in the metadata
    that Oracle set when it made the instance, which changes nothing on the server. It logs in from
-   the line of an installation administrator, or from `shared`, until step 6 removes it. SSH admits your address only. If `up`
+   the line of an installation administrator, or from `shared`, until step 7 removes it. SSH admits your address only. If `up`
    stops after the apply, run it again with the same options.
-6. Add the new installation administrator, and remove each person who left:
+7. Add the new installation administrator, and remove each person who left:
 
    ```bash
    ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
@@ -1759,10 +1770,10 @@ Prerequisites:
    in the file of the user `ubuntu`, and each binding to `cluster-admin`. Remove each one that you
    do not know. A person who left had root on the server, and can have left access in another
    place, such as another user or a scheduled job. If you do not trust them, make a new server.
-7. Give the new installation administrator what
+8. Give the new installation administrator what
    [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
    names. They run `ehosctl server tunnel` with their key.
-8. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
+9. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
    that the cluster pulls with, and OpenBao.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
