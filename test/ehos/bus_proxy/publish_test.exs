@@ -92,6 +92,27 @@ defmodule Ehos.BusProxy.PublishTest do
              post_raw(c.proxy, "/v1/publish", body)
   end
 
+  test "takes a message of 256 KiB with its headers as NATS frames them, and refuses a byte more",
+       c do
+    mock_request({:ok, ~s({"stream":"billing","seq":1})})
+
+    # `NATS/1.0\r\n`, the three headers as `name: value\r\n`, and the closing `\r\n`.
+    headers = 10 + (11 + 7 + 4) + (8 + 5 + 4) + (19 + 5 + 4) + 2
+    empty = byte_size(Jason.encode!(%{"invoice_id" => "inv-1", "total" => ""}))
+    fitting = put_in(message("1"), ["payload", "total"], filler(256 * 1024 - headers - empty))
+
+    assert post(c.proxy, "/v1/publish", %{"messages" => [fitting]}) == {200, %{"published" => 1}}
+
+    over = update_in(fitting, ["payload", "total"], &(&1 <> "x"))
+
+    assert post(c.proxy, "/v1/publish", %{"messages" => [over]}) ==
+             refusal(
+               413,
+               "too_large",
+               "message 0: a message, its payload and headers, is at most 256 KiB"
+             )
+  end
+
   test "refuses a batch it cannot read, saying what a message must hold", c do
     for body <- [%{}, %{"messages" => []}, %{"messages" => "all"}] do
       assert {400, %{"error" => %{"reason" => "invalid"}}} = post(c.proxy, "/v1/publish", body)
@@ -168,7 +189,8 @@ defmodule Ehos.BusProxy.PublishTest do
           "content-length: 100\r\n\r\n{\"messages\""
       )
 
-    {:ok, answer} = :gen_tcp.recv(socket, 0, 5_000)
+    # The proxy closes the connection after its answer, which TCP may split.
+    answer = received(socket, System.monotonic_time(:millisecond) + 5_000, "")
     :gen_tcp.close(socket)
 
     assert answer =~ "HTTP/1.1 503"
@@ -268,6 +290,8 @@ defmodule Ehos.BusProxy.PublishTest do
     }
   end
 
+  defp filler(bytes), do: String.duplicate("x", bytes)
+
   defp refusal(status, reason, message),
     do: {status, %{"error" => %{"reason" => reason, "message" => message}}}
 
@@ -282,6 +306,13 @@ defmodule Ehos.BusProxy.PublishTest do
       |> Router.call(Router.init(proxy))
 
     {conn.status, Jason.decode!(conn.resp_body)}
+  end
+
+  defp received(socket, deadline, taken) do
+    case :gen_tcp.recv(socket, 0, max(deadline - System.monotonic_time(:millisecond), 0)) do
+      {:ok, more} -> received(socket, deadline, taken <> more)
+      {:error, :closed} -> taken
+    end
   end
 
   defp mock_request(answer) do

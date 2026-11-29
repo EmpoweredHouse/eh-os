@@ -125,7 +125,7 @@ defmodule Ehos.Cluster.BusProxyTest do
 
   results =
     Map.put(results, "name_not_approved", answer.(call.(billing, "/v1/publish", %{"messages" => [
-      message.("e1", %{"invoice_id" => "1"}), %{message.("e3", %{}) | "name" => "billing.invoice_voided.v1"}]})))
+      message.("e6", %{"invoice_id" => "6"}), %{message.("e3", %{}) | "name" => "billing.invoice_voided.v1"}]})))
 
   results =
     Map.put(results, "field_not_approved", answer.(call.(billing, "/v1/publish", %{"messages" => [
@@ -154,6 +154,13 @@ defmodule Ehos.Cluster.BusProxyTest do
 
   results =
     Map.put(results, "ack", Enum.map_join(delivered, ",", &answer.(call.(office, "/v1/ack", %{"ack" => &1["ack"]}))))
+
+  # Each acknowledgement was confirmed, so the consumer holds none still pending.
+  {:ok, info} =
+    Ehos.Operator.Nats.JetStream.as_account(settings, ca, account, DateTime.utc_now(), "cluster-test-acks", fn c ->
+      Ehos.Operator.Nats.JetStream.request(c, "$JS.API.CONSUMER.INFO.billing." <> durable, "")
+    end)
+  results = Map.put(results, "ack_pending", info["num_ack_pending"])
 
   polling = Task.async(fn -> fetch.(%{"wait_ms" => 3_000}) end)
   Process.sleep(500)
@@ -244,6 +251,7 @@ defmodule Ehos.Cluster.BusProxyTest do
              "not_approved_for_office" => "403 not_approved",
              "fetch" => "200 e1,e2",
              "ack" => "200,200",
+             "ack_pending" => 0,
              "second_poll" => "503 busy",
              "after_ack" => "200 ",
              "consumer_not_held" => "403 not_granted",

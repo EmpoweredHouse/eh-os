@@ -157,6 +157,35 @@ defmodule Ehos.BusProxy.ConsumeTest do
     assert fetch(c.proxy, %{"max_messages" => 2}) == {200, %{"messages" => [message("5")]}}
   end
 
+  test "answers an error a new try corrects when JetStream cannot serve the pull, once it gave none",
+       c do
+    mock_subscribe(c.inbox)
+    mock_unsubscribe()
+
+    expect(NatsMock, :publish, 2, fn _connection, @next, request, inbox ->
+      if Jason.decode!(request)["no_wait"],
+        do: deliver(inbox, %{topic: inbox, body: "", status: "404"}),
+        else: deliver(inbox, %{topic: inbox, body: "", status: "409"})
+
+      :ok
+    end)
+
+    assert fetch(c.proxy, %{"wait_ms" => 2_000}) ==
+             refusal(503, "unavailable", "NATS did not answer; try again")
+
+    # What JetStream gave before it stopped is handed out: unacknowledged, it comes again.
+    mock_subscribe(c.inbox)
+    mock_unsubscribe()
+
+    expect(NatsMock, :publish, fn _connection, @next, _request, inbox ->
+      deliver(inbox, delivered("1"))
+      deliver(inbox, %{topic: inbox, body: "", status: "409"})
+      :ok
+    end)
+
+    assert fetch(c.proxy, %{"max_messages" => 5}) == {200, %{"messages" => [message("1")]}}
+  end
+
   test "answers an error a new try corrects when the consumer is not there or NATS is not", c do
     mock_subscribe(c.inbox)
     mock_unsubscribe()

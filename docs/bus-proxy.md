@@ -58,10 +58,10 @@ holds each message of the batch.
 {
   "messages": [
     {
-      "id": "0f9c…/billing.invoice_issued.v1",
+      "id": "0f9c2e4a-6b1d-4c8e-9a3f-2d7b5e1c8a90/billing.invoice_issued.v1",
       "key": "5d41402abc4b2a76b9719d911017c592",
       "name": "billing.invoice_issued.v1",
-      "correlation_id": "c2a7…",
+      "correlation_id": "c2a7f1d3-5e8b-4a6c-b9d2-7f3e1a5c8b40",
       "payload": {"invoice_id": "inv-1", "total": "10.00"}
     }
   ]
@@ -149,12 +149,12 @@ The answer is:
 {
   "messages": [
     {
-      "id": "7a1e…/office.refund_paid.v1",
+      "id": "7a1e4c2b-9d3f-4e8a-b6c1-5f2d8e7a3b90/office.refund_paid.v1",
       "key": "9e107d9d372bb6826bd81d3542a419d6",
       "name": "office.refund_paid.v1",
-      "correlation_id": "4b3f…",
+      "correlation_id": "4b3f8a1c-2e6d-4f9b-a7c3-1d5e9b2f6a80",
       "payload": {"refund_id": "ref-1"},
-      "ack": "$JS.ACK.office.billing_soffice_d…"
+      "ack": "$JS.ACK.office.billing_soffice_drefund__paid_dv1_sbilling_dledger_cinbox_crefunds.1.42.17.1764403200000000000.0"
     }
   ]
 }
@@ -178,7 +178,7 @@ second copy by its key.
 `POST /v1/ack` acknowledges a message that a fetch gave.
 
 ```json
-{"ack": "$JS.ACK.office.billing_soffice_d…"}
+{"ack": "$JS.ACK.office.billing_soffice_drefund__paid_dv1_sbilling_dledger_cinbox_crefunds.1.42.17.1764403200000000000.0"}
 ```
 
 The proxy sends the acknowledgement to NATS when it is for one of the durable consumers of the

@@ -9,6 +9,12 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- EHOS's image has a bus proxy role, and its release record and `GET /api/v1` list
+  `ehos.bus/v1`, the interface that role serves an application's bus adapter. No installation runs
+  the role yet.
+
 ## [0.33.0] - 2026-11-28
 
 ### Added

@@ -19,6 +19,8 @@ defmodule Ehos.BusProxy.Publish do
   alias Ehos.BusProxy.{Nats, Proxy}
 
   @max_message_bytes 256 * 1024
+  # `NATS/1.0\r\n` and the closing `\r\n` of a message's headers.
+  @header_framing 12
   # The longest id, key or correlation a message may carry, each a NATS header's value.
   @max_header_bytes 512
   @timeout 5_000
@@ -146,8 +148,11 @@ defmodule Ehos.BusProxy.Publish do
   end
 
   defp sized(%{body: body, headers: headers} = outgoing) do
+    # Each header as NATS frames it, `name: value\r\n`, within the block's framing.
     header_bytes =
-      Enum.reduce(headers, 0, fn {k, v}, sum -> sum + byte_size(k) + byte_size(v) + 4 end)
+      Enum.reduce(headers, @header_framing, fn {k, v}, sum ->
+        sum + byte_size(k) + byte_size(v) + 4
+      end)
 
     if byte_size(body) + header_bytes <= @max_message_bytes,
       do: {:ok, outgoing},

@@ -42,10 +42,10 @@ defmodule Ehos.BusProxy do
   end
 
   defp config(opts) do
-    case Keyword.take(opts, [:settings, :settings_error, :connection, :polls, :body_ms]) do
-      [] -> Application.get_env(:ehos, __MODULE__, [])
-      given -> given
-    end
+    Keyword.merge(
+      Application.get_env(:ehos, __MODULE__, []),
+      Keyword.take(opts, [:settings, :settings_error, :connection, :polls, :body_ms])
+    )
   end
 
   @doc """

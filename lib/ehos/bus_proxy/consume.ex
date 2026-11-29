@@ -158,8 +158,9 @@ defmodule Ehos.BusProxy.Consume do
   end
 
   # JetStream ends a pull that delivered fewer than asked with a status: 404 or 408 when there
-  # is nothing more, 409 when it cannot serve it, 503 when no consumer answers. A pull that brings
-  # neither a message nor a status by its deadline was not answered.
+  # is nothing more, 409 when it cannot serve it (the consumer was deleted, or its leader changed),
+  # 503 when no consumer answers. A pull that brings neither a message nor a status by its deadline
+  # was not answered. Messages taken before a 409 are handed out: NATS gives them again unacked.
   defp collected(_subscription, 0, _deadline, taken), do: {:ok, Enum.reverse(taken)}
 
   defp collected(subscription, left, deadline, taken) do
@@ -170,6 +171,9 @@ defmodule Ehos.BusProxy.Consume do
         collected(subscription, left, deadline, taken)
 
       {:msg, %{sid: ^subscription, status: "503"}} ->
+        {:error, :unavailable}
+
+      {:msg, %{sid: ^subscription, status: "409"}} when taken == [] ->
         {:error, :unavailable}
 
       {:msg, %{sid: ^subscription, status: status}} when is_binary(status) ->
