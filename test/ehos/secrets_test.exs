@@ -6,6 +6,7 @@ defmodule Ehos.SecretsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.MigrationsFixtures
   import Ehos.OpenBao
   import Hammox
 
@@ -260,6 +261,24 @@ defmodule Ehos.SecretsTest do
       assert [%{outcome: :refused, reason: "secrets_unavailable"}] = events("secret.set")
     end
 
+    @tag evidence: "#1593"
+    test "is refused as an upgrade in progress, not as OpenBao, once a newer release migrated",
+         c do
+      apply_unknown_migration()
+
+      assert_raise Ehos.Audit.NewerDatabase, fn ->
+        Secrets.set_guarded(
+          c.admin,
+          c.application.name,
+          {:environment, c.production.name},
+          "key",
+          @value
+        )
+      end
+
+      assert Repo.all(Secret) == []
+    end
+
     # D-98, #654: as a name that is none, so naming one tells nothing of whether it exists.
     test "is refused in an ephemeral environment of another application, as for a name that is none",
          c do
@@ -431,6 +450,41 @@ defmodule Ehos.SecretsTest do
       assert_received {:hit, ^read, 60_000, 60, 1}
       assert_received {:hit, ^set, 60_000, 60, 1}
       assert events("secret.read") == []
+      assert events("secret.set") == []
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a setting or a deletion refused to a person who may make it, past their bound",
+         c do
+      stub_openbao_unasked()
+      set = "secret.set_refused_in_decision:principal:#{c.admin.person.id}"
+      delete = "secret.delete_refused_in_decision:principal:#{c.admin.person.id}"
+      RateLimits.stub_hits(%{set => {:deny, 0}, delete => {:deny, 0}})
+      where = {:environment, c.production.name}
+
+      assert {:error, {:invalid, "name", _rule}} =
+               Secrets.set(c.admin, c.application.name, where, "a-b", @value)
+
+      assert Secrets.delete(c.admin, c.application.name, where, "key", fn _path -> [] end) ==
+               {:error, :not_found}
+
+      assert_received {:hit, ^set, 60_000, 60, 1}
+      assert_received {:hit, ^delete, 60_000, 60, 1}
+      assert events("secret.set") == []
+      assert events("secret.delete") == []
+    end
+
+    @tag evidence: "FM-21"
+    test "does not record a setting refused in its decision past the person's bound", c do
+      stub_openbao_unavailable()
+      set = "secret.set_refused_in_decision:principal:#{c.admin.person.id}"
+      RateLimits.stub_hits(%{set => {:deny, 0}})
+      where = {:environment, c.production.name}
+
+      assert Secrets.set(c.admin, c.application.name, where, "key", @value) ==
+               {:error, :secrets_unavailable}
+
+      assert_received {:hit, ^set, 60_000, 60, 1}
       assert events("secret.set") == []
     end
   end

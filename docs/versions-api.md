@@ -42,9 +42,10 @@ is answered 403.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
+| `GET /api/v1/applications/:name/versions` | 200 `{"application", "kind", "versions": [...], "environments": [...]}` |
 | `GET /api/v1/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
 
+`kind` is `application`, or `service` for a utility service, whose versions offer no role.
 A version is `{"digest", "authority_digest", "submitted_at", "roles", "egress"}`, newest first,
 each role with its `name`, `label`, `capabilities` and `may_grant`, the roles it may grant (empty
 when it has no rule, D-112), each capability with its `name`, `label`, `kind` (`command`, `query`
@@ -63,10 +64,15 @@ deployment of it there would put in force:
            "roles_removed": [], "roles_grown": {"ledger.auditor": ["ledger.close_month"]},
            "roles_shrunk": {}, "grants_widened": {"ledger.clerk": ["ledger.reader"]},
            "grants_narrowed": {}, "egress_added": ["registry.example.org:443"],
-           "egress_removed": []},
+           "egress_removed": [], "publications_added": ["ledger.entry_recorded.v1"],
+           "publications_removed": [], "publications_changed": [],
+           "subscriptions_added": ["billing.invoice_issued.v1"], "subscriptions_removed": []},
   "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": [],
                 "grantable_grown": [{"role": "ledger.auditor", "granted_by": ["ledger.clerk"],
-                                     "gains": ["ledger.close_month"], "may_grant": []}]}
+                                     "gains": ["ledger.close_month"], "may_grant": []}],
+                "publications_added": [{"name": "ledger.entry_recorded.v1",
+                                        "fields": ["amount: decimal", "entry_id: id"],
+                                        "idempotent_on": ["entry_id"]}]}
 }}
 ```
 
@@ -80,10 +86,18 @@ deployment of it there would put in force:
   each `host:port`, that the version adds or no longer names: a host added is somewhere the
   application may then send data
   ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+- `publications_added` and `publications_removed` name the integration events the version starts or
+  stops publishing. `publications_changed` lists each publication both have whose fields or
+  `idempotent_on` changed: `fields_added` and `fields_removed`, each `name: type`, so a field
+  retyped is one removed and one added, and `idempotent_on`, `{"from", "to"}` or null.
+  `subscriptions_added` and `subscriptions_removed` name the events of other applications it starts
+  or stops subscribing to
+  ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)).
 - `described` says each capability the diff names as a person reads it, each role added with what
   binding it grants, and each capability or role whose label, kind or principals changed under the
   same name; `grants_changed` are those whose kind or principals did, which change what a binding
-  lets someone do.
+  lets someone do. `publications_added` gives each event the version starts to publish with the
+  fields it carries, each `name: type`, and its `idempotent_on`: what would leave the application.
 - `grantable_grown` names each role that grows, or whose grant rule widens, under a rule that named
   it before and still does, with the roles whose rule that is, `granted_by`: everyone bound to one
   of them may give more than before, though their own rule did not change. Above, the clerk's rule

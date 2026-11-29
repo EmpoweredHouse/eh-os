@@ -76,6 +76,7 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 | `POST /api/v1/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
 | `POST /api/v1/people/:id/password-reset` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
+| `POST /api/v1/people/:id/invitation-resend` | `ehos.people.manage` | 202 `{"person": ..., "delivery": "mailed"}` |
 | `DELETE /api/v1/people/:id/terminals` | `ehos.people.manage` | 200 `{"signed_out": <count>}` |
 
 Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
@@ -96,13 +97,21 @@ be skipped or repeated.
 
 ### Inviting
 
-The body is `{"email": "…", "name": "…"}`, `name` optional. With mail, the sign-in link is mailed to
+The body is `{"email": "…", "name": "…", "confirm": true}`, `name` and `confirm` optional. With mail, the sign-in link is mailed to
 the invited person and the answer says `mailed`. Without mail, the person is invited and the answer
 says `none`: the API never returns a sign-in link, which would sign whoever reads it in as that
 person. A people manager then hands one over by inviting them again in the console.
 
 Someone who has joined is not invited again (409, `joined`); a disabled person is enabled first
 (409, `person_disabled`).
+
+An application can invite a person too. If a person has a role in an application, or an invitation
+link from one, and cannot open the console, EHOS asks before it invites them (422,
+`confirmation_required`). The invitation binds `ehos.member`, so the person can open the console.
+It also ends the link from the application, and the new link opens the console. EHOS records this
+refusal as a refused `person.invite`. To invite them, send the request again with
+`"confirm": true`. To keep the link to the application, send the
+invitation of the application again instead.
 
 ### Changing a name
 
@@ -129,6 +138,24 @@ also refuses it for a disabled person (409, `person_disabled`). After 3 resets o
 hour, EHOS refuses the next one (429, `too_many_links`). If the mail server does not take the mail,
 the answer is 502, `not_mailed`.
 
+### Sending the invitation of an application again
+
+EHOS mails the person a new invitation link to the application that invited them. Use it when the
+first mail did not arrive or the link expired. The new link opens the same application as the
+link before it. EHOS binds no role, and the link before it still works.
+
+The answer never holds the link. So without mail, EHOS refuses the request (409, `mail_required`).
+EHOS also refuses it in these cases:
+
+- The person has joined (409, `joined`).
+- The person is disabled (409, `person_disabled`).
+- No application invited the person, or a later invitation ended its link (409,
+  `no_application_invitation`). Invite the person, or ask the application to give them their role
+  again.
+- People managers sent it 3 times in the last hour (429, `too_many_links`).
+
+If the mail server does not take the mail, the answer is 502, `not_mailed`.
+
 ### Signing out their terminals
 
 Ends every sign-in of the person from a terminal (D-89), as the people page does: when a laptop is
@@ -145,7 +172,8 @@ is a decision about whoever the id was meant to name, as the rest of this call i
 ## What is recorded
 
 Every invitation, rename, disabling and enabling, every reset of a password
-(`person.password_reset`), and every signing out of their terminals
+(`person.password_reset`), every invitation sent again (`person.invitation_resend`), and every
+signing out of their terminals
 (`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
 not recorded. A request that is not well formed is answered 422 and recorded nowhere.
 

@@ -70,6 +70,17 @@ the migrations and `runtime` for the server: only the database role differs (D-3
   value: "4000"
 - name: HEALTH_PORT
   value: "4001"
+{{- if include "ehos.gatewayEnabled" . }}
+{{- /* D-149, D-179, D-181: the data gateway's internal listener, and the two CAs a client keeps. */}}
+- name: EHOS_INTERNAL_LISTENER
+  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) | toJson | quote }}
+- name: EHOS_DATA_CA_FILE
+  value: /etc/ehos/data-ca/ca.crt
+- name: EHOS_GATEWAY_CA_FILE
+  value: /etc/ehos/gateway-ca/ca.crt
+- name: EHOS_DATA_NAMESPACE
+  value: {{ include "ehos.dataNamespace" . | quote }}
+{{- end }}
 - name: POOL_SIZE
   value: {{ .Values.governance.database.poolSize | quote }}
 {{- /* D-90: what the installation is, for its page. */}}
@@ -92,6 +103,10 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-54: the data resources bin/migrate registers. */}}
 - name: EHOS_DATA_RESOURCES
   value: {{ include "ehos.dataResourcesSettings" . | quote }}
+{{- /* D-116: the longest a person's data session lasts; D-203: how long a role binding to a
+production environment's data lasts. */}}
+- name: EHOS_DATA_ACCESS
+  value: {{ dict "maxSessionTtl" (include "ehos.dataSessionMaxTtl" . | int64) "productionBinding" (include "ehos.productionBindingDurations" . | fromJson) | toJson | quote }}
 {{ include "ehos.databaseUrlEnv" (dict "context" . "as" $as) }}
 {{- if include "ehos.databaseCa" . }}
 - name: DATABASE_CA_CERT_FILE

@@ -1,13 +1,17 @@
 defmodule Ehos.Bundle do
   @moduledoc """
   A bundle's index, `bundle.json` (D-146): the files a deployment of one image takes, written
-  together by `mix eh_os_contract.bundle` beside that image, each named by its path, its size and
+  together by `mix ehos_contract.bundle` beside that image, each named by its path, its size and
   its SHA-256. `docs/bundle.md` says what a bundle is and who reads it.
 
   EHOS owns the format. Each version is a JSON Schema in `priv/schemas/ehos.bundle/`, frozen once
-  released and copied unchanged into eh-os-contract, which checks what it writes against it.
+  released and copied unchanged into ehos_contract, which checks what it writes against it.
   Beside the schema, `validate/1` keeps the two rules a schema cannot state: the graph documents
   hold at most `Ehos.Landscape.max_total_bytes/0` in all, and no path is named twice.
+
+  `ehos.bundle/v2` adds `openapi`, a utility service's description of its API, one file at the
+  bundle's root (D-175). The index cannot say whose bundle it is; whoever reads the manifest
+  refuses `openapi` for an application's.
 
   It checks the index, never the files: whoever reads the files checks each against its size and
   digest.
@@ -19,7 +23,7 @@ defmodule Ehos.Bundle do
   alias Ehos.Applications.EhosYaml.Schema
   alias Ehos.Landscape
 
-  @versions %{"ehos.bundle/v1" => "v1.json"}
+  @versions %{"ehos.bundle/v1" => "v1.json", "ehos.bundle/v2" => "v2.json"}
   @dir Path.expand("../../priv/schemas/ehos.bundle", __DIR__)
 
   for {_version, file} <- @versions, do: @external_resource(Path.join(@dir, file))
@@ -34,7 +38,7 @@ defmodule Ehos.Bundle do
   """
   @type error :: %{path: [String.t() | non_neg_integer()], line: nil, message: String.t()}
 
-  @fields ~w(schema manifest graph)
+  @fields ~w(schema manifest graph openapi)
   # More keys than any version names is refused before the schema reads them, whatever they are.
   @max_keys 8
   @max_reasons 50
@@ -108,8 +112,7 @@ defmodule Ehos.Bundle do
       is_list(index["graph"]) and length(index["graph"]) > Landscape.max_documents() ->
         refused(["graph"], "must list at most #{Landscape.max_documents()}")
 
-      Enum.any?(List.wrap(index["graph"]), &(is_map(&1) and map_size(&1) > @max_keys)) or
-          (is_map(index["manifest"]) and map_size(index["manifest"]) > @max_keys) ->
+      Enum.any?(files(index), &(is_map(&1) and map_size(&1) > @max_keys)) ->
         refused([], "a file must hold path, bytes and sha256 and nothing else")
 
       true ->
@@ -119,9 +122,7 @@ defmodule Ehos.Bundle do
 
   # JSON Schema's integer takes 1.0; a size is compared with a file's, byte for byte.
   defp integers(index) do
-    files = [index["manifest"] | List.wrap(index["graph"])]
-
-    if Enum.all?(files, &(not is_map(&1) or not is_float(&1["bytes"]))),
+    if Enum.all?(files(index), &(not is_map(&1) or not is_float(&1["bytes"]))),
       do: :ok,
       else: refused([], "a file's bytes must be written as an integer, without a fraction")
   end
@@ -161,12 +162,17 @@ defmodule Ehos.Bundle do
 
   # Paths are compared as a file system that ignores case would, so that two names cannot be one
   # file where the bundle is unpacked.
-  defp once(%{"manifest" => manifest, "graph" => graph}) do
-    paths = Enum.map([manifest | graph], &String.downcase(&1["path"]))
+  defp once(index) do
+    paths = Enum.map(files(index), &String.downcase(&1["path"]))
 
     if length(Enum.uniq(paths)) == length(paths),
       do: :ok,
       else: refused(["graph"], "must name each path once")
+  end
+
+  # Each file the index names, those a version does not take included, before the schema reads it.
+  defp files(index) do
+    [index["manifest"] | List.wrap(index["graph"])] ++ List.wrap(index["openapi"])
   end
 
   defp refused(path, message), do: {:error, [%{path: path, line: nil, message: message}]}

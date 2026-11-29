@@ -44,7 +44,7 @@ no binding is answered 403 whether or not they exist, and the record keeps what 
 | `GET /api/v1/role-bindings` | 200 `{"role_bindings": [...]}`, by role and then by when each was made |
 | `GET /api/v1/role-bindings/roles` | 200 `{"roles": [...]}`: the platform roles, by name, as the page describes them |
 | `GET /api/v1/role-bindings/principals` | 200 `{"principals": [...]}`: whom a binding may name, as the page's form offers them |
-| `POST /api/v1/role-bindings` `{"principal", "role", "application"?, "environment"?}` | 201 `{"role_binding": {"id", "role", "principal", "sign_in_links_ended"}}` |
+| `POST /api/v1/role-bindings` `{"principal", "role", "application"?, "environment"?, "duration"?, "reason"?}` | 201 `{"role_binding": {"id", "role", "principal", "sign_in_links_ended", "expires_at", "reason"}}` |
 | `DELETE /api/v1/role-bindings/:id` | 200 `{"role_binding": {"id", "role"}}` |
 
 A listed binding is:
@@ -54,7 +54,7 @@ A listed binding is:
  "held_by": {"id": "…", "kind": "person", "name": "ada@example.com"},
  "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false,
  "included_by": null, "granted_by": "grace@example.com", "rule": null, "through": null,
- "from_template": null}
+ "from_template": null, "expires_at": null, "reason": null}
 ```
 
 - `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
@@ -118,6 +118,27 @@ sign-in links of someone who had not joined yet that the binding ended
 ([D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)): they ask the login page for a
 new one, or are invited again.
 
+### A role binding to a production environment's data
+
+A role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment opens the
+data of that environment. It ends, and its binder gives a reason for it:
+
+- `reason` is required. It is one line of 10 to 500 characters, with no control or invisible
+  characters. EHOS removes the spaces at its start and end.
+- `duration` is the time until the role binding ends, in seconds. It is a whole number from 3600
+  (1 hour) to the longest time that the installation allows. If you do not give it, the default
+  time of the installation applies. The chart sets both times in `dataAccess.productionBinding`.
+  By default, they are 24 hours and 7 days.
+- EHOS counts the end from the time that it makes the role binding. The answer and the listing give
+  it as `expires_at`, in ISO 8601.
+
+Other role bindings have no end and no reason. Their `expires_at` and `reason` are `null`.
+
+To keep the access, bind the same role to the same person in the same environment again before it
+ends. EHOS does not refuse this as `already_bound`. It changes the same role binding: the end, the
+reason and the binder become the new ones. The audit record keeps the old ones. To end the access
+earlier, bind it again with a shorter `duration`, or remove the role binding.
+
 ## Refusals
 
 | Status | `error` | When |
@@ -130,4 +151,8 @@ new one, or are invited again.
 | 409 | `not_in_force` | The role is not one of the version in force there |
 | 409 | `last_administrator` | The last `ehos.administrator` of the whole platform, held by someone not disabled, is kept |
 | 422 | `invalid` | A field: `principal` or `role` missing, a field that is not text, an `environment` without its `application` |
+| 422 | `reason_required` | A role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment has no `reason` |
+| 422 | `invalid_reason` | The `reason` is not one line of 10 to 500 characters, or it holds a control or invisible character |
+| 422 | `invalid_duration` | The `duration` is not a whole number of seconds from 1 hour to the longest time the installation allows |
+| 422 | `not_expiring` | A `reason` or a `duration` is given for another role binding, which has no end |
 | 422 | `unknown_role`, `platform_only`, `production_only`, `needs_environment`, `wrong_application` | Not a role; a role that holds only at the whole platform; a role that approves only in production (`ehos.process_owner`, D-105) bound in an environment that is not production; an application's role bound outside one environment; a role of another application than the one named |

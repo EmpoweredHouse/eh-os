@@ -9,7 +9,8 @@ defmodule Ehos.Deployments.Refusal do
   # The reasons a clause of sentence/3 below says, as the record keeps them: as text (#1284). A
   # clause added there is added here, or an application's page says its reason by its code.
   @said ~w(forbidden unbound name_too_long host_too_long name_taken object_taken database_kept
-           schema_taken binding_moved changed not_found no_room not_its_environment)a
+           schema_taken binding_moved changed not_found no_room not_its_environment
+           secret_unresolved)a
         |> Map.new(&{Atom.to_string(&1), &1})
 
   # What a refusal says, from its reason, its details and what it was about: the application's
@@ -54,6 +55,15 @@ defmodule Ehos.Deployments.Refusal do
 
   def sentence(:no_room, %{"room" => [_ | _] = reasons}, _about), do: Enum.join(reasons, "; ")
 
+  # D-188: a utility service a preview copies declares it, and the service is named.
+  def sentence(:secret_unresolved, %{"secrets" => [_ | _] = names, "service" => service}, about),
+    do:
+      "the utility service #{service}, which #{about["environment"]} gets a copy of, has no " <>
+        "value there for #{Enum.join(names, ", ")}"
+
+  def sentence(:secret_unresolved, %{"secrets" => [_ | _] = names}, about),
+    do: "#{about["environment"]} has no value for #{Enum.join(names, ", ")}"
+
   def sentence(:not_its_environment, _details, about),
     do: "#{about["environment"]} is an ephemeral environment of another application"
 
@@ -77,10 +87,12 @@ defmodule Ehos.Deployments.Refusal do
     not_its_environment:
       "the environment is an ephemeral one that belongs to another application",
     secret_unresolved:
-      "a secret the manifest declares has no value in the environment; its preview says which",
+      "a secret the manifest, or a utility service the environment gets a copy of, declares has " <>
+        "no value in the environment; the application's page says which",
     secrets_unavailable: "the secret store did not answer, and the manifest declares secrets",
     no_room:
-      "the environment's quota has no room for what the deployment asks for; its preview says why",
+      "the environment's quota has no room for what the deployment, and any utility service it " <>
+        "copies, asks for; the application's page says why, and how to make room",
     build_not_found: "the application has no such build, or it was removed",
     repository_required:
       "builds of more than one repository match, so the request must name the repository"

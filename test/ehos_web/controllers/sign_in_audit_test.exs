@@ -16,7 +16,10 @@ defmodule EhosWeb.SignInAuditTest do
   # installation, which async tests share: these tests are let past it, so that they do not depend
   # on how many such requests others made.
   setup do
-    Ehos.RateLimits.stub_hits(%{"accounts:unknown_link_requests" => {:allow, 1}})
+    Ehos.RateLimits.stub_hits(%{
+      "accounts:unknown_link_requests" => {:allow, 1},
+      "accounts:unknown_passwords" => {:allow, 1}
+    })
   end
 
   defp sign_ins, do: Repo.all(from e in Event, where: e.action == "session.sign_in")

@@ -56,7 +56,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
     >
       The active deployment here sent no graph documents. The landscape shows the application as a
       box with no description. To describe it, deploy with <code>ehosctl deploy --graph</code> for
-      each document that <code>mix eh_os_contract.graph --output-dir</code> writes. Or deploy a
+      each document that <code>mix ehos_contract.graph --output-dir</code> writes. Or deploy a
       build that holds the documents.
     </p>
     <p
@@ -78,6 +78,10 @@ defmodule EhosWeb.ApplicationLive.Environment do
   attr :streams, :map, required: true
   attr :deploy?, :boolean, required: true
   attr :graph?, :boolean, default: false
+
+  attr :waiting, :map,
+    default: nil,
+    doc: "why it waits for its data on a database outside the installation (D-170), or nil"
 
   @doc """
   The deployment in force in the environment, with its image, manifest, state and address, and
@@ -138,6 +142,13 @@ defmodule EhosWeb.ApplicationLive.Environment do
           </:item>
           <:item title="State">
             <.state id="in-force-state" state={@history.in_force.deployment.state} />
+          </:item>
+          <%!-- D-170: why it waits for its data on a database outside the installation. --%>
+          <:item :if={@waiting} title="Waits for">
+            <span id="in-force-waiting" class="block">{waiting(@waiting.reason)}</span>
+            <span id="in-force-waiting-message" class="block text-xs text-fg-secondary">
+              {@waiting.message}
+            </span>
           </:item>
           <%!-- D-134 (#890): what it declares, drawn from the graph documents it carried. --%>
           <:item :if={@graph?} title="Contracts">
@@ -478,4 +489,34 @@ defmodule EhosWeb.ApplicationLive.Environment do
   # #1079: the versions of the format the deployment the landscape draws from sent, none read.
   defp unread_versions({:unread, [version]}), do: "version #{version}"
   defp unread_versions({:unread, versions}), do: "versions #{Enum.join(versions, ", ")}"
+
+  @doc """
+  What a deployment waits for on a database outside the installation, in words, by the reason the
+  operator gives (D-170). The operator's own message says what to do; `docs/refusals.md` lists
+  each.
+  """
+  @spec waiting(String.t()) :: String.t()
+  def waiting("ResourceNotChecked"), do: "The check of its database, which has not run yet"
+  def waiting("ResourceNotFit"), do: "Its database, which does not pass its check"
+  def waiting("DatabaseUnreachable"), do: "Its database, which does not answer"
+  def waiting("CertificateNotVerified"), do: "Its database, whose certificate does not verify"
+  def waiting("ManagingRoleRefused"), do: "Its database, which refuses EHOS's managing role"
+  def waiting("RoleTaken"), do: "A role of its schema, which another binding holds"
+  def waiting("SchemaTaken"), do: "Its schema, which another role owns"
+  def waiting("SchemaLeft"), do: "Its schema, which is there without its roles"
+  def waiting("DataGone"), do: "Its data, which an earlier deployment had and which is gone"
+  def waiting("ProvisioningFailed"), do: "Its schema and roles, which EHOS could not make"
+
+  def waiting("ProvisioningUnschedulable"),
+    do: "The Job that makes its schema, which cannot start"
+
+  def waiting("ProvisioningNotStarted"), do: "The Job that makes its schema, which cannot start"
+  def waiting("Provisioning"), do: "The Job that makes its schema and roles"
+  def waiting("RoleNotApplied"), do: "Its roles, which the operator is making"
+  def waiting("PasswordNotWritten"), do: "The passwords of its roles"
+  def waiting("Granting"), do: "The grants on its schema"
+  def waiting("GrantsNotStarted"), do: "The Job that grants on its schema, which cannot start"
+  def waiting("GrantsFailed"), do: "The grants on its schema, which failed"
+  def waiting("EnvironmentNotReady"), do: "Its environment, which is not ready yet"
+  def waiting(_reason), do: "What the operator says below"
 end

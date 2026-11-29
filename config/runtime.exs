@@ -53,6 +53,59 @@ if config_env() != :test and role == :operator do
   end
 end
 
+# D-206: the NATS server the chart installs when the installation runs events. A value the operator
+# cannot read stops its manager, as an environment's settings do.
+if config_env() != :test and role == :operator do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Operator.Nats.Settings.from_env(env) end) do
+    {:ok, settings} ->
+      config :ehos, Ehos.Operator, nats: settings
+
+    {:error, message} ->
+      if config_env() == :prod, do: config(:ehos, Ehos.Operator, nats_error: message)
+  end
+end
+
+# D-171, D-178: the instances the keeper keeps and where their certificates are, from the chart. A
+# keeper given none, or a value it cannot read, refuses to start and says why (Ehos.Keeper.children/1).
+if config_env() != :test and role == :keeper do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Keeper.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.Keeper, settings: settings
+    {:error, message} -> config :ehos, Ehos.Keeper, settings_error: message
+  end
+end
+
+# D-149, D-179: the data gateway's settings from the chart; one it cannot read stops it, saying why
+# (Ehos.Gateway.children/1). Each source address holds at most so many of its connections.
+if config_env() != :test and role == :gateway do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Gateway.Settings.from_env(env) end) do
+    {:ok, settings} ->
+      config :ehos, Ehos.Gateway, settings: settings
+
+      config :ehos, EhosWeb.TLSTransport, connections_per_client: settings.connections_per_client
+
+    {:error, message} ->
+      config :ehos, Ehos.Gateway, settings_error: message
+  end
+end
+
+# D-194: the instances the data relay connects to, from the chart; settings it cannot read stop it,
+# saying why (Ehos.Relay.children/1).
+if config_env() != :test and role == :relay do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Relay.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.Relay, settings: settings
+    {:error, message} -> config :ehos, Ehos.Relay, settings_error: message
+  end
+end
+
+# D-206, D-210: the bus proxy's configuration, which the operator writes; one it cannot read stops it,
+# saying why (Ehos.BusProxy.children/1).
+if config_env() != :test and role == :bus_proxy do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.BusProxy.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.BusProxy, settings: settings
+    {:error, message} -> config :ehos, Ehos.BusProxy, settings_error: message
+  end
+end
+
 # D-99: OpenBao, which the chart mounts a token for in the governance plane's server and in the
 # operator, each with the role it logs in as; without it, secrets are neither set nor given.
 if config_env() == :prod do
@@ -80,6 +133,9 @@ end
 Ehos.ProcessEnvironment.read!(fn ->
   # D-54: the data resources the chart installs, which bin/migrate registers.
   config :ehos, Ehos.Resources, Ehos.Resources.from_env!(env)
+  # D-116: the longest a person's database session lasts, as the chart's dataAccess says, or its
+  # default when it says nothing, as in development and the tests.
+  config :ehos, Ehos.DataAccess, Ehos.DataAccess.from_env!(env)
   # D-143: production's quota and limits, which a deployment is counted against.
   quotas = Ehos.Environments.Quotas.from_env!(env)
   config :ehos, Ehos.Environments.Quotas, quotas
@@ -105,6 +161,9 @@ Ehos.ProcessEnvironment.read!(fn ->
   config :ehos, Ehos.Installation, Ehos.Installation.from_env!(env)
   # D-90: what the installer said the installation is, shown on the Installation page and in mail.
   config :ehos, Ehos.Console, Ehos.Console.from_env!(env)
+
+  # D-149: the governance plane's internal listener for the data gateway, where the chart runs one.
+  config :ehos, :internal_listener, EhosWeb.Internal.from_env!(env)
   # D-91: the commit the image was built from, which its build gives it.
   config :ehos, Ehos.Version, Ehos.Version.from_env!(env)
 end)

@@ -13,13 +13,17 @@ defmodule Ehos.Operator.Binding do
       `ehos-data`, which the role names and CloudNativePG reloads, and its copy in the
       environment's namespace, since a workload reads only its own namespace's Secrets, which also
       holds the role's connection as `uri`, the workload's `DATABASE_URL`;
+    * in `ehos-data`, two group roles, `ehos_ledger_production_read` and
+      `ehos_ledger_production_write`, which do not log in and have no password, kept when their
+      objects go: a session's role is made a member of one (D-171);
     * the schema, an entry of the `Database` `shared-apps`, owned by the owner role;
     * in the environment's namespace, the rule that lets the application's pods reach the
       instance on 5432, and nothing else of `ehos-data`;
-    * the grants Job, run as the owner role, which gives the runtime role what CloudNativePG does
-      not manage (`Ehos.Operator.Grants`);
-    * on the instance, once for every binding there, the managing role `ehos_sessions` and its
-      password, which OpenBao makes and drops a person's session's role with.
+    * the grants Job, run as the owner role, which gives the runtime role and the two groups what
+      CloudNativePG does not manage (`Ehos.Operator.Grants`).
+
+  It also builds the object that disarms and drops `ehos_sessions`, the managing role an earlier
+  design put on every instance (D-171), which `Ehos.Operator.SessionsRole` writes.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels.
@@ -32,7 +36,20 @@ defmodule Ehos.Operator.Binding do
   # D-100: whether its data is dropped with its deployment, as the spec asks.
   # D-143: the environment's type, which the operator reads from the EhosEnvironment, and the Jobs'
   # PriorityClass follows.
-  defstruct @enforce_keys ++ [reclaim: false, environment_type: nil]
+  # D-170: whether an earlier deployment of the binding had its data ready, as the governance plane
+  # recorded it; on a database outside the installation, the provisioning Job then makes no schema.
+  # #1737: the governance plane's decision the spec carries, so each deployment there runs its own
+  # provisioning Job.
+  # D-196: where the governance plane resolved the binding, which the operator acts at alone; nil
+  # for a spec decided before it was recorded, which `Ehos.Operator.Place` reads as an instance's.
+  defstruct @enforce_keys ++
+              [
+                reclaim: false,
+                data_ready: false,
+                environment_type: nil,
+                decision: nil,
+                location: nil
+              ]
 
   @typedoc "A deployment's data binding."
   @type t :: %__MODULE__{
@@ -41,8 +58,19 @@ defmodule Ehos.Operator.Binding do
           resource: String.t(),
           schema: String.t(),
           reclaim: boolean(),
-          environment_type: :production | :ephemeral | nil
+          data_ready: boolean(),
+          environment_type: :production | :ephemeral | nil,
+          decision: String.t() | nil,
+          location: place() | nil
         }
+
+  @typedoc """
+  Where the register says a binding's resource is (D-196): an instance's provider, or a database
+  outside the installation's provider, host, port and database.
+  """
+  @type place ::
+          %{provider: :cloudnativepg}
+          | %{provider: :external, host: String.t(), port: 1..65_535, database: String.t()}
 
   @typedoc """
   The installation's settings (`Ehos.Operator.Environment`): the image the grants Job runs,
@@ -50,15 +78,18 @@ defmodule Ehos.Operator.Binding do
   """
   @type settings :: Environment.t()
 
-  @typedoc "One of a binding's two roles."
+  @typedoc "One of a binding's two roles, which log in."
   @type role :: :owner | :app
+
+  @typedoc "One of a binding's two group roles, which do not log in (D-171)."
+  @type group :: :read | :write
 
   @data "ehos-data"
   @sessions "ehos_sessions"
+  @sessions_dropped "ehos.empowered.house/sessions-role-dropped"
+  @sessions_waits "ehos.empowered.house/sessions-role-waits"
   # D-149: a role in it may take the connections an instance keeps for its applications.
   @reserved "pg_use_reserved_connections"
-  # D-116: a session's role holds at most 3 connections, and OpenBao's connection 2 of these.
-  @sessions_connection_limit 3
   @application_label Ehos.Cluster.application_label()
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
@@ -91,26 +122,60 @@ defmodule Ehos.Operator.Binding do
          true <- matches?(resource, @resource_pattern),
          true <- matches?(schema, @schema_pattern),
          # D-63: the governance plane derives the name; this only checks it is the pair's.
-         true <- schema == String.replace("ehos_#{application}_#{environment}", "-", "_") do
+         true <- schema == schema_name(application, environment),
+         {:ok, place} <- place(data["location"]) do
       {:ok,
        %__MODULE__{
          application: application,
          environment: environment,
          resource: resource,
          schema: schema,
-         reclaim: data["reclaim"] == "delete"
+         reclaim: data["reclaim"] == "delete",
+         data_ready: data["ready"] == true,
+         decision: decision(spec["deployment"]),
+         location: place
        }}
     else
       _invalid ->
         {:error,
-         "The deployment's data binding names no valid resource, or a schema that is not " <>
-           "ehos_<application>_<environment>."}
+         "The deployment's data binding names no valid resource or place, or a schema that " <>
+           "is not ehos_<application>_<environment>."}
     end
   end
 
   def from_deployment(_deployment), do: :none
 
+  defp place(nil), do: {:ok, nil}
+
+  defp place(%{"provider" => "cloudnativepg"} = place) when map_size(place) == 1,
+    do: {:ok, %{provider: :cloudnativepg}}
+
+  defp place(%{"provider" => "external", "host" => host, "port" => port, "database" => db})
+       when is_binary(host) and host != "" and is_integer(port) and port in 1..65_535 and
+              is_binary(db) and db != "",
+       do: {:ok, %{provider: :external, host: host, port: port, database: db}}
+
+  defp place(_invalid), do: :invalid
+
+  defp decision(decision) when is_binary(decision), do: decision
+  defp decision(_none), do: nil
+
   defp matches?(value, pattern), do: is_binary(value) and value =~ pattern
+
+  @doc """
+  The schema of `application` in `environment` (D-63), each `-` written as `_`, which the
+  governance plane derives: `a` in `b-c` and `a-b` in `c` name one.
+
+      iex> Ehos.Operator.Binding.schema_name("ledger", "stand-in")
+      "ehos_ledger_stand_in"
+  """
+  @spec schema_name(String.t(), String.t()) :: String.t()
+  def schema_name(application, environment),
+    do: String.replace("ehos_#{application}_#{environment}", "-", "_")
+
+  @doc "Whether `schema` is a name the operator writes into SQL, object names and API paths."
+  @spec schema?(term()) :: boolean()
+  def schema?(schema), do: matches?(schema, @schema_pattern)
 
   @doc """
   A role's name in PostgreSQL.
@@ -118,16 +183,56 @@ defmodule Ehos.Operator.Binding do
       iex> Ehos.Operator.Binding.role_name(%Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}, :owner)
       "ehos_ledger_production_owner"
   """
-  @spec role_name(t(), role()) :: String.t()
+  @spec role_name(t(), role() | group()) :: String.t()
   def role_name(%__MODULE__{schema: schema}, role), do: "#{schema}_#{role}"
 
-  @doc "The name of a role's `DatabaseRole` object in `ehos-data`."
-  @spec role_object_name(t(), role()) :: String.t()
+  @doc "A binding's two group roles (D-171)."
+  @spec groups() :: [group()]
+  def groups, do: [:read, :write]
+
+  @doc "The name of a role's or a group's `DatabaseRole` object in `ehos-data`."
+  @spec role_object_name(t(), role() | group()) :: String.t()
   def role_object_name(binding, role), do: dashed(role_name(binding, role))
 
-  @doc "The name of a role's password Secret, the same in `ehos-data` and in the environment."
+  @doc """
+  The name of a role's password Secret: its copy's in the environment, and its own in `ehos-data`
+  on an instance, where its `DatabaseRole` names it (`data_secret_name/3`).
+  """
   @spec secret_name(t(), role()) :: String.t()
   def secret_name(binding, role), do: "ehos-role-" <> dashed(role_name(binding, role))
+
+  @doc """
+  The name of a role's password Secret in `ehos-data`: on an instance, the copy's
+  (`secret_name/2`); on a database outside the installation, `outside_secret_name/2`'s. `a` in
+  `b-c` and `a-b` in `c` name one schema, and the operator may not read a Secret there to see
+  whose it is.
+
+      iex> binding = %Ehos.Operator.Binding{application: "a", environment: "b-c", resource: "billing", schema: "ehos_a_b_c"}
+      iex> Ehos.Operator.Binding.data_secret_name(binding, :owner, %{external_resources: %{"billing" => %{}}})
+      "ehos-role-billing.a.b-c-owner"
+      iex> Ehos.Operator.Binding.data_secret_name(binding, :owner, %{external_resources: %{}})
+      "ehos-role-ehos-a-b-c-owner"
+  """
+  @spec data_secret_name(t(), role(), located()) :: String.t()
+  def data_secret_name(binding, role, %{external_resources: external}) do
+    if Map.has_key?(external, binding.resource),
+      do: outside_secret_name(binding, role),
+      else: secret_name(binding, role)
+  end
+
+  @doc """
+  The name of a role's password Secret in `ehos-data` on a database outside the installation,
+  which the provisioning Job reads: the resource's, the application's and the environment's names
+  apart (D-198, D-202). None of them holds a `.`, so only a binding of the same names on the same
+  resource shares it, never one on another resource or of other names whose schema has the same
+  name.
+
+      iex> Ehos.Operator.Binding.outside_secret_name(%Ehos.Operator.Binding{application: "a-b", environment: "c", resource: "billing", schema: "ehos_a_b_c"}, :app)
+      "ehos-role-billing.a-b.c-app"
+  """
+  @spec outside_secret_name(t(), role()) :: String.t()
+  def outside_secret_name(binding, role),
+    do: "ehos-role-#{binding.resource}.#{binding.application}.#{binding.environment}-#{role}"
 
   @doc "The name of the rule that lets the application's pods reach the instance."
   @spec network_policy_name(t()) :: String.t()
@@ -140,22 +245,27 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   A role's password Secret in `namespace`: in `ehos-data`, where the `DatabaseRole` names it and
-  CloudNativePG reloads it, or its copy in the environment's namespace, which also holds the
-  role's connection as `uri` (`uri/3`).
+  CloudNativePG reloads it, or the provisioning Job reads it (D-170), named by
+  `data_secret_name/3`; or its copy in the environment's namespace, which also holds the role's
+  connection as `uri` (`uri/4`).
   """
-  @spec password(t(), role(), String.t(), String.t()) :: map()
-  def password(binding, role, password, namespace) do
-    {labels, data} =
+  @spec password(t(), role(), String.t(), String.t(), located()) :: map()
+  def password(binding, role, password, namespace, settings) do
+    {name, labels, data} =
       if namespace == @data,
-        do: {Map.put(labels(binding), "cnpg.io/reload", "true"), %{}},
-        else: {labels(binding), %{"uri" => uri(binding, role, password)}}
+        do:
+          {data_secret_name(binding, role, settings),
+           Map.put(labels(binding), "cnpg.io/reload", "true"), %{}},
+        else:
+          {secret_name(binding, role), labels(binding),
+           %{"uri" => uri(binding, role, password, settings)}}
 
     %{
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "kubernetes.io/basic-auth",
       "metadata" => %{
-        "name" => secret_name(binding, role),
+        "name" => name,
         "namespace" => namespace,
         "labels" => labels
       },
@@ -164,19 +274,73 @@ defmodule Ehos.Operator.Binding do
     }
   end
 
+  @typedoc """
+  What says where a binding's database is: the installation's settings, or any map with their
+  `external_resources` (D-170).
+  """
+  @type located :: %{required(:external_resources) => map(), optional(atom()) => term()}
+
+  @typedoc """
+  Where a binding's database is (D-170): its host, port and database, the `ConfigMap` that holds
+  the CA a client verifies the server against, and the address ranges it answers from, or nil for
+  an instance in `ehos-data`, which an environment reaches as pods.
+  """
+  @type location :: %{
+          host: String.t(),
+          port: 1..65_535,
+          database: String.t(),
+          ca: String.t(),
+          ranges: [String.t()] | nil
+        }
+
   @doc """
-  A role's connection to its database, the workload's `DATABASE_URL` (D-56): the instance's
-  read-write Service, `apps`, and the role's name and password, which need no escaping. It names no
-  TLS setting: the workload verifies the server against `DATABASE_CA_CERT_FILE`.
+  Where `binding`'s database is: the instance's read-write Service in `ehos-data`, its `apps`
+  database and the data CA, or, for a resource the chart lists as a database outside the
+  installation, the entry's host, port and database, its own CA's copy `ehos-data-ca-<resource>`
+  and its address ranges (D-170). Only the chart's settings say which, never the deployment's spec.
 
       iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}
-      iex> Ehos.Operator.Binding.uri(binding, :app, "secret")
+      iex> Ehos.Operator.Binding.location(binding, %{external_resources: %{}})
+      %{host: "shared-rw.ehos-data.svc", port: 5432, database: "apps", ca: "ehos-data-ca", ranges: nil}
+  """
+  @spec location(t(), located()) :: location()
+  def location(%__MODULE__{resource: resource}, %{external_resources: external}) do
+    case Map.fetch(external, resource) do
+      {:ok, entry} ->
+        %{
+          host: entry.host,
+          port: entry.port,
+          database: entry.database,
+          ca: "ehos-data-ca-" <> resource,
+          ranges: entry.address_ranges
+        }
+
+      :error ->
+        %{
+          host: "#{resource}-rw.#{@data}.svc",
+          port: 5432,
+          database: "apps",
+          ca: "ehos-data-ca",
+          ranges: nil
+        }
+    end
+  end
+
+  @doc """
+  A role's connection to its database, the workload's `DATABASE_URL` (D-56): where the database is
+  (`location/2`), and the role's name and password, which need no escaping, nor does a database's
+  name the chart takes. It names no TLS setting: the workload verifies the server against
+  `DATABASE_CA_CERT_FILE`.
+
+      iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}
+      iex> Ehos.Operator.Binding.uri(binding, :app, "secret", %{external_resources: %{}})
       "postgresql://ehos_ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
   """
-  @spec uri(t(), role(), String.t()) :: String.t()
-  def uri(binding, role, password),
-    do:
-      "postgresql://#{role_name(binding, role)}:#{password}@#{binding.resource}-rw.#{@data}.svc:5432/apps"
+  @spec uri(t(), role(), String.t(), located()) :: String.t()
+  def uri(binding, role, password, settings) do
+    %{host: host, port: port, database: database} = location(binding, settings)
+    "postgresql://#{role_name(binding, role)}:#{password}@#{host}:#{port}/#{database}"
+  end
 
   @doc "A new password: 32 random bytes, URL-safe."
   @spec new_password() :: String.t()
@@ -208,8 +372,7 @@ defmodule Ehos.Operator.Binding do
       "spec" => %{
         "cluster" => %{"name" => binding.resource},
         "name" => role_name(binding, role),
-        "comment" =>
-          "EHOS: #{binding.application} in #{binding.environment}, #{role_purpose(role)}",
+        "comment" => comment(binding, role),
         "login" => true,
         "connectionLimit" => limit,
         # D-149: a session's role never takes the connections kept for the applications.
@@ -221,8 +384,55 @@ defmodule Ehos.Operator.Binding do
   end
 
   @doc """
-  The managing role's name in PostgreSQL, the same on every instance (D-116): OpenBao connects as
-  it to make, renew and drop a person's session's role.
+  A group role of the binding's schema (D-171), as a `DatabaseRole` in `ehos-data`: it does not
+  log in, has no password (`disablePassword`), no client certificate, no membership and no other
+  attribute, and is kept when its object goes, as the binding's roles are: one made for an
+  ephemeral environment carries the reclaim label from the start, and is dropped with them. The
+  grants Job gives it its privileges in the schema; the admission policy admits a group only so.
+  """
+  @spec group_role(t(), group()) :: map()
+  def group_role(binding, group) when group in [:read, :write] do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => %{
+        "name" => role_object_name(binding, group),
+        "namespace" => @data,
+        "labels" => role_labels(binding)
+      },
+      "spec" => %{
+        "cluster" => %{"name" => binding.resource},
+        "name" => role_name(binding, group),
+        "comment" => comment(binding, group),
+        "login" => false,
+        "inRoles" => [],
+        "disablePassword" => true,
+        "databaseRoleReclaimPolicy" => "retain"
+      }
+    }
+  end
+
+  @doc """
+  The comment on a role or a group of the binding, which says whose it is: CloudNativePG writes it
+  from the `DatabaseRole`, and on a database outside the installation the provisioning Job writes
+  it and reads it back as the binding's claim (D-170).
+
+      iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}
+      iex> Ehos.Operator.Binding.comment(binding, :owner)
+      "EHOS: ledger in production, owner: migrates its schema"
+  """
+  @spec comment(t(), role() | group()) :: String.t()
+  def comment(binding, role) do
+    purpose = if role in [:read, :write], do: group_purpose(role), else: role_purpose(role)
+    "EHOS: #{binding.application} in #{binding.environment}, #{purpose}"
+  end
+
+  defp group_purpose(:read), do: "group: reads its tables, for a session's role"
+  defp group_purpose(:write), do: "group: reads and writes its rows, for a session's role"
+
+  @doc """
+  The managing role's name in PostgreSQL, the same on every instance: an earlier design's (D-116),
+  which D-171 disarms and drops.
   """
   @spec sessions_role_name() :: String.t()
   def sessions_role_name, do: @sessions
@@ -232,71 +442,59 @@ defmodule Ehos.Operator.Binding do
   def sessions_object_name(resource), do: resource <> "-ehos-sessions"
 
   @doc """
-  The annotation on an instance's `apps` `Database` once its managing role is made and its object
-  let go (D-150), whose value is the uid of the instance's `Cluster` it was made on: CloudNativePG
-  would otherwise revoke the memberships the role gets in the roles it makes.
+  The annotation on an instance's `apps` `Database` once its managing role is dropped, or found
+  never made, whose value is the uid of the instance's `Cluster` (D-171): a `Cluster` made again,
+  or restored from a backup, has another uid, and is disarmed again.
   """
-  @spec sessions_mark() :: String.t()
-  def sessions_mark, do: "ehos.empowered.house/sessions-role"
+  @spec sessions_dropped_mark() :: String.t()
+  def sessions_dropped_mark, do: @sessions_dropped
 
-  @doc "The name of `resource`'s managing role's password Secret in `ehos-data`."
+  @doc """
+  The annotation on an instance's `apps` `Database` that says what the drop of its managing role
+  waits for, while it waits (D-171).
+  """
+  @spec sessions_waits_mark() :: String.t()
+  def sessions_waits_mark, do: @sessions_waits
+
+  @doc """
+  The name of `resource`'s managing role's password Secret in `ehos-data`, which a version from
+  0.24.0 to 0.28.0 wrote, and which the installation administrator deletes (D-171).
+  """
   @spec sessions_secret_name(String.t()) :: String.t()
   def sessions_secret_name(resource), do: "ehos-sessions-" <> resource
 
   @doc """
-  The managing role's password Secret in `ehos-data`, which its `DatabaseRole` names and
-  CloudNativePG reloads. It is written once, and has no copy: only OpenBao is given the password
-  (D-116).
+  The managing role on `resource`, disarmed (D-171), as a `DatabaseRole` in `ehos-data`: it does
+  not log in, makes no role, is a member of no role, has no password (`disablePassword`) and no
+  connection, and is dropped when its object goes. CloudNativePG applies it to the role a version
+  from 0.24.0 to 0.28.0 made, revoking its memberships, and makes it so where there was none. The
+  admission policy admits the role in this shape alone.
   """
-  @spec sessions_password(String.t(), String.t()) :: map()
-  def sessions_password(resource, password) do
-    %{
-      "apiVersion" => "v1",
-      "kind" => "Secret",
-      "type" => "kubernetes.io/basic-auth",
-      "metadata" => %{
-        "name" => sessions_secret_name(resource),
-        "namespace" => @data,
-        "labels" => Map.put(sessions_labels(resource), "cnpg.io/reload", "true")
-      },
-      "stringData" => %{"username" => @sessions, "password" => password}
-    }
-  end
+  @spec sessions_role_disarmed(String.t()) :: map()
+  def sessions_role_disarmed(resource) do
+    {managed_by, operator} = Environment.managed_by()
 
-  @doc """
-  The managing role on `resource` (D-116), as a `DatabaseRole` in `ehos-data`: it logs in, makes
-  roles, may end any connection but a superuser's (`pg_signal_backend`, the applications' too) and
-  may take the connections kept for the applications (D-149), within a connection limit of 3, and
-  has nothing more, as the admission policy requires. It is kept when its object goes, which the
-  operator deletes once CloudNativePG has made it (D-150).
-  """
-  @spec sessions_role(String.t()) :: map()
-  def sessions_role(resource) do
     %{
       "apiVersion" => "postgresql.cnpg.io/v1",
       "kind" => "DatabaseRole",
       "metadata" => %{
         "name" => sessions_object_name(resource),
         "namespace" => @data,
-        "labels" => sessions_labels(resource)
+        "labels" => %{managed_by => operator, "ehos.empowered.house/resource" => resource}
       },
       "spec" => %{
         "cluster" => %{"name" => resource},
         "name" => @sessions,
-        "comment" => "EHOS: makes and drops people's database sessions' roles, through OpenBao",
-        "login" => true,
-        "createrole" => true,
-        "inRoles" => ["pg_signal_backend", @reserved],
-        "connectionLimit" => @sessions_connection_limit,
-        "databaseRoleReclaimPolicy" => "retain",
-        "passwordSecret" => %{"name" => sessions_secret_name(resource)}
+        "comment" =>
+          "EHOS: an earlier design's managing role, disarmed, and dropped with this object",
+        "login" => false,
+        "createrole" => false,
+        "inRoles" => [],
+        "connectionLimit" => 0,
+        "disablePassword" => true,
+        "databaseRoleReclaimPolicy" => "delete"
       }
     }
-  end
-
-  defp sessions_labels(resource) do
-    {managed_by, operator} = Environment.managed_by()
-    %{managed_by => operator, "ehos.empowered.house/resource" => resource}
   end
 
   defp role_purpose(:owner), do: "owner: migrates its schema"
@@ -337,11 +535,13 @@ defmodule Ehos.Operator.Binding do
   end
 
   @doc """
-  The rule that lets the application's pods reach its data resource on 5432 (D-55), and nothing
-  else of `ehos-data`: an environment denies all egress otherwise.
+  The rule that lets the application's pods reach its data resource (D-55): an instance's pods on
+  5432, and nothing else of `ehos-data`, or a database outside the installation's address ranges
+  on its port alone (D-170), each range as the chart lists it, which admission compares it with.
+  An environment denies all egress otherwise.
   """
-  @spec network_policy(t()) :: map()
-  def network_policy(binding) do
+  @spec network_policy(t(), located()) :: map()
+  def network_policy(binding, settings) do
     %{
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "NetworkPolicy",
@@ -353,35 +553,47 @@ defmodule Ehos.Operator.Binding do
       "spec" => %{
         "podSelector" => %{"matchLabels" => %{@application_label => binding.application}},
         "policyTypes" => ["Egress"],
-        "egress" => [
-          %{
-            "to" => [
-              %{
-                "namespaceSelector" => %{
-                  "matchLabels" => %{"kubernetes.io/metadata.name" => @data}
-                },
-                "podSelector" => %{
-                  "matchLabels" => %{
-                    "cnpg.io/cluster" => binding.resource,
-                    "cnpg.io/podRole" => "instance"
-                  }
-                }
-              }
-            ],
-            "ports" => [%{"port" => 5432, "protocol" => "TCP"}]
-          }
-        ]
+        "egress" => [egress(binding, location(binding, settings))]
       }
     }
   end
 
+  defp egress(binding, %{ranges: nil}) do
+    %{
+      "to" => [
+        %{
+          "namespaceSelector" => %{
+            "matchLabels" => %{"kubernetes.io/metadata.name" => @data}
+          },
+          "podSelector" => %{
+            "matchLabels" => %{
+              "cnpg.io/cluster" => binding.resource,
+              "cnpg.io/podRole" => "instance"
+            }
+          }
+        }
+      ],
+      "ports" => [%{"port" => 5432, "protocol" => "TCP"}]
+    }
+  end
+
+  defp egress(_binding, %{ranges: ranges, port: port}) do
+    %{
+      "to" => Enum.map(ranges, &%{"ipBlock" => %{"cidr" => &1}}),
+      "ports" => [%{"port" => port, "protocol" => "TCP"}]
+    }
+  end
+
   @doc """
-  The grants Job's name: the application's, and a digest of what it grants with and whether it
-  pulls with a credential, so a changed binding, image or credential runs it again, and an
-  unchanged one does not.
+  The grants Job's name: the application's, and a digest of what it grants with, the uid of the
+  instance's `Cluster` and whether it pulls with a credential, so a changed binding, image or
+  credential runs it again, and so does an instance made again under its name, which has no
+  grants; an unchanged one does not. For a database outside the installation, `instance_uid` is
+  the name of the provisioning Job that made the roles, which changes with where the database is
+  and with the roles' passwords (`Ehos.Operator.ProvisionJob.name/5`).
   """
-  @spec job_name(t(), settings()) :: String.t()
-  def job_name(binding, settings) do
+  @spec job_name(t(), settings(), String.t()) :: String.t()
+  def job_name(binding, settings, instance_uid) when is_binary(instance_uid) do
     digest =
       :crypto.hash(
         :sha256,
@@ -390,6 +602,7 @@ defmodule Ehos.Operator.Binding do
             binding.application,
             binding.resource,
             binding.schema,
+            instance_uid,
             settings.image,
             to_string(settings.pull_credential != nil)
           ],
@@ -407,12 +620,14 @@ defmodule Ehos.Operator.Binding do
   @doc """
   The grants Job (D-54): EHOS's own image, run as the owner role, which may grant on its own
   schema, so it needs no superuser. It verifies the server's certificate against the data CA's
-  copy (D-59), and reaches the instance under the application's network rule. When the
+  copy (D-59), or the copy of a database outside the installation's own CA (D-170), and reaches
+  the database under the application's network rule (`location/2`). When the
   installation has a pull credential, its pod names the environment's copy, as a workload's pod
-  does (D-55): EHOS's image is as private as an application's.
+  does (D-55): EHOS's image is as private as an application's. `instance_uid` is the uid of the
+  instance's `Cluster`, which its name carries (`job_name/3`).
   """
-  @spec grants_job(t(), settings()) :: map()
-  def grants_job(binding, settings) do
+  @spec grants_job(t(), settings(), String.t()) :: map()
+  def grants_job(binding, settings, instance_uid) do
     labels = Map.put(labels(binding), @application_label, binding.application)
     owner = role_name(binding, :owner)
 
@@ -420,7 +635,7 @@ defmodule Ehos.Operator.Binding do
       "apiVersion" => "batch/v1",
       "kind" => "Job",
       "metadata" => %{
-        "name" => job_name(binding, settings),
+        "name" => job_name(binding, settings, instance_uid),
         "namespace" => namespace(binding),
         "labels" => labels
       },
@@ -482,6 +697,8 @@ defmodule Ehos.Operator.Binding do
 
   # A pod of EHOS's own image that runs `call` as the schema's owner role.
   defp owner_pod(binding, settings, owner, container, call) do
+    location = location(binding, settings)
+
     pod = %{
       "restartPolicy" => "Never",
       "automountServiceAccountToken" => false,
@@ -499,9 +716,9 @@ defmodule Ehos.Operator.Binding do
           "env" => [
             # Any role but governance: the release reads no database settings then.
             %{"name" => "EHOS_ROLE", "value" => "operator"},
-            %{"name" => "PGHOST", "value" => "#{binding.resource}-rw.#{@data}.svc"},
-            %{"name" => "PGPORT", "value" => "5432"},
-            %{"name" => "PGDATABASE", "value" => "apps"},
+            %{"name" => "PGHOST", "value" => location.host},
+            %{"name" => "PGPORT", "value" => Integer.to_string(location.port)},
+            %{"name" => "PGDATABASE", "value" => location.database},
             %{"name" => "PGUSER", "value" => owner},
             %{
               "name" => "PGPASSWORD",
@@ -531,7 +748,7 @@ defmodule Ehos.Operator.Binding do
         }
       ],
       "volumes" => [
-        %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}},
+        %{"name" => "data-ca", "configMap" => %{"name" => location.ca}},
         Environment.tmp_volume(settings)
       ]
     }

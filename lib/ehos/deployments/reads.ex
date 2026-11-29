@@ -61,6 +61,18 @@ defmodule Ehos.Deployments.Reads do
     end
   end
 
+  @spec events_in_force(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Applications.events_in_force()]}
+          | {:error, :not_found | :forbidden}
+  def events_in_force(scope, name) when is_binary(name) do
+    # Whom the reader may see first, so only their versions are read and decoded.
+    with {:ok, environment, held} <- landscape_environment(scope, name) do
+      in_force = Applications.applications_in_force(environment.id)
+      visible = visible_applications({:held, held}, environment, in_force)
+      {:ok, environment, Applications.events_in_force(environment.id, visible)}
+    end
+  end
+
   @spec graph_deployment(Scope.t() | nil, String.t(), String.t()) ::
           {:ok, Deployment.t(), Deployment.t() | nil} | {:error, :not_found}
   def graph_deployment(scope, name, id) when is_binary(name) and is_binary(id) do
@@ -461,6 +473,17 @@ defmodule Ehos.Deployments.Reads do
   def in_force_by_environment(application_id) do
     Repo.all(from d in in_force_query(application_id), distinct: d.environment_id)
     |> Map.new(&{&1.environment_id, &1})
+  end
+
+  # Whether a deployment of the application decided before `since` may be in force there.
+  @spec in_force_since?(Ecto.UUID.t(), Ecto.UUID.t(), DateTime.t()) :: boolean()
+  def in_force_since?(application_id, environment_id, since) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.application_id == ^application_id and d.environment_id == ^environment_id and
+            d.state in @in_force and d.inserted_at < ^since
+    )
   end
 
   @spec first_by_version(Ecto.UUID.t()) :: %{Ecto.UUID.t() => Deployment.t()}

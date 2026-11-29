@@ -17,6 +17,11 @@ grow the record. The tests the Confirmation lacked are written
 (`test/ehos/audit/recordable_test.exs`, `test/ehos/audit/unrecorded_test.exs`,
 `test/ehos/mail_test.exs`, `test/ehos_web/grant_api_test.exs`).
 
+*Amended by [D-169](0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)
+(accepted, 12 November 2026):* a person's refusals at secrets and at an environment template's role entries
+and people agreement are bounded too, a missing capability counted apart from a refusal in a
+decision.
+
 ## Context and problem statement
 
 [D-39](0039-audit-record-of-platform-decisions.md) makes every platform decision a row in an

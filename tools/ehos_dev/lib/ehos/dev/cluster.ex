@@ -20,24 +20,55 @@ defmodule Ehos.Dev.Cluster do
     * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`)
       unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
-      and that certificate for environments, waiting until everything is ready and the console's
-      certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
-      developer creates, the chart gives it to environments as their pull credential;
+      and that certificate for environments, with more connections and memory for the PostgreSQL
+      instance `shared` than the chart gives, a smaller CPU request for the keeper, the data gateway
+      and an environment's container that names none, for the cluster tests, and waits until
+      everything is ready and the console's certificate is issued. When `ehos-system` holds the
+      Secret `ehos-pull-credential`, which the developer creates, the chart gives it to environments
+      as their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
+
+  `Ehos.Dev.OutsideDatabase` adds a PostgreSQL server that stands for a cloud's, listed as a
+  database outside the installation; `deploy/1` keeps its entry, and `down/1` deletes it.
 
   Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
   """
 
+  alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Release
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
 
   @config_file "deploy/k3d/ehos.yaml"
   @ca_file "_build/k3d/ca.crt"
-  @secret_dir "_build/ehos-build"
+  @values_file "_build/k3d/values.json"
+  @chart_values "deploy/charts/ehos/values.yaml"
+
+  # #1158: the cluster tests leave about eight applications running on `shared`, each holding its
+  # pool, and the chart's defaults leave 57 slots to a role that may not take the reserved ones
+  # (D-149), so a person's session role found none late in the suite. The local cluster alone
+  # gives `shared` more connections, and the memory the filler test needs to take them all; an
+  # installation keeps the chart's numbers. D-177 (#1606): its sessions' share holds the 50 data
+  # sessions the cluster test opens together, each counted at its role's 3 connections.
+  @shared_parameters %{"max_connections" => "230"}
+  @shared_sessions 160
+  @shared_memory "1536Mi"
+  # #1609: CI's one node has no CPU to spare (#919); since the keeper's 20m joined it, a grants
+  # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
+  # amount; its limit, and an installation's request, stay the chart's.
+  @keeper_cpu "1m"
+  # #1984: the chart asks 100m for each of the 2 gateway pods, so a gateway boots on a busy node.
+  # CI's one node has no CPU to spare for it; the local cluster alone keeps the gateway's 10m.
+  @gateway_cpu "10m"
+  # #919: every environment's container that asks for no CPU gets the LimitRange's request, 100m
+  # in the chart. The cluster tests leave about ten applications running on CI's one node, most
+  # asking for none, and the node ran out. The local cluster alone gives such a container this.
+  @environment_cpu "10m"
   @host "ehos.localhost"
   @namespace "ehos-system"
+  # The chart's NATS server's StatefulSet (D-206).
+  @nats "ehos-nats"
   # The address the cluster tests act as the platform's administrator with
   # (test/support/cluster/administrator.exs).
   @administrator "administrator@ledger.test"
@@ -58,8 +89,11 @@ defmodule Ehos.Dev.Cluster do
           k3s: String.t() | nil
         }
 
-  @typedoc "The outcome of a command, with a sentence a developer can act on."
-  @type result :: {:ok | :error, String.t()}
+  @typedoc """
+  The outcome of a command, with a sentence a developer can act on; a failed program's error is an
+  `EhosPlatform.Failure`, with what the program printed apart.
+  """
+  @type result :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
 
   @doc """
   Reads a k3d configuration: the cluster's name, the host port of the load balancer's HTTPS
@@ -181,7 +215,7 @@ defmodule Ehos.Dev.Cluster do
 
   Options: `:runner` and `:config`, as for `up/1`.
   """
-  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, EhosPlatform.Failure.message()}
   def ca_certificate(opts \\ []) do
     {cluster, runner, _progress} = setup(opts)
     read_ca_certificate(cluster, runner)
@@ -197,34 +231,34 @@ defmodule Ehos.Dev.Cluster do
     * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
       `port_free?/2` with its defaults, which for a privileged port such as 443 can only see
       listeners reachable on loopback.
-    * `:progress` — a function called with a line describing each step before it runs.
+    * `:progress` — a function called with each `t:EhosPlatform.Report.event/0`: a step before
+      it runs, a wait, a warning, or what another program printed. `Ehos.Dev.Progress.print/1`
+      prints them.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
-    * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools and
-      EmpoweredHouse/eh-os-contract, which the image's build fetches `ehos_design` (D-72) and
-      `eh_os_contract_graph` (D-123) from. Defaults to `GITHUB_TOKEN`; without either, the token of
-      the GitHub CLI, from `gh auth token`.
-    * `:secret_dir` — where the token is written for `docker build`, while it runs. Defaults to
-      `#{@secret_dir}`.
+    * `:outside_database_dir` — where `Ehos.Dev.OutsideDatabase` keeps the stand-in's entry, which
+      `deploy/1` adds to its values and `down/1` deletes. Defaults to its `dir/0`.
+    * `:values_file` — where `deploy/1` writes the chart values that size the instance `shared`
+      and the CPU requests of the keeper and of environments' containers for the cluster tests.
+      Defaults to `#{@values_file}`.
     * `:from_release` — an EHOS release, `"newest"` or a version, installed before the build, so
       that `deploy/1` upgrades it and its migrations run over that release's data (D-92, #422).
-      Its `release.json` is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build
-      takes, and its image and chart are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`,
-      `read:packages` alone, which goes into every environment as their pull credential; the
-      person it invites as the platform's administrator is
-      `#{@administrator}`, whom the cluster tests act as. Only for a new cluster: one where EHOS
-      is installed is refused, since installing a release over it could go down.
+      Its `release.json` is read from EmpoweredHouse/eh-os with `EHOS_RELEASE_TOKEN`, else
+      `GITHUB_TOKEN`, else the token of the GitHub CLI, from `gh auth token`. Its image and chart
+      are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`, `read:packages` alone, which
+      goes into every environment as their pull credential; the person it invites as the
+      platform's administrator is `#{@administrator}`, whom the cluster tests act as. Only for a
+      new cluster: one where EHOS is installed is refused, since installing a release over it
+      could go down.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
 
-    # The token is looked up first, so that its absence is said before minutes of installing.
     # D-79: what follows creating k3d is the installation every cluster gets.
     target = target(cluster, runner, progress)
 
-    with {:ok, token} <- github_token(opts, runner),
-         {:ok, release} <- from_release(opts, token),
+    with {:ok, release} <- from_release(opts, runner),
          :ok <- create(cluster, runner, progress, port_free?),
          :ok <- new_for_release(release, target),
          :ok <- own_traefik(cluster, target),
@@ -233,32 +267,33 @@ defmodule Ehos.Dev.Cluster do
          :ok <- Install.certificate_authority(target),
          :ok <- Install.name_in_cluster(target),
          :ok <- install_release(release, cluster, target, opts) do
-      deploy(Keyword.put(opts, :github_token, token))
+      deploy(opts)
     end
   end
 
   # The release `--from-release` names, and the credential it is pulled with, read before the
   # cluster is made, so a missing token or release is said before minutes of installing. The
-  # release is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build takes, and pulled
-  # with GHCR_TOKEN alone: the pull credential goes into every environment (D-55), so it needs
-  # `read:packages` and nothing more.
-  defp from_release(opts, github_token) do
+  # release is read with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else the GitHub CLI's token,
+  # since eh-os is private, and pulled with GHCR_TOKEN alone: the pull credential goes into every
+  # environment (D-55), so it needs `read:packages` and nothing more. CI's Cluster job gives it
+  # its job token, which also holds `actions: write` (D-197).
+  defp from_release(opts, runner) do
     case Keyword.get(opts, :from_release) do
       nil ->
         {:ok, nil}
 
       version ->
-        release_and_credential(version, opts, github_token)
+        release_and_credential(version, opts, runner)
     end
   end
 
-  defp release_and_credential(version, opts, github_token) do
+  defp release_and_credential(version, opts, runner) do
     env = Keyword.get(opts, :env, &System.get_env/1)
-    release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
 
     # ehos_platform 0.10.0's Traefik reads no route an EHOS before 0.17.0 keeps (#846), so
     # such a release is refused here, before anything is installed.
     with {:ok, credential} <- ghcr_credential(env),
+         {:ok, release_token} <- release_token(env, runner),
          {:ok, release} <- find_release(version, release_token, opts),
          :ok <- EhosPlatform.Install.traefik_serves(%{"version" => release.version}),
          do: {:ok, {release, credential}}
@@ -272,6 +307,19 @@ defmodule Ehos.Dev.Cluster do
       result ->
         result
     end
+  end
+
+  defp release_token(env, runner) do
+    token =
+      present(env.("EHOS_RELEASE_TOKEN")) || present(env.("GITHUB_TOKEN")) || gh_token(runner)
+
+    if token,
+      do: {:ok, token},
+      else:
+        {:error,
+         "--from-release reads EHOS's release from EmpoweredHouse/eh-os, which is private. " <>
+           "Set EHOS_RELEASE_TOKEN to a GitHub token that reads it, or sign in with " <>
+           "`gh auth login`"}
   end
 
   defp ghcr_credential(env) do
@@ -325,10 +373,14 @@ defmodule Ehos.Dev.Cluster do
 
   defp install_release({release, {username, token}}, cluster, target, opts) do
     ca_file = Keyword.get_lazy(opts, :ca_file, &ca_file/0)
-    target.progress.("Installing EHOS #{release.version}, which the build will upgrade")
+    target.progress.({:step, "Installing EHOS #{release.version}, which the build will upgrade"})
 
+    values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end)
+
+    # The release is given the same values as the build, so the upgrade does not restart `shared`.
     with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
          :ok <- write_ca_certificate(cluster, target.runner, ca_file),
+         :ok <- write_values(values_file, target.runner, outside_dir(opts)),
          # The release's chart; the modules stay the checkout's, which nothing here reads.
          :ok <-
            Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
@@ -344,7 +396,8 @@ defmodule Ehos.Dev.Cluster do
                "image" => release.image,
                "chart" => release.chart
              },
-             registry_auth: {username, token}
+             registry_auth: {username, token},
+             values_files: [values_file]
            ) do
       invite_administrator(target)
     end
@@ -354,7 +407,7 @@ defmodule Ehos.Dev.Cluster do
   # first person, with the one-time link it prints kept out of the output, which a failure would
   # show in CI's log.
   defp invite_administrator(target) do
-    target.progress.("Inviting #{@administrator} into it")
+    target.progress.({:step, "Inviting #{@administrator} into it"})
 
     script = """
     {:ok, discarded} = StringIO.open("")
@@ -388,21 +441,16 @@ defmodule Ehos.Dev.Cluster do
     ca_file = Keyword.get_lazy(opts, :ca_file, &ca_file/0)
 
     with :ok <- require_cluster(cluster, runner),
-         {:ok, token} <- github_token(opts, runner),
-         {:ok, digest} <-
-           build_ehos(
-             cluster,
-             runner,
-             progress,
-             token,
-             Keyword.get_lazy(opts, :secret_dir, fn -> Ehos.Dev.path(@secret_dir) end)
-           ),
+         {:ok, digest} <- build_ehos(cluster, runner, progress),
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
          target = target(cluster, runner, progress),
          # A cluster that cannot say stops the deploy, rather than leaving environments without
          # the credential (ehos-tools#174).
          {:ok, pull_credential?} <- Install.pull_credential(target),
+         values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
+         :ok <- write_values(values_file, runner, outside_dir(opts)),
+         :ok <- nats_claims_current(target),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
@@ -414,11 +462,58 @@ defmodule Ehos.Dev.Cluster do
              installation: %{"name" => cluster.name, "provider" => "k3d"},
              # D-128: off unless turned on. The local cluster has it on at every deploy, whatever an
              # upgrade by hand set, since the cluster test of promotion proves the second person.
-             four_eyes: true
+             four_eyes: true,
+             values_files: [values_file]
            ) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
          "cluster's CA, in #{ca_file}"}
+    end
+  end
+
+  # #1976: EHOS 0.33.0 labelled the NATS server's claim template with the chart's version, which
+  # Kubernetes refuses to change, so no upgrade from it went through. The StatefulSet is deleted
+  # with its pods and volumes kept, and the chart makes it again with a template that keeps.
+  defp nats_claims_current(target) do
+    args =
+      Install.kubectl_args(target, [
+        "-n",
+        @namespace,
+        "get",
+        "statefulset",
+        @nats,
+        "--ignore-not-found",
+        "--output",
+        ~S(jsonpath=template-version={.spec.volumeClaimTemplates[0].metadata.labels.app\.kubernetes\.io/version})
+      ])
+
+    # kubectl's warnings share the output, so only the line it was asked for decides.
+    case target.runner.run("kubectl", args) do
+      {output, 0} -> if versioned?(output), do: nats_orphaned(target), else: :ok
+      answer -> failure("kubectl", answer)
+    end
+  end
+
+  defp versioned?(output),
+    do: Enum.any?(String.split(output, "\n"), &String.match?(&1, ~r/\Atemplate-version=\S/))
+
+  defp nats_orphaned(target) do
+    target.progress.({:step, "Making #{@nats} again, its pods and volumes kept (#1976)"})
+
+    args =
+      Install.kubectl_args(target, [
+        "-n",
+        @namespace,
+        "delete",
+        "statefulset",
+        @nats,
+        "--cascade=orphan",
+        "--ignore-not-found"
+      ])
+
+    case target.runner.run("kubectl", args) do
+      {_output, 0} -> :ok
+      answer -> failure("kubectl", answer)
     end
   end
 
@@ -427,7 +522,7 @@ defmodule Ehos.Dev.Cluster do
   (D-117) and no older k3s than `deploy/k3d/ehos.yaml` pins (D-148), or what to do instead; what kubectl answers when it cannot ask the cluster.
   Same options as `up/1`.
   """
-  @spec require_cluster(keyword()) :: :ok | {:error, String.t()}
+  @spec require_cluster(keyword()) :: :ok | {:error, EhosPlatform.Failure.message()}
   def require_cluster(opts) do
     {cluster, runner, _progress} = setup(opts)
     require_cluster(cluster, runner)
@@ -450,7 +545,7 @@ defmodule Ehos.Dev.Cluster do
 
       :present ->
         if confirm.(consequences(cluster)),
-          do: delete(cluster, runner, progress),
+          do: delete(cluster, runner, progress, outside_dir(opts)),
           else:
             {:error,
              "The cluster #{cluster.name} is kept. Run `mix ehos.cluster down --yes` to delete " <>
@@ -461,10 +556,12 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp delete(cluster, runner, progress) do
-    progress.("Deleting the cluster #{cluster.name}")
-
-    with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", config_file()]) do
+  defp delete(cluster, runner, progress, outside_dir) do
+    progress.({:step, "Deleting the cluster #{cluster.name}"})
+    # Its stand-in for a database outside the installation is on the cluster's network.
+    with :ok <- OutsideDatabase.remove(runner),
+         :ok <- run(runner, "k3d", ["cluster", "delete", "--config", config_file()]),
+         :ok <- OutsideDatabase.forget(outside_dir) do
       {:ok, "The cluster #{cluster.name} and its registry are deleted"}
     end
   end
@@ -591,18 +688,18 @@ defmodule Ehos.Dev.Cluster do
       |> parse_config()
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    progress = Keyword.get(opts, :progress, fn _event -> :ok end)
     {cluster, runner, progress}
   end
 
   defp create(cluster, runner, progress, port_free?) do
     if exists?(cluster, runner) do
-      progress.("The cluster #{cluster.name} exists; keeping it")
+      progress.({:step, "The cluster #{cluster.name} exists; keeping it"})
       require_https(cluster, runner)
     else
       case Enum.reject([cluster.https_port, cluster.registry_port], port_free?) do
         [] ->
-          progress.("Creating the cluster #{cluster.name} (#{@config_file})")
+          progress.({:step, "Creating the cluster #{cluster.name} (#{@config_file})"})
           run(runner, "k3d", ["cluster", "create", "--config", config_file()])
 
         [taken | _] ->
@@ -612,6 +709,80 @@ defmodule Ehos.Dev.Cluster do
       end
     end
   end
+
+  # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
+  # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's
+  # container gets when it asks for none. Helm replaces a list whole, so the file repeats every
+  # instance and every LimitRange item, read from the checkout's chart, whose images Renovate
+  # keeps; it merges a map, so the keeper's and the gateway's other resources and the environments'
+  # other settings stay the chart's. It is JSON, which Helm reads as YAML. The path is
+  # `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input from
+  # a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_values(path, runner, outside_dir) do
+    # D-170: the stand-in for a database outside the installation stays listed once
+    # `mix ehos.cluster outside-database` listed it, since Helm replaces the list whole.
+    with {:ok, listed} <- OutsideDatabase.listed_values(runner, outside_dir) do
+      write_values(path, get_in(listed || %{}, ["dataResources"]) || %{})
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_values(path, outside) do
+    chart = Ehos.Dev.path(@chart_values) |> YamlElixir.read_from_file!()
+
+    instances =
+      chart
+      |> get_in(["dataResources", "postgres"])
+      |> Enum.map(&sized_for_tests/1)
+
+    File.mkdir_p!(Path.dirname(path))
+
+    values = %{
+      "dataResources" => Map.put(outside, "postgres", instances),
+      "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
+      "gateway" => %{"resources" => %{"requests" => %{"cpu" => @gateway_cpu}}},
+      # The NATS tests run `bin/ehos eval` in the operator's container, a second VM beside the
+      # operator's, which together passed the chart's 256 MiB and had the container killed (#1951).
+      "operator" => %{"resources" => %{"limits" => %{"memory" => "512Mi"}}},
+      # D-206: events between applications are off by default until they are complete; the
+      # cluster tests run the NATS server, on a volume smaller than the chart's, with streams of
+      # 8 MiB, so the many ephemeral environments the tests make at once fit it.
+      "events" => %{
+        "enabled" => true,
+        "nats" => %{"storageSize" => "1Gi"},
+        "streams" => %{"maxBytes" => 8_388_608}
+      },
+      "environments" => %{
+        "limits" => small_requests(get_in(chart, ["environments", "limits"])),
+        "ephemeral" => %{
+          "limits" => small_requests(get_in(chart, ["environments", "ephemeral", "limits"]))
+        }
+      }
+    }
+
+    File.write!(path, Jason.encode!(values))
+  end
+
+  defp outside_dir(opts),
+    do: Keyword.get_lazy(opts, :outside_database_dir, &OutsideDatabase.dir/0)
+
+  # A LimitRange's items, as the chart gives them, with a container's default CPU request made
+  # small; Helm replaces a list whole, so each item is repeated.
+  defp small_requests(limits) do
+    Enum.map(limits, fn item ->
+      put_in(item, [Access.key("defaultRequest", %{}), "cpu"], @environment_cpu)
+    end)
+  end
+
+  defp sized_for_tests(%{"name" => "shared"} = instance) do
+    instance
+    |> Map.update("parameters", @shared_parameters, &Map.merge(&1, @shared_parameters))
+    |> Map.put("sessionConnections", @shared_sessions)
+    |> put_in([Access.key("resources", %{}), Access.key("limits", %{}), "memory"], @shared_memory)
+  end
+
+  defp sized_for_tests(instance), do: instance
 
   # The path is `_build/k3d/ca.crt` or the `:ca_file` a caller of this module passes, never
   # input from a request; this module runs only in `mix ehos.cluster` and its tests.
@@ -656,34 +827,12 @@ defmodule Ehos.Dev.Cluster do
       progress: progress
     }
 
-  # D-72: the Dockerfile reads the token from the build secret `github_token`. It is handed to
-  # `docker build` as a file only this user may read, never as an argument, and deleted after the
-  # build. The file is in the project's `_build`, which is this user's and outside the image's
-  # build context: in a shared temporary directory, another user could name the path first.
-  # The token is taken out of whatever the build printed, which a failure shows.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp build_ehos(cluster, runner, progress, token, dir) do
-    File.mkdir_p!(dir)
-    File.chmod!(dir, 0o700)
-    secret = Path.join(dir, "github_token")
-    _ = File.rm(secret)
-    File.touch!(secret)
-    File.chmod!(secret, 0o600)
-    File.write!(secret, token)
-
-    try do
-      case build_and_push(cluster, "ehos", Ehos.Dev.path("."),
-             runner: runner,
-             progress: progress,
-             secrets: ["id=github_token,src=#{secret}"],
-             build_args: commit_args(runner, progress)
-           ) do
-        {:error, message} -> {:error, String.replace(message, token, "[the GitHub token]")}
-        ok -> ok
-      end
-    after
-      _ = File.rm(secret)
-    end
+  defp build_ehos(cluster, runner, progress) do
+    build_and_push(cluster, "ehos", Ehos.Dev.path("."),
+      runner: runner,
+      progress: progress,
+      build_args: commit_args(runner, progress)
+    )
   end
 
   # D-91: the image says the commit it is built from, as CI's images do, so `GET /api/v1` and
@@ -700,31 +849,16 @@ defmodule Ehos.Dev.Cluster do
       ["EHOS_COMMIT=#{head}"]
     else
       {:status, {_changes, 0}} ->
-        progress.("The checkout has changes, so the image names no commit")
+        progress.({:step, "The checkout has changes, so the image names no commit"})
         []
 
       _git_failed ->
-        progress.("git did not say which commit the checkout is, so the image names no commit")
+        progress.(
+          {:step, "git did not say which commit the checkout is, so the image names no commit"}
+        )
+
         []
     end
-  end
-
-  defp github_token(opts, runner) do
-    token =
-      case Keyword.get_lazy(opts, :github_token, fn -> System.get_env("GITHUB_TOKEN") end) do
-        nil -> gh_token(runner)
-        # A value from a file of variables may end with a newline, which the build would send.
-        token -> if String.trim(token) == "", do: gh_token(runner), else: String.trim(token)
-      end
-
-    if token,
-      do: {:ok, token},
-      else:
-        {:error,
-         "Building EHOS's image needs a GitHub token that may read EmpoweredHouse/ehos-tools " <>
-           "and EmpoweredHouse/eh-os-contract, where ehos_design (D-72) and " <>
-           "eh_os_contract_graph (D-123) come from. Set GITHUB_TOKEN, or sign in with " <>
-           "`gh auth login`"}
   end
 
   # The runner merges stderr into the output, so a warning of gh's may come before or after the
@@ -748,26 +882,25 @@ defmodule Ehos.Dev.Cluster do
   registry. Returns its digest, by which the cluster pulls it as
   `<registry>:<port>/<name>@<digest>`.
 
-  Options: `:runner` and `:progress`, as for `up/1`, `:secrets`, each passed to `docker build`
-  as a `--secret`, and `:build_args`, each `NAME=value` passed as a `--build-arg`.
+  Options: `:runner` and `:progress`, as for `up/1`, and `:build_args`, each `NAME=value` passed
+  as a `--build-arg`.
   """
   @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()}
   def build_and_push(%__MODULE__{} = cluster, name, context, opts) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    progress = Keyword.get(opts, :progress, fn _event -> :ok end)
 
     # Pushed through the registry's port on this machine; the cluster pulls it by the registry's
     # own name (deploy/k3d/ehos.yaml).
     tag = "localhost:#{cluster.registry_port}/#{name}:dev"
-    progress.("Building the image #{tag}")
+    progress.({:step, "Building the image #{tag}"})
 
-    secrets = opts |> Keyword.get(:secrets, []) |> Enum.flat_map(&["--secret", &1])
     build_args = opts |> Keyword.get(:build_args, []) |> Enum.flat_map(&["--build-arg", &1])
 
     with :ok <-
-           run(runner, "docker", ["build", "--tag", tag | secrets ++ build_args] ++ [context]) do
-      progress.("Pushing it to the cluster's registry")
+           run(runner, "docker", ["build", "--tag", tag | build_args] ++ [context]) do
+      progress.({:step, "Pushing it to the cluster's registry"})
       pushed_digest(runner, tag)
     end
   end
@@ -938,7 +1071,7 @@ defmodule Ehos.Dev.Cluster do
   Runs `kubectl` against the cluster's own context with `args`, through `runner`. `:ok`, or the
   error with kubectl's output.
   """
-  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, String.t()}
+  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, EhosPlatform.Failure.message()}
   def kubectl(%__MODULE__{} = cluster, runner, args),
     do: Install.kubectl(target(cluster, runner, &Install.quiet/1), args)
 

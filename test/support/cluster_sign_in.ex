@@ -19,8 +19,8 @@ defmodule Ehos.ClusterSignIn do
   # ehos-ledger's CI on 702b80d (run 39503473425, EmpoweredHouse/ehos-ledger#11) pushed this index,
   # whose pages grant and revoke a role under the person's rule.
   @ledger "ghcr.io/empoweredhouse/ehos-ledger@sha256:e1efae4130afe63adc2e1d5d313d022971071210f17c1c2c0801e0ed98d1dbfb"
-  # journal's: the image from before eh_os_contract_auth refused to start under an application
-  # name other than its domain's (eh-os-contract #180), which ledger's image now does.
+  # journal's: the image from before ehos_contract_auth refused to start under an application
+  # name other than its domain's (ehos_contract #180), which ledger's image now does.
   @journal "ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c"
 
   @doc "The production environment both are deployed to."

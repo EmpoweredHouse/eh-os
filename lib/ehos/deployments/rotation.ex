@@ -11,6 +11,7 @@ defmodule Ehos.Deployments.Rotation do
   alias Ehos.Environments.Environment
   alias Ehos.Landscape
   alias Ehos.Repo
+  alias Ehos.Resources
   alias Ehos.Secrets
   alias Ehos.Secrets.Secret
 
@@ -165,16 +166,38 @@ defmodule Ehos.Deployments.Rotation do
     application = %Application{id: latest.application_id}
     {pinned, unpinned} = Enum.split_with(latest.spec["secrets"] || [], & &1["pinned"])
     declared = for secret <- unpinned, do: %EhosYaml.Secret{name: secret["name"]}
+    bound = data_as_bound(latest)
 
     with {:ok, resolved} <- Secrets.resolve(application, environment, declared, opts),
-         spec = Cluster.put_secrets(latest.spec, Enum.map(pinned, &kept_secret/1) ++ resolved),
-         true <- spec != latest.spec,
+         spec = Cluster.put_secrets(bound, Enum.map(pinned, &kept_secret/1) ++ resolved),
+         true <- spec != bound,
          false <- tried?(latest, spec) do
       {:ok, spec}
     else
       _nothing -> :unchanged
     end
   end
+
+  # D-170 (#1743): whether the data was ready is read from the binding again, as a deployment's
+  # claim reads it, and not copied from `latest`. "Start again without data" may have forgotten it
+  # since, and a rotation that still said it would wait for data that is gone; and `latest`, the
+  # first deployment, may not have said it, which its activation has recorded since, and a rotation
+  # that did not say it would make an empty schema where the data is gone. Data dropped with its
+  # deployment is never said ready (Cluster.put_data/4). Under the lock that forgetting it takes.
+  # D-196: and where the register says the data is, into every spec with data.
+  defp data_as_bound(%Deployment{spec: %{"data" => %{"reclaim" => _drops} = data} = spec}),
+    do: Map.put(spec, "data", Resources.located(data))
+
+  defp data_as_bound(%Deployment{spec: %{"data" => %{"schema" => schema} = data} = spec} = latest) do
+    data =
+      if Resources.data_ready?(latest.application_id, latest.environment_id, schema),
+        do: Map.put(data, "ready", true),
+        else: Map.delete(data, "ready")
+
+    Map.put(spec, "data", Resources.located(data))
+  end
+
+  defp data_as_bound(%Deployment{spec: spec}), do: spec
 
   defp kept_secret(secret),
     do: %{
@@ -223,6 +246,16 @@ defmodule Ehos.Deployments.Rotation do
 
     Audit.decide(scope, "deployment.rotate", entry, fn ->
       deployment = rotation(latest, spec)
+
+      # D-149: a rotation rolls the workload out again, so the database sessions there end first.
+      :ok =
+        Ehos.DataAccess.end_for_deployment(
+          scope,
+          deployment.application_id,
+          deployment.environment_id,
+          deployment.id
+        )
+
       {:ok, deployment, details: %{"deployment_id" => deployment.id}}
     end)
   end
@@ -261,7 +294,9 @@ defmodule Ehos.Deployments.Rotation do
         # deployer it replaces, whom four eyes compares an approver with, and the identity a
         # pipeline deployed it through (D-110). Whoever set the secret is in `secret.set`'s record.
         deployed_by_id: latest.deployed_by_id,
-        deployed_through_id: latest.deployed_through_id
+        deployed_through_id: latest.deployed_through_id,
+        # D-188: a utility service's copy in a preview stays the template's.
+        from_template_id: latest.from_template_id
       })
 
     :ok = Landscape.carry(latest, deployment)

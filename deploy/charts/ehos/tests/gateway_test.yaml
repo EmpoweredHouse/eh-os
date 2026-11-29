@@ -1,0 +1,405 @@
+suite: the data gateway (D-149, D-179)
+templates:
+  - templates/gateway.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+tests:
+  - it: runs the image as the gateway in ehos-system, with only a token for the internal listener
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: ehos-gateway
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].env[0]
+          value:
+            name: EHOS_ROLE
+            value: gateway
+      - equal:
+          path: spec.template.spec.containers[0].env[2].name
+          value: EHOS_GATEWAY
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[2].value
+          pattern: '"governance":"https://ehos-governance.ehos-system.svc:4444"'
+      # D-194: every instance through the data relay.
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[2].value
+          pattern: '"relay":"ehos-relay.ehos-data.svc","relayPort":5433'
+      - equal:
+          path: spec.template.spec.volumes[1].projected.sources
+          value:
+            - serviceAccountToken:
+                audience: ehos-governance-internal
+                path: token
+                expirationSeconds: 3600
+      - equal:
+          path: spec.template.spec.volumes[2].secret
+          value:
+            secretName: ehos-gateway-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: has a service account bound to no role, with no token mounted by default
+    documentSelector:
+      path: kind
+      value: ServiceAccount
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: certifies data.<host> from the gateway CA, never from an ACME or the console's issuer
+    documentSelector:
+      path: metadata.name
+      value: ehos-gateway-tls
+    asserts:
+      - equal:
+          path: spec
+          value:
+            secretName: ehos-gateway-tls
+            dnsNames: [data.ehos.example.com]
+            usages: [server auth]
+            privateKey:
+              algorithm: ECDSA
+              size: 256
+            issuerRef:
+              name: ehos-gateway
+              kind: Issuer
+              group: cert-manager.io
+
+  - it: keeps the gateway CA's key when it renews it, and keeps the CA on uninstall
+    documentSelector:
+      path: metadata.name
+      value: ehos-gateway-ca
+    asserts:
+      - equal:
+          path: spec.privateKey.rotationPolicy
+          value: Never
+      - equal:
+          path: spec.isCA
+          value: true
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: passes data.<host> through by SNI with a PROXY header, as the console's address
+    documentSelector:
+      path: kind
+      value: IngressRouteTCP
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            entryPoints: [websecure]
+            routes:
+              - match: HostSNI(`data.ehos.example.com`)
+                services:
+                  - name: ehos-gateway
+                    port: tunnels
+                    serversTransport: ehos-gateway
+            tls:
+              passthrough: true
+
+  - it: admits only the ingress controller, and reaches only DNS, the internal listener and the relay
+    documentSelector:
+      path: metadata.name
+      value: ehos-gateway-network
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - port: 8443
+              protocol: TCP
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: ehos-ingress
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: governance
+            ports:
+              - port: 4444
+                protocol: TCP
+      # D-194: the data relay's pods in ehos-data, never an instance's.
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-data
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: relay
+            ports:
+              - port: 5433
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+
+  - it: admits the gateway alone to the internal listener
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-internal-ingress
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: gateway
+              ports:
+                - port: 4444
+                  protocol: TCP
+
+  - it: issues nothing but its two certificates from the gateway CA
+    documentSelector:
+      path: spec.variables[0].name
+      value: gateway
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "'ehos-gateway-tls' &&\\s+object.spec.\\?dnsNames.orValue\\(\\[\\]\\).size\\(\\) == 1 &&\\s+object.spec.dnsNames\\[0\\].startsWith\\('data.'\\)\\)"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "== \\['ehos-governance.ehos-system.svc'\\]"
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: issuers.cert-manager.io/ehos-system.ehos-gateway
+
+  # #1673: a move to another host changes the host and the gateway's certificate in one upgrade.
+  # Helm applies the certificate before any admission policy, and a ConfigMap before both, so the
+  # host is read from a ConfigMap and no policy's text names it.
+  - it: reads the gateway's host from a ConfigMap, which no policy's text names
+    set:
+      governance.host: ehos-moved.example.com
+    asserts:
+      - notMatchRegex:
+          path: spec.variables[0].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
+          path: spec.validations[1].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
+          path: spec.validations[2].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-ca-issuance
+          matchMany: true
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: ehos-moved
+        documentSelector:
+          path: spec.paramKind.kind
+          value: ConfigMap
+      - isKind:
+          of: ConfigMap
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-host
+      - equal:
+          path: data
+          value:
+            host: data.ehos-moved.example.com
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-host
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+        documentSelector:
+          path: metadata.name
+          value: ehos-gateway-host
+
+  - it: holds the gateway's certificate to the ConfigMap's host, in ehos-system alone
+    documentSelector:
+      path: spec.paramKind.kind
+      value: ConfigMap
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-gateway-ca-host
+      - equal:
+          path: spec.paramKind
+          value:
+            apiVersion: v1
+            kind: ConfigMap
+      - equal:
+          path: spec.matchConstraints.namespaceSelector
+          value:
+            matchLabels:
+              kubernetes.io/metadata.name: ehos-system
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: ["cert-manager.io"]
+              apiVersions: ["*"]
+              resources: ["certificates"]
+              resourceNames: ["ehos-gateway-tls"]
+              operations: ["CREATE", "UPDATE"]
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "object.spec.issuerRef.name != 'ehos-gateway' \\|\\|\\s+object.spec.issuerRef.\\?kind.orValue\\('Issuer'\\) != 'Issuer' \\|\\|\\s+!\\(object.spec.issuerRef.\\?group.orValue\\(''\\) in \\['', 'cert-manager.io'\\]\\) \\|\\|"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "params.\\?data.\\?host.orValue\\(''\\) != '' &&"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "object.metadata.name != 'ehos-gateway-tls' \\|\\|"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "object.spec.\\?dnsNames.orValue\\(\\[\\]\\) == \\[params.data.host\\]"
+
+  - it: binds that policy to the ConfigMap, and refuses when it is missing
+    documentSelector:
+      path: spec.policyName
+      value: ehos-gateway-ca-host
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicyBinding
+      - equal:
+          path: spec.paramRef
+          value:
+            name: ehos-gateway-host
+            namespace: ehos-system
+            parameterNotFoundAction: Deny
+      - equal:
+          path: spec.validationActions
+          value: ["Deny"]
+
+  - it: renders nothing when turned off, or where the console's TLS is not the governance plane's
+    set:
+      gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses more tunnels a pod than a check can carry
+    set:
+      gateway.maxTunnels: 2001
+    asserts:
+      - failedTemplate:
+          errorPattern: "gateway.maxTunnels must be from 1 to 2000"
+
+  - it: pauses before it stops, and bounds each probe
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
+          value: 1
+
+  # #1980: on a node of 2 CPUs the release took 74 seconds to boot during an upgrade.
+  - it: gives the release 180 seconds to boot before the startup probe kills it
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 1
+
+  # #1984: on 2 CPUs beside about 1 CPU of busy requests, 10m booted in 95 to 196 seconds, 50m in
+  # 53 to 127, and 100m in 26 to 54, well inside the startup probe's 180.
+  - it: asks for 100m of CPU, its share of a busy node while it boots
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 100m
+
+  - it: runs with the chart's defaults when an upgrade reuses values from before the gateway
+    set:
+      gateway: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 100m
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[2].value
+          pattern: '"maxTunnels":500'
+
+  - it: renders nothing without the console's TLS
+    set:
+      governance.ingress.tls.secretName: null
+    asserts:
+      - hasDocuments:
+          count: 0

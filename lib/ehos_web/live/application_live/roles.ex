@@ -27,13 +27,27 @@ defmodule EhosWeb.ApplicationLive.Roles do
       id="versions-tab"
       class="space-y-8"
     >
-      <p id="roles-explained" class="text-sm">
+      <p :if={@application.kind == :application} id="roles-explained" class="text-sm">
         A role is a set of capabilities that a person gets through a role binding. The roles of {@application.name} come from its application manifest. A deployment puts its manifest
         in force in its environment.
       </p>
+      <%!-- D-175: a utility service offers no role; its versions are still kept. --%>
+      <p :if={@application.kind == :service} id="roles-explained" class="text-sm">
+        {@application.name} is a utility service. It has no contract, so its manifest offers no
+        role and no capability, and no person gets a role of it. EHOS keeps each version of its
+        manifest. A deployment puts its manifest in force in its environment.
+      </p>
 
-      <.section id="roles-in-force" title="Roles in force in each environment">
-        <:description>
+      <.section
+        id="roles-in-force"
+        title={
+          if(@application.kind == :service,
+            do: "Versions in force in each environment",
+            else: "Roles in force in each environment"
+          )
+        }
+      >
+        <:description :if={@application.kind == :application}>
           If a person gets a refusal, find the version in force in their environment. Then compare
           the capabilities of their role in that version with what the application asks for.
         </:description>
@@ -59,7 +73,13 @@ defmodule EhosWeb.ApplicationLive.Roles do
         </.table>
       </.section>
 
-      <.section id="all-versions" title="All versions of the roles" explained="versions-explained">
+      <.section
+        id="all-versions"
+        title={
+          if(@application.kind == :service, do: "All versions", else: "All versions of the roles")
+        }
+        explained="versions-explained"
+      >
         <:description>
           EHOS keeps each version that {@application.name} submitted, newest first. Each row
           shows what changed from the version before it.
@@ -239,9 +259,25 @@ defmodule EhosWeb.ApplicationLive.Roles do
       <li :if={@changes.egress_removed != []} class="egress-removed">
         Hosts removed: <.host_list hosts={@changes.egress_removed} />
       </li>
+      <li :if={@changes.publications_added != []} class="publications-added">
+        Events published added: <.host_list hosts={@changes.publications_added} />
+      </li>
+      <li :if={@changes.publications_removed != []} class="publications-removed">
+        Events published removed: <.host_list hosts={@changes.publications_removed} />
+      </li>
+      <li :for={change <- @changes.publications_changed} class="publication-changed">
+        Event published that changes:
+        <span class="font-mono text-[12.5px] text-fg">{change.name}</span>
+      </li>
+      <li :if={@changes.subscriptions_added != []} class="subscriptions-added">
+        Events subscribed to added: <.host_list hosts={@changes.subscriptions_added} />
+      </li>
+      <li :if={@changes.subscriptions_removed != []} class="subscriptions-removed">
+        Events subscribed to removed: <.host_list hosts={@changes.subscriptions_removed} />
+      </li>
       <li :if={Enum.all?(@changes, fn {_key, changed} -> changed == [] end)} class="unchanged">
-        This version adds or removes no role, capability, grant rule or host outside the
-        installation. No role gains or loses a capability. A label, a kind or the principals of a
+        This version adds or removes no role, capability, grant rule, host outside the
+        installation or event. No role gains or loses a capability. A label, a kind or the principals of a
         capability can still change. <code>ehosctl apps review</code> shows these changes.
       </li>
     </ul>

@@ -17,6 +17,15 @@ bounded by the roles in operator.yaml.
 {{- $data := include "ehos.dataNamespace" . -}}
 {{- $addresses := include "ehos.addressesNamespace" . -}}
 {{- $egress := include "ehos.egressNamespace" . -}}
+{{- $bus := include "ehos.busNamespace" . -}}
+{{- /* D-206: the NATS server's pods, which a bus proxy's rule names. */ -}}
+{{- $natsLabels := include "ehos.selectorLabels" (dict "context" . "component" "nats") | fromYaml -}}
+{{- /* DNS's ports, each as "<port>/<protocol>": CEL takes no map literal whose values differ in
+type, so a rule's ports are compared as these strings (#1969). */ -}}
+{{- $dnsPorts := list -}}
+{{- range ((include "ehos.environmentSettings" . | fromJson).dns.ports) -}}
+{{- $dnsPorts = append $dnsPorts (printf "%v/%s" .port (.protocol | default "TCP")) -}}
+{{- end -}}
 {{- /* D-135 (#918): the ranges a proxy's rule leaves out of every public address, as the
 governance plane's proxy's does. */ -}}
 {{- $private := (index (include "ehos.publicAddresses" . | fromYamlArray) 0).ipBlock.except -}}
@@ -26,6 +35,45 @@ a CEL string, so each backslash of the pattern is written twice; "" when none is
 {{- $allowed := include "ehos.allowedDomainsPattern" . | replace "\\" "\\\\" -}}
 {{- /* D-117: an address's Ingress carries the installation's class as Traefik's annotation. */ -}}
 {{- $addressAnnotations := deepCopy $ingress.annotations -}}
+{{- /* D-170: for each database outside the installation, the variables its check Job sets, in the
+order Ehos.Operator.ResourceCheckJob sets them, from the chart's values alone, each as one string:
+NAME=value, or NAME:secret/key for a key of a Secret. Kubernetes' CEL takes a literal whose values
+are of one type. No value holds a quote: the chart's checks of each entry refuse one. */ -}}
+{{- $checks := dict -}}
+{{- $provisions := dict -}}
+{{- $databaseRoles := (include "ehos.environmentSettings" . | fromJson).databaseRoles -}}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
+{{- $secret := .managingRoleSecret -}}
+{{- $env := list
+      "EHOS_ROLE=operator"
+      (printf "PGHOST=%s" .host)
+      (printf "PGPORT=%d" (int .port))
+      (printf "PGDATABASE=%s" .database)
+      (printf "PGUSER:%s/username" $secret)
+      (printf "PGPASSWORD:%s/password" $secret)
+      "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt"
+      (printf "EHOS_RESOURCE_VERSION=%d" (int .version)) -}}
+{{- with .administratorRole -}}
+{{- $env = append $env (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
+{{- end -}}
+{{- $_ := set $checks .name $env -}}
+{{- /* D-170: and the variables its provisioning Job sets from the chart's values, before the four
+of the binding's own, which the policy holds to their patterns. */ -}}
+{{- $provision := list
+      "EHOS_ROLE=operator"
+      (printf "PGHOST=%s" .host)
+      (printf "PGPORT=%d" (int .port))
+      (printf "PGDATABASE=%s" .database)
+      (printf "PGUSER:%s/username" $secret)
+      (printf "PGPASSWORD:%s/password" $secret)
+      "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt" -}}
+{{- with .administratorRole -}}
+{{- $provision = append $provision (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
+{{- end -}}
+{{- $provision = append $provision (printf "EHOS_OWNER_CONNECTION_LIMIT=%d" (int $databaseRoles.ownerConnectionLimit)) -}}
+{{- $provision = append $provision (printf "EHOS_RUNTIME_CONNECTION_LIMIT=%d" (int $databaseRoles.runtimeConnectionLimit)) -}}
+{{- $_ := set $provisions .name $provision -}}
+{{- end -}}
 {{- if $ingress.className }}
 {{- $_ := set $addressAnnotations "kubernetes.io/ingress.class" $ingress.className -}}
 {{- end }}
@@ -78,6 +126,161 @@ spec:
     # objects there, its deny-by-default among them, are never the operator's to change.
     - name: proxyLabels
       expression: "request.operation == 'DELETE' ? variables.oldLabels : variables.newLabels"
+    # D-170: each database outside the installation the chart lists, by name, with the variables
+    # its check Job sets, each as NAME=value or NAME:secret/key.
+    - name: checks
+      expression: {{ $checks | toJson | squote }}
+    # D-170: each database outside the installation the chart lists, by name, with the variables
+    # its provisioning Job sets from the chart's values, each as NAME=value or NAME:secret/key.
+    - name: provisions
+      expression: {{ $provisions | toJson | squote }}
+    # The resource a Job in ehos-data says it checks, or provisions on, by its one label.
+    - name: checkName
+      expression: >-
+        variables.newLabels[?'ehos.empowered.house/resource-check'].orValue('')
+    - name: provisionName
+      expression: >-
+        variables.newLabels[?'ehos.empowered.house/resource-provision'].orValue('')
+    - name: dataJobLabel
+      expression: >-
+        variables.checkName != '' ? 'ehos.empowered.house/resource-check' : 'ehos.empowered.house/resource-provision'
+    - name: dataJobName
+      expression: "variables.checkName != '' ? variables.checkName : variables.provisionName"
+    - name: dataJobCommand
+      expression: >-
+        ['/app/bin/ehos', 'eval',
+         variables.checkName != '' ? 'Ehos.Operator.ResourceCheck.run()' : 'Ehos.Operator.Provision.run()']
+    # The container's variables, each as one string: NAME=value, or NAME:secret/key.
+    - name: dataJobEnv
+      expression: >-
+        object.spec.template.spec.containers[0].?env.orValue([]).map(variable,
+          !has(variable.valueFrom) ? variable.name + '=' + variable.?value.orValue('') :
+          has(variable.valueFrom.secretKeyRef) && !has(variable.valueFrom.secretKeyRef.optional) ?
+            variable.name + ':' + variable.valueFrom.secretKeyRef.?name.orValue('') + '/' +
+              variable.valueFrom.secretKeyRef.key :
+          variable.name + ':')
+    # D-170: a provisioning Job's binding, from the two variables after the chart's: an
+    # application's name and an environment's, each a DNS label, whose two roles' passwords are the
+    # Secrets the operator names after them, and nothing else.
+    - name: provisionAt
+      expression: "variables.provisions[?variables.provisionName].orValue([]).size()"
+    - name: provisionApplication
+      expression: >-
+        variables.dataJobEnv.size() > variables.provisionAt &&
+        variables.dataJobEnv[variables.provisionAt].startsWith('EHOS_APPLICATION=') &&
+        variables.dataJobEnv[variables.provisionAt].substring(17).matches('^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$')
+          ? variables.dataJobEnv[variables.provisionAt].substring(17) : ''
+    - name: provisionEnvironment
+      expression: >-
+        variables.dataJobEnv.size() > variables.provisionAt + 1 &&
+        variables.dataJobEnv[variables.provisionAt + 1].startsWith('EHOS_ENVIRONMENT=') &&
+        variables.dataJobEnv[variables.provisionAt + 1].substring(17).matches('^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$')
+          ? variables.dataJobEnv[variables.provisionAt + 1].substring(17) : ''
+    # D-63: and their schema, ehos_<application>_<environment>, no longer than a name the operator
+    # writes: PostgreSQL would cut a longer one to 63 bytes.
+    - name: provisionBinding
+      expression: >-
+        variables.provisionApplication == '' || variables.provisionEnvironment == '' ||
+        ('ehos_' + variables.provisionApplication + '_' + variables.provisionEnvironment).size() > 57 ? ['-'] :
+        variables.provisions[?variables.provisionName].orValue(['-']) + [
+          'EHOS_APPLICATION=' + variables.provisionApplication,
+          'EHOS_ENVIRONMENT=' + variables.provisionEnvironment]
+    # D-170: after them, a provisioning's two passwords, each in the Secret named after the
+    # resource the Job's label names, the binding's application and its environment apart, which no
+    # binding on another resource or of other names collides into (D-198, D-202); then
+    # what the pass of the resource's check signed in with (#1720): a SHA-256 and a role's name, then
+    # whether the binding's data is dropped with its deployment and whether an earlier one had it
+    # ready, each only when set; or, for a removal, that it removes, and no password.
+    - name: provisionChecked
+      expression: >-
+        variables.dataJobEnv.size() > variables.provisionAt + 5 &&
+        variables.dataJobEnv[variables.provisionAt + 4].matches('^EHOS_CHECKED_CA_DIGEST=[0-9a-f]{64}$') &&
+        variables.dataJobEnv[variables.provisionAt + 5].matches('^EHOS_CHECKED_ROLE=.{1,256}$')
+          ? [variables.dataJobEnv[variables.provisionAt + 4], variables.dataJobEnv[variables.provisionAt + 5]]
+          : ['-']
+    - name: provisionPasswords
+      expression: >-
+        variables.provisionBinding + [
+          'EHOS_OWNER_PASSWORD:ehos-role-' + variables.provisionName + '.' +
+            variables.provisionApplication + '.' + variables.provisionEnvironment + '-owner/password',
+          'EHOS_RUNTIME_PASSWORD:ehos-role-' + variables.provisionName + '.' +
+            variables.provisionApplication + '.' + variables.provisionEnvironment + '-app/password'] + variables.provisionChecked
+    # Each list of variables a Job of its label may set, as Ehos.Operator.ResourceCheckJob and
+    # Ehos.Operator.ProvisionJob set them.
+    - name: dataJobVariables
+      expression: >-
+        variables.checkName != '' ? [variables.checks[?variables.checkName].orValue(['-'])] : [
+          variables.provisionPasswords,
+          variables.provisionPasswords + ['EHOS_RECLAIM=delete'],
+          variables.provisionPasswords + ['EHOS_DATA_READY=true'],
+          variables.provisionPasswords + ['EHOS_RECLAIM=delete', 'EHOS_DATA_READY=true'],
+          variables.provisionBinding + ['EHOS_ACTION=remove']]
+    # D-170: a Job there is the pod Ehos.Operator.ResourceCheckJob or Ehos.Operator.ProvisionJob
+    # makes, the whole of it: one pod, run once, within five minutes; EHOS's image and its one
+    # command for that Job, with no probe or hook that would run another; the variables it sets,
+    # from the chart's values for the resource its label names and, for a provisioning, the
+    # binding's names, its two roles' passwords, what the check's pass signed in with and, each
+    # only when set, that its data is dropped
+    # with its deployment and that an earlier one had it ready, or, for a removal, the binding's
+    # names and that it removes; with no other variable or argument; that
+    # resource's CA and a scratch directory, and no other volume; one container, no init
+    # container, no service account's token, no name of its own for a host, and no class or node
+    # of its choice; the pull credentials the keeper pulls with there, or none; the one label the
+    # chart's rule for that resource selects by, on the Job and on its pod, beside the labels the
+    # API server adds to a Job's pod before admission reads it.
+    - name: dataJob
+      expression: >-
+        variables.dataJobName in variables.checks &&
+        (variables.checkName == '' || variables.provisionName == '') &&
+        variables.newLabels == {variables.dataJobLabel: variables.dataJobName} &&
+        object.spec.template.metadata.?labels.orValue({})[?variables.dataJobLabel].orValue('') == variables.dataJobName &&
+        object.spec.template.metadata.labels.all(key,
+          key in [variables.dataJobLabel, 'batch.kubernetes.io/controller-uid',
+                  'batch.kubernetes.io/job-name', 'controller-uid', 'job-name']) &&
+        !has(object.spec.template.spec.initContainers) &&
+        !has(object.spec.template.spec.ephemeralContainers) &&
+        object.spec.?parallelism.orValue(1) == 1 && object.spec.?completions.orValue(1) == 1 &&
+        object.spec.?backoffLimit.orValue(6) == 0 &&
+        object.spec.?activeDeadlineSeconds.orValue(0) > 0 &&
+        object.spec.activeDeadlineSeconds <= 300 &&
+        object.spec.?completionMode.orValue('NonIndexed') == 'NonIndexed' &&
+        !has(object.spec.podFailurePolicy) && !has(object.spec.successPolicy) &&
+        !has(object.spec.template.spec.hostAliases) &&
+        !has(object.spec.template.spec.dnsConfig) &&
+        object.spec.template.spec.?dnsPolicy.orValue('ClusterFirst') == 'ClusterFirst' &&
+        !has(object.spec.template.spec.priorityClassName) &&
+        !has(object.spec.template.spec.runtimeClassName) &&
+        !has(object.spec.template.spec.nodeName) &&
+        !has(object.spec.template.spec.nodeSelector) &&
+        !has(object.spec.template.spec.affinity) &&
+        !has(object.spec.template.spec.tolerations) &&
+        !has(object.spec.template.spec.hostname) &&
+        !has(object.spec.template.spec.subdomain) &&
+        !has(object.spec.template.spec.shareProcessNamespace) &&
+        object.spec.template.spec.restartPolicy == 'Never' &&
+        object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+        object.spec.template.spec.?serviceAccountName.orValue('default') == 'default' &&
+        object.spec.template.spec.?imagePullSecrets.orValue([]).all(secret,
+          secret.name in {{ include "ehos.dataPullSecrets" . }}) &&
+        object.spec.template.spec.?volumes.orValue([]).size() == 2 &&
+        object.spec.template.spec.volumes.all(volume,
+          (volume.name == 'resource-ca' && has(volume.configMap) && !has(volume.configMap.items) &&
+           volume.configMap.name == 'ehos-data-ca-' + variables.dataJobName) ||
+          (volume.name == 'tmp' && has(volume.emptyDir))) &&
+        object.spec.template.spec.containers.size() == 1 &&
+        variables.dataJobVariables.exists(set, set == variables.dataJobEnv) &&
+        object.spec.template.spec.containers.all(container,
+          container.image == {{ include "ehos.image" . | squote }} &&
+          container.?command.orValue([]) == variables.dataJobCommand &&
+          !has(container.args) && !has(container.envFrom) &&
+          !has(container.lifecycle) && !has(container.livenessProbe) &&
+          !has(container.readinessProbe) && !has(container.startupProbe) &&
+          !has(container.workingDir) && !has(container.ports) &&
+          container.?volumeMounts.orValue([]).size() == 2 &&
+          container.volumeMounts.all(mount,
+            !has(mount.subPath) && !has(mount.subPathExpr) &&
+            ((mount.name == 'resource-ca' && mount.mountPath == '/etc/ehos/resource-ca') ||
+             (mount.name == 'tmp' && mount.mountPath == '/tmp'))))
     - name: proxyLabelled
       expression: >-
         (request.operation == 'CREATE' || (
@@ -86,6 +289,21 @@ spec:
         variables.oldLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'))) &&
         (request.operation == 'DELETE' || (
         variables.newLabels[?'app.kubernetes.io/component'].orValue('') == 'egress-proxy' &&
+        variables.newLabels[?'ehos.empowered.house/application'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$') &&
+        variables.newLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'))) &&
+        (request.operation != 'UPDATE' ||
+        ['app.kubernetes.io/component', 'ehos.empowered.house/application',
+         'ehos.empowered.house/environment'].all(key,
+          variables.oldLabels[?key].orValue('') == variables.newLabels[?key].orValue('')))
+    # D-206: the same of a bus proxy's object in ehos-bus.
+    - name: busProxyLabelled
+      expression: >-
+        (request.operation == 'CREATE' || (
+        variables.oldLabels[?'app.kubernetes.io/component'].orValue('') == 'bus-proxy' &&
+        variables.oldLabels[?'ehos.empowered.house/application'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$') &&
+        variables.oldLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'))) &&
+        (request.operation == 'DELETE' || (
+        variables.newLabels[?'app.kubernetes.io/component'].orValue('') == 'bus-proxy' &&
         variables.newLabels[?'ehos.empowered.house/application'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$') &&
         variables.newLabels[?'ehos.empowered.house/environment'].orValue('').matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'))) &&
         (request.operation != 'UPDATE' ||
@@ -101,10 +319,22 @@ spec:
         variables.managed ||
         (request.namespace == {{ $namespace | squote }} &&
          request.resource.group in ['ehos.empowered.house', 'coordination.k8s.io', 'events.k8s.io']) ||
+        {{- if .Values.events.enabled }}
+        (request.namespace == {{ $namespace | squote }} && request.?subResource.orValue('') == '' &&
+         request.resource.group == '' && request.resource.resource == 'secrets' &&
+         request.operation in ['CREATE', 'UPDATE'] &&
+         object.metadata.name in ['ehos-nats-keys', 'ehos-nats-config'] &&
+         object.?type.orValue('Opaque') == 'Opaque') ||
+        (request.namespace == {{ $namespace | squote }} && request.?subResource.orValue('') == '' &&
+         request.resource.group == '' && request.resource.resource == 'pods' &&
+         request.operation == 'DELETE' &&
+         request.name in ['ehos-nats-0', 'ehos-nats-1', 'ehos-nats-2']) ||
+        {{- end }}
         (request.namespace == {{ $data | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == 'postgresql.cnpg.io' &&
            request.resource.resource in ['databaseroles', 'databases']) ||
-          (request.resource.group == '' && request.resource.resource == 'secrets'))) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets') ||
+          (request.resource.group == 'batch' && request.resource.resource == 'jobs'))) ||
         (request.namespace == {{ $addresses | squote }} && request.?subResource.orValue('') == '' &&
          ((request.resource.group == '' && request.resource.resource == 'services') ||
           (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'ingresses'))) ||
@@ -115,13 +345,25 @@ spec:
             (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'networkpolicies'))) ||
           (request.resource.group == '' && request.resource.resource == 'secrets' &&
            request.name == 'ehos-pull' &&
-           (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson'))))
+           (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson')))){{ if .Values.events.enabled }} ||
+        (request.namespace == {{ $bus | squote }} && request.?subResource.orValue('') == '' &&
+         ((variables.busProxyLabelled &&
+           ((request.resource.group == 'apps' && request.resource.resource == 'deployments') ||
+            (request.resource.group == '' && request.resource.resource == 'services') ||
+            (request.resource.group == '' && request.resource.resource == 'secrets' &&
+             (request.operation == 'DELETE' || object.?type.orValue('Opaque') == 'Opaque')) ||
+            (request.resource.group == 'networking.k8s.io' && request.resource.resource == 'networkpolicies'))) ||
+          (request.resource.group == '' && request.resource.resource == 'secrets' &&
+           request.name == 'ehos-pull' &&
+           (request.operation == 'DELETE' || object.type == 'kubernetes.io/dockerconfigjson')))){{ end }}
       message: >-
         The operator writes only in the namespaces it made; in its own only EHOS objects, its
-        lease and its events; in {{ $data }} only database roles, databases and their
-        passwords' Secrets; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
+        lease and its events{{ if .Values.events.enabled }}, NATS's keys and configuration, each an Opaque Secret, and the deletion of the NATS server's pods{{ end }}; in {{ $data }} only database roles, databases, their passwords'
+        Secrets and the check and provisioning Jobs of databases outside the installation; in {{ $addresses }} only Services and Ingresses; and in {{ $egress }}
         only each proxy's Deployment, configuration, Service and rules, labelled with its
-        application and environment, and the pull credential's copy.
+        application and environment, and the pull credential's copy{{ if .Values.events.enabled }}; in {{ $bus }} only each bus proxy's
+        Deployment, configuration, Service and rule, labelled with its application and environment,
+        and the pull credential's copy{{ end }}.
       reason: Forbidden
     # Its lease, and no other: CloudNativePG's lease in the same namespace elects the database's
     # primary.
@@ -131,20 +373,27 @@ spec:
       message: The operator writes no lease but its own, {{ $lease }}.
       reason: Forbidden
     # In its own namespace an EHOS object's spec, labels and annotations are the governance
-    # plane's. The operator writes its status, and patches it only for its finalizer.
+    # plane's. The operator writes its status, and patches it only for its finalizer. D-187: it
+    # deletes an EhosResource, which the chart writes as a hook and Helm leaves, once its settings
+    # have not listed it for an hour.
     - expression: >-
         request.namespace != {{ $namespace | squote }} ||
         request.resource.group != 'ehos.empowered.house' ||
         request.?subResource.orValue('') == 'status' ||
+        (request.operation == 'DELETE' && request.resource.resource == 'ehosresources' &&
+         request.?subResource.orValue('') == '') ||
         (request.operation == 'UPDATE' &&
          object.?spec.orValue({}) == oldObject.?spec.orValue({}) &&
          variables.newLabels == variables.oldLabels &&
          object.metadata.?annotations.orValue({}) == oldObject.metadata.?annotations.orValue({}) &&
          object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]))
-      message: The operator changes only the finalizers and the status of an EHOS object.
+      message: >-
+        The operator changes only the finalizers and the status of an EHOS object, and deletes
+        only an EhosResource.
       reason: Forbidden
     # A namespace is created as an environment's, restricted, and never changed afterwards; only
-    # one the operator made may be deleted.
+    # one the operator made may be deleted. D-172: it may carry the uid of its environment's object;
+    # D-174: and its type, one of the two.
     - expression: >-
         request.resource.resource != 'namespaces' ||
         (request.operation == 'CREATE' &&
@@ -153,8 +402,11 @@ spec:
          object.metadata.name == 'ehos-env-' + variables.newLabels['ehos.empowered.house/environment'] &&
          ['enforce', 'audit', 'warn'].all(mode,
            variables.newLabels[?'pod-security.kubernetes.io/' + mode].orValue('') == 'restricted') &&
+         variables.newLabels[?'ehos.empowered.house/environment-type'].orValue('production') in
+           ['ephemeral', 'production'] &&
          variables.newLabels.all(label, label in [
            'app.kubernetes.io/managed-by', 'ehos.empowered.house/environment',
+           'ehos.empowered.house/environment-uid', 'ehos.empowered.house/environment-type',
            'kubernetes.io/metadata.name', 'pod-security.kubernetes.io/enforce',
            'pod-security.kubernetes.io/audit', 'pod-security.kubernetes.io/warn']) &&
          object.metadata.?annotations.orValue({}).size() == 0) ||
@@ -278,34 +530,61 @@ spec:
       reason: Forbidden
     # D-54, D-55: a database role is an application's owner or runtime role, able to log in and
     # nothing more: named ehos_… (D-63), so never PostgreSQL's, CloudNativePG's, apps_owner or a
-    # role of a server EHOS does not run, with no superuser, role or database creation,
-    # replication, bypass of row security, or client certificate, which the client CA would sign,
-    # and no membership but pg_use_reserved_connections, so it may take the connections its
-    # instance keeps for its applications (D-149). Or it is the instance's managing role,
-    # ehos_sessions (D-116): exactly that name, in the object named for its instance, with its
-    # password in the Secret named for it, ehos-sessions-<instance>, logging in, making roles, a
-    # member of pg_signal_backend and pg_use_reserved_connections, within 3 connections, and
-    # nothing more; kept, and never another role's object. D-150: its object is deleted once
-    # CloudNativePG has made it, keeping the role, so nothing revokes the memberships it gets in
-    # the roles it makes; made again, it is the same role, with the password its Secret kept. An
-    # application's role is made kept when its object goes; D-100: one made for an ephemeral
-    # environment carries ehos.empowered.house/reclaim: delete from its creation, and only such a
-    # role is changed to be dropped with its object, once its schema is. The label never changes,
-    # so a production role cannot be given it later; and only such an object, or the managing
-    # role's, is deleted, so a kept role's object cannot be deleted and made again, labelled, for
-    # the same role.
+    # role of a server EHOS does not run, in the one object named for it, with no superuser, role or
+    # database creation, replication, bypass of row security, or client certificate, which the
+    # client CA would sign, and no membership but pg_use_reserved_connections, so it may take the
+    # connections its instance keeps for its applications (D-149). Or it is the instance's managing
+    # role, ehos_sessions, disarmed (D-171): exactly that name, in the object named for its
+    # instance, with no sign-in, no right to make roles or anything else, no membership, no
+    # password, no connection and no client certificate, dropped with its object; an object of it
+    # that is not disarmed, as step 2 made it (D-150), may only be changed to that. Its object is
+    # deleted only disarmed, so CloudNativePG drops the role. Or it is one of a schema's two group
+    # roles, <schema>_read or <schema>_write (D-171), in the one object named for it: no sign-in, no
+    # attribute, no password, no client certificate and no membership, so nothing is made a member
+    # of a group here and a group is a member of nothing; an application's role is refused a group,
+    # as any membership but the reserved connections. An application's role or group is made kept
+    # when its object goes; D-100: one made for an ephemeral environment carries
+    # ehos.empowered.house/reclaim: delete from its creation, and only such a role is changed to be
+    # dropped with its object, once its schema is. The label never changes, so a production role
+    # cannot be given it later; and only such an object, or the managing role's, is deleted, so a
+    # kept role's object cannot be deleted and made again, labelled, for the same role. Or it is a
+    # person's database session's role (D-171): named ehos_s_ and 20 characters, whole, in the
+    # object named for it, labelled with its session and its schema and never with the reclaim
+    # label, which would let it be deleted before its end, a member of exactly one of that schema's
+    # two groups and of nothing else, so never of the reserved connections, signing in with the
+    # verifier in the Secret named for it, within 3 connections, until a validUntil at most
+    # dataAccess.maxSessionTtl after the object's creation when it is made, so a ceiling lowered
+    # later still lets its end through, with no other attribute or client certificate, and dropped
+    # with its object. Its changes are a validUntil no later than it had, alone, as the session's
+    # end moves earlier, and its end: no sign-in, no group, and such a validUntil; and its object is
+    # deleted only once ended, so the role loses its sign-in and its group before it is dropped. Or
+    # it is the keeper's role, ehos_keeper (D-171, #1527), in the one object named for its
+    # instance: signing in with the client certificate CloudNativePG issues and no password, within
+    # 3 connections, kept when its object goes, a member of pg_signal_backend and
+    # pg_use_reserved_connections and, beside them, of at most one session's role, which the
+    # operator lends it to drop what that role owns; no other attribute. No other branch admits a
+    # client certificate or the name ehos_keeper, and no DELETE branch admits its object.
     - expression: >-
         request.resource.resource != 'databaseroles' ||
         (request.operation == 'DELETE' &&
+         !oldObject.spec.name.matches('^ehos_s_[a-z0-9]{20}$') &&
          oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
          oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete') ||
         (request.operation == 'DELETE' &&
+         oldObject.spec.name.matches('^ehos_s_[a-z0-9]{20}$') &&
+         oldObject.metadata.name == oldObject.spec.name.replace('_', '-') &&
+         !oldObject.spec.?login.orValue(true) &&
+         oldObject.spec.?inRoles.orValue([]).size() == 0 &&
+         oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete') ||
+        (request.operation == 'DELETE' &&
          oldObject.spec.name == 'ehos_sessions' &&
          oldObject.metadata.name == oldObject.spec.cluster.name + '-ehos-sessions' &&
-         oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain') ||
+         !oldObject.spec.?login.orValue(true) &&
+         oldObject.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete') ||
         (request.operation != 'DELETE' &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
+         object.metadata.name == object.spec.name.replace('_', '-') &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
@@ -328,24 +607,112 @@ spec:
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name == 'ehos_sessions' &&
          object.metadata.name == object.spec.cluster.name + '-ehos-sessions' &&
-         object.spec.?login.orValue(false) && object.spec.?createrole.orValue(false) &&
+         !object.spec.?login.orValue(true) && !object.spec.?createrole.orValue(true) &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createdb.orValue(false) &&
          !object.spec.?replication.orValue(false) && !object.spec.?bypassrls.orValue(false) &&
-         object.spec.?inRoles.orValue([]).size() == 2 &&
-         'pg_signal_backend' in object.spec.inRoles &&
-         'pg_use_reserved_connections' in object.spec.inRoles &&
+         object.spec.?inRoles.orValue([]).size() == 0 &&
+         object.spec.?disablePassword.orValue(false) && !has(object.spec.passwordSecret) &&
          !has(object.spec.clientCertificate) && !has(object.spec.validUntil) &&
+         object.spec.?connectionLimit.orValue(-1) == 0 &&
+         object.spec.?ensure.orValue('present') == 'present' &&
+         object.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
+         (request.operation == 'CREATE' ||
+          (object.spec.cluster == oldObject.spec.cluster && oldObject.spec.name == 'ehos_sessions'))) ||
+        (request.operation != 'DELETE' &&
+         object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
+         object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(read|write)$') &&
+         object.metadata.name == object.spec.name.replace('_', '-') &&
+         !object.spec.?login.orValue(true) &&
+         !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
+         !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
+         !object.spec.?bypassrls.orValue(false) &&
+         object.spec.?inRoles.orValue([]).size() == 0 &&
+         object.spec.?disablePassword.orValue(false) && !has(object.spec.passwordSecret) &&
+         !has(object.spec.clientCertificate) && !has(object.spec.validUntil) &&
+         object.spec.?ensure.orValue('present') == 'present' &&
+         (object.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain' ||
+          (request.operation == 'UPDATE' &&
+           object.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
+           object.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete' &&
+           oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') == 'delete')) &&
+         (request.operation == 'CREATE' ||
+          (object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster &&
+           object.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('') ==
+             oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/reclaim'].orValue('')))) ||
+        (request.operation != 'DELETE' &&
+         variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
+         object.spec.name == 'ehos_keeper' &&
+         object.metadata.name == object.spec.cluster.name + '-ehos-keeper' &&
+         object.spec.?login.orValue(false) &&
+         !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
+         !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
+         !object.spec.?bypassrls.orValue(false) &&
+         object.spec.?disablePassword.orValue(false) && !has(object.spec.passwordSecret) &&
+         object.spec.?clientCertificate.?enabled.orValue(false) &&
+         !has(object.spec.validUntil) &&
          object.spec.?connectionLimit.orValue(-1) == 3 &&
          object.spec.?ensure.orValue('present') == 'present' &&
          object.spec.?databaseRoleReclaimPolicy.orValue('') == 'retain' &&
-         object.spec.?passwordSecret.name.orValue('') == 'ehos-sessions-' + object.spec.cluster.name &&
+         'pg_signal_backend' in object.spec.?inRoles.orValue([]) &&
+         'pg_use_reserved_connections' in object.spec.?inRoles.orValue([]) &&
+         object.spec.inRoles.size() <= 3 &&
+         object.spec.inRoles.all(role,
+           role in ['pg_signal_backend', 'pg_use_reserved_connections'] ||
+           role.matches('^ehos_s_[a-z0-9]{20}$')) &&
+         object.spec.inRoles.filter(role, role.matches('^ehos_s_[a-z0-9]{20}$')).size() <= 1 &&
          (request.operation == 'CREATE' ||
-          (object.spec.cluster == oldObject.spec.cluster && oldObject.spec.name == 'ehos_sessions')))
+          (object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster))) ||
+        (request.operation != 'DELETE' &&
+         variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
+         object.spec.name.matches('^ehos_s_[a-z0-9]{20}$') &&
+         object.metadata.name == object.spec.name.replace('_', '-') &&
+         variables.newLabels[?'ehos.empowered.house/session'].orValue('') == object.metadata.name &&
+         variables.newLabels[?'ehos.empowered.house/schema'].orValue('').matches('^ehos_[a-z0-9][a-z0-9_]{0,51}$') &&
+         !('ehos.empowered.house/reclaim' in variables.newLabels) &&
+         !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
+         !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
+         !object.spec.?bypassrls.orValue(false) &&
+         !object.spec.?disablePassword.orValue(false) &&
+         object.spec.?passwordSecret.name.orValue('') == 'ehos-role-' + object.metadata.name &&
+         !has(object.spec.clientCertificate) &&
+         object.spec.?connectionLimit.orValue(-1) == 3 &&
+         object.spec.?ensure.orValue('present') == 'present' &&
+         object.spec.?databaseRoleReclaimPolicy.orValue('') == 'delete' &&
+         has(object.spec.validUntil) &&
+         ((request.operation == 'CREATE' &&
+           timestamp(object.spec.validUntil) <=
+             timestamp(object.metadata.creationTimestamp) + duration({{ printf "%ss" (include "ehos.dataSessionMaxTtl" .) | squote }}) &&
+           object.spec.?login.orValue(false) &&
+           object.spec.?inRoles.orValue([]).size() == 1 &&
+           object.spec.inRoles[0] in [
+             variables.newLabels['ehos.empowered.house/schema'] + '_read',
+             variables.newLabels['ehos.empowered.house/schema'] + '_write']) ||
+          (request.operation == 'UPDATE' &&
+           variables.newLabels == variables.oldLabels &&
+           object.spec.name == oldObject.spec.name && object.spec.cluster == oldObject.spec.cluster &&
+           object.spec.?comment.orValue('') == oldObject.spec.?comment.orValue('') &&
+           (object.spec == oldObject.spec ||
+            (has(oldObject.spec.validUntil) &&
+             timestamp(object.spec.validUntil) <= timestamp(oldObject.spec.validUntil) &&
+             ((!object.spec.?login.orValue(true) &&
+               object.spec.?inRoles.orValue([]).size() == 0) ||
+              (object.spec.?login.orValue(false) == oldObject.spec.?login.orValue(false) &&
+               object.spec.?inRoles.orValue([]) == oldObject.spec.?inRoles.orValue([]) &&
+               object.spec.?inherit.orValue(true) == oldObject.spec.?inherit.orValue(true))))))))
       message: >-
-        A database role the operator writes is an application's owner or runtime role, logs in
-        with a connection limit, may take its instance's reserved connections, and has no other
-        attribute, membership or client certificate; or it is its instance's ehos_sessions, with
-        exactly the attributes D-116 gives it, whose object is deleted with the role kept (D-150).
+        A database role the operator writes is an application's owner or runtime role in the
+        object named for it, logs in with a connection limit, may take its instance's reserved
+        connections, and has no other attribute, membership or client certificate; or it is one of
+        its schema's two groups, _read or _write, with no sign-in, attribute, password, client
+        certificate or membership;
+        or it is its instance's ehos_sessions, disarmed and dropped with its object (D-171);
+        or it is a session's role, ehos_s_ and 20 characters, a member of one group of the schema
+        its label names, signing in within 3 connections until at most
+        dataAccess.maxSessionTtl after its object's creation, dropped with its object, changed
+        only to an earlier end or to its end, and deleted only once ended (D-171); or it is its instance's
+        ehos_keeper, with a client certificate and no password, within 3 connections, kept, a
+        member of pg_signal_backend and pg_use_reserved_connections and of at most one session's
+        role, and never deleted (D-171).
         Any other role is dropped with its object only when it was
         made labelled ehos.empowered.house/reclaim: delete, a label that never changes, and its
         object is deleted only once it is.
@@ -385,21 +752,33 @@ spec:
         changing one it keeps.
       reason: Forbidden
     # D-55: a password's Secret there is the operator's, under its prefix, so CloudNativePG's own
-    # Secrets, the client CA's key among them, are out of its reach. D-116: the managing role's,
-    # ehos-sessions-<instance>, is only ever created, so its password is never replaced with one
-    # the operator chose afterwards, and no application role's name can take it.
+    # Secrets, the client CA's key among them, are out of its reach. D-171: the managing role's,
+    # ehos-sessions-<instance>, which 0.24.0 to 0.28.0 made, is never made again, nor replaced,
+    # and the installation administrator deletes it.
     - expression: >-
         request.resource.resource != 'secrets' || request.namespace != {{ $data | squote }} ||
         (request.operation == 'CREATE' &&
-         (object.metadata.name.startsWith('ehos-role-') || object.metadata.name.startsWith('ehos-sessions-')) &&
+         object.metadata.name.startsWith('ehos-role-') &&
          object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator') ||
         (request.operation == 'DELETE' &&
          request.name.startsWith('ehos-role-') &&
          oldObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator')
       message: >-
         In {{ $data }} the operator creates and deletes only its roles' passwords: Secrets named
-        ehos-role-…, labelled as its own; and creates, never deletes, the managing role's,
-        ehos-sessions-….
+        ehos-role-…, labelled as its own.
+      reason: Forbidden
+    # D-170: a Job there is a check Job or a provisioning Job, as Ehos.Operator.ResourceCheckJob
+    # and Ehos.Operator.ProvisionJob make them, for a database outside the installation the chart
+    # lists, and is never changed; the operator deletes only a check Job, never CloudNativePG's.
+    - expression: >-
+        request.namespace != {{ $data | squote }} || request.resource.group != 'batch' ||
+        (request.operation == 'CREATE' && variables.dataJob) ||
+        (request.operation == 'DELETE' &&
+         variables.oldLabels[?'ehos.empowered.house/resource-check'].orValue('') in variables.checks)
+      message: >-
+        In {{ $data }} the operator creates only the check Job and the provisioning Job of a
+        database outside the installation the chart lists, as EHOS's code makes them, and deletes
+        only a check Job.
       reason: Forbidden
     # D-135 (#918): a proxy's rule in ehos-egress selects that proxy's pods, admits in only its
     # application's workload in that environment, and out only DNS and public addresses, the
@@ -466,6 +845,102 @@ spec:
         A proxy's Deployment in {{ $egress }} makes pods labelled as that proxy alone, from EHOS's
         own image, with no service account token and only ConfigMap and emptyDir volumes (D-135).
       reason: Forbidden
+    {{- if .Values.events.enabled }}
+    # D-206: a bus proxy's rule in ehos-bus selects that proxy's pods, admits in only its
+    # application's workload in that environment, and out only DNS on its ports and the NATS
+    # server on its client port, by labels, each in a rule of its own:
+    # so no proxy reaches another, an application or outside the installation, whatever its
+    # configuration names. Both directions, so a rule leaves none of its pods' traffic to the
+    # namespace's deny-by-default alone.
+    - expression: >-
+        request.namespace != {{ $bus | squote }} ||
+        request.resource.resource != 'networkpolicies' || request.operation == 'DELETE' ||
+        ('Egress' in object.spec.?policyTypes.orValue([]) &&
+         'Ingress' in object.spec.?policyTypes.orValue([]) &&
+         object.spec.podSelector.?matchLabels.orValue({}) == {
+           'app.kubernetes.io/component': 'bus-proxy',
+           'ehos.empowered.house/application': string(variables.proxyLabels[?'ehos.empowered.house/application'].orValue('')),
+           'ehos.empowered.house/environment': string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
+         object.spec.?ingress.orValue([]).all(rule,
+           rule.?from.orValue([]).size() > 0 &&
+           rule.from.all(peer,
+             !has(peer.ipBlock) &&
+             peer.?namespaceSelector.?matchLabels.orValue({}) == {
+               'kubernetes.io/metadata.name': 'ehos-env-' + string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
+             peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+             peer.?podSelector.?matchLabels.orValue({}) == {
+               'ehos.empowered.house/application': string(variables.proxyLabels[?'ehos.empowered.house/application'].orValue('')),
+               'app.kubernetes.io/component': 'workload'} &&
+             peer.?podSelector.?matchExpressions.orValue([]).size() == 0)) &&
+         object.spec.?egress.orValue([]).all(rule,
+           rule.?to.orValue([]).size() > 0 &&
+           rule.to.all(peer,
+             !has(peer.ipBlock) &&
+             peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
+             peer.?podSelector.?matchExpressions.orValue([]).size() == 0) &&
+           ((rule.?ports.orValue([]).map(port,
+               (has(port.port) ? string(port.port) : '') + '/' + port.?protocol.orValue('TCP')) ==
+               {{ $dnsPorts | toJson }} &&
+             rule.to.all(peer,
+               peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $dns.namespace | squote }}} &&
+               peer.?podSelector.?matchLabels.orValue({}) == {{ $dns.podLabels | toJson }})) ||
+            (rule.?ports.orValue([]).map(port,
+               (has(port.port) ? string(port.port) : '') + '/' + port.?protocol.orValue('TCP')) ==
+               ['4222/TCP'] &&
+             rule.to.all(peer,
+               peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $namespace | squote }}} &&
+               peer.?podSelector.?matchLabels.orValue({}) == {{ $natsLabels | toJson }})))))
+      message: >-
+        A bus proxy's rule in {{ $bus }} selects that proxy's pods, admits in only its
+        application's workload in its environment, and out only DNS on its ports and the NATS
+        server on its client port, each in a rule of its own (D-206).
+      reason: Forbidden
+    # D-206: a bus proxy's Deployment in ehos-bus makes pods labelled as that proxy and only it,
+    # from EHOS's own image in the bus-proxy role alone, by its entrypoint, with no hook or probe
+    # that runs a command, no variable but the role's three, none taken from elsewhere, no service
+    # account token, and two volumes only, a scratch emptyDir at /tmp and the Secret of its own name
+    # read-only at /etc/ehos/bus, so neither hides the release: so no pod there runs another image,
+    # role or command, or holds a credential for the API. CEL cannot tell a proxy's name from its labels, so a Deployment the operator names after
+    # another proxy mounts that one's Secret: the operator reads every proxy's Secret already.
+    - expression: >-
+        request.namespace != {{ $bus | squote }} ||
+        request.resource.resource != 'deployments' || request.operation == 'DELETE' ||
+        (object.spec.selector.?matchLabels.orValue({}) == {
+           'app.kubernetes.io/component': 'bus-proxy',
+           'ehos.empowered.house/application': string(variables.proxyLabels[?'ehos.empowered.house/application'].orValue('')),
+           'ehos.empowered.house/environment': string(variables.proxyLabels[?'ehos.empowered.house/environment'].orValue(''))} &&
+         object.spec.selector.?matchExpressions.orValue([]).size() == 0 &&
+         object.spec.template.metadata.?labels.orValue({}) == object.spec.selector.matchLabels &&
+         object.spec.template.spec.?automountServiceAccountToken.orValue(true) == false &&
+         object.spec.template.spec.?volumes.orValue([]).all(volume,
+           (volume.name == 'tmp' && has(volume.emptyDir)) ||
+           (volume.name == 'configuration' && has(volume.secret) &&
+            volume.secret.?secretName.orValue('') == object.metadata.name)) &&
+         !has(object.spec.template.spec.initContainers) &&
+         object.spec.template.spec.containers.all(container,
+           container.image == {{ include "ehos.image" . | squote }} &&
+           !has(container.command) && !has(container.args) && !has(container.envFrom) &&
+           !has(container.lifecycle) &&
+           container.?volumeMounts.orValue([]).all(mount,
+             !has(mount.subPath) && !has(mount.subPathExpr) &&
+             ((mount.name == 'tmp' && mount.mountPath == '/tmp') ||
+              (mount.name == 'configuration' && mount.mountPath == '/etc/ehos/bus' &&
+               mount.?readOnly.orValue(false)))) &&
+           [container.?livenessProbe, container.?readinessProbe, container.?startupProbe].all(probe,
+             !has(probe.orValue({}).exec)) &&
+           container.?env.orValue([]).all(variable,
+             variable.name in ['EHOS_ROLE', 'EHOS_BUS_PROXY_CONFIG', 'EHOS_BUS_PROXY_PORT'] &&
+             !has(variable.valueFrom)) &&
+           container.?env.orValue([]).filter(variable, variable.name == 'EHOS_ROLE').size() == 1 &&
+           container.?env.orValue([]).exists(variable,
+             variable.name == 'EHOS_ROLE' && variable.?value.orValue('') == 'bus-proxy')))
+      message: >-
+        A bus proxy's Deployment in {{ $bus }} makes pods labelled as that proxy alone, from EHOS's
+        own image in the bus-proxy role by its entrypoint, with no command in a hook or probe, only
+        the role's variables, no service account token, and only its scratch directory and its own
+        Secret, each at its own path (D-206).
+      reason: Forbidden
+    {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -510,7 +985,7 @@ spec:
     # D-135 (#918): the proxies' pods in ehos-egress too, which carries Helm's label, not the
     # operator's.
     - expression: >-
-        !(variables.managed || request.namespace == {{ $egress | squote }}) ||
+        !(variables.managed || request.namespace in [{{ $egress | squote }}, {{ $bus | squote }}]) ||
         variables.images.all(image, image.matches(r'{{ include "ehos.allowedImagesPattern" . }}'))
       message: >-
         A pod in an environment runs only images pinned by digest from
@@ -561,17 +1036,25 @@ spec:
       expression: >-
         variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
   validations:
-    # Whether it is the operator's, and which environment it is, stay as they were. managed-by is
+    # Whether it is the operator's, which environment it is, of which object and of which type, stay
+    # as they were. managed-by is
     # a common label, which Helm and others set to their own names: only its value ehos-operator
     # is the operator's. On a CREATE there is no old namespace, so neither may be given.
     - expression: >-
         (variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator') ==
           variables.environment &&
         variables.newLabels[?'ehos.empowered.house/environment'].orValue('') ==
-          variables.oldLabels[?'ehos.empowered.house/environment'].orValue('')
+          variables.oldLabels[?'ehos.empowered.house/environment'].orValue('') &&
+        variables.newLabels[?'ehos.empowered.house/environment-uid'].orValue('') ==
+          variables.oldLabels[?'ehos.empowered.house/environment-uid'].orValue('') &&
+        variables.newLabels[?'ehos.empowered.house/environment-type'].orValue('') ==
+          variables.oldLabels[?'ehos.empowered.house/environment-type'].orValue('')
       message: >-
         Only EHOS's operator sets or removes a namespace's app.kubernetes.io/managed-by=ehos-operator,
-        and sets, changes or removes its ehos.empowered.house/environment label.
+        and sets, changes or removes its ehos.empowered.house/environment,
+        ehos.empowered.house/environment-uid and ehos.empowered.house/environment-type labels: the
+        operator deletes a namespace, and an environment's account for events, by them (D-172,
+        D-206).
       reason: Forbidden
     - expression: >-
         !variables.environment ||
@@ -602,7 +1085,9 @@ spec:
 # could otherwise do. app.kubernetes.io/managed-by counts only as ehos-operator, the one value the
 # collector trusts, and app.kubernetes.io/component only as workload, by which the stop step before
 # a removal finds a workload's pods (#652): a chart's own value there is not the operator's to
-# guard. Unlike the policies
+# guard. D-175 (#1599): ehos.empowered.house/kind marks a utility service's pods, which the
+# environment's rules let open no connection to its other pods: a pod that sets or drops it would
+# take another's rule. Unlike the policies
 # above, this one has nothing to refuse outside an environment, so it is matched only there, and the
 # kubelets' status updates elsewhere never reach it.
 {{- $labelsPolicy := include "ehos.name" (dict "context" . "component" "environment-labels") }}
@@ -641,7 +1126,7 @@ spec:
       expression: >-
         ['app.kubernetes.io/managed-by', 'app.kubernetes.io/component',
          'ehos.empowered.house/application', 'ehos.empowered.house/environment',
-         'ehos.empowered.house/image']
+         'ehos.empowered.house/image', 'ehos.empowered.house/kind']
     # Common keys a chart sets too, guarded by the operator's value alone: managed-by, which the
     # collector trusts, and component, by which the stop step before a removal finds a workload's
     # pods (#652).
@@ -683,8 +1168,8 @@ spec:
     - expression: "!variables.managed || !variables.touched || variables.allowed"
       message: >-
         In an environment, only EHOS's operator, and the controllers that make its workloads' pods,
-        set or change the labels that name a pod's application, environment and image, or mark it
-        as a workload's.
+        set or change the labels that name a pod's application, environment, image and kind, or
+        mark it as a workload's.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -707,9 +1192,16 @@ spec:
 # connections in sends nothing out. The list is the operator's own settings', from the same values.
 # D-135 (#918): and the application's own proxy in ehos-egress, the one peer through which a
 # workload reaches outside, by the names its proxy admits: the proxy of the application the rule
-# selects, in the rule's own environment.
+# selects, in the rule's own environment. D-206: and, the same way, its own bus proxy in ehos-bus.
 {{- $networkPolicy := include "ehos.name" (dict "context" . "component" "environment-network") }}
 {{- $settings := include "ehos.environmentSettings" . | fromJson }}
+{{- $ranges := list }}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) }}
+{{- $port := toString (int .port) }}
+{{- range .addressRanges }}
+{{- $ranges = append $ranges (dict "cidr" . "port" $port) }}
+{{- end }}
+{{- end }}
 {{- $peers := dict }}
 {{- range $peer := list $settings.dns $settings.ingressController $settings.telemetry }}
 {{- if $peer }}
@@ -746,13 +1238,29 @@ spec:
       expression: {{ $peers | toJson | squote }}
     - name: egress
       expression: "request.operation == 'DELETE' ? [] : object.spec.?egress.orValue([])"
+    # D-170: each address range the chart lists for a database outside the installation, with that
+    # database's port.
+    - name: ranges
+      expression: {{ $ranges | toJson | squote }}
     # A peer EHOS names: the environment's own pods, pods the list names in its namespace, or a
     # data resource's instances. Each selector by its labels alone, so none can widen to every
-    # namespace or pod.
+    # namespace or pod. D-170: or a rule whose every peer is an address range the chart lists for a
+    # database outside the installation, on that database's port alone, with nothing left out of
+    # it, which is D-136's one exception.
     - name: named
       expression: >-
         variables.egress.all(rule,
-          rule.?to.orValue([]).size() > 0 &&
+          rule.?to.orValue([]).size() > 0 && (
+          (
+            rule.?ports.orValue([]).size() == 1 &&
+            !has(rule.ports[0].endPort) &&
+            rule.ports[0].?protocol.orValue('TCP') == 'TCP' &&
+            rule.to.all(peer,
+              has(peer.ipBlock) && !has(peer.podSelector) && !has(peer.namespaceSelector) &&
+              peer.ipBlock.?except.orValue([]).size() == 0 &&
+              variables.ranges.exists(listed,
+                listed.cidr == peer.ipBlock.cidr && listed.port == string(rule.ports[0].port)))
+          ) ||
           rule.to.all(peer,
             !has(peer.ipBlock) && has(peer.podSelector) &&
             peer.podSelector.?matchExpressions.orValue([]).size() == 0 &&
@@ -769,14 +1277,16 @@ spec:
                   peer.podSelector.?matchLabels.orValue({})[?'cnpg.io/cluster'].orValue('') != ''
                 ) ||
                 (
-                  peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue('') == {{ $egress | squote }} &&
+                  peer.namespaceSelector.?matchLabels.orValue({})[?'kubernetes.io/metadata.name'].orValue('') in [{{ $egress | squote }}, {{ $bus | squote }}] &&
                   peer.podSelector.?matchLabels.orValue({}) == {
-                    'app.kubernetes.io/component': 'egress-proxy',
+                    'app.kubernetes.io/component':
+                      peer.namespaceSelector.matchLabels['kubernetes.io/metadata.name'] == {{ $egress | squote }} ? 'egress-proxy' : 'bus-proxy',
                     'ehos.empowered.house/application': string(object.spec.podSelector.?matchLabels.orValue({})[?'ehos.empowered.house/application'].orValue('-')),
                     'ehos.empowered.house/environment': string(namespaceObject.metadata.?labels.orValue({})[?'ehos.empowered.house/environment'].orValue('-'))}
                 )
               )
             ))
+          )
           )
         )
   validations:
@@ -784,8 +1294,9 @@ spec:
       message: >-
         The operator's network rules in an environment admit, out, only the environment's own pods,
         the DNS pods, the ingress controller's, the log collector's, a data resource's instances and
-        the application's own proxy, each by its labels: never an address block, an empty selector
-        or a rule with no peer (D-136, D-135).
+        the application's own egress and bus proxies, each by its labels, and the address ranges the chart lists for
+        a database outside the installation, on its port: never another address block, an empty
+        selector or a rule with no peer (D-136, D-135, D-170).
       reason: Forbidden
     - expression: >-
         request.name != 'ehos-default-deny' ||
@@ -894,7 +1405,7 @@ spec:
         namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
   validations:
     - expression: >-
-        !(variables.managed || request.namespace == {{ $egress | squote }}) ||
+        !(variables.managed || request.namespace in [{{ $egress | squote }}, {{ $bus | squote }}]) ||
         object.spec.?priorityClassName.orValue('') in
           ['', {{ include "ehos.priorityClass" (dict "context" . "for" "production") | squote }},
            {{ include "ehos.priorityClass" (dict "context" . "for" "ephemeral") | squote }}]

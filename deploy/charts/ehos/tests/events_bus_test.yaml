@@ -1,0 +1,108 @@
+suite: the applications' bus proxies' namespace, ehos-bus (D-206, #1969)
+templates:
+  - templates/events-bus.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.localhost
+  events.enabled: true
+tests:
+  - it: makes ehos-bus, restricted, kept, and no environment's
+    documentSelector:
+      path: kind
+      value: Namespace
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-bus
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: restricted
+      - notEqual:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: ehos-operator
+      - notExists:
+          path: metadata.labels["ehos.empowered.house/environment"]
+
+  - it: denies every pod there both ways, and keeps that past an uninstall
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.namespace
+          value: ehos-bus
+      - equal:
+          path: spec
+          value:
+            podSelector: {}
+            policyTypes: ["Ingress", "Egress"]
+
+  - it: gives the operator the proxies' objects, their configuration's Secrets among them, and only reads pods
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-bus
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apps"]
+              resources: ["deployments"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: [""]
+              resources: ["secrets", "services"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["networkpolicies"]
+              verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+            - apiGroups: [""]
+              resources: ["pods"]
+              verbs: ["get", "list", "watch"]
+
+  - it: binds that Role to the operator alone
+    documentSelector:
+      path: kind
+      value: RoleBinding
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ehos-operator
+              namespace: ehos-system
+
+  - it: lets no service account but the operator and Kubernetes' own write there, the namespace included
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.matchConstraints.namespaceSelector.matchExpressions[0].values
+          value: ["ehos-bus"]
+      - contains:
+          path: spec.matchConstraints.resourceRules[0].operations
+          content: CONNECT
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "!request.userInfo.username.startsWith\\('system:serviceaccount:kube-system:'\\)"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.resource.resource != 'namespaces' &&\\s+request.userInfo.username == 'system:serviceaccount:ehos-system:ehos-operator'"
+
+  - it: makes nothing where the installation runs no events
+    set:
+      events.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

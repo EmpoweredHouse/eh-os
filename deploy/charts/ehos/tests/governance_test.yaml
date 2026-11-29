@@ -17,13 +17,28 @@ tests:
     asserts:
       - lengthEqual:
           path: rules
-          count: 1
+          count: 3
       - equal:
           path: rules[0].apiGroups
           value: ["ehos.empowered.house"]
       - equal:
           path: rules[0].resources
           value: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
+      # D-171: a data session, created, ended by a patch and deleted, never updated whole and
+      # never its status.
+      - equal:
+          path: rules[1]
+          value:
+            apiGroups: ["ehos.empowered.house"]
+            resources: ["ehossessions"]
+            verbs: ["get", "list", "watch", "create", "patch", "delete"]
+      # D-170: a database outside the installation, which the chart writes: read, never written.
+      - equal:
+          path: rules[2]
+          value:
+            apiGroups: ["ehos.empowered.house"]
+            resources: ["ehosresources"]
+            verbs: ["get", "list", "watch"]
 
   # D-90: beyond EHOS objects, only `list` on nodes, quotas and the metrics API, cluster-wide.
   - it: may only list nodes, quotas and metrics beyond EHOS objects
@@ -651,6 +666,21 @@ tests:
             name: health
             containerPort: 4001
 
+  # #1980: on a node of 2 CPUs the release took more than a minute to boot during an upgrade.
+  - it: gives the release 180 seconds to boot before the startup probe kills it
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+
   - it: gives readiness a timeout longer than the readiness check's own
     documentSelector:
       path: kind
@@ -804,6 +834,28 @@ tests:
   - it: carries the TLS port in the Service, beside the plain one, and never the health port
     set:
       governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: http
+            - name: https
+              port: 443
+              targetPort: https
+            # D-149: the data gateway's calls, where it runs.
+            - name: internal
+              port: 4444
+              targetPort: internal
+
+  - it: carries no internal port where the data gateway does not run
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      gateway.enabled: false
     documentSelector:
       path: kind
       value: Service
@@ -1016,7 +1068,9 @@ tests:
             - name: EHOS_ENVIRONMENT_QUOTA
               value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"2Gi","memory":"2Gi"},"type":"Container"}],"quota":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"}}'
             - name: EHOS_DATA_RESOURCES
-              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
+              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
+            - name: EHOS_DATA_ACCESS
+              value: '{"maxSessionTtl":28800,"productionBinding":{"defaultDuration":86400,"maxDuration":604800}}'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -1045,10 +1099,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 14
+          count: 15
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 26
+          count: 27
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none
@@ -1407,12 +1461,12 @@ tests:
           path: spec.template.spec.initContainers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_DATA_RESOURCES
-            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","version":18}]'
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","sessionConnections":10,"version":18},{"kind":"postgres","name":"trial","provider":"cloudnativepg","sessionConnections":10,"version":18}]'
 
   - it: gives an empty list when no data resource is listed
     documentSelector:
@@ -1426,3 +1480,62 @@ tests:
           content:
             name: EHOS_DATA_RESOURCES
             value: "[]"
+
+  # D-203: how long a role binding to a production environment's data lasts, in seconds, given
+  # to the server and to the migration, which gives the role bindings made before it an end.
+  - it: gives the server and the migration how long a role binding to production data lasts
+    set:
+      dataAccess.productionBinding.defaultDuration: 4h
+      dataAccess.productionBinding.maxDuration: 2160h
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_DATA_ACCESS")].value
+          pattern: '"productionBinding":\{"defaultDuration":14400,"maxDuration":7776000\}'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].env[?(@.name == "EHOS_DATA_ACCESS")].value
+          pattern: '"productionBinding":\{"defaultDuration":14400,"maxDuration":7776000\}'
+
+  - it: refuses a role binding's longest time to production data past 90 days
+    set:
+      dataAccess.productionBinding.maxDuration: 2161h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not "2161h" (D-203)'
+
+  - it: refuses a role binding's longest time to production data that is not whole hours
+    set:
+      dataAccess.productionBinding.maxDuration: 7d
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not "7d" (D-203)'
+
+  - it: refuses a role binding's default time to production data past its longest
+    set:
+      dataAccess.productionBinding.defaultDuration: 200h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "200h" (D-203)'
+
+  - it: refuses a role binding's default time to production data of no hours
+    set:
+      dataAccess.productionBinding.defaultDuration: 0h
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "0h" (D-203)'
+
+  - it: refuses a role binding's longest time to production data of 0, not taking it for unset
+    set:
+      dataAccess.productionBinding.maxDuration: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not "0" (D-203)'
+
+  - it: refuses a role binding's default time to production data of 0, not taking it for unset
+    set:
+      dataAccess.productionBinding.defaultDuration: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "0" (D-203)'

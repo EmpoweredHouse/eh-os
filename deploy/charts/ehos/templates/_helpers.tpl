@@ -268,6 +268,58 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- end -}}
 
 {{/*
+D-116: the longest a person's database session lasts, in seconds: a whole number of hours, from 1h
+to 8h. A chart before it has no dataAccess, so it is 8h.
+*/}}
+{{- define "ehos.dataSessionMaxTtl" -}}
+{{- $value := toString ((.Values.dataAccess | default dict).maxSessionTtl | default "8h") -}}
+{{- if not (regexMatch "^[1-8]h$" $value) -}}
+{{- fail (printf "dataAccess.maxSessionTtl must be a whole number of hours from 1h to 8h, not %q (D-116)" $value) -}}
+{{- end -}}
+{{- mul (int64 (trimSuffix "h" $value)) 3600 -}}
+{{- end -}}
+
+{{/*
+D-203: how long a role binding of ehos.data_reader or ehos.data_writer in a production environment
+lasts, in seconds, as JSON: its default and its maximum, each a whole number of hours, the maximum
+from 1h to 2160h (90 days) and the default from 1h to the maximum. A chart before it has neither,
+so they are 24h and 168h.
+*/}}
+{{- define "ehos.productionBindingDurations" -}}
+{{- $binding := (.Values.dataAccess | default dict).productionBinding | default dict -}}
+{{- /* hasKey, not default: default would take 0, which the application refuses, for unset. */ -}}
+{{- $max := ternary (toString $binding.maxDuration) "168h" (hasKey $binding "maxDuration") -}}
+{{- $default := ternary (toString $binding.defaultDuration) "24h" (hasKey $binding "defaultDuration") -}}
+{{- if not (regexMatch "^[1-9][0-9]*h$" $max) -}}
+{{- fail (printf "dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not %q (D-203)" $max) -}}
+{{- end -}}
+{{- $maxHours := int64 (trimSuffix "h" $max) -}}
+{{- if gt $maxHours 2160 -}}
+{{- fail (printf "dataAccess.productionBinding.maxDuration must be a whole number of hours from 1h to 2160h, not %q (D-203)" $max) -}}
+{{- end -}}
+{{- if not (regexMatch "^[1-9][0-9]*h$" $default) -}}
+{{- fail (printf "dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not %q (D-203)" $default) -}}
+{{- end -}}
+{{- $defaultHours := int64 (trimSuffix "h" $default) -}}
+{{- if gt $defaultHours $maxHours -}}
+{{- fail (printf "dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not %q (D-203)" $default) -}}
+{{- end -}}
+{{- dict "defaultDuration" (mul $defaultHours 3600) "maxDuration" (mul $maxHours 3600) | toJson -}}
+{{- end -}}
+
+{{/*
+D-170: the names of the Secrets a pod of EHOS's image in ehos-data pulls with, as the keeper does:
+imagePullSecrets, whose copies there the installer makes. A JSON list, which is also a CEL list.
+*/}}
+{{- define "ehos.dataPullSecrets" -}}
+{{- $names := list -}}
+{{- range (.Values.imagePullSecrets | default list) -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end -}}
+
+{{/*
 What the operator makes for every environment (D-55), as the JSON it reads at start. These values
 arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
 refuses rather than start an operator with no quota or network rules to apply.
@@ -277,6 +329,13 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- $environments := .Values.environments | default dict -}}
 {{- include "ehos.productionLimitsCover" (dict "limits" $environments.limits "quota" (include "ehos.environmentCeiling" . | fromJson)) -}}
 {{- $collector := include "ehos.telemetryCollectorPeer" . -}}
+{{- /* D-170: the operator takes a resource's provider and connection from here, never from the
+governance plane. The CA is left out: the operator does not read it. */ -}}
+{{- $external := list -}}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
+{{- $external = append $external (omit . "ca") -}}
+{{- end -}}
+{{- $dataPullSecrets := include "ehos.dataPullSecrets" . | fromJsonArray -}}
 {{- toJson (dict
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
@@ -292,8 +351,27 @@ refuses rather than start an operator with no quota or network rules to apply.
       "ehosCa" (not (empty $environments.caCertificate))
       "signIn" (include "ehos.signInLimits" . | fromJson)
       "tmpSizeLimit" (include "ehos.tmpSizeLimit" .)
+      "dataSessionMaxTtl" (include "ehos.dataSessionMaxTtl" . | int64)
+      "externalResources" $external
+      "dataPullSecrets" $dataPullSecrets
       "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
-      "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
+      "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))
+      "events" (include "ehos.natsPeer" . | fromJson | default nil)) -}}
+{{- end -}}
+
+{{- /*
+D-206: where the NATS server runs, as a bus proxy's rule names it, when the installation runs
+events; "{}" when it does not, which the environment settings carry as null.
+*/ -}}
+{{- define "ehos.natsPeer" -}}
+{{- if .Values.events.enabled -}}
+{{- toJson (dict
+      "namespace" (include "ehos.namespace" .)
+      "podLabels" (include "ehos.selectorLabels" (dict "context" . "component" "nats") | fromYaml)
+      "ports" (list (dict "port" 4222 "protocol" "TCP"))) -}}
+{{- else -}}
+{}
+{{- end -}}
 {{- end -}}
 
 {{- /*
@@ -665,6 +743,13 @@ ehos-egress
 {{- end }}
 
 {{/*
+D-206: the namespace of every application's bus proxy, as Ehos.Operator.BusProxy names it.
+*/}}
+{{- define "ehos.busNamespace" -}}
+ehos-bus
+{{- end }}
+
+{{/*
 D-117: the namespace the installer installs Traefik in, which it reads beside ehos-addresses. It is
 named, never a value: `environments.ingressController.namespace` may still be kube-system on a
 release from before ehosctl installed Traefik, and what the chart writes here is read only here.
@@ -675,6 +760,31 @@ ehos-ingress
 
 {{- define "ehos.dataNamespace" -}}
 ehos-data
+{{- end -}}
+
+{{/*
+D-171, #1604: the instances the keeper sweeps, as a JSON list of names: the listed instances, then
+each instance taken out of the list whose Cluster is kept with the chart's ehos-pods-<name>
+Service (D-178), by name. EHOS opens no session on an instance it does not list (#1817), but a
+connection open when the instance left the list stays until the keeper ends it, and the keeper
+has no token for the cluster's API to find the instance itself. A chart rendered without the
+cluster (helm template, Argo CD) gets nothing from lookup, and so gives the listed instances only.
+*/}}
+{{- define "ehos.keeperInstances" -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $names := list -}}
+{{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- $kept := list -}}
+{{- range ((lookup "v1" "Service" $data "").items | default list) -}}
+{{- $instance := trimPrefix "ehos-pods-" .metadata.name -}}
+{{- $labels := .metadata.labels | default dict -}}
+{{- if and (hasPrefix "ehos-pods-" .metadata.name) (eq (get $labels "app.kubernetes.io/component") "data") (eq (get $labels "ehos.empowered.house/resource") $instance) (not (has $instance $names)) (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $instance) (lookup "postgresql.cnpg.io/v1" "Cluster" $data $instance) -}}
+{{- $kept = append $kept $instance -}}
+{{- end -}}
+{{- end -}}
+{{- toJson (concat $names (sortAlpha $kept)) -}}
 {{- end -}}
 
 {{/*
@@ -692,7 +802,7 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- if not (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $name) -}}
 {{- fail (printf "dataResources.postgres: %q must be a DNS label starting with a letter, of at most 50 characters (D-54)" $name) -}}
 {{- end -}}
-{{- /* The operator may create Secrets in ehos-data under ehos-role- and ehos-sessions- (D-55, D-150):
+{{- /* The operator creates Secrets in ehos-data under ehos-role-, and made them under ehos-sessions- (D-55, D-171):
 an instance named so would have CloudNativePG's own Secrets, its client CA's among them, there too. */ -}}
 {{- if hasPrefix "ehos-" $name -}}
 {{- fail (printf "dataResources.postgres: %q must not start with ehos-, which names the operator's Secrets in ehos-data" $name) -}}
@@ -745,8 +855,8 @@ CloudNativePG refuses the settings it fixes itself. */ -}}
 {{- $_ := set $parameters $setting (toString $value) -}}
 {{- end -}}
 {{- end -}}
-{{- /* D-149: the connections an instance keeps for its applications' roles and ehos_sessions, and
-how many its people's sessions may take. Both are fixed when the instance starts, so they are named
+{{- /* D-149: the connections an instance keeps for its applications' roles and the 3 of EHOS's own
+role that ends people's sessions (D-171), and how many its people's sessions may take. Both are fixed when the instance starts, so they are named
 here, and must fit beside the superuser's within max_connections, PostgreSQL's defaults where
 `parameters` does not set them. */ -}}
 {{- if lt (int $version) 16 -}}
@@ -761,7 +871,7 @@ here, and must fit beside the superuser's within max_connections, PostgreSQL's d
 {{- $sessions = include "ehos.wholeNumber" (dict "value" .sessionConnections "what" (printf "dataResources.postgres %s: sessionConnections" $name)) | int -}}
 {{- end -}}
 {{- if le $reserved 3 -}}
-{{- fail (printf "dataResources.postgres %s: reservedConnections must be more than ehos_sessions's 3, to keep connections for the applications too (D-149)" $name) -}}
+{{- fail (printf "dataResources.postgres %s: reservedConnections must be more than the 3 EHOS keeps for itself, to keep connections for the applications too (D-149)" $name) -}}
 {{- end -}}
 {{- $max := include "ehos.wholeNumber" (dict "value" (get $parameters "max_connections" | default "100") "what" (printf "dataResources.postgres %s: max_connections" $name)) | int -}}
 {{- $superuser := include "ehos.wholeNumber" (dict "value" (get $parameters "superuser_reserved_connections" | default "3") "what" (printf "dataResources.postgres %s: superuser_reserved_connections" $name)) | int -}}
@@ -786,6 +896,201 @@ here, and must fit beside the superuser's within max_connections, PostgreSQL's d
       "sessionConnections" $sessions) -}}
 {{- end -}}
 {{- toJson $instances -}}
+{{- end -}}
+
+{{/*
+D-170: the PostgreSQL databases outside the installation, checked, as a JSON list: each with its
+name, the major version it runs, the one database EHOS is given there (`host`, `port`,
+`database`), the certificates that signed its server's (`ca`), the IPv4 ranges it answers from,
+the Secret in ehos-data that holds the managing role, the administrator's own role, "" when
+none is given, and whether the administrator marked it gone for good (D-192).
+*/}}
+{{- define "ehos.dataExternal" -}}
+{{- $resources := .Values.dataResources | default dict -}}
+{{- $given := $resources.external | default list -}}
+{{- if not (kindIs "slice" $given) -}}
+{{- fail "dataResources.external must be a list of databases outside the installation" -}}
+{{- end -}}
+{{- $names := dict -}}
+{{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
+{{- $_ := set $names .name "dataResources.postgres" -}}
+{{- end -}}
+{{- $databases := list -}}
+{{- $locations := dict -}}
+{{- range $given -}}
+{{- if not (kindIs "map" .) -}}
+{{- fail "dataResources.external: each entry must be a map with a name, a version, a host, a database, a ca, addressRanges and a managingRoleSecret" -}}
+{{- end -}}
+{{- $name := required "dataResources.external[].name is required" .name -}}
+{{- if not (and (kindIs "string" $name) (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $name)) -}}
+{{- fail (printf "dataResources.external: %q must be a DNS label starting with a letter, of at most 50 characters (D-54)" (toString $name)) -}}
+{{- end -}}
+{{- if hasPrefix "ehos-" $name -}}
+{{- fail (printf "dataResources.external: %q must not start with ehos-, which names EHOS's own objects in ehos-data" $name) -}}
+{{- end -}}
+{{- if eq (get $names $name) "dataResources.postgres" -}}
+{{- fail (printf "dataResources.external: %q is also in dataResources.postgres; a resource has one name in both lists (D-170)" $name) -}}
+{{- end -}}
+{{- if hasKey $names $name -}}
+{{- fail (printf "dataResources.external: %q is listed twice" $name) -}}
+{{- end -}}
+{{- $_ := set $names $name "dataResources.external" -}}
+{{- $version := required (printf "dataResources.external %s: version, the major version of PostgreSQL it runs, is required" $name) .version -}}
+{{- if not (and (or (kindIs "float64" $version) (kindIs "int64" $version) (kindIs "int" $version)) (eq (float64 (int $version)) (float64 $version)) (ge (int $version) 1) (le (int $version) 999)) -}}
+{{- fail (printf "dataResources.external %s: version must be a PostgreSQL major version from 1 to 999, such as 17" $name) -}}
+{{- end -}}
+{{- if lt (int $version) 16 -}}
+{{- fail (printf "dataResources.external %s: version must be 16 or later, which keeps connections for the applications (D-149)" $name) -}}
+{{- end -}}
+{{- /* The name that the server's certificate carries, and that the administrator controls: a
+restore makes a new instance, and the name then points at it (D-170). An address is refused, since
+a managed database changes it when it fails over. The last label starts with a letter, so an IPv4
+address is never a name here. One trailing dot is kept as given: Cloud SQL's certificate names the
+instance with it, and libpq and Erlang's TLS match the name only in that form (#1774). */ -}}
+{{- $host := required (printf "dataResources.external %s: host, the DNS name of the database's server, is required" $name) .host -}}
+{{- if not (and (kindIs "string" $host) (le (len $host) 253) (regexMatch `^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?\.?$` $host)) -}}
+{{- fail (printf "dataResources.external %s: host must be a lowercase DNS name with a dot, such as db.example.com, not an address" $name) -}}
+{{- end -}}
+{{- $port := 5432 -}}
+{{- if and (hasKey . "port") (not (kindIs "invalid" .port)) -}}
+{{- $port = include "ehos.wholeNumber" (dict "value" .port "what" (printf "dataResources.external %s: port" $name)) | int -}}
+{{- end -}}
+{{- if or (lt $port 1) (gt $port 65535) -}}
+{{- fail (printf "dataResources.external %s: port must be from 1 to 65535" $name) -}}
+{{- end -}}
+{{- /* An identifier PostgreSQL takes unquoted, so a connection's URI and every statement name it
+as it is. */ -}}
+{{- $database := required (printf "dataResources.external %s: database, the database EHOS is given on the server, is required" $name) .database -}}
+{{- if not (and (kindIs "string" $database) (regexMatch "^[a-z_][a-z0-9_]{0,62}$" $database)) -}}
+{{- fail (printf "dataResources.external %s: database must be a lowercase PostgreSQL name of at most 63 characters: letters, digits and _, not starting with a digit" $name) -}}
+{{- end -}}
+{{- $ca := required (printf "dataResources.external %s: ca, the certificates that signed the server's, in PEM, is required" $name) .ca -}}
+{{- if not (and (kindIs "string" $ca) (contains "-----BEGIN CERTIFICATE-----" $ca)) -}}
+{{- fail (printf "dataResources.external %s: ca must hold one or more certificates in PEM" $name) -}}
+{{- end -}}
+{{- if contains "PRIVATE KEY" $ca -}}
+{{- fail (printf "dataResources.external %s: ca holds a private key; give the certificates alone" $name) -}}
+{{- end -}}
+{{- $ranges := list -}}
+{{- if not (and (kindIs "slice" .addressRanges) .addressRanges) -}}
+{{- fail (printf "dataResources.external %s: addressRanges must list the IPv4 ranges the database answers from, such as 10.20.0.0/24" $name) -}}
+{{- end -}}
+{{- range .addressRanges -}}
+{{- $range := include "ehos.ipv4Range" (dict "range" . "what" (printf "dataResources.external %s: addressRanges" $name)) -}}
+{{- if has $range $ranges -}}
+{{- fail (printf "dataResources.external %s: addressRanges lists %s twice" $name $range) -}}
+{{- end -}}
+{{- $ranges = append $ranges $range -}}
+{{- end -}}
+{{- /* A Secret the administrator makes in ehos-data. The operator writes the passwords' Secrets
+under ehos-role-, and EHOS 0.24.0 to 0.28.0 wrote ehos-sessions- (D-170). */ -}}
+{{- $secret := required (printf "dataResources.external %s: managingRoleSecret, the Secret in ehos-data that holds the managing role, is required" $name) .managingRoleSecret -}}
+{{- if not (and (kindIs "string" $secret) (le (len $secret) 253) (regexMatch `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$` $secret)) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must be the name of a Secret: lowercase letters, digits, - and ." $name) -}}
+{{- end -}}
+{{- if or (hasPrefix "ehos-role-" $secret) (hasPrefix "ehos-sessions-" $secret) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not start with ehos-role- or ehos-sessions-, which name the operator's Secrets in ehos-data" $name) -}}
+{{- end -}}
+{{- /* CloudNativePG names an instance's own Secrets after it, its superuser's among them: a Job
+that signs in with one would send that password to a server outside. An instance taken out of
+dataResources.postgres keeps its Cluster and its Secrets, so its endings are refused whatever the
+name before them (#1637). */ -}}
+{{- /* ehosctl names its Secrets ehos-external-<name>, and no instance's name starts with ehos-:
+the chart refuses one since 0.24.0. An instance named so before that, and taken out of the list,
+would keep Secrets this lets through; none is known. */ -}}
+{{- if not (hasPrefix "ehos-external-" $secret) -}}
+{{- range list "superuser" "app" "replication" "ca" "server" "pull-secret" "pooler" -}}
+{{- if hasSuffix (printf "-%s" .) $secret -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not end with -superuser, -app, -replication, -ca, -server, -pull-secret or -pooler, which CloudNativePG gives the Secrets of an instance, one taken out of the list included" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $listed, $list := $names -}}
+{{- if and (eq $list "dataResources.postgres") (hasPrefix (printf "%s-" $listed) $secret) -}}
+{{- fail (printf "dataResources.external %s: managingRoleSecret must not start with %s-, which names the Secrets of the instance %s" $name $listed $listed) -}}
+{{- end -}}
+{{- end -}}
+{{- /* A role on a cloud can be an identity's name, such as alice@example.com (D-170). EHOS's
+roles start with ehos_, PostgreSQL's own with pg_, and public names every role. */ -}}
+{{- $administrator := "" -}}
+{{- if and (hasKey . "administratorRole") (not (kindIs "invalid" .administratorRole)) -}}
+{{- $administrator = .administratorRole -}}
+{{- if not (and (kindIs "string" $administrator) (regexMatch `^[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,62}$` $administrator)) -}}
+{{- fail (printf "dataResources.external %s: administratorRole must be a role's name of at most 63 characters: letters, digits, _ . @ + and -" $name) -}}
+{{- end -}}
+{{- if regexMatch "^(?i)(ehos_|pg_|public$)" $administrator -}}
+{{- fail (printf "dataResources.external %s: administratorRole must not start with ehos_ or pg_, nor be public: those name EHOS's roles and PostgreSQL's own" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- /* D-187: one entry for one database. Roles are the server's, and two entries' checks would
+each grant the same groups to their own administratorRole and take them back from the other's.
+The chart cannot tell that two names or ports reach one server; the README asks for one name. A
+name and the same name with its trailing dot are one name (#1774). */ -}}
+{{- $location := printf "%s:%v/%s" (trimSuffix "." $host) $port $database -}}
+{{- if hasKey $locations $location -}}
+{{- fail (printf "dataResources.external %s: %s is also %s's database; list a database once" $name $location (get $locations $location)) -}}
+{{- end -}}
+{{- $_ := set $locations $location $name -}}
+{{- /* D-192: the administrator says the database is gone for good. The entry stays listed and
+registered; the operator checks nothing there, and a teardown drops nothing. */ -}}
+{{- $gone := false -}}
+{{- if and (hasKey . "gone") (not (kindIs "invalid" .gone)) -}}
+{{- if not (kindIs "bool" .gone) -}}
+{{- fail (printf "dataResources.external %s: gone must be true or false" $name) -}}
+{{- end -}}
+{{- $gone = .gone -}}
+{{- end -}}
+{{- $databases = append $databases (dict
+      "name" $name
+      "version" (int $version)
+      "host" $host
+      "port" $port
+      "database" $database
+      "ca" $ca
+      "addressRanges" $ranges
+      "managingRoleSecret" $secret
+      "administratorRole" $administrator
+      "gone" $gone) -}}
+{{- end -}}
+{{- toJson $databases -}}
+{{- end -}}
+
+{{/*
+An IPv4 range a database outside the installation answers from (D-170), `range`, named by `what`
+when it is refused: not loopback, not in the link-local range, where a cloud serves its instances'
+metadata, no wider than /20, and written with its address bits after the prefix at zero, as an
+environment's network rule writes it, so admission compares the two as text.
+*/}}
+{{- define "ehos.ipv4Range" -}}
+{{- $range := .range -}}
+{{- if not (and (kindIs "string" $range) (regexMatch `^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}/(3[0-2]|[12]?[0-9])$` $range)) -}}
+{{- fail (printf "%s: %q is not an IPv4 range, such as 10.20.0.0/24" .what (toString $range)) -}}
+{{- end -}}
+{{- $parts := splitList "/" $range -}}
+{{- $octets := splitList "." (first $parts) -}}
+{{- $prefix := last $parts | int -}}
+{{- if lt $prefix 20 -}}
+{{- fail (printf "%s: %s is wider than /20; list the database's own subnets" .what $range) -}}
+{{- end -}}
+{{- if eq (index $octets 0) "127" -}}
+{{- fail (printf "%s: %s is loopback" .what $range) -}}
+{{- end -}}
+{{- if and (eq (index $octets 0) "169") (eq (index $octets 1) "254") -}}
+{{- fail (printf "%s: %s is in the link-local range 169.254.0.0/16, where a cloud serves its instances' metadata" .what $range) -}}
+{{- end -}}
+{{- $address := 0 | int64 -}}
+{{- range $octets -}}
+{{- $address = add (mul $address 256) (int64 .) -}}
+{{- end -}}
+{{- $size := 1 | int64 -}}
+{{- range until (sub 32 $prefix | int) -}}
+{{- $size = mul $size 2 -}}
+{{- end -}}
+{{- $base := sub $address (mod $address $size) -}}
+{{- if ne $base $address -}}
+{{- fail (printf "%s: %s has address bits after its prefix; write it as %d.%d.%d.%d/%d" .what $range (div $base 16777216) (mod (div $base 65536) 256) (mod (div $base 256) 256) (mod $base 256) $prefix) -}}
+{{- end -}}
+{{- $range -}}
 {{- end -}}
 
 {{/*
@@ -865,7 +1170,12 @@ Ehos.Resources.settings/1).
 {{- define "ehos.dataResourcesSettings" -}}
 {{- $entries := list -}}
 {{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
-{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version)) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version) "sessionConnections" (int .sessionConnections)) -}}
+{{- end -}}
+{{- /* D-170: where the database is holds no secret, and a person sees it. EHOS opens no person's
+session there, so none takes a connection. */ -}}
+{{- range (include "ehos.dataExternal" . | fromJsonArray) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "external" "version" (int .version) "host" .host "port" (int .port) "database" .database "sessionConnections" 0 "gone" .gone) -}}
 {{- end -}}
 {{- toJson $entries -}}
 {{- end -}}
@@ -1325,4 +1635,102 @@ coredump_dir /tmp
 pinger_enable off
 max_filedescriptors 1024
 shutdown_lifetime 1 seconds
+{{- end -}}
+
+{{/*
+"true" when the data gateway runs (D-149): `gateway.enabled`, data instances to reach, and the
+console's TLS ended by the governance plane, whose address is passed through as the gateway's is;
+empty otherwise.
+*/}}
+{{- define "ehos.gatewayEnabled" -}}
+{{- $gateway := .Values.gateway | default dict -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- $tls := (.Values.governance.ingress.tls | default dict).secretName -}}
+{{- if and (ne (toString $gateway.enabled) "false") $instances .Values.governance.ingress.enabled $tls -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+The data gateway's settings, as JSON. `helm upgrade --reuse-values` from a release before the
+gateway leaves `gateway` or a key of it missing; a missing key is the default values.yaml gives,
+and a key that is there is kept as it is, `0` included, for the range checks in gateway.yaml.
+*/}}
+{{- define "ehos.gatewaySettings" -}}
+{{- $given := .Values.gateway | default dict -}}
+{{- $settings := dict
+  "replicas" 2
+  "maxTunnels" 500
+  "connectionsPerClient" 20
+  "resources" (dict
+    "requests" (dict "cpu" "100m" "memory" "96Mi" "ephemeral-storage" "32Mi")
+    "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
+  "relayResources" (dict
+    "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
+    "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
+-}}
+{{- range $key := list "replicas" "maxTunnels" "connectionsPerClient" "resources" "relayResources" -}}
+{{- if hasKey $given $key -}}
+{{- $_ := set $settings $key (get $given $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $settings | toJson -}}
+{{- end -}}
+
+{{/* The data gateway's host name, `data.<host>` (D-179). */}}
+{{- define "ehos.gatewayHost" -}}
+{{- printf "data.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
+{{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}
+{{- define "ehos.internalAudience" -}}
+ehos-governance-internal
+{{- end -}}
+
+{{- /* D-206: the limits of the streams and of the accounts the operator makes for environments,
+checked, as JSON: each a whole number above 0, and one account of each type within the store. */ -}}
+{{- define "ehos.natsAccounts" -}}
+{{- $events := .Values.events -}}
+{{- $store := include "ehos.natsStoreBytes" . | int64 -}}
+{{- $max := $events.streams.maxBytes -}}
+{{- if not (and (or (kindIs "float64" $max) (kindIs "int64" $max) (kindIs "int" $max)) (gt (int64 $max) 0) (eq (float64 (int64 $max)) (float64 $max))) -}}
+{{- fail (printf "events.streams.maxBytes must be a whole number of bytes above 0, not %v" $max) -}}
+{{- end -}}
+{{- $age := $events.streams.maxAgeHours -}}
+{{- if not (and (or (kindIs "float64" $age) (kindIs "int64" $age) (kindIs "int" $age)) (gt (int64 $age) 0) (eq (float64 (int64 $age)) (float64 $age))) -}}
+{{- fail (printf "events.streams.maxAgeHours must be a whole number of hours above 0, not %v" $age) -}}
+{{- end -}}
+{{- $result := dict "streamMaxBytes" (int64 $max) "streamMaxAgeHours" (int64 $age) -}}
+{{- range $type := list "production" "ephemeral" -}}
+{{- $account := index $events.accounts $type -}}
+{{- range $field := list "streams" "consumers" -}}
+{{- $value := index $account $field -}}
+{{- if not (and (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value)) (gt (int64 $value) 0) (eq (float64 (int64 $value)) (float64 $value))) -}}
+{{- fail (printf "events.accounts.%s.%s must be a whole number above 0, not %v" $type $field $value) -}}
+{{- end -}}
+{{- end -}}
+{{- /* streams times maxBytes above the store, without a product that could pass int64's range */ -}}
+{{- if gt (int64 $account.streams) (div $store (int64 $max)) -}}
+{{- fail (printf "events.accounts.%s.streams times events.streams.maxBytes is more than the server's store, events.nats.storageSize times storePercent: one %s environment's account would not fit (D-206)" $type $type) -}}
+{{- end -}}
+{{- $_ := set $result $type (dict "streams" (int64 $account.streams) "consumers" (int64 $account.consumers)) -}}
+{{- end -}}
+{{- toJson $result -}}
+{{- end -}}
+
+{{- /*
+D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent` of `storageSize`.
+*/ -}}
+{{- define "ehos.natsStoreBytes" -}}
+{{- $nats := .Values.events.nats -}}
+{{- $size := toString $nats.storageSize -}}
+{{- if not (regexMatch "^[1-9][0-9]*(Mi|Gi)$" $size) -}}
+{{- fail (printf "events.nats.storageSize must be a whole number of Mi or Gi, such as 10Gi, not %q" $size) -}}
+{{- end -}}
+{{- $percent := int $nats.storePercent -}}
+{{- if or (lt $percent 1) (gt $percent 95) -}}
+{{- fail (printf "events.nats.storePercent must be between 1 and 95, not %v: the volume also holds the accounts and a margin (D-206)" $nats.storePercent) -}}
+{{- end -}}
+{{- $unit := ternary 1048576 1073741824 (hasSuffix "Mi" $size) -}}
+{{- div (mul (int64 (trimSuffix "Mi" (trimSuffix "Gi" $size))) $unit $percent) 100 -}}
 {{- end -}}

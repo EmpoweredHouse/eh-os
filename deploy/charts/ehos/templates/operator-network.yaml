@@ -32,3 +32,13 @@ spec:
         - port: 8200
           protocol: TCP
     {{- end }}
+    {{- if .Values.events.enabled }}
+    # D-206: the NATS server it administers.
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 14 }}
+      ports:
+        - port: 4222
+          protocol: TCP
+    {{- end }}

@@ -70,9 +70,9 @@ description.
   deployment marks the mapping switched, but nothing writes the mark yet
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)) ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)).
 - **Applications from the application template cannot ask for secrets or a seed yet.** EHOS gives
-  them, but eh-os-contract's generator does not yet write the version of the application manifest that asks
-  ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **No key for sealing personal fields.** eh-os-contract seals a person's fields with a key the
+  them, but ehos_contract's generator does not yet write the version of the application manifest that asks
+  ([EmpoweredHouse/ehos_contract#306](https://github.com/EmpoweredHouse/ehos_contract/issues/306)).
+- **No key for sealing personal fields.** ehos_contract seals a person's fields with a key the
   application must be given, and EHOS gives none
   ([#574](https://github.com/EmpoweredHouse/eh-os/issues/574)).
 - **An identity to call another application with.** A workload's own key reaches only EHOS's API

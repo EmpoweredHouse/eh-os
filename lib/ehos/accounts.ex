@@ -33,6 +33,10 @@ defmodule Ehos.Accounts do
   @manage "ehos.people.manage"
   @hour_ms 60 * 60 * 1000
   @link_requests_an_hour 3
+  # #1385: wrong passwords on the log-in page, for one email address and from one client.
+  @password_attempts_window_ms 15 * 60 * 1000
+  @password_attempts_per_address 10
+  @password_attempts_per_client 30
   @read "ehos.people.read"
 
   ## Database getters
@@ -71,6 +75,126 @@ defmodule Ehos.Accounts do
       when is_binary(email) and is_binary(password) do
     person = get_person_by_email(email)
     if Person.valid_password?(person, password) and not Person.disabled?(person), do: person
+  end
+
+  @doc """
+  Decides a log-in with a password, as the log-in page posts it from `client`, the address the
+  request came from, or `nil` where EHOS does not know it, and records a refusal (D-46).
+
+  At most #{@password_attempts_per_address} wrong passwords for one email address, and
+  #{@password_attempts_per_client} from one client, in #{div(@password_attempts_window_ms, 60_000)}
+  minutes from the first attempt, correct or wrong; one more is refused as
+  `{:too_many_attempts, retry_after_ms}` before the password is checked, whoever holds the address
+  and whether the password is correct, so the refusal tells nobody either. Each attempt is counted
+  before it is checked, so attempts made at the same time cannot pass the limit together, and a
+  correct one is taken back. Counted on each node (`Ehos.RateLimit`). Anyone can use up an
+  address's allowance, and so keep its person from logging in with a password until the window
+  ends; where EHOS sends mail, a sign-in link still signs them in.
+
+  A wrong password is recorded as `:invalid_credentials`, or `:disabled` for someone disabled,
+  naming the person when the address is someone's and keeping nothing of it; past the limit, one
+  row for each window that refuses, as `:too_many_attempts`. Rows are recorded within a bound
+  (D-145), as the page's link requests are. An `email` or a `password` that is not a string, as a
+  form can send, is a wrong password.
+  """
+  @spec log_in_by_password(term(), term(), String.t() | nil) ::
+          {:ok, Person.t()}
+          | {:error, :invalid_credentials | {:too_many_attempts, non_neg_integer()}}
+  def log_in_by_password(email, password, client) do
+    keys = password_attempt_keys(email, client)
+
+    case Enum.find_value(keys, &refused_attempt/1) do
+      nil -> email |> checked_password(password) |> given_back(keys)
+      {retry_after_ms, key} -> too_many_attempts(email, retry_after_ms, key)
+    end
+  end
+
+  # A correct password does not count against the limit: it takes back the attempt it held.
+  defp given_back({:ok, _person} = signed_in, keys) do
+    Enum.each(keys, fn {key, _limit} -> Ehos.RateLimit.current().give_back(key) end)
+
+    signed_in
+  end
+
+  defp given_back(refused, _keys), do: refused
+
+  # The address is kept as its hash: anyone can post any string, of any length, as an address.
+  defp password_attempt_keys(email, client) do
+    address = if is_binary(email), do: String.downcase(email), else: ""
+    hash = :sha256 |> :crypto.hash(address) |> Base.url_encode64(padding: false)
+    by_address = {"accounts:password_attempts:address:#{hash}", @password_attempts_per_address}
+
+    # The client first: one it refuses counts against no address, and makes no key of one.
+    if client,
+      do: [
+        {"accounts:password_attempts:client:#{client}", @password_attempts_per_client},
+        by_address
+      ],
+      else: [by_address]
+  end
+
+  defp refused_attempt({key, limit}) do
+    case Ehos.RateLimit.current().hit(key, @password_attempts_window_ms, limit, 1) do
+      {:allow, _count} -> nil
+      {:deny, retry_after_ms} -> {retry_after_ms, key}
+    end
+  end
+
+  defp checked_password(email, password) when is_binary(email) and is_binary(password) do
+    case get_person_by_email_and_password(email, password) do
+      %Person{} = person -> {:ok, person}
+      nil -> wrong_password(email)
+    end
+  end
+
+  defp checked_password(email, _password), do: wrong_password(email)
+
+  defp wrong_password(email) do
+    {reason, subject_id} =
+      case person_for_link(email) do
+        nil -> {:invalid_credentials, nil}
+        %Person{disabled_at: %DateTime{}} = person -> {:disabled, person.id}
+        person -> {:invalid_credentials, person.id}
+      end
+
+    _ = refused_password(reason, subject_id)
+    {:error, :invalid_credentials}
+  end
+
+  # #1385: one row for each window that refuses, not one for each attempt it refuses: the first
+  # refusal of a key's window takes its one mark, atomically, however many come at once. The mark
+  # ends when the key's window does, so the next window that refuses has one of its own.
+  defp too_many_attempts(email, retry_after_ms, key) do
+    mark = Ehos.RateLimit.current().hit("#{key}:recorded", max(retry_after_ms, 1), 1, 1)
+
+    _ =
+      if match?({:allow, _count}, mark),
+        do: refused_password(:too_many_attempts, person_id(email))
+
+    {:error, {:too_many_attempts, retry_after_ms}}
+  end
+
+  defp person_id(email) do
+    case person_for_link(email) do
+      %Person{id: id} -> id
+      nil -> nil
+    end
+  end
+
+  # The page is open to anyone: a refusal for an address nobody holds is recorded at most 60 a
+  # minute for the installation, and one naming a person at most 60 a minute for that person.
+  defp refused_password(reason, subject_id) do
+    bound_key =
+      if subject_id,
+        do: "accounts:refused_passwords:#{subject_id}",
+        else: "accounts:unknown_passwords"
+
+    if Audit.recordable?([bound_key]),
+      do:
+        Audit.refused(nil, "session.sign_in", reason,
+          subject_id: subject_id,
+          details: %{"method" => "password"}
+        )
   end
 
   @doc """
@@ -607,6 +731,11 @@ defmodule Ehos.Accounts do
   Every invitation ends the person's earlier sign-in and invitation links (#446, D-163),
   `hand_link: false` included,
   which then leaves them none until they are given another.
+
+  A person an application brought in (D-207) is not invited until the caller confirms it with
+  `confirm: true`: the invitation binds `ehos.member`, so they may open the console, and ends the
+  link the application sent, so the new one takes them to the console. Unconfirmed, it is refused
+  as `:confirmation_required`; `resend_invitation/4` mails the application's link again instead.
   """
   @spec invite_person(
           Scope.t() | nil,
@@ -617,7 +746,13 @@ defmodule Ehos.Accounts do
         ) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
-             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
+             :forbidden
+             | :joined
+             | :confirmation_required
+             | :beyond_inviter
+             | :disabled
+             | :not_mailed
+             | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun, covers, opts)
       when is_binary(email) and is_function(magic_link_url_fun, 1) and is_function(covers, 2) do
     delivery =
@@ -636,6 +771,7 @@ defmodule Ehos.Accounts do
 
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
+             :ok <- confirmed(email, Keyword.get(opts, :confirm, false)),
              {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person, covers) do
@@ -746,6 +882,130 @@ defmodule Ehos.Accounts do
     case get_person_by_email(email) do
       %Person{confirmed_at: %DateTime{}, disabled_at: nil} -> {:error, :joined}
       _ -> :ok
+    end
+  end
+
+  # D-207: inviting a person an application brought in binds ehos.member and ends the application's
+  # link, so it waits until the inviter says they mean it. A disabled person is refused after.
+  defp confirmed(_email, true), do: :ok
+
+  defp confirmed(email, _not_confirmed) do
+    with %Person{disabled_at: nil} = person <- get_person_by_email(email),
+         true <- brought_in_by_application?(person) do
+      {:error, :confirmation_required, subject_id: person.id}
+    else
+      _ -> :ok
+    end
+  end
+
+  # D-207: someone who may not open the console and holds an application's role, or a link one sent.
+  defp brought_in_by_application?(person) do
+    not Authority.console?(person) and
+      (Authority.application_role?(person) or application_invitation(person) != nil)
+  end
+
+  @doc """
+  Whether `person` has not joined and holds an invitation link made through an application that no
+  later invitation ended, expired or not: whom a people manager can send it again (D-207).
+  """
+  @spec invited_through_application?(Person.t()) :: boolean()
+  def invited_through_application?(%Person{confirmed_at: nil} = person),
+    do: application_invitation(person) != nil
+
+  def invited_through_application?(%Person{}), do: false
+
+  # D-163: the application environment of the latest invitation link made through an application
+  # that no later invitation ended, expired or not.
+  defp application_invitation(%Person{id: person_id, email: email}) do
+    Repo.one(
+      from t in PersonToken,
+        where:
+          t.person_id == ^person_id and t.context == "invitation" and t.sent_to == ^email and
+            not is_nil(t.application_id) and not is_nil(t.environment_id),
+        order_by: [desc: t.inserted_at],
+        limit: 1,
+        select: {t.application_id, t.environment_id}
+    )
+  end
+
+  @doc """
+  Mails `person`, invited through an application and not joined, that application's invitation link
+  again, for a caller who holds `ehos.people.manage` (D-207), and records the decision
+  `person.invitation_resend`.
+
+  The new link is made for the application environment of the person's latest invitation link made
+  through an application, so it lands where that one did (D-163), and the mail names the
+  application, which `application_name` gives from its id. It binds nothing and ends no link: the
+  one the application sent still works.
+
+  The link goes to the person only, so without mail the resend is refused (`:mail_required`). It is
+  refused for a person who has joined, is disabled, or has no such link
+  (`:no_application_invitation`), and, past three an hour for one person, as `:too_many_links`.
+  """
+  @spec resend_invitation(
+          Scope.t() | nil,
+          Person.t(),
+          (String.t() -> String.t()),
+          (Ecto.UUID.t() -> String.t() | nil)
+        ) ::
+          {:ok, Person.t()}
+          | {:error,
+             :forbidden
+             | :mail_required
+             | :disabled
+             | :not_found
+             | :joined
+             | :no_application_invitation
+             | :too_many_links
+             | :not_mailed}
+  def resend_invitation(scope, %Person{} = person, url_fun, application_name)
+      when is_function(url_fun, 1) and is_function(application_name, 1) do
+    entry = [capability: @manage, subject_id: person.id]
+
+    decided =
+      Audit.decide(scope, "person.invitation_resend", entry, fn ->
+        # D-47: before the manager's own bindings are read. Shared, as a reset's is: it binds
+        # nothing, and is ordered still against a disabling or an enabling.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- authorize_manager(scope),
+             :ok <- mail_enabled(),
+             {:ok, current} <- enabled_now(person.id),
+             :ok <- invited_only(current),
+             {:ok, target} <- resendable(current),
+             do: resent(current, target)
+      end)
+
+    with {:ok, {person, application_id, token}} <- decided do
+      person
+      |> PersonNotifier.deliver_invitation(
+        url_fun.(token),
+        nil,
+        application_name.(application_id)
+      )
+      |> mailed(person)
+    end
+  end
+
+  defp invited_only(%Person{confirmed_at: nil}), do: :ok
+  defp invited_only(%Person{}), do: {:error, :joined}
+
+  defp resendable(person) do
+    case application_invitation(person) do
+      {_application_id, _environment_id} = target -> {:ok, target}
+      nil -> {:error, :no_application_invitation}
+    end
+  end
+
+  # D-207: a resend's limit is its own, apart from a reset's; it ends no link (D-163 point 1).
+  defp resent(person, {application_id, environment_id} = target) do
+    case link_hit("accounts:invitation_resends:#{person.id}") do
+      {:allow, _count} ->
+        {:ok, {person, application_id, invitation_token!(person, target)},
+         details: %{"application_id" => application_id, "environment_id" => environment_id}}
+
+      {:deny, _retry_after_ms} ->
+        {:error, :too_many_links}
     end
   end
 

@@ -118,6 +118,26 @@ defmodule Ehos.Authority do
       description: "Read the logs of EHOS itself.",
       stage: 15
     },
+    # D-116: a person's database session on an application's data, reading its rows or writing
+    # them too, never changing its structure. D-149, D-203: in a production environment each holds
+    # only from a role binding of the two data roles at that application × environment, until it
+    # ends (`allowed_by_name?/3`).
+    %{
+      name: "ehos.data.read",
+      description:
+        "Open a database session that reads an application's data in an environment. The data " <>
+          "can contain personal data of its users. In production, only ehos.data_reader and " <>
+          "ehos.data_writer bound in that environment give it, until their role binding ends.",
+      stage: 14
+    },
+    %{
+      name: "ehos.data.write",
+      description:
+        "Open a database session that also inserts, updates and deletes an application's rows " <>
+          "in an environment. It never changes the tables. In production, only ehos.data_writer " <>
+          "bound in that environment gives it, until its role binding ends.",
+      stage: 14
+    },
     # D-140: how far an application may send mail through EHOS, per environment. Mail to any
     # address is a way out for whatever the application holds, so only the administrator holds it.
     # The plan that builds it runs beside the stages, after Stage 16.
@@ -162,7 +182,9 @@ defmodule Ehos.Authority do
       "ehos.application.deploy",
       "ehos.audit.read",
       "ehos.telemetry.read",
-      "ehos.secret.manage"
+      "ehos.secret.manage",
+      # D-116: as it reads the application's logs, it reads its data, never writes it.
+      "ehos.data.read"
     ],
     # D-102: running the platform reads EHOS's own logs, never an application's.
     "ehos.platform_operator" => [
@@ -183,6 +205,12 @@ defmodule Ehos.Authority do
     # `ehos.role_binding.manage`, so with `ehos.process_owner` it still cannot hand the approval to
     # someone who deploys.
     "ehos.registrar" => ["ehos.application.register"],
+    # D-116: reading an application's data, bound on purpose. In production it holds only from a
+    # binding there (D-149), until that binding ends (D-203).
+    "ehos.data_reader" => ["ehos.data.read"],
+    # D-116: writing an application's rows, bound only at one application × environment, so no
+    # binding grants it in more than one environment.
+    "ehos.data_writer" => ["ehos.data.read", "ehos.data.write"],
     # D-80: reading the directory without managing it. It holds only at the whole platform.
     "ehos.people_reader" => ["ehos.people.read"],
     # D-131: opening the console, and nothing more: what an invitation binds.
@@ -194,10 +222,12 @@ defmodule Ehos.Authority do
   @role_descriptions %{
     "ehos.administrator" =>
       "Grants every platform capability, so it includes every other platform role. " <>
-        "Bind it at the whole platform to the people who run the installation.",
+        "Bind it at the whole platform to the people who run the installation. " <>
+        "In production it does not open the data: bind ehos.data_reader or ehos.data_writer there.",
     "ehos.application_administrator" =>
       "Runs an application: deploys it, manages its secrets and role bindings, and reads its " <>
-        "logs. It cannot approve a promotion to production.",
+        "logs. It cannot approve a promotion to production. In production it does not open the " <>
+        "data: bind ehos.data_reader there.",
     "ehos.platform_operator" =>
       "Runs the platform: environments, resources and deployments. " <>
         "It reads the logs of EHOS, not the logs of an application.",
@@ -209,6 +239,14 @@ defmodule Ehos.Authority do
     "ehos.registrar" =>
       "Registers a version of an application manifest, without deploying it. A process owner " <>
         "needs it to approve a promotion that changes the roles of the application.",
+    "ehos.data_reader" =>
+      "Opens database sessions that read the data of an application. The data can contain " <>
+        "personal data. In production it applies only when it is bound in that environment, " <>
+        "and that role binding ends.",
+    "ehos.data_writer" =>
+      "Opens database sessions that read and write the rows of an application in one " <>
+        "environment. It applies only in one environment of one application. In production its " <>
+        "role binding ends.",
     "ehos.people_reader" =>
       "Sees the people of the installation. It applies only at the whole platform.",
     "ehos.member" =>
@@ -241,10 +279,26 @@ defmodule Ehos.Authority do
   # production, where they would approve nothing (#554).
   @production_only_roles ["ehos.process_owner"]
 
+  # D-116: the roles that hold only at one application × environment, refused at a wider scope.
+  @environment_only_roles ["ehos.data_writer"]
+
+  # D-149: the capabilities that, in a production environment, hold only from a binding there.
+  @by_name_in_production ["ehos.data.read", "ehos.data.write"]
+
+  # D-203: the only roles that hold them there, and only from a role binding whose end has not
+  # passed. A wider role bound there by name holds neither.
+  @production_data_roles ["ehos.data_reader", "ehos.data_writer"]
+
   # The roles that grant each capability, for allowed?/3.
   @roles_granting Map.new(@capability_names, fn capability ->
                     {capability, for({role, caps} <- @roles, capability in caps, do: role)}
                   end)
+
+  # D-203: of the roles that grant each of them, the two that hold it in production.
+  @roles_by_name Map.new(@by_name_in_production, fn capability ->
+                   {capability,
+                    Enum.filter(@roles_granting[capability], &(&1 in @production_data_roles))}
+                 end)
 
   @administrator "ehos.administrator"
   @member "ehos.member"
@@ -371,6 +425,19 @@ defmodule Ehos.Authority do
     end
   end
 
+  @doc """
+  Whether `principal` holds a role in an application, as a grant through one binds (D-112): with
+  `console?/1`, what tells a person an application brought in (D-207).
+  """
+  @spec application_role?(%{:id => Ecto.UUID.t(), optional(atom()) => term()}) :: boolean()
+  def application_role?(%{id: principal_id}) do
+    Repo.exists?(
+      from b in RoleBinding,
+        where: b.principal_id == ^principal_id and not is_nil(b.application_id),
+        where: ^unended()
+    )
+  end
+
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()
   def platform_only?(role), do: role in @platform_only_roles
@@ -382,6 +449,95 @@ defmodule Ehos.Authority do
   @spec production_only?(role()) :: boolean()
   def production_only?(role), do: role in @production_only_roles
 
+  @doc "Whether `role` may be bound only at one application × environment (D-116)."
+  @spec environment_only?(role()) :: boolean()
+  def environment_only?(role), do: role in @environment_only_roles
+
+  @doc """
+  The capabilities that, in a production environment, a principal holds only from a role binding
+  of `ehos.data_reader` or `ehos.data_writer` at that application × environment, until it ends,
+  whatever they hold at a wider scope or from another role (D-149, D-203).
+  """
+  @spec by_name_in_production() :: [capability()]
+  def by_name_in_production, do: @by_name_in_production
+
+  @doc """
+  The roles whose role binding in a production environment ends and has a reason, and the only
+  ones that hold `by_name_in_production/0` there (D-203): `ehos.data_reader` and `ehos.data_writer`.
+  """
+  @spec production_data_roles() :: [role()]
+  def production_data_roles, do: @production_data_roles
+
+  @doc """
+  Whether `principal` holds `capability` in a production environment, `scope`, as D-149 and D-203
+  ask of reading or writing its data: from a role binding of `ehos.data_reader` or
+  `ehos.data_writer` at exactly that application × environment whose end is set and has not
+  passed. A role binding at the whole platform or at the application counts for nothing, and so
+  does a wider role bound there, or one of the two with no end. A delegate holds nothing so; an
+  agent holds it only where its owner holds it too (D-47).
+  """
+  @spec allowed_by_name?(
+          principal() | nil,
+          capability(),
+          {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+        ) ::
+          boolean()
+  def allowed_by_name?(principal, capability, scope),
+    do: holding_by_name(principal, capability, scope) != nil
+
+  @doc """
+  The role binding through which `principal` holds `capability` in a production environment,
+  `scope`, as `allowed_by_name?/3` decides it: of the role bindings that hold it there, the one
+  whose end is latest, or nil when none holds it. One query decides both whether the principal
+  holds it and when that ends: a data session in production ends with it (D-203).
+
+  For an agent, the agent's own role binding, held only where its owner holds the capability by
+  name too; a data session is a person's, so no session ends with an agent's.
+  """
+  @spec holding_by_name(
+          principal() | nil,
+          capability(),
+          {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+        ) :: RoleBinding.t() | nil
+  def holding_by_name(nil, capability, _scope) do
+    _ = by_name!(capability)
+    nil
+  end
+
+  def holding_by_name(
+        principal,
+        capability,
+        {:application, application_id, environment_id} = scope
+      )
+      when is_binary(application_id) and is_binary(environment_id) do
+    roles = Map.fetch!(@roles_by_name, by_name!(capability))
+
+    if Delegate.impl_for(principal) == nil and owner_by_name?(principal, capability, scope) do
+      Repo.one(
+        from b in granting_roles(principal, roles),
+          where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+          where: not is_nil(b.expires_at),
+          order_by: [desc: b.expires_at],
+          limit: 1
+      )
+    end
+  end
+
+  defp by_name!(capability) when capability in @by_name_in_production, do: capability
+
+  defp by_name!(capability) do
+    raise ArgumentError,
+          "#{inspect(capability)} is not held by name in production; ask allowed?/3"
+  end
+
+  # An agent holds a capability by name only where its owner holds it by name too (D-47).
+  defp owner_by_name?(principal, capability, scope) do
+    case owner(principal) do
+      nil -> true
+      owner -> allowed_by_name?(owner, capability, scope)
+    end
+  end
+
   @doc """
   Returns `capability` when it is in the catalogue, and raises otherwise, so an action cannot name
   a capability that does not exist.
@@ -392,6 +548,14 @@ defmodule Ehos.Authority do
   def capability!(capability) do
     raise ArgumentError, "#{inspect(capability)} is not in the platform catalogue"
   end
+
+  @doc """
+  The capabilities of an application's own page in the console, `EhosWeb.ApplicationLive`: whoever
+  holds one within the application, at an environment of it included, may open the application.
+  A person's own record shows a refused row's application only to them (#1689).
+  """
+  @spec application_page() :: [capability()]
+  def application_page, do: ["ehos.application.register", "ehos.application.deploy"]
 
   @doc """
   Whether `principal` holds `capability` at `scope`: whether a role bound to them at that scope, or
@@ -504,7 +668,8 @@ defmodule Ehos.Authority do
   The principals bound a role that grants `capability` at `scope`, or at a scope that contains it,
   each by id with the scopes of those role bindings, the nearest first: a binding on the whole
   platform, on the application or on the environment itself. It reads role bindings alone, so it
-  keeps agents and disabled people: `Ehos.Accounts.people_holding/2` leaves them out.
+  keeps agents and disabled people: `Ehos.Accounts.people_holding/2` leaves them out. A role
+  binding past its end is left out (D-203).
   """
   @spec holding(capability(), scope()) :: [{Ecto.UUID.t(), [scope()]}]
   def holding(capability, scope) do
@@ -513,6 +678,7 @@ defmodule Ehos.Authority do
     from(b in RoleBinding,
       where: b.role in ^roles,
       where: ^containing(scope),
+      where: ^unended(),
       distinct: true,
       select: {b.principal_id, b.application_id, b.environment_id}
     )
@@ -586,9 +752,35 @@ defmodule Ehos.Authority do
 
     Holder.counting(
       holder,
-      from(b in RoleBinding, where: b.principal_id == ^principal_id and b.role in ^roles)
+      from(b in RoleBinding,
+        where: b.principal_id == ^principal_id and b.role in ^roles,
+        where: ^unended()
+      )
     )
   end
+
+  @doc """
+  The condition, on a query of `RoleBinding`, that a role binding's end has not passed: one with
+  no end, or with an end later than the governance plane's clock, to the second (D-203). Every
+  read that decides what a principal holds asks it, so a role binding past its end grants nothing
+  before the watch removes it.
+  """
+  @spec unended() :: Ecto.Query.dynamic_expr()
+  def unended do
+    now = ended_by()
+    dynamic([b], is_nil(b.expires_at) or b.expires_at > ^now)
+  end
+
+  @doc """
+  Whether a role binding's end `expires_at` has passed, as `unended/0` decides it in a query: one
+  with no end never has.
+  """
+  @spec ended?(DateTime.t() | nil) :: boolean()
+  def ended?(nil), do: false
+  def ended?(%DateTime{} = expires_at), do: DateTime.compare(expires_at, ended_by()) != :gt
+
+  # Truncated, an end in the current second has passed: a read fails closed.
+  defp ended_by, do: DateTime.utc_now(:second)
 
   # The bindings whose scope contains `scope`: the whole platform always; the application for the
   # application and its environments; the environment for itself.

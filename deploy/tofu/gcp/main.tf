@@ -1,8 +1,7 @@
 # D-83: a Compute Engine e2-standard-2 in a VPC network of the installation's own, with a static
 # external address.
 #
-# NOT YET RUN AGAINST GCP. It is validated in CI, and its real run is an issue of Stage 12; until
-# that run passes, treat it as a draft (docs/INSTALLING.md says the same).
+# Run against GCP: `ehosctl server up` made a server with it, and `server down` removed it (#273).
 
 provider "google" {
   project = var.project
@@ -145,8 +144,9 @@ resource "google_compute_instance" "server" {
     block-project-ssh-keys = "TRUE"
     enable-oslogin         = "FALSE"
     user-data = templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
-      k3s_version        = var.k3s_version
-      k3s_install_sha256 = var.k3s_install_sha256
+      k3s_version                    = var.k3s_version
+      k3s_install_sha256             = var.k3s_install_sha256
+      provisioning_key_from_metadata = false
     })
   }
 

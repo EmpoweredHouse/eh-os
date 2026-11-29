@@ -1,7 +1,7 @@
 defmodule Ehos.Landscape.Document do
   @moduledoc """
   Reads one graph document, the `graph.v1` document an application's pipeline writes with
-  `mix eh_os_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123), or a
+  `mix ehos_contract.graph`, as EHOS takes it with a deployment: a domain's (D-123), or a
   contract's or a process module's (D-134).
 
   An application wrote the document, so nothing in it is trusted. `read/2` takes the
@@ -21,8 +21,8 @@ defmodule Ehos.Landscape.Document do
      schema of the other name changes every document's digest once);
   5. refuses a document of version 1 that is not a domain's, a contract's or a process module's,
      and reads each against its own definition in the schema;
-  6. drops what the format's schema, as the `eh_os_contract_graph` EHOS pins carries it
-     (`EhOsContract.GraphRenderer.schema_path/0`), does not know: a key, and a kind of node or
+  6. drops what the format's schema, as the `ehos_contract_graph` EHOS pins carries it
+     (`EhosContract.GraphRenderer.schema_path/0`), does not know: a key, and a kind of node or
      relation, alone; a node or relation holding a value the schema does not know,
      anywhere inside it, whole; and then every node and relation that names one dropped, so nothing
      kept points at nothing;
@@ -43,7 +43,7 @@ defmodule Ehos.Landscape.Document do
 
   # #701: the schema of the package that draws the documents, read when EHOS is compiled, so moving
   # its pin is all a newer format needs.
-  @source EhOsContract.GraphRenderer.schema_path()
+  @source EhosContract.GraphRenderer.schema_path()
   @external_resource @source
   @schema @source |> File.read!() |> Jason.decode!()
   @defs @schema["$defs"]
@@ -71,7 +71,7 @@ defmodule Ehos.Landscape.Document do
             {kind, %{def: def, root: @defs[def], sections: sections, entries: entries}}
           end)
 
-  # The largest document of eh-os-contract's fixtures is 22 KB, a domain of 30 nodes; a domain of
+  # The largest document of ehos_contract's fixtures is 22 KB, a domain of 30 nodes; a domain of
   # a few hundred contracts stays well under this, the manifest's own bound.
   @max_bytes 1_048_576
   # A domain document nests 8 levels in the fixtures; a field's type may nest lists in lists, so

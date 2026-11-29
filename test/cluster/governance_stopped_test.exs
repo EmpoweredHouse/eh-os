@@ -8,12 +8,12 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
   # no page says EHOS is unavailable, and every client sees a connection that does not open.
   #
   # Before the tests, EHOS deploys ledger again and issues two credentials (Ehos.FirstDeployment),
-  # then its governance plane is scaled to zero and stays there until every test here has run, as
-  # in Stage 4's closing test.
+  # then its governance plane is scaled to zero and stays there until every test here has run.
   #
   # Not async: the other cluster tests need EHOS answering. ExUnit runs the modules that are not
   # async one at a time, in no set order, so this one puts EHOS back, ready, before the next.
-  use Ehos.ClusterCase, async: false
+  # D-183's failover tier, since it stops a platform part.
+  use Ehos.ClusterCase, async: false, tier: :cluster_failover
 
   import Ehos.FirstDeployment
 
@@ -53,7 +53,9 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
   # EHOS's address that does not open. Traefik passes the console's address through to the
   # governance plane, which has no pod: the handshake is closed, or answered with Traefik's own
   # certificate, which no client trusts for EHOS's name; it is never served by anything else.
-  # Traefik may take a moment to see the governance plane's endpoints gone.
+  # Traefik may take a moment to see the governance plane's endpoints gone. A workload that reads
+  # the people (D-81) can neither take a credential nor read anyone, as the token endpoint and the
+  # people's path show.
   @tag evidence: "P-7"
   test "a connection to EHOS's address fails, for the console's pages and the paths programs call" do
     await("EHOS's address still answered", 30, fn ->
@@ -64,7 +66,8 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
           {:get, "/environments"},
           {:post, "/api/v1/deployments?environment=#{environment()}"},
           {:get, "/.well-known/jwks.json"},
-          {:post, "/oauth/token"}
+          {:post, "/oauth/token"},
+          {:get, "/api/v1/people"}
         ] do
       assert {:error, %Req.TransportError{}} =
                request(path, method: method, body: "{}", retry: false),

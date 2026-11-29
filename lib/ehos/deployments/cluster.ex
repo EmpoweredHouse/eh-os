@@ -13,6 +13,7 @@ defmodule Ehos.Deployments.Cluster do
   """
 
   alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.Manifest.{Publication, Subscription}
 
   @typedoc """
   What an `EhosDeployment`'s spec says, as the governance plane decided it: the application and
@@ -27,9 +28,19 @@ defmodule Ehos.Deployments.Cluster do
           environment: String.t(),
           image: String.t(),
           runtime: EhosYaml.t(),
-          data: %{resource: String.t(), schema: String.t(), reclaim: boolean()} | nil,
+          data:
+            %{
+              required(:resource) => String.t(),
+              required(:schema) => String.t(),
+              required(:reclaim) => boolean(),
+              optional(:ready) => boolean(),
+              optional(:location) => map() | nil
+            }
+            | nil,
           seed: %{profile: String.t() | nil} | nil,
-          secrets: [Ehos.Secrets.resolved()]
+          secrets: [Ehos.Secrets.resolved()],
+          publishes: [Publication.t()],
+          subscribes: [Subscription.t()]
         }
 
   @doc "Writes the application's object, creating it or making it equal to what EHOS knows."
@@ -46,6 +57,14 @@ defmodule Ehos.Deployments.Cluster do
   how a write that timed out is confirmed.
   """
   @callback deployment_spec(name :: String.t()) :: {:ok, map()} | {:error, Ehos.Cluster.error()}
+
+  @doc """
+  The `DataReady` condition of the deployment's object, `<application>-<environment>`, as the
+  operator wrote it, or nil when it has none: why a deployment waits for its data, which the
+  console says (D-170).
+  """
+  @callback deployment_data_ready(name :: String.t()) ::
+              {:ok, map() | nil} | {:error, Ehos.Cluster.error()}
 
   @doc """
   Every `EhosDeployment` in `ehos-system`, as the API server returns it, by name: what the poller
@@ -84,7 +103,11 @@ defmodule Ehos.Deployments.Cluster do
   other applications it names, sorted; `people: read` when its `needs` asks to read the people
   (D-81), and the operator gives the workload a client key for either; `compute`, the CPU and
   memory it asks for, the keys it names (D-143); `egress`, the hosts outside
-  the installation it names, each with its port, sorted (D-135); and `secrets`, each secret
+  the installation it names, each with its port, sorted (D-135); `services`, the utility services
+  it asks for, by name, sorted (D-175); `publishes`, the integration events it publishes, each
+  with the names of the fields it carries, and `subscribes`, those of other applications it
+  subscribes to, each with the engine consumers that take it, both sorted (D-41, D-206), which the
+  operator reads to give the application its streams, consumers and bus proxy; and `secrets`, each secret
   the manifest declares with the path and version it resolved to and whether it is pinned, sorted
   by name (D-99), which the operator reads and gives the workload. Never a value.
   `deployment` is the id, which the operator reports its status under and ignores when it builds
@@ -107,12 +130,16 @@ defmodule Ehos.Deployments.Cluster do
         "live" => runtime.health.live
       }
     }
+    |> put_kind(runtime.kind)
     |> put_data(deployment.data, runtime.database, deployment.seed)
     |> put_sign_in(runtime.sign_in)
     |> put_people(runtime.people)
     |> put_mail(runtime.mail)
     |> put_compute(runtime.compute)
     |> put_egress(runtime.egress)
+    |> put_services(runtime.services)
+    |> put_publishes(Map.get(deployment, :publishes, []))
+    |> put_subscribes(Map.get(deployment, :subscribes, []))
     |> put_secrets(Map.get(deployment, :secrets, []))
   end
 
@@ -139,6 +166,11 @@ defmodule Ehos.Deployments.Cluster do
     )
   end
 
+  # D-175 (#1599): a utility service's pods carry a label of their own and reach no other pod of
+  # their environment. An application's spec says nothing, as before the kind was known.
+  defp put_kind(spec, :service), do: Map.put(spec, "kind", "service")
+  defp put_kind(spec, :application), do: spec
+
   # D-135: the hosts the workload reaches, through the proxy the operator gives it.
   defp put_egress(spec, []), do: spec
 
@@ -146,6 +178,42 @@ defmodule Ehos.Deployments.Cluster do
     hosts = for host <- egress, do: %{"host" => host.host, "port" => host.port}
     Map.put(spec, "egress", Enum.sort_by(hosts, &{&1["host"], &1["port"]}))
   end
+
+  # D-41, D-206: what the bus proxy lets the application publish, by name with the fields each
+  # carries, and the engine consumers the operator gives a durable consumer for each subscription.
+  # The types stay in the version: the proxy checks a message's names, not its values.
+  defp put_publishes(spec, []), do: spec
+
+  defp put_publishes(spec, publishes) do
+    events =
+      for publication <- Enum.sort_by(publishes, & &1.name) do
+        %{
+          "name" => publication.name,
+          "fields" => publication.fields |> Enum.map(& &1.name) |> Enum.sort()
+        }
+      end
+
+    Map.put(spec, "publishes", events)
+  end
+
+  defp put_subscribes(spec, []), do: spec
+
+  defp put_subscribes(spec, subscribes) do
+    events =
+      for subscription <- Enum.sort_by(subscribes, & &1.name) do
+        %{"name" => subscription.name, "consumers" => Enum.sort(subscription.consumers)}
+      end
+
+    Map.put(spec, "subscribes", events)
+  end
+
+  # D-175: the utility services the workload asks for, by name, sorted. The operator reads none of
+  # them: it gives the address of those a service agreement lets it call, which the governance
+  # plane adds as `calls` when it writes the object (`Ehos.Deployments.Calling`).
+  defp put_services(spec, []), do: spec
+
+  defp put_services(spec, services),
+    do: Map.put(spec, "services", services |> Enum.map(& &1.name) |> Enum.sort())
 
   # D-81: the workload asks to read the people; the operator gives it a client key for it.
   defp put_people(spec, nil), do: spec
@@ -177,18 +245,31 @@ defmodule Ehos.Deployments.Cluster do
   defp put_data(spec, data, database, seed) do
     # D-100: an ephemeral environment's data goes with its deployment; production's never does.
     reclaim = if Map.get(data, :reclaim), do: %{"reclaim" => "delete"}, else: %{}
+    # D-170: an earlier deployment had the binding's data ready, which still holds only where the
+    # data is kept: one dropped with its deployment may be gone while its binding stays.
+    ready =
+      if Map.get(data, :ready) == true and Map.get(data, :reclaim) != true,
+        do: %{"ready" => true},
+        else: %{}
 
     spec =
       Map.put(
         spec,
         "data",
-        Map.merge(%{"resource" => data.resource, "schema" => data.schema}, reclaim)
+        Map.merge(
+          %{"resource" => data.resource, "schema" => data.schema},
+          Map.merge(reclaim, ready) |> Map.merge(location(data))
+        )
       )
 
     spec
     |> put_migrate(database)
     |> put_seed(database, seed)
   end
+
+  # D-196: the place the register resolved, which the operator compares with its settings.
+  defp location(%{location: %{} = location}), do: %{"location" => location}
+  defp location(_data), do: %{}
 
   defp put_migrate(spec, %EhosYaml.Database{migrate: [_command | _args] = migrate}),
     do: Map.put(spec, "migrate", migrate)
@@ -260,8 +341,13 @@ defmodule Ehos.Deployments.ClusterImpl do
     }
 
     case spec do
-      %{"data" => %{"schema" => schema}} -> Map.put(labels, Ehos.Cluster.schema_label(), schema)
-      _no_database -> labels
+      %{"data" => %{"schema" => schema, "resource" => resource}} ->
+        labels
+        |> Map.put(Ehos.Cluster.schema_label(), schema)
+        |> Map.put(Ehos.Cluster.resource_label(), resource)
+
+      _no_database ->
+        labels
     end
   end
 
@@ -275,6 +361,20 @@ defmodule Ehos.Deployments.ClusterImpl do
 
     with {:ok, object} <- read(operation),
          do: {:ok, object["spec"] || %{}}
+  end
+
+  @impl true
+  def deployment_data_ready(name) do
+    operation =
+      K8s.Client.get(@api_version, "EhosDeployment",
+        namespace: Ehos.Cluster.namespace(),
+        name: name
+      )
+
+    with {:ok, object} <- read(operation) do
+      conditions = object |> get_in(["status", "conditions"]) |> List.wrap()
+      {:ok, Enum.find(conditions, &(is_map(&1) and &1["type"] == "DataReady"))}
+    end
   end
 
   @impl true

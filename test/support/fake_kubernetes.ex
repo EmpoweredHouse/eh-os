@@ -28,7 +28,14 @@ defmodule Ehos.FakeKubernetes do
     "v1" => [
       %{"name" => "namespaces", "kind" => "Namespace", "namespaced" => false},
       %{"name" => "nodes", "kind" => "Node", "namespaced" => false},
+      %{"name" => "pods", "kind" => "Pod", "namespaced" => true},
+      # D-170: a check Job's pod's log, which holds its result.
+      %{"name" => "pods/log", "kind" => "Pod", "namespaced" => true},
       %{"name" => "resourcequotas", "kind" => "ResourceQuota", "namespaced" => true}
+    ],
+    # A review the API server keeps nowhere, as a real one lists it (D-149).
+    "authentication.k8s.io/v1" => [
+      %{"name" => "tokenreviews", "kind" => "TokenReview", "namespaced" => false}
     ],
     "rbac.authorization.k8s.io/v1" => [
       %{"name" => "rolebindings", "kind" => "RoleBinding", "namespaced" => true}
@@ -36,7 +43,9 @@ defmodule Ehos.FakeKubernetes do
     "ehos.empowered.house/v1alpha1" => [
       %{"name" => "ehosenvironments", "kind" => "EhosEnvironment", "namespaced" => true},
       %{"name" => "ehosapplications", "kind" => "EhosApplication", "namespaced" => true},
-      %{"name" => "ehosdeployments", "kind" => "EhosDeployment", "namespaced" => true}
+      %{"name" => "ehosdeployments", "kind" => "EhosDeployment", "namespaced" => true},
+      %{"name" => "ehossessions", "kind" => "EhosSession", "namespaced" => true},
+      %{"name" => "ehosresources", "kind" => "EhosResource", "namespaced" => true}
     ],
     "postgresql.cnpg.io/v1" => [
       %{"name" => "databases", "kind" => "Database", "namespaced" => true}

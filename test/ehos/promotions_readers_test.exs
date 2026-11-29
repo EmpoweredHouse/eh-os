@@ -134,6 +134,41 @@ defmodule Ehos.PromotionsReadersTest do
     end
   end
 
+  # D-41 amends D-132: office's version in force subscribes to placed.v1, and its deployment
+  # carried no document that says so.
+  describe "a promotion that stops publishing a name a reader with no documents is granted" do
+    @describetag evidence: "D-41"
+
+    setup c do
+      in_production(c, c.sales, graph(c.sales, [v(c.sales, "placed.v1")]))
+      in_production(c, c.office, [], subscribes: [v(c.sales, "placed.v1")])
+      %{v2: candidate(c, c.sales, graph(c.sales, [v(c.sales, "placed.v2")]))}
+    end
+
+    test "is refused at the request, naming the name and the reader", c do
+      assert request(c, c.developer, c.v2) ==
+               {:error,
+                {:would_be_refused,
+                 [
+                   "publishes: #{v(c.sales, "placed.v1")} is read by #{c.office.name} there, " <>
+                     "and the candidate does not publish it"
+                 ]}}
+
+      assert [%Event{details: %{"readers" => readers}}] = refused("promotion.request")
+
+      assert readers["broken"] == %{
+               v(c.sales, "placed.v1") => %{"applications" => [c.office.id], "hidden" => false}
+             }
+    end
+
+    test "goes through once the reader's version in force no longer subscribes to it", c do
+      in_production(c, c.office, [])
+
+      assert {:ok, %Promotion{state: :requested}} = request(c, c.developer, c.v2)
+      assert refused("promotion.request") == []
+    end
+  end
+
   test "is refused at the approval when a reader subscribed after it was requested", c do
     in_production(c, c.sales, graph(c.sales, [v(c.sales, "placed.v1")]))
     v2 = candidate(c, c.sales, graph(c.sales, [v(c.sales, "placed.v2")]))

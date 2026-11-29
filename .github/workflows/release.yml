@@ -15,7 +15,10 @@ name: Release
 # the chart, the modules, the notes, or the fields that name them:
 #   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
 #     archives the modules and takes the notes, and says what each one is.
-#   - Prepare, with read access only, compiles EHOS to write `release.json`.
+#   - Dependencies, with read access only, fetches the dependencies and compiles nothing;
+#     fetching evaluates the `mix.exs` of EHOS and of each dependency.
+#   - Prepare, with read access only, compiles EHOS, with those dependencies, to write
+#     `release.json`.
 #   - Publish chart may push packages, and Publish may write the repository; each holds only its
 #     own permission, runs nothing of the repository's, and checks first that `release.json` names
 #     exactly what Package made, and that each file is the one Package hashed.
@@ -59,6 +62,7 @@ jobs:
     permissions:
       contents: read
       packages: read # reads the image index
+      actions: read # lists CI's runs on main, for the full cluster run of the commit (D-183)
     # The registry Package pushes the chart to, to learn its digest; it lives as long as the job.
     services:
       registry:
@@ -114,10 +118,55 @@ jobs:
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-      # CI publishes an index for every commit of main, tagged `sha-<commit>`, and annotates it with
-      # the commit it was built from. A release names the one already built and scanned, by its
-      # digest; without it, or with another commit's, nothing is published. The registry's
-      # credential lives in a directory of its own and is removed at the end of the step.
+      # D-183: every tier of the cluster tests passed on this commit, in a run of CI's ci.yml on main:
+      # the night's, whose head it was, or one started by hand with `full`, of this commit as
+      # `commit` or as its head; ci.yml's Cluster plan selects the same runs. A pull request's run
+      # never counts: the pull request defines its ci.yml. Nor does a run whose head is not on main:
+      # a tag named `main` is reported as the branch `main`, with a ci.yml of its own. Every shard
+      # counts, by its job's conclusion, not the run's; a skipped one does not pass. A preview by
+      # hand only says so.
+      - name: Every tier of the cluster tests passed on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A run's jobs, all its shards successful, one of each tier among them.
+          EVERY_SHARD_PASSED: >-
+            [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
+            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
+            and ($shards | any(.name | startswith("Cluster (core")))
+            and ($shards | all(.conclusion == "success"))
+        run: |
+          set -euo pipefail
+          passed=
+          while read -r id head; do
+            [ -n "$id" ] || continue
+            # On main, and at the commit or after it: a run at an older head, on a tag named `main`,
+            # would run that head's ci.yml, without the tiers or steps added since.
+            git merge-base --is-ancestor "$head" origin/main 2>/dev/null || continue
+            git merge-base --is-ancestor "$COMMIT" "$head" 2>/dev/null || continue
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
+              grep -qx true; then
+              passed=$id
+              break
+            fi
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
+            --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
+              (.event == \"schedule\" and .head_sha == \"$COMMIT\")
+              or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $COMMIT\"
+                or (.head_sha == \"$COMMIT\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | \"\\(.id) \\(.head_sha)\"")
+          if [ -n "$passed" ]; then
+            echo "Every tier passed on $COMMIT: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$passed"
+          elif [ "$PUBLISH" = "true" ]; then
+            echo "::error::No run of CI on main passed every tier of the cluster tests on $COMMIT. Start CI on main by hand with full and commit $COMMIT, then re-run this job (docs/releases.md)."
+            exit 1
+          else
+            echo "::warning::No run of CI on main passed every tier of the cluster tests on $COMMIT yet; a release of it would stop here."
+          fi
+
+      # CI publishes an index for each commit of main that changes code (D-200), tagged
+      # `sha-<commit>`, and annotates it with the commit it was built from; a version commit changes
+      # mix.exs and the chart, so it always has one. A release names the one already built and
+      # scanned, by its digest; without it, or with another commit's, nothing is published. The
+      # registry's credential lives in a directory of its own and is removed at the end of the step.
       - id: image
         name: Find the image index built from the tag's commit
         env:
@@ -216,9 +265,47 @@ jobs:
           # Longer than an approval is expected to wait in the environment `release`.
           retention-days: 7
 
+  # D-92: the production dependencies, fetched in a job of their own. This job compiles nothing,
+  # though fetching evaluates the `mix.exs` of EHOS and of each dependency, and it hands the
+  # dependencies to Prepare as an artifact that lasts a day.
+  dependencies:
+    name: Dependencies
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      MIX_ENV: prod
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.package.outputs.commit }}
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Fetch the dependencies
+        run: mix deps.get --only prod
+
+      # As a tarball, which keeps each file's mode and the hidden files Mix reads to know a
+      # dependency is at its locked version: a git dependency's `.git`, a Hex package's `.hex`.
+      - name: Pack the dependencies
+        run: tar -czf "$RUNNER_TEMP/deps.tar.gz" deps
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: deps
+          path: ${{ runner.temp }}/deps.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
   prepare:
     name: Prepare
-    needs: package
+    needs: [package, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -259,25 +346,23 @@ jobs:
           version-file: .tool-versions
           version-type: strict
 
-      # D-72, D-123: ehos_design comes from ehos-tools and eh_os_contract_graph from eh-os-contract,
-      # which are private; see ci.yml's Check job.
-      - id: ehos-tools
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+      # The dependencies, as the Dependencies job fetched them.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools,eh-os-contract
-          permission-contents: read
+          name: deps
+          path: ${{ runner.temp }}
 
-      - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
-        run: mix deps.get --only prod
+      # `deps` alone, and the checkout unchanged after it: the tarball comes from a job that ran
+      # the dependencies' `mix.exs`.
+      - name: Unpack the dependencies
+        run: |
+          set -euo pipefail
+          tar -xzf "$RUNNER_TEMP/deps.tar.gz" deps
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git status --short --untracked-files=no
+            echo "::error::Unpacking the dependencies changed the checkout"
+            exit 1
+          fi
 
       - name: Write release.json, and check the tag is mix.exs's version
         env:

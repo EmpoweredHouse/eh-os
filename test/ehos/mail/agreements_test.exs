@@ -164,6 +164,31 @@ defmodule Ehos.Mail.AgreementsTest do
     assert length(events("mail.agree")) == 2
   end
 
+  # #1689: the person reads their own refusals, so each names what they sent, the same whether an
+  # application of that name exists or not.
+  test "a refusal names the application by name, whether it is one or not", c do
+    deploy(c, @internal)
+    missing = "office-#{System.unique_integer([:positive])}"
+
+    assert Agreements.agree(c.reader, ledger().id, c.target.id, %{level: :internal}) ==
+             {:error, :forbidden}
+
+    assert Agreements.agree(c.reader, missing, c.target.id, %{level: :internal}) ==
+             {:error, :forbidden}
+
+    assert [%{details: known}, %{details: unknown}] = events("mail.agree")
+
+    assert Map.take(known, ~w(application environment)) == %{
+             "application" => "ledger",
+             "environment" => c.target.name
+           }
+
+    assert Map.take(unknown, ~w(application environment)) == %{
+             "application" => missing,
+             "environment" => c.target.name
+           }
+  end
+
   test "someone without ehos.mail.manage at the platform is refused, and recorded", c do
     deploy(c, @internal)
 

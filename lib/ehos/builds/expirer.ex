@@ -15,6 +15,7 @@ defmodule Ehos.Builds.Expirer do
 
   require Logger
 
+  alias Ehos.Audit
   alias Ehos.Builds
 
   @defaults [interval: :timer.minutes(10)]
@@ -32,7 +33,10 @@ defmodule Ehos.Builds.Expirer do
   """
   @spec pass() :: [{Ecto.UUID.t(), term()}]
   def pass do
-    Builds.expire_due(Ehos.Clock.current().utc_now(), expire: &expire/2)
+    # #1593: while an upgrade rolls out past this release, the newer one decides what expires.
+    if Audit.upgrade_in_progress?(),
+      do: [],
+      else: Builds.expire_due(Ehos.Clock.current().utc_now(), expire: &expire/2)
   end
 
   # Another node removing it, or one removed already, is no failure, and is not logged.

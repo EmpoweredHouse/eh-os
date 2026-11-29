@@ -71,7 +71,11 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              "resource" => resource.name
            })
            |> json_response(201) == %{
-             "binding" => %{"kind" => "postgres", "resource" => "trials"}
+             "binding" => %{
+               "kind" => "postgres",
+               "resource" => "trials",
+               "provider" => "cloudnativepg"
+             }
            }
 
     assert %{"template" => %{"seed_profile" => "minimal", "bindings" => [_]}} =
@@ -86,7 +90,9 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
            |> json_response(200) == %{
              "templates" => [
                %{
-                 "bindings" => [%{"kind" => "postgres", "resource" => "trials"}],
+                 "bindings" => [
+                   %{"kind" => "postgres", "resource" => "trials", "provider" => "cloudnativepg"}
+                 ],
                  "default" => true,
                  "limits" => nil,
                  "name" => "standard",

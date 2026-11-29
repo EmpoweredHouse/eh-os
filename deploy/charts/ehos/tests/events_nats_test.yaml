@@ -1,0 +1,378 @@
+suite: events between applications, the NATS server (D-206)
+templates:
+  - templates/events-nats.yaml
+  - templates/operator.yaml
+  - templates/operator-network.yaml
+  - templates/operator-admission.yaml
+  - templates/events-nats-ca.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  events.enabled: true
+tests:
+  - it: installs nothing of NATS, and gives the operator no NATS, while events are off
+    set:
+      events.enabled: false
+    template: templates/events-nats.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: gives the operator no Secret in ehos-system while events are off
+    set:
+      events.enabled: false
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["create"]
+
+  - it: runs one server from the pinned image, on its own volume, in operator mode from the operator's file
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/library/nats:2.15.3@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 10Gi
+      # #1976: no label a release changes, since Kubernetes refuses any change to the template.
+      - equal:
+          path: spec.volumeClaimTemplates[0].metadata.labels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: nats
+      # The server waits for the operator's configuration: its Secret is not optional.
+      - contains:
+          path: spec.template.spec.volumes[0].projected.sources
+          content:
+            secret:
+              name: ehos-nats-config
+              items:
+                - key: operator.conf
+                  path: operator.conf
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: serves TLS under the NATS CA, opens no monitoring port, and fills at most 90% of its volume
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["nats.conf"]
+          pattern: "tls \\{\\n  cert_file: /etc/nats/tls/tls.crt"
+      - notMatchRegex:
+          path: data["nats.conf"]
+          pattern: "http|monitor"
+      - matchRegex:
+          path: data["nats.conf"]
+          pattern: "max_file_store: 9663676416\\n"
+      - matchRegex:
+          path: data["nats.conf"]
+          pattern: "include ./operator.conf"
+      - notMatchRegex:
+          path: data["nats.conf"]
+          pattern: "cluster \\{"
+
+  - it: has its certificate issued by the NATS CA, for its Service and each peer
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: Certificate
+    asserts:
+      - equal:
+          path: spec.issuerRef
+          value:
+            name: ehos-nats
+            kind: ClusterIssuer
+            group: cert-manager.io
+      - equal:
+          path: spec.secretName
+          value: ehos-nats-tls
+      - contains:
+          path: spec.dnsNames
+          content: ehos-nats.ehos-system.svc.cluster.local
+      - contains:
+          path: spec.dnsNames
+          content: "*.ehos-nats-headless.ehos-system.svc.cluster.local"
+
+  - it: admits only the operator and the bus proxies, and reaches nothing, as one server
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: operator
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ehos-bus
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: bus-proxy
+              ports:
+                - port: 4222
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: as a cluster of three, routes between its peers over TLS that checks each one
+    set:
+      events.nats.replicas: 3
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["nats.conf"]
+          pattern: "nats-route://ehos-nats-2.ehos-nats-headless.ehos-system.svc.cluster.local:6222"
+      - matchRegex:
+          path: data["nats.conf"]
+          pattern: "verify: true\\n\\s+# .*\\n\\s+verify_cert_and_check_known_urls: true"
+
+  - it: as a cluster of three, lets only its peers reach their route port
+    set:
+      events.nats.replicas: 3
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: nats
+            ports:
+              - port: 6222
+                protocol: TCP
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: nats
+            ports:
+              - port: 6222
+                protocol: TCP
+
+  - it: refuses two servers, which cannot form a quorum
+    set:
+      events.nats.replicas: 2
+    template: templates/events-nats.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "events.nats.replicas must be 1, or 3 for a cluster (D-206), not 2"
+
+  - it: refuses an image not pinned by digest
+    set:
+      events.nats.imageName: docker.io/library/nats:2.15.3
+    template: templates/events-nats.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'events.nats.imageName must be pinned by digest, <image>@sha256:<64 hex digits>, not "docker.io/library/nats:2.15.3"'
+
+  - it: refuses a store that leaves the volume no margin
+    set:
+      events.nats.storePercent: 100
+    # The operator's template reads the store first, for the accounts' limits (#1949).
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "events.nats.storePercent must be between 1 and 95, not 100: the volume also holds the accounts and a margin (D-206)"
+
+  - it: refuses a volume size it cannot read
+    set:
+      events.nats.storageSize: 10G
+    # The operator's template reads the store first, for the accounts' limits (#1949).
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'events.nats.storageSize must be a whole number of Mi or Gi, such as 10Gi, not "10G"'
+
+  - it: tells the operator where the server is
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NATS_URL
+            value: tls://ehos-nats.ehos-system.svc.cluster.local:4222
+
+  - it: lets the operator write only NATS's two Secrets in ehos-system, read the CA's copy, and restart the server
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            resourceNames: ["ehos-nats-keys", "ehos-nats-config"]
+            verbs: ["get", "update", "patch"]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["configmaps"]
+            resourceNames: ["ehos-nats-ca"]
+            verbs: ["get"]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["pods"]
+            resourceNames: ["ehos-nats-0", "ehos-nats-1", "ehos-nats-2"]
+            verbs: ["delete"]
+      # Not the server's own Secret, which holds its key.
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            resourceNames: ["ehos-nats-tls"]
+            verbs: ["get"]
+
+  - it: lets the operator reach the server's client port
+    template: templates/operator-network.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: nats
+            ports:
+              - port: 4222
+                protocol: TCP
+
+  - it: holds the operator's Secrets in ehos-system to NATS's two names
+    template: templates/operator-admission.yaml
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "object.metadata.name in \\['ehos-nats-keys', 'ehos-nats-config'\\] &&\\s+object.\\?type.orValue\\('Opaque'\\) == 'Opaque'"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.operation == 'DELETE' &&\\s+request.name in \\['ehos-nats-0', 'ehos-nats-1', 'ehos-nats-2'\\]"
+
+  - it: makes no NATS CA while events are off
+    set:
+      events.enabled: false
+    template: templates/events-nats-ca.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: copies the NATS CA alone into ehos-system for the operator
+    template: templates/events-nats-ca.yaml
+    documentSelector:
+      path: kind
+      value: Bundle
+    asserts:
+      - equal:
+          path: spec.sources
+          value:
+            - secret:
+                name: ehos-nats-ca
+                key: ca.crt
+      - equal:
+          path: spec.target
+          value:
+            configMap:
+              key: ca.crt
+            namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: ehos-system
+
+  - it: signs from a CA of its own, whose key stays in cert-manager's namespace
+    template: templates/events-nats-ca.yaml
+    documentSelector:
+      path: kind
+      value: ClusterIssuer
+    asserts:
+      - equal:
+          path: spec
+          value:
+            ca:
+              secretName: ehos-nats-ca
+
+  - it: admits a certificate of the NATS CA only for the server, in ehos-system
+    template: templates/events-nats-ca.yaml
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.namespace == 'ehos-system' &&"
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "== 'ehos-nats'\\)"
+      - equal:
+          path: spec.validations[1].expression
+          value: >-
+            request.resource.group != 'certificates.k8s.io' ||
+            object.spec.signerName != 'clusterissuers.cert-manager.io/ehos-nats'
+  - it: states its probes' timeouts, and gives lame duck mode time to finish
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60

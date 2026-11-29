@@ -419,6 +419,33 @@ tests:
                 - port: 6443
                   protocol: TCP
 
+  # D-171: OpenBao keeps secrets' values and nothing else; a person's database session asks it
+  # nothing, so it mounts no database engine and no policy names one (#1558).
+  - it: mounts no database engine and gives no account a right on one
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["config.hcl"]
+          pattern: 'sys/mounts/(database|ehos-operator)"'
+      - notMatchRegex:
+          path: data["config.hcl"]
+          pattern: 'path "(database|ehos-operator)/|path "sys/leases/'
+
+  - it: gives OpenBao no way to the data instances and no data CA
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: data-ca
+          any: true
+
   - it: certifies OpenBao's names from a CA of its own
     template: templates/openbao.yaml
     documentSelector:

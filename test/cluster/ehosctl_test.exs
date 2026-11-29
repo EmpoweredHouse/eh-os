@@ -13,7 +13,7 @@ defmodule Ehos.Cluster.EhosctlTest do
   # 5. the colleague, an auditor of ledger, whose roles do not grant that command, is refused the
   #    same call by ledger, and ledger's record of the refusal is the one the same call through
   #    the API leaves (FM-21, P-4);
-  # 6. `installation` answers the developer, who holds platform capabilities (D-90), and refuses
+  # 6. `status` answers the developer, who holds platform capabilities (D-90), and refuses
   #    the colleague, recorded as the console records it (D-82);
   # 7. `verify` passes on ehos-ledger's checkout, EHOS's check of its ehos.yaml and manifest
   #    included.
@@ -25,10 +25,10 @@ defmodule Ehos.Cluster.EhosctlTest do
   #
   # What it needs (Ehos.Ehosctl):
   #
-  # - EHOSCTL_RELEASE_TOKEN, a GitHub token that reads ehos-tools' releases: the binary is that
-  #   release's for this machine, checked against its SHA256SUMS, and kept in _build/ehosctl for
-  #   the next module and run, which need no token while it is there. On a machine where it is not
-  #   released yet, or with a binary built by hand, EHOSCTL_TEST_BINARY names the binary instead:
+  # - ehosctl's release, downloaded from ehos-tools: the binary is that release's for this
+  #   machine, checked against its SHA256SUMS, and kept in _build/ehosctl for the next module and
+  #   run. On a machine where it is not released yet, or with a binary built by hand,
+  #   EHOSCTL_TEST_BINARY names the binary instead:
   #   `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release` in ehos-tools' packages/ehosctl, then
   #   `EHOSCTL_TEST_BINARY=.../burrito_out/ehosctl_macos_arm64`.
   # - EHOS_LEDGER_CHECKOUT, ehos-ledger's checkout, for `verify`: its dependencies fetched, mise on
@@ -41,7 +41,7 @@ defmodule Ehos.Cluster.EhosctlTest do
   # Not async: deploying takes a while, and the governance plane must answer throughout. Nothing
   # it prints holds a credential, a code, a password or a sign-in link: a failure message reaches
   # CI's log.
-  use Ehos.ClusterCase, async: false
+  use Ehos.ClusterCase, async: false, tier: :cluster_full
 
   import Ehos.Ehosctl
 
@@ -351,9 +351,9 @@ defmodule Ehos.Cluster.EhosctlTest do
   # TESTING.md's Stage 7 row: "`installation` refused and recorded without a platform capability
   # (D-82)"; D-90 is the reading it answers with.
   @tag evidence: "D-82"
-  test "installation answers a holder of a platform capability, and refuses the colleague, recorded as the console records it",
+  test "status answers a holder of a platform capability, and refuses the colleague, recorded as the console records it",
        %{terminals: terminals, colleague: colleague, url: url} do
-    reading = json!(terminals.developer, ["installation"])
+    reading = json!(terminals.developer, ["status"])
 
     assert %{"installation" => %{"console" => console_url}, "environments" => environments} =
              reading
@@ -361,8 +361,8 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert console_url == url
     assert @environment in Enum.map(environments, & &1["name"])
 
-    {status, output} = run(terminals.colleague, ["installation", "--json"])
-    assert status == @refused, "ehosctl installation exited #{status}:\n#{shown(output)}"
+    {status, output} = run(terminals.colleague, ["status", "--json"])
+    assert status == @refused, "ehosctl status exited #{status}:\n#{shown(output)}"
 
     recorded = governance_eval!(@script, @marker, action: "console", person_id: colleague["id"])
 
@@ -388,8 +388,13 @@ defmodule Ehos.Cluster.EhosctlTest do
     # A failing gate's output is the end of what it printed.
     tail = output |> String.split("\n") |> Enum.take(-80) |> Enum.join("\n")
     assert status == 0, "ehosctl verify exited #{status}:\n#{shown(tail)}"
-    assert output =~ "Every gate passed.", "ehosctl verify passed no gates:\n#{shown(tail)}"
-    assert output =~ "EHOS at #{url}:", "EHOS did not check ehos-ledger:\n#{shown(tail)}"
+
+    assert output =~ "Every gate passed, and EHOS accepts ehos.yaml and the manifest.",
+           "ehosctl verify passed no gates, or EHOS did not check ehos-ledger:\n#{shown(tail)}"
+
+    # Its labelled line, `  EHOS   <address>`, indented as ehosctl prints labelled values.
+    assert output =~ ~r/^ +EHOS +#{Regex.escape(url)} *$/m,
+           "ehosctl verify did not ask EHOS at #{url}:\n#{shown(tail)}"
   end
 
   # The refusals the terminal's request left, through EHOS's API, and the console's.

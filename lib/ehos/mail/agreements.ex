@@ -300,10 +300,11 @@ defmodule Ehos.Mail.Agreements do
   defp agreed(%Agreement{level: level, reply_domains: domains}),
     do: %{"level" => Atom.to_string(level), "reply_domains" => domains}
 
+  # #1689: by name, the application's when it is one, so a refusal does not tell whether it is.
   defp details(application_id, environment_id),
     do: %{
-      "application_id" => Audit.given(application_id),
-      "environment_id" => Audit.given(environment_id)
+      "application" => Audit.given(Applications.as_named(application_id)),
+      "environment" => Audit.given(Environments.as_named(environment_id))
     }
 
   defp allowed(scope) do

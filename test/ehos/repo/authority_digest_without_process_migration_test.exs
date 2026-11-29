@@ -45,12 +45,39 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
       |> Map.merge(%{"schema" => "ehos.manifest/v6", "ehos_yaml" => "ehos.yaml/v5"})
       |> put_in(["needs", "egress"], @egress)
 
+    # D-41: an ehos.manifest/v10 that publishes and subscribes, beside its hosts.
+    v10 =
+      v6
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], [
+        %{
+          "name" => "ledger.entry_recorded.v1",
+          "fields" => [%{"name" => "entry_id", "type" => "id"}]
+        }
+      ])
+      |> put_in(["needs", "subscribes"], [
+        %{"name" => "billing.paid.v1", "consumers" => ["ledger.entries:inbox:paid"]}
+      ])
+
+    # D-175: a utility service's, whose canonical form has no offers.
+    service = %{
+      "schema" => "ehos.manifest/v9",
+      "ehos_yaml" => "ehos.yaml/v8",
+      "kind" => "service",
+      "application" => "ledger",
+      "serves" => [%{"name" => "http", "port" => 8080}],
+      "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+    }
+
     parsed =
-      for document <- documents ++ [v6] do
+      for document <- documents ++ [v6, v10, service] do
         document |> Jason.encode!() |> Manifest.parse() |> elem(1)
       end
 
-    assert %{"needs" => %{"egress" => [_, _]}} = List.last(parsed).authority
+    assert %{"needs" => %{"egress" => [_, _]}} = Enum.at(parsed, 2).authority
+
+    assert %{"publishes" => [_], "needs" => %{"egress" => [_, _], "subscribes" => [_]}} =
+             Enum.at(parsed, 3).authority
 
     versions =
       for parsed <- parsed do
@@ -71,7 +98,9 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
       assert stored.digest == parsed.digest
       assert stored.canonical == parsed.canonical
       assert stored.authority_digest == parsed.authority_digest
-      refute stored.authority_digest == version.authority_digest
+      # A utility service names no contract and offers no process, so its digests are one.
+      if Manifest.kind(parsed.manifest) == :application,
+        do: refute(stored.authority_digest == version.authority_digest)
     end
 
     # Rolled back, each is given D-52's digest again.
@@ -91,23 +120,34 @@ defmodule Ehos.Repo.AuthorityDigestWithoutProcessMigrationTest do
         %{"schema" => "ehos.manifest/v1"} = document ->
           Map.take(document, ~w(application contracts capabilities roles))
 
+        %{"kind" => "service"} = document ->
+          document
+          |> Map.take(~w(application))
+          |> Map.merge(%{"capabilities" => [], "roles" => []})
+
         %{"offers" => offers} = document ->
           document
           |> Map.take(~w(application contracts))
-          |> Map.merge(Map.take(offers, ~w(capabilities roles)))
-          |> put_egress(get_in(document, ["needs", "egress"]))
+          |> Map.merge(Map.take(offers, ~w(capabilities roles publishes)))
+          |> put_needs(document["needs"] || %{})
       end
 
     Manifest.digest(Jcs.encode(authority))
   end
 
-  # D-135 gave both migrations the hosts, each with its port.
-  defp put_egress(authority, [_ | _] = egress) do
-    hosts = Enum.map(egress, &%{"host" => &1["host"], "port" => Map.get(&1, "port", 443)})
-    Map.put(authority, "needs", %{"egress" => hosts})
-  end
+  # D-135 gave both migrations the hosts, each with its port; D-41 the names subscribed to.
+  defp put_needs(authority, needs) do
+    hosts =
+      for host <- needs["egress"] || [],
+          do: %{"host" => host["host"], "port" => Map.get(host, "port", 443)}
 
-  defp put_egress(authority, _none), do: authority
+    names = for subscription <- needs["subscribes"] || [], do: subscription["name"]
+
+    case Map.reject(%{"egress" => hosts, "subscribes" => names}, fn {_key, list} -> list == [] end) do
+      empty when empty == %{} -> authority
+      kept -> Map.put(authority, "needs", kept)
+    end
+  end
 
   defp migrate(:down) do
     Ecto.Migrator.run(Repo, :down, to: @version, log: false, migration_lock: false)

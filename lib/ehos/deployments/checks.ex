@@ -16,7 +16,9 @@ defmodule Ehos.Deployments.Checks do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.Resources.Check
   alias Ehos.Secrets
+  alias Ehos.Services.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -101,7 +103,7 @@ defmodule Ehos.Deployments.Checks do
   defp bind(%Environment{name: name} = environment, %EhosYaml.Database{} = asks, resolved) do
     case resolved do
       {:ok, resource, schema} ->
-        {:bound, "#{resource.name}, PostgreSQL #{resource.version}, schema #{schema}"}
+        checked(resource, name, schema)
 
       {:error, :unbound} ->
         {:refused, "#{name} has no resource bound for a #{asks.engine} database"}
@@ -111,26 +113,53 @@ defmodule Ehos.Deployments.Checks do
          "#{resource.name}, bound in #{name}, runs PostgreSQL #{resource.version}, and the " <>
            "manifest asks for #{asks.version}"}
 
+      {:error, {:not_listed, resource}} ->
+        {:refused, not_listed(resource, name)}
+
       {:error, {:across_the_line, resource}} ->
         {:refused,
          "#{resource.name}, bound in #{name}, does not serve " <>
            "#{String.replace(to_string(Resources.serves(environment)), "_", "-")} environments"}
 
-      {:error, {:schema_taken, schema}} ->
-        {:refused, "the schema #{schema} is another binding's"}
+      {:error, schema_refusal} ->
+        {:refused, schema_refused(schema_refusal)}
+    end
+  end
 
-      {:error, {:schema_reserved, schema}} ->
-        {:refused, "the schema #{schema} is a name PostgreSQL reserves"}
+  defp schema_refused({:schema_taken, schema}), do: "the schema #{schema} is another binding's"
 
-      {:error, {:schema_too_long, schema}} ->
+  defp schema_refused({:schema_reserved, schema}),
+    do: "the schema #{schema} is a name PostgreSQL reserves"
+
+  defp schema_refused({:schema_too_long, schema}),
+    do: "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"
+
+  # D-63: its first binding anywhere, checked against every environment.
+  defp schema_refused({:schema_too_long_elsewhere, environments}),
+    do:
+      "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
+        Resources.listed(environments)
+
+  @doc false
+  # #1691: why a need gets no new schema on a resource the chart no longer lists, said where it is
+  # resolved and where it is claimed.
+  @spec not_listed(Ehos.Resources.Resource.t(), String.t()) :: String.t()
+  def not_listed(resource, environment),
+    do:
+      "#{resource.name}, bound in #{environment}, is no longer listed by the chart, and EHOS " <>
+        "makes no new schema on it"
+
+  # D-170, FM-28: a database outside the installation takes a deployment only while the last check
+  # of its entry as it is now passed, as the operator reads it; an instance has no such check.
+  defp checked(resource, environment, schema) do
+    case Resources.check(resource) do
+      %Check{state: state, message: message} when state != :fit ->
         {:refused,
-         "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"}
+         "#{resource.name}, bound in #{environment}, is a database outside the installation " <>
+           "that EHOS has not found fit: #{message}"}
 
-      # D-63: its first binding anywhere, checked against every environment.
-      {:error, {:schema_too_long_elsewhere, environments}} ->
-        {:refused,
-         "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
-           Resources.listed(environments)}
+      _fit_or_instance ->
+        {:bound, "#{resource.name}, PostgreSQL #{resource.version}, schema #{schema}"}
     end
   end
 
@@ -149,6 +178,85 @@ defmodule Ehos.Deployments.Checks do
   end
 
   def not_production(_scope, _environment, _about, _action), do: :ok
+
+  # D-175: an application calls a utility service in a production environment only where the service
+  # runs, so one it asks for has an active deployment there. An ephemeral environment of the
+  # application holds no service, and its deployment runs without the address (D-98).
+  @spec services_deployed(Environment.t(), EhosYaml.t()) :: :ok | {:error, [String.t()]}
+  def services_deployed(
+        %Environment{type: :production} = environment,
+        %EhosYaml{services: [_ | _]} = runtime
+      ) do
+    asked = Enum.map(runtime.services, & &1.name)
+
+    # #1706: only an active deployment counts. A caller deployed beside a first rollout that then
+    # fails would lose the service's address with nobody told, so it waits for the rollout.
+    states =
+      Repo.all(
+        from d in Deployment,
+          join: a in assoc(d, :application),
+          where:
+            d.environment_id == ^environment.id and d.state in @in_force and
+              a.kind == :service and a.name in ^asked,
+          distinct: true,
+          select: {a.name, d.state}
+      )
+
+    active = for {name, :active} <- states, do: name
+    rolling_out = for {name, _state} <- states, name not in active, uniq: true, do: name
+
+    case Enum.sort(asked -- active) do
+      [] ->
+        :ok
+
+      missing ->
+        {:error, Enum.map(missing, &not_active(&1, &1 in rolling_out, environment))}
+    end
+  end
+
+  def services_deployed(_environment, _runtime), do: :ok
+
+  defp not_active(name, true = _rolling_out?, environment),
+    do:
+      "needs.services: the utility service #{name} is still rolling out in " <>
+        "#{environment.name}. Ask again once the deployment of #{name} there is " <>
+        "active"
+
+  defp not_active(name, false = _rolling_out?, environment),
+    do:
+      "needs.services: the utility service #{name} is not deployed in " <>
+        "#{environment.name}. Promote it to #{environment.name} first, or remove it " <>
+        "from needs.services"
+
+  # #1614: a utility service's newest deployment gives its callers their address, so one that
+  # serves nothing would cut off every application with a service agreement for it there. Refused,
+  # naming them, until their service agreements are withdrawn. Read under the service's row, which
+  # a service agreement for it takes too.
+  @spec serves_its_callers(Environment.t(), Application.t() | nil, EhosYaml.t()) ::
+          :ok | {:error, [String.t()]}
+  def serves_its_callers(
+        %Environment{} = environment,
+        %Application{kind: :service, id: id} = service,
+        %EhosYaml{serves: []}
+      )
+      when is_binary(id) do
+    case Agreements.callers(id, environment.id) do
+      [] ->
+        :ok
+
+      callers ->
+        names = Enum.map_join(callers, ", ", & &1.name)
+
+        {:error,
+         [
+           "serves: the utility service #{service.name} would serve nothing in " <>
+             "#{environment.name}, where #{names} have a service agreement for it. Withdraw " <>
+             "those service agreements first, or keep an entry in serves"
+         ]}
+    end
+  end
+
+  def serves_its_callers(_environment, _application, _runtime), do: :ok
 
   # D-98: an ephemeral environment belongs to one application, and only that one is deployed there.
   # An application EHOS does not know yet is not it.

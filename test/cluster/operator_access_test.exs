@@ -32,9 +32,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       File.rm_rf!(dir)
     end)
 
-    await("#{managed} was not made", 60, fn ->
-      match?({_output, 0}, kubectl(["get", "namespace", managed]))
-    end)
+    await_operator_rights(managed)
 
     %{name: name, managed: managed, unlabelled: unlabelled, operator: service_account("operator")}
   end
@@ -50,6 +48,52 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       refute can_i?(operator, "get", "configmaps", namespace())
 
       assert can_i?(operator, "get", "secrets", managed)
+    end
+
+    # D-206 (#1931): in ehos-system, NATS's keys and the server's configuration, and the NATS CA's
+    # copy, each by its name; not the server's own Secret, which holds its key, nor the keys that
+    # sign credentials.
+    test "in ehos-system, only NATS's two Secrets and the CA's copy", %{operator: operator} do
+      for name <- ["ehos-nats-keys", "ehos-nats-config"] do
+        assert can_i?(operator, "get", "secrets/#{name}", namespace()), name
+      end
+
+      assert can_i?(operator, "get", "configmaps/ehos-nats-ca", namespace())
+      refute can_i?(operator, "get", "secrets/ehos-nats-tls", namespace())
+      refute can_i?(operator, "get", "secrets/ehos-governance-signing-keys", namespace())
+    end
+
+    # It restarts the NATS server after its keys change, and no other pod of ehos-system.
+    test "in ehos-system, it deletes only the NATS server's pods", %{operator: operator} do
+      assert can_i?(operator, "delete", "pods/ehos-nats-0", namespace())
+      refute can_i?(operator, "delete", "pods/ehos-governance-0", namespace())
+      refute can_i?(operator, "delete", "pods", namespace())
+    end
+
+    # RBAC cannot name what is created: admission holds it to NATS's two names, as Opaque Secrets.
+    # A token Secret of either name would have the cluster write an account's token into it.
+    test "in ehos-system, it creates no Secret but NATS's two, and no token", %{
+      operator: operator,
+      tmp_dir: dir
+    } do
+      other = %{
+        "apiVersion" => "v1",
+        "kind" => "Secret",
+        "metadata" => %{"name" => "ehos-nats-other"}
+      }
+
+      token = %{
+        "apiVersion" => "v1",
+        "kind" => "Secret",
+        "type" => "kubernetes.io/service-account-token",
+        "metadata" => %{
+          "name" => "ehos-nats-config",
+          "annotations" => %{"kubernetes.io/service-account.name" => "ehos-governance"}
+        }
+      }
+
+      assert create_as(operator, namespace(), other, dir) == {:denied, @writes}
+      assert create_as(operator, namespace(), token, dir) == {:denied, @writes}
     end
   end
 
@@ -146,11 +190,17 @@ defmodule Ehos.Cluster.OperatorAccessTest do
          %{operator: operator, tmp_dir: dir} do
       assert create_as(operator, "default", namespace_manifest("probe", %{}), dir) == :allowed
 
+      production = %{"ehos.empowered.house/environment-type" => "production"}
+
+      assert create_as(operator, "default", namespace_manifest("probe", production), dir) ==
+               :allowed
+
       for labels <- [
             %{"pod-security.kubernetes.io/enforce" => "privileged"},
             %{"pod-security.kubernetes.io/enforce-version" => "v1.24"},
             %{"app.kubernetes.io/managed-by" => "Helm"},
             %{"ehos.empowered.house/environment" => "another"},
+            %{"ehos.empowered.house/environment-type" => "temporary"},
             %{"trusted-by-some-policy" => "yes"}
           ] do
         assert create_as(operator, "default", namespace_manifest("probe", labels), dir) ==
@@ -545,6 +595,10 @@ defmodule Ehos.Cluster.OperatorAccessTest do
             %{
               "app.kubernetes.io/managed-by" => "ehos-operator",
               "ehos.empowered.house/environment" => environment,
+              # D-172: the uid of the EhosEnvironment it is made for.
+              "ehos.empowered.house/environment-uid" => "e7a0c2d4-0000-4000-8000-000000000000",
+              # D-174: its type, which says whether the operator deletes it on its own.
+              "ehos.empowered.house/environment-type" => "ephemeral",
               "pod-security.kubernetes.io/enforce" => "restricted",
               "pod-security.kubernetes.io/audit" => "restricted",
               "pod-security.kubernetes.io/warn" => "restricted"

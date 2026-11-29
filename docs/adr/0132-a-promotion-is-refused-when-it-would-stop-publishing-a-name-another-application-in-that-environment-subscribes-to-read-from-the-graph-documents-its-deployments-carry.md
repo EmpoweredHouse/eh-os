@@ -7,6 +7,12 @@ consulted: [D-16, D-20, D-41, D-67, D-98, D-105, D-119, D-123, "#725", "#685"]
 
 # D-132 · A promotion is refused when it would stop publishing a name another application in that environment subscribes to, read from the graph documents its deployments carry
 
+*Amended by [D-41](0041-integration-events-publish-consumes-and-inbox.md) (accepted, 27 November
+2026):* the readers a promotion checks are also the
+applications whose manifest in force there subscribes to a name of the candidate's application
+(`needs.subscribes`), not only those whose deployments carried domain documents. A reader with a
+grant and no documents is then checked like any other.
+
 ## Context and problem statement
 
 [FM-27](../TESTING.md#environments-and-promotion) says: "A candidate that passed against Sales v2

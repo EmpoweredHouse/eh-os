@@ -10,18 +10,18 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster status   # EHOS's pods
       $ mix ehos.cluster down     # delete the cluster and its registry, once you confirm
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
-      $ mix ehos.cluster ledger   # build and deploy the closing test's application beside EHOS
+      $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
+      $ mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside it
 
   When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
   signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
   is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does, and
-  `Ehos.Dev.Ledger` for `ledger`, which the closing test (`test/cluster/closing_test.exs`) also
-  runs itself.
+  `Ehos.Dev.Ledger` for `ledger`, and `Ehos.Dev.OutsideDatabase` for `outside-database`.
 
   `--from-release` (`newest` or a version from `0.17.0` on, such as `0.18.0`) installs that EHOS release, from GHCR by
   digest, into the new cluster before the build, so the build's deploy is an upgrade and its
   migrations run over the release's data (D-92). The release is read with `EHOS_RELEASE_TOKEN`,
-  else the token the build takes, which must read EmpoweredHouse/eh-os; it is pulled with
+  else `GITHUB_TOKEN`, else `gh auth token`, which must read EmpoweredHouse/eh-os; it is pulled with
   `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token with `read:packages` alone, since it becomes the
   pull credential every environment is given. In CI, all are the job's own token.
 
@@ -35,13 +35,16 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ledger
+  alias Ehos.Dev.OutsideDatabase
+  alias Ehos.Dev.Progress
 
   @commands %{
     "up" => {Cluster, :up},
     "deploy" => {Cluster, :deploy},
     "down" => {Cluster, :down},
     "status" => {Cluster, :status},
-    "ledger" => {Ledger, :deploy}
+    "ledger" => {Ledger, :deploy},
+    "outside-database" => {OutsideDatabase, :start}
   }
 
   @impl Mix.Task
@@ -49,13 +52,17 @@ defmodule Mix.Tasks.Ehos.Cluster do
     {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
 
     {{module, command}, options} = command(args, options)
-    progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
+    progress = &Progress.print/1
 
-    case apply(module, command, [[progress: progress] ++ options]) do
-      {:ok, message} -> Mix.shell().info(message)
-      {:error, message} -> Mix.raise(message)
-    end
+    outcome(apply(module, command, [[progress: progress] ++ options]))
   end
+
+  # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
+  # Public for its test.
+  @doc false
+  @spec outcome({:ok, String.t()} | {:error, EhosPlatform.Failure.message()}) :: :ok
+  def outcome({:ok, message}), do: Mix.shell().info(message)
+  def outcome({:error, message}), do: Mix.raise(to_string(message))
 
   # --from-release is up's alone, --yes down's alone. Public for its test.
   @doc false
@@ -78,7 +85,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   defp usage do
     Mix.raise(
       "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-        "down [--yes] | ledger"
+        "down [--yes] | ledger | outside-database"
     )
   end
 

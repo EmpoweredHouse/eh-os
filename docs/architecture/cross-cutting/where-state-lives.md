@@ -22,9 +22,13 @@ state is kept, who writes and reads it, and what is lost with what.
 | People, role bindings, sign-in agreements and people agreements, application manifests and the version in force, environments, deployments, promotions, resources, deployment identities | EHOS's own database, apart from every application's ([D-60](../../adr/0060-ehos-database-apart-and-confined.md)) | The governance plane | The governance plane |
 | The audit record | The same database, one row per decision, which the running server can only add to ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)) | The governance plane | Whoever may read it, through EHOS |
 | The keys that sign credentials | A secret of the cluster's, never the database ([D-33](../../adr/0033-credential-format-and-keys.md)) | Generated when EHOS is installed, unless the installation supplies its own; rotated by hand by the installation administrator | The governance plane's server, and cert-manager and CloudNativePG's operator, which read every secret in the cluster, as does an ingress controller not yet confined ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [others who reach as far](governance-plane-trust.md#others-who-reach-as-far)) |
-| What EHOS decided, for the cluster | EHOS's three kinds of object, and their status | The governance plane; the status, the operator | The operator; the status, the governance plane |
+| What EHOS decided, for the cluster | EHOS's four kinds of object, and their status | The governance plane; the status, the operator | The operator; the status, the governance plane |
+| What verifies a data session's password, never the password | EHOS's own database while the session lasts, and the session's object and the Secret the operator writes from it until its role is dropped ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)) | The governance plane, from the person's client; the operator, in `ehos-data` | The operator and CloudNativePG's operator; whoever reads the cluster's objects in `ehos-system` |
 | Secrets' values | OpenBao, in the installation; EHOS keeps their names, versions and who set them, never a value ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | The governance plane, which cannot read them back | The operator, which copies them for the workload |
 | What the operator makes | Each environment's namespace: its workloads, network rules, and the secrets a workload is given | The operator | The workload, and cert-manager and CloudNativePG's operator, which read every secret, as does an ingress controller not yet confined ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [others who reach as far](governance-plane-trust.md#others-who-reach-as-far)) |
+| An application's data on a database outside the installation | That database, which the company runs, with its schema and two roles for each deployment; EHOS keeps where the database is and its last check ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)) | The application, and a person whose role is in the schema's write group; its schema and roles, EHOS's provisioning Job; also the managing role, the role the chart names to grant the group roles, the database's own administrator, and the operator through the roles' passwords ([the threat model](threat-model.md#to-a-database-outside-the-installation)) | The application; a person whose role the installation administrator makes a member of a group; the managing role and the role the chart names to grant the group roles, which reach every schema there; the database's own administrator; and the operator, which makes the roles' passwords ([the threat model](threat-model.md#to-a-database-outside-the-installation)) |
+| The managing role of a database outside the installation | A Secret in `ehos-data`, which `ehosctl resources add-database` writes | The installation administrator | EHOS's check Job, which the operator starts for each listed database, and its provisioning Job, which it starts for the deployments it names, though it never reads the Secret ([the threat model](threat-model.md#to-a-database-outside-the-installation)); the cluster's administrator; cert-manager and CloudNativePG's operator, which read every secret in the cluster, as does an ingress controller not yet confined ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [others who reach as far](governance-plane-trust.md#others-who-reach-as-far)) |
+| The passwords of a deployment's roles there | A Secret in `ehos-data`, named after the resource, the application and the environment, and its copy in the environment's namespace, as for an instance ([D-198](../../adr/0198-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-application-and-environment-so-two-bindings-of-one-schema-name-never-share-one.md), [D-202](../../adr/0202-on-a-database-outside-the-installation-a-role-s-password-secret-in-ehos-data-is-named-after-its-resource-too-so-a-binding-on-another-resource-never-writes-over-a-kept-one.md)) | The operator | The operator, which makes them and reads their copy; the provisioning Job and the workload; whoever reads the Secrets of the environment's namespace; the cluster's administrator; cert-manager and CloudNativePG's operator, which read every secret in the cluster, as does an ingress controller not yet confined ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579); [others who reach as far](governance-plane-trust.md#others-who-reach-as-far)) |
 | Logs | The log store, applications apart from EHOS, each query narrowed to one application in one environment ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)) | The collector; the governance plane can add lines too ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)) | The governance plane, for whoever may read them |
 
 What a deployment ran, its image digest, its manifest's digests and the decision that allowed it, is
@@ -68,8 +72,9 @@ The events it publishes are read from its log; there is no second table of them
   applications' database instances. A reinstall takes them back and finds EHOS's database as it
   was; deleting it after an uninstall is a deliberate act, by whoever may delete it in the cluster
   ([the chart](../../../deploy/charts/ehos/README.md#uninstalling)).
-- **The server**: everything. Nothing backs up EHOS's database or an application's data
-  ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); OpenBao can be backed up by hand
+- **The server**: everything but the data on a database outside the installation, which the
+  company backs up with its provider. Nothing backs up EHOS's database or an application's data on
+  an instance EHOS runs ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); OpenBao can be backed up by hand
   ([INSTALLING.md](../../INSTALLING.md)).
 - **Time**: logs, OpenBao's audit among them, are kept for the store's retention, a week unless the
   installation sets otherwise, fewer when its disk fills
@@ -84,13 +89,13 @@ The events it publishes are read from its log; there is no second table of them
 - **No graph of which application depends on which** is kept, so nothing can say what a change
   would break ([dependencies and collisions](../system/dependencies-and-collisions.md)). The
   [landscape](../system/landscape.md) decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md) keeps each domain's graph document
-  as deployed, as far as the format holds it, and will join them only when read; no pipeline
-  sends the documents yet.
+  as deployed, as far as the format holds it, and joins them only when read; the application
+  template's pipeline registers them with each [build](../operation/builds.md).
 
 ## Where the detail is
 
 The names of each database role, secret and volume: the chart's
-[README](../../../deploy/charts/ehos/README.md). The engine's tables: eh-os-contract's own
+[README](../../../deploy/charts/ehos/README.md). The engine's tables: ehos_contract's own
 documentation.
 
 Part of [Across the areas](../cross-cutting.md).

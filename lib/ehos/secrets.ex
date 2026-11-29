@@ -117,10 +117,10 @@ defmodule Ehos.Secrets do
          :ok <- may(scope, [@manage], at, "secret.set", given),
          entry = [capability: @manage, scope: at, details: given],
          :ok <- valid(scope, entry, name, value) do
+      decided = fn -> set_decided(scope, {app, place, at}, name, value) end
+
       scope
-      |> Audit.decide("secret.set", entry, fn ->
-        set_decided(scope, {app, place, at}, name, value)
-      end)
+      |> Audit.decide("secret.set", entry, decided, bounded: true)
       |> told_forbidden()
     end
   end
@@ -128,15 +128,22 @@ defmodule Ehos.Secrets do
   @doc """
   `set/5` for a caller that answers a person: an exception, an exit or a throw inside it, whose
   report could carry the value, is logged by its kind or module alone and answered
-  `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506). It moves no deployment
-  either: the console and EHOS's API set through `Ehos.Deployments.set_secret_guarded/5`, which
-  calls it and then moves them.
+  `{:error, :secrets_unavailable}`, as OpenBao not answering is (#506). A decision an older
+  release refuses while an upgrade rolls out (`Ehos.Audit.NewerDatabase`) is raised again. It
+  moves no deployment either: the console and EHOS's API set through
+  `Ehos.Deployments.set_secret_guarded/5`, which calls it and then moves them.
   """
   @spec set_guarded(Scope.t() | nil, String.t(), where(), String.t(), term()) ::
           {:ok, %{secret: Secret.t(), version: pos_integer()}} | {:error, refusal()}
   def set_guarded(scope, application, where, name, value) do
     set(scope, application, where, name, value)
   rescue
+    # #1593: it carries no value, and nothing is recorded: answered as every decision an older
+    # release refuses while an upgrade rolls out. A version written to OpenBao before the second
+    # check stays there, unrecorded, so no deployment is given it.
+    refused in Ehos.Audit.NewerDatabase ->
+      reraise refused, __STACKTRACE__
+
     exception ->
       log_crash("Setting a secret failed", exception, __STACKTRACE__)
       {:error, :secrets_unavailable}
@@ -249,7 +256,8 @@ defmodule Ehos.Secrets do
     end
   end
 
-  # Checked before OpenBao is asked; recorded as `invalid` with the field, told with its rule.
+  # Checked before OpenBao is asked; recorded as `invalid` with the field up to the bound of a
+  # refusal in a decision (D-169), and told with its rule.
   defp valid(scope, entry, name, value) do
     case invalid(name, value) do
       nil ->
@@ -257,7 +265,11 @@ defmodule Ehos.Secrets do
 
       {field, rule} ->
         entry = Keyword.update!(entry, :details, &Map.put(&1, "field", field))
-        _ = Audit.refused(scope, "secret.set", :invalid, entry)
+
+        _recorded =
+          Audit.recordable_refusal?(scope, "secret.set", :decision) and
+            Audit.refused(scope, "secret.set", :invalid, entry)
+
         {:error, {:invalid, field, rule}}
     end
   end
@@ -294,10 +306,10 @@ defmodule Ehos.Secrets do
          :ok <- may(scope, [@manage], at, "secret.delete", given) do
       entry = [capability: @manage, scope: at, details: given]
 
+      decided = fn -> delete_decided(scope, {app, place, at}, name, using) end
+
       scope
-      |> Audit.decide("secret.delete", entry, fn ->
-        delete_decided(scope, {app, place, at}, name, using)
-      end)
+      |> Audit.decide("secret.delete", entry, decided, bounded: true)
       |> told_forbidden()
       |> purged()
     end
@@ -688,11 +700,11 @@ defmodule Ehos.Secrets do
     end
   end
 
-  # D-145: a caller looping on what it may not read, set or delete is refused all the same,
-  # unrecorded past its bound, so it cannot fill the record.
+  # D-145, D-169: a caller looping on what it may not read, set or delete is refused all the
+  # same, unrecorded past its bound, so it cannot fill the record.
   defp refused(scope, action, entry) do
     _recorded =
-      Audit.recordable_refusal?(scope, action) and
+      Audit.recordable_refusal?(scope, action, :capability) and
         Audit.refused(scope, action, :missing_capability, entry)
 
     {:error, :forbidden}

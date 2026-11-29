@@ -163,6 +163,17 @@ defmodule Ehos.Promotions.Readers do
   def broken_readers(%{broken: broken}),
     do: broken |> Enum.map(& &1.reader.id) |> Enum.uniq() |> Enum.sort()
 
+  @doc """
+  The ids among `ids` that `scope` may see named in `environment`: those of applications it may
+  open there or whose promotions there it may approve (D-132).
+  """
+  @spec seen(term(), Environment.t(), [Ecto.UUID.t()]) :: MapSet.t(Ecto.UUID.t())
+  def seen(scope, environment, ids), do: visible(scope, environment, ids)
+
+  @doc "What a person who may not see an application is told in its place (D-132)."
+  @spec hidden() :: String.t()
+  def hidden, do: @hidden
+
   defp visible(_scope, _environment, []), do: MapSet.new()
 
   # D-132: an application is named to whom may open it there, or approve its promotions there.

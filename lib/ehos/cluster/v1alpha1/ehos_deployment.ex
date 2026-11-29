@@ -85,6 +85,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   # ehos.yaml/v5's host (priv/schemas/ehos.yaml/v5.json) and the names it refuses beside the
   # schema (Ehos.Applications.EhosYaml.V5.inside/0), which a test holds this list to.
   @host ~S"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+  # D-41: an integration event's versioned name, and a field it carries, as the manifest holds them.
+  @event ~S"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$"
+  @event_field ~S"^[a-z][a-z0-9_]*$"
+  # D-206: an engine consumer, `<contract id>:inbox:<name>`.
+  @consumer ~S"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$"
   @inside ~w(local localhost localdomain internal intranet private svc arpa invalid test example
              onion alt home corp lan)
 
@@ -127,15 +132,91 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "('ehos_' + self.application + '_' + self.environment).replace('-', '_')",
                 message: "spec.data.schema must be ehos_<application>_<environment>, with - as _."
               },
+              # D-170: the binding does not move; whether its data was ready is the governance
+              # plane's word, which a later deployment adds. An earlier decision in force, written
+              # again over a later one's late write (Ehos.Deployments.Realisation), may lack it.
               %{
-                rule: "!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)",
+                rule:
+                  "!has(oldSelf.data) || (has(self.data) && " <>
+                    "self.data.resource == oldSelf.data.resource && " <>
+                    "self.data.schema == oldSelf.data.schema && " <>
+                    "has(self.data.reclaim) == has(oldSelf.data.reclaim) && " <>
+                    "(!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim))",
                 message: "spec.data does not move once given."
+              },
+              # D-196: the place the register resolved may be added to a binding that has none,
+              # never taken away, and its provider kept. Its host, port and database are the
+              # operator's to hold to the settings: a host given again with or without its
+              # trailing dot is no move (#1774).
+              %{
+                rule:
+                  "!has(oldSelf.data) || !has(oldSelf.data.location) || " <>
+                    "(has(self.data.location) && " <>
+                    "self.data.location.provider == oldSelf.data.location.provider)",
+                message: "spec.data.location is not taken away, nor its provider changed."
               },
               %{
                 rule:
                   "self.application == oldSelf.application && " <>
                     "self.environment == oldSelf.environment",
                 message: "A deployment's application and environment do not change."
+              },
+              # D-175: a registered workload never changes its kind, and a utility service keeps
+              # no data, signs no one in and reads no people or mail.
+              %{
+                rule:
+                  "(has(self.kind) ? self.kind : 'application') == " <>
+                    "(has(oldSelf.kind) ? oldSelf.kind : 'application')",
+                message: "A deployment's kind does not change."
+              },
+              %{
+                rule:
+                  "!has(self.kind) || self.kind != 'service' || " <>
+                    "(!has(self.data) && !has(self.signIn) && !has(self.people) && " <>
+                    "!has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))",
+                message:
+                  "A utility service has no spec.data, spec.signIn, spec.people or spec.mail, " <>
+                    "and no public entry."
+              },
+              # D-175: an application calls utility services it asks for, and a utility service
+              # has callers; neither the other.
+              %{
+                rule:
+                  "!has(self.calls) || (!(has(self.kind) && self.kind == 'service') && " <>
+                    "has(self.services) && self.calls.all(c, c.service in self.services))",
+                message: "spec.calls names only services an application's spec.services asks for."
+              },
+              %{
+                rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')",
+                message: "Only a utility service has spec.callers."
+              },
+              %{
+                rule: "!has(self.services) || !(self.application in self.services)",
+                message: "spec.services names other workloads, not its own."
+              },
+              # D-41, D-206: the bus proxy lets an application publish only under its own name, and
+              # the durable consumers it is given are its own; a utility service has neither. The
+              # governance plane writes no other, and these hold any other writer to it.
+              %{
+                rule:
+                  "!has(self.publishes) || " <>
+                    "self.publishes.all(p, p.name.startsWith(self.application + '.'))",
+                message: "spec.publishes names only events under the application's own name."
+              },
+              %{
+                rule:
+                  "!has(self.subscribes) || self.subscribes.all(s, " <>
+                    "!s.name.startsWith(self.application + '.') && " <>
+                    "s.consumers.all(c, c.startsWith(self.application + '.')))",
+                message:
+                  "spec.subscribes names events of other applications, each taken by consumers " <>
+                    "of the application's own."
+              },
+              %{
+                rule:
+                  "!has(self.kind) || self.kind != 'service' || " <>
+                    "(!has(self.publishes) && !has(self.subscribes))",
+                message: "A utility service has no spec.publishes or spec.subscribes."
               },
               %{
                 rule: "!has(self.migrate) || has(self.data)",
@@ -215,11 +296,29 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               description:
                 "The last spec that became available, which a stalled rollout gets back (D-65)."
             },
+            sessionsEnded: %{
+              type: :object,
+              required: ["deployment", "at"],
+              properties: %{
+                deployment: %{type: :string, maxLength: 64},
+                at: %{type: :string, format: :"date-time"}
+              },
+              description:
+                "The deployment whose rollout ended the database sessions on its binding first, " <>
+                  "and when their ends were applied (D-149)."
+            },
             stalled: %{
               type: :integer,
               format: :int64,
               description:
                 "The generation whose rollout stalled, which is not applied again (D-65)."
+            },
+            stalledDeployment: %{
+              type: :string,
+              maxLength: 64,
+              description:
+                "The deployment whose rollout stalled: a spec that carries it stays stalled " <>
+                  "whatever its generation (D-185)."
             },
             domains: %{
               type: :array,
@@ -289,8 +388,11 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   # which carries no rule of the spec's, since the API server checks those on the spec only.
   defp properties do
     %{
+      # The pattern already holds it to 63; the length bounds the cost the API server estimates for
+      # the rules that compare names with it (D-41).
       application: %{
         type: :string,
+        maxLength: Ehos.Cluster.max_application_name(),
         pattern: @application,
         description: "The name of the EhosApplication."
       },
@@ -305,6 +407,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         description:
           "The governance plane's id for the decision this spec carries (D-65). The " <>
             "workload is built without it."
+      },
+      kind: %{
+        type: :string,
+        enum: ["application", "service"],
+        description:
+          "What the workload is, an application's when absent (D-175). A utility service's " <>
+            "pods carry a label of their own and open no connection to the other pods of " <>
+            "their environment."
       },
       image: %{
         type: :string,
@@ -457,6 +567,92 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           }
         }
       },
+      # D-41, D-206: each name once, kept by the lists' own types, within the manifest's bounds.
+      publishes: %{
+        type: :array,
+        maxItems: 100,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["name"],
+        description:
+          "The integration events the manifest publishes (D-41), each with the fields it " <>
+            "carries: the bus proxy lets the application publish these alone (D-206).",
+        items: %{
+          type: :object,
+          required: ["name", "fields"],
+          properties: %{
+            name: %{type: :string, maxLength: 255, pattern: @event},
+            fields: %{
+              type: :array,
+              maxItems: 100,
+              "x-kubernetes-list-type": :set,
+              items: %{type: :string, maxLength: 63, pattern: @event_field}
+            }
+          }
+        }
+      },
+      subscribes: %{
+        type: :array,
+        maxItems: 100,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["name"],
+        description:
+          "The integration events of other applications the manifest subscribes to (D-41), " <>
+            "each with the engine consumers that take it: the operator keeps a durable consumer " <>
+            "for each (D-206).",
+        items: %{
+          type: :object,
+          required: ["name", "consumers"],
+          properties: %{
+            name: %{type: :string, maxLength: 255, pattern: @event},
+            consumers: %{
+              type: :array,
+              minItems: 1,
+              maxItems: 20,
+              "x-kubernetes-list-type": :set,
+              items: %{type: :string, maxLength: 255, pattern: @consumer}
+            }
+          }
+        }
+      },
+      # D-175: each name once, kept by the lists' own types.
+      services: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :set,
+        description:
+          "The utility services the manifest asks to call (D-175), by name. The workload is " <>
+            "given the address only of those spec.calls names.",
+        items: %{type: :string, pattern: @application}
+      },
+      calls: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["service"],
+        description:
+          "The utility services whose service agreement holds there, which the governance " <>
+            "plane writes from its record (D-175), each with the entry it is called on and its " <>
+            "port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL.",
+        items: %{
+          type: :object,
+          required: ["service", "entry", "port"],
+          properties: %{
+            service: %{type: :string, pattern: @application},
+            entry: %{type: :string, maxLength: 15, pattern: @serve_name},
+            port: @port
+          }
+        }
+      },
+      callers: %{
+        type: :array,
+        maxItems: Ehos.Cluster.max_callers(),
+        "x-kubernetes-list-type": :set,
+        description:
+          "On a utility service, the applications whose service agreement holds there, which " <>
+            "the governance plane writes from its record (D-175): the operator admits their " <>
+            "pods to the service's on the ports it serves, and no other pod.",
+        items: %{type: :string, pattern: @application}
+      },
       # D-155 (#1250): each entry once, kept by the list's own type; each domain once, by a rule on
       # the spec. A domain as the governance plane keeps it: lowercase A-labels, no trailing dot,
       # at most 200 characters, at least two labels. That it is under an allowed domain, never the
@@ -539,7 +735,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           resource: %{
             type: :string,
             pattern: @resource,
-            description: "The data resource: a CloudNativePG Cluster in ehos-data."
+            description:
+              "The data resource: a CloudNativePG Cluster in ehos-data, or a database " <>
+                "outside the installation that the chart lists (D-170)."
           },
           schema: %{
             type: :string,
@@ -554,6 +752,38 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 "deployment is deleted, which the governance plane asks only in an ephemeral " <>
                 "environment, and which the operator refuses in a production one (D-100). " <>
                 "Without it, they are kept (D-54)."
+          },
+          location: %{
+            type: :object,
+            required: ["provider"],
+            description:
+              "Where the register says the resource is, which the operator acts at alone " <>
+                "(D-196): an instance's provider, or a database outside the installation's " <>
+                "provider, host, port and database.",
+            "x-kubernetes-validations": [
+              %{
+                rule:
+                  "self.provider == 'external' ? " <>
+                    "(has(self.host) && has(self.port) && has(self.database)) : " <>
+                    "(!has(self.host) && !has(self.port) && !has(self.database))",
+                message:
+                  "spec.data.location names a host, a port and a database for a database " <>
+                    "outside the installation, and none for an instance."
+              }
+            ],
+            properties: %{
+              provider: %{type: :string, enum: ["cloudnativepg", "external"]},
+              host: %{type: :string, minLength: 1, maxLength: 254},
+              port: %{type: :integer, minimum: 1, maximum: 65_535},
+              database: %{type: :string, minLength: 1, maxLength: 63}
+            }
+          },
+          ready: %{
+            type: :boolean,
+            description:
+              "true: an earlier deployment of this binding had its data ready, as the " <>
+                "governance plane recorded it. On a database outside the installation the " <>
+                "provisioning Job then makes no schema that is not there (D-170)."
           }
         }
       }

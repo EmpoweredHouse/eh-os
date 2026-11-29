@@ -7,6 +7,8 @@ consulted: []
 
 # D-87 · `ehosctl` is one tool for the developer and the operator, with a governed plane through EHOS's API and a platform plane outside it
 
+*Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* `ehosctl db connect` and `db tunnel` are for the instances EHOS runs. On a resource outside the installation they refuse, and name the provider's means.
+
 *Amended by [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md) (accepted, 17 October 2026):* `ehosctl db connect` and `db tunnel` reach an application's database through a data session with a database role of the person's own that OpenBao makes and drops; `ehosctl tunnel` reaches a port the application serves through a port session, which has no database role. EHOS decides and records both.
 
 *Amended by [D-109](0109-the-person-who-runs-an-installation-is-its-installation-administrator-and-operator-names-only-ehos-s-role.md) (accepted, 16 October 2026):* where this record says "operator" for

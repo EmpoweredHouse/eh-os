@@ -145,7 +145,7 @@ defmodule Ehos.Credentials do
   `:ok` when `issuer` is an HTTPS address, or a plain HTTP one on `localhost`, `127.0.0.1` or `::1`,
   of a scheme, a host and a port alone, or why it is not (#118). The governance plane does not
   start otherwise: `/.well-known/ehos-issuer` (D-44) and `/.well-known/openid-configuration` (D-64)
-  would publish it with its `jwks_uri`, and a verifier laxer than `eh_os_contract_auth`, which
+  would publish it with its `jwks_uri`, and a verifier laxer than `ehos_contract_auth`, which
   fetches keys over HTTPS but on those hosts, would take the keys and the lifetime bound over plain
   HTTP.
 

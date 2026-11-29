@@ -51,7 +51,7 @@ defmodule Ehos.Operator.Workload do
 
   alias Ehos.Cluster.{Quantity, Room, SecretStore}
   alias Ehos.Cluster.V1Alpha1.EhosDeployment
-  alias Ehos.Operator.{Binding, Environment}
+  alias Ehos.Operator.{Binding, BusProxy, Environment}
 
   # An address's host's first label, and the uid of the namespace of the environment it was made
   # for, by which it is found again and no environment made again under its name is given it.
@@ -69,6 +69,8 @@ defmodule Ehos.Operator.Workload do
   # D-135 (#918): each application's egress proxy, one for each environment, apart from every
   # environment, so its own rule admits only its application's pods.
   @egress "ehos-egress"
+  # D-175: the most callers a utility service's spec names.
+  @max_callers Ehos.Cluster.max_callers()
   @proxy_port 3128
   # A host outside the installation, as the definition's own pattern has it (D-135): a name, never
   # an address or a pattern.
@@ -85,7 +87,11 @@ defmodule Ehos.Operator.Workload do
                 secrets: [],
                 egress: [],
                 domains: [],
-                environment_type: nil
+                environment_type: nil,
+                kind: :application,
+                calls: [],
+                callers: [],
+                events: false
               ]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
@@ -134,6 +140,12 @@ defmodule Ehos.Operator.Workload do
           removing: boolean()
         }
 
+  @typedoc """
+  A utility service the workload may call, its service agreement holding (D-175): the service, and
+  the entry it is called on with the entry's own port, which its address does not carry.
+  """
+  @type call :: %{service: String.t(), entry: String.t(), port: 1024..65_535}
+
   @typedoc "A host outside the installation the workload reaches, on its port (D-135)."
   @type egress :: {String.t(), 1..65_535}
 
@@ -143,7 +155,10 @@ defmodule Ehos.Operator.Workload do
   whether it signs people in, whether it reads the people (D-81), its seed, if it is seeded
   (D-98), the secrets it is given, sorted by name (D-99), the hosts outside the installation it
   reaches through its proxy, sorted (D-135), the CPU and memory it asks for (D-143), and the
-  domains mapped to its entries, from the spec the governance plane last wrote (D-155); and its
+  domains mapped to its entries, from the spec the governance plane last wrote (D-155), whether
+  it is an application or a utility service, the utility services it may call, and, for a utility
+  service, the applications that may call it (D-175); whether it publishes or subscribes to events
+  (D-206); and its
   environment's type, which the operator reads from the `EhosEnvironment`, never the deployment's
   spec, and its pods' `PriorityClass` follows (D-143).
   """
@@ -163,7 +178,11 @@ defmodule Ehos.Operator.Workload do
           secrets: [secret()],
           egress: [egress()],
           domains: [mapping()],
-          environment_type: :production | :ephemeral | nil
+          environment_type: :production | :ephemeral | nil,
+          kind: :application | :service,
+          calls: [call()],
+          callers: [String.t()],
+          events: boolean()
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -220,6 +239,9 @@ defmodule Ehos.Operator.Workload do
          {:ok, secrets} <- secrets(spec["secrets"], application, environment),
          {:ok, egress} <- egress(spec["egress"]),
          {:ok, domains} <- domains(spec["domains"], serves),
+         {:ok, kind} <- kind(spec["kind"]),
+         {:ok, calls} <- calls(spec["calls"], kind),
+         {:ok, callers} <- callers(spec["callers"], kind, application),
          :ok <- proxied_apart(secrets, egress) do
       {:ok,
        %__MODULE__{
@@ -237,12 +259,20 @@ defmodule Ehos.Operator.Workload do
          seed: seed,
          secrets: secrets,
          egress: egress,
-         domains: domains
+         domains: domains,
+         kind: kind,
+         calls: calls,
+         callers: callers,
+         events: events?(spec)
        }}
     end
   end
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  # D-206: what it publishes and subscribes to are its bus proxy's (`Ehos.Operator.BusProxy`).
+  defp events?(spec),
+    do: Enum.any?(["publishes", "subscribes"], &match?([_ | _], spec[&1]))
 
   # D-135: a workload that reaches a host through its proxy is given the proxy in variables HTTP
   # clients read; a secret given under one of those names would be a second variable of that name,
@@ -376,6 +406,53 @@ defmodule Ehos.Operator.Workload do
   end
 
   defp declared(_secret, _application, _environment), do: :error
+
+  # D-175: an application's spec says no kind.
+  defp kind(nil), do: {:ok, :application}
+  defp kind("application"), do: {:ok, :application}
+  defp kind("service"), do: {:ok, :service}
+  defp kind(_other), do: invalid("The deployment's kind is neither application nor service.")
+
+  # D-175: an application calls each utility service once, on an entry and a port it serves; only
+  # a utility service has callers, each another application, once.
+  defp calls(nil, _kind), do: {:ok, []}
+
+  defp calls(calls, :application) when is_list(calls) and length(calls) <= 16 do
+    parsed = Enum.map(calls, &call/1)
+
+    if :error in parsed or not unique?(parsed, & &1.service),
+      do: invalid("The deployment's calls are not each a utility service once, with its entry."),
+      else: {:ok, Enum.sort_by(parsed, & &1.service)}
+  end
+
+  defp calls(_calls, _kind),
+    do: invalid("The deployment's calls are not a list of at most 16, on an application.")
+
+  defp call(%{"service" => service, "entry" => entry, "port" => port}) do
+    if Ehos.Cluster.application_name?(service) and matches?(entry, @serve_pattern) and
+         byte_size(entry) <= 15 and port?(port),
+       do: %{service: service, entry: entry, port: port},
+       else: :error
+  end
+
+  defp call(_call), do: :error
+
+  defp callers(nil, _kind, _application), do: {:ok, []}
+
+  defp callers(callers, :service, application)
+       when is_list(callers) and length(callers) <= @max_callers do
+    if Enum.all?(callers, &Ehos.Cluster.application_name?/1) and unique?(callers, & &1) and
+         application not in callers,
+       do: {:ok, Enum.sort(callers)},
+       else: invalid("The deployment's callers are not other applications, each once.")
+  end
+
+  defp callers(_callers, _kind, _application),
+    do:
+      invalid(
+        "The deployment's callers are not a list of at most #{@max_callers}, on a utility " <>
+          "service."
+      )
 
   # D-81: the one way to need the people.
   defp people(nil), do: {:ok, nil}
@@ -844,6 +921,7 @@ defmodule Ehos.Operator.Workload do
       |> labels()
       |> Map.merge(selector(workload))
       |> Map.merge(image_label(workload))
+      |> Map.merge(kind_label(workload))
 
     %{
       "apiVersion" => "apps/v1",
@@ -969,6 +1047,16 @@ defmodule Ehos.Operator.Workload do
     }
   end
 
+  # D-175 (#1599): on a utility service's pods, the label the environment's rules tell them by, so
+  # they open no connection to its other pods; admission lets only the operator, and the
+  # controllers that copy it to the pods, set it. An application's pods carry none, so a release
+  # that adds it rolls no application's pods. On the pods only, not in the selector, which never
+  # changes: a workload never changes its kind.
+  defp kind_label(%__MODULE__{kind: :service}),
+    do: %{Environment.kind_label() => Environment.service_kind()}
+
+  defp kind_label(%__MODULE__{kind: :application}), do: %{}
+
   # D-93, #454: on a workload's pods, the image they run, by the first 32 hex digits of its digest,
   # which a label holds; the log collector attributes every line and span to it. It changes only
   # with the image, which rolls the pods anyway, so a deployment of the same image starts no
@@ -1003,8 +1091,44 @@ defmodule Ehos.Operator.Workload do
       database(workload, settings, role) ++
       sign_in_limits(settings) ++
       client(workload, settings, role) ++
-      telemetry(settings) ++ proxied(workload, settings) ++ given_secrets(workload, role)
+      telemetry(settings) ++
+      proxied(workload, settings) ++
+      bus(workload, settings) ++
+      service_addresses(workload, role) ++ given_secrets(workload, role)
   end
+
+  # D-175: each utility service a service agreement lets the serving container call, at its entry's
+  # Service in the environment's namespace. Its pod's template changes with the list, so the pods
+  # that start after a service agreement is given have the address, and those after it is withdrawn
+  # do not.
+  defp service_addresses(%__MODULE__{calls: calls} = workload, :app) do
+    for call <- calls do
+      value(service_variable(call.service), service_address(call, namespace(workload)))
+    end
+  end
+
+  defp service_addresses(_workload, _role), do: []
+
+  @doc "The variable a workload is given a utility service's address in, as `Ehos.Cluster` names it."
+  @spec service_variable(String.t()) :: String.t()
+  defdelegate service_variable(service), to: Ehos.Cluster
+
+  @doc """
+  A utility service's address in its environment (D-175): its entry's `Service`, by the name the
+  cluster's DNS gives it in `namespace`, over HTTP, on `Ehos.Cluster.entry_port/0`. The entry's own
+  port is not in it, so a caller's pods do not change when the service moves the entry (#1693).
+
+      iex> Ehos.Operator.Workload.service_address(
+      ...>   %{service: "invoice-pdf", entry: "http", port: 9090},
+      ...>   "ehos-env-production"
+      ...> )
+      "http://invoice-pdf-http.ehos-env-production.svc:8080"
+  """
+  @spec service_address(call(), String.t()) :: String.t()
+  def service_address(%{service: service, entry: entry}, namespace),
+    do:
+      "http://#{Ehos.Cluster.entry_name(service, entry)}.#{namespace}.svc:" <>
+        "#{Ehos.Cluster.entry_port()}"
 
   # D-135: the workload's proxy, as `host:port` for a client EHOS's template configures, and in the
   # variables most HTTP clients read, in both cases; EHOS's own address, the cluster's names and
@@ -1039,6 +1163,13 @@ defmodule Ehos.Operator.Workload do
       value("no_proxy", direct)
     ]
   end
+
+  # D-206, D-56: a workload that publishes or subscribes is given its bus proxy's address, where
+  # the installation runs events.
+  defp bus(%__MODULE__{events: true} = workload, %{events: %{}}),
+    do: [value("EHOS_BUS_URL", BusProxy.url(workload))]
+
+  defp bus(_workload, _settings), do: []
 
   # D-56: what a release made by `mix phx.gen.release` needs to start its endpoint, which only the
   # serving container does (#576).
@@ -1206,7 +1337,8 @@ defmodule Ehos.Operator.Workload do
       )
   end
 
-  # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
+  # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59):
+  # for a database outside the installation, its own CA's alone (D-170).
   defp volumes(workload, settings) do
     [Environment.tmp_volume(settings)] ++
       if(workload.migrate != [] or workload.seed != nil,
@@ -1218,7 +1350,12 @@ defmodule Ehos.Operator.Workload do
         else: []
       ) ++
       if(workload.binding,
-        do: [%{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}}],
+        do: [
+          %{
+            "name" => "data-ca",
+            "configMap" => %{"name" => Binding.location(workload.binding, settings).ca}
+          }
+        ],
         else: []
       ) ++ sign_in_volume(workload)
   end
@@ -1239,7 +1376,12 @@ defmodule Ehos.Operator.Workload do
       else: []
   end
 
-  @doc "A `Service` per entry: the stable address inside the installation (D-55)."
+  @doc """
+  A `Service` per entry: the stable address inside the installation (D-55). It answers on
+  `Ehos.Cluster.entry_port/0`, which a caller's address and the public route name, whatever port
+  the entry's pods serve, and on the entry's own port too, which an address given before
+  `entry_port/0` names (#1693).
+  """
   @spec services(t()) :: [map()]
   def services(%__MODULE__{} = workload) do
     for serve <- workload.serves do
@@ -1250,17 +1392,26 @@ defmodule Ehos.Operator.Workload do
         "spec" => %{
           "type" => "ClusterIP",
           "selector" => selector(workload),
-          "ports" => [
-            %{
-              "name" => serve.name,
-              "port" => serve.port,
-              "targetPort" => serve.name,
-              "protocol" => "TCP"
-            }
-          ]
+          "ports" => service_ports(serve)
         }
       }
     end
+  end
+
+  # Each to the entry's container port by its name, so a pod that serves the entry on another
+  # port is reached by the same Service port. The second port's name starts with a digit, which
+  # no entry's name does, so the two never meet.
+  defp service_ports(serve) do
+    stable = %{
+      "name" => serve.name,
+      "port" => Ehos.Cluster.entry_port(),
+      "targetPort" => serve.name,
+      "protocol" => "TCP"
+    }
+
+    if serve.port == Ehos.Cluster.entry_port(),
+      do: [stable],
+      else: [stable, %{stable | "name" => "0-own", "port" => serve.port}]
   end
 
   @doc "The namespace every environment's addresses are in (D-117), as `Ehos.Cluster` names it."
@@ -1402,7 +1553,9 @@ defmodule Ehos.Operator.Workload do
         "spec" => %{
           "type" => "ExternalName",
           "externalName" => "#{host_label}.#{namespace(workload)}.svc.cluster.local",
-          "ports" => [%{"name" => serve.name, "port" => serve.port, "protocol" => "TCP"}]
+          "ports" => [
+            %{"name" => serve.name, "port" => Ehos.Cluster.entry_port(), "protocol" => "TCP"}
+          ]
         }
       }
 
@@ -1592,11 +1745,12 @@ defmodule Ehos.Operator.Workload do
   """
   @spec network_policy(t(), settings()) :: map() | nil
   def network_policy(%__MODULE__{} = workload, settings) do
-    case for(serve <- workload.serves, serve.public, do: serve.port) do
+    # By the entry's name, as `callers_policy/1` admits, for the same rollout.
+    case for(serve <- workload.serves, serve.public, do: serve.name) do
       [] ->
         nil
 
-      ports ->
+      names ->
         %{"namespace" => namespace, "podLabels" => pod_labels} = settings.ingress_controller
 
         %{
@@ -1616,13 +1770,61 @@ defmodule Ehos.Operator.Workload do
                     "podSelector" => %{"matchLabels" => pod_labels}
                   }
                 ],
-                "ports" => for(port <- ports, do: %{"port" => port, "protocol" => "TCP"})
+                "ports" => for(name <- names, do: %{"port" => name, "protocol" => "TCP"})
               }
             ]
           }
         }
     end
   end
+
+  @doc "The name of the rule admitting a utility service's callers (D-175)."
+  @spec callers_policy_name(names()) :: String.t()
+  def callers_policy_name(%{application: application}), do: "ehos-callers-" <> application
+
+  @doc """
+  The rule that admits, on each port a utility service serves, the workload pods of each
+  application whose service agreement holds there, and no other pod (D-175), or nil for an
+  application, a service with no callers or one that serves nothing. It names no namespace, so
+  only pods of the service's own environment match, by the application's label and the workload's,
+  which admission lets only the operator and the controllers that copy them set (D-136).
+  """
+  @spec callers_policy(t()) :: map() | nil
+  def callers_policy(%__MODULE__{kind: :service, callers: [_ | _], serves: [_ | _]} = workload) do
+    %{
+      "apiVersion" => "networking.k8s.io/v1",
+      "kind" => "NetworkPolicy",
+      "metadata" => metadata(callers_policy_name(workload), workload),
+      "spec" => %{
+        "podSelector" => %{"matchLabels" => selector(workload)},
+        "policyTypes" => ["Ingress"],
+        "ingress" => [
+          %{
+            "from" => [
+              %{
+                "podSelector" => %{
+                  "matchLabels" => %{@component => "workload"},
+                  "matchExpressions" => [
+                    %{
+                      "key" => Binding.application_label(),
+                      "operator" => "In",
+                      "values" => workload.callers
+                    }
+                  ]
+                }
+              }
+            ],
+            # By the entry's name, which each pod resolves as its `Service`'s `targetPort` does, so
+            # callers reach the old pods and the new while a rollout moves an entry's port (#1613).
+            "ports" =>
+              for(serve <- workload.serves, do: %{"port" => serve.name, "protocol" => "TCP"})
+          }
+        ]
+      }
+    }
+  end
+
+  def callers_policy(%__MODULE__{}), do: nil
 
   defp metadata(name, workload),
     do: %{"name" => name, "namespace" => namespace(workload), "labels" => labels(workload)}

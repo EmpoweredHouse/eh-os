@@ -75,8 +75,15 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.15.0`, whose `EhosPlatform.Move` the move test runs
-  # (D-158, #1301), which installs with public certificates and whose
+  # by the commit of its tag, `ehos_platform-v0.20.0`, which gives a warning as a head and an
+  # explanation and a program's output apart from a wait's sentence (ehos-tools#1076), whose
+  # failed program is an
+  # `EhosPlatform.Failure` with what it printed apart, whose `:progress` gets the events of
+  # `EhosPlatform.Report`, which `Ehos.Dev.Progress` prints (#1760), whose `Install.chart/2` gives
+  # `ehos-data`, where the keeper runs, the pull credential of a release's image (D-171) and takes
+  # the values file that sizes the local cluster's instance `shared` (#1158), whose
+  # `EhosPlatform.Move` the move test runs (D-158, #1301), which installs with public certificates
+  # and whose
   # `EhosPlatform.PublicCertificates` the Pebble test runs (D-158, #1236), whose CoreDNS rule
   # leaves names with an underscore to the server's resolver and whose cert-manager checks DNS-01
   # through the cluster's resolver alone, with its HTTP-01 solver pinned by digest (#1195), whose Traefik reads only
@@ -99,10 +106,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.15.0",
+        {:ehos_platform, "~> 0.20.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "7527fa7edc6c3726c33c978cd8883d3d39d320ac"}
+         ref: "9ad10977a6420542e2946ee6cd52a37cf3a17a1e"}
     end
   end
 
@@ -112,6 +119,9 @@ defmodule EhosDev.MixProject do
   defp deps do
     [
       ehos_platform(),
+      # EEF-CVE-2026-117678 (#1735): eh-os's mix.lock, which this project shares, holds idna 8,
+      # and ehos_platform's public_sufx still asks for 7; as eh-os's own mix.exs, until it allows 8.
+      {:idna, "~> 8.0", override: true},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams
       # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.2.0`.

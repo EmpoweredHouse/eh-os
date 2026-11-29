@@ -618,6 +618,17 @@ defmodule Ehos.Environments.TeardownTest do
     end
   end
 
+  # The removed environment's binding, moved to a database outside the installation.
+  defp outside_bound(c) do
+    resource = resource_fixture(provider: "external", serves: :non_production)
+
+    Repo.update_all(from(b in Binding, where: b.environment_id == ^c.environment.id),
+      set: [resource_id: resource.id]
+    )
+
+    resource
+  end
+
   describe "settling teardowns the cluster has not caught up with" do
     setup c do
       mock_delete_environment_n(1)
@@ -703,6 +714,62 @@ defmodule Ehos.Environments.TeardownTest do
       assert named(c.environment) == []
     end
 
+    # D-192: the teardown on a database outside marked gone dropped nothing there; the
+    # governance plane names what was left, from its own binding, in the audit record.
+    @tag evidence: "D-192"
+    test "records what was left when it deletes a binding on a database outside reported gone",
+         c do
+      resource = outside_bound(c)
+
+      stub(Ehos.Resources.ClusterMock, :resource_objects, fn ->
+        {:ok, [ehos_resource_object(resource, :gone)]}
+      end)
+
+      assert %{bindings: 1} = Deployments.settle_teardowns(%{}, later())
+
+      assert [%{outcome: :allowed, via: :governance, details: details}] = events("resource.left")
+
+      assert details == %{
+               "environment_id" => c.environment.id,
+               "environment" => "pr-10",
+               "kind" => "postgres",
+               "resource" => resource.name,
+               "schema" => c.schema,
+               "roles" => for(role <- ~w(owner app read write), do: "#{c.schema}_#{role}")
+             }
+    end
+
+    # A read of the cluster that fails holds the binding for a later pass, which records it.
+    @tag evidence: "D-192"
+    test "keeps a binding on a database outside while its object cannot be read", c do
+      resource = outside_bound(c)
+      stub(Ehos.Resources.ClusterMock, :resource_objects, fn -> {:error, :timeout} end)
+
+      assert %{bindings: 0} = Deployments.settle_teardowns(%{}, later())
+      assert named(c.environment) == [Binding]
+
+      stub(Ehos.Resources.ClusterMock, :resource_objects, fn ->
+        {:ok, [ehos_resource_object(resource, :gone)]}
+      end)
+
+      assert %{bindings: 1} = Deployments.settle_teardowns(%{}, later())
+      assert [%{details: %{"schema" => schema}}] = events("resource.left")
+      assert schema == c.schema
+    end
+
+    # An upgrade writes the object again, and its status is empty until the operator's next pass.
+    @tag evidence: "D-192"
+    test "records nothing when the database outside is not reported gone", c do
+      resource = outside_bound(c)
+
+      stub(Ehos.Resources.ClusterMock, :resource_objects, fn ->
+        {:ok, [ehos_resource_object(resource, :not_checked)]}
+      end)
+
+      assert %{bindings: 1} = Deployments.settle_teardowns(%{}, later())
+      assert events("resource.left") == []
+    end
+
     test "never deletes a binding of an environment that is not removed", c do
       {kept, _object} = populated!(c, "pr-11")
 
@@ -750,6 +817,33 @@ defmodule Ehos.Environments.TeardownTest do
 
       production = %{deployment | data: %{deployment.data | reclaim: false}}
       refute Map.has_key?(DeploymentsCluster.spec(production, id)["data"], "reclaim")
+    end
+
+    # D-170: data dropped with its deployment may be gone while its binding stays, so an earlier
+    # deployment's ready data says nothing of it.
+    test "says the data was ready only where it is kept" do
+      runtime = %EhosYaml{
+        version: "ehos.yaml/v3",
+        serves: [],
+        health: %EhosYaml.Health{port: 4001, ready: "/r", live: "/l"},
+        database: %EhosYaml.Database{engine: "postgres"}
+      }
+
+      deployment = %{
+        application: "ledger",
+        environment: "pr-1",
+        image: "ghcr.io/empoweredhouse/ledger@" <> @digest,
+        runtime: runtime,
+        data: %{resource: "trials", schema: "ehos_ledger_pr_1", reclaim: true, ready: true},
+        seed: nil
+      }
+
+      id = Ecto.UUID.generate()
+
+      refute Map.has_key?(DeploymentsCluster.spec(deployment, id)["data"], "ready")
+
+      kept = %{deployment | data: %{deployment.data | reclaim: false}}
+      assert DeploymentsCluster.spec(kept, id)["data"]["ready"] == true
     end
   end
 

@@ -10,6 +10,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   import Hammox
   import Ehos.ClusterMocks
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Environments.ClusterMock
   alias Ehos.Repo
@@ -73,9 +74,11 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  "id" => binding.id,
                  "kind" => "postgres",
                  "resource" => resource.name,
+                 "provider" => "cloudnativepg",
                  "application" => nil,
                  "schema" => nil,
-                 "used" => false
+                 "used" => false,
+                 "data_ready_at" => nil
                }
              ]
 
@@ -84,6 +87,101 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       assert %{"kind" => "postgres", "serves" => "production"} =
                Enum.find(resources, &(&1["name"] == resource.name))
+    end
+
+    @tag evidence: "D-170"
+    test "lists each resource with where it is, and a database outside with its check", c do
+      instance = resource_fixture()
+      outside = resource_fixture(provider: "external")
+      object = ehos_resource_object(outside, :not_fit)
+      mock_resource_objects({:ok, [object]})
+
+      assert %{"resources" => resources} =
+               c.conn |> as(c.operator) |> get(~p"/api/v1/resources") |> json_response(200)
+
+      assert %{
+               "provider" => "cloudnativepg",
+               "host" => nil,
+               "port" => nil,
+               "database" => nil,
+               "listed" => true,
+               "state" => nil,
+               "checked_at" => nil
+             } = Enum.find(resources, &(&1["name"] == instance.name))
+
+      assert %{
+               "provider" => "external",
+               "host" => "billing-db.example.com",
+               "port" => 5432,
+               "database" => "apps",
+               "state" => "not_fit",
+               "checked_at" => checked_at
+             } = Enum.find(resources, &(&1["name"] == outside.name))
+
+      assert checked_at == object["status"]["checkedAt"]
+    end
+
+    @tag evidence: "D-170"
+    test "shows a resource, its check and its bindings, the members only to a manager", c do
+      outside = resource_fixture(provider: "external")
+      environment = environment_fixture(%{type: "production"})
+      default_binding_fixture(environment, outside)
+      reader = person_fixture()
+      bind_role(reader, "ehos.registrar")
+
+      group = %{
+        "name" => "ehos_ledger_production_read",
+        "members" => 1,
+        "listed" => [%{"role" => "ana", "admin" => false, "inherit" => true, "set" => false}]
+      }
+
+      mock_resource_object({:ok, ehos_resource_object(outside, :fit, [group])})
+      mock_resource_object({:ok, ehos_resource_object(outside, :fit, [group])})
+      path = ~p"/api/v1/resources/#{outside.name}"
+
+      assert %{"resource" => shown} = c.conn |> as(c.operator) |> get(path) |> json_response(200)
+
+      assert %{
+               "state" => "fit",
+               "check" => %{
+                 "server_version" => "17.2",
+                 "lines" => [%{"name" => "reachable", "passed" => true} | _],
+                 "groups" => [%{"members" => 1, "listed" => [%{"role" => "ana"}]}]
+               },
+               "bindings" => [%{"environment" => env_name, "application" => nil}]
+             } = shown
+
+      assert env_name == environment.name
+
+      assert %{"resource" => %{"check" => %{"groups" => [%{"members" => 1, "listed" => nil}]}}} =
+               c.conn |> as(reader) |> get(path) |> json_response(200)
+    end
+
+    # D-192: a database marked gone is not fit, and the operator's message says it is gone, as
+    # `ehosctl resources show` prints it.
+    @tag evidence: "D-192"
+    test "shows a database outside marked gone as not fit, with the operator's message", c do
+      outside = resource_fixture(provider: "external")
+      mock_resource_object({:ok, ehos_resource_object(outside, :gone)})
+      path = ~p"/api/v1/resources/#{outside.name}"
+
+      assert %{
+               "resource" => %{
+                 "state" => "not_fit",
+                 "check" => %{"message" => "The installation's values mark it gone for good."}
+               }
+             } = c.conn |> as(c.operator) |> get(path) |> json_response(200)
+    end
+
+    test "answers 404 for a resource of no name EHOS has, and 403 without a capability", c do
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> get(~p"/api/v1/resources/nothing")
+               |> json_response(404)
+
+      assert %{"error" => "forbidden"} =
+               c.conn |> as(c.nobody) |> get(~p"/api/v1/resources/nothing") |> json_response(403)
     end
 
     test "refuses someone with no platform capability, recorded, as the pages do", c do
@@ -418,6 +516,39 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert [%{reason: "missing_capability"}] = refused("environment.remove")
     end
 
+    # #1682 (D-170): the data of a database outside, dropped on purpose.
+    test "forgets that a binding's data was ready, and refuses whoever may not", c do
+      env = environment_fixture()
+      resource = resource_fixture(serves: :non_production, provider: "external")
+      version = submit_manifest!(c.operator)
+      application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+      {:ok, binding} =
+        Ehos.Resources.bind_application(Scope.for_person(c.operator), env, application, resource)
+
+      Repo.update!(Ecto.Changeset.change(binding, data_ready_at: DateTime.utc_now(:second)))
+      path = ~p"/api/v1/environments/#{env.name}/bindings/#{binding.id}/data-ready"
+
+      assert %{"error" => "forbidden"} =
+               c.conn |> as(c.nobody) |> delete(path) |> json_response(403)
+
+      assert [%{reason: "forbidden"}] = refused("resource.data_dropped")
+      assert Repo.get!(Binding, binding.id).data_ready_at
+
+      assert %{"binding" => %{"id" => id, "data_ready_at" => nil, "provider" => "external"}} =
+               c.conn |> as(c.operator) |> delete(path) |> json_response(200)
+
+      assert id == binding.id
+      refute Repo.get!(Binding, binding.id).data_ready_at
+
+      other = environment_fixture()
+
+      assert c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environments/#{other.name}/bindings/#{binding.id}/data-ready")
+             |> json_response(404)
+    end
+
     test "does not unbind a binding of another environment through this one", c do
       here = environment_fixture()
       there = environment_fixture()
@@ -472,4 +603,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
   defp mock_delete_environment_once,
     do: expect(ClusterMock, :delete_environment, fn _name -> :ok end)
+
+  defp mock_resource_object(answer),
+    do: expect(Ehos.Resources.ClusterMock, :resource_object, fn _name -> answer end)
+
+  defp mock_resource_objects(answer),
+    do: expect(Ehos.Resources.ClusterMock, :resource_objects, fn -> answer end)
 end

@@ -1,7 +1,7 @@
 defmodule Ledger.Router do
   @moduledoc """
-  `POST /api/commands/<capability>` with a bearer credential, verified by `EhOsContract.Auth.Plug`
-  and dispatched by `EhOsContract.Plug`. `GET /health/ready` answers 200 once the application
+  `POST /api/commands/<capability>` with a bearer credential, verified by `EhosContract.Auth.Plug`
+  and dispatched by `EhosContract.Plug`. `GET /health/ready` answers 200 once the application
   holds EHOS's keys, from its own table or from EHOS.
   """
 
@@ -11,7 +11,7 @@ defmodule Ledger.Router do
   plug :dispatch
 
   get "/health/ready" do
-    if EhOsContract.Auth.ready?(),
+    if EhosContract.Auth.ready?(),
       do: send_resp(conn, 200, "ready"),
       else: send_resp(conn, 503, "no keys")
   end

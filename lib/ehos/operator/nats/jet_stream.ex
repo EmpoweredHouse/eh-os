@@ -1,0 +1,224 @@
+defmodule Ehos.Operator.Nats.JetStream do
+  @moduledoc """
+  The JetStream API of one environment's account, as the operator calls it (D-206): a connection as
+  a user of the account, issued for one pass and valid for minutes, and the requests that list,
+  make and delete its streams and consumers.
+
+  The requests are those of NATS's JetStream API, sent through `Ehos.Operator.Nats.Connector` with a
+  timeout of their own: gnat's `Gnat.Jetstream.API` functions wait a minute for each answer, which
+  would hold an operator's pass, and cannot be replaced in a test.
+  """
+
+  alias Ehos.Operator.Nats
+  alias Ehos.Operator.Nats.{Connector, Jwt, Nkey, Settings}
+
+  @timeout 5_000
+  # How long the pass's user may connect: a pass takes seconds.
+  @user_minutes 5
+
+  @doc """
+  Runs `fun` with a connection to the server in `settings`, checked against `ca`, as a user named
+  `name` of `account`, an account's seed, issued at `now`, which may only call the JetStream API
+  and take its own replies; closes the connection, also when `fun` raises, and answers what `fun`
+  answered, or `{:error, message}` when the server refuses the connection.
+
+  The connection is told to say at once when nothing answers a request: an account without
+  JetStream has nothing answering its API.
+  """
+  @spec as_account(Settings.t(), binary(), String.t(), DateTime.t(), String.t(), (pid() -> result)) ::
+          result | {:error, String.t()}
+        when result: term()
+  def as_account(%Settings{} = settings, ca, account, now, name, fun) do
+    seed = Nkey.new(:user)
+    # The user's replies come to an inbox of its own, so it reads no other user's.
+    inbox = "_INBOX.#{Nkey.public_key(seed)}."
+
+    jwt =
+      Jwt.user(account, Nkey.public_key(seed),
+        name: name,
+        issued_at: now,
+        expires_at: DateTime.add(now, @user_minutes, :minute),
+        publish: ["$JS.API.>"],
+        subscribe: [inbox <> ">"]
+      )
+
+    user_settings =
+      settings
+      |> Nats.connection_settings(ca, %{seed: seed, jwt: jwt})
+      |> Map.merge(%{no_responders: true, inbox_prefix: inbox})
+
+    connector = Connector.current()
+
+    case connector.connect(user_settings) do
+      {:ok, connection} ->
+        try do
+          fun.(connection)
+        after
+          connector.close(connection)
+        end
+
+      {:error, _reason} ->
+        {:error, "cannot connect to NATS as the account"}
+    end
+  end
+
+  @doc """
+  The names of the account's streams, every page of them, or `{:error, :no_jetstream}` when nothing
+  answers the account's JetStream API, as for an account the server gave no JetStream.
+  """
+  @spec stream_names(pid()) :: {:ok, [String.t()]} | {:error, String.t() | :no_jetstream}
+  def stream_names(connection),
+    do: names(connection, "$JS.API.STREAM.NAMES", "streams", "the streams", [])
+
+  @doc """
+  The configuration of the stream `name`, as NATS holds it, or `nil` when it holds none.
+  """
+  @spec stream(pid(), String.t()) :: {:ok, map() | nil} | {:error, String.t()}
+  def stream(connection, name) do
+    case request(connection, "$JS.API.STREAM.INFO.#{name}", "") do
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error, "NATS did not say what #{name} is: #{described(error)}"}
+
+      {:ok, %{"config" => config}} ->
+        {:ok, config}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not say what #{name} is: no configuration given"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  @doc """
+  Makes the stream `config` names, or, with `:update`, changes the one NATS holds to it.
+  """
+  @spec put_stream(pid(), map(), :create | :update) :: :ok | {:error, String.t()}
+  def put_stream(connection, %{"name" => name} = config, action) do
+    verb = if action == :create, do: "CREATE", else: "UPDATE"
+
+    connection
+    |> request("$JS.API.STREAM.#{verb}.#{name}", Jason.encode!(config))
+    |> done("NATS did not #{if action == :create, do: "make", else: "change"} the stream #{name}")
+  end
+
+  @doc "Deletes the stream `name`, with its consumers and messages; `:ok` also when it is gone."
+  @spec delete_stream(pid(), String.t()) :: :ok | {:error, String.t()}
+  def delete_stream(connection, name) do
+    connection
+    |> request("$JS.API.STREAM.DELETE.#{name}", "")
+    |> gone_or_done("NATS did not delete the stream #{name}")
+  end
+
+  @doc """
+  The names of the consumers of the stream `stream`, every page of them, or
+  `{:error, :no_jetstream}` as `stream_names/1` says.
+  """
+  @spec consumer_names(pid(), String.t()) ::
+          {:ok, [String.t()]} | {:error, String.t() | :no_jetstream}
+  def consumer_names(connection, stream),
+    do:
+      names(
+        connection,
+        "$JS.API.CONSUMER.NAMES.#{stream}",
+        "consumers",
+        "the consumers of #{stream}",
+        []
+      )
+
+  @doc """
+  Makes the durable consumer `config` names on `stream`; refused when one of that name is there
+  with another configuration.
+  """
+  @spec create_consumer(pid(), String.t(), map()) :: :ok | {:error, String.t()}
+  def create_consumer(connection, stream, %{"durable_name" => name} = config) do
+    body = Jason.encode!(%{"stream_name" => stream, "config" => config, "action" => "create"})
+
+    connection
+    |> request("$JS.API.CONSUMER.CREATE.#{stream}.#{name}", body)
+    |> done("NATS did not make the consumer #{name} of #{stream}")
+  end
+
+  @doc "Deletes the consumer `name` of `stream`; `:ok` also when it is gone."
+  @spec delete_consumer(pid(), String.t(), String.t()) :: :ok | {:error, String.t()}
+  def delete_consumer(connection, stream, name) do
+    connection
+    |> request("$JS.API.CONSUMER.DELETE.#{stream}.#{name}", "")
+    |> gone_or_done("NATS did not delete the consumer #{name} of #{stream}")
+  end
+
+  @doc """
+  Sends `body` on `subject` over `connection` and answers the JSON object NATS replied, or a message
+  a person reads when it did not answer one.
+  """
+  @spec request(atom() | pid(), String.t(), iodata()) :: {:ok, map()} | {:error, String.t()}
+  def request(connection, subject, body),
+    do: reply(Connector.current().request(connection, subject, body, @timeout))
+
+  @doc """
+  The JSON object in `answer`, what `c:Ehos.Operator.Nats.Connector.request/4` answered, or a message
+  a person reads when it holds none.
+  """
+  @spec reply({:ok, binary()} | {:error, Connector.failure()}) ::
+          {:ok, map()} | {:error, String.t()}
+  def reply({:ok, body}) do
+    case Jason.decode(body) do
+      {:ok, %{} = reply} -> {:ok, reply}
+      _ -> {:error, "NATS answered something that is not a JSON object"}
+    end
+  end
+
+  def reply({:error, reason}), do: {:error, unanswered(reason)}
+
+  @doc "What NATS said of a refusal, `error` being its `error` object or a reply holding one."
+  @spec described(map()) :: String.t()
+  def described(%{"error" => %{} = error}), do: described(error)
+  def described(%{"description" => description}) when is_binary(description), do: description
+  def described(_reply), do: "no reason given"
+
+  @doc "A message a person reads for a request that got no reply."
+  @spec unanswered(Connector.failure()) :: String.t()
+  def unanswered(:timeout), do: "NATS did not answer within #{div(@timeout, 1000)} seconds"
+  def unanswered(:not_connected), do: "the operator is not connected to NATS"
+  def unanswered(:no_responders), do: "nothing in NATS answers the request"
+  def unanswered(:refused), do: "NATS refused the request"
+
+  @doc "Whether `message` says that NATS did not answer a request, rather than refused it."
+  @spec unanswered?(String.t()) :: boolean()
+  def unanswered?(message),
+    do: message in Enum.map([:timeout, :not_connected, :refused], &unanswered/1)
+
+  # The server answers at most a page of names, and the offset of the next.
+  defp names(connection, subject, key, what, taken) do
+    body = Jason.encode!(%{"offset" => length(taken)})
+
+    case Connector.current().request(connection, subject, body, @timeout) do
+      {:error, :no_responders} -> {:error, :no_jetstream}
+      answer -> page(reply(answer), connection, {subject, key, what}, taken)
+    end
+  end
+
+  # A stream that is gone holds no consumers: the pass then finds it gone, and makes it again.
+  defp page({:ok, %{"error" => %{"code" => 404}}}, _connection, _request, taken), do: {:ok, taken}
+
+  defp page({:ok, %{"error" => %{} = error}}, _connection, {_subject, _key, what}, _taken),
+    do: {:error, "NATS did not list #{what}: #{described(error)}"}
+
+  defp page({:ok, reply}, connection, {subject, key, what}, taken) do
+    found = taken ++ (Map.get(reply, key) || [])
+    more? = found != taken and length(found) < (Map.get(reply, "total") || 0)
+    if more?, do: names(connection, subject, key, what, found), else: {:ok, found}
+  end
+
+  defp page({:error, message}, _connection, _request, _taken), do: {:error, message}
+
+  defp done({:ok, %{"error" => %{} = error}}, what), do: {:error, "#{what}: #{described(error)}"}
+  defp done({:ok, _reply}, _what), do: :ok
+  defp done({:error, message}, _what), do: {:error, message}
+
+  defp gone_or_done({:ok, %{"error" => %{"code" => 404}}}, _what), do: :ok
+  defp gone_or_done(reply, what), do: done(reply, what)
+end

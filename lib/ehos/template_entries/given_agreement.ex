@@ -27,11 +27,11 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
-  alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Template, TemplatePeopleAgreement}
   alias Ehos.People.{Agreement, Agreements}
   alias Ehos.Repo
+  alias Ehos.TemplateEntries.Locks
   alias Ehos.Workloads
 
   @typedoc "What is read of the deployment, an `Ehos.Deployments.Deployment` that was decided."
@@ -79,7 +79,7 @@ defmodule Ehos.TemplateEntries.GivenAgreement do
 
   defp given(scope, deployment) do
     Repo.transact(fn ->
-      :ok = Authority.lock_bindings()
+      :ok = Locks.bindings_then_row()
 
       deployment.environment_id
       |> Environments.lock_current(:update)

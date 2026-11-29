@@ -53,8 +53,12 @@ defmodule Ehos.OperatorTest do
     } do
       path = kubeconfig(dir)
 
-      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] =
-               Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
+      # D-173: the periodic passes' supervisor starts before the manager that hands them to it.
+      assert [
+               {Ehos.Operator.Taken, []},
+               {Task.Supervisor, [name: Ehos.Operator.Passes, max_children: 20]},
+               {Ehos.Operator.Manager, opts}
+             ] = Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
 
       assert %K8s.Conn{url: "https://127.0.0.1:6443"} = opts[:conn]
       assert opts[:watch_namespace] == Ehos.Cluster.namespace()
@@ -63,10 +67,21 @@ defmodule Ehos.OperatorTest do
     test "watches the namespace it is configured with", %{tmp_dir: dir} do
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, watch_namespace: "elsewhere"]
 
-      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] =
-               Ehos.Operator.children(config)
+      assert [_taken, _passes, {Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
 
       assert opts[:watch_namespace] == "elsewhere"
+    end
+
+    # D-206: an installation that runs events has the operator hold NATS's keys and connection.
+    test "holds NATS too when the installation runs events", %{tmp_dir: dir} do
+      nats = Ehos.NatsSettings.settings()
+
+      config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, nats: nats]
+
+      assert [_taken, _passes, {Ehos.Operator.Manager, manager}, {Ehos.Operator.Nats, opts}] =
+               Ehos.Operator.children(config)
+
+      assert opts == [conn: manager[:conn], settings: nats, namespace: Ehos.Cluster.namespace()]
     end
 
     test "refuses to start, naming the kubeconfig, when it cannot connect", %{tmp_dir: dir} do
@@ -92,6 +107,12 @@ defmodule Ehos.OperatorTest do
                    end
 
       assert Ehos.Operator.children(manager: false, environment_error: "ignored") == []
+    end
+
+    test "refuses to start the manager, saying why, when where NATS is was refused" do
+      assert_raise RuntimeError, "cannot start the operator: EHOS_NATS_URL must be tls://", fn ->
+        Ehos.Operator.children(conn: :service_account, nats_error: "EHOS_NATS_URL must be tls://")
+      end
     end
 
     test "refuses to start outside a cluster when told to use the pod's service account" do

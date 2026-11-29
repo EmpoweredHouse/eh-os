@@ -89,6 +89,11 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec field_valid?(Ecto.Changeset.t(), atom()) :: boolean()
   def field_valid?(changeset, field), do: not Keyword.has_key?(changeset.errors, field)
 
+  # A key the schema does not have is refused on the declaration itself, under a key no field of a
+  # manifest can be named, so that a publication's `fields` keep their own errors.
+  # `Ehos.Applications.Manifest` says these on the declaration's own path.
+  @unknown :__unknown__
+
   @spec refuse_unknown(Ecto.Changeset.t(), map(), [String.t()], String.t()) :: Ecto.Changeset.t()
   def refuse_unknown(changeset, params, known, schema) when is_map(params) do
     params
@@ -96,8 +101,89 @@ defmodule Ehos.Applications.Manifest.Strict do
     |> Enum.reject(&(&1 in known))
     |> Enum.sort()
     |> Enum.reduce(changeset, fn key, changeset ->
-      add_error(changeset, :fields, "#{inspect(key)} is not a field of #{schema}")
+      add_error(changeset, @unknown, "#{inspect(key)} is not a field of #{schema}")
     end)
+  end
+
+  # A list of declarations longer than `max` is refused by its length, and none of its entries is
+  # cast: a 1 MiB document can hold tens of thousands of them.
+  @spec cast_at_most(
+          Ecto.Changeset.t(),
+          map(),
+          atom(),
+          pos_integer(),
+          String.t(),
+          (Ecto.Changeset.t() -> Ecto.Changeset.t())
+        ) :: Ecto.Changeset.t()
+  def cast_at_most(changeset, params, field, max, what, cast) do
+    case Map.get(params, Atom.to_string(field)) do
+      list when is_list(list) and length(list) > max ->
+        add_error(changeset, field, "lists #{length(list)} #{what}; at most #{max} are accepted")
+
+      _within ->
+        cast.(changeset)
+    end
+  end
+
+  # D-41: the first manifest version that names the events an application publishes and
+  # subscribes to.
+  @events_from 10
+
+  @spec events?(term()) :: boolean()
+  def events?("ehos.manifest/v" <> number),
+    do: number =~ ~r/\A[1-9][0-9]{0,3}\z/ and String.to_integer(number) >= @events_from
+
+  def events?(_schema), do: false
+
+  # An integration event's versioned name, as ehos_contract holds a `publish`'s: the publisher's
+  # namespace, dotted snake_case segments, and `.v<n>`. The namespace is an application's name.
+  @event_tail ~r/\A(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*\z/
+  @max_event_name 255
+
+  @spec max_event_name() :: pos_integer()
+  def max_event_name, do: @max_event_name
+
+  # The namespace of an event's name: what comes before its first dot.
+  @spec event_namespace(String.t()) :: String.t()
+  def event_namespace(name), do: name |> String.split(".", parts: 2) |> hd()
+
+  # `application` is the publisher a name must be under, or nil for a name of another application.
+  @spec validate_event_name(Ecto.Changeset.t(), atom(), String.t() | nil) :: Ecto.Changeset.t()
+  def validate_event_name(changeset, field, application) do
+    changeset
+    |> validate_length(field, max: @max_event_name)
+    |> if_field_valid(field, fn changeset ->
+      validate_change(changeset, field, fn ^field, name ->
+        event_name_errors(field, name, application)
+      end)
+    end)
+  end
+
+  defp event_name_errors(field, name, application) do
+    {namespace, tail} = split_event_name(name)
+
+    cond do
+      not Ehos.Applications.name?(namespace) or not Regex.match?(@event_tail, tail) ->
+        [{field, "must be <application>.<name>.v<n>: lowercase segments, the last a version"}]
+
+      is_binary(application) and namespace != application ->
+        [{field, "must begin with #{application}.: an application publishes under its own name"}]
+
+      # D-38: `ehos` is the platform's namespace, which no application has, so nothing publishes
+      # under it.
+      namespace == "ehos" ->
+        [{field, "is under ehos, the platform's own namespace, which publishes no event"}]
+
+      true ->
+        []
+    end
+  end
+
+  defp split_event_name(name) do
+    case String.split(name, ".", parts: 2) do
+      [namespace, rest] -> {namespace, "." <> rest}
+      [namespace] -> {namespace, ""}
+    end
   end
 
   # Ecto casts null into a list of strings as nil. It is refused once here, and the other checks

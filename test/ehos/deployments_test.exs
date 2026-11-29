@@ -4,6 +4,7 @@ defmodule Ehos.DeploymentsTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -14,6 +15,8 @@ defmodule Ehos.DeploymentsTest do
 
   @v1 "test/support/fixtures/manifests/ledger.json"
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
+
+  setup :verify_on_exit!
 
   setup do
     administrator = person_fixture()
@@ -224,6 +227,18 @@ defmodule Ehos.DeploymentsTest do
       assert preview.refusals == []
     end
 
+    @tag evidence: "D-170"
+    test "a database outside the installation is bound while its check passes", c do
+      resource = resource_fixture(provider: "external", version: 18, serves: :non_production)
+      default_binding_fixture(c.target, resource)
+
+      mock_resource_object({:ok, ehos_resource_object(resource, :fit)})
+
+      assert {:ok, preview} = preview(c.admin, c.target, v2())
+      assert [%{binding: {:bound, _bound}}] = preview.needs
+      assert preview.refusals == []
+    end
+
     @tag evidence: "FM-28"
     test "a database the bound resource does not run the version of is refused", c do
       resource = resource_fixture(version: 18, serves: :non_production)
@@ -339,4 +354,7 @@ defmodule Ehos.DeploymentsTest do
       end)
     end)
   end
+
+  defp mock_resource_object(answer),
+    do: expect(Ehos.Resources.ClusterMock, :resource_object, fn _name -> answer end)
 end

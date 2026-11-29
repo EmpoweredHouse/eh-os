@@ -173,7 +173,7 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       render_async(view)
 
       html = render(view)
-      assert html =~ ~s(phx-hook="EhOsContractGraph")
+      assert html =~ ~s(phx-hook="EhosContractGraph")
       refute has_element?(view, "[style]")
       refute has_element?(view, "style")
       refute has_element?(view, "script")

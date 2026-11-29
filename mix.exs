@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.29.0-dev",
+      version: "0.34.0-dev",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -100,7 +100,10 @@ defmodule Ehos.MixProject do
         Ehos.ClusterAcme,
         Ehos.ClusterBrowser,
         Ehos.ClusterCase,
+        Ehos.ClusterLedgerSignIn,
         Ehos.ClusterRelease,
+        Ehos.ClusterSessionRoles,
+        Ehos.ClusterTemplateEntries,
         Ehos.DataCase,
         Ehos.Ehosctl,
         Ehos.ExitingHTTPProvider,
@@ -159,23 +162,29 @@ defmodule Ehos.MixProject do
        depth: 1},
       # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
       # and its mail layout (D-122), and (D-157) the EmpoweredHouse icon. Not on Hex: from
-      # ehos-tools, which is private, pinned to the commit tagged `ehos_design-v0.6.0`.
+      # ehos-tools, pinned to the commit tagged `ehos_design-v0.6.0`.
       {:ehos_design, "~> 0.6.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
        ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
+      # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
+      # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
+      {:ehos_tunnel, "~> 0.2.0",
+       github: "EmpoweredHouse/ehos-tools",
+       sparse: "packages/ehos_tunnel",
+       ref: "072237418ce7d72287153af6cdecef70bf9dfe42"},
       # D-159: eh-os's developer tools, the `mix ehos.*` tasks that only a developer or CI runs, with
       # the installation code (D-92) and the diagrams' generator (D-153) they use. A path dependency
       # in :dev and :test only, so its tasks run from this root and the release never has them.
       {:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
-      # same one an application's dashboard draws with. Not on Hex: from eh-os-contract, which is
-      # private, pinned to the commit tagged `v0.13.0`, which releases it as 0.9.0. It carries the
+      # same one an application's dashboard draws with. Not on Hex: from ehos_contract,
+      # pinned to the commit tagged `v0.16.0`, which releases it as 0.11.0. It carries the
       # schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
-      {:eh_os_contract_graph, "~> 0.9.0",
-       github: "EmpoweredHouse/eh-os-contract",
-       sparse: "packages/eh_os_contract_graph",
-       ref: "8baaf8a88db6d25a175be2ad8d01d76d8621e1c8"},
+      {:ehos_contract_graph, "~> 0.11.0",
+       github: "EmpoweredHouse/ehos_contract",
+       sparse: "packages/ehos_contract_graph",
+       ref: "9ed76758c3b67105a3068062fba678e0ff09c34f"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
@@ -183,9 +192,13 @@ defmodule Ehos.MixProject do
       # D-155 (#1371): a mapped domain under a public suffix is refused, from the Public Suffix List
       # with its private section, which each release of the library carries and Dependabot updates.
       # The same library ehos_platform's installer refuses one with.
-      {:public_sufx, "~> 0.7"},
+      # 0.8.20261106 is the first whose wildcard rules compile with idna 8.
+      {:public_sufx, "~> 0.8.20261106"},
       # D-155: a domain is kept as its IDNA A-label; already a dependency of public_sufx.
-      {:idna, "~> 7.1"},
+      # EEF-CVE-2026-117678: idna before 8.0.0 Punycode-decodes a label before it checks the
+      # 63-octet limit, so one long label costs seconds of CPU (#1735). public_sufx, JSV and
+      # swoosh still ask for idna 7, and work with 8; `override: true` goes once all three allow 8.
+      {:idna, "~> 8.0", override: true},
       # D-80: the people API is rate-limited per principal, in memory on each node.
       {:hammer, "~> 7.5"},
       {:telemetry_metrics, "~> 1.0"},
@@ -200,11 +213,17 @@ defmodule Ehos.MixProject do
       {:jose, ">= 1.11.13 and < 2.0.0"},
       # D-64, D-66: the OpenID Connect provider's protocol core, behind EHOS's own endpoints and
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
-      {:attesto, "== 2.1.0"},
+      {:attesto, "== 2.19.0"},
       {:bandit, "~> 1.14"},
+      # D-194: the data relay's TCP listener; already a dependency of bandit.
+      {:thousand_island, "~> 1.6"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
       {:k8s, "~> 2.8"},
+      # D-206: the operator talks to NATS JetStream with the client the NATS project keeps.
+      {:gnat, "~> 1.20"},
+      # The nkeys gnat signs with: the reference the operator's own keys are tested against.
+      {:nkeys, "~> 0.3.1"},
       # The tests read the chart's values and CI's workflows with it; already a dependency of k8s.
       {:yaml_elixir, "~> 2.12"},
       # D-51: `ehos.yaml` is read with yaml_elixir's parser directly, whose tokens show the anchors,

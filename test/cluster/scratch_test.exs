@@ -146,6 +146,37 @@ defmodule Ehos.Cluster.ScratchTest do
     |> Enum.map(&{&1["metadata"]["namespace"], &1["metadata"]["name"], &1["status"]["message"]})
   end
 
+  # The scratch deployment's status, and its namespace's pods and events, for a test that failed.
+  defp state(environment) do
+    {deployment, _status} =
+      kubectl([
+        "-n",
+        namespace(),
+        "get",
+        "ehosdeployment",
+        "scratch-#{environment}",
+        "-o",
+        "yaml"
+      ])
+
+    {pods, _status} = kubectl(["-n", "ehos-env-#{environment}", "get", "pods", "-o", "wide"])
+    {described, _status} = kubectl(["-n", "ehos-env-#{environment}", "describe", "pods"])
+
+    {events, _status} =
+      kubectl(["-n", "ehos-env-#{environment}", "get", "events", "--sort-by=.lastTimestamp"])
+
+    {object_events, _status} =
+      kubectl([
+        "-n",
+        namespace(),
+        "get",
+        "events",
+        "--field-selector=involvedObject.name=scratch-#{environment}"
+      ])
+
+    Enum.join([deployment, object_events, pods, described, events], "\n")
+  end
+
   # kubectl merges its warnings into the output: the object is what follows them.
   defp json(output) do
     {start, _length} = :binary.match(output, "{")
@@ -196,9 +227,12 @@ defmodule Ehos.Cluster.ScratchTest do
        %{environment: environment, neighbour: neighbour, before: before} do
     namespace = "ehos-env-#{environment}"
 
-    await("scratch was not evicted", 300, fn ->
+    # On a timeout, what the scratch workload was doing instead, read before the module's clean-up
+    # removes it.
+    Enum.find_value(1..60, fn attempt ->
+      if attempt > 1, do: Process.sleep(5_000)
       Enum.any?(evicted(), &match?({^namespace, "scratch-" <> _, _}, &1))
-    end)
+    end) || flunk("scratch was not evicted within 300 s:\n" <> state(environment))
 
     assert [{^namespace, "scratch-" <> _, message} | _] =
              Enum.filter(evicted(), &(elem(&1, 0) == namespace))

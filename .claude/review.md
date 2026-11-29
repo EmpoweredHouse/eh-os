@@ -32,7 +32,8 @@ session before its review.
 ## Documentation alone
 
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
-follows: `README.md`; `docs/` except `docs/adr/README.md`, the pages the test suite reads
+follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
+rows, and a row may be quoted into a public issue), the pages the test suite reads
 (`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
@@ -86,8 +87,10 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
 - **The base** is `main`.
 - **A draft** while more pushes are expected: CI's Cluster job, close to an hour in October 2026
   (#501), skips a draft (D-74). Open it with `--draft`, and run `gh pr ready` once the pushes are
-  done. Wait for Cluster before merging when the change touches what it installs or runs: the push
-  to `main` does not run it again, only a run started by hand (`gh workflow run CI --ref main`).
+  done. A change that touches what Cluster installs or runs waits for the check `Cluster gate`,
+  which `main` requires and which passes only when Cluster passed on the pull request's head (D-176;
+  the paths are in `CONTRIBUTING.md`, "Commits and pull requests"). Never merge it with
+  `gh pr merge --admin`. Its merge starts Cluster on `main`, and a failure there opens an issue.
 - **The title** is a short imperative sentence that says what changes for a reader, as a commit
   subject is (`CONTRIBUTING.md`, "Commits and pull requests").
 - **The first line** is `Closes #N` on the pull request that finishes an issue, `Part of #N` on one
@@ -99,6 +102,14 @@ no user, stop and report it, as `AGENTS.md` says for a skill the session does no
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+- **A change to a procedure** changes how work is planned or looked back on, the procedures of
+  `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
+  "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and
+  `retro` read as this repository's part. Until the benchmark
+  that ehos-tools' T-33 describes is merged, "How it was tested" has the line
+  `No benchmark exists yet.` Until the benchmark holds cases for them, the two reviews and the user
+  alone judge a change to `retro` or `plan`, or to this repository's part of them. The same line
+  says so.
 
 This repository has no `review section` check (#1162). Fill in "Review" all the same.
 
@@ -110,6 +121,29 @@ Nothing beyond the procedure.
 
 Look for these on purpose; each one has already happened here.
 
+- A second provider's path for a deployment's data (D-170) writes what the first guards by reading
+  CloudNativePG's objects before it. #1664's first draft wrote a binding's passwords in ehos-data
+  before any claim, where the instance path first reads its role objects: a binding colliding
+  with another's kept roles would have replaced their password. Read each write in ehos-data on
+  the new path, and ask what the old one checks first.
+- On a database outside the installation, the Jobs' SQL holds what admission holds on an instance
+  (D-170). #1678's first draft let a binding whose data is dropped take over roles kept for a
+  removed production environment's data of the same name, which its teardown then dropped; and it
+  started the reclaim Job, which signs in as the binding's owner role, for a binding whose
+  provisioning never made that role, so the teardown never ended. For each destructive step there,
+  ask which earlier check proves the data is the binding's and dropped with it, and whether the
+  role a Job signs in as is there.
+- A text that says what a database role can run counts what PostgreSQL runs for it. #1075's first
+  record said a data session runs nothing as the schema's owner: a `SECURITY DEFINER` trigger
+  function, a foreign key's action and a rule run as the owner on its write, and `EXECUTE` on a
+  trigger function is checked at `CREATE TRIGGER`, not when it fires. Try each claim with a member
+  of the group in a throwaway PostgreSQL of the version the chart pins.
+- The operator reads only in namespaces it made or the chart gave it a Role in. Elsewhere, an
+  environment that does not exist included, the API server answers 403, not 404, and the unit
+  tests' fake cluster answers 404 everywhere. #1664's first guard read another environment's
+  namespace and would have held every hyphenated name for ever. A namespace the chart makes only
+  behind a value off by default, such as `ehos-bus` behind `events.enabled`, is such a namespace
+  wherever the value is off: #1969's first bus step listed Secrets there on every deployment's pass.
 - A rename that reaches `test/support/cluster/*.exs` or `test/cluster/` is checked by the Cluster
   job alone: `mix precommit` neither compiles nor runs those scripts. Their aliases are often
   local to one function, so a short name that another function aliases is undefined in this one
@@ -132,7 +166,29 @@ Look for these on purpose; each one has already happened here.
   `Ehos.Audit.list_events_by/3` from anywhere but `Ehos.Principals.list_own_events/2`, which reads
   anyone's rows with no capability. So is a call of `Ehos.RoleBindings.bind_from_template/2` or
   `Ehos.People.Agreements.give_from_template/3` from anywhere but `Ehos.TemplateEntries.Given` and
-  `GivenAgreement`, which check the setter's authority under D-47's lock before they write.
+  `GivenAgreement`, which check the setter's authority under D-47's lock before they write. So is a call
+  of `Ehos.Services.Agreements.agreed_by_promotion/4` from anywhere but
+  `Ehos.Promotions.callers_hold/3`, which gives an application's side of a service agreement and
+  is safe only after the approver's `ehos.release.approve` for each caller is checked under the
+  environment's lock (#1619). So is a call of `Ehos.Services.Agreements.requests_of/2` from
+  anywhere but `Ehos.Promotions.Review`, which lists every caller of a utility service with no
+  check of who reads, and is safe only because the review names each caller as D-132 names readers
+  (#1645).
+
+- A rule about which resource may be bound needs every way a binding is made: a person's binds
+  (`bind_default`, `bind_application`, `bind_template`), the copy of an environment template's
+  defaults (`Ehos.EnvironmentLifecycle.bind_from/2`), and a first deployment's claim: what
+  `Ehos.Resources.resolve/4` chose, and what `Ehos.Resources.claim/5` writes later in the
+  decision, which must hold the rule again under a lock, since the chart's list can change
+  between the two. #1712's first round refused only the person's binds, so an
+  ephemeral environment from a template still got a new schema on a resource the chart no longer
+  lists.
+
+- A guard that the operator adds to a deployment's pass (`Ehos.Operator.DeploymentController.Data`)
+  is also needed on its removal (`Removal.sessions_ended/2`, `reclaimed/2`), which reads and writes
+  in `ehos-data` for the same binding. #1634's first round guarded only provisioning for a database
+  outside the installation, and the removal of such a deployment would have held its finalizer on
+  a list that the operator has no right to make there.
 
 **TLS and the console's address**
 
@@ -147,6 +203,14 @@ Look for these on purpose; each one has already happened here.
   sockets included, wraps the endpoint's `call/2` rather than being a plug: plain HTTP is
   redirected so (`EhosWeb.Endpoint.ForceSSLFirst`, #847), as nosniff is said (#794).
 - A CA a developer may trust is namespaced and name-constrained (D-45).
+- `remote_ip` is a client's only where the governance plane ends the console's TLS and reads the
+  PROXY header (`EhosWeb.Settings.client_addresses?/0`); behind a proxy that ends TLS, it is the
+  proxy's for everyone. #1385's first draft limited passwords per `remote_ip` there, which let
+  anyone refuse every password log-in.
+- A limit is taken (`hit`) before the slow work it guards, never read (`get`) before and counted
+  after: #1385's first draft read the count, ran Bcrypt, then counted, so parallel requests all
+  passed. Where a request is counted under several keys, the widest one comes first, so a
+  request it refuses spends none of the narrower ones.
 
 **What a person may see**
 
@@ -280,6 +344,11 @@ Look for these on purpose; each one has already happened here.
 - Req's `connect_options` given by a caller replace the library's whole, its `timeout` included.
 - A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
   included.
+- actions/cache archives a directory listed in `path` whole: a `!` pattern removes only an entry the
+  list names. #1858's first cache listed `_build/test/lib` and excluded `!_build/test/lib/ehos`, and
+  cached EHOS's own build all the same; list the children (`_build/test/lib/*`).
+- A push run's base found from CI's own runs must be a commit before the run's own: a rerun of an
+  older run that takes the newest passed commit sees no change and skips its jobs (#1858).
 
 **The console** ([docs/DESIGN.md](../docs/DESIGN.md))
 

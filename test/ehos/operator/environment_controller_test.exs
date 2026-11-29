@@ -6,7 +6,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   import Hammox
 
+  alias Ehos.FakeJetStream
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
+  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -14,6 +16,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   @finalizer "ehos.empowered.house/environment"
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+  # D-172: the EhosEnvironment's own uid, which labels the namespace made for it.
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
+  @invoices "billing.invoice_issued.v1"
+  # A production account recorded at its storage (D-206).
+  @account %{"eventsAccountBytes" => 4 * 1_073_741_824}
 
   # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
   # uid, so none of an environment made again under its name; and, once that namespace is gone, by
@@ -36,6 +43,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       %{
         "name" => "production",
         "namespace" => "ehos-system",
+        "uid" => @uid,
         "generation" => generation,
         "resourceVersion" => "7"
       }
@@ -46,7 +54,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
       "metadata" => metadata,
-      "spec" => %{"type" => "production"},
+      "spec" => %{"type" => opts[:type] || "production"},
       "status" => opts[:status] || %{}
     }
   end
@@ -67,7 +75,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     do: Enum.find(status(result)["conditions"], &(&1["type"] == type))
 
   defp our_namespace(opts \\ []) do
-    namespace = put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid)
+    namespace =
+      put_in(
+        Environment.namespace("production", opts[:of] || @uid, opts[:type] || "production"),
+        ["metadata", "uid"],
+        @namespace_uid
+      )
 
     if opts[:deleting],
       do: put_in(namespace, ["metadata", "deletionTimestamp"], "2026-09-29T10:00:00Z"),
@@ -255,6 +268,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "a clamp is still said when the pull credential fails after the quota is applied" do
       mock_create(2, :ok)
       mock_apply(6, :ok)
+      mock_retired()
       mock_pull_credential({:error, :timeout})
 
       result = run(:add, ephemeral(%{"type" => "ephemeral", "quota" => %{"pods" => "30"}}))
@@ -392,6 +406,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     mock_create(2, {:error, :already_exists})
     mock_namespace({:ok, our_namespace()})
     mock_apply(6, :ok)
+    mock_retired()
     mock_no_pull_credential()
 
     result =
@@ -408,6 +423,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "a copy the operator made before is removed, so a credential taken away is not kept" do
       mock_create(2, :ok)
       mock_apply(6, :ok)
+      mock_retired()
       mock_pull_credential({:ok, Environment.pull_secret("production", "{}")})
       mock_delete("Secret", "ehos-env-production", "ehos-pull", :ok)
 
@@ -417,6 +433,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     test "a Secret of that name the operator did not make is left alone" do
       mock_create(2, :ok)
       mock_apply(6, :ok)
+      mock_retired()
       mock_pull_credential({:ok, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}})
 
       assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
@@ -433,6 +450,61 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert [%{reason: "NamespaceTaken", event_type: :Warning}] = events(result)
   end
 
+  @tag evidence: "D-172"
+  test "a namespace an earlier object of its name left is not taken over" do
+    mock_create({:error, :already_exists})
+    mock_namespace({:ok, our_namespace(of: "an-earlier-uid")})
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"status" => "False", "reason" => "NamespaceTaken"} = ready(result)
+  end
+
+  @tag evidence: "D-172"
+  test "a namespace made before the uid label is still the environment's" do
+    mock_create({:error, :already_exists})
+
+    mock_namespace(
+      {:ok,
+       update_in(
+         our_namespace(),
+         ["metadata", "labels"],
+         &Map.delete(&1, "ehos.empowered.house/environment-uid")
+       )}
+    )
+
+    mock_create(:ok)
+    mock_apply(6, :ok)
+    mock_retired()
+    mock_no_pull_credential()
+
+    assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
+  # D-175: an environment an earlier release made keeps no rule that admits every pod to a utility
+  # service's; one the operator cannot delete leaves it not ready.
+  describe "the rule that admitted every pod to a utility service's" do
+    test "is deleted once the rules that replace it are in place" do
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_retired(:ok)
+      mock_no_pull_credential()
+
+      assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+    end
+
+    test "that cannot be deleted leaves the environment not ready, saying so" do
+      mock_create(2, :ok)
+      mock_apply(6, :ok)
+      mock_retired({:error, :timeout})
+
+      assert %{"status" => "False", "reason" => "NotApplied", "message" => message} =
+               ready(run(:add, environment(1, finalizers: [@finalizer])))
+
+      assert message =~ "ehos-admit-same-namespace-to-services"
+    end
+  end
+
   test "a namespace still being deleted is waited for" do
     mock_create({:error, :already_exists})
     mock_namespace({:ok, our_namespace(deleting: true)})
@@ -445,6 +517,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   test "a write refused until the new binding takes effect is asked again" do
     mock_create(2, :ok)
     mock_apply_forbidden_until_bound(self())
+    mock_retired()
     mock_no_pull_credential()
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
@@ -520,6 +593,308 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert events(result) == []
   end
 
+  # D-206 (#1949): once everything else is in place, the environment's account on the server for
+  # events; an ephemeral one with no room for it waits, a production one does not.
+  describe "its account for events (D-206)" do
+    @describetag evidence: "D-206"
+
+    setup do
+      stub(Ehos.Operator.SettingsMock, :nats, fn -> Ehos.NatsSettings.settings() end)
+      %{keys: Keys.new()}
+    end
+
+    test "is made, and the status this pass writes leaves its storage to its own writer", c do
+      mock_resources(self())
+      mock_account_keys(c.keys)
+      mock_room({:ok, []})
+      expect(KubeMock, :apply_status_as, fn _conn, _object, "ehos-operator-accounts" -> :ok end)
+      mock_account_lookup(c.keys, {:ok, ""})
+
+      expect(ConnectorMock, :request, fn _connection, "$SYS.REQ.CLAIMS.UPDATE", _jwt, 5_000 ->
+        {:ok, ~s({"data":{"code":200}})}
+      end)
+
+      mock_deployments({:ok, []})
+
+      result = run(:add, environment(3, finalizers: [@finalizer]))
+
+      assert ready(result) |> Map.take(["status", "reason"]) == %{
+               "status" => "True",
+               "reason" => "Realised"
+             }
+
+      assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "True",
+               "reason" => "Made",
+               "message" => "The environment's account on the server for events is in place."
+             }
+
+      refute Map.has_key?(status(result), "eventsAccountBytes")
+    end
+
+    test "that NATS does not take leaves the environment ready, and says so", c do
+      mock_resources(self())
+      mock_account_keys(c.keys)
+      mock_account_lookup(c.keys, {:error, :not_connected})
+
+      recorded =
+        put_in(environment(3, finalizers: [@finalizer]), ["status"], %{
+          "eventsAccountBytes" => 4 * 1_073_741_824
+        })
+
+      result = run(:add, recorded)
+
+      assert ready(result) |> Map.take(["status", "reason"]) == %{
+               "status" => "True",
+               "reason" => "Realised"
+             }
+
+      assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "NotMade",
+               "message" =>
+                 "The environment's account for events is not made: the operator is not " <>
+                   "connected to NATS. The operator tries again."
+             }
+
+      refute Map.has_key?(status(result), "eventsAccountBytes")
+    end
+
+    test "that does not fit leaves an ephemeral environment not ready, saying why", c do
+      stub(Ehos.Operator.SettingsMock, :nats, fn ->
+        Ehos.NatsSettings.settings(%{store_bytes: 1_073_741_824})
+      end)
+
+      mock_resources(self())
+      mock_keys(c.keys)
+
+      mock_room(
+        {:ok, [%{"metadata" => %{"uid" => "another"}, "status" => %{"eventsAccountBytes" => 1}}]}
+      )
+
+      result =
+        run(
+          :add,
+          put_in(environment(3, finalizers: [@finalizer]), ["spec"], %{"type" => "ephemeral"})
+        )
+
+      assert %{"status" => "False", "reason" => "NoRoomForEvents", "message" => message} =
+               ready(result)
+
+      assert message ==
+               "The server for events has no room for this environment's account: it needs " <>
+                 "1024 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
+                 "It is made once another environment is removed."
+
+      assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) ==
+               %{"status" => "False", "reason" => "NoRoom", "message" => message}
+    end
+
+    test "that does not fit leaves a production environment ready, saying why", c do
+      stub(Ehos.Operator.SettingsMock, :nats, fn ->
+        Ehos.NatsSettings.settings(%{store_bytes: 1_073_741_824})
+      end)
+
+      mock_resources(self())
+      mock_keys(c.keys)
+      mock_room({:ok, []})
+
+      result = run(:add, environment(3, finalizers: [@finalizer]))
+
+      assert ready(result) |> Map.take(["status", "reason"]) == %{
+               "status" => "True",
+               "reason" => "Realised"
+             }
+
+      assert %{"status" => "False", "reason" => "NoRoom"} = condition(result, "EventsAccount")
+    end
+
+    # #1954: its streams and consumers, once its account is in place.
+    test "makes its streams and records them, saying what is in place", c do
+      account = mock_with_account(c.keys, %{})
+
+      mock_deployments({:ok,
+       [
+         deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]}),
+         deployment("office", %{
+           "subscribes" => [%{"name" => @invoices, "consumers" => ["office.ledger:inbox:a"]}]
+         }),
+         # Another environment's, which carries this one's label by mistake.
+         put_in(
+           deployment("shop", %{"publishes" => [%{"name" => "shop.x.v1", "fields" => []}]}),
+           ["spec", "environment"],
+           "staging"
+         )
+       ]})
+
+      result = run(:add, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert ready(result)["status"] == "True"
+      assert status(result)["eventsStreams"] == ["billing"]
+      refute Map.has_key?(status(result), "eventsStreamsLost")
+
+      assert condition(result, "EventsStreams") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "True",
+               "reason" => "Made",
+               "message" => "1 stream and 1 durable consumer are in place."
+             }
+
+      assert Map.keys(FakeJetStream.streams(account)) == ["billing"]
+      assert [%{reason: "Realised"}] = events(result)
+    end
+
+    test "makes again a stream the server lost, and records whose it was, with an event", c do
+      mock_with_account(c.keys, %{})
+
+      mock_deployments(
+        {:ok,
+         [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]})]}
+      )
+
+      recorded =
+        environment(3,
+          finalizers: [@finalizer],
+          status: Map.put(@account, "eventsStreams", ["billing", "shop"])
+        )
+
+      result = run(:reconcile, recorded)
+
+      assert [%{"stream" => "billing", "at" => at}] = status(result)["eventsStreamsLost"]
+      assert status(result)["eventsStreams"] == ["billing"]
+
+      assert condition(result, "EventsStreams")["message"] ==
+               "1 stream and 0 durable consumers are in place. The server lost the stream of " <>
+                 "billing at #{at}, which the operator makes again: reset those publishers' " <>
+                 "relays, so they publish their logs again."
+
+      assert [%{reason: "StreamsLost", event_type: :Warning, message: message}] = events(result)
+
+      assert message ==
+               "The server for events lost the stream of billing, which the operator makes " <>
+                 "again: reset those publishers' relays, so they publish their logs again."
+    end
+
+    test "keeps a loss recorded while its stream is there, and drops it with the stream", c do
+      mock_with_account(c.keys, %{
+        "billing" => {%{"max_age" => 604_800_000_000_000, "max_bytes" => 1_073_741_824}, []}
+      })
+
+      mock_deployments(
+        {:ok, [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => []}]})]}
+      )
+
+      lost = [
+        %{"stream" => "billing", "at" => "2026-11-27T10:00:00Z"},
+        %{"stream" => "shop", "at" => "2026-11-27T10:00:00Z"}
+      ]
+
+      result =
+        run(
+          :reconcile,
+          environment(3,
+            finalizers: [@finalizer],
+            status:
+              Map.merge(@account, %{"eventsStreams" => ["billing"], "eventsStreamsLost" => lost})
+          )
+        )
+
+      assert status(result)["eventsStreamsLost"] == [hd(lost)]
+      assert events(result) == []
+    end
+
+    test "streams NATS does not make leave the environment ready, and say so", c do
+      mock_with_account(c.keys, %{}, refuse: "$JS.API.STREAM.CREATE")
+
+      mock_deployments(
+        {:ok,
+         [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]})]}
+      )
+
+      result = run(:add, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert ready(result)["status"] == "True"
+      assert status(result)["eventsStreams"] == []
+
+      assert condition(result, "EventsStreams") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "NotMade",
+               "message" =>
+                 "The environment's streams for events are not all made: NATS did not make the " <>
+                   "stream billing: insufficient resources. The operator tries again. 0 streams " <>
+                   "and 0 durable consumers are in place."
+             }
+    end
+
+    # #1954's review: a loss stays recorded until its stream is made again, also through passes
+    # that NATS refuses it.
+    test "keeps a loss recorded while its stream is not made again", c do
+      mock_with_account(c.keys, %{}, refuse: "$JS.API.STREAM.CREATE")
+
+      mock_deployments(
+        {:ok, [deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => []}]})]}
+      )
+
+      lost = [%{"stream" => "billing", "at" => "2026-11-27T10:00:00Z"}]
+
+      result =
+        run(
+          :reconcile,
+          environment(3,
+            finalizers: [@finalizer],
+            status: Map.merge(@account, %{"eventsStreams" => [], "eventsStreamsLost" => lost})
+          )
+        )
+
+      assert status(result)["eventsStreamsLost"] == lost
+      assert events(result) == []
+    end
+
+    test "are not asked for while its account is not made", c do
+      mock_resources(self())
+      mock_account_keys(c.keys)
+      mock_account_lookup(c.keys, {:error, :not_connected})
+
+      result =
+        run(
+          :add,
+          environment(3,
+            finalizers: [@finalizer],
+            status: %{"eventsAccountBytes" => 4 * 1_073_741_824, "eventsStreams" => ["billing"]}
+          )
+        )
+
+      assert status(result)["eventsStreams"] == ["billing"]
+      assert condition(result, "EventsStreams") == nil
+    end
+
+    test "goes before it is let go, when the namespace of its name is another's", c do
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+      mock_keys(c.keys)
+      mock_account_lookup(c.keys, {:ok, ""})
+      mock_put_finalizers([], :ok)
+
+      assert run(:modify, deleted).halted
+    end
+
+    test "goes once a removed environment's namespace is gone, before it is let go", c do
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+
+      for answer <- [{:error, :timeout}, {:ok, ""}] do
+        mock_namespace({:error, :not_found})
+        mock_deployments({:ok, []})
+        mock_addresses("Ingress", @left, {:ok, []})
+        mock_addresses("Service", @left, {:ok, []})
+        mock_keys(c.keys)
+        mock_account_lookup(c.keys, answer)
+      end
+
+      assert run(:reconcile, deleted).halted
+      mock_put_finalizers([], :ok)
+      assert run(:reconcile, deleted).halted
+    end
+  end
+
   describe "a deleted environment" do
     test "has its namespace deleted, and keeps its finalizer until the namespace is gone" do
       mock_namespace({:ok, our_namespace()})
@@ -538,7 +913,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
       )
 
-      mock_deletes(3, self())
+      mock_deletes(2, self())
+      mock_namespace_deleted(self())
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
@@ -615,6 +991,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert result.halted
     end
 
+    @tag evidence: "D-172"
+    test "never deletes the namespace of another object of its name, and is let go" do
+      mock_namespace({:ok, our_namespace(of: "a-later-uid")})
+      mock_put_finalizers([], :ok)
+
+      assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
+    end
+
     test "never deletes a namespace it did not make" do
       mock_namespace({:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}})
       mock_put_finalizers([], :ok)
@@ -627,7 +1011,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       mock_namespace({:ok, our_namespace()})
       mock_deployments({:ok, []})
       mock_no_addresses(@addresses)
-      mock_delete("Namespace", nil, "ehos-env-production", {:error, {:forbidden, "no"}})
+      mock_namespace_deleted(self(), {:error, {:forbidden, "no"}})
       mock_namespace({:error, :not_found})
       mock_deployments({:ok, []})
       mock_no_addresses(@left)
@@ -650,6 +1034,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
 
     test "that is gone writes no condition and publishes no event" do
+      mock_namespace({:error, :not_found})
+
       result = run(:delete, environment(4))
 
       assert events(result) == []
@@ -657,12 +1043,135 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end
   end
 
+  # #1058: an environment removed while the operator was still making it had no finalizer left to
+  # hold it, and its namespace stayed with nothing to delete it.
+  describe "an environment deleted without its finalizer (D-172)" do
+    @describetag evidence: "D-172"
+
+    test "has the namespace its pass made deleted, with its addresses" do
+      mock_finalizer_added()
+      mock_realised(self())
+      assert %{"status" => "True"} = ready(run(:add, environment(3, type: "ephemeral")))
+
+      mock_namespace({:ok, our_namespace(type: "ephemeral")})
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, []})
+
+      mock_addresses(
+        "Ingress",
+        @addresses,
+        {:ok, [%{"metadata" => %{"name" => "ehos-address-left"}}]}
+      )
+
+      mock_addresses("Service", @addresses, {:ok, []})
+      mock_deletes(1, self())
+      mock_namespace_deleted(self())
+
+      result = run(:delete, environment(3, type: "ephemeral"))
+
+      assert events(result) == []
+      assert_received {:deleted, "Ingress", "ehos-addresses", "ehos-address-left"}
+      assert_received {:deleted, "Namespace", nil, "ehos-env-production"}
+    end
+
+    test "leaves the namespace of another object of its name" do
+      mock_namespace({:ok, our_namespace(of: "a-later-uid", type: "ephemeral")})
+
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
+    end
+
+    test "leaves the namespace while a deployment still names the environment" do
+      mock_namespace({:ok, our_namespace(type: "ephemeral")})
+      mock_object({:error, :not_found})
+      mock_deployments({:ok, [%{"spec" => %{"environment" => "production"}}]})
+
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
+    end
+
+    # D-174: a cluster restore can bring the namespace back before its object.
+    @tag evidence: "D-174"
+    test "leaves a production environment's namespace, and says so" do
+      mock_namespace({:ok, our_namespace()})
+      mock_object({:error, :not_found})
+
+      {result, log} = ExUnit.CaptureLog.with_log(fn -> run(:delete, environment(3)) end)
+
+      assert events(result) == []
+      assert log =~ "ehos-env-production has no object of its own environment"
+    end
+
+    test "leaves the namespace when it cannot be read" do
+      mock_namespace({:error, :timeout})
+
+      assert events(run(:delete, environment(3, type: "ephemeral"))) == []
+    end
+  end
+
+  # The account is in place, recorded at its storage, and the server holds it as it is, and
+  # `streams` in it.
+  defp mock_with_account(keys, streams, opts \\ []) do
+    mock_resources(self())
+    mock_account_keys(keys)
+    mock_keys(keys)
+    mock_ca()
+
+    limits = Settings.limits(Ehos.NatsSettings.settings(), "production")
+
+    held =
+      Jwt.account(keys.signing, Nkey.public_key(Keys.account(keys, @uid)),
+        name: "production",
+        issued_at: ~U[2026-11-28 12:00:00Z],
+        jetstream: limits
+      )
+
+    FakeJetStream.stub(streams, Keyword.put(opts, :account_jwt, held))
+  end
+
+  defp mock_ca do
+    %{cert: der} = :public_key.pkix_test_root_cert(~c"EHOS test CA", [])
+    pem = :public_key.pem_encode([{:Certificate, der, :not_encrypted}])
+
+    expect(KubeMock, :get, fn _conn, "v1", "ConfigMap", "ehos-system", "ehos-nats-ca" ->
+      {:ok, %{"data" => %{"ca.crt" => pem}}}
+    end)
+  end
+
+  defp deployment(application, spec),
+    do: %{
+      "metadata" => %{"name" => "#{application}-production"},
+      "spec" => Map.merge(%{"application" => application, "environment" => "production"}, spec)
+    }
+
   # The finalizer is added to the environment as it was read.
   defp mock_finalizer_added do
     expect(KubeMock, :put_finalizers, fn _conn,
                                          %{"metadata" => %{"resourceVersion" => "7"}},
                                          [@finalizer] ->
       :ok
+    end)
+  end
+
+  defp mock_room(answer) do
+    expect(KubeMock, :list_namespace, fn _conn, _api, "EhosEnvironment", "ehos-system" ->
+      answer
+    end)
+  end
+
+  defp mock_account_lookup(keys, answer) do
+    lookup = "$SYS.REQ.ACCOUNT.#{Nkey.public_key(Keys.account(keys, @uid))}.CLAIMS.LOOKUP"
+    expect(ConnectorMock, :request, fn _connection, ^lookup, "", 5_000 -> answer end)
+  end
+
+  # The keys, then the environment, read again under the accounts' lock; as nothing else has
+  # revoked a user since, the pass's own copy of it stands.
+  defp mock_account_keys(keys) do
+    mock_keys(keys)
+    mock_object({:error, :not_found})
+  end
+
+  defp mock_keys(keys) do
+    expect(KubeMock, :get, fn _conn, "v1", "Secret", "ehos-system", "ehos-nats-keys" ->
+      {:ok, Keys.secret(keys, "ehos-system")}
     end)
   end
 
@@ -681,6 +1190,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       :ok
     end)
 
+    mock_retired()
     mock_no_pull_credential()
   end
 
@@ -695,6 +1205,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       :ok
     end)
 
+    mock_retired()
     mock_no_pull_credential()
   end
 
@@ -724,6 +1235,17 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     end)
   end
 
+  # D-175: the rule an earlier release wrote to admit every pod to a utility service's is gone.
+  defp mock_retired(answer \\ {:error, :not_found}) do
+    expect(KubeMock, :delete, fn _conn,
+                                 "networking.k8s.io/v1",
+                                 "NetworkPolicy",
+                                 "ehos-env-production",
+                                 "ehos-admit-same-namespace-to-services" ->
+      answer
+    end)
+  end
+
   # The installation has no pull credential (the tests' settings), and the namespace holds no copy.
   defp mock_no_pull_credential, do: mock_pull_credential({:error, :not_found})
 
@@ -735,6 +1257,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   defp mock_namespace(times \\ 1, answer) do
     expect(KubeMock, :get, times, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+      answer
+    end)
+  end
+
+  defp mock_object(answer) do
+    expect(KubeMock, :get, fn _conn, _api, "EhosEnvironment", "ehos-system", "production" ->
       answer
     end)
   end
@@ -770,6 +1298,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     expect(KubeMock, :delete, times, fn _conn, _api, kind, namespace, name ->
       send(test, {:deleted, kind, namespace, name})
       :ok
+    end)
+  end
+
+  # The namespace is deleted only while its uid is the one read: `test` receives what was deleted.
+  defp mock_namespace_deleted(test, answer \\ :ok) do
+    expect(KubeMock, :delete_exact, fn _conn, "v1", "Namespace", nil, name, @namespace_uid ->
+      send(test, {:deleted, "Namespace", nil, name})
+      answer
     end)
   end
 end

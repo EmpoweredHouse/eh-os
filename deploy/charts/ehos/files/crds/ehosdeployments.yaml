@@ -43,8 +43,42 @@ spec:
               properties:
                 application:
                   description: The name of the EhosApplication.
+                  maxLength: 63
                   pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                   type: string
+                callers:
+                  description: "On a utility service, the applications whose service agreement holds there, which the governance plane writes from its record (D-175): the operator admits their pods to the service's on the ports it serves, and no other pod."
+                  items:
+                    pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  maxItems: 128
+                  type: array
+                  x-kubernetes-list-type: set
+                calls:
+                  description: "The utility services whose service agreement holds there, which the governance plane writes from its record (D-175), each with the entry it is called on and its port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL."
+                  items:
+                    properties:
+                      entry:
+                        maxLength: 15
+                        pattern: ^[a-z](-?[a-z0-9])*$
+                        type: string
+                      port:
+                        maximum: 65535
+                        minimum: 1024
+                        type: integer
+                      service:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                    required:
+                      - service
+                      - entry
+                      - port
+                    type: object
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - service
+                  x-kubernetes-list-type: map
                 compute:
                   description: "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is each container's request, with no CPU limit, and memory both its request and its limit. A key left out takes the LimitRange's default."
                   minProperties: 1
@@ -61,13 +95,42 @@ spec:
                 data:
                   description: The data binding the governance plane resolved (D-54).
                   properties:
+                    location:
+                      description: "Where the register says the resource is, which the operator acts at alone (D-196): an instance's provider, or a database outside the installation's provider, host, port and database."
+                      properties:
+                        database:
+                          maxLength: 63
+                          minLength: 1
+                          type: string
+                        host:
+                          maxLength: 254
+                          minLength: 1
+                          type: string
+                        port:
+                          maximum: 65535
+                          minimum: 1
+                          type: integer
+                        provider:
+                          enum:
+                            - cloudnativepg
+                            - external
+                          type: string
+                      required:
+                        - provider
+                      type: object
+                      x-kubernetes-validations:
+                        - message: spec.data.location names a host, a port and a database for a database outside the installation, and none for an instance.
+                          rule: "self.provider == 'external' ? (has(self.host) && has(self.port) && has(self.database)) : (!has(self.host) && !has(self.port) && !has(self.database))"
+                    ready:
+                      description: 'true: an earlier deployment of this binding had its data ready, as the governance plane recorded it. On a database outside the installation the provisioning Job then makes no schema that is not there (D-170).'
+                      type: boolean
                     reclaim:
                       description: 'delete: the operator drops the schema, its roles and their passwords when the deployment is deleted, which the governance plane asks only in an ephemeral environment, and which the operator refuses in a production one (D-100). Without it, they are kept (D-54).'
                       enum:
                         - delete
                       type: string
                     resource:
-                      description: 'The data resource: a CloudNativePG Cluster in ehos-data.'
+                      description: 'The data resource: a CloudNativePG Cluster in ehos-data, or a database outside the installation that the chart lists (D-170).'
                       pattern: ^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$
                       type: string
                     schema:
@@ -163,6 +226,12 @@ spec:
                   maxLength: 255
                   pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                   type: string
+                kind:
+                  description: "What the workload is, an application's when absent (D-175). A utility service's pods carry a label of their own and open no connection to the other pods of their environment."
+                  enum:
+                    - application
+                    - service
+                  type: string
                 mail:
                   description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
                   properties:
@@ -199,6 +268,31 @@ spec:
                   enum:
                     - read
                   type: string
+                publishes:
+                  description: 'The integration events the manifest publishes (D-41), each with the fields it carries: the bus proxy lets the application publish these alone (D-206).'
+                  items:
+                    properties:
+                      fields:
+                        items:
+                          maxLength: 63
+                          pattern: ^[a-z][a-z0-9_]*$
+                          type: string
+                        maxItems: 100
+                        type: array
+                        x-kubernetes-list-type: set
+                      name:
+                        maxLength: 255
+                        pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                        type: string
+                    required:
+                      - name
+                      - fields
+                    type: object
+                  maxItems: 100
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - name
+                  x-kubernetes-list-type: map
                 secrets:
                   description: 'The secrets the manifest declares, each resolved to a version of a value in OpenBao (D-99), never the value: the operator gives the workload each as its name in upper case.'
                   items:
@@ -277,6 +371,14 @@ spec:
                   x-kubernetes-list-map-keys:
                     - name
                   x-kubernetes-list-type: map
+                services:
+                  description: The utility services the manifest asks to call (D-175), by name. The workload is given the address only of those spec.calls names.
+                  items:
+                    pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                    type: string
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-type: set
                 signIn:
                   description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
                   properties:
@@ -290,6 +392,32 @@ spec:
                   required:
                     - applications
                   type: object
+                subscribes:
+                  description: 'The integration events of other applications the manifest subscribes to (D-41), each with the engine consumers that take it: the operator keeps a durable consumer for each (D-206).'
+                  items:
+                    properties:
+                      consumers:
+                        items:
+                          maxLength: 255
+                          pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$
+                          type: string
+                        maxItems: 20
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-type: set
+                      name:
+                        maxLength: 255
+                        pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                        type: string
+                    required:
+                      - name
+                      - consumers
+                    type: object
+                  maxItems: 100
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - name
+                  x-kubernetes-list-type: map
               required:
                 - application
                 - environment
@@ -300,9 +428,27 @@ spec:
                 - message: spec.data.schema must be ehos_<application>_<environment>, with - as _.
                   rule: "!has(self.data) || self.data.schema == ('ehos_' + self.application + '_' + self.environment).replace('-', '_')"
                 - message: spec.data does not move once given.
-                  rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
+                  rule: '!has(oldSelf.data) || (has(self.data) && self.data.resource == oldSelf.data.resource && self.data.schema == oldSelf.data.schema && has(self.data.reclaim) == has(oldSelf.data.reclaim) && (!has(self.data.reclaim) || self.data.reclaim == oldSelf.data.reclaim))'
+                - message: spec.data.location is not taken away, nor its provider changed.
+                  rule: '!has(oldSelf.data) || !has(oldSelf.data.location) || (has(self.data.location) && self.data.location.provider == oldSelf.data.location.provider)'
                 - message: A deployment's application and environment do not change.
                   rule: self.application == oldSelf.application && self.environment == oldSelf.environment
+                - message: A deployment's kind does not change.
+                  rule: "(has(self.kind) ? self.kind : 'application') == (has(oldSelf.kind) ? oldSelf.kind : 'application')"
+                - message: A utility service has no spec.data, spec.signIn, spec.people or spec.mail, and no public entry.
+                  rule: "!has(self.kind) || self.kind != 'service' || (!has(self.data) && !has(self.signIn) && !has(self.people) && !has(self.mail) && (!has(self.serves) || self.serves.all(s, !s.public)))"
+                - message: spec.calls names only services an application's spec.services asks for.
+                  rule: "!has(self.calls) || (!(has(self.kind) && self.kind == 'service') && has(self.services) && self.calls.all(c, c.service in self.services))"
+                - message: Only a utility service has spec.callers.
+                  rule: "!has(self.callers) || (has(self.kind) && self.kind == 'service')"
+                - message: spec.services names other workloads, not its own.
+                  rule: '!has(self.services) || !(self.application in self.services)'
+                - message: spec.publishes names only events under the application's own name.
+                  rule: "!has(self.publishes) || self.publishes.all(p, p.name.startsWith(self.application + '.'))"
+                - message: spec.subscribes names events of other applications, each taken by consumers of the application's own.
+                  rule: "!has(self.subscribes) || self.subscribes.all(s, !s.name.startsWith(self.application + '.') && s.consumers.all(c, c.startsWith(self.application + '.')))"
+                - message: A utility service has no spec.publishes or spec.subscribes.
+                  rule: "!has(self.kind) || self.kind != 'service' || (!has(self.publishes) && !has(self.subscribes))"
                 - message: spec.migrate runs as the schema's owner, so it needs spec.data.
                   rule: '!has(self.migrate) || has(self.data)'
                 - message: spec.seed runs as the schema's owner, so it needs spec.data.
@@ -455,8 +601,42 @@ spec:
                   properties:
                     application:
                       description: The name of the EhosApplication.
+                      maxLength: 63
                       pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                       type: string
+                    callers:
+                      description: "On a utility service, the applications whose service agreement holds there, which the governance plane writes from its record (D-175): the operator admits their pods to the service's on the ports it serves, and no other pod."
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 128
+                      type: array
+                      x-kubernetes-list-type: set
+                    calls:
+                      description: "The utility services whose service agreement holds there, which the governance plane writes from its record (D-175), each with the entry it is called on and its port: the workload is given each one's address as EHOS_SERVICE_<NAME>_URL."
+                      items:
+                        properties:
+                          entry:
+                            maxLength: 15
+                            pattern: ^[a-z](-?[a-z0-9])*$
+                            type: string
+                          port:
+                            maximum: 65535
+                            minimum: 1024
+                            type: integer
+                          service:
+                            pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                            type: string
+                        required:
+                          - service
+                          - entry
+                          - port
+                        type: object
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - service
+                      x-kubernetes-list-type: map
                     compute:
                       description: "Present when the manifest's needs.compute asks for CPU or memory (D-143): cpu is each container's request, with no CPU limit, and memory both its request and its limit. A key left out takes the LimitRange's default."
                       minProperties: 1
@@ -473,13 +653,42 @@ spec:
                     data:
                       description: The data binding the governance plane resolved (D-54).
                       properties:
+                        location:
+                          description: "Where the register says the resource is, which the operator acts at alone (D-196): an instance's provider, or a database outside the installation's provider, host, port and database."
+                          properties:
+                            database:
+                              maxLength: 63
+                              minLength: 1
+                              type: string
+                            host:
+                              maxLength: 254
+                              minLength: 1
+                              type: string
+                            port:
+                              maximum: 65535
+                              minimum: 1
+                              type: integer
+                            provider:
+                              enum:
+                                - cloudnativepg
+                                - external
+                              type: string
+                          required:
+                            - provider
+                          type: object
+                          x-kubernetes-validations:
+                            - message: spec.data.location names a host, a port and a database for a database outside the installation, and none for an instance.
+                              rule: "self.provider == 'external' ? (has(self.host) && has(self.port) && has(self.database)) : (!has(self.host) && !has(self.port) && !has(self.database))"
+                        ready:
+                          description: 'true: an earlier deployment of this binding had its data ready, as the governance plane recorded it. On a database outside the installation the provisioning Job then makes no schema that is not there (D-170).'
+                          type: boolean
                         reclaim:
                           description: 'delete: the operator drops the schema, its roles and their passwords when the deployment is deleted, which the governance plane asks only in an ephemeral environment, and which the operator refuses in a production one (D-100). Without it, they are kept (D-54).'
                           enum:
                             - delete
                           type: string
                         resource:
-                          description: 'The data resource: a CloudNativePG Cluster in ehos-data.'
+                          description: 'The data resource: a CloudNativePG Cluster in ehos-data, or a database outside the installation that the chart lists (D-170).'
                           pattern: ^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$
                           type: string
                         schema:
@@ -575,6 +784,12 @@ spec:
                       maxLength: 255
                       pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
                       type: string
+                    kind:
+                      description: "What the workload is, an application's when absent (D-175). A utility service's pods carry a label of their own and open no connection to the other pods of their environment."
+                      enum:
+                        - application
+                        - service
+                      type: string
                     mail:
                       description: "Present when the manifest's needs.mail asks to send mail through EHOS (D-140): the workload is given a client key to identify itself to EHOS with, as for people."
                       properties:
@@ -611,6 +826,31 @@ spec:
                       enum:
                         - read
                       type: string
+                    publishes:
+                      description: 'The integration events the manifest publishes (D-41), each with the fields it carries: the bus proxy lets the application publish these alone (D-206).'
+                      items:
+                        properties:
+                          fields:
+                            items:
+                              maxLength: 63
+                              pattern: ^[a-z][a-z0-9_]*$
+                              type: string
+                            maxItems: 100
+                            type: array
+                            x-kubernetes-list-type: set
+                          name:
+                            maxLength: 255
+                            pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                            type: string
+                        required:
+                          - name
+                          - fields
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - name
+                      x-kubernetes-list-type: map
                     secrets:
                       description: 'The secrets the manifest declares, each resolved to a version of a value in OpenBao (D-99), never the value: the operator gives the workload each as its name in upper case.'
                       items:
@@ -689,6 +929,14 @@ spec:
                       x-kubernetes-list-map-keys:
                         - name
                       x-kubernetes-list-type: map
+                    services:
+                      description: The utility services the manifest asks to call (D-175), by name. The workload is given the address only of those spec.calls names.
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-type: set
                     signIn:
                       description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
                       properties:
@@ -702,14 +950,57 @@ spec:
                       required:
                         - applications
                       type: object
+                    subscribes:
+                      description: 'The integration events of other applications the manifest subscribes to (D-41), each with the engine consumers that take it: the operator keeps a durable consumer for each (D-206).'
+                      items:
+                        properties:
+                          consumers:
+                            items:
+                              maxLength: 255
+                              pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$
+                              type: string
+                            maxItems: 20
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: set
+                          name:
+                            maxLength: 255
+                            pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
+                            type: string
+                        required:
+                          - name
+                          - consumers
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - name
+                      x-kubernetes-list-type: map
                   type: object
                 observedGeneration:
                   format: int64
                   type: integer
+                sessionsEnded:
+                  description: The deployment whose rollout ended the database sessions on its binding first, and when their ends were applied (D-149).
+                  properties:
+                    at:
+                      format: date-time
+                      type: string
+                    deployment:
+                      maxLength: 64
+                      type: string
+                  required:
+                    - deployment
+                    - at
+                  type: object
                 stalled:
                   description: The generation whose rollout stalled, which is not applied again (D-65).
                   format: int64
                   type: integer
+                stalledDeployment:
+                  description: 'The deployment whose rollout stalled: a spec that carries it stays stalled whatever its generation (D-185).'
+                  maxLength: 64
+                  type: string
               type: object
           required:
             - spec

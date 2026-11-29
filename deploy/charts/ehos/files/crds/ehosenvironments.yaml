@@ -152,6 +152,56 @@ spec:
                   x-kubernetes-list-map-keys:
                     - type
                   x-kubernetes-list-type: map
+                eventsAccountBytes:
+                  description: "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
+                  format: int64
+                  minimum: 1
+                  type: integer
+                eventsRevokedUsers:
+                  description: The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).
+                  items:
+                    properties:
+                      at:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      user:
+                        maxLength: 64
+                        type: string
+                    required:
+                      - user
+                      - at
+                    type: object
+                  maxItems: 1000
+                  type: array
+                  x-kubernetes-list-type: atomic
+                eventsStreams:
+                  description: The streams the operator made on the server for events, one for each application that publishes there (D-206).
+                  items:
+                    maxLength: 63
+                    type: string
+                  maxItems: 1024
+                  type: array
+                  x-kubernetes-list-type: set
+                eventsStreamsLost:
+                  description: "The streams the server lost with its store, which the operator made again, and when it found each so: a person resets those publishers' relays (D-206)."
+                  items:
+                    properties:
+                      at:
+                        format: date-time
+                        type: string
+                      stream:
+                        maxLength: 63
+                        type: string
+                    required:
+                      - stream
+                      - at
+                    type: object
+                  maxItems: 1024
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - stream
+                  x-kubernetes-list-type: map
                 observedGeneration:
                   format: int64
                   type: integer

@@ -2,45 +2,106 @@
 
 <!-- generated: concept event-bus -->
 
-**Maturity:** [Open](../../ADR.md#g-16) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/stage-17-events-between-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
 
 <!-- /generated -->
 
 Something has to carry an event from the application that published it to each one that subscribed,
-and refuse it to any that did not. No record has chosen what ([G-16](../../ADR.md#g-16)).
+and refuse it to any that did not. The target is NATS JetStream, installed by the chart, reached by
+each application only through a **bus proxy** of its own
+([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
+What runs today is the server, its keys and the environments' accounts, when an installation
+turns events on: the chart installs the server, and the operator's replica that leads makes the
+keys it trusts and connects to it. The operator makes each environment's account, with the limits
+of its type, when it makes the environment, and removes it with its streams when the environment
+goes. An account that does not fit the server's store beside the others is not made: an
+ephemeral environment waits for it, and a production one is ready without it
+([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). In each
+environment's account, the operator makes a stream for each application that publishes there and a
+durable consumer for each engine consumer granted a name, from the environment's deployments, and
+deletes those no longer in force. A stream the server lost is made again, and the environment's
+status names its publisher, whose relay a person resets
+([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
+`test/cluster/nats_streams_test.exs`). EHOS's image starts as a bus proxy, which publishes only
+approved names with approved fields and fetches only the application's own durable consumers
+([`Ehos.BusProxy`](../../../lib/ehos/bus_proxy.ex), [its HTTP interface](../../bus-proxy.md),
+[D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), `test/cluster/bus_proxy_test.exs`). The operator runs one for
+each application that publishes or subscribes in an environment, in `ehos-bus`, before the
+workload's pods start, with a NATS user it issues and revokes, and holds both versions' names while
+a rollout runs ([`Ehos.Operator.BusProxy`](../../../lib/ehos/operator/bus_proxy.ex),
+[`Ehos.Operator.Nats.Users`](../../../lib/ehos/operator/nats/users.ex),
+`test/cluster/bus_proxies_test.exs`). No application has an adapter that calls its proxy yet, so
+no event crosses ([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 
-Whatever carries the events has to meet what eh-os-contract already asks of a bus
-(`EhOsContract.Bus`), and what EHOS holds everywhere:
+Whatever carries the events has to meet what ehos_contract already asks of a bus
+(`EhosContract.Bus`), and what EHOS holds everywhere:
 
 - **hold an event once it says it does**, and deliver it at least once; no order is promised, and the
   receiving application drops repeats;
 - **run beside the applications, not in the governance plane**, so an event keeps moving while EHOS is
   down, and EHOS configures the path without being on it;
-- **refuse a subscriber that is not granted**, since an adapter that cannot refuse grants every one;
+- **refuse a subscriber that is not granted**, since an adapter that cannot refuse grants every one,
+  and a publication that is not approved for its publisher
+  ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)), which a receiver cannot check itself;
 - **keep environments apart**, so an event published in one never reaches another;
 - **never be EHOS's own database**, which would put EHOS on the path.
 
+## The design
+
+- **The server.** One NATS server with JetStream, installed by the chart in `ehos-system`, or three
+  for an installation that asks for them. Each environment is an account of its own, with limits
+  on its storage, streams and consumers, so one environment can neither see nor fill another's.
+- **Streams and consumers.** Each publishing application has a stream in each environment, which
+  keeps messages for a maximum age and size, 7 days and 1 GiB by default, and drops the oldest
+  first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
+  misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
+  consumer of its own.
+- **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
+  each environment, in `ehos-bus`. Its network rule admits that application's pods, with the
+  limits below. No workload of the application holds its NATS user; the proxy does, issued by the
+  operator. It publishes only
+  approved names with approved fields, and fetches only from that application's own durable
+  consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP.
+- **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
+  stream and consumer from what is in force. It makes the keys on its first start, keeps them in a
+  Secret of EHOS's namespace that Helm never renders, and writes the server's configuration, which
+  the server waits for ([`Ehos.Operator.Nats.Keys`](../../../lib/ehos/operator/nats/keys.ex)). The
+  server trusts only what those keys sign, takes connections only over TLS, and admits only the
+  operator and the bus proxies through its network rule
+  ([`events-nats.yaml`](../../../deploy/charts/ehos/templates/events-nats.yaml),
+  `test/cluster/nats_test.exs`). The governance plane never reaches NATS. With EHOS
+  down, events keep moving on what is in force, and a publication or grant dropped meanwhile takes
+  effect only when the operator runs again ([G-20](../../ADR.md#g-20)).
+- **What it does not protect.**
+  - Whoever can make a pod labelled as an application's workload, or reaches the node's network,
+    can publish as that application, and so put a fact into another application's inbox: the
+    operator, the installation administrator, and a compromised governance plane through the
+    operator. For a moment after a new proxy pod starts, any pod can ([G-23](../../ADR.md#g-23)).
+    Every workload of the application, its migrations among them, counts as the application.
+  - Whoever reads the operator's signing keys can read and forge every event of every environment:
+    the operator, a compromised governance plane through it, the installation administrator, the
+    controllers that read every secret in the cluster, and whoever holds a backup of the cluster's
+    store with its key.
+  - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
+    installation administrator, the node and any copy of the disk can read them; they carry no field declared
+    personal, but may carry identifiers of people and confidential amounts. They travel in the
+    clear from a workload to its proxy, which in a cluster of three can cross between servers.
+
 ## What is open
 
-- **The bus adapter.** Two remain: calls between the applications' relays over HTTP, which needs an
-  identity for one application calling another ([G-2](../../ADR.md#g-2)) and the work a broker
-  does written by hand, or NATS JetStream, which keeps each subscriber's position, recognises
-  repeats and refuses by account, at the cost of one more stateful part in the installation. The
-  choice waits for a record of its own.
 - **Where a run across applications is seen.** Each application keeps its own log, and a run across
   several is followed by its correlation; how EHOS would assemble that view without any application's
   data crossing to it is open ([G-14](../../ADR.md#g-14)).
-- **How long an event is kept**, and what happens to one no subscriber has taken.
 
 ## Where the detail is
 
-The two candidates and what each costs: [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed. What a bus must do:
-[eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+The design, the candidates and what each costs: [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md). What a bus must do:
+[ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [The system of applications](../system.md).

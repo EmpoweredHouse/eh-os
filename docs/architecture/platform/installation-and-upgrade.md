@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md), [D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md), [D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)
+**Records:** [D-08](../../ADR.md#d-08), [D-77](../../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-83](../../adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md), [D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-124](../../adr/0124-a-server-s-public-address-outlives-the-server-on-oracle-a-reserved-address-released-only-by-down.md), [D-126](../../adr/0126-a-server-is-made-only-in-the-cloud-the-operator-names-with-no-default-provider.md), [D-127](../../adr/0127-a-server-on-ovhcloud-is-a-public-cloud-instance-described-with-the-openstack-provider-behind-a-floating-ip.md), [D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md), [D-139](../../adr/0139-on-aws-and-gcp-the-provider-refuses-deleting-the-server-until-ehosctl-lifts-it-and-oracle-and-ovhcloud-say-they-cannot.md), [D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md), [D-148](../../adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md), [D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md), [D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
 
 <!-- /generated -->
 
@@ -58,16 +58,75 @@ SSH, from the addresses the installation administrator gives, is the only way to
 server; only HTTP and HTTPS are open to everyone, and DNS too on an installation with public
 certificates ([the network and its boundaries](../cross-cutting/network.md)).
 
+Each installation administrator reaches the server with an SSH key of their own, and the cluster
+with a short-lived certificate of their own. Removing their role binding in the cluster
+ends what their certificates can do at once. Removing their SSH key ends their new ways to the
+cluster's API, which no provider opens to the internet; a session they have open lasts until it
+closes. A certificate they copied works only from the server, or from the pods of EHOS's own
+components that may reach the API. It does not end access they made or left there while
+they had it: that ends only when someone finds and deletes it, or the server is made again. k3s's admin kubeconfig stays on the server, and an
+installation always has at least one administrator
+([D-199](../../adr/0199-each-installation-administrator-reaches-the-server-with-an-ssh-key-of-their-own-and-the-cluster-with-a-certificate-of-their-own-that-lasts-hours-and-k3s-s-admin-file-never-leaves-the-server.md)).
+What runs falls short of this: an installation made before D-199 keeps the SSH key that every
+administrator shares, which gives root, until its administrators each get a key of their own and
+remove the shared one. Until then no one person's access can be taken back without everyone's
+([#1836](https://github.com/EmpoweredHouse/eh-os/issues/1836)).
+
+The company that owns an installation owns the cloud account its server runs in, since whoever
+controls that account controls the host. The company's own people hold the role that decides who
+may do what in the account. The company that built the installation and each installation
+administrator hold only a role that the owning company can take away, which is root of the
+installation all the same. In a password manager of its own, apart from the installation
+administrators', the owning company keeps a recovery kit: what `ehosctl` needs to change the
+server, without its kubeconfig, a backup of OpenBao's key and the account that pulls EHOS's
+images. The kit holds no key to the server, but together with a snapshot of OpenBao it reads every
+secret, as a copy of the disk does alone, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
+server through the provider, keeping the server, and names a new installation administrator
+([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
+The guide says so before the first server is made
+([who owns the installation](../../INSTALLING.md#who-owns-the-installation)). What runs falls short
+of this: an installation made in another company's account moves to the owning company's only as a
+new server. On GCP and
+Oracle Cloud the guide gives the way in
+([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)),
+and nothing has run it on a real server yet. On GCP the provider's guest agent puts the key on the
+server; on Oracle Cloud, which sets an instance's SSH key only when it makes it, a timer that the
+first boot installs adds a new key from the instance's metadata, so a server made before that timer
+takes one only by being made again. Whoever may update the instance, a smaller right than making it
+again, can so put a key on the server. AWS and OVHcloud get theirs with their first installation
+([an owner recovers an installation](../../plans/an-owner-recovers-an-installation.md)).
+
 ## Upgrade
 
 An upgrade goes through the same code as an install, to a later release of EHOS. It shows each
 release's changelog on the way, refuses a downgrade unless told to, and asks first before a release
 that migrates.
 
+The governance plane rolls to the new release: a pod of the new release migrates the database while
+a pod of the release before still answers. From the moment the database holds a migration its
+release does not ship, the older pod makes no decision that EHOS records, since it no longer knows
+what the rows mean or what the new rules are. A decision through `Ehos.Audit.decide` checks the
+database first, inside the decision's transaction, and again before it commits, so one that waited
+on a migration's locks is refused as well. It is refused with 503 and the refusal
+[`upgrade_in_progress`](../../refusals.md), and recorded nowhere. The deployments' poller and the
+expiry of builds and ephemeral environments skip their passes on that pod
+(`test/ehos/audit_test.exs`, `test/ehos_web/upgrade_in_progress_test.exs`,
+[#1593](https://github.com/EmpoweredHouse/eh-os/issues/1593)).
+
+What runs departs from this in places:
+
+- What reads still answers, and so does a sign-in to the console, which is recorded apart.
+- A release with new rules but no migration does not trip the check: its older pod decides by the
+  old rules until the rollout ends.
+- What a decision did outside the database before its second check, such as a call to the cluster,
+  stays done.
+- An older release installed over a database that a newer one migrated decides nothing until it is
+  upgraded again.
+
 `ehosctl` records which release, and which digests, it installed, in the installation itself. So it
 can tell an upgrade from a reinstall, and refuse a reinstall of the same version with other digests.
 EHOS records for itself which version, from which commit, an install or upgrade first ran, and
-when; the console's Installation page and `ehosctl installation` show it.
+when; the console's Installation page and `ehosctl status` show it.
 
 ## Where it runs
 
@@ -78,8 +137,8 @@ cluster.
 
 What runs today departs from this in places:
 
-- Oracle Cloud and Google Cloud have made real servers; no server on Google Cloud has been removed
-  yet. The AWS and OVHcloud modules are checked, but no account has run them
+- Oracle Cloud and Google Cloud have made real servers, and Google Cloud has removed one.
+  The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - Only the CPU is warned of. Nothing checks the memory yet
   ([ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)), and nothing holds

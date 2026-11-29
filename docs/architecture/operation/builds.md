@@ -14,7 +14,7 @@ and a manifest someone paired
 ([D-146](../../adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)):
 
 - **A build is a record of its own**, of one application. It holds the image by its digest; the
-  bundle `mix eh_os_contract.bundle` wrote beside it ([bundle.md](../../bundle.md)): the manifest's
+  bundle `mix ehos_contract.bundle` wrote beside it ([bundle.md](../../bundle.md)): the manifest's
   bytes, the graph documents, kept once per application as a deployment's are, and `bundle.json`'s
   digest; who registered it and when.
 - **Who vouches for each name stays apart.** A pipeline's build takes the repository, ref, commit,
@@ -65,7 +65,8 @@ and a manifest someone paired
   names the installation.
 - **The binding between the image and the commit is the run's word**, as D-146 says: a workflow on
   an accepted ref can register any digest. A build provenance attestation would close it.
-- **`main`'s builds lean on a ruleset EHOS does not check**: a trust that accepts pull requests
-  cannot also require the branch beside them to be protected, so only a GitHub ruleset keeps
-  anything but a merged pull request off `main`
-  ([#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088)).
+- **`main`'s builds lean on branch protection EHOS does not check**: a trust that accepts pull
+  requests cannot also require the branch beside them to be protected, so only GitHub's branch
+  protection keeps anything but a merged pull request, or an administrator's direct push, off
+  `main` ([#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393),
+  [#1088](https://github.com/EmpoweredHouse/eh-os/issues/1088)).

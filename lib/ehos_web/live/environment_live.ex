@@ -29,7 +29,7 @@ defmodule EhosWeb.EnvironmentLive do
   alias Ehos.Environments
   alias Ehos.Environments.{Ephemeral, Quotas}
   alias Ehos.Resources
-  alias EhosWeb.{EnvironmentsLive, Forms, ResourcesLive, TemplateResources}
+  alias EhosWeb.{EnvironmentsLive, Forms, ResourceComponents, ResourcesLive, TemplateResources}
 
   # How often the operator's report is read again while the page is open.
   @refresh_ms 5_000
@@ -175,6 +175,13 @@ defmodule EhosWeb.EnvironmentLive do
             its data.
           </:description>
 
+          <ResourceComponents.outside_notice
+            :if={@outside != []}
+            id="environment-outside-notice"
+            resources={@outside}
+            class="mb-4"
+          />
+
           <.resource_panel
             title="Default resource"
             about="An application without a resource of its own gets this resource at its first deployment."
@@ -252,6 +259,17 @@ defmodule EhosWeb.EnvironmentLive do
                     data-confirm={unbind_confirmation(binding, @default)}
                   >
                     Remove resource binding
+                  </.button>
+                  <%!-- #1682 (D-170): data on a database outside, dropped on purpose. --%>
+                  <.button
+                    :if={binding.data_ready_at && binding.resource.provider == "external"}
+                    id={"#{id}-data-dropped"}
+                    class="btn btn-secondary btn-sm ml-3"
+                    phx-click="data_dropped"
+                    phx-value-id={binding.id}
+                    data-confirm={data_dropped_confirmation(binding)}
+                  >
+                    Start again without data
                   </.button>
                 </div>
               </:col>
@@ -376,6 +394,13 @@ defmodule EhosWeb.EnvironmentLive do
       "default resource. You can give the application a resource again."
   end
 
+  defp data_dropped_confirmation(binding) do
+    "Start #{binding.application.name} again without data here? Do this only after the " <>
+      "administrator of the database dropped the schema #{binding.schema} on purpose. EHOS " <>
+      "then refuses no deployment because the data is gone: the next deployment makes the " <>
+      "schema again, empty. You cannot undo this."
+  end
+
   defp whose(%{type: :ephemeral, application_id: nil}),
     do:
       "EHOS withdraws the deployment of each application here and drops its data, " <>
@@ -415,6 +440,13 @@ defmodule EhosWeb.EnvironmentLive do
         </.link>
       </:description>
 
+      <ResourceComponents.outside_notice
+        :if={Enum.any?(@bindable, &ResourceComponents.outside?/1)}
+        id="resource-outside-notice"
+        resources={Enum.filter(@bindable, &ResourceComponents.outside?/1)}
+        class="mb-4"
+      />
+
       <.form
         :if={@setting == :default}
         for={@default_form}
@@ -425,7 +457,7 @@ defmodule EhosWeb.EnvironmentLive do
           field={@default_form[:resource]}
           type="select"
           label="Resource"
-          options={Enum.map(@bindable, &{&1.name, &1.id})}
+          options={Enum.map(@bindable, &ResourceComponents.option/1)}
           prompt="Choose a resource"
         />
         <.button variant="primary" id="bind-default" phx-disable-with="Setting...">
@@ -449,7 +481,7 @@ defmodule EhosWeb.EnvironmentLive do
           field={@override_form[:resource]}
           type="select"
           label="Resource"
-          options={Enum.map(@bindable, &{&1.name, &1.id})}
+          options={Enum.map(@bindable, &ResourceComponents.option/1)}
           prompt="Choose a resource"
         />
         <.button variant="primary" id="bind-application" phx-disable-with="Giving...">
@@ -523,6 +555,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:default_form, resource_form(:default_form, %{}))
          |> assign(:override_form, resource_form(:override_form, %{}))
          |> stream(:overrides, [])
+         |> assign(:outside, [])
          |> quota_settings()
          |> quota_loaded(environment)
          |> ask()}
@@ -781,6 +814,31 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
+  def handle_event("data_dropped", params, socket) do
+    id = if is_map(params), do: params["id"]
+
+    with %Resources.Binding{environment_id: environment_id} = binding <- Resources.get_binding(id),
+         true <- environment_id == socket.assigns.environment.id,
+         {:ok, forgotten} <- Resources.data_dropped(socket.assigns.current_scope, binding) do
+      name = Resources.with_names(forgotten).application.name
+
+      {:noreply,
+       socket
+       |> put_flash(
+         :info,
+         "The next deployment of #{name} here makes its schema again, empty."
+       )
+       |> load_bindings()}
+    else
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}
+
+      _gone ->
+        {:noreply,
+         socket |> put_flash(:error, "That resource binding no longer exists.") |> load_bindings()}
+    end
+  end
+
   defp removed(%Resources.Binding{application_id: nil}), do: "You removed the default resource."
 
   defp removed(binding),
@@ -898,6 +956,16 @@ defmodule EhosWeb.EnvironmentLive do
 
     socket
     |> assign(:default, default)
+    # D-170: the databases outside the installation bound here, where a data role opens nothing.
+    |> assign(
+      :outside,
+      for(
+        %{resource: resource} <- defaults ++ overrides,
+        ResourceComponents.outside?(resource),
+        uniq: true,
+        do: resource
+      )
+    )
     # A default a deployment used does not move (D-54), so it is neither removed nor replaced.
     |> assign(:default_used?, default != nil and default.used_at != nil)
     |> stream(:overrides, overrides, reset: true)

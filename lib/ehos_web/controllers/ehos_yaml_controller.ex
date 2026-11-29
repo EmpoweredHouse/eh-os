@@ -7,7 +7,7 @@ defmodule EhosWeb.EhosYamlController do
 
   | Status | When |
   | --- | --- |
-  | 200 | The document is valid. For `ehos.yaml`, `document` is what EHOS reads, defaults applied, and `manifest_adds` the keys the generator adds; for a manifest, what EHOS would act on: its two digests, its roles and, for a v2, `runtime`, what EHOS reads from its `needs`, `serves`, `health` and, from `ehos.yaml/v2`, `sign_in` |
+  | 200 | The document is valid. For `ehos.yaml`, `document` is what EHOS reads, defaults applied, and `manifest_adds` the keys the generator adds; for a manifest, what EHOS would act on: its kind, its two digests, its roles and, for a v2, `runtime`, what EHOS reads from its `needs`, `serves`, `health` and, from `ehos.yaml/v2`, `sign_in` |
   | 401 | No valid credential for EHOS's API |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The document is refused; each of `errors` has the `path` of the value it is about, its `line` when known, and a `message` |

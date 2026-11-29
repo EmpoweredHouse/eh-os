@@ -7,10 +7,12 @@ defmodule Ehos.ClusterTest do
 
   doctest Cluster
 
-  test "defines the three EHOS kinds, namespaced, in the ehos.empowered.house group" do
+  test "defines the five EHOS kinds, namespaced, in the ehos.empowered.house group" do
     crds = Cluster.crds()
 
-    assert Enum.map(crds, & &1.names.kind) == ~w(EhosEnvironment EhosApplication EhosDeployment)
+    assert Enum.map(crds, & &1.names.kind) ==
+             ~w(EhosEnvironment EhosApplication EhosDeployment EhosSession EhosResource)
+
     assert Enum.all?(crds, &(&1.group == "ehos.empowered.house"))
     assert Enum.all?(crds, &(&1.scope == :Namespaced))
   end
@@ -39,7 +41,7 @@ defmodule Ehos.ClusterTest do
 
   describe "EhosDeployment's image" do
     setup do
-      [_, _, deployment] = Cluster.manifests()
+      [_, _, deployment | _rest] = Cluster.manifests()
       [version] = deployment.spec.versions
       pattern = version.schema.openAPIV3Schema.properties.spec.properties.image.pattern
 
@@ -59,7 +61,7 @@ defmodule Ehos.ClusterTest do
 
   describe "an application's name" do
     setup do
-      [_, _, deployment] = Cluster.manifests()
+      [_, _, deployment | _rest] = Cluster.manifests()
       [version] = deployment.spec.versions
       spec = version.schema.openAPIV3Schema.properties.spec
 

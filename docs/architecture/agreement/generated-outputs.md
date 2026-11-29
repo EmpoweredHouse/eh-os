@@ -14,7 +14,7 @@ own code to the contract, what other people and systems read, and what EHOS read
 
 ## What holds the code to the contract
 
-- **The structure.** When the application compiles, eh-os-contract turns each contract into the
+- **The structure.** When the application compiles, ehos_contract turns each contract into the
   shapes of its commands, events, states and queries, and into a behaviour for each unit, reaction
   and query that the application's own code must implement. They are never files, so they cannot
   be edited.
@@ -54,22 +54,22 @@ takes and keeps them; the template's pipeline does not write or send them yet.
 - **The client others call an application through.** One generated client, used by the command
   line, agents and frontends alike, is decided and not built; `ehosctl` calls an application's
   routes generically ([D-12](../../ADR.md#d-12)).
-- **The decisions themselves.** A decision is written by a person, or by an agent with eh-os-contract's
+- **The decisions themselves.** A decision is written by a person, or by an agent with ehos_contract's
   skills, to pass its scenarios; it is not generated one at a time with its example as its test, as
   D-11 describes.
-- **Migrations.** An application writes its own; eh-os-contract brings only its own tables.
+- **Migrations.** An application writes its own; ehos_contract brings only its own tables.
 
 ## Where what runs falls short
 
 - **Regenerating is not checked in an application.** Nothing derived is committed, so there is
-  nothing to compare; eh-os-contract can check its pages are current, and an application made by
+  nothing to compare; ehos_contract can check its pages are current, and an application made by
   the application template does not ask it to.
 - **The application template does not serve the API descriptions**; an application that wants them
-  mounts eh-os-contract's web package itself.
+  mounts ehos_contract's web package itself.
 
 ## Where the detail is
 
-The generator and its outputs: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). What the pipeline runs:
+The generator and its outputs: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). What the pipeline runs:
 [the application template](../platform/application-template.md).
 
 Part of [The agreement](../agreement.md).

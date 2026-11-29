@@ -58,13 +58,40 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
 
   defp manifest(name), do: @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name)
 
-  defp deploy(c, name, documents, environment \\ nil) do
+  # D-41: `name`'s manifest at v10, publishing `publishes` (each `{name, fields}`) and subscribing
+  # to `subscribes`.
+  defp manifest(name, publishes, subscribes) do
+    manifest(name)
+    |> Map.put("schema", "ehos.manifest/v10")
+    |> put_in(
+      ["offers", "publishes"],
+      for {event, fields} <- publishes do
+        %{
+          "name" => event,
+          "fields" => for(field <- fields, do: %{"name" => field, "type" => "string"}),
+          "idempotent_on" => Enum.take(fields, 1)
+        }
+      end
+    )
+    |> put_in(
+      ["needs", "subscribes"],
+      for(
+        event <- subscribes,
+        do: %{"name" => event, "consumers" => ["#{name}.books:inbox:read"]}
+      )
+    )
+  end
+
+  defp deploy(c, name, documents, environment \\ nil),
+    do: deploy_manifest(c, manifest(name), documents, environment)
+
+  defp deploy_manifest(c, manifest, documents, environment \\ nil) do
     {:ok, deployment} =
       Deployments.deploy(
         c.admin,
         environment || c.target,
         @image,
-        Jason.encode!(manifest(name)),
+        Jason.encode!(manifest),
         documents: documents
       )
 
@@ -314,6 +341,128 @@ defmodule Ehos.Deployments.LandscapeDrawingTest do
       # landscape_environment/2 refuses this reader the environment, so through the console and
       # the API the count in an ephemeral environment is always nought.
       assert landscape.hidden_applications == 1
+    end
+  end
+
+  # D-41, D-137 as D-41 amends it: ledger publishes entry_recorded.v1, in force, and declares
+  # entry_voided.v1 in its documents alone; billing, with no documents, is granted entry_recorded;
+  # audit's documents subscribe to both, granted neither; vault is granted entry_recorded, and only
+  # an administrator may see it.
+  describe "the events in force (D-41)" do
+    @describetag evidence: "D-41"
+
+    setup c do
+      ledger =
+        c
+        |> deploy_manifest(
+          manifest("ledger", [{"ledger.entry_recorded.v1", ["entry_id", "amount"]}], []),
+          [domain_graph("ledger", ["ledger.entry_recorded.v1", "ledger.entry_voided.v1"], [])]
+        )
+        |> moved(:active)
+
+      billing =
+        c
+        |> deploy_manifest(manifest("billing", [], ["ledger.entry_recorded.v1"]), [])
+        |> moved(:active)
+
+      audit =
+        active(c, "audit", [
+          domain_graph("audit", [], ["ledger.entry_recorded.v1", "ledger.entry_voided.v1"])
+        ])
+
+      c
+      |> deploy_manifest(manifest("vault", [], ["ledger.entry_recorded.v1"]), [])
+      |> moved(:active)
+
+      reader = person_fixture()
+
+      for deployment <- [ledger, billing, audit],
+          do:
+            bind_role(
+              reader,
+              "ehos.application_administrator",
+              {:application, deployment.application_id}
+            )
+
+      %{reader: Scope.for_person(reader), billing: billing}
+    end
+
+    test "a reader who may see the publisher sees what is in force, its readers, and a count",
+         c do
+      landscape = Deployments.landscape_of_environment(c.reader, c.target)
+
+      assert landscape.events == [
+               %{
+                 application: "ledger",
+                 publications: [
+                   %{
+                     name: "ledger.entry_recorded.v1",
+                     state: :in_force,
+                     fields: ["amount: string", "entry_id: string"],
+                     idempotent_on: ["entry_id"],
+                     readers: [
+                       %{application: "audit", state: :declared},
+                       %{application: "billing", state: :granted}
+                     ],
+                     hidden_readers: 1
+                   },
+                   %{
+                     name: "ledger.entry_voided.v1",
+                     state: :declared,
+                     fields: nil,
+                     idempotent_on: nil,
+                     readers: [%{application: "audit", state: :declared}],
+                     hidden_readers: 0
+                   }
+                 ]
+               }
+             ]
+
+      refute Jason.encode!(landscape) =~ "vault"
+    end
+
+    test "an administrator sees every granted reader by name, and none hidden", c do
+      assert Deployments.landscape_of_environment(c.admin, c.target).events == [
+               %{
+                 application: "ledger",
+                 publications: [
+                   %{
+                     name: "ledger.entry_recorded.v1",
+                     state: :in_force,
+                     fields: ["amount: string", "entry_id: string"],
+                     idempotent_on: ["entry_id"],
+                     readers: [
+                       %{application: "audit", state: :declared},
+                       %{application: "billing", state: :granted},
+                       %{application: "vault", state: :granted}
+                     ],
+                     hidden_readers: 0
+                   },
+                   %{
+                     name: "ledger.entry_voided.v1",
+                     state: :declared,
+                     fields: nil,
+                     idempotent_on: nil,
+                     readers: [%{application: "audit", state: :declared}],
+                     hidden_readers: 0
+                   }
+                 ]
+               }
+             ]
+    end
+
+    test "a reader who may not see the publisher sees nothing of its events", c do
+      reader = person_fixture()
+
+      bind_role(
+        reader,
+        "ehos.application_administrator",
+        {:application, c.billing.application_id}
+      )
+
+      landscape = Deployments.landscape_of_environment(Scope.for_person(reader), c.target)
+
+      assert landscape.events == []
     end
   end
 

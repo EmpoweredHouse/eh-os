@@ -132,7 +132,15 @@ defmodule EhosWeb.PromotionController do
       diff: review.diff && Applications.json_diff(review.diff),
       # D-141: the added hosts that are the installation's mail relay.
       mail_relay: review.mail_relay,
-      described: review.described
+      described: review.described,
+      # D-175: a utility service's promotion that adds a host decides for its callers, and an
+      # application that starts to ask for a utility service reaches its hosts.
+      callers: review.callers,
+      services_hosts: review.services_hosts,
+      # D-175 (#1645): what the application is, so a utility service's review says what an approver
+      # confirms for a program with no contract, and its callers there with their agreements.
+      kind: promotion.application.kind,
+      service_callers: review.service_callers
     }
   end
 

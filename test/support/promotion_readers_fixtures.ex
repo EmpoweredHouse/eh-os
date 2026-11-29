@@ -3,7 +3,8 @@ defmodule Ehos.PromotionReadersFixtures do
   Two applications in one production environment, for D-132's check (#725): `sales` and `office`,
   each named uniquely from `ledger`'s second manifest, with a developer who may open both, one who
   may open only `sales` (`stranger`), `sales`'s process owner (`owner`) and a process owner of both
-  (`both`). `in_production/4` puts an application there by a promotion the administrator approves.
+  (`both`). `in_production/4` puts an application there by a promotion the administrator approves; its
+  `subscribes:` option names the events its manifest subscribes to (D-41).
   The cluster's writes are stubbed, each told to the test process as `{:written, spec}`.
   """
 
@@ -90,11 +91,30 @@ defmodule Ehos.PromotionReadersFixtures do
     Repo.get!(Ehos.Applications.Application, version.application_id)
   end
 
-  defp manifest(application),
-    do: @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(application.name)
+  defp manifest(application, opts) do
+    manifest = @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(application.name)
 
-  @doc "A candidate of `application` carrying `documents`, active in an ephemeral environment."
-  def candidate(c, application, documents) do
+    case Keyword.get(opts, :subscribes, []) do
+      [] ->
+        manifest
+
+      names ->
+        manifest
+        |> Map.put("schema", "ehos.manifest/v10")
+        |> put_in(
+          ["needs", "subscribes"],
+          for(name <- names, do: %{"name" => name, "consumers" => [consumer(application)]})
+        )
+    end
+  end
+
+  defp consumer(application), do: "#{application.name}.books:inbox:read"
+
+  @doc """
+  A candidate of `application` carrying `documents`, active in an ephemeral environment; its
+  `subscribes:` option as `in_production/4`'s.
+  """
+  def candidate(c, application, documents, opts \\ []) do
     {:ok, environment} =
       Ehos.EnvironmentLifecycle.create_ephemeral(c.developer, %{
         "name" => "try-#{System.unique_integer([:positive])}",
@@ -103,7 +123,11 @@ defmodule Ehos.PromotionReadersFixtures do
       })
 
     {:ok, deployment} =
-      Deployments.deploy(c.developer, environment, @image, Jason.encode!(manifest(application)),
+      Deployments.deploy(
+        c.developer,
+        environment,
+        @image,
+        Jason.encode!(manifest(application, opts)),
         documents: documents
       )
 
@@ -132,9 +156,12 @@ defmodule Ehos.PromotionReadersFixtures do
     %Deployment{state: :active} = Repo.reload!(deployment)
   end
 
-  @doc "`application` in production carrying `documents`; `active` unless `active: false`."
+  @doc """
+  `application` in production carrying `documents`; `active` unless `active: false`, and
+  subscribing in its manifest to the names `subscribes:` gives.
+  """
   def in_production(c, application, documents, opts \\ []) do
-    candidate = candidate(c, application, documents)
+    candidate = candidate(c, application, documents, opts)
 
     {:ok, promotion} =
       Promotions.request(c.developer, application.name, candidate.id, c.production.name)

@@ -19,10 +19,20 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
 
       assert error.message ==
                "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-                 "down [--yes] | ledger"
+                 "down [--yes] | ledger | outside-database"
     end
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end
+  end
+
+  test "raises with what a failed program printed, after the sentence that says it failed" do
+    failure = %EhosPlatform.Failure{
+      said: "`helm` failed with exit status 1.",
+      tool_output: [{"helm", "Error: boom\n"}]
+    }
+
+    error = assert_raise Mix.Error, fn -> Cluster.outcome({:error, failure}) end
+    assert error.message == "`helm` failed with exit status 1.\nError: boom\n"
   end
 
   describe "down" do

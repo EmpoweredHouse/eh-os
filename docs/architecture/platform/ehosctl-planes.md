@@ -19,7 +19,7 @@ boundary is checked in ehos-tools' tests.
 A **governed plane** command calls EHOS's API, or an application's own routes, as the person signed
 in. EHOS decides and records each call to its API as it does the same action in the console, so the
 terminal is no back door. An application's routes are reached with a credential EHOS issued, and the
-application's own `eh_os_contract` decides the call. A route of EHOS's API names the command that
+application's own `ehos_contract` decides the call. A route of EHOS's API names the command that
 calls it in [ehosctl.md](../../ehosctl.md), and a test holds that page to the router.
 
 A person signs in from the terminal through EHOS, with a fresh password each time
@@ -55,12 +55,12 @@ and choosing among the installations `ehosctl` knows.
   decided and recorded once.
 - No command on the platform plane bypasses EHOS to reach an application.
 
-What runs today departs from this: reaching an application's database or port through EHOS is
-decided but not built
-([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md);
-[how](../operation/data-sessions.md)),
-some routes of EHOS's API have no command yet, and a few actions are recorded otherwise than the
-console records them; [ehosctl.md](../../ehosctl.md) names each.
+What runs today departs from this: reaching a port an application serves waits for a decision of
+its own ([D-87](../../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md);
+[#1070](https://github.com/EmpoweredHouse/eh-os/issues/1070)); some routes of EHOS's API have no
+command yet, and a few actions are recorded otherwise than the console records them, which
+[ehosctl.md](../../ehosctl.md) names. The console lists and ends a
+[data session](../operation/data-sessions.md) but does not open one.
 
 ## Where the detail is
 

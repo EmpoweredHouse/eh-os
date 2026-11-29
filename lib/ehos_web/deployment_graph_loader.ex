@@ -1,6 +1,6 @@
 defmodule EhosWeb.DeploymentGraphLoader do
   @moduledoc """
-  Loads the documents `EhOsContract.GraphRenderer.Explorer` draws on a deployment's page (D-134):
+  Loads the documents `EhosContract.GraphRenderer.Explorer` draws on a deployment's page (D-134):
   only those that deployment carried, by `Ehos.Landscape.document/2`, and never an overlay, since
   what an application's log says stays in the application (D-123).
 
@@ -8,7 +8,7 @@ defmodule EhosWeb.DeploymentGraphLoader do
   that deployment (`Ehos.Deployments.graph_deployment/3`).
   """
 
-  @behaviour EhOsContract.GraphRenderer.Loader
+  @behaviour EhosContract.GraphRenderer.Loader
 
   alias Ehos.Landscape
 

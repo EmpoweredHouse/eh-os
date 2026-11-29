@@ -38,7 +38,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert %{
              "valid" => true,
              "version" => "ehos.yaml/v1",
-             "latest" => "ehos.yaml/v7",
+             "latest" => "ehos.yaml/v8",
              "document" => %{
                "application" => nil,
                "needs" => %{"database" => nil},
@@ -49,6 +49,79 @@ defmodule EhosWeb.EhosYamlControllerTest do
            } = conn |> check(token, @valid) |> json_response(200)
 
     assert rows() == before
+  end
+
+  # D-175: JSON may escape the slash of the schema's value; the document is still a manifest.
+  @tag evidence: "D-175"
+  test "a manifest whose schema escapes a character is checked as a manifest",
+       %{conn: conn, token: token} do
+    manifest =
+      ~S({"schema":"ehos.manifest\/v9","ehos_yaml":"ehos.yaml/v8","kind":"service",) <>
+        ~S("application":"invoice-pdf","health":{"port":8081,"ready":"/r","live":"/l"}})
+
+    assert %{"valid" => true, "version" => "ehos.manifest/v9", "kind" => "service"} =
+             conn |> check(token, manifest) |> json_response(200)
+  end
+
+  @tag evidence: "D-175"
+  test "a v8 file: the kind, the utility services asked for, and the keys its manifest adds",
+       %{conn: conn, token: token} do
+    file = """
+    schema: ehos.yaml/v8
+    needs:
+      services:
+        - name: invoice-pdf
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert %{
+             "valid" => true,
+             "version" => "ehos.yaml/v8",
+             "document" => %{
+               "kind" => "application",
+               "needs" => %{"services" => [%{"name" => "invoice-pdf"}]}
+             },
+             "manifest_adds" => [
+               %{"key" => "schema", "source" => "ehos.manifest/v9, in place of ehos.yaml/v8"} | _
+             ]
+           } = conn |> check(token, file) |> json_response(200)
+
+    service = """
+    schema: ehos.yaml/v8
+    kind: service
+    application: invoice-pdf
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert %{
+             "document" => %{"kind" => "service", "application" => "invoice-pdf"},
+             "manifest_adds" => [
+               %{"key" => "schema", "source" => "ehos.manifest/v9, in place of ehos.yaml/v8"},
+               %{"key" => "ehos_yaml", "source" => "ehos.yaml/v8"}
+             ]
+           } = conn |> check(token, service) |> json_response(200)
+
+    assert %{
+             "valid" => false,
+             "errors" => [
+               %{
+                 "path" => "needs.people",
+                 "line" => 9,
+                 "message" =>
+                   "is not for a utility service, which does not read the people directory: " <>
+                     "remove it"
+               }
+             ]
+           } =
+             conn
+             |> check(token, service <> "needs:\n  people: read\n")
+             |> json_response(422)
   end
 
   test "a refused file: 422, each reason with its path and line, and nothing recorded", %{

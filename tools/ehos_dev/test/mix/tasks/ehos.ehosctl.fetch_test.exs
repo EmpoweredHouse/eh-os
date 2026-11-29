@@ -1,37 +1,26 @@
 defmodule Mix.Tasks.Ehos.Ehosctl.FetchTest do
-  # Replaces the Mix shell, so it must not run beside tests that read it. The token comes from
-  # Ehos.Dev.EnvironmentMock. What a download checks is covered by Ehos.Dev.EhosctlTest; here,
-  # what the task asks for when it has nothing to keep.
+  # Replaces the Mix shell, so it must not run beside tests that read it. GitHub is Req.Test's.
+  # What a download checks is covered by Ehos.Dev.EhosctlTest; here, what the task says.
   use ExUnit.Case, async: false
 
-  import Hammox
-
-  alias Ehos.Dev.EnvironmentMock
   alias Mix.Tasks.Ehos.Ehosctl.Fetch
 
   @moduletag :tmp_dir
-
-  setup :verify_on_exit!
 
   setup do
     Mix.shell(Mix.Shell.Process)
     on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
   end
 
-  test "asks for the token when no binary of the pinned build is there", %{tmp_dir: dir} do
-    File.write!(Path.join(dir, "ehosctl"), "not the pinned build")
-    mock_get(%{})
+  test "says what GitHub answered when the download fails, and prints no path", %{tmp_dir: dir} do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 404, ""))
 
     error =
       assert_raise Mix.Error, fn ->
-        Fetch.run(["--dir", dir], environment: EnvironmentMock)
+        Fetch.run(["--dir", dir], plug: {Req.Test, __MODULE__})
       end
 
-    assert error.message =~ "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads"
+    assert error.message =~ "has no SHA256SUMS to download"
     refute_received {:mix_shell, :info, _path}
-  end
-
-  defp mock_get(variables) do
-    expect(EnvironmentMock, :get, fn "EHOSCTL_RELEASE_TOKEN" = name -> variables[name] end)
   end
 end

@@ -57,6 +57,10 @@ When a person loses a role binding, or is disabled:
   ten minutes after EHOS issued it where the clocks agree, longer where the application's clock lags
   ([credentials and keys](credentials-and-keys.md)). The next renewal carries only what is left, or
   is refused.
+- **A data session** that the role binding held ends at the next pass of the governance plane's
+  watch, in about 10 seconds, and the data gateway closes its tunnels at its next check, within 15
+  seconds more. With the governance plane stopped, the session lasts to the end it had
+  ([reaching an application's data](../operation/data-sessions.md)).
 - **An application reading the people directory** is refused at its next read once its people
   agreement is withdrawn ([people directory](people-directory.md)).
 
@@ -85,6 +89,9 @@ Some refusals are recorded elsewhere, or not at all:
   recorded either way;
 - a credential that does not verify, or that names nobody EHOS knows, is refused without a record
   ([D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md)), and so is a call over a rate limit;
+- a tunnel to a data session whose id names no session, and one the data gateway refuses before
+  it asks the governance plane, are refused without a record
+  ([D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md));
 - a request carrying text the database cannot hold is refused where it enters, before anything is
   decided and without a record, by a plug on every route and a hook on every page of the console;
   a manifest sent as a document is read from its bytes instead, and a submission's or a
@@ -95,12 +102,13 @@ Some refusals are recorded elsewhere, or not at all:
   governance node counts them and records one row a minute for each reason, with the count and a
   sample, and does the same for a trusted repository's exchanges past its limit;
 - four credentials refused before any route decides (a workload's own, a person's a workload
-  presented, a pipeline's, and a person's own refused for want of the console), and a workload's
-  refused read of the people or refused mail, are a row up to 60 a minute for each key the refusal
-  is counted against, and past that are refused unrecorded, counted only in EHOS's own logs: once a
-  minute on each node, one line for each of the 100 most refused keys, and the rest summed; a
-  disabled person's own credential is still a row each time
-  ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md));
+  presented, a pipeline's, and a person's own refused for want of the console), a workload's
+  refused read of the people or refused mail, and a person's refused read or change of secrets, of
+  an environment template's role entries or people agreement, or of a data session, are a row up to
+  60 a minute for each key the refusal is counted against, and past that are refused unrecorded,
+  counted only in EHOS's own logs: once a minute on each node, one line for each of the 100 most
+  refused keys, and the rest summed; a disabled person's own credential is still a row each time
+  ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md));
 - the cluster's refusals, and its writes, would stay in the cluster's own audit log, which no
   installation keeps yet ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)); a dropped
   packet is recorded nowhere.

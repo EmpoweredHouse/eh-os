@@ -4,6 +4,7 @@ defmodule Ehos.AuthorityTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Authority
   alias Ehos.Authority.Principal
@@ -38,7 +39,7 @@ defmodule Ehos.AuthorityTest do
       does_not =
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
            ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use
-           ehos.mail.manage ehos.domain.manage)
+           ehos.mail.manage ehos.domain.manage ehos.data.read ehos.data.write)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
@@ -82,10 +83,21 @@ defmodule Ehos.AuthorityTest do
                "ehos.application.register",
                "ehos.audit.read",
                "ehos.console.use",
+               "ehos.data.read",
                "ehos.role_binding.manage",
                "ehos.secret.manage",
                "ehos.telemetry.read"
              ]
+
+      # D-116: reading an application's data, and writing its rows besides, each bound on purpose.
+      assert Enum.sort(roles["ehos.data_reader"]) == ["ehos.console.use", "ehos.data.read"]
+
+      assert Enum.sort(roles["ehos.data_writer"]) ==
+               ["ehos.console.use", "ehos.data.read", "ehos.data.write"]
+
+      # D-116: running the platform reads no application's data.
+      for role <- ~w(ehos.platform_operator ehos.log_reader ehos.people_reader ehos.registrar),
+          do: refute("ehos.data.read" in roles[role], role)
 
       assert Enum.sort(roles["ehos.platform_operator"]) == [
                "ehos.application.deploy",
@@ -122,7 +134,7 @@ defmodule Ehos.AuthorityTest do
                Enum.sort(Map.keys(roles) -- ["ehos.administrator", "ehos.member"])
 
       assert Authority.included_roles("ehos.application_administrator") ==
-               ["ehos.log_reader", "ehos.registrar"]
+               ["ehos.data_reader", "ehos.log_reader", "ehos.registrar"]
 
       # Every role grants the console, but the binding an invitation made is never said to add
       # nothing: it keeps the console open once the other roles are gone.
@@ -367,6 +379,93 @@ defmodule Ehos.AuthorityTest do
 
       assert Authority.bind_first_administrator(person_fixture()) == {:ok, :bound}
     end
+  end
+
+  describe "a production environment's data" do
+    # D-203: only a role binding of the two data roles there, whose end has not passed, opens it.
+    @describetag evidence: "D-203"
+
+    setup do
+      office = application_row("office")
+      production = environment_fixture(%{type: "production"})
+      %{office: office.id, at: {:application, office.id, production.id}}
+    end
+
+    test "is opened by a data role bound there, until its end", c do
+      reader = person_fixture()
+      writer = person_fixture()
+      binding(reader, "ehos.data_reader", c.at, in_seconds(3_600))
+      binding(writer, "ehos.data_writer", c.at, in_seconds(3_600))
+
+      assert Authority.allowed_by_name?(reader, "ehos.data.read", c.at)
+      refute Authority.allowed_by_name?(reader, "ehos.data.write", c.at)
+      assert Authority.allowed_by_name?(writer, "ehos.data.read", c.at)
+      assert Authority.allowed_by_name?(writer, "ehos.data.write", c.at)
+    end
+
+    @tag evidence: "P-6"
+    test "is not opened by a role binding past its end, which grants nothing before it is removed",
+         c do
+      person = person_fixture()
+      # An end in the current second has passed already.
+      binding(person, "ehos.data_writer", c.at, in_seconds(0))
+
+      refute Authority.allowed_by_name?(person, "ehos.data.read", c.at)
+      refute Authority.allowed_by_name?(person, "ehos.data.write", c.at)
+      refute Authority.allowed?(person, "ehos.data.read", c.at)
+      assert Authority.scopes(person, "ehos.data.read") == []
+      assert Authority.holding("ehos.data.write", c.at) == []
+      assert Ehos.RoleBindings.held_roles(platform_administrator(), person.id) == []
+    end
+
+    @tag evidence: "P-6"
+    test "is not opened by a data role bound there with no end", c do
+      person = person_fixture()
+      binding(person, "ehos.data_reader", c.at, nil)
+
+      refute Authority.allowed_by_name?(person, "ehos.data.read", c.at)
+    end
+
+    @tag evidence: "P-6"
+    test "is not opened by a wider role bound there by name, which keeps its other capabilities",
+         c do
+      for role <- ["ehos.administrator", "ehos.application_administrator"] do
+        person = person_fixture()
+        bind_role(person, role, c.at)
+
+        refute Authority.allowed_by_name?(person, "ehos.data.read", c.at), role
+        assert Authority.allowed?(person, "ehos.data.read", c.at), role
+        assert Authority.allowed?(person, "ehos.telemetry.read", c.at), role
+      end
+    end
+
+    test "is the only thing asked by name: another capability is refused", c do
+      person = person_fixture()
+      bind_role(person, "ehos.log_reader", c.at)
+
+      assert_raise ArgumentError, ~r/not held by name in production/, fn ->
+        Authority.allowed_by_name?(person, "ehos.telemetry.read", c.at)
+      end
+    end
+  end
+
+  defp binding(person, role, {:application, application_id, environment_id}, expires_at) do
+    Repo.insert!(%RoleBinding{
+      principal_id: person.id,
+      role: role,
+      application_id: application_id,
+      environment_id: environment_id,
+      expires_at: expires_at,
+      reason: expires_at && "Check the invoices of support ticket 4711"
+    })
+  end
+
+  defp in_seconds(seconds), do: DateTime.add(DateTime.utc_now(:second), seconds)
+
+  defp platform_administrator do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    Scope.for_person(administrator)
   end
 
   defp application_row(name), do: Repo.insert!(%Application{name: name})

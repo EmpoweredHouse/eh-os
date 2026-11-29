@@ -18,7 +18,7 @@ where it does not hold yet.
 ## The nine
 
 **1. A change and the event it produces are written together, or neither is.** In an application,
-eh-os-contract's engine writes the events and the change in one transaction, and the log refuses
+ehos_contract's engine writes the events and the change in one transaction, and the log refuses
 being rewritten by the running code ([D-03](../../ADR.md#d-03)). In EHOS, an allowed decision and
 its row in the audit record are one transaction
 ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). Tests roll both back on a failure;

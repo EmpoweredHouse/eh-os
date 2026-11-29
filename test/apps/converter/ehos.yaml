@@ -1,0 +1,22 @@
+# The converter's own file, from which its manifest is written (D-175): what it serves and where
+# it is probed. test/cluster/utility_service_test.exs deploys it under a name of its own.
+schema: ehos.yaml/v8
+kind: service
+application: converter
+serves:
+  - name: http
+    port: 8080
+health:
+  port: 8081
+  ready: /ready
+  live: /live
+# Small: it stays running in `services` after its module, on the Cluster job's one node (#919).
+needs:
+  compute:
+    cpu: 10m
+    memory: 64Mi
+  # One host outside, which it reaches through a proxy of its own: an application that calls it
+  # does so only once its own side agrees to this host (D-175).
+  egress:
+    - host: example.com
+      port: 443

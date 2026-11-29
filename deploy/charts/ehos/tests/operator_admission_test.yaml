@@ -8,6 +8,15 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.localhost
 tests:
+  # D-187: in EHOS's namespace the operator writes an object's status and finalizers, and deletes
+  # only an EhosResource, which the chart writes as a hook and Helm leaves.
+  - it: lets the operator delete an EhosResource and no other EHOS object
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /deletes\s+only an EhosResource/)].expression
+          pattern: "request.operation == 'DELETE' && request.resource.resource == 'ehosresources' &&\\s+request.\\?subResource.orValue\\(''\\) == ''"
+
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:
@@ -55,6 +64,26 @@ tests:
       - matchRegex:
           path: spec.validations[6].expression
           pattern: "'ehos\\.localhost'"
+
+  # D-171: a session's role lives at most the installation's ceiling from its object's creation.
+  - it: holds a session's role to eight hours from its creation by default
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[9].expression
+          pattern: "\\^ehos_s_\\[a-z0-9\\]\\{20\\}\\$"
+      - matchRegex:
+          path: spec.validations[9].expression
+          pattern: "timestamp\\(object.metadata.creationTimestamp\\) \\+ duration\\('28800s'\\)"
+
+  - it: holds a session's role to dataAccess.maxSessionTtl from its creation
+    documentIndex: 0
+    set:
+      dataAccess.maxSessionTtl: 1h
+    asserts:
+      - matchRegex:
+          path: spec.validations[9].expression
+          pattern: "duration\\('3600s'\\)"
 
   # D-62, #64: an Ingress carries the installation's class and annotations, and nothing else.
   - it: holds an Ingress to environments.ingress's class and annotations
@@ -343,13 +372,13 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: spec.validations[12].expression
+          path: spec.validations[13].expression
           pattern: "'kubernetes.io/metadata.name': 'ehos-env-' \\+ string\\(variables.proxyLabels"
       - matchRegex:
-          path: spec.validations[12].expression
+          path: spec.validations[13].expression
           pattern: "peer.ipBlock.cidr == '0.0.0.0/0' &&\\s+\\[\"0.0.0.0/8\",\"10.0.0.0/8\".*\"169.254.0.0/16\".*\\].all\\(range, range in peer.ipBlock"
       - matchRegex:
-          path: spec.validations[12].expression
+          path: spec.validations[13].expression
           pattern: "== \\{'kubernetes.io/metadata.name': 'kube-system'\\}"
 
   - it: holds the proxies' pods to the allowed images too, though ehos-egress is not the operator's
@@ -357,14 +386,86 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "!\\(variables.managed \\|\\| request.namespace == 'ehos-egress'\\)"
+          pattern: "!\\(variables.managed \\|\\| request.namespace in \\['ehos-egress', 'ehos-bus'\\]\\)"
 
-  - it: admits, as a peer of an environment's rule, only the selected application's own proxy there
+  - it: admits, as a peer of an environment's rule, only the selected application's own proxies there
     documentIndex: 8
     asserts:
       - matchRegex:
-          path: spec.variables[2].expression
-          pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) == 'ehos-egress' &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component': 'egress-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"
+          path: spec.variables[?(@.name == "named")].expression
+          pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) in \\['ehos-egress', 'ehos-bus'\\] &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component':\\s+peer.namespaceSelector.matchLabels\\['kubernetes.io/metadata.name'\\] == 'ehos-egress' \\? 'egress-proxy' : 'bus-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"
+
+  # D-206 (#1969): where the installation runs events, in ehos-bus each bus proxy's objects,
+  # labelled with its application and environment, and the pull credential's copy; its rule out
+  # to DNS and NATS alone; its Deployment EHOS's image in the bus-proxy role with its own Secret.
+  # The CEL itself is compiled and held on the cluster (test/cluster/bus_proxies_test.exs).
+  - it: lets the operator write in ehos-bus only a bus proxy's labelled objects and the pull credential
+    documentIndex: 0
+    set:
+      events.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.namespace == 'ehos-bus' && request.\\?subResource.orValue\\(''\\) == '' &&\\s+\\(\\(variables.busProxyLabelled &&"
+      - matchRegex:
+          path: spec.variables[?(@.name == "busProxyLabelled")].expression
+          pattern: "'app.kubernetes.io/component'\\]\\.orValue\\(''\\) == 'bus-proxy'"
+
+  - it: writes nothing in ehos-bus where the installation runs no events
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: "ehos-bus"
+
+  - it: holds a bus proxy's rule in ehos-bus to its own pods, its workload, DNS and NATS
+    documentIndex: 0
+    set:
+      events.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "'kubernetes.io/metadata.name': 'ehos-env-' \\+ string\\(variables.proxyLabels"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "== \\{'kubernetes.io/metadata.name': 'ehos-system'\\} &&\\s+peer.\\?podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\"app.kubernetes.io/component\":\"nats\""
+      - notMatchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "ipBlock.cidr"
+      # Each rule's ports are its peer's: DNS's, or NATS's client port alone.
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "port.\\?protocol.orValue\\('TCP'\\)\\) ==\\s+\\['4222/TCP'\\]"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "==\\s+\\[\"53/UDP\",\"53/TCP\"\\]"
+
+  - it: holds a bus proxy's Deployment in ehos-bus to EHOS's image in the bus-proxy role and its own Secret
+    documentIndex: 0
+    set:
+      events.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "volume.secret.\\?secretName.orValue\\(''\\) == object.metadata.name"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "mount.name == 'configuration' && mount.mountPath == '/etc/ehos/bus'"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "variable.name == 'EHOS_ROLE' && variable.\\?value.orValue\\(''\\) == 'bus-proxy'"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "!has\\(container.command\\) && !has\\(container.args\\) && !has\\(container.envFrom\\)"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "filter\\(variable, variable.name == 'EHOS_ROLE'\\).size\\(\\) == 1"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "!has\\(container.lifecycle\\) &&[\\s\\S]+\\[container.\\?livenessProbe, container.\\?readinessProbe, container.\\?startupProbe\\].all\\(probe,\\s+!has\\(probe.orValue\\(\\{\\}\\).exec\\)\\)"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "variable.name in \\['EHOS_ROLE', 'EHOS_BUS_PROXY_CONFIG', 'EHOS_BUS_PROXY_PORT'\\]"
 
   # D-143 (#1039): a pod in an environment, or a proxy in ehos-egress, runs as a workload's class or
   # none, never EHOS's own; the CEL itself is compiled and held on the cluster
@@ -382,5 +483,188 @@ tests:
           pattern: "in\\s+\\['', 'ehos-production',\\s+'ehos-ephemeral'\\]"
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "request.namespace == 'ehos-egress'"
+          pattern: "request.namespace in \\['ehos-egress', 'ehos-bus'\\]"
 
+
+  # D-170: in ehos-data a Job of the operator's is the check Job of a listed database, whole, with
+  # the variables its code sets from the chart's values for that database; the CEL itself is
+  # compiled and held on the cluster (test/cluster/external_resource_test.exs).
+  - it: lets the operator write in ehos-data the check Job of a listed database, and no other Job
+    documentIndex: 0
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          administratorRole: alice@example.com
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "checks")].expression
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","EHOS_RESOURCE_VERSION=17","EHOS_ADMINISTRATOR_ROLE=alice@example.com"]}'
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.resource.group == 'batch' && request.resource.resource == 'jobs'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "secret.name in \\[\\]\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "container.image == 'ghcr.io/empoweredhouse/ehos@sha256:a{64}' &&\\s+container.\\?command.orValue\\(\\[\\]\\) == variables.dataJobCommand"
+      - matchRegex:
+          path: spec.validations[12].expression
+          pattern: "request.operation == 'DELETE' &&\\s+variables.oldLabels\\[\\?'ehos.empowered.house/resource-check'\\].orValue\\(''\\) in variables.checks"
+
+  # D-170: a provisioning Job's variables are the chart's for the database, the limits the chart
+  # gives every role, then the binding's application and environment, each a DNS label, and its
+  # two roles' passwords, named after them; the CEL is compiled and held on the cluster
+  # (test/cluster/external_resource_test.exs).
+  - it: lets the operator write in ehos-data a provisioning Job with the chart's values and the binding's names
+    documentIndex: 0
+    set:
+      environments.databaseRoles.ownerConnectionLimit: 4
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          administratorRole: alice@example.com
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "provisions")].expression
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","EHOS_ADMINISTRATOR_ROLE=alice@example.com","EHOS_OWNER_CONNECTION_LIMIT=4","EHOS_RUNTIME_CONNECTION_LIMIT=20"]}'
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJobCommand")].expression
+          pattern: "'Ehos.Operator.ResourceCheck.run\\(\\)' : 'Ehos.Operator.Provision.run\\(\\)'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
+          pattern: "'EHOS_OWNER_PASSWORD:ehos-role-' \\+ variables.provisionName \\+ '\\.' \\+\\s+variables.provisionApplication \\+ '\\.' \\+ variables.provisionEnvironment \\+ '-owner/password'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
+          pattern: "'EHOS_RUNTIME_PASSWORD:ehos-role-' \\+ variables.provisionName \\+ '\\.' \\+\\s+variables.provisionApplication \\+ '\\.' \\+ variables.provisionEnvironment \\+ '-app/password'"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionApplication")].expression
+          pattern: "matches\\('\\^\\[a-z\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\$'\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "variables.dataJobVariables.exists\\(set, set == variables.dataJobEnv\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionBinding")].expression
+          pattern: "\\('ehos_' \\+ variables.provisionApplication \\+ '_' \\+ variables.provisionEnvironment\\).size\\(\\) > 57 \\? \\['-'\\]"
+
+  # D-170: after the binding's names, a provisioning's two passwords and then, each only when
+  # set, that its data is dropped with it and that an earlier deployment had it ready; or a
+  # removal's action, with no password.
+  - it: lets a provisioning Job say its data is dropped or was ready, and a removal Job remove without a password
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJobVariables")].expression
+          pattern: "variables.provisionPasswords,\\s+variables.provisionPasswords \\+ \\['EHOS_RECLAIM=delete'\\],\\s+variables.provisionPasswords \\+ \\['EHOS_DATA_READY=true'\\],\\s+variables.provisionPasswords \\+ \\['EHOS_RECLAIM=delete', 'EHOS_DATA_READY=true'\\],\\s+variables.provisionBinding \\+ \\['EHOS_ACTION=remove'\\]\\]"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
+          pattern: "^variables.provisionBinding \\+ \\["
+
+  # #1720: after the passwords, what the pass of the resource's check signed in with, which the
+  # Job refuses to sign in without: a SHA-256 and a role's name, each held to its pattern.
+  - it: holds a provisioning Job to what its resource's check signed in with
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionPasswords")].expression
+          pattern: "-app/password'\\] \\+ variables.provisionChecked$"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionChecked")].expression
+          pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 4\\].matches\\('\\^EHOS_CHECKED_CA_DIGEST=\\[0-9a-f\\]\\{64\\}\\$'\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionChecked")].expression
+          pattern: "variables.dataJobEnv\\[variables.provisionAt \\+ 5\\].matches\\('\\^EHOS_CHECKED_ROLE=.\\{1,256\\}\\$'\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "provisionChecked")].expression
+          pattern: ": \\['-'\\]$"
+
+  # The keeper's pull credentials in ehos-data, whose copies the installer makes there.
+  - it: lets a check Job pull with the keeper's credentials alone
+    documentIndex: 0
+    set:
+      imagePullSecrets:
+        - name: ehos-pull-credential
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "secret.name in \\[\"ehos-pull-credential\"\\]\\)"
+
+  # A probe or a hook would run a command of its own beside the managing role's password.
+  - it: refuses a check Job a probe, a hook, a name for a host, more pods or more tries
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "!has\\(container.lifecycle\\) && !has\\(container.livenessProbe\\) &&\\s+!has\\(container.readinessProbe\\) && !has\\(container.startupProbe\\)"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "object.spec.\\?parallelism.orValue\\(1\\) == 1 && object.spec.\\?completions.orValue\\(1\\) == 1 &&\\s+object.spec.\\?backoffLimit.orValue\\(6\\) == 0"
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "!has\\(object.spec.template.spec.hostAliases\\) &&\\s+!has\\(object.spec.template.spec.dnsConfig\\)"
+
+  # The check Job's clauses are its own: a proxy's Deployment has no deadline or tries.
+  - it: holds a proxy's Deployment in ehos-egress to none of a check Job's clauses
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[14].expression
+          pattern: "activeDeadlineSeconds|backoffLimit|restartPolicy"
+      - matchRegex:
+          path: spec.validations[14].expression
+          pattern: "request.resource.resource != 'deployments'"
+
+  - it: lists no check Job when the chart lists no database outside the installation
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "checks")].expression
+          value: "{}"
+
+  # D-170: D-136's one exception, an address range the chart lists, on its database's port alone.
+  - it: admits in an environment's rule only the ranges the chart lists, each with its port
+    documentIndex: 8
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24", "10.20.16.0/20"]
+          managingRoleSecret: billing-managing-role
+        - name: orders
+          version: 16
+          host: orders-db.example.com
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.30.0.0/24"]
+          managingRoleSecret: orders-managing-role
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "ranges")].expression
+          value: '[{"cidr":"10.20.0.0/24","port":"6432"},{"cidr":"10.20.16.0/20","port":"6432"},{"cidr":"10.30.0.0/24","port":"5432"}]'
+      - matchRegex:
+          path: spec.variables[?(@.name == "named")].expression
+          pattern: "peer.ipBlock.\\?except.orValue\\(\\[\\]\\).size\\(\\) == 0 &&\\s+variables.ranges.exists\\(listed,\\s+listed.cidr == peer.ipBlock.cidr && listed.port == string\\(rule.ports\\[0\\].port\\)\\)"
+
+  - it: admits no address range in an environment's rule when the chart lists none
+    documentIndex: 8
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "ranges")].expression
+          value: "[]"

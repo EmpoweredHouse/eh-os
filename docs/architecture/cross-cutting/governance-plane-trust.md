@@ -22,7 +22,10 @@ This page states both halves, and what would contain it, which is only an idea.
 
 ## What it holds
 
-- **In the cluster**, it writes EHOS's three kinds of object, in its own namespace, and lists the
+- **In the cluster**, it writes EHOS's four kinds of object, in its own namespace
+  (`templates/governance.yaml`); a data session's object only with an end within the
+  installation's ceiling, and with no finalizer, label or annotation of the operator's
+  (`templates/governance-admission.yaml`, `test/cluster/session_role_test.exs`). It lists the
   nodes, the quotas and the metrics
   ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)),
   and the addresses' certificates in their namespace, on every installation
@@ -31,8 +34,15 @@ This page states both halves, and what would contain it, which is only an idea.
   writes.
 - **In OpenBao**, it writes secrets' values and deletes them, and cannot read one
   ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
+  Its policy there names nothing else
+  ([`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl)).
 - **The key that signs every credential**, in its server alone
   ([D-33](../../adr/0033-credential-format-and-keys.md)).
+- **No key of NATS**, the server events between applications travel through. When the
+  installation runs events, the operator makes and holds those keys, and the governance plane's
+  pods cannot reach the server
+  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md),
+  `templates/events-nats.yaml`, `test/cluster/nats_test.exs`).
 - **Its database.** Its server changes any table but two: the audit record, to which it can only
   add, and the list of migrations run, which it cannot write
   ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
@@ -110,7 +120,10 @@ application, without anything in EHOS saying so
    ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)); but it chooses that container's
    variables and their values, so nothing shows that the secrets need an image of its own either
    ([#644](https://github.com/EmpoweredHouse/eh-os/issues/644)). With an image of its own, the
-   workload can also read the key its application signs people in with.
+   workload can also read the key its application signs people in with. It can also write a data
+   session's object for any application's schema, with a verifier of its own, which gives a
+   sign-in on that schema until the installation's ceiling
+   ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)).
 3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
    them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
    drops the oldest days when its disk fills
@@ -149,8 +162,8 @@ application, without anything in EHOS saying so
   a cluster identity
   ([the operator](../operation/operator-and-cluster-objects.md)).
 - **What it can touch directly.** It reads no secret of the cluster's but those given to its own
-  pods, and nothing in OpenBao. It cannot start a pod, give itself a role in the cluster, run a
-  command in a container, or change an admission policy.
+  pods, and nothing in OpenBao. It cannot start a pod,
+  give itself a role in the cluster, run a command in a container, or change an admission policy.
 - **Where it can connect inside.** The data's namespace and the environments' pods refuse it,
   except through the addresses every caller has, once a new pod's rules are in place
   ([G-23](../../ADR.md#g-23)). A service in the cluster with no rule on what reaches it, the
@@ -179,7 +192,10 @@ writes to OpenBao or adds to the logs.
 
 - **A compromised operator** reads every secret and every database password, and so every
   application's data; it cannot read the key that signs credentials
-  ([the operator](../operation/operator-and-cluster-objects.md)).
+  ([the operator](../operation/operator-and-cluster-objects.md)). When the installation runs
+  events, it holds the keys NATS trusts, so it can read and forge every application's events. In
+  EHOS's namespace it reads only NATS's two Secrets and a copy of the NATS CA, by name
+  (`templates/operator.yaml`, `test/cluster/operator_access_test.exs`).
 - **Two controllers the installation brings**, cert-manager and CloudNativePG's operator, read
   every secret in the cluster, the key that signs credentials included; D-117 counts them as the
   platform ([#579](https://github.com/EmpoweredHouse/eh-os/issues/579)). Of the cluster's service accounts, only they, Kubernetes' own

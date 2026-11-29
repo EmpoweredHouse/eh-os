@@ -33,49 +33,99 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
     struct!(defaults(),
       schema: %{
         openAPIV3Schema:
-          Schema.object(%{
-            type: :object,
-            required: ["type"],
-            properties: %{
-              type: %{
-                type: :string,
-                enum: ["production", "ephemeral"],
-                description: "Production never expires; an ephemeral environment does."
+          Schema.object(
+            %{
+              type: :object,
+              required: ["type"],
+              properties: %{
+                type: %{
+                  type: :string,
+                  enum: ["production", "ephemeral"],
+                  description: "Production never expires; an ephemeral environment does."
+                },
+                quota: %{
+                  type: :object,
+                  maxProperties: 16,
+                  additionalProperties: @quantity,
+                  description:
+                    "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
+                },
+                limits: %{
+                  type: :array,
+                  maxItems: 16,
+                  description:
+                    "The environment's own LimitRange limits, as its quota is given (D-98, D-143).",
+                  items: %{
+                    type: :object,
+                    required: ["type"],
+                    properties: %{
+                      type: %{type: :string, enum: ["Container"]},
+                      defaultRequest: @resources,
+                      default: @resources,
+                      max: @resources,
+                      min: @resources
+                    }
+                  }
+                }
               },
-              quota: %{
-                type: :object,
-                maxProperties: 16,
-                additionalProperties: @quantity,
+              "x-kubernetes-validations": [
+                # D-98: the operator seeds and drops data only where an environment says it is
+                # ephemeral, so the type an environment was made with is the one it keeps.
+                %{
+                  rule: "self.type == oldSelf.type",
+                  message: "An environment's type does not change."
+                }
+              ]
+            },
+            %{
+              eventsAccountBytes: %{
+                type: :integer,
+                format: :int64,
+                minimum: 1,
                 description:
-                  "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
+                  "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
               },
-              limits: %{
+              eventsRevokedUsers: %{
                 type: :array,
-                maxItems: 16,
+                maxItems: 1000,
+                "x-kubernetes-list-type": :atomic,
                 description:
-                  "The environment's own LimitRange limits, as its quota is given (D-98, D-143).",
+                  "The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).",
                 items: %{
                   type: :object,
-                  required: ["type"],
+                  required: ["user", "at"],
                   properties: %{
-                    type: %{type: :string, enum: ["Container"]},
-                    defaultRequest: @resources,
-                    default: @resources,
-                    max: @resources,
-                    min: @resources
+                    user: %{type: :string, maxLength: 64},
+                    at: %{type: :integer, format: :int64, minimum: 0}
+                  }
+                }
+              },
+              eventsStreams: %{
+                type: :array,
+                maxItems: 1024,
+                "x-kubernetes-list-type": :set,
+                description:
+                  "The streams the operator made on the server for events, one for each application that publishes there (D-206).",
+                items: %{type: :string, maxLength: 63}
+              },
+              eventsStreamsLost: %{
+                type: :array,
+                maxItems: 1024,
+                "x-kubernetes-list-type": :map,
+                "x-kubernetes-list-map-keys": ["stream"],
+                description:
+                  "The streams the server lost with its store, which the operator made again, and when it found each so: a person resets those publishers' relays (D-206).",
+                items: %{
+                  type: :object,
+                  required: ["stream", "at"],
+                  properties: %{
+                    stream: %{type: :string, maxLength: 63},
+                    at: %{type: :string, format: :"date-time"}
                   }
                 }
               }
-            },
-            "x-kubernetes-validations": [
-              # D-98: the operator seeds and drops data only where an environment says it is
-              # ephemeral, so the type an environment was made with is the one it keeps.
-              %{
-                rule: "self.type == oldSelf.type",
-                message: "An environment's type does not change."
-              }
-            ]
-          })
+            }
+          )
       },
       subresources: %{status: %{}},
       additionalPrinterColumns: [

@@ -21,7 +21,7 @@ defmodule Ehos.Cluster.LandscapeTest do
   #
   # Both applications are copies of ehos-ledger's image under names of their own, as
   # rollout_test.exs runs it: the image reads only what it is given (D-56). Their documents are
-  # eh-os-contract's `ledger` fixture with its names replaced, so each is a whole domain as a
+  # ehos_contract's `ledger` fixture with its names replaced, so each is a whole domain as a
   # pipeline writes it. The setup does each step in order and keeps what each reader was shown,
   # since 3 to 5 change what the environment holds; each test then asserts what it names. New
   # people and a new environment, `landscape-<run>`, every run; the applications `orders` and
@@ -29,13 +29,13 @@ defmodule Ehos.Cluster.LandscapeTest do
   # which takes it down whole (D-133), so its copies stop holding the `trial` database's
   # connections; one a dead run left expires.
   #
-  # What it needs, as test/cluster/ehosctl_test.exs does (Ehos.Ehosctl): EHOSCTL_RELEASE_TOKEN or
+  # What it needs, as test/cluster/ehosctl_test.exs does (Ehos.Ehosctl): ehosctl's release or
   # EHOSCTL_TEST_BINARY, ehos.localhost resolving to 127.0.0.1, and the pull credential
   # ehos-ledger's image needs.
   #
   # Not async: three deployments roll out, and one waits out its progress deadline. Nothing it
   # prints holds a credential or a password: a failure message reaches CI's log.
-  use Ehos.ClusterCase, async: false
+  use Ehos.ClusterCase, async: false, tier: :cluster_full
 
   import Ehos.Ehosctl
 
@@ -375,7 +375,7 @@ defmodule Ehos.Cluster.LandscapeTest do
       |> put_in(["health", "ready"], "/health/never-ready")
       |> Jason.encode!()
 
-  # eh-os-contract's `ledger` document as the domain `name` writes it, publishing
+  # ehos_contract's `ledger` document as the domain `name` writes it, publishing
   # `<name>.month.booked.v1`.
   defp published(name),
     do: document(name, %{"ledger.month.booked.v1" => "#{name}.month.booked.v1"})

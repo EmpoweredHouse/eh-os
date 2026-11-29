@@ -1,0 +1,201 @@
+defmodule Ehos.FakeJetStream do
+  @moduledoc """
+  An account's JetStream API, held in a process, for tests of the operator's streams and consumers
+  (D-206): `stub/2` makes `Ehos.Operator.Nats.ConnectorMock` open a connection as the account and
+  answer its requests as NATS does, from what the process holds, and records each write. That NATS
+  itself takes the requests is CI's Cluster job's (test/cluster/nats_streams_test.exs).
+  """
+
+  # Test support may reach into anything it sets up for a test.
+  use Boundary, top_level?: true, check: [out: false]
+
+  import ExUnit.Assertions
+
+  alias Ehos.Operator.Nats.ConnectorMock
+
+  @doc """
+  Starts the account holding `streams`, a map of each stream's name to its configuration and the
+  names of its consumers, and stubs the connector with it. Options:
+
+    * `:page` — the most names one answer lists;
+    * `:refuse` — a subject the account answers with an error;
+    * `:max_streams`, `:max_consumers` — the account's limits, past which it refuses to make one;
+    * `:unanswered` — a subject no answer comes to, as when the server stalls;
+    * `:no_jetstream` — nothing answers the account's JetStream API;
+    * `:gone` — streams listed with their consumers, or `:not_found`, that are gone once a pass
+      asks after them;
+    * `:account_jwt` — the account's JWT, which the server's resolver answers the operator's
+      lookup with.
+  """
+  @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
+  def stub(streams, opts \\ []) do
+    held =
+      Map.new(streams, fn {name, {config, consumers}} ->
+        {name, %{config: config, consumers: Map.new(consumers, &{&1, %{}})}}
+      end)
+
+    {:ok, account} =
+      Agent.start_link(fn -> %{streams: held, writes: [], opts: opts} end)
+
+    connection = spawn(fn -> Process.sleep(:infinity) end)
+    test = self()
+
+    Hammox.stub(ConnectorMock, :connect, fn settings ->
+      assert settings.no_responders
+      send(test, {:connected_as, settings.jwt})
+      {:ok, connection}
+    end)
+
+    Hammox.stub(ConnectorMock, :close, fn ^connection -> :ok end)
+
+    Hammox.stub(ConnectorMock, :request, fn
+      ^connection, subject, body, 5_000 ->
+        Agent.get_and_update(account, &answer(&1, subject, IO.iodata_to_binary(body)))
+
+      Ehos.Operator.Nats.Connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
+        {:ok, Keyword.fetch!(opts, :account_jwt)}
+    end)
+
+    account
+  end
+
+  @doc "The writes the account took, in order: `{:create_stream, config}` and the like."
+  @spec writes(pid()) :: [tuple()]
+  def writes(account), do: Agent.get(account, &Enum.reverse(&1.writes))
+
+  @doc "Each stream the account holds, with its configuration and its consumers' configurations."
+  @spec streams(pid()) :: %{String.t() => %{config: map(), consumers: map()}}
+  def streams(account), do: Agent.get(account, & &1.streams)
+
+  defp answer(state, subject, body) do
+    case failure(state, subject) do
+      nil -> handle(String.split(subject, "."), body, state)
+      failure -> {failure, state}
+    end
+  end
+
+  # What the account answers in place of the request, as its options say, or `nil`.
+  defp failure(%{opts: opts} = state, subject) do
+    cond do
+      prefixed?(subject, opts[:unanswered]) ->
+        {:error, :timeout}
+
+      opts[:no_jetstream] ->
+        {:error, :no_responders}
+
+      prefixed?(subject, opts[:refuse]) ->
+        refusal("insufficient resources")
+
+      at_limit?(state, subject, "STREAM", :max_streams) ->
+        refusal("maximum number of streams reached")
+
+      at_limit?(state, subject, "CONSUMER", :max_consumers) ->
+        refusal("maximum consumers limit reached")
+
+      true ->
+        nil
+    end
+  end
+
+  defp prefixed?(_subject, nil), do: false
+  defp prefixed?(subject, prefix), do: String.starts_with?(subject, prefix)
+
+  defp at_limit?(state, subject, kind, limit) do
+    held = if kind == "STREAM", do: map_size(state.streams), else: consumers(state)
+    prefixed?(subject, "$JS.API.#{kind}.CREATE.") and held >= Keyword.get(state.opts, limit, 1024)
+  end
+
+  defp consumers(state),
+    do: state.streams |> Map.values() |> Enum.map(&map_size(&1.consumers)) |> Enum.sum()
+
+  defp refusal(description),
+    do: {:ok, Jason.encode!(%{"error" => %{"code" => 400, "description" => description}})}
+
+  defp handle(["$JS", "API", "STREAM", "NAMES"], body, state),
+    do: page(Map.keys(state.streams) ++ Map.keys(gone(state)), "streams", body, state)
+
+  defp handle(["$JS", "API", "STREAM", "INFO", name], "", state) do
+    case state.streams[name] do
+      nil -> {not_found("stream"), state}
+      %{config: config} -> {json(%{"config" => config}), state}
+    end
+  end
+
+  defp handle(["$JS", "API", "STREAM", "CREATE", name], body, state) do
+    config = Jason.decode!(body)
+    assert config["name"] == name
+    stream = %{config: config, consumers: %{}}
+
+    {json(%{"config" => config}),
+     write(put_in(state.streams[name], stream), {:create_stream, config})}
+  end
+
+  defp handle(["$JS", "API", "STREAM", "UPDATE", name], body, state) do
+    config = Jason.decode!(body)
+
+    {json(%{"config" => config}),
+     write(put_in(state.streams[name].config, config), {:update_stream, config})}
+  end
+
+  defp handle(["$JS", "API", "STREAM", "DELETE", name], "", state) do
+    case state.streams[name] do
+      nil ->
+        {not_found("stream"), state}
+
+      _ ->
+        {json(%{"success" => true}),
+         write(%{state | streams: Map.delete(state.streams, name)}, {:delete_stream, name})}
+    end
+  end
+
+  defp handle(["$JS", "API", "CONSUMER", "NAMES", stream], body, state) do
+    case state.streams[stream] do
+      nil -> gone_consumers(gone(state)[stream], body, state)
+      %{consumers: consumers} -> page(Map.keys(consumers), "consumers", body, state)
+    end
+  end
+
+  defp handle(["$JS", "API", "CONSUMER", "CREATE", stream, name], body, state) do
+    %{"stream_name" => ^stream, "config" => config, "action" => "create"} = Jason.decode!(body)
+    assert config["durable_name"] == name
+
+    {json(%{"name" => name}),
+     write(
+       put_in(state.streams[stream].consumers[name], config),
+       {:create_consumer, stream, config}
+     )}
+  end
+
+  defp handle(["$JS", "API", "CONSUMER", "DELETE", stream, name], "", state) do
+    {json(%{"success" => true}),
+     write(
+       update_in(state.streams[stream].consumers, &Map.delete(&1, name)),
+       {:delete_consumer, stream, name}
+     )}
+  end
+
+  defp page(names, key, body, state) do
+    %{"offset" => offset} = Jason.decode!(body)
+    size = state.opts[:page] || 1024
+    names = Enum.sort(names)
+
+    {json(%{
+       key => Enum.slice(names, offset, size),
+       "total" => length(names),
+       "offset" => offset
+     }), state}
+  end
+
+  defp gone(state), do: Keyword.get(state.opts, :gone, %{})
+
+  # A stream gone before its consumers are listed is not found.
+  defp gone_consumers(:not_found, _body, state), do: {not_found("stream"), state}
+  defp gone_consumers(names, body, state), do: page(names, "consumers", body, state)
+
+  defp write(state, write), do: %{state | writes: [write | state.writes]}
+
+  defp json(reply), do: {:ok, Jason.encode!(reply)}
+
+  defp not_found(what),
+    do: {:ok, Jason.encode!(%{"error" => %{"code" => 404, "description" => "#{what} not found"}})}
+end

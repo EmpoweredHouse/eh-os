@@ -67,18 +67,32 @@ defmodule Ehos.Operator.EnvironmentTest do
 
   defp labels(manifest), do: manifest["metadata"]["labels"]
 
+  # D-172: the uid of the EhosEnvironment a namespace is made for.
+  @uid "e7a0c2d4-0000-4000-8000-000000000000"
+
   describe "the namespace" do
-    test "is ehos-env-<name>, labelled as the operator's and the environment's" do
-      namespace = Environment.namespace("production")
+    test "is ehos-env-<name>, labelled as the operator's, the environment's, its object's and its type" do
+      namespace = Environment.namespace("production", @uid, "production")
 
       assert namespace["metadata"]["name"] == "ehos-env-production"
-      assert labels(namespace)["app.kubernetes.io/managed-by"] == "ehos-operator"
-      assert labels(namespace)["ehos.empowered.house/environment"] == "production"
+
+      assert Map.reject(labels(namespace), fn {label, _} -> label =~ "pod-security" end) == %{
+               "app.kubernetes.io/managed-by" => "ehos-operator",
+               "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/environment-uid" => @uid,
+               "ehos.empowered.house/environment-type" => "production"
+             }
+
+      # D-174: an ephemeral environment's says so, which lets the operator delete it on its own.
+      assert labels(Environment.namespace("trial", @uid, "ephemeral"))[
+               "ehos.empowered.house/environment-type"
+             ] == "ephemeral"
     end
 
     test "enforces, audits and warns Pod Security restricted, and names no version" do
       pod_security =
-        for {"pod-security.kubernetes.io/" <> mode, level} <- labels(Environment.namespace("p")),
+        for {"pod-security.kubernetes.io/" <> mode, level} <-
+              labels(Environment.namespace("p", @uid, "ephemeral")),
             into: %{},
             do: {mode, level}
 
@@ -90,7 +104,7 @@ defmodule Ehos.Operator.EnvironmentTest do
     end
 
     test "is recognised as the operator's only for the environment it was made for" do
-      namespace = Environment.namespace("production")
+      namespace = Environment.namespace("production", @uid, "production")
 
       assert Environment.ours?(namespace, "production")
       refute Environment.ours?(namespace, "staging")
@@ -100,6 +114,28 @@ defmodule Ehos.Operator.EnvironmentTest do
                put_in(namespace, ["metadata", "labels", "app.kubernetes.io/managed-by"], "Helm"),
                "production"
              )
+    end
+
+    @tag evidence: "D-172"
+    test "is its object's only, not another's of the same name" do
+      namespace = Environment.namespace("production", @uid, "production")
+
+      assert Environment.ours?(namespace, "production", @uid)
+      refute Environment.ours?(namespace, "production", "another-uid")
+      refute Environment.ours?(namespace, "staging", @uid)
+    end
+
+    @tag evidence: "D-172"
+    test "made before the uid label, is the environment's by its name" do
+      namespace =
+        update_in(
+          Environment.namespace("production", @uid, "production"),
+          ["metadata", "labels"],
+          &Map.delete(&1, "ehos.empowered.house/environment-uid")
+        )
+
+      assert Environment.ours?(namespace, "production", @uid)
+      assert Environment.ours?(namespace, "production", "another-uid")
     end
   end
 
@@ -176,9 +212,49 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert deny == %{"podSelector" => %{}, "policyTypes" => ["Ingress", "Egress"]}
 
       same = by_name[{"NetworkPolicy", "ehos-allow-same-namespace"}]["spec"]
-      assert same["podSelector"] == %{}
-      assert same["ingress"] == [%{"from" => [%{"podSelector" => %{}}]}]
-      assert same["egress"] == [%{"to" => [%{"podSelector" => %{}}]}]
+
+      assert same == %{
+               "podSelector" => %{
+                 "matchExpressions" => [
+                   %{
+                     "key" => "ehos.empowered.house/kind",
+                     "operator" => "NotIn",
+                     "values" => ["service"]
+                   }
+                 ]
+               },
+               "policyTypes" => ["Ingress", "Egress"],
+               "ingress" => [%{"from" => [%{"podSelector" => %{}}]}],
+               "egress" => [%{"to" => [%{"podSelector" => %{}}]}]
+             }
+    end
+
+    # D-175: a utility service's pods open no connection to the environment's pods, and no rule of
+    # the environment admits any pod to them: only a service agreement's rule does
+    # (Ehos.Operator.Workload.callers_policy/1). No rule that selects them admits anything out but
+    # DNS, the ingress controller and the collector, which select every pod.
+    test "admit no pod to a utility service's pods, and let them send the namespace nothing", %{
+      contents: contents,
+      by_name: by_name
+    } do
+      refute Map.has_key?(by_name, {"NetworkPolicy", "ehos-admit-same-namespace-to-services"})
+
+      from_the_namespace =
+        for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
+            _rule <- Map.get(spec, "ingress", []),
+            do: spec["podSelector"]
+
+      assert from_the_namespace == [same_namespace_selector()]
+
+      to_the_namespace =
+        for %{"kind" => "NetworkPolicy", "spec" => spec} <- contents,
+            rule <- Map.get(spec, "egress", []),
+            peer <- rule["to"],
+            not Map.has_key?(peer, "namespaceSelector"),
+            do: spec["podSelector"]
+
+      assert to_the_namespace == [same_namespace_selector()]
+      assert Environment.retired_policies() == ["ehos-admit-same-namespace-to-services"]
     end
 
     test "allow egress to DNS and to the ingress controller's TLS port, and nowhere else", %{
@@ -384,6 +460,30 @@ defmodule Ehos.Operator.EnvironmentTest do
                 "the environment settings' telemetry.traces is missing or not true or false"}
     end
 
+    test "read the server for events, and none when the chart names none (D-206)" do
+      assert settings().events == nil
+
+      server = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{"app.kubernetes.io/component" => "nats"},
+        "ports" => [%{"port" => 4222, "protocol" => "TCP"}]
+      }
+
+      read = fn events ->
+        @settings_json
+        |> Jason.decode!()
+        |> Map.put("events", events)
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{events: ^server}} = read.(server)
+      assert {:ok, %Environment{events: nil}} = read.(nil)
+
+      assert read.(Map.delete(server, "podLabels")) ==
+               {:error, "the environment settings' events.podLabels is missing or not an object"}
+    end
+
     test "are read from the chart's JSON" do
       settings = settings()
 
@@ -398,6 +498,99 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.pull_credential == nil
       assert settings.sign_in_limits == %{absolute: 43_200, idle: 3_600}
       assert settings.tmp_size_limit == "512Mi"
+      # D-116: eight hours from a chart that says nothing.
+      assert settings.data_session_max_ttl == 28_800
+      # D-170: no database outside the installation from a chart before the list.
+      assert settings.external_resources == %{}
+    end
+
+    # D-170: the operator takes a resource's provider and where it is from the chart alone.
+    test "read the databases outside the installation by name, and refuse a wrong entry" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      entry = %{
+        "name" => "billing",
+        "version" => 17,
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps",
+        "addressRanges" => ["10.20.0.0/24"],
+        "managingRoleSecret" => "billing-managing-role",
+        "administratorRole" => ""
+      }
+
+      assert {:ok, %{external_resources: external}} =
+               read.(Map.put(base, "externalResources", [entry]))
+
+      assert external == %{
+               "billing" => %{
+                 version: 17,
+                 host: "billing-db.example.com",
+                 port: 5432,
+                 database: "apps",
+                 address_ranges: ["10.20.0.0/24"],
+                 managing_role_secret: "billing-managing-role",
+                 administrator_role: nil,
+                 gone: false
+               }
+             }
+
+      # D-192: the administrator marks a database gone for good.
+      assert {:ok, %{external_resources: %{"billing" => %{gone: true}}}} =
+               read.(Map.put(base, "externalResources", [Map.put(entry, "gone", true)]))
+
+      assert {:ok, %{external_resources: %{"billing" => %{gone: false}}}} =
+               read.(Map.put(base, "externalResources", [Map.put(entry, "gone", nil)]))
+
+      assert {:ok,
+              %{external_resources: %{"billing" => %{administrator_role: "alice@example.com"}}}} =
+               read.(
+                 Map.put(base, "externalResources", [
+                   Map.put(entry, "administratorRole", "alice@example.com")
+                 ])
+               )
+
+      for {list, message} <- [
+            {[entry, entry], "externalResources lists billing twice"},
+            {[Map.delete(entry, "host")], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "addressRanges", [])], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "port", 0)], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "gone", "yes")], "externalResources has an entry that lacks"},
+            {%{}, "externalResources is not a list"}
+          ] do
+        assert {:error, reason} = read.(Map.put(base, "externalResources", list))
+        assert reason =~ message
+      end
+    end
+
+    # D-170: what a pod of EHOS's image in ehos-data pulls with, as the keeper does.
+    test "read the pull credentials of ehos-data, none from a chart before them" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      assert {:ok, %{data_pull_secrets: []}} = read.(base)
+
+      assert {:ok, %{data_pull_secrets: ["ehos-pull-credential"]}} =
+               read.(Map.put(base, "dataPullSecrets", ["ehos-pull-credential"]))
+
+      for wrong <- [[""], "ehos-pull-credential", [1]] do
+        assert {:error, reason} = read.(Map.put(base, "dataPullSecrets", wrong))
+        assert reason =~ "dataPullSecrets is not a list of names"
+      end
+    end
+
+    test "read the longest a database session lasts, and refuse one above eight hours" do
+      base = Jason.decode!(@settings_json)
+      read = &Environment.settings(Jason.encode!(&1), {"ns", "sa"}, "role", @image)
+
+      assert {:ok, %{data_session_max_ttl: 7_200}} =
+               read.(Map.put(base, "dataSessionMaxTtl", 7_200))
+
+      for ttl <- [0, 28_801, "8h"] do
+        assert {:error, reason} = read.(Map.put(base, "dataSessionMaxTtl", ttl))
+        assert reason =~ "dataSessionMaxTtl is not a number of seconds from 1 to 28800"
+      end
     end
 
     test "are refused, saying why, when a key is missing or of the wrong kind" do
@@ -506,5 +699,13 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert labels(secret)["app.kubernetes.io/managed-by"] == "ehos-operator"
       assert Base.decode64!(secret["data"][".dockerconfigjson"]) == document
     end
+  end
+
+  defp same_namespace_selector do
+    %{
+      "matchExpressions" => [
+        %{"key" => "ehos.empowered.house/kind", "operator" => "NotIn", "values" => ["service"]}
+      ]
+    }
   end
 end

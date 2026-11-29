@@ -68,14 +68,20 @@ defmodule Ehos.Principals do
 
   @doc """
   The newest rows whose actor is `scope`'s person or an agent they own (D-82), each labelled
-  (`Ehos.Audit.list_events_by/3`): what was done in their name, read with no capability. Empty for
-  a scope with no person.
+  (`Ehos.Audit.list_events_by/3`): what was done in their name, read with no capability. A refused
+  row names its application and environment only where the person may open the application.
+  Empty for a scope with no person.
   """
   @spec list_own_events(Scope.t() | nil, keyword()) :: [Audit.listed()]
   def list_own_events(scope, opts \\ [])
 
-  def list_own_events(%Scope{person: %Person{id: person_id}}, opts),
-    do: Audit.list_events_by([person_id | Agents.owned_ids(person_id)], &labels/1, opts)
+  def list_own_events(%Scope{person: %Person{id: person_id} = person}, opts),
+    do:
+      Audit.list_events_by(
+        [person_id | Agents.owned_ids(person_id)],
+        &labels/1,
+        Keyword.put(opts, :shown_to, person)
+      )
 
   def list_own_events(_scope, _opts), do: []
 end

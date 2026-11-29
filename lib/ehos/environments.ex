@@ -42,6 +42,7 @@ defmodule Ehos.Environments do
       TemplateBinding,
       TemplatePeopleAgreement,
       TemplateRoleEntry,
+      TemplateServiceEntry,
       Templates
     ]
 
@@ -586,6 +587,21 @@ defmodule Ehos.Environments do
   def with_application_and_template([_ | _] = environments) do
     [_ | _] = Repo.preload(environments, [:application, :template])
   end
+
+  @doc """
+  What a person named for an environment, as a record of a decision keeps it: the environment's
+  name when `given` is the id of one not removed, and `given` as it came otherwise
+  (`Ehos.Applications.as_named/1`, #1689).
+  """
+  @spec as_named(term()) :: term()
+  def as_named(given) when is_binary(given) and byte_size(given) == 36 do
+    case get_environment(given) do
+      %Environment{name: name} -> name
+      nil -> given
+    end
+  end
+
+  def as_named(given), do: given
 
   @doc """
   Gets the environment with this id, or nil, also when the id is not a UUID or the environment is

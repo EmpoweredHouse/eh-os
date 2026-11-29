@@ -34,19 +34,466 @@ defmodule Ehos.CITest do
         do: refute(jobs[job]["if"] =~ "outputs.architecture")
   end
 
-  # The patterns in `read_by_tests` and `architecture`, each a plain path or one brace pattern of
-  # two or more: picomatch expands no brace without a comma, and with `predicate-quantifier:
-  # every` a file must match each pattern of a filter, so a filter holds one.
-  defp listed_globs(names) do
-    %{"jobs" => %{"changes" => %{"steps" => [%{"with" => %{"filters" => filters}}]}}} =
-      YamlElixir.read_from_file!(@workflow)
+  # D-176: a pull request that touches what Cluster installs or runs waits for Cluster, and its
+  # merge starts Cluster on main. The filter, the push that starts it and the rule a person reads
+  # name one list.
+  test "the paths a pull request waits for Cluster on are the paths whose merge starts Cluster on main" do
+    %{"on" => %{"push" => %{"paths" => on_main}}} =
+      YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
 
+    contributing = File.read!("CONTRIBUTING.md")
+
+    assert Enum.sort(filter_paths(~w(cluster))) == Enum.sort(on_main)
+    assert Enum.reject(on_main, &(contributing =~ "`#{String.trim_trailing(&1, "**")}`")) == []
+  end
+
+  # D-176: `main` requires the commit status `Cluster gate`. A job of that name would pass the
+  # requirement on its own, and a gate that needed Cluster would hold every change of code.
+  test "the Cluster gate is a status that opens without Cluster and closes with its result" do
+    %{"jobs" => jobs} = YamlElixir.read_from_file!(@workflow)
+
+    assert jobs["cluster-gate-opens"]["needs"] == "changes"
+
+    assert jobs["cluster-gate-closes"]["needs"] ==
+             ~w(changes cluster-gate-opens cluster-plan cluster)
+
+    assert steps_run(jobs["cluster-gate-opens"]) =~
+             ~s(if [[ "$FILTER" == success && "$TOUCHES" == false && "$FULL" != true ]]; then\n  state=success)
+
+    for clause <- [
+          "needs.cluster.result != 'skipped'",
+          "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'",
+          # D-183: a labelled pull request runs every tier, and its gate waits for them.
+          "|| contains(github.event.pull_request.labels.*.name, 'cluster-full')"
+        ],
+        do: assert(jobs["cluster-gate-closes"]["if"] =~ clause)
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(jobs[job]["if"] =~ "github.base_ref == 'main'")
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(steps_run(jobs[job]) =~ "context='Cluster gate'")
+
+    assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
+  end
+
+  # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
+  # timeout and runs one module at a time.
+  test "every cluster shard reports its slowest modules and keeps its timeouts" do
+    %{"jobs" => %{"cluster" => %{"steps" => steps}}} = YamlElixir.read_from_file!(@workflow)
+
+    assert [run] = for(%{"run" => run} <- steps, run =~ "mix test", do: run)
+    assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
+    assert run =~ ~s(--only "$ONLY")
+    refute run =~ ~r/--slowest|--trace/
+  end
+
+  # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
+  # tier, and the tiers are the tags a cluster test module may carry (test/ehos/cluster_tiers_test.exs).
+  test "the full run has a shard for every tier, and a pull request's run the core alone" do
+    plan = steps_run(jobs()["cluster-plan"])
+
+    assert shard_tags(plan, "core") == ["cluster"]
+
+    other_tiers = for tier <- Ehos.ClusterCase.tiers() -- [:cluster], do: to_string(tier)
+
+    assert Enum.sort(shard_tags(plan, "tiers")) ==
+             Enum.sort(["public_certificates" | other_tiers])
+
+    assert plan =~
+             ~S{if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then shards=$full; fi}
+
+    assert plan =~ ~s(if [[ "$FULL" == true ]]; then shards=$full; fi)
+
+    assert jobs()["cluster"]["strategy"]["matrix"]["include"] =~
+             "needs.cluster-plan.outputs.shards"
+
+    assert jobs()["cluster"]["strategy"]["fail-fast"] == false
+  end
+
+  test "the full run starts each night, by hand with full, or on a pull request labelled cluster-full" do
+    %{"on" => on} = YamlElixir.read_from_file!(@workflow)
+
+    assert [%{"cron" => _}] = on["schedule"]
+    # A label starts no run of its own: one would make each job's check run again, skipped, and
+    # hide a failed one on the pull request's page. A labelled pull request's next push runs it.
+    refute "labeled" in on["pull_request"]["types"]
+
+    assert Map.keys(on["workflow_dispatch"]["inputs"]) |> Enum.sort() ==
+             ~w(cluster_only commit full)
+
+    assert jobs()["cluster"]["if"] =~
+             ~r/\(github.event_name == 'workflow_dispatch' \|\| github.event_name == 'schedule'\)\s+&& github.ref == 'refs\/heads\/main'/
+
+    assert steps_run(jobs()["cluster-plan"]) =~
+             ~S(if [[ "$FULL" != true || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]])
+  end
+
+  # D-183: the schedule is for Cluster alone, and a full run by hand has a group of its own.
+  test "the schedule starts no job but the cluster's" do
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
+
+    for {name, job} <- jobs(), name not in cluster_jobs do
+      assert job["if"] =~ "github.event_name != 'schedule'" or
+               job["if"] =~ ~r/github.event_name == 'pull_request'/,
+             "#{name} runs on the schedule"
+    end
+
+    %{"concurrency" => concurrency} = YamlElixir.read_from_file!(@workflow)
+    assert concurrency["group"] =~ "inputs.commit || github.sha"
+  end
+
+  # D-200: Cluster on a pull request costs most of CI's minutes, so it runs only where the gate
+  # reads its result.
+  test "Cluster runs on a pull request on the condition the Cluster gate waits on" do
+    cluster = jobs()["cluster"]["if"]
+
+    assert cluster =~
+             "needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'"
+
+    assert cluster =~
+             ~r/needs.changes.outputs.code == 'true'\s+&& contains\(github.event.pull_request.labels.\*.name, 'cluster-full'\)/
+
+    refute cluster =~ ~r/needs.changes.outputs.code == 'true'\)/
+
+    assert jobs()["cluster-gate-opens"]["steps"] |> hd() |> get_in(["env", "FULL"]) =~
+             "contains(github.event.pull_request.labels.*.name, 'cluster-full') && needs.changes.outputs.code == 'true'"
+  end
+
+  # D-200: a push of prose alone runs no code job but Check, for docs/. It is compared with the
+  # newest commit before it that a push run passed, since GitHub replaces a pending run and its
+  # push would otherwise go unchecked.
+  test "a push to main runs the code jobs only when it changes code since the last run that passed" do
+    changes = jobs()["changes"]
+    [checkout, base, filter] = changes["steps"]
+
+    assert changes["if"] == "github.event_name == 'pull_request' || github.event_name == 'push'"
+    assert checkout["if"] == "github.event_name == 'push'"
+
+    assert checkout["with"] == %{
+             "fetch-depth" => 0,
+             "filter" => "blob:none",
+             "persist-credentials" => false
+           }
+
+    assert base["if"] == "github.event_name == 'push'"
+    assert base["run"] =~ "actions/workflows/ci.yml/runs?branch=main&event=push&status=success"
+    # A rerun of an older run takes a commit before its own, never a later one.
+    assert base["run"] =~ ~s("$sha" != "$GITHUB_SHA")
+    assert base["run"] =~ ~s(git merge-base --is-ancestor "$sha" "$GITHUB_SHA")
+    # A failed request stops the step with gh's own error, not as "no run passed".
+    assert base["run"] =~ ~s(passed=$(gh api)
+
+    assert base["run"] =~
+             ~s(echo "::error::No push run of CI passed on a commit before $GITHUB_SHA"\nexit 1)
+
+    assert filter["with"]["base"] == "${{ steps.base.outputs.sha }}"
+
+    for job <- ~w(check conformance image) do
+      assert jobs()[job]["needs"] == "changes"
+
+      assert jobs()[job]["if"] =~
+               "needs.changes.result != 'success' || needs.changes.outputs.code == 'true'"
+
+      refute jobs()[job]["if"] =~ "'push'"
+    end
+  end
+
+  # D-200: the run after a merge tests Cluster, which the push did not run; the push ran the rest.
+  test "a run for Cluster alone, or a full run, runs no job but Cluster's" do
+    %{"jobs" => %{"start" => %{"steps" => [start]}}} =
+      YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
+
+    assert start["run"] == "gh workflow run ci.yml --ref main -f cluster_only=true"
+
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
+    on_their_own_events = ~w(changes cluster-gate-opens cluster-gate-closes)
+
+    for {name, job} <- jobs(), name not in (cluster_jobs ++ on_their_own_events) do
+      assert job["if"] =~ "!(inputs.cluster_only || inputs.full)",
+             "#{name} runs for Cluster alone"
+    end
+
+    assert jobs()["publish"]["needs"] == "image"
+    assert jobs()["publish-index"]["needs"] == "publish"
+    refute jobs()["changes"]["if"] =~ "workflow_dispatch"
+
+    for job <- ~w(cluster-gate-opens cluster-gate-closes),
+        do: assert(jobs()[job]["if"] =~ "github.event_name == 'pull_request'")
+  end
+
+  # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
+  test "the core runs in two shards" do
+    [json] =
+      Regex.run(~r/^\s*core='(\[.*?\])'/ms, steps_run(jobs()["cluster-plan"]),
+        capture: :all_but_first
+      )
+
+    assert json |> JSON.decode!() |> Enum.map(&{&1["partition"], &1["partitions"]}) ==
+             [{"1", "2"}, {"2", "2"}]
+  end
+
+  # D-200: EHOS's own applications compile from nothing in every job, so a cache hides none of
+  # their warnings.
+  test "a cache of _build holds the dependencies' build, never EHOS's own applications" do
+    # actions/cache archives a directory it is given whole, whatever a `!` pattern removes below it:
+    # each directory under lib/ is listed on its own, so the exclusions apply.
+    builds =
+      for {name, job} <- jobs(),
+          Map.has_key?(job, "steps"),
+          paths <- cache_paths(job),
+          lib <- Enum.filter(paths, &String.contains?(&1, "/lib")),
+          not String.starts_with?(lib, "!"),
+          do:
+            {name, lib,
+             Enum.filter(paths, &String.starts_with?(&1, "!" <> String.trim_trailing(lib, "*")))}
+
+    assert Enum.sort(builds) == [
+             {"check", "_build/test/lib/*", ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
+             {"check", "tools/ehos_dev/_build/test/lib/*",
+              ~w(!tools/ehos_dev/_build/test/lib/ehos_dev)},
+             {"cluster", "_build/test/lib/*",
+              ~w(!_build/test/lib/ehos !_build/test/lib/ehos_dev)},
+             {"conformance", "_build/conformance/lib/*",
+              ~w(!_build/conformance/lib/ehos !_build/conformance/lib/ehos_dev)}
+           ]
+  end
+
+  test "a release stops unless every tier of the cluster tests passed on its commit" do
+    %{"jobs" => %{"package" => package}} =
+      YamlElixir.read_from_file!(".github/workflows/release.yml")
+
+    check =
+      Enum.find(
+        package["steps"],
+        &(&1["name"] == "Every tier of the cluster tests passed on the commit")
+      )
+
+    assert package["permissions"]["actions"] == "read"
+    assert check["run"] =~ ~s(.event == \\"schedule\\")
+    assert check["run"] =~ ~s(.path == \\".github/workflows/ci.yml\\")
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$COMMIT" "$head")
+    assert check["env"]["EVERY_SHARD_PASSED"] =~ ~s{all(.conclusion == "success")}
+    assert check["run"] =~ ~s(--jq "$EVERY_SHARD_PASSED")
+
+    # The night is skipped on the same test the release passes.
+    [plan] = jobs()["cluster-plan"]["steps"]
+    assert plan["env"]["EVERY_SHARD_PASSED"] == check["env"]["EVERY_SHARD_PASSED"]
+    refute check["run"] =~ "pull_request"
+  end
+
+  # D-197: a branch's copy of this workflow is refused the environment that holds the App's key, so
+  # it may run on a dispatch alone, in that environment alone, and must run no code it checks out.
+  test "the CI token workflow mints only on a dispatch from main, in ci-app, and checks nothing out" do
+    %{"on" => on, "permissions" => permissions, "jobs" => jobs} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    assert Map.keys(on) == ["workflow_dispatch"]
+    assert permissions == %{}
+
+    assert [{"mint", job}] = Map.to_list(jobs)
+    assert job["environment"] == "ci-app"
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["permissions"] == %{}
+
+    assert job["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/create-github-app-token actions/upload-artifact)
+
+    [token] = Enum.filter(job["steps"], &(&1["id"] == "token"))
+
+    assert token["with"] == %{
+             "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
+             "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
+             "owner" => "${{ github.repository_owner }}",
+             "repositories" => "${{ steps.request.outputs.repositories }}",
+             "permission-contents" => "read",
+             "skip-token-revoke" => "true"
+           }
+  end
+
+  # D-197 (#1394): a branch runs its own copy of every workflow, with the repository's secrets, and
+  # the environment refuses its copy of ci-token.yml alone, so no other workflow names the App's key
+  # or mints with it. This holds against a mistake: `toJSON(secrets)` or `secrets: inherit` passes
+  # it while the key is still a secret of the repository.
+  test "no workflow or action but the CI token workflow names the CI App's key or mints a token" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ ~r/EHOS_CI_APP_|create-github-app-token/,
+          do: file
+
+    assert naming == [".github/workflows/ci-token.yml"]
+  end
+
+  # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
+  # workflow only while no other names it. GitHub reads an environment's name in any case. This
+  # holds against a mistake: a name built by an expression passes it.
+  test "no workflow or action but the CI token workflow names the ci-app environment" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ ~r/ci-app/i,
+          do: file
+
+    assert naming == [".github/workflows/ci-token.yml"]
+  end
+
+  @tag :tmp_dir
+  test "the CI token workflow mints for ehos-ledger alone", %{tmp_dir: tmp_dir} do
+    public_key = rsa_public_key(3072)
+
+    assert check_request(tmp_dir, "ehos-ledger", public_key) == {0, "repositories=ehos-ledger"}
+
+    for refused <- [
+          "ehos-ledger\nrepositories=eh-os",
+          "ehos-ledger,eh-os",
+          "ehos-ledger,",
+          "ehos-ledger,ehos-tools",
+          "ehos-tools",
+          "ehos_contract",
+          "eh-os",
+          ""
+        ] do
+      assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
+    end
+
+    assert check_request(tmp_dir, "ehos-ledger", rsa_public_key(2048)) == {1, nil}
+  end
+
+  # Runs the workflow's own check of a request and answers its exit status and the repositories it
+  # passed on to the token's step.
+  defp check_request(tmp_dir, repositories, public_key) do
+    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    [%{"run" => script}] = Enum.filter(steps, &(&1["id"] == "request"))
+    output = Path.join(tmp_dir, "output")
+    File.write!(output, "")
+    event = Path.join(tmp_dir, "event.json")
+    File.write!(event, JSON.encode!(%{inputs: %{public_key: Base.encode64(public_key)}}))
+
+    {_log, status} =
+      System.cmd("bash", ["-c", script],
+        env: [
+          {"REQUEST", String.duplicate("a1", 16)},
+          {"REPOSITORIES", repositories},
+          {"GITHUB_EVENT_PATH", event},
+          {"RUNNER_TEMP", tmp_dir},
+          {"GITHUB_OUTPUT", output}
+        ],
+        stderr_to_stdout: true
+      )
+
+    passed =
+      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^repositories=/))
+
+    {status, passed}
+  end
+
+  # D-197: an installation token is longer than RSA-OAEP takes in one block, which failed every
+  # mint on main. The workflow's own step encrypts a long one, and the request's key reads it back.
+  @tag :tmp_dir
+  test "the CI token workflow encrypts a token of any length to the request's key", %{
+    tmp_dir: tmp_dir
+  } do
+    private_key = :public_key.generate_key({:rsa, 3072, 65_537})
+    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} = private_key
+
+    entry =
+      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+
+    File.write!(Path.join(tmp_dir, "public.pem"), :public_key.pem_encode([entry]))
+    File.mkdir_p!(Path.join(tmp_dir, "out"))
+    token = "ghs_" <> String.duplicate("aB3._-", 200)
+
+    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    [%{"run" => script}] =
+      Enum.filter(steps, &(&1["name"] == "Encrypt the token to the request's key"))
+
+    {log, 0} =
+      System.cmd("bash", ["-c", script],
+        env: [{"TOKEN", token}, {"DIR", tmp_dir}],
+        stderr_to_stdout: true
+      )
+
+    refute log =~ token
+    assert File.ls!(Path.join(tmp_dir, "out")) |> Enum.sort() == ["key.bin", "token.enc"]
+
+    secret =
+      tmp_dir
+      |> Path.join("out/key.bin")
+      |> File.read!()
+      |> :public_key.decrypt_private(private_key,
+        rsa_padding: :rsa_pkcs1_oaep_padding,
+        rsa_oaep_md: :sha256
+      )
+
+    <<key::binary-size(64), iv::binary-size(32)>> = secret
+
+    decrypted =
+      :crypto.crypto_one_time(
+        :aes_256_cbc,
+        Base.decode16!(key, case: :lower),
+        Base.decode16!(iv, case: :lower),
+        File.read!(Path.join(tmp_dir, "out/token.enc")),
+        encrypt: false,
+        padding: :pkcs_padding
+      )
+
+    assert decrypted == token
+  end
+
+  defp rsa_public_key(bits) do
+    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
+      :public_key.generate_key({:rsa, bits, 65_537})
+
+    entry =
+      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
+
+    :public_key.pem_encode([entry])
+  end
+
+  defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd()
+  defp action(_step), do: nil
+
+  defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
+
+  defp shard_tags(plan, variable) do
+    [json] = Regex.run(~r/^\s*#{variable}='(\[.*?\])'/ms, plan, capture: :all_but_first)
+    json |> JSON.decode!() |> Enum.map(& &1["only"]) |> Enum.uniq()
+  end
+
+  defp filter_step, do: Enum.find(jobs()["changes"]["steps"], &(&1["id"] == "filter"))
+
+  defp cache_paths(%{"steps" => steps}) do
+    for %{"with" => %{"path" => paths}} = step <- steps,
+        action(step) == "actions/cache",
+        paths =~ "_build/",
+        do: String.split(paths, "\n", trim: true)
+  end
+
+  defp steps_run(%{"steps" => steps}), do: Enum.map_join(steps, "\n", &Map.get(&1, "run", ""))
+
+  defp job_names do
+    for file <- Path.wildcard(".github/workflows/*.{yml,yaml}"),
+        {_id, job} <- YamlElixir.read_from_file!(file)["jobs"],
+        do: job["name"]
+  end
+
+  # The patterns in `read_by_tests`, `architecture` and `cluster`, each a plain path or one brace
+  # pattern of two or more: picomatch expands no brace without a comma, and with
+  # `predicate-quantifier: every` a file must match each pattern of a filter, so a filter holds one.
+  defp listed_globs(names), do: names |> filter_paths() |> Enum.map(&glob/1)
+
+  defp filter_paths(names) do
+    %{"with" => %{"filters" => filters}} = filter_step()
     filters = YamlElixir.read_from_string!(filters)
 
     for name <- names,
         pattern <- Map.fetch!(filters, name),
         path <- expand(pattern),
-        do: glob(path)
+        do: path
   end
 
   defp expand(pattern) do

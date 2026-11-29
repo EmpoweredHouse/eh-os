@@ -3,7 +3,7 @@
 One application, from the inside: what kind of workload it is, what it owns, what it is given when it
 starts, how a command runs in it, and how it is reached.
 
-An application is the company's own software, built from its contract with eh-os-contract and
+An application is the company's own software, built from its contract with ehos_contract and
 deployed by EHOS. It owns a schema in each environment and keeps its own log of what happened. What it
 needs is given when it starts, and EHOS's public keys are fetched at start and every five minutes, the last set kept, so a running
 application checks calls without EHOS; signing in and renewing a credential still need it. It decides every call itself,
@@ -37,7 +37,9 @@ what it logs, and never reads its database or decides its calls.
   [what it owns](application/ownership-and-schema.md)).
 - **Anyone who can reach the installation.** Every public entry is open to them, and an application
   is the only thing that refuses a call ([reachability](application/reachability.md)).
-- **Its neighbours.** Within an environment every workload reaches every other on the network, and
+- **Its neighbours.** Within an environment every workload reaches every other on the network, but
+  for a utility service, which opens no connection to the others and is reached only by the
+  applications whose service agreement holds, and
   applications on one database instance can stall each other ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 - **A copied credential**, honoured until it expires, and a copied session, honoured until the
   sign-in ends at EHOS, seen at the next renewal, or after the installation's absolute limit,
@@ -49,7 +51,7 @@ what it logs, and never reads its database or decides its calls.
 
 | Concept | Maturity |
 | --- | --- |
-| [Kinds of workload](application/workload-kinds.md) | Decided |
+| [Kinds of workload](application/workload-kinds.md) | Built |
 | [What a workload owns, and its schema](application/ownership-and-schema.md) | Built |
 | [How a command runs](application/how-a-command-runs.md) | Built |
 | [What a workload is given at start](application/given-at-start.md) | Built |
@@ -62,7 +64,7 @@ falls short of a concept, or departs from it as a record allows, its page says h
 
 ## Where the rest is
 
-- The engine and its language: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- The engine and its language: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 - What a workload asks for: [`ehos.yaml`](operation/ehos-yaml.md).
 - The application template: [the application template](platform/application-template.md).
 - How applications talk to each other: [The system of applications](system.md).

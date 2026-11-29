@@ -252,6 +252,46 @@ defmodule EhosWeb.DeployLiveTest do
     assert view |> element("#deploy-compute") |> render() =~ "It does not fit the quota of"
   end
 
+  # D-175: the review shows the utility services a deployment asks for, and a utility service's
+  # own manifest, which offers nothing, is previewed and may be deployed (#1599).
+  @tag evidence: "D-175"
+  test "shows the utility services asked for, and previews a utility service", c do
+    asking =
+      v2()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v9", "ehos_yaml" => "ehos.yaml/v8"})
+      |> put_in(["needs", "services"], [%{"name" => "stamps"}, %{"name" => "invoice-pdf"}])
+      |> Jason.encode!()
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: asking})
+
+    assert view |> element("#deploy-services") |> render() =~
+             "asks to call the utility services stamps, invoice-pdf"
+
+    refute has_element?(view, "#deploy-utility-service")
+
+    name = "invoice-pdf-#{System.unique_integer([:positive])}"
+
+    service =
+      Jason.encode!(%{
+        "schema" => "ehos.manifest/v9",
+        "ehos_yaml" => "ehos.yaml/v8",
+        "kind" => "service",
+        "application" => name,
+        "serves" => [%{"name" => "http", "port" => 8080}],
+        "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+      })
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.target, %{image: @image, manifest: service})
+
+    assert has_element?(view, "#deploy-utility-service", "#{name} is a utility service")
+    refute has_element?(view, "#deploy-services")
+    refute has_element?(view, "#deploy-refusals")
+    assert has_element?(view, "#deploy-register-needed", "another authority of #{name}")
+  end
+
   # D-140: the review says what the deployment changes of mail against the deployment in force,
   # which the authority digest does not show.
   @tag evidence: "D-140"
@@ -290,6 +330,96 @@ defmodule EhosWeb.DeployLiveTest do
              "as the deployment in force there does"
 
     assert said.(nil) =~ "asks to send no mail"
+  end
+
+  # D-41 (#1918): the events a version publishes and subscribes to are authority, so the review
+  # names those it adds, removes and changes against the version in force.
+  @tag evidence: "D-41"
+  test "names the events the deployment adds, removes and changes", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+
+    eventful = fn publishes, subscribes ->
+      v2()
+      |> Jason.decode!()
+      |> Map.put("schema", "ehos.manifest/v10")
+      |> put_in(["offers", "publishes"], publishes)
+      |> put_in(["needs", "subscribes"], subscribes)
+      |> Jason.encode!()
+    end
+
+    recorded = fn fields ->
+      %{
+        "name" => "ledger.entry_recorded.v1",
+        "fields" => Enum.map(fields, &%{"name" => &1, "type" => "id"})
+      }
+    end
+
+    flagged = %{"name" => "ledger.entry_flagged.v1", "fields" => [], "idempotent_on" => []}
+
+    voided = %{
+      "name" => "billing.invoice_voided.v1",
+      "consumers" => ["ledger.books:inbox:voided"]
+    }
+
+    issued = %{
+      "name" => "billing.invoice_issued.v1",
+      "consumers" => ["ledger.books:inbox:issued"]
+    }
+
+    # In force, the entry recorded counts a repeat of its entry_id as one event, and the entry
+    # moved counts none.
+    moved = %{
+      "name" => "ledger.entry_moved.v1",
+      "fields" => [%{"name" => "moved_at", "type" => "id"}]
+    }
+
+    in_force =
+      eventful.(
+        [Map.put(recorded.(["entry_id"]), "idempotent_on", ["entry_id"]), flagged, moved],
+        [voided]
+      )
+
+    {:ok, _} = Deployments.deploy(c.admin, c.target, @image, in_force)
+
+    added = %{
+      "name" => "ledger.entry_closed.v1",
+      "fields" => [%{"name" => "closed_at", "type" => "timestamp"}],
+      "idempotent_on" => ["closed_at"]
+    }
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, c.target, %{
+      image: @image,
+      manifest:
+        eventful.(
+          [
+            recorded.(["entry_id", "amount"]),
+            added,
+            Map.put(moved, "idempotent_on", ["moved_at"])
+          ],
+          [issued]
+        )
+    })
+
+    assert view |> element("#deploy-publications-added") |> render() =~
+             ~r/ledger\.entry_closed\.v1.*closed_at: timestamp.*One event for each.*closed_at/s
+
+    assert view |> element("#deploy-publications-removed") |> render() =~
+             "ledger.entry_flagged.v1"
+
+    assert view |> element("#deploy-publications-changed") |> render() =~
+             ~r/ledger\.entry_recorded\.v1.*adds.*amount: id.*No longer counts a repeat as one event/s
+
+    assert view |> element("#deploy-publications-changed") |> render() =~
+             ~r/ledger\.entry_moved\.v1.*One event for each.*moved_at/s
+
+    assert view |> element("#deploy-subscriptions-added") |> render() =~
+             "billing.invoice_issued.v1"
+
+    assert view |> element("#deploy-subscriptions-removed") |> render() =~
+             "billing.invoice_voided.v1"
   end
 
   # D-135: hosts outside the installation are authority, so the review names those added and

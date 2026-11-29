@@ -184,7 +184,7 @@ tests:
       - failedTemplate:
           errorPattern: "leaving at least one connection unreserved"
 
-  - it: refuses kept connections no more than ehos_sessions's own
+  - it: refuses kept connections no more than EHOS's own 3
     set:
       dataResources.postgres:
         - name: shared
@@ -194,7 +194,7 @@ tests:
           reservedConnections: 0
     asserts:
       - failedTemplate:
-          errorPattern: "reservedConnections must be more than ehos_sessions's 3"
+          errorPattern: "reservedConnections must be more than the 3 EHOS keeps for itself"
 
   - it: refuses a share that is not a whole number
     set:
@@ -221,8 +221,9 @@ tests:
       - failedTemplate:
           errorPattern: "max_prepared_transactions is EHOS's to keep"
 
-  # The operator creates Secrets under ehos-role- and ehos-sessions-: CloudNativePG's for such an
-  # instance, its client CA's among them, would be names the operator could take first.
+  # The operator creates Secrets under ehos-role-, and made them under ehos-sessions-:
+  # CloudNativePG's for such an instance, its client CA's among them, would be names the operator
+  # could take first.
   - it: refuses an instance whose name starts with ehos-
     set:
       dataResources.postgres:
@@ -272,8 +273,74 @@ tests:
           path: spec.postgresql.pg_hba
           value:
             - host all apps_owner all reject
+            - hostssl apps ehos_keeper ${podselector:keeper} cert
+            - host all ehos_keeper all reject
+            - hostssl apps "/^ehos_s_[a-z0-9]{20}$" ${podselector:relay} scram-sha-256
+            - host all "/^ehos_s_[a-z0-9]{20}$" all reject
             - hostssl apps all all scram-sha-256
             - host all all all reject
+      # D-171, D-194: the keeper's pods and the data relay's, by their labels, for the podselector
+      # lines above.
+      - equal:
+          path: spec.podSelectorRefs
+          value:
+            - name: keeper
+              selector:
+                matchLabels:
+                  app.kubernetes.io/name: ehos
+                  app.kubernetes.io/instance: ehos
+                  app.kubernetes.io/component: keeper
+            - name: relay
+              selector:
+                matchLabels:
+                  app.kubernetes.io/name: ehos
+                  app.kubernetes.io/instance: ehos
+                  app.kubernetes.io/component: relay
+
+  # D-178: the keeper finds every pod of an instance, ready or not, through DNS alone.
+  - it: gives the keeper a headless Service per instance that answers every pod, kept with it
+    documentSelector:
+      path: metadata.name
+      value: ehos-pods-shared
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.clusterIP
+          value: None
+      - equal:
+          path: spec.publishNotReadyAddresses
+          value: true
+      - equal:
+          path: spec.selector
+          value:
+            cnpg.io/cluster: shared
+            cnpg.io/podRole: instance
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: lets the keeper's pods alone reach the instances' PostgreSQL besides their other clients
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-from-keeper
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            cnpg.io/podRole: instance
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: keeper
+              ports:
+                - port: 5432
+                  protocol: TCP
 
   - it: makes a Cluster for every instance listed
     set:
@@ -288,9 +355,10 @@ tests:
           storageSize: 5Gi
           storageClass: fast
     asserts:
-      # The namespace, its Role and RoleBinding, five rules, and a Cluster and its rule each.
+      # The namespace, its Role and RoleBinding, six rules, and a Cluster, its rule and its
+      # keeper's Service each.
       - hasDocuments:
-          count: 12
+          count: 15
       - equal:
           path: spec.storage.storageClass
           value: fast
@@ -356,7 +424,8 @@ tests:
 
   # #523: the rule that let every pod reach every other keeps its name, so an upgrade narrows it in
   # place, to the pods of no instance.
-  - it: narrows the namespace-wide rule to pods that belong to no instance
+  # D-194: the data relay's pods are left out both ways, so no pod here reaches it.
+  - it: narrows the namespace-wide rule to pods that belong to no instance and are not the relay's
     documentSelector:
       path: metadata.name
       value: ehos-data-same-namespace
@@ -367,18 +436,27 @@ tests:
             matchExpressions:
               - key: cnpg.io/cluster
                 operator: DoesNotExist
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
       - equal:
           path: spec.ingress[0].from[0].podSelector
           value:
             matchExpressions:
               - key: cnpg.io/cluster
                 operator: DoesNotExist
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
       - equal:
           path: spec.egress[0].to[0].podSelector
           value:
             matchExpressions:
               - key: cnpg.io/cluster
                 operator: DoesNotExist
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
 
   - it: denies everything else to every pod in ehos-data
     documentSelector:
@@ -391,12 +469,37 @@ tests:
             podSelector: {}
             policyTypes: ["Ingress", "Egress"]
 
-  - it: installs nothing when no instance is listed
+  # #1820: an instance taken out of the list keeps its Cluster and its sessions' roles, which the
+  # operator ends before their time, so it keeps its Role in ehos-data with no instance listed.
+  - it: keeps the namespace, its deny-everything rule and the operator's Role when no instance is listed
     set:
       dataResources.postgres: []
     asserts:
       - hasDocuments:
-          count: 0
+          count: 4
+      - containsDocument:
+          kind: Namespace
+          apiVersion: v1
+          name: ehos-data
+          any: true
+      - containsDocument:
+          kind: NetworkPolicy
+          apiVersion: networking.k8s.io/v1
+          name: ehos-data-default-deny
+          namespace: ehos-data
+          any: true
+      - containsDocument:
+          kind: Role
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: ehos-operator
+          namespace: ehos-data
+          any: true
+      - containsDocument:
+          kind: RoleBinding
+          apiVersion: rbac.authorization.k8s.io/v1
+          name: ehos-operator
+          namespace: ehos-data
+          any: true
 
   - it: refuses an image by tag
     set:
@@ -712,6 +815,20 @@ tests:
               - port: 6443
                 protocol: TCP
 
+  # D-194: the data relay reaches DNS alone, from relay.yaml's rule; it holds no token.
+  - it: leaves the data relay's pods out of the rule to DNS and the API server
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-to-dns-and-api
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value:
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: NotIn
+                values: ["relay"]
+
   # #451: without a cluster to read, as in `helm template`, the addresses dataResources.apiServer
   # names.
   - it: lets ehos-data reach the addresses dataResources.apiServer names when there is no cluster
@@ -730,3 +847,16 @@ tests:
             ports:
               - port: 6443
                 protocol: TCP
+
+  # D-171: nothing in EHOS's namespace reaches the instances for people's sessions (#1558).
+  - it: admits nothing from OpenBao to the instances
+    asserts:
+      - containsDocument:
+          kind: NetworkPolicy
+          apiVersion: networking.k8s.io/v1
+          name: ehos-data-from-openbao
+          namespace: ehos-data
+        not: true
+      - notMatchRegex:
+          path: spec.ingress[*].from[*].podSelector.matchLabels["app.kubernetes.io/component"]
+          pattern: ^openbao$

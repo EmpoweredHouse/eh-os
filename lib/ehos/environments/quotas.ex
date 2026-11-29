@@ -54,10 +54,30 @@ defmodule Ehos.Environments.Quotas do
   @type settings :: %{quota: Quota.quota(), limits: Quota.limits(), ceiling: Quota.quota()}
 
   @typedoc """
-  What an environment's namespace holds: its quota, its limits, and whose they are, as a refusal
-  names them: "the quota of <environment>, <where it came from>".
+  Where an environment's quota and limits come from, which says who can change them:
+
+    * `:own`, set through EHOS for an environment that is not ephemeral;
+    * `:installation`, the chart's for every environment that is not ephemeral;
+    * `{:template, name}`, copied from the environment template `name` when the ephemeral
+      environment was made;
+    * `:ephemeral_installation`, the chart's for an ephemeral environment of no template.
   """
-  @type t :: %{quota: Quota.quota(), limits: Quota.limits(), whose: String.t()}
+  @type source :: :own | :installation | {:template, String.t()} | :ephemeral_installation
+
+  @typedoc """
+  What an environment's namespace holds: its quota, its limits, the ceiling they are held to, where
+  they come from, and whose they are, as a refusal names them: "the quota of <environment>, <where
+  it came from>". `set` is the quota as its source sets it, before the ceiling holds it, with only
+  the keys the source names: a key it does not name follows the ceiling.
+  """
+  @type t :: %{
+          quota: Quota.quota(),
+          limits: Quota.limits(),
+          ceiling: Quota.quota(),
+          set: Quota.quota(),
+          source: source(),
+          whose: String.t()
+        }
 
   @doc "Production's quota, limits and ceiling, as `Ehos.Environments.Settings` reads them."
   @spec settings() :: settings()
@@ -159,12 +179,21 @@ defmodule Ehos.Environments.Quotas do
 
     quota
     |> Quota.own(environment.limits, %{}, ephemeral.limits, ephemeral.ceiling)
-    |> held(ephemeral.ceiling, environment)
+    |> held(ephemeral.ceiling, set(quota, %{}), environment)
   end
 
   def of(%Environment{type: :ephemeral} = environment) do
     ephemeral = Ephemeral.settings()
-    %{quota: ephemeral.quota, limits: ephemeral.limits, whose: whose(environment)}
+    source = source(environment)
+
+    %{
+      quota: ephemeral.quota,
+      limits: ephemeral.limits,
+      ceiling: ephemeral.ceiling,
+      set: ephemeral.given_quota,
+      source: source,
+      whose: whose(environment.name, source)
+    }
   end
 
   def of(%Environment{} = environment) do
@@ -172,34 +201,51 @@ defmodule Ehos.Environments.Quotas do
 
     environment.quota
     |> Quota.own(environment.limits, settings.quota, settings.limits, settings.ceiling)
-    |> held(settings.ceiling, environment)
+    |> held(settings.ceiling, set(environment.quota, settings.quota), environment)
   end
 
-  defp held({quota, limits}, ceiling, environment) do
+  # The quota `own` sets over `base`, merged as `Quota.own/5` merges it, with no ceiling to fill it
+  # from.
+  defp set(own, base), do: own |> Quota.own([], base, [], %{}) |> elem(0)
+
+  defp held({quota, limits}, ceiling, set, environment) do
     {quota, limits, held, _dropped} = Quota.applied(quota, limits, ceiling)
+    source = source(environment)
+    whose = whose(environment.name, source)
 
-    whose =
-      if held == [],
-        do: whose(environment),
-        else: "#{whose(environment)}, held to the installation's ceiling"
-
-    %{quota: quota, limits: limits, whose: whose}
+    %{
+      quota: quota,
+      limits: limits,
+      ceiling: ceiling,
+      set: set,
+      source: source,
+      whose: if(held == [], do: whose, else: "#{whose}, held to the installation's ceiling")
+    }
   end
 
-  defp whose(%Environment{type: :ephemeral, name: name, template_id: id}) when is_binary(id) do
-    case Repo.get(Template, id) do
-      %Template{name: template} -> "the quota of #{name}, from template #{template}"
-      nil -> "the quota of #{name}, from its template"
-    end
-  end
+  # A template's row is kept when it is removed, and an environment's reference to it restricts its
+  # deletion.
+  # Only before D-98 could an ephemeral environment have no quota of its own, and then it holds the
+  # chart's, read at each check, whatever its template.
+  defp source(%Environment{type: :ephemeral, quota: nil}), do: :ephemeral_installation
 
-  defp whose(%Environment{type: :ephemeral, name: name}),
+  defp source(%Environment{type: :ephemeral, template_id: id}) when is_binary(id),
+    do: {:template, Repo.get!(Template, id).name}
+
+  defp source(%Environment{type: :ephemeral}), do: :ephemeral_installation
+
+  defp source(%Environment{quota: quota, limits: limits}) when is_map(quota) or is_list(limits),
+    do: :own
+
+  defp source(%Environment{}), do: :installation
+
+  defp whose(name, {:template, template}), do: "the quota of #{name}, from template #{template}"
+
+  defp whose(name, :ephemeral_installation),
     do: "the quota of #{name}, the installation's for ephemeral environments"
 
-  defp whose(%Environment{name: name, quota: quota, limits: limits})
-       when is_map(quota) or is_list(limits),
-       do: "the quota of #{name}, its own"
+  defp whose(name, :own), do: "the quota of #{name}, its own"
 
-  defp whose(%Environment{name: name}),
+  defp whose(name, :installation),
     do: "the quota of #{name}, the installation's for every environment that is not ephemeral"
 end

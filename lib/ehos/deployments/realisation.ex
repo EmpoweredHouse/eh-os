@@ -4,8 +4,8 @@ defmodule Ehos.Deployments.Realisation do
   # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
-  alias Ehos.Deployments.{Cluster, Deployment, Locks, Serving}
-  alias Ehos.Repo
+  alias Ehos.Deployments.{Calling, Cluster, Deployment, Locks, Serving}
+  alias Ehos.{Repo, Resources}
 
   import Ecto.Query, only: [from: 2]
 
@@ -142,11 +142,15 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   # A write that timed out may have been made all the same: the object says whether it was. The
-  # recorded spec is written with the mapped domains served there (D-155), which the decision does
-  # not hold.
+  # recorded spec is written with the mapped domains served there (D-155) and what the service
+  # agreements that hold there add (D-175), which the decision does not hold.
   defp written(%Deployment{} = deployment) do
     %{"application" => application, "environment" => environment} =
-      spec = Serving.with_domains(deployment.spec, deployment)
+      spec =
+      deployment.spec
+      |> located()
+      |> Serving.with_domains(deployment)
+      |> Calling.with_calls(deployment)
 
     with :ok <- Cluster.current().apply_application(application) do
       spec
@@ -154,6 +158,12 @@ defmodule Ehos.Deployments.Realisation do
       |> confirmed(Cluster.name(application, environment), spec)
     end
   end
+
+  # D-196: a decision made before the place was recorded is written with the register's, so a
+  # write never takes `location` away from an object that has one, which the definition refuses.
+  defp located(%{"data" => %{"location" => _place}} = spec), do: spec
+  defp located(%{"data" => %{} = data} = spec), do: Map.put(spec, "data", Resources.located(data))
+  defp located(spec), do: spec
 
   defp confirmed({:error, :timeout} = timeout, name, spec) do
     if Cluster.current().deployment_spec(name) == {:ok, spec},
@@ -186,8 +196,10 @@ defmodule Ehos.Deployments.Realisation do
   def reconcile(objects, opts \\ []) when is_map(objects) do
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
     pending_after = Keyword.fetch!(opts, :pending_after)
-    # D-155: the mapped domains of every pair, read once for the pass.
+    # D-155: the mapped domains of every pair, read once for the pass; D-175: the service
+    # agreements that hold, likewise.
     all_served = Serving.all_served()
+    links = Calling.links()
 
     Repo.all(
       from d in Deployment,
@@ -196,12 +208,13 @@ defmodule Ehos.Deployments.Realisation do
         order_by: [asc: d.environment_id, asc: d.application_id, desc: d.inserted_at, desc: d.id]
     )
     |> Enum.chunk_by(&{&1.environment_id, &1.application_id})
-    |> Enum.flat_map(&compared_pair(&1, objects, all_served, now, pending_after))
+    |> Enum.flat_map(&compared_pair(&1, objects, {all_served, links}, now, pending_after))
   end
 
   # One application's deployments in one environment, the latest first. What one comparison
   # raises is logged, and the others are made all the same: what moved before it is broadcast.
-  defp compared_pair([latest | _earlier] = deployments, objects, all_served, now, pending_after) do
+  defp compared_pair([latest | _earlier] = deployments, objects, read, now, pending_after) do
+    {all_served, links} = read
     object = objects[latest.object]
     served = Map.get(all_served, {latest.application_id, latest.environment_id}, Serving.none())
 
@@ -211,7 +224,9 @@ defmodule Ehos.Deployments.Realisation do
           do: moved
 
     # Once one has moved, the one in force may be another: it is put right on the next pass.
-    _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object, served) end)
+    _put_right =
+      if moved == [], do: guarded(latest, fn -> put_right(latest, object, {served, links}) end)
+
     _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
     _observed = guarded(latest, fn -> observed(deployments, object, served) end)
 
@@ -308,7 +323,6 @@ defmodule Ehos.Deployments.Realisation do
 
     if status["deployment"] == id do
       progressing = condition(status, "Progressing")
-      available = condition(status, "Available")
 
       cond do
         # Only a stall the operator acts on, which it records (D-65, D-67). Progressing is False for
@@ -318,7 +332,7 @@ defmodule Ehos.Deployments.Realisation do
           failure = "#{progressing["reason"]}: #{progressing["message"]}"
           List.wrap(failed(deployment, failure))
 
-        available["status"] == "True" and status["image"] == deployment.image_digest ->
+        available?(status, deployment) ->
           activated(deployment)
 
         true ->
@@ -330,6 +344,24 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   defp compared(_active, _object, _now, _pending_after), do: []
+
+  # Available now, running its digest; or available once: the operator keeps a spec once it is
+  # available, so one that carries this decision ran, and a later rollout of the same decision, for
+  # a service agreement, a switched mapped domain or a restart, that does not progress is not its
+  # stall (#1688).
+  defp available?(status, deployment) do
+    (condition(status, "Available")["status"] == "True" and
+       status["image"] == deployment.image_digest) or available_once?(status, deployment)
+  end
+
+  # Its decision and its image, as the Available clause asks two fields of the operator, so a kept
+  # spec of the decision with another image, a mistake, does not activate it.
+  defp available_once?(status, %Deployment{id: id, spec: spec}) do
+    kept = status["lastAvailable"]
+
+    is_map(kept) and kept["deployment"] == id and is_binary(kept["image"]) and
+      kept["image"] == spec["image"]
+  end
 
   defp condition(status, type) do
     Enum.find(List.wrap(status["conditions"]), %{}, &(is_map(&1) and &1["type"] == type))
@@ -345,6 +377,7 @@ defmodule Ehos.Deployments.Realisation do
             {:ok, []}
 
           active ->
+            :ok = data_ready(active)
             superseded = superseded_before(active)
             # D-105: a candidate superseded no longer is one, and its promotion is withdrawn.
             _withdrawn = Ehos.Deployments.withdraw_with_candidates(Enum.map(superseded, & &1.id))
@@ -354,6 +387,12 @@ defmodule Ehos.Deployments.Realisation do
 
     moved
   end
+
+  # D-170: a deployment that became active had its data ready, which its binding then records.
+  defp data_ready(%Deployment{spec: %{"data" => %{"schema" => schema}}} = active),
+    do: Ehos.Resources.data_ready(active.application_id, active.environment_id, schema)
+
+  defp data_ready(%Deployment{}), do: :ok
 
   defp superseded_before(%Deployment{} = active) do
     {_count, superseded} =
@@ -382,17 +421,23 @@ defmodule Ehos.Deployments.Realisation do
   # A write that timed out may land after a later one's, and put the older spec back; or a write
   # that timed out, its deployment failed for it, may land after all. The one in force is written
   # again, under the object's lock, once it is still the one in force there. An object whose
-  # current generation the operator recorded stalled is left alone: the operator put the last
-  # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
-  # with other data cannot (D-65), and writing over it from here would undo that. So is one whose
-  # mapped domains are not those served there now (D-155): a mapping moved on since it was written.
-  defp put_right(%Deployment{state: state} = deployment, %{} = object, served)
+  # current decision the operator recorded stalled is not written over with another: the operator
+  # put the last available spec back, or scaled the workload to zero when that spec cannot be put
+  # back, as one with other data cannot (D-65, D-67). The one in force is written again too when
+  # its mapped domains are not those served there now (D-155), a mapping having moved on since it
+  # was written, or when it does not carry the service agreements that hold there now (D-175), one
+  # having been given or withdrawn since. D-185 (#1611): so is the stalled decision, with its own
+  # spec, while the object still carries it: the operator keeps it stalled whatever its
+  # generation, so a withdrawal reaches the rule admitting a utility service's callers.
+  defp put_right(%Deployment{state: state} = deployment, %{} = object, wanted)
        when state in [:activating, :active] do
-    with false <- carries?(object, deployment, served),
-         false <- stalled?(object),
-         {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
+    with {target, still?} <- to_write(object, deployment),
+         false <- carries?(object, target, wanted),
+         {:ok, {:error, reason}} <-
+           Repo.transact(fn -> written_again(target, still?) end) do
       Logger.warning(
-        "#{deployment.object} does not carry #{deployment.id}'s spec with its mapped domains, " <>
+        "#{target.object} does not carry #{target.id}'s spec with its mapped domains " <>
+          "and service agreements, " <>
           "and it could not be written again: #{Ehos.Cluster.describe(reason)}"
       )
     else
@@ -400,24 +445,96 @@ defmodule Ehos.Deployments.Realisation do
     end
   end
 
-  defp put_right(_deployment, _object, _served), do: :ok
+  defp put_right(_deployment, _object, _wanted), do: :ok
 
-  defp carries?(object, deployment, served) do
+  # The deployment the object should carry, and what must still hold of it under the lock: the one
+  # in force, or, on a stalled object, the decision it carries, never one decided before it (D-67,
+  # D-185). A stall the operator recorded before it named the decision is left as it is until it
+  # does: a write before then would move the generation past the only mark the operator has. A
+  # stalled decision older than the one in force was written over that one late, after its own
+  # write timed out, and the one in force is written again over it, as its writer meant. One no row
+  # of this pair has is left as it is.
+  defp to_write(object, deployment) do
+    carried = get_in(object, ["spec", "deployment"])
+
+    cond do
+      not stalled?(object) -> {deployment, &in_force?/1}
+      get_in(object, ["status", "stalledDeployment"]) != carried -> nil
+      carried == deployment.id -> {deployment, &still_carried?/1}
+      stalled = decided(deployment, carried) -> stalled_or_in_force(stalled, deployment)
+      true -> nil
+    end
+  end
+
+  defp stalled_or_in_force(stalled, in_force) do
+    if DateTime.after?(in_force.inserted_at, stalled.inserted_at),
+      do: {in_force, &in_force?/1},
+      else: {stalled, &still_carried?/1}
+  end
+
+  defp decided(%Deployment{} = latest, id) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        Repo.one(
+          from d in Deployment,
+            where:
+              d.id == ^id and d.application_id == ^latest.application_id and
+                d.environment_id == ^latest.environment_id
+        )
+
+      :error ->
+        nil
+    end
+  end
+
+  defp decided(_latest, _id), do: nil
+
+  defp carries?(object, deployment, {served, links}) do
     spec = object["spec"] || %{}
 
+    wanted =
+      deployment.spec
+      |> Serving.with_domains(deployment, served)
+      |> Calling.with_calls(deployment, links)
+
     spec["deployment"] == deployment.id and
-      spec["domains"] == Serving.with_domains(deployment.spec, deployment, served)["domains"]
+      Map.take(spec, ["domains", "calls", "callers"]) ==
+        Map.take(wanted, ["domains", "calls", "callers"])
   end
 
-  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).
+  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65);
+  # D-185: and on every later generation of the decision it records with it, which a write of the
+  # same decision with other mapped domains or service agreements makes.
   defp stalled?(object) do
     generation = get_in(object, ["metadata", "generation"])
-    generation != nil and get_in(object, ["status", "stalled"]) == generation
+    decision = get_in(object, ["spec", "deployment"])
+    status = object["status"] || %{}
+
+    (generation != nil and status["stalled"] == generation) or
+      (is_binary(decision) and status["stalledDeployment"] == decision)
   end
 
-  defp written_again(deployment) do
+  # The service agreements are read again under the object's lock, not taken from the pass: one
+  # withdrawn since the pass read them, and already written by another writer, is not put back.
+  defp written_again(deployment, still?) do
     _locked = Locks.locked(deployment.object)
-    {:ok, if(in_force?(deployment), do: written(deployment), else: :ok)}
+
+    case still?.(deployment) do
+      true -> {:ok, written(deployment)}
+      false -> {:ok, :ok}
+      {:error, _reason} = unread -> {:ok, unread}
+    end
+  end
+
+  # A stalled decision is written again only while its object still carries it: a later decision's
+  # writer, which takes the same lock, may have written over it, and a later one that failed leaves
+  # it there. An object that cannot be read is not written, and said so as a write that failed.
+  defp still_carried?(%Deployment{id: id, object: object}) do
+    case Cluster.current().deployment_spec(object) do
+      {:ok, %{"deployment" => ^id}} -> true
+      {:ok, _other} -> false
+      {:error, _reason} = unread -> unread
+    end
   end
 
   defp in_force?(%Deployment{} = deployment) do

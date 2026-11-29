@@ -35,6 +35,17 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # D-171: a person's data session, which it writes once it has decided and recorded it, ends by
+  # moving its end, and deletes once the operator has dropped its role. What it may write in one is
+  # bounded by governance-admission.yaml.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehossessions"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # D-170: a database outside the installation, which the chart writes and the operator checks:
+  # read, never written.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehosresources"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -53,7 +64,7 @@ subjects:
     name: {{ $name }}
     namespace: {{ $namespace }}
 ---
-# D-90: what the installation uses, for its page and `ehosctl installation`. `list` and nothing
+# D-90: what the installation uses, for its page and `ehosctl status`. `list` and nothing
 # else, on numbers about the platform: no get or watch, no subresource such as nodes/proxy, no pod,
 # secret or ConfigMap. The code lists only the quotas and pods the operator labelled.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -122,6 +133,38 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ $namespace }}
+{{- if include "ehos.gatewayEnabled" . }}
+---
+# D-149 (#1623): who a token presented to the internal listener belongs to, as the API server says.
+# A TokenReview reads nothing and is kept nowhere; `create` on it is all this grants.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-token-review
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-token-review
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-token-review
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -207,12 +250,20 @@ spec:
             # (docs/architecture/cross-cutting/properties.md).
             - name: health
               containerPort: 4001
+            {{- if include "ehos.gatewayEnabled" . }}
+            # D-149: the data gateway's calls, on a listener of their own.
+            - name: internal
+              containerPort: 4444
+            {{- end }}
+          # The release boots before the probes' listener starts, which on a node of 2 CPUs where
+          # the rest of EHOS starts too can take more than a minute (#1980). 180 seconds, as the
+          # data gateway's, delays only a kill: readiness is its own probe.
           startupProbe:
             httpGet:
               path: /health/live
               port: health
             periodSeconds: 2
-            failureThreshold: 30
+            failureThreshold: 90
           livenessProbe:
             httpGet:
               path: /health/live
@@ -255,6 +306,19 @@ spec:
             # #464: the password the store asks of whoever reads it (D-94).
             - name: telemetry-store
               mountPath: /etc/ehos/telemetry-store
+              readOnly: true
+            {{- end }}
+            {{- if include "ehos.gatewayEnabled" . }}
+            # D-149: the internal listener's certificate, and the data CA and the gateway CA a
+            # client keeps (D-179, D-181).
+            - name: internal-tls
+              mountPath: /etc/ehos/internal-tls
+              readOnly: true
+            - name: data-ca
+              mountPath: /etc/ehos/data-ca
+              readOnly: true
+            - name: gateway-ca
+              mountPath: /etc/ehos/gateway-ca
               readOnly: true
             {{- end }}
             {{- if include "ehos.secretsEnabled" . }}
@@ -322,6 +386,28 @@ spec:
         {{- if include "ehos.secretsEnabled" . }}
         {{- include "ehos.secretsVolume" . | nindent 8 }}
         {{- end }}
+        {{- if include "ehos.gatewayEnabled" . }}
+        - name: internal-tls
+          secret:
+            secretName: {{ $name }}-internal
+            defaultMode: 288
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        # Only the certificate, which trust-manager copies here (gateway.yaml).
+        - name: data-ca
+          configMap:
+            name: ehos-data-ca-governance
+        # The gateway CA's certificate, without its key (D-181).
+        - name: gateway-ca
+          secret:
+            secretName: {{ include "ehos.name" (dict "context" . "component" "gateway") }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -342,6 +428,11 @@ spec:
     - name: https
       port: 443
       targetPort: https
+    {{- end }}
+    {{- if include "ehos.gatewayEnabled" . }}
+    - name: internal
+      port: 4444
+      targetPort: internal
     {{- end }}
 {{- $tlsSecret := ($.Values.governance.ingress.tls | default dict).secretName }}
 {{- if and .Values.governance.ingress.enabled $tlsSecret }}

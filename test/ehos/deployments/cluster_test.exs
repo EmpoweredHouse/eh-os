@@ -9,6 +9,7 @@ defmodule Ehos.Deployments.ClusterTest do
   import Plug.Conn, only: [get_req_header: 2]
 
   alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.Manifest.{Publication, PublishedField, Subscription}
   alias Ehos.Deployments.Cluster
   alias Ehos.FakeKubernetes
 
@@ -78,6 +79,48 @@ defmodule Ehos.Deployments.ClusterTest do
            }
   end
 
+  # D-41, D-206 (#1918): the operator reads the events from the spec, never from the governance
+  # plane, so the spec carries each publication's field names and each subscription's consumers.
+  test "carries the events it publishes and subscribes to, sorted, and none when it names none" do
+    events = %{
+      publishes: [
+        %Publication{
+          name: "ledger.entry_recorded.v1",
+          fields: [
+            %PublishedField{name: "entry_id", type: "id"},
+            %PublishedField{name: "amount", type: "decimal"}
+          ]
+        },
+        %Publication{name: "ledger.entry_flagged.v1", fields: []}
+      ],
+      subscribes: [
+        %Subscription{
+          name: "billing.invoice_issued.v1",
+          consumers: ["ledger.books:inbox:issued", "ledger.audit:inbox:issued"]
+        }
+      ]
+    }
+
+    spec = Cluster.spec(Map.merge(deployment(), events), @id)
+
+    assert Map.take(spec, ["publishes", "subscribes"]) == %{
+             "publishes" => [
+               %{"name" => "ledger.entry_flagged.v1", "fields" => []},
+               %{"name" => "ledger.entry_recorded.v1", "fields" => ["amount", "entry_id"]}
+             ],
+             "subscribes" => [
+               %{
+                 "name" => "billing.invoice_issued.v1",
+                 "consumers" => ["ledger.audit:inbox:issued", "ledger.books:inbox:issued"]
+               }
+             ]
+           }
+
+    none = Cluster.spec(Map.merge(deployment(), %{publishes: [], subscribes: []}), @id)
+    refute Map.has_key?(none, "publishes")
+    refute Map.has_key?(none, "subscribes")
+  end
+
   test "writes the deployment's object, named <application>-<environment>, with its spec",
        context do
     recording(context)
@@ -89,13 +132,14 @@ defmodule Ehos.Deployments.ClusterTest do
     assert path == @group <> "/ehosdeployments/ledger-production"
     # D-100: labelled with its application and environment, which an environment's namespace
     # waits for by, and with its schema, which the operator drops only when no other deployment
-    # names it.
+    # names it; D-196: and with its resource, whose check the deployments' places hold.
     assert body["metadata"] == %{
              "name" => "ledger-production",
              "namespace" => "ehos-system",
              "labels" => %{
                "ehos.empowered.house/application" => "ledger",
                "ehos.empowered.house/environment" => "production",
+               "ehos.empowered.house/resource" => "shared",
                "ehos.empowered.house/schema" => "ehos_ledger_production"
              }
            }
@@ -184,6 +228,33 @@ defmodule Ehos.Deployments.ClusterTest do
 
     assert deployment_spec("ledger-production") == {:ok, %{"a" => 1}}
     assert deployment_spec("missing") == {:error, :not_found}
+  end
+
+  # D-170: why a deployment waits, which the console says.
+  test "reads a deployment's DataReady condition, nil without one, and says when there is none",
+       context do
+    serve(context, fn
+      %{path_info: [_, _, _, _, _, _, "missing"]} = conn ->
+        status(conn, 404, "NotFound", "missing")
+
+      %{path_info: [_, _, _, _, _, _, "new"]} = conn ->
+        respond(conn, 200, %{"metadata" => %{"name" => "new"}})
+
+      conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "ledger-production"},
+          "status" => %{
+            "conditions" => [
+              %{"type" => "Ready", "status" => "False"},
+              %{"type" => "DataReady", "status" => "False", "reason" => "ResourceNotFit"}
+            ]
+          }
+        })
+    end)
+
+    assert {:ok, %{"reason" => "ResourceNotFit"}} = deployment_data_ready("ledger-production")
+    assert deployment_data_ready("new") == {:ok, nil}
+    assert deployment_data_ready("missing") == {:error, :not_found}
   end
 
   test "lists no deployment's object when the API server gives no items", context do

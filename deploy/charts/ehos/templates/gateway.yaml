@@ -1,0 +1,578 @@
+{{- /*
+The data gateway (D-149, D-179): in ehos-system, it carries a person's database session from
+their client to the session's instance, one WebSocket per connection at data.<host>. Traefik passes
+that name through by SNI on the HTTPS entry point, with a PROXY v2 header, as it does the
+console's (console-route.yaml); the gateway ends TLS with a certificate of its own, from the
+gateway CA below, which `ehosctl` keeps from a person's first login as it keeps the data CA
+(D-181), and asks each client for the certificate of its session's key.
+
+It reaches every instance through the data relay in ehos-data (D-194, relay.yaml), whose pods
+alone an instance admits a data session's role from.
+
+It holds no database connection, no OpenBao access and no access to the cluster's API: its service
+account is bound to no role, and its one token is projected for the governance plane's internal
+listener, which asks the API server whose it is (TokenReview). It learns each tunnel's instance
+there, and checks its tunnels there every fifteen seconds.
+
+The internal listener's certificate comes from the same CA, which the gateway verifies it against by
+the governance plane's Service's name; the data CA's certificate is copied to the governance plane,
+which hands both CAs to clients.
+*/ -}}
+{{- if include "ehos.gatewayEnabled" . }}
+{{- $gatewaySettings := include "ehos.gatewaySettings" . | fromJson -}}
+{{- $maxTunnels := int $gatewaySettings.maxTunnels -}}
+{{- if or (lt $maxTunnels 1) (gt $maxTunnels 2000) -}}
+{{- fail "gateway.maxTunnels must be from 1 to 2000: each tunnel is an entry of the gateway's check, which the governance plane takes up to 512 KB" -}}
+{{- end -}}
+{{- $perClient := int $gatewaySettings.connectionsPerClient -}}
+{{- if or (lt $perClient 1) (gt $perClient 1000) -}}
+{{- fail "gateway.connectionsPerClient must be from 1 to 1000" -}}
+{{- end -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $controller := include "ehos.ingressNamespace" . -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "gateway") -}}
+{{- $governanceName := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
+{{- $gateway := include "ehos.selectorLabels" (dict "context" . "component" "gateway") -}}
+{{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
+{{- $host := include "ehos.gatewayHost" . -}}
+{{- $internal := printf "%s-internal" $governanceName -}}
+{{- $settings := dict
+  "governance" (printf "https://%s.%s.svc:4444" $governanceName $namespace)
+  "governanceCa" "/etc/ehos/gateway-ca/ca.crt"
+  "tokenFile" "/var/run/ehos/governance/token"
+  "certificate" "/etc/ehos/gateway-tls"
+  "relay" (printf "%s.%s.svc" (include "ehos.name" (dict "context" . "component" "relay")) $data)
+  "relayPort" 5433
+  "port" 8443
+  "healthPort" 4001
+  "maxTunnels" $maxTunnels
+  "connectionsPerClient" $perClient
+-}}
+# D-181: the gateway CA, made once and kept in ehos-system. Its key does not change when it is
+# renewed, so what `ehosctl` kept from a person's first login stays good; it outlives an uninstall,
+# as the data CA does. It issues the gateway's certificate and the internal listener's, nothing else.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-ca-root
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-ca
+  namespace: {{ $namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  isCA: true
+  commonName: EHOS data gateway CA
+  secretName: {{ $name }}-ca
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    name: {{ $name }}-ca-root
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  ca:
+    secretName: {{ $name }}-ca
+---
+# D-149: the internal listener's certificate, for the governance plane's Service's name.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $internal }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  secretName: {{ $internal }}
+  dnsNames:
+    - {{ printf "%s.%s.svc" $governanceName $namespace }}
+  usages: ["server auth"]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $name }}
+    kind: Issuer
+    group: cert-manager.io
+---
+# D-181: nothing but the gateway's certificate and the internal listener's is issued from the
+# gateway CA, which `ehosctl` keeps as a trust anchor: a Certificate of that issuer names exactly
+# one of the two, is no CA and serves TLS alone; a CertificateRequest for it comes from
+# cert-manager's controller alone, which makes it from such a Certificate; and no Kubernetes
+# CertificateSigningRequest names its signer, as D-59 holds the data CA. The gateway's one name
+# starts with `data.`, so it is never the internal listener's; which name it is, which a move to
+# another host changes, is the next policy's, from the ConfigMap below (D-186).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-ca-issuance
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates", "certificaterequests"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["*"]
+        resources: ["certificatesigningrequests"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: gateway
+      expression: >-
+        request.resource.group == 'cert-manager.io' &&
+        request.namespace == {{ $namespace | squote }} &&
+        object.spec.issuerRef.name == {{ $name | squote }} &&
+        object.spec.issuerRef.?kind.orValue('Issuer') == 'Issuer' &&
+        object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']
+  validations:
+    - expression: >-
+        !variables.gateway || request.resource.resource != 'certificates' ||
+        ((object.metadata.name == {{ printf "%s-tls" $name | squote }} &&
+          object.spec.?dnsNames.orValue([]).size() == 1 &&
+          object.spec.dnsNames[0].startsWith('data.')) ||
+         (object.metadata.name == {{ $internal | squote }} &&
+          object.spec.?dnsNames.orValue([]) == [{{ printf "%s.%s.svc" $governanceName $namespace | squote }}])) &&
+        !object.spec.?isCA.orValue(false) &&
+        !has(object.spec.commonName) && !has(object.spec.ipAddresses) && !has(object.spec.uris) &&
+        !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
+        object.spec.?usages.orValue([]) == ['server auth']
+      message: The gateway CA issues the gateway's certificate and the internal listener's alone.
+      reason: Forbidden
+    - expression: >-
+        !variables.gateway || request.resource.resource != 'certificaterequests' ||
+        request.operation != 'CREATE' ||
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+      message: Only cert-manager's controller asks the gateway CA for a certificate.
+      reason: Forbidden
+    - expression: >-
+        request.resource.group != 'certificates.k8s.io' ||
+        object.spec.signerName != {{ printf "issuers.cert-manager.io/%s.%s" $namespace $name | squote }}
+      message: Nobody is issued a certificate from the gateway CA by a signing request.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-ca-issuance
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  policyName: {{ $name }}-ca-issuance
+  validationActions: ["Deny"]
+---
+# D-186 (#1673): the gateway's host, which the next policy reads. A move to another host changes
+# it in the same upgrade as the gateway's certificate, and Helm applies a ConfigMap before every
+# kind it does not know, so it is written before the certificate it admits; the expression above,
+# which Helm applies after the certificate, names no host.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-host
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+data:
+  host: {{ $host | quote }}
+---
+# D-181, D-186: the gateway's certificate names the host of the ConfigMap above, and nothing else.
+# It matches that one Certificate alone: a binding whose parameter is missing refuses every request
+# its policy matches, so with the ConfigMap gone the gateway's certificate waits, and no other.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-ca-host
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $namespace }}
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates"]
+        resourceNames: [{{ printf "%s-tls" $name | quote }}]
+        operations: ["CREATE", "UPDATE"]
+  validations:
+    - expression: >-
+        object.spec.issuerRef.name != {{ $name | squote }} ||
+        object.spec.issuerRef.?kind.orValue('Issuer') != 'Issuer' ||
+        !(object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io']) ||
+        object.metadata.name != {{ printf "%s-tls" $name | squote }} ||
+        (params.?data.?host.orValue('') != '' &&
+         object.spec.?dnsNames.orValue([]) == [params.data.host])
+      message: The gateway CA issues the gateway's certificate for the gateway's host alone.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-ca-host
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  policyName: {{ $name }}-ca-host
+  paramRef:
+    name: {{ $name }}-host
+    namespace: {{ $namespace }}
+    parameterNotFoundAction: Deny
+  validationActions: ["Deny"]
+---
+# D-179: the data CA's certificate, for the governance plane to hand to clients. trust-manager
+# copies the certificate alone, never the CA's key.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-data-ca-governance
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  sources:
+    - secret:
+        name: ehos-data-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ $namespace }}
+---
+# D-181: the gateway's own certificate for data.<host>, from the gateway CA.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-tls
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  secretName: {{ $name }}-tls
+  dnsNames:
+    - {{ $host | quote }}
+  usages: ["server auth"]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ $name }}
+    kind: Issuer
+    group: cert-manager.io
+---
+# Bound to no role: its one token is projected for the internal listener's audience.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ int $gatewaySettings.replicas }}
+  selector:
+    matchLabels:
+      {{- $gateway | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      # A tunnel lives up to eight hours; a pod that stops closes its own, which ehosctl reports.
+      # It covers the preStop pause below and the listener's 15 seconds to close its tunnels, with
+      # a margin.
+      terminationGracePeriodSeconds: 25
+      containers:
+        - name: gateway
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: gateway
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: EHOS_GATEWAY
+              value: {{ $settings | toJson | quote }}
+          # A terminating pod leaves the Service's endpoints as it is sent SIGTERM, and Traefik
+          # learns of it a little later: the pause keeps it taking tunnels until then.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          ports:
+            - name: tunnels
+              containerPort: 8443
+            # The probes' own listener, in the pod spec only.
+            - name: health
+              containerPort: 4001
+          # The release boots before the probes' listener starts. On a node of 2 CPUs where the
+          # rest of EHOS starts too, that took up to 54 seconds with the CPU request of 100m
+          # (#1984): 180 seconds, as the governance plane's, delays only a kill.
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 1
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            timeoutSeconds: 1
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            timeoutSeconds: 1
+          resources:
+            {{- toYaml $gatewaySettings.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: governance-token
+              mountPath: /var/run/ehos/governance
+              readOnly: true
+            - name: gateway-ca
+              mountPath: /etc/ehos/gateway-ca
+              readOnly: true
+            - name: gateway-tls
+              mountPath: /etc/ehos/gateway-tls
+              readOnly: true
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        {{- include "ehos.tmpVolume" (dict "resources" $gatewaySettings.resources "default" "64Mi") | nindent 8 }}
+        # A token for the internal listener's audience alone, which the kubelet renews; it opens
+        # nothing of the API server's.
+        - name: governance-token
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken:
+                  audience: {{ include "ehos.internalAudience" . }}
+                  path: token
+                  expirationSeconds: 3600
+        # The gateway CA's certificate, without its key, which certified the internal listener.
+        - name: gateway-ca
+          secret:
+            secretName: {{ $name }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        # The gateway's certificate and key, readable by the owner and the group only.
+        - name: gateway-tls
+          secret:
+            secretName: {{ $name }}-tls
+            defaultMode: 288
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  selector:
+    {{- $gateway | nindent 4 }}
+  ports:
+    - name: tunnels
+      port: 443
+      targetPort: tunnels
+---
+# D-149: the gateway's address, in the ingress controller's namespace, as the console's
+# (console-route.yaml): an ExternalName Service to the gateway's, and its name passed through by SNI
+# on the HTTPS entry point with a PROXY v2 header.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s.%s.svc.cluster.local" $name $namespace }}
+  ports:
+    - name: tunnels
+      port: 443
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransportTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  proxyProtocol:
+    version: 2
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ $name }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: {{ printf "HostSNI(`%s`)" $host | quote }}
+      services:
+        - name: {{ $name }}
+          port: tunnels
+          serversTransport: {{ $name }}
+  tls:
+    passthrough: true
+---
+# D-149: the ingress controller alone reaches the gateway, on its tunnels' port; the gateway reaches
+# the cluster's DNS, the governance plane's internal listener and the data relay (D-194), and
+# nothing else. Its health port is the kubelet's, whose probes NetworkPolicy does not filter on k3s.
+# kube-router evaluates after a Service's translation, so the rules name pods and their own ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-network
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  podSelector:
+    matchLabels:
+      {{- $gateway | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $controller }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 8443
+          protocol: TCP
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $governance | nindent 14 }}
+      ports:
+        - port: 4444
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $data }}
+          podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "relay") | nindent 14 }}
+      ports:
+        - port: 5433
+          protocol: TCP
+---
+# D-149: the internal listener admits the gateway's pods alone. The gateway runs only where the
+# console's TLS is the governance plane's, so ingress-controller.yaml's rule already selects these
+# pods and admits the ingress controller to the console's two ports; nothing else reaches them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "governance-internal-ingress") }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  podSelector:
+    matchLabels:
+      {{- $governance | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- $gateway | nindent 14 }}
+      ports:
+        - port: 4444
+          protocol: TCP
+{{- end }}

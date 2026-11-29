@@ -12,8 +12,8 @@ EHOS is the only issuer of identity for what it runs ([D-24](../../adr/0024-iden
 and what it may do with a **credential**: a token EHOS signs, which the receiver checks with EHOS's
 public key and without asking EHOS. That is what lets an application go on deciding while EHOS is
 down, until the credentials it holds expire: nobody can sign in or renew one meanwhile.
-On a developer's computer, with no EHOS, an application is to trust a key of its own, which it
-refuses wherever EHOS runs it; that is decided and not built yet ([D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)).
+On a developer's computer, with no EHOS, an application trusts a key of its own, which
+`ehos_contract_auth` refuses wherever EHOS runs it ([application sign-in](application-sign-in.md#on-a-developers-computer), [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md)).
 
 ## What a credential says
 
@@ -57,7 +57,7 @@ in steps that each restart the governance plane.
 
 ## Who checks a credential
 
-- **An application** checks it with `eh_os_contract_auth`, from eh-os-contract
+- **An application** checks it with `ehos_contract_auth`, from ehos_contract
   ([D-34](../../adr/0034-verifier-in-ehos-contract.md)). The library keeps the last good keys in the application's own database, fetches
   them again every five minutes, and early when a credential names a key it does not know. A failed
   fetch keeps the old keys; an application that has never had keys refuses everything. Whether a

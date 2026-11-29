@@ -32,7 +32,8 @@ defmodule Ehos.Operator.DeploymentController.Egress do
   end
 
   def egress_proxy(conn, workload, settings) do
-    with :ok <- egress_pull_credential(conn, settings),
+    with :ok <-
+           pull_credential(conn, settings, Workload.egress_namespace(), "EgressProxyNotApplied"),
          :ok <-
            each(
              EgressProxy.objects(workload, settings),
@@ -62,35 +63,37 @@ defmodule Ehos.Operator.DeploymentController.Egress do
     end
   end
 
-  # D-55: the installation's pull credential, copied into ehos-egress as into every environment, for
-  # the proxies' pods; only the operator writes there (D-135). Without one, a copy an earlier
-  # credential left goes, as an environment's does.
-  defp egress_pull_credential(conn, %Environment{pull_credential: nil}) do
-    namespace = Workload.egress_namespace()
+  @doc """
+  The installation's pull credential, copied into `namespace`, `ehos-egress` or `ehos-bus`, as into
+  every environment, for the proxies' pods; only the operator writes there (D-55, D-135, D-206).
+  Without one, a copy an earlier credential left goes, as an environment's does. A failure is
+  `reason`.
+  """
+  @spec pull_credential(K8s.Conn.t(), Environment.t(), String.t(), String.t()) :: Objects.result()
+  def pull_credential(conn, %Environment{pull_credential: nil}, namespace, reason) do
     name = Environment.pull_secret_name()
 
     case Kube.current().get(conn, "v1", "Secret", namespace, name) do
       {:error, :not_found} -> :ok
-      {:ok, _copy} -> deleted(conn, "v1", "Secret", namespace, name, "EgressProxyNotApplied")
-      {:error, error} -> {:error, "EgressProxyNotApplied", "Secret #{name}: #{describe(error)}"}
+      {:ok, _copy} -> deleted(conn, "v1", "Secret", namespace, name, reason)
+      {:error, error} -> {:error, reason, "Secret #{name}: #{describe(error)}"}
     end
   end
 
   # The path is EHOS_PULL_CREDENTIAL_FILE, which the chart sets to the file it mounts, never input
   # from a request or an object.
   # sobelow_skip ["Traversal.FileModule"]
-  defp egress_pull_credential(conn, %Environment{pull_credential: path}) do
+  def pull_credential(conn, %Environment{pull_credential: path}, namespace, reason) do
     with {:ok, document} <- File.read(path),
          {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document) do
-      applied(conn, EgressProxy.pull_secret(document), "EgressProxyNotApplied")
+      applied(conn, EgressProxy.pull_secret(document, namespace), reason)
     else
-      {:error, reason} when is_atom(reason) ->
-        {:error, "EgressProxyNotApplied",
-         "The pull credential at #{path} cannot be read: #{:file.format_error(reason)}"}
+      {:error, why} when is_atom(why) ->
+        {:error, reason,
+         "The pull credential at #{path} cannot be read: #{:file.format_error(why)}"}
 
       _not_a_credential ->
-        {:error, "EgressProxyNotApplied",
-         "The pull credential at #{path} is not a .dockerconfigjson document."}
+        {:error, reason, "The pull credential at #{path} is not a .dockerconfigjson document."}
     end
   end
 

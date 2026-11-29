@@ -1,7 +1,7 @@
 # D-127: an OVHcloud Public Cloud instance on a network of the installation's own, behind a floating
 # IP, described with OpenStack's provider.
 #
-# NOT YET RUN AGAINST OVHCLOUD. It is validated in CI, and its real run waits with AWS's and GCP's,
+# NOT YET RUN AGAINST OVHCLOUD. It is validated in CI, and its real run waits with AWS's,
 # in eh-os#273; until that run passes, treat it as a draft (docs/INSTALLING.md
 # says the same).
 
@@ -176,8 +176,9 @@ resource "openstack_compute_instance_v2" "server" {
 
   # Canonical's image runs cloud-init from the user-data, which installs k3s on the first boot.
   user_data = templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
-    k3s_version        = var.k3s_version
-    k3s_install_sha256 = var.k3s_install_sha256
+    k3s_version                    = var.k3s_version
+    k3s_install_sha256             = var.k3s_install_sha256
+    provisioning_key_from_metadata = false
   })
 
   network {

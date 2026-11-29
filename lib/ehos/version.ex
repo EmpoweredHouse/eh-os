@@ -21,9 +21,10 @@ defmodule Ehos.Version do
   @version Mix.Project.config()[:version]
 
   # D-91: `ehos.api/v1` is EHOS's API, at /api/v1. `ehos.credential/v1` is the credential of D-33,
-  # which eh_os_contract_auth verifies; its version is carried by releases only, never on the wire,
-  # and is raised with a change that an older verifier would read wrongly.
-  @produces ["ehos.api/v1", "ehos.credential/v1"]
+  # which ehos_contract_auth verifies; its version is carried by releases only, never on the wire,
+  # and is raised with a change that an older verifier would read wrongly. `ehos.bus/v1` is what
+  # the bus proxy role serves an application's bus adapter (D-210), at /v1.
+  @produces ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"]
 
   # D-91: the oldest `ehosctl` this EHOS serves in full, raised by hand in the pull request that
   # changes or removes a route it uses, beside that change's **Breaking:** line in CHANGELOG.md.

@@ -8,12 +8,15 @@
 #   already; an instance classified otherwise stops the script, since a class is set once. What a
 #   cluster has already, from an earlier run, is used again.
 # The ephemeral environments these make count against the installation's six (D-98): `unbound`
-# and `staging` (deployments.exs, ledger_credentials.exs), `moves` (served_by_trial, for
-# telemetry_test.exs), and ledger's candidate environment, leaving room for isolation's or
+# (deployments.exs), `moves-<run>` and `failing-<run>` (served_by_trial, for
+# deployment_status_test.exs and telemetry_test.exs, each removed when its test ends), and ledger's
+# candidate environment, leaving room for isolation's or
 # promotion_test.exs's, which never run at once, and for browser_sign_in.exs's, which it removes
 # once its candidate is promoted, and for compute_test.exs's, one at a time, which it removes when
-# its run ends; no two of these modules run at once. deployment_status_test.exs and landscape_test.exs make
-# their own each run and remove it when done (D-133).
+# its run ends, as utility_service_test.exs removes `converter-candidate` (and
+# `converter-caller-candidate` as soon as its caller is promoted, and `converter-caller-preview`
+# when its test ends); no two of these modules run at once. deployment_status_test.exs and
+# landscape_test.exs make their own each run and remove it when done (D-133).
 #
 # - `kept.(environment)` is `environment`, one of no application kept from run to run, extended
 #   to the installation's default life from now: the release command gives it an expiry (D-133),
@@ -22,6 +25,10 @@
 # - `served_by_trial.(admin, name)` is the environment `name`, ephemeral and of no application, as
 #   only the release command makes one (D-98), with `trial` as its default database: where the
 #   tests of how a deployment moves deploy, since only a promotion deploys to production (D-105).
+# - `created_ephemeral.(admin, attributes)` is a new ephemeral environment, as
+#   `EnvironmentLifecycle.create_ephemeral/2` makes it from `attributes`. One a run just before
+#   removed, as browser_sign_in.exs removes its own, is refused until the operator has deleted its
+#   namespace: waited for, up to two minutes.
 # - `candidate.(admin, manifest, image)` is a candidate of the manifest's application (D-105): the
 #   image deployed with it in the ephemeral environment `<application>-candidate`, made from the
 #   template `candidates`, whose default PostgreSQL is the chart's instance `trial`, classified to
@@ -158,6 +165,24 @@ served_by_trial = fn admin, name ->
   environment
 end
 
+created_ephemeral = fn admin, attributes ->
+  refused = fn reason -> raise "#{attributes["name"]} was refused: #{inspect(reason)}" end
+
+  Enum.reduce_while(1..60, nil, fn _try, _ ->
+    case Ehos.EnvironmentLifecycle.create_ephemeral(admin, attributes) do
+      {:ok, created} ->
+        {:halt, created}
+
+      {:error, :being_removed} ->
+        Process.sleep(2_000)
+        {:cont, nil}
+
+      {:error, reason} ->
+        refused.(reason)
+    end
+  end) || raise "#{attributes["name"]} was still being removed after two minutes"
+end
+
 candidate_environment_in = fn admin, manifest, suffix ->
   alias Ehos.Applications
   alias Ehos.Environments
@@ -192,21 +217,7 @@ candidate_environment_in = fn admin, manifest, suffix ->
           "template" => template.name
         }
 
-        # One removed by a run just before, as browser_sign_in.exs removes its own, is refused
-        # until the operator has deleted its namespace: waited for, up to two minutes.
-        Enum.reduce_while(1..60, nil, fn _try, _ ->
-          case Ehos.EnvironmentLifecycle.create_ephemeral(admin, attributes) do
-            {:ok, created} ->
-              {:halt, created}
-
-            {:error, :being_removed} ->
-              Process.sleep(2_000)
-              {:cont, nil}
-
-            {:error, reason} ->
-              raise "#{name} was refused: #{inspect(reason)}"
-          end
-        end) || raise "#{name} was still being removed after two minutes"
+        created_ephemeral.(admin, attributes)
     end
 
   {environment, version}

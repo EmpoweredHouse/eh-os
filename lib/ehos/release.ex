@@ -26,10 +26,14 @@ defmodule Ehos.Release do
   @wait_attempts 60
   @wait_check 1_000
   @wait_interval 2_000
+  # D-187: the check before an upgrade waits half as long, inside its Job's five minutes, which
+  # also count the pull of the new image.
+  @hook_wait_attempts 30
 
   @doc """
   Runs every pending migration for every repository, then registers the chart's data resources
-  (`register_resources/0`) and records the version of EHOS that runs (`record_installed/0`).
+  (`register_resources/0`), gives role bindings to production data that have no end one
+  (`end_unended_production/0`), and records the version of EHOS that runs (`record_installed/0`).
 
   It first waits, for up to three minutes, until the database answers, so an init container that
   starts beside a new database waits for it instead of crashing into the kubelet's back-off.
@@ -60,6 +64,7 @@ defmodule Ehos.Release do
 
     if repo == Ehos.Repo do
       :ok = register_resources()
+      :ok = end_unended_production()
       :ok = record_installed()
     end
 
@@ -71,13 +76,125 @@ defmodule Ehos.Release do
   them (`Ehos.Resources.register/1`), and prints what each
   one was. `bin/migrate` runs it after the migrations, so an installation's register follows its
   chart on every install and upgrade (D-54).
+
+  Raises when the register refuses the list because it moves a database that resource bindings
+  name, takes one outside the installation away (D-170, D-187), or marks one gone that a binding
+  of an environment that is not removed names (D-192): `bin/migrate` then fails, so
+  the new governance plane does not start and the one before it keeps serving. The check before
+  the upgrade (`refuse_moves/1`) refuses the same list earlier, before Helm changes anything.
   """
   @spec register_resources([map()]) :: :ok
   def register_resources(
         entries \\ :ehos |> Application.fetch_env!(Ehos.Resources) |> Keyword.fetch!(:entries)
       ) do
-    for {name, result} <- Ehos.Resources.register(entries) do
-      Logger.info("Data resource #{name}: #{result}")
+    case Ehos.Resources.register(entries) do
+      {:ok, results} ->
+        for {name, result} <- results, do: Logger.info("Data resource #{name}: #{result}")
+        :ok
+
+      {:error, {:moved, names}} ->
+        raise moved_message(names) <> " EHOS registered nothing."
+
+      {:error, {:gone_bound, names}} ->
+        raise gone_message(names) <> " EHOS registered nothing."
+    end
+  end
+
+  @doc """
+  Refuses the chart's list of data resources, `entries`, by default as `config/runtime.exs` read
+  them, when it moves a database that resource bindings name or takes one outside the
+  installation away (`Ehos.Resources.moves/1`, D-187), or marks one gone that a binding of an
+  environment that is not removed names (`Ehos.Resources.gone_bound/1`, D-192). The chart's Job
+  before an upgrade runs it,
+  with the new release's image and values, against the database as the version before left it:
+  it raises, and Helm then changes nothing of the release. Prints that the list moves nothing
+  otherwise. It writes nothing, and records nothing.
+
+  A database that does not answer within a minute and a half, or one with no register yet, is not
+  checked: it says so, and the upgrade goes on, so an upgrade that repairs the database is not
+  held by it. `bin/migrate` refuses the same list before the new governance plane starts.
+
+      $ bin/ehos eval "Ehos.Release.refuse_moves()"
+  """
+  @spec refuse_moves([map()]) :: :ok
+  def refuse_moves(
+        entries \\ :ehos |> Application.fetch_env!(Ehos.Resources) |> Keyword.fetch!(:entries)
+      ) do
+    :ok = load_app()
+
+    {:ok, checked, _apps} = Ecto.Migrator.with_repo(Ehos.Repo, &moves_when_ready(&1, entries))
+
+    case checked do
+      {:ok, [], []} ->
+        IO.puts("The chart's data resources move no database that a resource binding names.")
+
+      {:ok, [_ | _] = names, _gone} ->
+        raise moved_message(names) <> " Helm changes nothing of the release."
+
+      {:ok, [], names} ->
+        raise gone_message(names) <> " Helm changes nothing of the release."
+
+      {:unchecked, why} ->
+        IO.puts(
+          "The chart's data resources were not checked before the upgrade: #{why}. " <>
+            "bin/migrate checks them before the new governance plane starts."
+        )
+    end
+  end
+
+  # D-187: only a list that moves something holds the upgrade; a database that does not answer,
+  # which the upgrade may be there to repair, or holds no register yet, does not. Any other error
+  # fails the check, and with it the upgrade.
+  defp moves_when_ready(repo, entries) do
+    with :ok <- answering(repo), do: moves(entries)
+  end
+
+  defp answering(repo) do
+    await(
+      fn -> HealthImpl.check("SELECT 1", @wait_check, repo) end,
+      @hook_wait_attempts,
+      @wait_interval
+    )
+  rescue
+    error in RuntimeError -> {:unchecked, Exception.message(error)}
+  end
+
+  defp moves(entries) do
+    {:ok, Ehos.Resources.moves(entries), Ehos.Resources.gone_bound(entries)}
+  rescue
+    error in DBConnection.ConnectionError ->
+      {:unchecked, Exception.message(error)}
+
+    error in Postgrex.Error ->
+      if error.postgres[:code] == :undefined_table,
+        do: {:unchecked, "the database holds no register yet"},
+        else: reraise(error, __STACKTRACE__)
+  end
+
+  defp moved_message(names) do
+    "The chart takes away, or changes the host, the port, the database or the provider of, " <>
+      "#{Ehos.Resources.listed(names)}, which resource bindings name, so their workloads would " <>
+      "reach a database without their schema, or none. Put each entry back as it was, and " <>
+      "upgrade again."
+  end
+
+  defp gone_message(names) do
+    "The chart marks #{Ehos.Resources.listed(names)} gone, which resource bindings of " <>
+      "environments that are not removed name. Remove each such environment, or unbind it, " <>
+      "first: its data there is kept. Then upgrade again."
+  end
+
+  @doc """
+  Gives each role binding to a production environment's data that has no end the installation's
+  default end, and says how many got one (`Ehos.RoleBindings.end_unended_production/0`, D-203).
+  `bin/migrate` runs it after the migrations, so an upgrade does not keep a role binding that never
+  ends, and a role binding that already has an end keeps it.
+  """
+  @spec end_unended_production() :: :ok
+  def end_unended_production do
+    case Ehos.RoleBindings.end_unended_production() do
+      {:ok, 0} -> :ok
+      {:ok, count} -> Logger.info("Role bindings to production data given an end: #{count}")
     end
 
     :ok

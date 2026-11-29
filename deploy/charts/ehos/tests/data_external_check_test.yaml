@@ -1,0 +1,249 @@
+suite: the check of a database outside the installation (D-170)
+templates:
+  - templates/data-external.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+# A version of its own, so the labels below that name the chart's version do not change with each
+# release (#1679).
+chart:
+  version: 0.0.0-test
+  appVersion: 0.0.0-test
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  dataResources.external:
+    - name: billing
+      version: 17
+      host: billing-db.example.com
+      port: 6432
+      database: apps
+      ca: |
+        -----BEGIN CERTIFICATE-----
+        MIIBfake
+        -----END CERTIFICATE-----
+      addressRanges: ["10.20.0.0/24", "10.20.16.0/20"]
+      managingRoleSecret: billing-managing-role
+      administratorRole: alice@example.com
+tests:
+  - it: writes nothing when the chart lists no database outside the installation
+    set:
+      dataResources.external: []
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: writes, for each database, its object, its CA twice, its two Jobs' rules, and one Role
+    asserts:
+      - hasDocuments:
+          count: 7
+
+  # The chart ships the definition of EhosResource in the same release, and Helm refuses an object
+  # whose kind it cannot map yet: the object comes after the release, and again at each upgrade.
+  - it: writes the object after install and upgrade, from the entry's values
+    documentSelector:
+      path: kind
+      value: EhosResource
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: post-install,post-upgrade
+            helm.sh/hook-delete-policy: before-hook-creation
+      - equal:
+          path: spec
+          value:
+            provider: external
+            version: 17
+            host: billing-db.example.com
+            port: 6432
+            database: apps
+            ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+            addressRanges: ["10.20.0.0/24", "10.20.16.0/20"]
+            managingRoleSecret: billing-managing-role
+            administratorRole: alice@example.com
+
+  # D-192: a database marked gone is written as any other; only the operator's settings say it.
+  - it: writes the object of a database marked gone as any other
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          database: apps
+          ca: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfake
+            -----END CERTIFICATE-----
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          gone: true
+    asserts:
+      - hasDocuments:
+          count: 7
+      - notExists:
+          path: spec.gone
+        documentSelector:
+          path: kind
+          value: EhosResource
+
+  - it: leaves the administrator's role out of the object when the entry names none
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          database: apps
+          ca: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfake
+            -----END CERTIFICATE-----
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+    documentSelector:
+      path: kind
+      value: EhosResource
+    asserts:
+      - notExists:
+          path: spec.administratorRole
+
+  # D-170: the entry's CA alone, apart from the data CA's: the check Job reads it in ehos-data, and
+  # trust-manager copies it into environments for the workloads bound to it.
+  - it: gives the entry's CA alone to the check Job and to environments, under one name
+    asserts:
+      - equal:
+          path: data
+          value:
+            ca.crt: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - equal:
+          path: metadata
+          value:
+            name: ehos-data-ca-billing
+            namespace: ehos-data
+            labels:
+              helm.sh/chart: ehos-0.0.0-test
+              app.kubernetes.io/name: ehos
+              app.kubernetes.io/instance: ehos
+              app.kubernetes.io/version: 0.0.0-test
+              app.kubernetes.io/managed-by: Helm
+              app.kubernetes.io/part-of: ehos
+              app.kubernetes.io/component: data
+              ehos.empowered.house/resource: billing
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - equal:
+          path: spec
+          value:
+            sources:
+              - inLine: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+            target:
+              configMap:
+                key: ca.crt
+              namespaceSelector:
+                matchLabels:
+                  app.kubernetes.io/managed-by: ehos-operator
+        documentSelector:
+          path: kind
+          value: Bundle
+      - equal:
+          path: metadata.name
+          value: ehos-data-ca-billing
+        documentSelector:
+          path: kind
+          value: Bundle
+
+  # D-170: the check Job's pods reach the listed ranges on the entry's port, and names, and
+  # nothing else.
+  - it: lets the check Job's pods reach the entry's ranges on its port, and names
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-check-billing
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.podSelector
+          value:
+            matchLabels:
+              ehos.empowered.house/resource-check: billing
+      - equal:
+          path: spec.policyTypes
+          value: ["Egress"]
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - ipBlock:
+                  cidr: 10.20.0.0/24
+              - ipBlock:
+                  cidr: 10.20.16.0/20
+            ports:
+              - port: 6432
+                protocol: TCP
+      - equal:
+          path: spec.egress[0].to[0].namespaceSelector
+          value:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  # D-170: the provisioning Job's pods reach what the check Job's reach, and nothing else.
+  - it: lets the provisioning Job's pods reach the entry's ranges on its port, and names
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-provision-billing
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.podSelector
+          value:
+            matchLabels:
+              ehos.empowered.house/resource-provision: billing
+      - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - ipBlock:
+                  cidr: 10.20.0.0/24
+              - ipBlock:
+                  cidr: 10.20.16.0/20
+            ports:
+              - port: 6432
+                protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+
+  # The operator reads no Secret in ehos-data, and makes no CronJob or pod there.
+  - it: lets the operator start its Jobs in ehos-data, read their pods' logs and write passwords
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["batch"]
+              resources: ["jobs"]
+              verbs: ["create", "delete"]
+            - apiGroups: [""]
+              resources: ["pods/log"]
+              verbs: ["get"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              verbs: ["create", "delete"]

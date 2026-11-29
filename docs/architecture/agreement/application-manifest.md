@@ -79,13 +79,13 @@ and its authority can differ until then; the application page's Roles tab marks 
 ## Where what runs falls short
 
 - **Its newest version has no generator.** EHOS accepts the version that carries secrets and a
-  seed, and eh-os-contract's generator does not write it yet, so it is written by hand
-  ([EmpoweredHouse/eh-os-contract#306](https://github.com/EmpoweredHouse/eh-os-contract/issues/306)).
-- **A role's grant rule is written by hand until eh-os-contract is released.** A role may name the
+  seed, and ehos_contract's generator does not write it yet, so it is written by hand
+  ([EmpoweredHouse/ehos_contract#306](https://github.com/EmpoweredHouse/ehos_contract/issues/306)).
+- **A role's grant rule is written by hand until ehos_contract is released.** A role may name the
   other roles of its application its holders may grant ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS reads it, keeps it in the
   authority digest, so adding or widening one is approved as any change of authority is, shows it
   in each review, and grants under it through the application
-  ([who may bind](../authority/roles-and-capabilities.md#who-may-bind)). eh-os-contract's generator
+  ([who may bind](../authority/roles-and-capabilities.md#who-may-bind)). ehos_contract's generator
   writes it from an actor's `may_grant:`, but no released version of it does yet
   ([the plan](../../plans/people-brought-in-by-a-process.md)), so an application writes the rule
   into its manifest by hand until then.

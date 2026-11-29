@@ -10,8 +10,18 @@ defmodule Ehos.Operator.Manager do
 
   use Bonny.Operator, default_watch_namespace: Ehos.Cluster.namespace()
 
-  alias Ehos.Operator.{Binding, Environment}
+  alias Ehos.Operator.{
+    Binding,
+    Environment,
+    InstanceController,
+    NamespaceController,
+    ResourceController,
+    SessionController,
+    SessionRoleController
+  }
 
+  # D-173: a periodic pass in a task of its own, which bonny's 5-second bound never cuts short.
+  step(Ehos.Operator.Detached)
   step(Bonny.Pluggable.Logger, level: :info)
   # D-65: one pass at a time for each object, from the object as it is now, until its status is
   # written below.
@@ -42,6 +52,31 @@ defmodule Ehos.Operator.Manager do
             namespace: watch_namespace
           ),
         controller: Ehos.Operator.DeploymentController
+      },
+      # D-172: a namespace whose environment is gone.
+      %{
+        query: NamespaceController.query(),
+        controller: NamespaceController
+      },
+      # D-171: every data instance, bound or not, for its managing role.
+      %{
+        query: InstanceController.query(),
+        controller: InstanceController
+      },
+      # D-171: a person's database session, and its role's object in ehos-data, whose changes
+      # reconcile the session.
+      %{
+        query: SessionController.query(),
+        controller: SessionController
+      },
+      %{
+        query: SessionRoleController.query(),
+        controller: SessionRoleController
+      },
+      # D-170: a database outside the installation, which the chart lists and the operator checks.
+      %{
+        query: ResourceController.query(),
+        controller: ResourceController
       }
       | owned()
     ]

@@ -22,8 +22,8 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
   #
   # ledger and journal are deployed in `signin` as browser_sign_in_test.exs deploys them
   # (`Ehos.ClusterSignIn`). Each person it signs in is new, and EHOS never deletes one: a cluster
-  # keeps them. Like public_certificates_test.exs, it runs after every other cluster test, in the
-  # Cluster job's step `mix test --only public_certificates`, and rolls the release back to the
+  # keeps them. Like public_certificates_test.exs, it runs in the full run's shard
+  # `mix test --only public_certificates` (D-183), and rolls the release back to the
   # revision it found when it ends. ledger's pods then trust Pebble's root until they start again.
   #
   # Run it in CI only: it changes the release, CoreDNS and the people of the cluster it runs on.
@@ -32,7 +32,9 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase
-  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, location: 2, navigate: 3, post_form: 5]
+
+  import Ehos.ClusterBrowser,
+    only: [at: 3, csrf!: 2, failure: 1, location: 2, navigate: 3, post_form: 5]
 
   alias Ehos.ClusterAcme
   alias Ehos.ClusterRelease
@@ -362,7 +364,7 @@ defmodule Ehos.Cluster.MappedDomainFlowTest do
         {Ehos.ClusterBrowser.keep(jar, host, response), {response.status, response.body}}
 
       {:error, exception} ->
-        flunk("ledger's command at #{host}: #{inspect(exception.__struct__)}")
+        flunk("ledger's command at #{host}: #{failure(exception)}")
     end
   end
 

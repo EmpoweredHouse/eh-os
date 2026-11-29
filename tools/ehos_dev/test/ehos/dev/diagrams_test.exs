@@ -83,7 +83,13 @@ defmodule Ehos.Dev.DiagramsTest do
       assert Enum.map(alone, &elem(&1, 0)) == ~w(binding administrator template agreement)
 
       assert {"agreement",
-              ["sign-in agreement", "people agreement", "mail agreement", "the agreement"]} in alone
+              [
+                "sign-in agreement",
+                "people agreement",
+                "mail agreement",
+                "service agreement",
+                "the agreement"
+              ]} in alone
     end
   end
 

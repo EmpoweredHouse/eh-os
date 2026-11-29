@@ -7,6 +7,14 @@ consulted: ["#962", "#964", "#536", "#553", "#570", "#574", "#778", D-26, D-31, 
 
 # D-149 · A person's database session reaches its instance through a data gateway of its own, not the governance plane
 
+*Amended by [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) (accepted, 26 November 2026):* in a production environment, `ehos.data.read` and `ehos.data.write` hold only from a role binding of `ehos.data_reader` or `ehos.data_writer` there, which has an end and a reason, and a session never outlives the latest end, at its opening, of the role bindings it holds from; a second person's approval is an installation option, off and not built.
+
+*Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* a resource outside the installation gets no data gateway and no keeper. The connections kept for the applications, the rule that production's data is reached only from a role binding there, and the end of every session before a deployment hold on the instances EHOS runs alone.
+
+*Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* what ends a session's connections on its instance is the keeper, whose role holds the reserved connections `ehos_sessions` held, not OpenBao; and the governance plane hands no password to the client, which makes its own.
+
+*Amended by [D-194](0194-a-data-session-s-role-signs-in-only-from-a-relay-in-ehos-data-that-carries-the-data-gateway-s-connections-and-holds-nothing.md) (accepted, 23 November 2026):* the gateway reaches each instance through a data relay in the instances' namespace, and an instance admits a session's role from the relay's pods alone.
+
 Amends [D-116](0116-a-person-reaches-an-application-s-database-through-a-session-ehos-decides-with-a-role-of-their-own-that-openbao-makes-and-drops-over-a-tunnel-through-ehos-s-api.md)
 (where the tunnel runs, how a client proves its session, who may reach a production environment,
 what keeps sessions from taking an instance or holding back a deployment, and that port sessions

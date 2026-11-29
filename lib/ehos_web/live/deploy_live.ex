@@ -263,8 +263,7 @@ defmodule EhosWeb.DeployLive do
         :if={@pending.preview.register.needed and @pending.preview.register.held}
         id="deploy-register-needed"
       >
-        This deployment changes the roles in force in {@pending.preview.environment.name}. For
-        this, you also need ehos.application.register there. You hold it.
+        This deployment puts another authority of {@pending.preview.application} in force in {@pending.preview.environment.name}. For this, you also need ehos.application.register there. You hold it.
       </.notice>
 
       <.notice :if={@pending.preview.described.grants_changed != []} id="deploy-grants-changed">
@@ -358,6 +357,36 @@ defmodule EhosWeb.DeployLive do
         <:item title="Hosts outside the installation removed">
           <.host_list id="deploy-egress-removed" hosts={@pending.preview.diff.egress_removed} />
         </:item>
+        <:item title="Events published added">
+          <.publication_list
+            id="deploy-publications-added"
+            publications={@pending.preview.described.publications_added}
+          />
+        </:item>
+        <:item title="Events published removed">
+          <.host_list
+            id="deploy-publications-removed"
+            hosts={@pending.preview.diff.publications_removed}
+          />
+        </:item>
+        <:item title="Events published that change">
+          <.publication_changes
+            id="deploy-publications-changed"
+            changes={@pending.preview.diff.publications_changed}
+          />
+        </:item>
+        <:item title="Events subscribed to added">
+          <.host_list
+            id="deploy-subscriptions-added"
+            hosts={@pending.preview.diff.subscriptions_added}
+          />
+        </:item>
+        <:item title="Events subscribed to removed">
+          <.host_list
+            id="deploy-subscriptions-removed"
+            hosts={@pending.preview.diff.subscriptions_removed}
+          />
+        </:item>
       </.list>
 
       <.notice :if={@pending.preview.people} id="deploy-people">
@@ -383,6 +412,15 @@ defmodule EhosWeb.DeployLive do
 
       <.notice id="deploy-compute">
         {compute_said(@pending.preview)}
+      </.notice>
+
+      <%!-- D-175: the utility services it asks to call, and what that waits for. --%>
+      <.notice :if={@pending.preview.services != []} id="deploy-services">
+        This deployment asks to call the utility services {Enum.join(@pending.preview.services, ", ")}. {@pending.preview.application} calls a utility service in {@pending.preview.environment.name} only while a service agreement for it holds there. A person who can deploy the utility service there gives the service agreement on the page of the service.
+      </.notice>
+
+      <.notice :if={@pending.preview.kind == :service} id="deploy-utility-service">
+        {@pending.preview.application} is a utility service. It has no contract, and its manifest offers no role and no capability.
       </.notice>
 
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">

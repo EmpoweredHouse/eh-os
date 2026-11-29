@@ -1,6 +1,4 @@
-# deps/ is sent: the dependencies are fetched on the host, where Git may read the private
-# ehos-contract repository (Ehos.Dev.Ledger), and the build does not reach GitHub.
 _build/
-deps/*/_build/
+deps/
 Dockerfile
 .dockerignore

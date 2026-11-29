@@ -49,8 +49,12 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterImpl
 # The governance plane reaches no Kubernetes API unless config/dev.exs or config/runtime.exs names
 # its connection.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterImpl, conn: nil
+config :ehos, Ehos.Resources.Cluster, impl: Ehos.Resources.ClusterImpl
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
+config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
+config :ehos, Ehos.Operator.Nats.Connector, impl: Ehos.Operator.Nats.ConnectorImpl
+config :ehos, Ehos.BusProxy.Nats, impl: Ehos.BusProxy.NatsImpl
 config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientImpl
 config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentImpl
 config :ehos, Ehos.Clock, impl: Ehos.ClockImpl
@@ -70,11 +74,19 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
+config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsImpl
+config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceImpl
+config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceImpl
+config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionImpl
+config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl
 config :ehos, Ehos.Version.History, impl: Ehos.Version.HistoryImpl
 config :ehos, Ehos.Credentials.Settings, impl: Ehos.Credentials.SettingsImpl
 config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsImpl
 config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsImpl
+# D-171, D-178: how the keeper finds an instance's pods and connects to each.
+config :ehos, Ehos.Keeper.Pods, impl: Ehos.Keeper.PodsImpl
+config :ehos, Ehos.Keeper.Postgres, impl: Ehos.Keeper.PostgresImpl
 config :ehos, Ehos.Authority.LockScope, impl: Ehos.Authority.LockScopeImpl
 config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsImpl
 
@@ -166,7 +178,16 @@ config :phoenix, :json_library, Jason
 # sign-in's refresh and access tokens and its id_token_hint, and the console's sign-in link; "code"
 # its authorization code and PKCE verifier; "assertion" a client's assertion (D-64).
 # D-99: a secret's value travels as `value` in a request's body (#503).
-config :phoenix, :filter_parameters, ["password", "secret", "token", "code", "assertion", "value"]
+config :phoenix, :filter_parameters, [
+  "password",
+  "secret",
+  "token",
+  "code",
+  "assertion",
+  "value",
+  # D-171: what verifies a data session's password, never logged either.
+  "verifier"
+]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

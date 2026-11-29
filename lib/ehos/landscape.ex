@@ -476,7 +476,7 @@ defmodule Ehos.Landscape do
   end
 
   @doc """
-  The document `deployment_id` carried that `ref` names, as `EhOsContract.GraphRenderer.Loader`
+  The document `deployment_id` carried that `ref` names, as `EhosContract.GraphRenderer.Loader`
   names one: `{:domain, module}`, `{:contract, id}` or `{:process, id}`; `:error` for one it did
   not carry (D-134). As the JSON EHOS keeps, so that the API sends it as it is; `document/2` decodes
   it.

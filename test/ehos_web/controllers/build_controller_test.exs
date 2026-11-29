@@ -280,11 +280,49 @@ defmodule EhosWeb.BuildControllerTest do
                json_response(conn, 422)
     end
 
+    # D-175: a registered workload never changes its kind.
+    @tag evidence: "D-175"
+    test "is refused for a utility service's manifest under an application's name", c do
+      service =
+        Jason.encode!(%{
+          "schema" => "ehos.manifest/v9",
+          "ehos_yaml" => "ehos.yaml/v8",
+          "kind" => "service",
+          "application" => "ledger",
+          "health" => %{"port" => 8081, "ready" => "/ready", "live" => "/live"}
+        })
+
+      conn = register(credential(c), parts(manifest: service, graph: []))
+
+      assert json_response(conn, 422)["reasons"] == [
+               "manifest: kind: ledger is registered as an application, and the manifest is " <>
+                 "a utility service's. A registered name never changes its kind"
+             ]
+
+      assert Repo.all(Build) == []
+    end
+
     test "is refused for another application's manifest", c do
       office = File.read!("test/support/fixtures/manifests/office.json")
       conn = register(credential(c), parts(manifest: office, graph: []))
       assert %{"error" => "invalid", "reasons" => [reason | _]} = json_response(conn, 422)
       assert reason =~ "manifest:"
+    end
+
+    test "is refused, and keeps nothing, for a graph document that is not JSON", c do
+      conn = register(credential(c), parts(graph: [ledger_graph(), "not json"]))
+
+      assert json_response(conn, 422) == %{
+               "error" => "invalid",
+               "message" => "The build is refused.",
+               "reasons" => [
+                 "graph document 2: the graph document is not JSON: " <>
+                   ~s(unexpected byte at position 0: 0x6E \("n"\))
+               ]
+             }
+
+      assert Repo.all(Build) == []
+      assert Repo.all(GraphDocument) == []
     end
 
     test "is refused for an image not pinned by digest", c do

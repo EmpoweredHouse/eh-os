@@ -13,10 +13,9 @@ or in OVHcloud's Public Cloud ([D-127](adr/0127-a-server-on-ovhcloud-is-a-public
 Everything from "Install EHOS" on is the same on any provider
 ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 
-> **AWS and OVHcloud have not made a server yet, and GCP has not removed one.** GCP made its first
-> server on 30 October 2026, with EHOS installed and mail sent
-> ([the run](https://github.com/EmpoweredHouse/eh-os/issues/273#issuecomment-6530797463)); no
-> application has been deployed there yet, and `ehosctl server down` has not run there. The AWS
+> **AWS and OVHcloud have not made a server yet.** On GCP, `ehosctl` made a server and installed
+> EHOS, an application answered there, and `ehosctl server down` removed the server
+> ([the runs](https://github.com/EmpoweredHouse/eh-os/issues/273#issuecomment-7147035053)). The AWS
 > and OVHcloud modules are validated, but no account has run them. The runs that are left are #273.
 > Until they pass, expect to find something only a real cloud shows, and keep an eye on the
 > provider's console for resources left behind. `--provider ovh` needs `ehosctl` 0.19.0 or later.
@@ -35,17 +34,17 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 
 | What | Why | How |
 | --- | --- | --- |
-| `ehosctl` 0.19.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools`, with a token that reads ehos-tools while it is private ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| `ehosctl` 0.19.0 or later, and 0.41.0 or later for EHOS 0.29.0 and later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
-| A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN`, as for installing `ehosctl` |
-| **On Oracle:** an account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
+| A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN`: a fine-grained token with read-only *Contents* on eh-os |
+| **On Oracle:** an account | The server | The company that owns the installation signs up at cloud.oracle.com ([Who owns the installation](#who-owns-the-installation)); an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
 | **On GCP:** a project and your sign-in | The server, about 70–75 USD a month while it runs in `europe-west3`: the machine, its static address and its disk | A project with billing and the Compute Engine API on ([below](#a-project-on-gcp)); `gcloud auth application-default login`; its id is given as `--gcp-project` |
 | **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
-| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
+| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
 
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
@@ -60,10 +59,114 @@ and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state
 GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
 `GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
 
+### Who owns the installation
+
+The company that uses the installation owns it. Whoever controls the cloud account controls the
+server, so the company owns the cloud account too. Set up the account this way before you make the
+server:
+
+1. The company makes the cloud account or the project, and pays for it. At least two people of the
+   company have the owner role of the provider, each with a second factor. Then the company does
+   not lose the installation if it loses one person or one password.
+2. Only people of the company have a role that changes the roles in the account. The company that
+   builds the installation never gets such a role: with it, the builder can lock the owner out.
+   Such a role is any role that may change who holds a role, or act as someone who may. These
+   are examples, not a complete list:
+   - On GCP: a role that may set the IAM policy of the project, or of a folder or the organization
+     above it (`setIamPolicy`). Owner, `roles/resourcemanager.projectIamAdmin`,
+     `roles/resourcemanager.folderIamAdmin` and `roles/iam.securityAdmin` are such roles.
+     `roles/iam.roleAdmin` can add that permission to a custom role.
+   - On GCP: a role that may act as a service account with such a role, or make a key for it.
+     `roles/iam.serviceAccountTokenCreator` and `roles/iam.serviceAccountKeyAdmin` are such roles.
+   - On Oracle Cloud: membership of the group `Administrators`. An administrator role of the
+     identity domain, such as User Administrator, also changes the members of a group.
+   - On Oracle Cloud: a group whose policy may use or manage users, groups, policies or dynamic
+     groups, or manage all resources, in the tenancy.
+3. The company gives each installation administrator, the builder included, a sign-in of their
+   own, with the role that `ehosctl server` needs. On GCP, this is `roles/compute.admin` on the
+   project. The company removes the sign-in when the person leaves.
+
+**A role that may change the instance or read its disk is root.** With such a role, a person can
+put a key or a script on the server, or read every secret from a copy of the disk. Give such roles
+to installation administrators only. These are examples, not a complete list:
+
+- On GCP: a role that may change the metadata of the instance (`compute.instances.setMetadata`),
+  such as `roles/compute.admin`, `roles/compute.instanceAdmin.v1` or Editor.
+- On GCP: a role that may change the metadata of the project
+  (`compute.projects.setCommonInstanceMetadata`). A startup script there runs as root on the
+  server.
+- On GCP: a role that may read the disk by any path: a snapshot, an image, a machine image, a
+  clone, or the disk attached to another instance.
+- On Oracle Cloud: a policy that may update the instance (`use instances`), connect to its
+  console, or run commands on it.
+- On Oracle Cloud: a policy that may read the boot volume by any path: a backup, a clone, a
+  custom image, or the volume attached to another instance.
+- On Oracle Cloud: a policy that gives a dynamic group one of these rights. Whoever controls an
+  instance in that group has the right too.
+
+If the server runs in an account of the builder, the builder controls it. To move the installation
+to an account of the company, make a new server there. A new server does not keep the databases of
+the old one yet (#249).
+
+#### The recovery kit
+
+The recovery kit is what the company needs to change the server when no installation
+administrator is left. The company keeps it in a password manager of its own, apart from the
+password manager that the installation administrators share:
+
+- the state passphrase;
+- a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
+  server. [Share an installation](#share-an-installation-with-another-installation-administrator)
+  gives the command;
+- the backup of the key of OpenBao
+  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the sign-in of the machine account that the cluster pulls images with, and its current token
+  ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
+  the machine account can make the next one.
+
+The recovery kit holds no SSH key and no kubeconfig. The company makes an SSH key when it needs
+one. `ehosctl server tunnel` gives each installation administrator a certificate of their own.
+After the company gets in with a key of its own, it keeps that key apart from the recovery kit:
+the key logs in to the server with `sudo`.
+
+**A copy of the disk reads every secret.** The recovery kit with a snapshot of OpenBao reads every
+secret too. Keep the recovery kit apart from the snapshots of OpenBao. Without a role in the cloud
+account or a key on the server, the recovery kit changes nothing on the server.
+
+[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
+says how the company uses the recovery kit.
+
+### A token for the cluster
+
+`ehosctl install` and `upgrade` put `GHCR_TOKEN` into the cluster. The cluster then pulls the image
+of EHOS and the images of the applications with it. Anyone who may read Secrets in an environment
+can read the token. A classic token with `read:packages` reads every package that its account sees,
+not only those of EHOS.
+
+Use a token of a machine account, not the token of a person:
+
+1. Make a GitHub account for the installation, such as `ehos-trial-pull`.
+2. Give it read access to each package that the installation pulls, and to nothing else. These
+   are the image and the chart of EHOS, and the image of each application. GitHub's
+   [access control for packages](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+   says how.
+3. Sign in as the machine account and make a classic token with `read:packages` only, for 90 days.
+4. Keep the token in the password manager that the installation administrators share. Give it
+   as `GHCR_TOKEN` to `install` and `upgrade`.
+5. Keep the sign-in of the machine account and its current token in the recovery kit of the
+   company ([The recovery kit](#the-recovery-kit)).
+
+The token then reads only those packages. It stays valid when a person leaves. When it expires,
+the company makes a new one with the sign-in, or lets an installation administrator use the
+sign-in for it. An installation administrator then runs `ehosctl install` with the new token
+([Looking after it](#looking-after-it)).
+
 ### A project on GCP
 
 Give the installation a project of its own, so that its costs and its resources are easy to find.
-Make the project, attach billing and turn on Compute Engine:
+The company that owns the installation makes the project
+([Who owns the installation](#who-owns-the-installation)). Make the project, attach billing and turn
+on Compute Engine:
 
 ```bash
 gcloud projects create <project> --organization=<organization id>  # leave out --organization without one
@@ -210,6 +313,12 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
 
 ## 3 · Install EHOS
 
+> **EHOS 0.29.0 and later need `ehosctl` 0.41.0 or later.** Check with `ehosctl --version` before
+> you install or upgrade. From 0.29.0, the keeper of the databases runs in the namespace
+> `ehos-data` and downloads the image of EHOS with the pull credential there. An older `ehosctl`
+> does not put the pull credential in that namespace, or Helm refuses the namespace. The
+> installation then stops while Helm waits for the keeper.
+
 ```bash
 # the newest release
 GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
@@ -250,9 +359,9 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
     while they use it: a console left signed in on a shared computer signs whoever uses it in to
     every application, without the password, for as long as the absolute limit.
-  - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, which asks EHOS
-    for no sign-in older than its own limit. An earlier one, past twelve hours, sends the person
-    between itself and EHOS without end.
+  - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
+    `ehos_contract_auth`. Both ask EHOS for no sign-in older than their own limit. An earlier
+    version, past twelve hours, sends the person between itself and EHOS without end.
   - `upgrade` keeps the values it finds unless given others. A change restarts every application;
     a lower idle limit reaches a refresh token at its next renewal.
   - They are the chart's `governance.signIn.absolute` and `idle`.
@@ -530,9 +639,10 @@ After the move, do these steps in this order:
    gh variable delete EHOSCTL_CA_PEM --repo <owner>/<repository>
    ```
 
-   `ehosctl trust list --app <application>` lists the repositories that EHOS trusts for an
-   application. Give another pipeline that runs `ehosctl` the new `EHOSCTL_URL`, and the contents
-   of `~/.ehos/trial/ca.crt` as `EHOSCTL_CA_FILE`.
+   `install` prints these commands when the move ends. `ehosctl trusts list --app <application>`
+   lists the repositories that EHOS trusts for an application. Give another pipeline that runs
+   `ehosctl` the new `EHOSCTL_URL`, and the contents of `~/.ehos/trial/ca.crt` as
+   `EHOSCTL_CA_FILE`.
 2. Remove the old CA from each device that trusts it. The CA no longer signs anything, and its key
    is gone.
 3. Tell your company's people the new address of the console and of each application.
@@ -551,13 +661,16 @@ example, your company's people open `ledger.client.example` in place of
 `ledger.production.ehos.client.example`. The installation needs public certificates, and the
 installation administrator lists the domains of the company that EHOS may map.
 
-1. Give the domains to `install` with `--allowed-domain`, one time for each domain. EHOS then maps
-   names under them only. A later `install` or `upgrade` keeps the list. Give the version that
-   EHOS runs now: `install` does not move an installation to another version.
+1. Give the domains to `upgrade` with `--allowed-domain`, one time for each domain. EHOS then maps
+   names under them only. The domains that you give replace the list: give each domain that you
+   keep. A later `install` or `upgrade` keeps the list. This needs `ehosctl` 0.39.0 or later.
 
    ```bash
-   ehosctl install --version <the version that runs> --allowed-domain client.example
+   ehosctl upgrade --allowed-domain client.example
    ```
+
+   If EHOS runs the newest release already, `upgrade` changes nothing, and prints the `install`
+   command that applies the domains. Run that command.
 
 2. In the console, open **Installation**, then **Domains**. This needs the role
    `ehos.administrator`.
@@ -822,13 +935,430 @@ to EHOS and back; a page that needs a person sends them there itself. The templa
 still Phoenix's welcome page, open to anyone, and none of its pages needs a person yet
 (ehos-tools#198).
 
+## Use a database outside the installation
+
+An application can keep its data in a PostgreSQL database that your company runs outside the
+installation, for example on Cloud SQL or RDS. The provider of that database then takes its
+backups, restores it and fails it over. EHOS still makes each application's schema and roles
+there, and drops them with an ephemeral environment. This section is for the administrator of the
+installation, who is also an administrator of that database. The
+[glossary](architecture/glossary.md) defines the words of EHOS.
+
+> **Nobody has checked RDS yet.** The check of EHOS passed on a Cloud SQL instance. If a line of the
+> check cannot pass on RDS, EHOS refuses every deployment there
+> ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)).
+
+EHOS does not take a backup of such a database and does not restore it. EHOS opens no data session
+there either: a person reaches the data with the provider's own means, as
+[the next section](#give-a-person-a-way-to-an-applications-data-on-a-database-outside-the-installation)
+says.
+
+What you need first:
+
+- A PostgreSQL server at version 16 or later. Several databases of EHOS can be on one server, and
+  the roles that EHOS makes for each database connect to that database only. You, the managing
+  role and the `administratorRole` can give a role the right to connect to more. Applications on one server share its
+  connections, its catalogue and its locks.
+- A route from the server of EHOS to a private address of the database. On GCP, give the
+  instance a private address on the network of the server, `ehos-<installation>`, with private
+  services access, or use Private Service Connect. On AWS, use the same VPC. Write down the subnets
+  that the database answers from, each `/20` or narrower. A managed database changes its address
+  when it fails over. With private services access, allocate a range of `/20` or narrower, and
+  give that range. Each instance with private services access on that network gets its address
+  from the ranges of the network. A workload that EHOS binds to the database reaches each of these
+  instances on the port of the database. The commands are in
+  [the section below](#set-up-a-cloud-sql-instance).
+- On GCP, `ehosctl server down` removes the network of the server. Remove the instance, its
+  peering, its range and its private zone before you run it, as
+  [the section below](#set-up-a-cloud-sql-instance) says. `ehosctl server up --replace`
+  replaces the server alone, and keeps the network and the database.
+- The certificate of the CA that signed the certificate of the database, in PEM, such as
+  `billing-ca.pem`. The provider publishes it: the server CA of a Cloud SQL instance, or the
+  certificate bundle of the region on RDS.
+- A DNS name that you control, which points at the database, such as `billing-db.example.com`.
+  The certificate of the database must name it: EHOS and `psql` verify the name. A restore makes
+  a new server at a new address. You then change the name, not the entry, and the new server's
+  certificate must name it too. On Cloud SQL, the name and its record come from
+  [the section below](#set-up-a-cloud-sql-instance).
+- A login role of your own on the database, which may create roles and databases. You run every
+  statement below as this role, and the entry names it as its `administratorRole`. Its name
+  must not start with `ehos_` or `pg_`, and must not be `public`: the chart refuses such a name.
+  Below, it is `your_role`.
+- A machine that reaches the database and has `psql`, such as a bastion host in the same network.
+- `ehosctl` 0.50.0 or later, and an installation that runs a release of EHOS later than 0.31.0.
+- A server that `ehosctl server up` made for the installation. `ehosctl resources add-database`
+  connects through its tunnel, and does not run against a local cluster.
+
+### Set up a Cloud SQL instance
+
+Do these steps on a Cloud SQL instance before step 1. Run each `gcloud` command as a person who
+may change the instance. Below, the instance is `billing`.
+
+To give an instance a private address on the network of the server, allocate a range for it and
+connect the network to Google's services. Then make the instance with `--network` and
+`--no-assign-ip`:
+
+```bash
+gcloud services enable servicenetworking.googleapis.com --project=<project>
+gcloud compute addresses create billing-range --project=<project> --global --purpose=VPC_PEERING --addresses=10.100.0.0 --prefix-length=20 --network=ehos-<installation>
+gcloud services vpc-peerings connect --project=<project> --service=servicenetworking.googleapis.com --ranges=billing-range --network=ehos-<installation>
+gcloud sql instances create billing --project=<project> --database-version=POSTGRES_17 --region=<region> --network=projects/<project>/global/networks/ehos-<installation> --no-assign-ip
+```
+
+Give the other flags of your instance too, such as `--edition` and `--tier`. Without
+`--edition`, Cloud SQL can choose its Enterprise Plus edition, which costs more. The range
+must not overlap the networks of the cluster: `10.42.0.0/16` and `10.43.0.0/16` on a
+server that `ehosctl` made.
+
+To remove them, delete the instance first. Export its data or take a backup before you delete
+it: a deleted instance loses its data and its automatic backups. Google keeps the connection for
+some time after that, and `gcloud services vpc-peerings delete` fails. Remove the peering from the
+network instead, then the range and the private zone of step 3:
+
+```bash
+gcloud sql instances delete billing --project=<project>
+gcloud compute networks peerings delete servicenetworking-googleapis-com --project=<project> --network=ehos-<installation>
+gcloud compute addresses delete billing-range --project=<project> --global
+gcloud dns record-sets delete <the name> --project=<project> --zone=billing-db --type=A
+gcloud dns managed-zones delete billing-db --project=<project>
+```
+
+1. Make the instance refuse connections without TLS, give it a certificate that names the
+   instance, and let Cloud SQL rotate that certificate. Clients that verify the old certificate
+   of the instance fail after this change:
+
+   ```bash
+   gcloud sql instances patch billing --ssl-mode=ENCRYPTED_ONLY --server-ca-mode=GOOGLE_MANAGED_CAS_CA --server-certificate-rotation-mode=AUTOMATIC_ROTATION_DURING_MAINTENANCE
+   ```
+
+   The certificate of the instance is valid for 1 year. With this mode, Cloud SQL rotates it
+   during a maintenance update, up to 180 days before it expires. If you skip the maintenance
+   updates, rotate it yourself with `gcloud sql ssl server-certs` before it expires. Without a
+   valid certificate, EHOS and the applications cannot connect.
+
+2. Read the DNS names that the certificate names:
+
+   ```bash
+   gcloud sql instances describe billing --format="yaml(dnsName,dnsNames)"
+   ```
+
+   Use the name of the connection that EHOS uses. The name of the public address is `dnsName`,
+   such as `a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.`. An instance with a private address
+   only has no `dnsName`. Its name is the entry of `dnsNames` with `connectionType:
+   PRIVATE_SERVICES_ACCESS`, such as `cebe75e94858.3b4b5hiwzwbtj.europe-west3.sql-psa.goog.`.
+   With another connection, use the entry of `dnsNames` with its connection type. The name ends
+   with a dot. Give the name with its dot as the host of the entry. Without the dot,
+   EHOS and `psql` do not verify the certificate.
+3. Make a DNS record for the name that points at the address of the instance. Google publishes
+   no record for it. Make the record where the server of EHOS and the machine that runs `psql`
+   look it up. For a private address, a private zone in Cloud DNS on the network of the server is
+   enough. The pods on the server then find the name:
+
+   ```bash
+   gcloud services enable dns.googleapis.com --project=<project>
+   gcloud dns managed-zones create billing-db --project=<project> --dns-name=<the name> --visibility=private --networks=ehos-<installation>
+   gcloud dns record-sets create <the name> --project=<project> --zone=billing-db --type=A --ttl=300 --rrdatas=<the private address>
+   ```
+
+4. Write the CA bundle of the instance to a file:
+
+   ```bash
+   gcloud sql ssl server-ca-certs list --instance=billing --format="value(cert)" > billing-ca.pem
+   ```
+
+   The file holds the root CA and the sub CA of the region. A rotated certificate of the
+   instance has the same CAs, so the file stays correct.
+5. Make your own role. `gcloud sql users create` does not ask for a password, and other users of
+   your machine can read a `--password` on its command line. Make the password in a file that
+   only you can read. `openssl rand -base64` writes no apostrophe, so the password is valid in
+   the flags file. Put it in a new flags file, give the file to `gcloud`, and then delete the file:
+
+   ```bash
+   (umask 077 && openssl rand -base64 24 | tr -d '\n' > your-role.password)
+   rm -f your-role.flags.yaml
+   (umask 077 && printf -- "--password: '%s'\n" "$(cat your-role.password)" > your-role.flags.yaml)
+   gcloud sql users create your_role --instance=billing --flags-file=your-role.flags.yaml
+   rm your-role.flags.yaml
+   ```
+
+   Cloud SQL makes the role a member of `cloudsqlsuperuser`. That role may create roles and
+   databases. It also holds `pg_monitor`, `pg_signal_backend` and `pg_checkpoint`.
+
+Do not make the database `apps` with `gcloud sql databases create` or in the console of Google
+Cloud. The statements of step 1 make it, and stop if it is there already.
+
+With the default CA of Cloud SQL, `GOOGLE_MANAGED_INTERNAL_CA`, the certificate names no DNS
+name, and the check fails at `certificate`. A certificate that names a DNS name of your own needs
+the CA mode `CUSTOMER_MANAGED_CAS_CA`, with a CA pool of your own in Certificate Authority
+Service.
+
+If the machine that runs `psql` has no DNS record for the name, give the address of the instance
+as `hostaddr` beside the name. `psql` connects to `hostaddr` and verifies the certificate against
+`host`:
+
+```bash
+psql "host=a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog. hostaddr=10.20.0.3 dbname=postgres user=your_role sslmode=verify-full sslrootcert=billing-ca.pem"
+```
+
+The statements of step 1 take from `PUBLIC` the right to connect to `postgres` and `template1`,
+which `cloudsqlsuperuser` owns. The check leaves aside `cloudsqladmin`, the database of Google.
+
+### 1 · Prepare the database
+
+1. Make a password for the managing role, in a file that only you can read:
+
+   ```bash
+   (umask 077 && openssl rand -base64 24 | tr -d '\n' > ehos-manager.password)
+   ```
+
+2. Print the statements that prepare the database, with your own names:
+
+   ```bash
+   ehosctl resources prepare-sql --database apps --username ehos_manager > prepare.sql
+   ```
+
+3. On the machine that reaches the database, run the statements as your own role. Connect to the
+   database `postgres`; the statements make the database `apps` themselves. `psql` stops at the
+   first statement that fails, such as a role or a database that is there already:
+
+   ```bash
+   psql -v ON_ERROR_STOP=1 "host=billing-db.example.com dbname=postgres user=your_role sslmode=verify-full sslrootcert=billing-ca.pem" -f prepare.sql
+   ```
+
+4. In `psql`, as your own role, set the password of the managing role. Paste the content of
+   `ehos-manager.password` two times:
+
+   ```text
+   \password "ehos_manager"
+   ```
+
+The statements make the managing role `ehos_manager`. It may create roles, may create schemas in
+`apps` alone, and may give the roles that EHOS makes the right to connect to `apps`. The
+statements also take from `PUBLIC` the right to connect to each database of the server, `apps`
+included: a role connects to `apps` only when EHOS or you give it that right. `psql` shows a
+warning for a database that you do not own. Ask its owner to run the same `REVOKE`, or the check
+fails.
+
+Do not sign in as the managing role. EHOS signs in as this role only from its own Jobs.
+
+### 2 · List the database
+
+Run, through the tunnel to the server:
+
+```bash
+ehosctl resources add-database billing --installation trial \
+  --host billing-db.example.com --port 5432 --database apps --version 16 \
+  --ca-file billing-ca.pem --address-range 10.20.0.0/24 --address-range 10.20.1.0/24 \
+  --username ehos_manager --administrator-role your_role \
+  --password-file ehos-manager.password
+```
+
+- `--version` is the major version that the server runs.
+- Give `--address-range` one time for each subnet of the database.
+
+`ehosctl` shows what it adds and asks you before it changes anything. If the chart refuses the
+entry, `ehosctl` shows the reason and changes nothing. Then `ehosctl` writes the Secret
+`ehos-data/ehos-external-billing` with the password, installs EHOS again with the database in its
+list, and prints:
+
+```text
+✓ trial lists the database billing outside the installation. ehosctl made the Secret of its managing role.
+```
+
+Keep the password file until the check passes.
+
+### 3 · Read the check
+
+EHOS checks the database about one minute after the installation, then every hour. During the first hour that the
+check fails, it runs every 5 minutes. Run:
+
+```bash
+ehosctl resources check billing
+```
+
+The command reads the last check, and starts none. Before the first check, it says that EHOS has
+not checked the database yet, and exits 1.
+
+When the database is fit, each line starts with `✓` and the command exits 0. A line with `✗` says
+what is wrong and what to do. The [troubleshooting table](#troubleshooting) gives the cause of
+each. The console shows the same lines on the page of the resource, under **Resources**.
+
+When the check passes, delete the password file: `rm ehos-manager.password`.
+
+### 4 · Set its class
+
+A resource serves production environments or the other environments, never both. You cannot
+change the class later. Set it one time, to `production` or to `non_production`:
+
+```bash
+ehosctl resources classify billing production
+```
+
+### 5 · Bind it
+
+Bind the database in an environment, as the default for its applications:
+
+```bash
+ehosctl env bind production billing
+```
+
+Or bind it for one application only, here `ledger`:
+
+```bash
+ehosctl env bind production billing --application ledger
+```
+
+`ehosctl` says that EHOS opens no data session on that database. The next deployment of an
+application that needs a database gets its own schema there, such as `ehos_ledger_production` for
+`ledger`. The schema has two roles: one migrates the schema, and the application runs as the other. The
+deployment waits until the schema is ready. Then `ehosctl apps show ledger` shows it active. If
+it waits, its page in the console gives the reason, which the
+[troubleshooting table](#troubleshooting) explains.
+
+### Remove the data of a deployment
+
+An ephemeral environment of an application drops the schema and the roles of its deployments when
+EHOS removes it. A production environment that EHOS removes keeps them, and a production
+environment made again with the same name gets them back. An ephemeral environment of no
+application keeps them too. To drop them, run the statements in the chart's README, section
+"Databases outside the installation", as your own role. They name no password. For the
+transaction alone, they give your role the rights of the managing role, so you do not sign in as
+it.
+
+Do not drop the data of an environment that EHOS did not remove, except to start again without
+data. Until you start again, its deployments do not become ready, or EHOS refuses
+them because the data is gone. To start again:
+
+1. On the page of the environment, a person who manages resources selects **Start again without
+   data** for the application. The command is `ehosctl env start-without-data production ledger`.
+2. Deploy a new version of the application. The deployment makes the schema again, empty, and
+   the new version runs its migrations there. Each person who had a group of the schema loses
+   it: give it again where it is still right.
+
+### Take away a database that is gone for good
+
+If a database outside the installation is gone for good, EHOS cannot drop the data of its
+ephemeral environments there. An example is a database that its provider deleted. The removal of
+each such environment then waits at `DatabaseUnreachable`, and the name of the environment stays
+taken. Mark the database gone, then take its entry away.
+
+Before you start, remove each environment that is bound to the database and that you can take
+down, or remove its resource binding. EHOS keeps the data of a production environment. EHOS refuses
+the mark while an environment that is not removed is bound to the database. Once the mark is
+there, EHOS binds nothing new to the database, and a new ephemeral environment does not get it
+from its environment template.
+
+1. Mark the database gone:
+
+   ```bash
+   ehosctl resources mark-gone billing --installation trial
+   ```
+
+   `ehosctl` shows what it marks, asks, and installs EHOS again. EHOS then does not check the
+   database. The page of the resource in the console shows **Gone**.
+2. Wait for the removals. Each removal drops nothing on the database, and deletes the passwords of
+   its roles. For each schema that a removal leaves, EHOS records `resource.left` in the audit
+   record, with the 4 roles of the schema. `ehosctl audit` shows them. The name of the
+   environment is free again.
+3. When `ehosctl resources show billing` shows no resource binding, take the database out of the
+   list:
+
+   ```bash
+   ehosctl resources remove-database billing --installation trial
+   ```
+
+   `ehosctl` installs EHOS again without the database, and deletes the Secret of its managing
+   role.
+
+If the database answers again, do these steps before you list it again:
+
+1. As your own role, take `LOGIN` from each role that the `resource.left` events name, for
+   example `ALTER ROLE "ehos_ledger_pr_12_app" NOLOGIN;`. These roles keep their passwords, and
+   EHOS no longer holds them.
+2. Drop those roles and their schemas with the statements in the chart's README, section
+   "Databases outside the installation". Drop only a schema that the console shows bound to no
+   environment.
+
+The removal of an environment also names its schemas in the audit record (`environment.remove`,
+`environment.expire`). The 4 roles of a schema are `<schema>_owner`, `<schema>_app`,
+`<schema>_read` and `<schema>_write`. Read these when a `resource.left` event is missing. This
+occurs when EHOS deletes a resource binding just after an upgrade.
+
+## Give a person a way to an application's data on a database outside the installation
+
+On a database outside the installation, EHOS gives no person access to the data. No role binding
+of EHOS gives this access or takes it away, and EHOS does not record it. You give it with SQL on
+the database, as its administrator, and the log of your provider records it.
+
+EHOS does not write the rules of the database for sign-in, which your provider keeps. On an
+instance that EHOS runs, the instance admits the role of a data session only through the data
+gateway. On a database outside the installation, a role that you make signs in from each address
+that your rules and your network admit.
+
+EHOS makes two group roles for each schema there:
+
+- `<schema>_read`, which reads the tables of the schema;
+- `<schema>_write`, which also writes their rows.
+
+The schema of `ledger` in `production` is `ehos_ledger_production`. `ehosctl resources show billing`,
+and the page of the resource in the console, list each schema and its two groups. EHOS gives your
+role, the `administratorRole` of the entry, the right to grant each group. Your role does not get
+the data itself.
+
+Run each statement below in `psql`, connected to the database `apps` as your own role.
+
+1. Make a role for the person, if they have none. Use a role of their own, never a role that the
+   provider gives to every user. Give it a connection limit:
+
+   ```sql
+   CREATE ROLE "ann@example.com" WITH LOGIN CONNECTION LIMIT 3;
+   ```
+
+2. Set a first password for the role, and give it to the person by a secure channel. Do not put a
+   password in a statement. A statement can stay in the history of your shell and in the log of
+   the server.
+
+   ```text
+   \password "ann@example.com"
+   ```
+
+3. Make the role a member of one group of one schema:
+
+   ```sql
+   GRANT "ehos_ledger_production_read" TO "ann@example.com" WITH INHERIT TRUE, SET FALSE;
+   ```
+
+   With `SET FALSE`, the person cannot act as the group, so what they make is their own.
+4. Give the role default time limits. The person can change them in their own session:
+
+   ```sql
+   ALTER ROLE "ann@example.com" SET statement_timeout = '5min';
+   ALTER ROLE "ann@example.com" SET idle_in_transaction_session_timeout = '10min';
+   ```
+
+The person connects from a machine that reaches the database, with the host, the port, the
+database `apps`, `sslmode=verify-full` and the CA of the database. They change their password with
+`\password` in `psql`. They read the tables of `ehos_ledger_production`, and of no other schema of
+EHOS.
+
+To take the access back, run:
+
+```sql
+REVOKE "ehos_ledger_production_read" FROM "ann@example.com";
+```
+
+When a person leaves the company, drop their role: `DROP ROLE "ann@example.com";`. PostgreSQL
+refuses to drop a role that still owns an object. Move or drop what it owns first. A connection
+that is open stays open until it ends. To end it, run `pg_terminate_backend` as a role with the
+right to end connections.
+
 ## Looking after it
 
 - **A restart** (`sudo reboot` on the server, or Oracle restarting it) needs nothing: k3s, the
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
   as making it does.
-- **A data instance's connections** (EHOS 0.23.0 and later,
+- **A data instance's connections** (EHOS 0.24.0 and later,
   [D-149](adr/0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)):
   each instance keeps `reservedConnections` for its applications, 40 unless the chart's
   `dataResources.postgres` entry names more, and lets people's database sessions take
@@ -840,11 +1370,16 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
-- **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`. It prints
+- **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`, with
+  `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). It prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
-  the governance database, since there are no backups yet (#249). An EHOS installed with
-  `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
+  the governance database, since there are no backups yet (#249). While a new version rolls out,
+  a server of the earlier version still answers. Once the new version has changed the database,
+  that server refuses each change and each credential, except a sign-in to the console: try again
+  when the upgrade has finished. For the same reason, an older version installed with
+  `--allow-downgrade` over a database that a newer one changed refuses them until you upgrade
+  again. An EHOS installed with `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
@@ -853,6 +1388,27 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
+- **Events between applications** are off unless the chart's `events.enabled` is `true`. They are
+  not complete yet, and no event crosses. With them on, the chart runs a NATS server in
+  `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
+  576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
+  it. `events.nats` in the chart's values changes these numbers. The operator gives each
+  environment an account on the server. An account holds at most 1 GiB for each of its streams:
+  4 GiB for a production environment, with 4 streams, and 1 GiB for an ephemeral one, with 1. The
+  volume of 10 GiB holds one production environment and five ephemeral ones. If an account does not
+  fit beside the others, the operator makes it once another environment is removed: an ephemeral
+  environment waits for it, and EHOS says why; a production environment is ready without it, and
+  its events wait. `events.streams` and `events.accounts` change these numbers. In each
+  environment, the operator makes a stream for each application that publishes events. A stream
+  deletes a message after 7 days by default, or earlier when the stream is full: it then deletes its
+  oldest messages first. `events.streams.maxAgeHours` changes the 7 days. If the
+  server loses its volume, the operator makes the streams again. The status of the environment then
+  names each application that lost its stream, under `eventsStreamsLost`: reset the relay of each
+  of these applications, so that it publishes its events again. The operator makes the keys the
+  server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
+  deleted, the operator makes new keys at its next start and restarts the server, which then trusts
+  only the new keys. Uninstalling EHOS keeps the
+  Secret and the volume.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
@@ -863,6 +1419,11 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
+  `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
+  make it again, remove that folder, and remove its copy and the state passphrase from the shared
+  password manager and from the recovery kit of the company
+  ([The recovery kit](#the-recovery-kit)). Keep the passphrase if another installation uses it.
+  An `up` from a copy that stays makes a new server.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
@@ -902,36 +1463,149 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
 
+### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
+
+EHOS 0.24.0 to 0.28.0 made a database role, `ehos_sessions`, on each data instance with an
+application's database. That role can read and change the data of every application on its
+instance. Its password is in the Secret `ehos-sessions-<instance>` in `ehos-data`. Nothing in EHOS
+uses the role, and EHOS 0.29.0 and later remove it:
+
+1. The operator takes from the role its sign-in, its right to make roles, its memberships and its
+   password, on every instance.
+2. Each deployment with a database runs its grants again, which take back what the role holds on
+   that application's schema.
+3. CloudNativePG then drops the role.
+
+These steps need nothing from you, except on an instance where no deployment runs grants for a
+schema that the role holds. That is an instance that keeps the schema of a removed deployment, or
+an instance restored from a backup made with EHOS 0.24.0 to 0.28.0. Do the steps below after the
+upgrade.
+
+1. See what each instance waits for:
+
+   ```bash
+   kubectl -n ehos-data get database -o custom-columns='DATABASE:.metadata.name,WAITS:.metadata.annotations.ehos\.empowered\.house/sessions-role-waits'
+   ```
+
+   An instance with `<none>` has no `ehos_sessions`, or waits for nothing from you. If an instance
+   waits for "CloudNativePG to disarm ehos_sessions", the role can still sign in there: look at
+   CloudNativePG's operator first. If an instance waits for the grants of a deployment, look at
+   that deployment's condition `DataReady`.
+
+2. Do steps 3 to 5 for each data instance. Find the instance's primary pod:
+
+   ```bash
+   pod=$(kubectl -n ehos-data get pod -l cnpg.io/cluster=<instance>,cnpg.io/instanceRole=primary -o name)
+   ```
+
+3. End the connections that were open as `ehos_sessions` before the upgrade. The role cannot sign
+   in again, but its open connections stay, also after CloudNativePG drops the role. A connection
+   whose role is gone shows no role name, so the statement also ends those:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE backend_type = 'client backend' AND (usename = 'ehos_sessions' OR usename IS NULL)"
+   ```
+
+4. List the roles that are not named as EHOS and CloudNativePG name theirs. Anyone with the
+   password of `ehos_sessions` could make a role, and such a role stays after `ehos_sessions` is
+   dropped. Nothing records which roles it made, so the list is a start, not a proof:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c "SELECT rolname, rolcanlogin FROM pg_roles WHERE NOT rolname ~ '^(pg_|ehos_.*_(owner|app)$)' AND rolname NOT IN ('postgres', 'streaming_replica', 'apps_owner', 'ehos_sessions')"
+   ```
+
+   If the list is not empty, find out who made each role before you drop it.
+
+5. If the instance waits for "CloudNativePG to drop ehos_sessions" and says that "some objects
+   depend on it", a schema still grants to the role. Take from `ehos_sessions` all that it holds
+   in the database `apps`:
+
+   ```bash
+   kubectl -n ehos-data exec "$pod" -c postgres -- psql -d apps -c 'DROP OWNED BY ehos_sessions'
+   ```
+
+   The statement removes the privileges of the role, and the objects it owns. It owns no object
+   that EHOS made. In 1 minute or less, CloudNativePG drops the role, and the instance shows
+   `<none>` in step 1.
+
+6. Delete the Secret of the role, for every instance. Once an instance shows `<none>` in step 1,
+   or waits only for the drop, the role there has no password, and the Secret opens nothing:
+
+   ```bash
+   kubectl -n ehos-data get secret -o name | grep '^secret/ehos-sessions-' | xargs -r kubectl -n ehos-data delete
+   ```
+
 ### Share an installation with another installation administrator
 
 An installation administrator makes and removes the server with `ehosctl server`, and installs and
 upgrades EHOS with `ehosctl install` and `upgrade`. A developer who deploys an application is not
 one. Invite a developer as a person (step 4), and give them `ca.crt` only.
 
+`ehosctl server handover --installation <installation> --email <their email>` prints the steps of
+this section, with the values of your installation.
+
 Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
-- the SSH key that `up` put on the server;
 - a copy of `~/.ehos/<installation>/`, which holds the encrypted state (below);
-- the key of OpenBao. Keep its snapshots in another place, as
-  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) says.
+- the token of the machine account that the cluster pulls images with
+  ([A token for the cluster](#a-token-for-the-cluster)).
+
+The company that owns the installation keeps its recovery kit in a password manager of its own
+([The recovery kit](#the-recovery-kit)), with the backup of the key of OpenBao. If the shared
+password manager holds the backup of the key of OpenBao, move the backup to the recovery kit. If
+it holds the SSH key that every installation administrator shared before each had their own,
+delete that key after `ehosctl server admin remove shared`.
 
 Do not share these:
 
-- the access to the cloud account: give each installation administrator a sign-in and a role of
-  their own. On GCP, `roles/compute.admin` on the project is enough for `ehosctl server`, since
-  the server has no service account. Do not give Owner or Editor;
-- `GHCR_TOKEN` and the GitHub token that reads EHOS's releases: each installation administrator
-  makes their own.
+- an SSH key: each installation administrator has a key of their own, which `admin add` puts on
+  the server;
+- the access to the cloud account: the company gives each installation administrator a sign-in and
+  a role of their own ([Who owns the installation](#who-owns-the-installation)). On GCP,
+  `roles/compute.admin` on the project is enough for `ehosctl server`, since the server has no
+  service account. Do not give Owner or Editor;
+- the GitHub token that reads EHOS's releases: each installation administrator makes their own;
+- the key of OpenBao. With the `kubeconfig` that `ehosctl server tunnel` writes, the person reads
+  it from the cluster with the command in
+  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao).
+
+**The cloud role reads every secret.** The key of OpenBao, the encryption key of k3s and the data
+of OpenBao are on the one disk of the server. A person who may copy that disk can read the value of
+every secret that people supplied. On GCP, `roles/compute.admin` may make a snapshot of the disk.
+Give the cloud role to installation administrators only.
+
+To add an installation administrator:
+
+1. The person makes an SSH key on their workstation:
+   `ssh-keygen -t ed25519 -f ~/.ssh/ehos_<installation>_admin`. They send you the `.pub` file. The
+   private key stays on their workstation.
+2. Add the person with their name as an installation administrator:
+
+   ```bash
+   ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
+   ```
+
+3. Compare the fingerprint that the report shows with the one that
+   `ssh-keygen -l -f ~/.ssh/ehos_<installation>_admin.pub` shows on their workstation. If the two
+   differ, remove the person at once.
+4. Give the person the items of the shared password manager. They restore the copy as below, with
+   their own key. Their `ehosctl server tunnel` writes a `kubeconfig` with a certificate of their
+   own.
+
+[The installation administrators of a server](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-admin.md)
+says what `admin add`, `admin remove` and `admin list` do.
 
 **One installation administrator owns the state.** OpenTofu keeps the state of the server in a
-file on the workstation that ran `up`. Two copies of it diverge. An `up` or a `down` from an old
-copy can make a second server or remove resources, and the owner does not see it. Until the state
-is shared and locked (#251), only its owner runs `ehosctl server up` and `down`. The others keep
-the copy to restore the installation if the workstation of the owner is lost.
+file on the workstation that ran `up`. Two copies of it diverge. An `up` from an old copy can make
+a second server, and a `down` from it can remove resources that the current server uses. The
+installation administrator who owns the state does not see it. Until the state is shared and locked
+(#251), only that installation administrator runs `ehosctl server up` and `down`. The others keep
+the copy to restore the installation if that workstation is lost.
 
 SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
-the owner gives `up` the address of each of them as `--ssh-from`, on every `up`.
+the installation administrator who owns the state gives `up` the address of each of them as
+`--ssh-from`, on every `up`.
 
 Make the copy again after each `up`:
 
@@ -941,46 +1615,222 @@ Make the copy again after each `up`:
   --exclude '<installation>/kubeconfig' <installation>)
 ```
 
-Put the file in the password manager, then remove it from the disk. The copy leaves out three
-things that the next command writes again:
+Put the file in the shared password manager, and give the company a copy for its recovery kit.
+Then remove it from the disk. The recovery kit then holds a second copy of the state.
+The copy leaves out three things that the next command writes again:
 
 - `tofu/providers`, the program of the cloud provider for your workstation;
 - the files of the tunnel;
-- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` reads
-  from the server each time.
+- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` writes
+  each time.
 
 To restore the copy on another workstation:
 
 1. Run `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`. You now own the state.
-2. Run `ehosctl server up --installation <installation> --ssh-key <the key>` from your
-   workstation, so that SSH admits your address. It changes nothing else on the server.
-3. Run `ehosctl server tunnel --installation <installation> --ssh-key <the key>`, which writes the
+2. Run `ehosctl server up --installation <installation> --ssh-key <your key> --ssh-from <address>`
+   from your workstation, with your address and each address that SSH admits now.
+   `ehosctl server handover` lists them. This `up` changes nothing else on the server.
+3. Run `ehosctl server tunnel --installation <installation> --ssh-key <your key>`, which writes the
    `kubeconfig` again.
-4. Run `ehosctl install --installation <installation> --version <the version that runs>` with your
-   `GHCR_TOKEN`. It adds the
+4. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
+   token of the machine account as `GHCR_TOKEN`. It adds the
    installation to the configuration of `ehosctl`. On the server it changes only the token that
    the cluster pulls images with.
 
 If an installation administrator leaves:
 
-1. Remove their cloud role, and disable them as a person in EHOS.
-2. If they ran the last `install` or `upgrade`, run `ehosctl install --version <the version that
-   runs>` with your own `GHCR_TOKEN`. The cluster pulls its images with the token of the last
-   person who ran it.
-3. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
-   stay. SSH then
-   refuses the addresses of the person who left.
-4. On GCP, also make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the
-   server in place of the old one. On AWS, Oracle and OVHcloud a new key makes the server again,
-   with the loss of its databases.
+1. The company removes their access to the cloud account, and reads its audit log, as steps 1
+   and 2 of
+   [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
+   say. Disable them as a person in EHOS.
+2. If the cluster pulls with their own token, move it to the token of the machine account before
+   they revoke theirs. Run `ehosctl install --version <the version that runs>` with that token as
+   `GHCR_TOKEN`. The cluster pulls its images with the token of the last `install` or `upgrade`.
+   If their token is revoked first, the cluster cannot pull a new image.
+3. If they could read the token of the machine account, replace it. Make a new token for the
+   machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token. If
+   they could sign in as the machine account, change its password and its second factor first, and
+   revoke each of its tokens except the new one. Check its email address, its recovery codes, its
+   SSH keys and the applications that it authorized.
+4. Remove their key and their access to the cluster:
+
+   ```bash
+   ehosctl server admin remove <name> --installation <installation>
+   ehosctl server admin list --installation <installation>
+   ```
+
+   On GCP, `admin remove` refuses while their key is the provisioning key. First run
+   `ehosctl server up --installation <installation> --provisioning-key <your key>.pub --ssh-from <address>`,
+   with the key of an installation administrator who stays, and the address of each one who stays.
+   If the list shows `shared`, the key that every installation administrator shared before each had
+   their own, run `ehosctl server admin remove shared --installation <installation>` too.
+5. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
+   stay. SSH then refuses the addresses of the person who left.
+6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
+   them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
+   ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
+
+An SSH session that the person has open stays open after `admin remove`, with `sudo`. After step 5,
+end each open SSH connection on the server with `sudo pkill -u ubuntu sshd`. This also ends your
+own connection and the tunnels of the others. It does not end a process that the person started,
+such as a `tmux` session, a job under `sudo` or a timer. Look for these with
+`ps -eo user,pid,lstart,cmd` and `systemctl list-timers`. The
+certificate of their own that `tunnel` gave them stops working at once. A kubeconfig with the
+administrator certificate of k3s does not: `tunnel` wrote it with the shared key, or with `ehosctl`
+0.49.0 or earlier. It works for up to a year from the server and from inside the cluster
+([The installation administrators of a server](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-admin.md)).
+A person who had root can have left access in another place, such as another user or a scheduled
+job. `admin list` shows the keys of the user `ubuntu` and each
+binding to `cluster-admin`. If you do not trust them, make a new server.
 
 `ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
-they could read stays valid. The key of OpenBao can be rotated through `secrets.seal`
-([below](#backing-up-and-restoring-openbao)), but it still opens the snapshots made before.
+they could read stays valid.
 
-In 1Password, import the SSH key in the app: *New Item*, *SSH Key*, *Import a Key File*. The
-1Password CLI saves an SSH key from `op item create` that it cannot read back. The passphrase and
-the copy go in with the CLI (`op item create`, `op document create`).
+In 1Password, the passphrase and the copy go in with the CLI (`op item create`,
+`op document create`). `ehosctl server handover` prints these commands when `op` is on the path.
+
+### Get in when no installation administrator is left
+
+If no installation administrator is left, the company that owns the installation gets in through
+its cloud account. It needs no installation administrator and not the company that built the
+installation. This section is for GCP, and for Oracle Cloud on a server made with EHOS 0.34.0 or
+later. On AWS, OVHcloud and an older Oracle Cloud server, a new SSH key makes the server again.
+
+Prerequisites:
+
+- On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
+- On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
+  `oci` command with an API key of your own.
+- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): a copy of
+  `~/.ehos/<installation>/`, the state passphrase, and the token of the machine account that the
+  cluster pulls images with.
+
+1. Remove the access to the cloud account of each person who left and of the company that built
+   the installation:
+   - On GCP, remove every role in the project. Look also at the roles on each service account, and
+     on the folder or organization above the project. List the keys of each service account, and
+     delete each key that nobody accounts for.
+   - On Oracle Cloud, remove each of them from the groups of the tenancy, and delete their API
+     keys, auth tokens and customer secret keys. Read the policies of the tenancy, and delete each
+     statement that gives them access by another group or a dynamic group. Whoever may update the
+     instance (`use instances`) can put a key on the server: make sure that only the company has
+     that right, and that no dynamic group matches the instance.
+2. Read the audit log of the account since they left. On GCP:
+
+   ```bash
+   gcloud logging read 'logName="projects/<project>/logs/cloudaudit.googleapis.com%2Factivity" AND timestamp>="<date>"' \
+     --project <project> --format 'table(timestamp, protoPayload.authenticationInfo.principalEmail, protoPayload.methodName, protoPayload.resourceName)'
+   ```
+
+   On Oracle Cloud:
+
+   ```bash
+   oci audit event list --compartment-id <tenancy OCID> --start-time <date> --end-time <now> \
+     --all --query 'data[].{time:"event-time", who:data."identity"."principal-name", what:"event-type", on:data."resource-name"}' \
+     --output table
+   ```
+
+   Look for changes to the metadata of the instance `ehos-<installation>`, to the metadata of the
+   project on GCP, and to its firewall (the
+   security list on Oracle Cloud), and for snapshots, boot volume backups and clones, disk images
+   and machine images, and to whom they were shared or exported. A copy of the disk reads every
+   secret. Delete each copy that you do not need, and replace the secrets that people
+   supplied if a copy left the project.
+3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
+   halfway.
+   1. Run `tar tzvf <file> | grep 'terraform.tfstate$'`. It gives the time of the state in the
+      copy, in the local time of the workstation that made it.
+   2. Run the command of step 2 again, from 1 day before that time.
+   3. Look for each line after that time that makes, replaces or removes the instance
+      `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
+      log gives the time in UTC.
+
+   On GCP, the method of such a line ends in `insert` or `delete`. On Oracle Cloud, its event type
+   holds `Launch`, `Create`, `Terminate` or `Delete`, as in
+   `com.oraclecloud.computeApi.LaunchInstance.end`. If you find such a line, the copy is old: do not
+   run `up` from it. Get root on the server without the copy, as the end of this section says.
+
+   A change in place does not make the copy old. `up` sets the values of the copy again: the
+   addresses that SSH admits, and the size of the server, which restarts it. If the server was
+   resized after the copy, give `up` the size it has now (`--instance-type`, or `--ocpus` and
+   `--memory-gb`).
+
+   Without `--replace`, `up` refuses a plan that removes or replaces a resource, and changes
+   nothing. It does not refuse a plan that makes one. If `up` refuses because the plan removes or
+   replaces a resource, the copy is old too. Do not run it again with `--replace`, which makes the
+   server again without its disk.
+4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
+5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
+6. Make that key the provisioning key, and name yourself an installation administrator with it,
+   with the state passphrase in `EHOS_STATE_PASSPHRASE`:
+
+   ```bash
+   ehosctl server up --installation <installation> --ssh-key ~/.ssh/<installation>_owner \
+     --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name>
+   ```
+
+   The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
+   on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
+   provisioning key leaves the metadata of the instance; on Oracle Cloud, it stays in the metadata
+   that Oracle set when it made the instance, which changes nothing on the server. It logs in from
+   the line of an installation administrator, or from `shared`, until step 7 removes it. SSH admits your address only. If `up`
+   stops after the apply, run it again with the same options.
+7. Add the new installation administrator, and remove each person who left:
+
+   ```bash
+   ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
+   ehosctl server admin remove <name of a person who left> --installation <installation>
+   ehosctl server admin list --installation <installation>
+   ```
+
+   If the list shows `shared`, run `ehosctl server admin remove shared` too. The list shows the keys
+   in the file of the user `ubuntu`, and each binding to `cluster-admin`. Remove each one that you
+   do not know. A person who left had root on the server, and can have left access in another
+   place, such as another user or a scheduled job. If you do not trust them, make a new server.
+8. Give the new installation administrator what
+   [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
+   names. They run `ehosctl server tunnel` with their key.
+9. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
+   that the cluster pulls with, and OpenBao.
+
+You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
+to remove you while your key is the provisioning key. Keep the private key where only the company
+reaches it, apart from the recovery kit: it is the way in next time. On Oracle Cloud, the server adds a key from the metadata only
+when the key there changes: if the key in the metadata is yours already and does not log in, put
+another key there first, wait 2 minutes, then put yours back.
+
+Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
+server. You can still get root on it. On GCP, put your key in the metadata of the instance in place
+of the old one, and admit your address:
+
+```bash
+gcloud compute instances add-metadata ehos-<installation> --zone <zone> --project <project> \
+  --metadata ssh-keys="ubuntu:$(cat ~/.ssh/<installation>_owner.pub)",block-project-ssh-keys=TRUE,enable-oslogin=FALSE
+gcloud compute firewall-rules update ehos-<installation>-ssh --project <project> \
+  --source-ranges <your address>/32
+ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
+```
+
+The user `ubuntu` has `sudo`. Read the rest of the metadata with
+`gcloud compute instances describe`, for a startup script or the serial port that you did not
+expect. The installation administrators who left still log in with the keys on their lines in
+`/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand. An `up`
+from a copy found later puts the old provisioning key back.
+
+On Oracle Cloud, put your key in the extended metadata of the instance. In the console of Oracle
+Cloud, set the source of the ingress rule for TCP port 22 in the security list
+`ehos-<installation>` to `<your address>/32`, and delete the other rules for port 22. Then log in
+within 2 minutes:
+
+```bash
+oci compute instance update --instance-id <instance OCID> --force \
+  --extended-metadata "{\"ehos-provisioning-key\": \"$(cat ~/.ssh/<installation>_owner.pub)\"}"
+ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
+```
+
+The timer adds the key on a line `ehos-provisioning-key`. Delete the lines of the people who left
+by hand, as on GCP. An `up` from a copy found later puts the old provisioning key back in the
+metadata, and the server adds it again.
 
 ### Backing up and restoring OpenBao
 
@@ -1015,7 +1865,7 @@ bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao
 ```
 
 and, once and after every rotation of it, the key, with every key the Secret holds, straight to
-somewhere other than the snapshots, such as a password manager or another disk:
+the recovery kit of the company ([The recovery kit](#the-recovery-kit)), apart from the snapshots:
 
 ```bash
 (umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json)
@@ -1063,6 +1913,30 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+### Rotate the key of OpenBao
+
+> **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
+> takes a new key and its id through `secrets.seal`: `currentKeyId`, and `previousKeyId` for the
+> key before it. `ehosctl install` and `upgrade` do not keep these values. The next `install` or
+> `upgrade` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key. OpenBao can
+> then fail to unseal, with every secret in it.
+
+Until `ehosctl` can rotate the key, know what the current key opens:
+
+- **Every snapshot made with it.** A snapshot made before a rotation stays readable with the key
+  that sealed it. A person who holds that key and a snapshot reads every secret in the snapshot.
+- **The data in the cluster.** Each person with the `kubeconfig` of the cluster reads the key from
+  the Secret `ehos-openbao-seal`
+  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao)).
+- **A copy of the disk.** The key, the encryption key of k3s and the data of OpenBao are on the one
+  disk of the server. A person who may copy the disk in the cloud account reads every secret.
+
+So, when a person who knew the key leaves:
+
+1. Keep the snapshots and the backup of the key where that person cannot reach them.
+2. Remove their cloud role and their access to the cluster
+   ([Share an installation](#share-an-installation-with-another-installation-administrator)).
+
 ## The server check in CI
 
 Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as the installation
@@ -1093,8 +1967,7 @@ secrets, and the reviewer is what stops that. Give it these secrets:
 
 The images are pulled, and eh-os's releases read, with the job's own token, so no registry token is
 stored; the `ehos-ledger` package must grant this repository read access (*Manage Actions access*),
-as for the Cluster job. `ehosctl` is downloaded with a token the `ehos-tools-ci` App mints for
-ehos-tools alone, from the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. Then
+as for the Cluster job. Then
 *Actions*, *Server check*, *Run workflow*, with the release to install and, for Stage 13's closing
 test, the one to upgrade to. The job's summary holds the steps and their times.
 
@@ -1118,8 +1991,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
-| `404 Not Found` from `mise use -g github:EmpoweredHouse/ehos-tools` | ehos-tools is private, and mise has no token to read its releases | `MISE_GITHUB_TOKEN` set to a token that reads ehos-tools, on the same command. A fine-grained token with read-only *Contents* on ehos-tools and eh-os is enough; `gh auth token` works too, but it can also write to every repository you can |
-| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | EHOS's releases are private | `GITHUB_TOKEN` set to the same read-only token, on the same command |
+| `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |
+| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | EHOS's releases are private | `GITHUB_TOKEN` set to a fine-grained token with read-only *Contents* on eh-os, on the same command. `gh auth token` works too, but it can also write to every repository you can |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
@@ -1128,6 +2001,31 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
+| `✗ reachable: The server does not answer` from `ehosctl resources check` | The server of EHOS has no route to the database, or the name, the port or the address ranges of the entry are wrong | Check that the name points at the database, that a route from the server of EHOS reaches it, and that its firewall admits the server. Each address of the database must be in a listed range |
+| `✗ certificate: The server's certificate does not verify against the entry's ca` | The entry has another CA, or the certificate of the database does not name the host of the entry | Give the CA that signed the certificate of the database, and a host that the certificate names. On Cloud SQL, give the name with its trailing dot ([Set up a Cloud SQL instance](#set-up-a-cloud-sql-instance)) |
+| `✗ certificate: The server does not offer TLS` | TLS is off on the database | Turn on TLS on the database |
+| `✗ certificate: The entry's ca holds no certificate in PEM` | The `ca` of the entry is empty, or is not a certificate in PEM | Give the CA that signed the certificate of the database, in PEM |
+| `✗ signIn: The server refuses the managing role` | The password in the Secret `ehos-data/ehos-external-<database>` is not the password of the managing role, or the role may not sign in | Set the password again with `\password` as your own role, from the password file. Then replace the Secret: `kubectl -n ehos-data create secret generic ehos-external-billing --type=kubernetes.io/basic-auth --from-literal=username=ehos_manager --from-file=password=ehos-manager.password --dry-run=client -o yaml \| kubectl apply -f -`. EHOS checks again within 5 minutes during the first hour that the check fails, and within the hour after that |
+| `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, `gcloud sql instances patch INSTANCE --ssl-mode=ENCRYPTED_ONLY`; on RDS, set `rds.force_ssl` to 1 |
+| `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |
+| `✗ version: The server runs PostgreSQL 17, and the chart lists 16` | The entry gives another version | Correct the version of the entry |
+| `✗ grantConnect: The managing role may not grant CONNECT on the database` | The managing role cannot give the roles of EHOS the right to connect | As the owner of the database, run `GRANT CONNECT ON DATABASE "apps" TO "ehos_manager" WITH GRANT OPTION;` |
+| `✗ superuser`, `✗ createDatabase`, `✗ createRole`, `✗ replication`, `✗ bypassRls` or `✗ memberships` | The managing role has more rights than EHOS needs, or fewer | Run the statements of `ehosctl resources prepare-sql` again for a new role, or change the role as the line says. Do not give EHOS the administrator role of the provider |
+| `✗ publicDatabase: PUBLIC holds …` | Every role may create objects in the database of EHOS | Run the `REVOKE` that the line names, as your own role |
+| `✗ publicConnect: PUBLIC may connect to …` | Every role may connect to a database of the server, the database of EHOS included | Run `REVOKE CONNECT ON DATABASE … FROM PUBLIC` as the owner of each database that the line names. Before you take it from the database of EHOS on an installation that ran before, give the managing role the right in the row above. Applications there then cannot open new connections until the next check passes, within the hour, and EHOS gives their roles the right. Do not give the roles of EHOS `CONNECT` yourself: a removal then cannot drop them |
+| `✗ administratorRole: …` | The entry names no role of your own as `administratorRole` | Name the role that you sign in with, not the managing role, a role of PostgreSQL or a role that the provider gives every user |
+| `✗ overlap: … covers …` | A listed range also holds the nodes, the pods or the services of the cluster | List only the subnets of the database |
+| `needs.database: billing, bound in production, is a database outside the installation that EHOS has not found fit` | EHOS refuses a deployment while the check of its database does not pass | Fix what `ehosctl resources check billing` says, then deploy again |
+| A deployment waits at `ResourceNotChecked` or `ResourceNotFit` | The check of its database has not run, or does not pass | `ehosctl resources check <database>`, then fix what it says. The deployment goes on by itself |
+| A deployment waits at `DatabaseUnreachable`, `CertificateNotVerified` or `ManagingRoleRefused` | The provisioning Job found what the check finds | The rows of `reachable`, `certificate` and `signIn` above |
+| A deployment waits at `RoleTaken`, `SchemaTaken`, `SchemaLeft` or `DataKept` | The database has a role or a schema with the names of the deployment that EHOS did not make for it | The administrator of the database moves or drops it, as the reason says. EHOS tries again within 5 minutes |
+| A deployment, or the removal of an ephemeral environment, waits at `ResourceMoved` and names two places | An upgrade that skipped the check before it, such as one from `helm template`, Argo CD or `--no-hooks`, moved an entry that a resource binding names. The operator acts only where EHOS made the data | Put the entry back as it was, and upgrade again. The deployments go on by themselves |
+| A deployment, or the removal of an ephemeral environment, waits at `ResourceMoved` and says it was decided before EHOS recorded where | The deployment was decided by an earlier version of EHOS, on a database outside the installation | Deploy the application again. For a removal, write the entry's place into the deployment's object, with the `host`, `port` and `database` of the entry in your values: `kubectl -n ehos-system patch ehosdeployment <application>-<environment> --type merge -p '{"spec":{"data":{"location":{"provider":"external","host":"<host>","port":<port>,"database":"<database>"}}}}'`. The removal then goes on by itself |
+| A deployment waits at `DataGone` | An earlier deployment had its data, which is not on the database now | If you dropped it on purpose, start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)). If not, put the entry or the data back |
+| The removal of an ephemeral environment waits at `DatabaseUnreachable` | Its database outside the installation does not answer. EHOS keeps the name of the schema while its data can still be there | Make the database answer again. If it is gone for good, mark it gone ([Take away a database that is gone for good](#take-away-a-database-that-is-gone-for-good)) |
+| The removal of an ephemeral environment waits at `WaitingForGone` | EHOS marks the database gone, and the operator has not reported it gone yet | Wait. The operator reports it within a minute, and the removal goes on within 5 minutes |
+| `The chart marks billing gone, which resource bindings of environments that are not removed name` from an upgrade | An environment that is not removed is bound to the database | Remove that environment, or its resource binding, then mark the database gone again |
+| The pods of an application on a database outside do not become ready after you dropped its data | EHOS sees data dropped while its environment lives only at the next deployment, which then waits at `DataGone` | Start the application again without data ([Remove the data of a deployment](#remove-the-data-of-a-deployment)) |
 
 ## What it does not do yet
 
@@ -1143,8 +2041,8 @@ Each is an issue, and none of it is needed for a trial:
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).
-- **A server made on AWS or OVHcloud**, which no account has done yet, and a server removed on GCP
-  (#273), and the managed services of AWS, GCP and OVHcloud (#254 to #258).
+- **A server made on AWS or OVHcloud**, which no account has done yet (#273), and the managed
+  services of AWS, GCP and OVHcloud (#254 to #258).
 - **A cluster other than the k3s `ehosctl server` installs.** Its controllers must act under their own
   service accounts (`--use-service-account-credentials`), as k3s, kubeadm, EKS and GKE run them: the
   admission rule that keeps an application's pod labels lets only `replicaset-controller`,

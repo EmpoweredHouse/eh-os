@@ -4,7 +4,9 @@ defmodule Ehos.Builds.Build do
 
   - The bundle: `image` and its `image_digest`, the `manifest` as its bytes with its
     `manifest_digest`, `bundle_digest`, the SHA-256 of `bundle.json`, and the graph documents, kept
-    once per application and linked by `build_graph_documents`, with the versions skipped.
+    once per application and linked by `build_graph_documents`, with the versions skipped; and a
+    utility service's OpenAPI file, `openapi` as its bytes with the name `openapi_path` the bundle
+    gave it, or neither (D-175).
   - From GitHub's token, when a pipeline registered it: `repository_id`, `repository`, `ref`,
     `commit`, `event`, `workflow` (`job_workflow_ref`), `run_id` and `run_attempt`, taken from the
     exchange that issued the credential, never from the request. A person's build has none.
@@ -31,6 +33,9 @@ defmodule Ehos.Builds.Build do
     field :manifest, :binary, load_in_query: false
     field :manifest_digest, :string
     field :bundle_digest, :string
+    # D-175: up to 1 MiB, read only by its download.
+    field :openapi, :binary, load_in_query: false
+    field :openapi_path, :string
     field :graph_skipped_versions, {:array, :integer}, default: []
     field :repository_id, :integer
     field :repository, :string

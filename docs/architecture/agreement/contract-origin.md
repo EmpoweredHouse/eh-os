@@ -16,20 +16,20 @@ contract is drafted from it, a developer corrects the draft, and the process own
 before anything is built ([D-06](../../ADR.md#d-06), [D-11](../../ADR.md#d-11)). That approval is the gate on what the contract means,
 and the contract is then the artifact everything else is generated from ([D-17](../../ADR.md#d-17)).
 
-What runs today: the material is distilled into a document with help from eh-os-contract's skills,
+What runs today: the material is distilled into a document with help from ehos_contract's skills,
 and a person writes the contract from it; nothing records that the process owner approved it.
 
 ## From the workshop to a contract
 
 1. **The workshop material** is notes, transcripts and examples, in the words of the business.
-2. **A distillation**: eh-os-contract's skills turn the material into a reviewed document, domain
+2. **A distillation**: ehos_contract's skills turn the material into a reviewed document, domain
    first and then each process. Every claim in it names where it came from, or is marked as not yet
    confirmed, and the candidates it rejected are listed.
 3. **The contract**: a person, usually a developer helped by the same skills, writes the contract
    in the application's repository from that document. A declaration can say where it came
    from, and a process's promise or deadline the process owner has not confirmed is marked so; the
    contract's own check lists those.
-4. **The process owner reads it** in their own words: eh-os-contract renders a view of the contract
+4. **The process owner reads it** in their own words: ehos_contract renders a view of the contract
    for them, generated and never edited.
 
 The application template enables these skills in every application it makes
@@ -51,7 +51,7 @@ The application template enables these skills in every application it makes
 
 ## Where the detail is
 
-The skills and the contract's language: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract). Why a contract is the
+The skills and the contract's language: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract). Why a contract is the
 artifact and not its renderings: [D-17](../../ADR.md#d-17).
 
 Part of [The agreement](../agreement.md).

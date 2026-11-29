@@ -21,9 +21,11 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **Refusals are records too.** EHOS records what it refuses as well as what it allows, and an
   application records each decision on a caller whose credential it verified, refusals included
   ([D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)). A credential EHOS's API refuses
-  before any route decides, and a workload's refused read of the people, are rows up to 60 a minute,
-  so a caller looping on what it may not do cannot fill the record
-  ([D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)).
+  before any route decides, a workload's refused read of the people, and a person's refusals at
+  secrets, at an environment template's role entries and people agreement, and at a data session,
+  and a refused tunnel to a data session, are rows up to 60 a minute, so a caller looping on a
+  refused call cannot fill the record
+  ([D-145](../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)).
 - **The comparison reads the contract and the application's log, never the code** ([D-05](../ADR.md#d-05)). It keeps "never
   happened" apart from "not yet" and from "failing" ([D-13](../ADR.md#d-13)).
 - **A finding goes to a role, never a build.** Each process names the role accountable for it
@@ -47,7 +49,7 @@ its own log. Whom a finding is for is declared with each process; delivering it 
 - **An application's log rewritten.** Its triggers refuse the running code, but every start runs the
   application's migrations, from its own image, as the schema's owner, who can drop them; so can
   any image deployed there, in production only through an approved promotion
-  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+  ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
 - **A loss.** Nothing backs up EHOS's database or an application's yet
   ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)); a lost server is a lost record.
 - **A breach nobody reads.** The comparison runs only when someone asks, inside the application, and
@@ -73,5 +75,5 @@ falls short of a concept, its page says how.
 
 - Reading the audit record: [audit-api.md](../audit-api.md).
 - The failure modes and how each is tested: [TESTING.md](../TESTING.md).
-- The report and the application's log: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+- The report and the application's log: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 - What the agreement is: [The agreement](agreement.md).

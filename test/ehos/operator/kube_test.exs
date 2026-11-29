@@ -82,6 +82,34 @@ defmodule Ehos.Operator.KubeTest do
     refute_received {:requested, "/api/v1/namespaces/ehos-env-a/resourcequotas"}
   end
 
+  # D-172: a namespace read a while ago is deleted only while it is still that one.
+  test "deletes an object only while its uid is the one given", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {conn.method, conn.request_path, conn.assigns.body})
+
+        status(
+          conn,
+          409,
+          "Conflict",
+          "Precondition failed: UID in precondition: a, UID in object meta: b"
+        )
+      end)
+
+    assert delete_exact(conn, "v1", "Namespace", nil, "ehos-env-a", "a") == {:error, :conflict}
+
+    assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a", body}
+
+    assert body == %{
+             "apiVersion" => "v1",
+             "kind" => "DeleteOptions",
+             "propagationPolicy" => "Background",
+             "preconditions" => %{"uid" => "a"}
+           }
+  end
+
   test "lists a kind's objects in a namespace by their labels", context do
     test = self()
 
@@ -102,6 +130,98 @@ defmodule Ehos.Operator.KubeTest do
 
     assert selector |> String.split(",") |> Enum.sort() ==
              ["a=b", "app.kubernetes.io/managed-by=ehos-operator"]
+  end
+
+  # D-170: the cluster's own addresses, which a range outside must not cover. #1649: a page at a
+  # time.
+  test "lists every object of a kind, in every namespace, a page at a time", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        query = URI.decode_query(conn.query_string)
+        send(test, {conn.method, conn.request_path, query})
+
+        case query["continue"] do
+          nil ->
+            respond(conn, 200, %{
+              "metadata" => %{"continue" => "page-2"},
+              "items" => [%{"metadata" => %{"name" => "p1"}}]
+            })
+
+          "page-2" ->
+            respond(conn, 200, %{
+              "metadata" => %{"continue" => ""},
+              "items" => [%{"metadata" => %{"name" => "p2"}}]
+            })
+        end
+      end)
+
+    assert list_every(conn, "v1", "Pod") ==
+             {:ok, [%{"metadata" => %{"name" => "p1"}}, %{"metadata" => %{"name" => "p2"}}]}
+
+    assert_received {"GET", "/api/v1/pods", %{"limit" => "500"}}
+    assert_received {"GET", "/api/v1/pods", %{"limit" => "500", "continue" => "page-2"}}
+  end
+
+  test "fails a list whose page fails, with no partial list", context do
+    conn =
+      connect(context, fn conn ->
+        if URI.decode_query(conn.query_string)["continue"],
+          do: respond(conn, 410, %{"kind" => "Status", "reason" => "Expired"}),
+          else: respond(conn, 200, %{"metadata" => %{"continue" => "next"}, "items" => []})
+      end)
+
+    assert {:error, reason} = list_every(conn, "v1", "Node")
+    refute match?({:ok, _list}, reason)
+  end
+
+  test "stops a list whose continue token never ends", context do
+    conn =
+      connect(context, fn conn ->
+        respond(conn, 200, %{"metadata" => %{"continue" => "again"}, "items" => []})
+      end)
+
+    assert list_every(conn, "v1", "Pod") == {:error, :too_many_pages}
+
+    assert Ehos.Cluster.describe(:too_many_pages) ==
+             "the Kubernetes API answered a list in more pages than EHOS reads"
+  end
+
+  # D-170: a check Job's result is the last line of its pod's log, read up to a bound.
+  test "reads a pod's log, at most the bytes it is given", context do
+    test = self()
+
+    conn =
+      connect(context, fn conn ->
+        send(test, {conn.method, conn.request_path, conn.query_string})
+
+        conn
+        |> Plug.Conn.put_resp_content_type("text/plain")
+        |> Plug.Conn.send_resp(200, "starting\nehos-resource-check {}\n")
+      end)
+
+    assert log(conn, "ehos-data", "ehos-check-a-0", 1024) ==
+             {:ok, "starting\nehos-resource-check {}\n"}
+
+    assert_received {"GET", "/api/v1/namespaces/ehos-data/pods/ehos-check-a-0/log", query}
+    assert URI.decode_query(query) == %{"limitBytes" => "1024"}
+  end
+
+  test "reads no log from an answer that is an object, or from a pod that is gone", context do
+    conn =
+      connect(context, fn conn ->
+        case conn.request_path do
+          "/api/v1/namespaces/ehos-data/pods/gone/log" -> status(conn, 404, "NotFound", "gone")
+          _object -> respond(conn, 200, %{"kind" => "Status"})
+        end
+      end)
+
+    assert log(conn, "ehos-data", "ehos-check-a-0", 1024) == {:error, :not_a_log}
+    assert log(conn, "ehos-data", "gone", 1024) == {:error, :not_found}
+
+    assert Ehos.Cluster.describe(:not_a_log) ==
+             "the Kubernetes API answered a pod's log with an object"
   end
 
   test "merges changes with a patch that carries the object's version, a list replaced whole",

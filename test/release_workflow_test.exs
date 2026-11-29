@@ -12,8 +12,35 @@ defmodule Ehos.ReleaseWorkflowTest do
   end
 
   test "the jobs that check out and compile hold read access only", %{workflow: workflow} do
-    assert permissions(workflow, "package") == %{"contents" => "read", "packages" => "read"}
+    # D-183: Package reads CI's runs on main, for the full cluster run of the commit.
+    assert permissions(workflow, "package") == %{
+             "actions" => "read",
+             "contents" => "read",
+             "packages" => "read"
+           }
+
     assert permissions(workflow, "prepare") == %{"contents" => "read"}
+  end
+
+  # The job that fetches the dependencies, whose `mix.exs` files it evaluates, compiles nothing and
+  # holds read access alone; Prepare compiles them.
+  test "the job that fetches the dependencies compiles nothing and holds read access alone", %{
+    workflow: workflow
+  } do
+    assert permissions(workflow, "dependencies") == %{"contents" => "read"}
+
+    steps = workflow["jobs"]["dependencies"]["steps"]
+    # The whole of every script, so no command beside these can run, however it is quoted.
+    assert steps |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) |> Enum.map(&String.trim/1) ==
+             [
+               "mix deps.get --only prod",
+               ~s(tar -czf "$RUNNER_TEMP/deps.tar.gz" deps)
+             ]
+
+    assert steps |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/checkout erlef/setup-beam actions/upload-artifact)
+
+    assert "dependencies" in workflow["jobs"]["prepare"]["needs"]
   end
 
   test "each publishing job holds one permission to write, and only on a tag", %{
@@ -70,4 +97,7 @@ defmodule Ehos.ReleaseWorkflowTest do
     Enum.find(workflow["jobs"][job]["steps"], &(&1["name"] == name)) ||
       flunk("#{job} has no step #{name}")
   end
+
+  defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd() |> String.trim()
+  defp action(_step), do: nil
 end

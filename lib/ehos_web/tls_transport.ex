@@ -26,9 +26,11 @@ defmodule EhosWeb.TLSTransport do
   the handshake, so such a connection is closed before Thousand Island's connection telemetry
   starts. The header is believed as it comes, so a pod in the cluster that reaches the port
   directly can name any address, and so use up that address's share or set the `remote_ip` a
-  request is seen from; nothing of EHOS decides by `remote_ip`. A `LOCAL` header, which Traefik
-  sends for its own health checks, and a `PROXY` one whose family is unspecified count against the
-  address the connection comes from. Checking and counting a client's connections are two steps,
+  request is seen from. EHOS decides two things by it, each by `client_address/1`: the log-in
+  page's count of a client's passwords, and the data gateway's bound on a source's requests. Such
+  a pod can use up another client's share of either. A `LOCAL` header, which Traefik sends for
+  its own health checks, and a `PROXY` one whose family is unspecified count against the address
+  the connection comes from. Checking and counting a client's connections are two steps,
   so connections opened at the same instant may pass the limit by a few.
 
   The TLS options are the listener's own, set aside when it listens and used for each handshake.
@@ -182,12 +184,20 @@ defmodule EhosWeb.TLSTransport do
     end
   end
 
-  # An IPv4 address written as IPv6 (::ffff:a.b.c.d) is that IPv4 address; any other by its /64.
-  defp counted_as({0, 0, 0, 0, 0, 0xFFFF, ab, cd}),
+  @doc """
+  The address a client is counted as: an IPv4 address written as IPv6 (`::ffff:a.b.c.d`) is that
+  IPv4 address, and any other IPv6 address is its /64, which one holder commonly has whole.
+  """
+  @spec counted_as(:inet.ip_address()) :: :inet.ip_address()
+  def counted_as({0, 0, 0, 0, 0, 0xFFFF, ab, cd}),
     do: {div(ab, 256), rem(ab, 256), div(cd, 256), rem(cd, 256)}
 
-  defp counted_as({a, b, c, d, _e, _f, _g, _h}), do: {a, b, c, d, 0, 0, 0, 0}
-  defp counted_as(address), do: address
+  def counted_as({a, b, c, d, _e, _f, _g, _h}), do: {a, b, c, d, 0, 0, 0, 0}
+  def counted_as(address), do: address
+
+  @doc "The client a request counts as, as `counted_as/1` says, written as an address."
+  @spec client_address(:inet.ip_address()) :: String.t()
+  def client_address(remote_ip), do: remote_ip |> counted_as() |> :inet.ntoa() |> to_string()
 
   defp remaining(deadline), do: max(deadline - System.monotonic_time(:millisecond), 0)
 

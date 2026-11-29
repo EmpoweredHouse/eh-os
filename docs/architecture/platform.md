@@ -4,12 +4,12 @@ The components EHOS is made of, across its repositories, the interfaces between 
 reaches a server and stays current.
 
 EHOS is not one program. A developer makes an application from the application template, builds it
-with `eh_os_contract` inside, and deploys it with `ehosctl`. An installation administrator makes a
+with `ehos_contract` inside, and deploys it with `ehosctl`. An installation administrator makes a
 server and installs EHOS on it with the same `ehosctl`, through the installation code. The console
 and every application share one look, from the design system. Each of these is released on its own,
-from one of three repositories: eh-os, ehos-tools and eh-os-contract.
+from one of three repositories: eh-os, ehos-tools and ehos_contract.
 
-![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with eh_os_contract inside it; numbered connectors for what crosses between them](img/platform.svg)
+![The components across their repositories: in ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS; in a client's repository, an application with ehos_contract inside it; numbered connectors for what crosses between them](img/platform.svg)
 
 ## How the parts meet
 
@@ -53,4 +53,4 @@ falls short of a concept, its page says how.
 - Installing EHOS and deploying an application, step by step: [INSTALLING.md](../INSTALLING.md).
 - Releasing a version: [releases.md](../releases.md).
 - `ehosctl`'s commands: [ehosctl.md](../ehosctl.md).
-- ehos-tools' and eh-os-contract's own documentation, in their repositories.
+- ehos-tools' and ehos_contract's own documentation, in their repositories.

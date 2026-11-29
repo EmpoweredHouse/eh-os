@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
@@ -33,17 +33,29 @@ person it names ([D-46](../../adr/0046-audit-records-own-account-links-and-api-r
 Where refusals could come in a flood, from a pipeline's token exchanges for example, each governance
 node counts them and records one row a minute for each reason, with the count. Four credentials
 EHOS's API refuses before any route decides (a workload's own, a person's a workload presented, a
-pipeline's, and a person's without the console), and a workload's refused read of the people or
-refused mail, are a row up to 60 a minute for each key the refusal is counted against. Past that
-they are refused unrecorded, and counted only in EHOS's own logs: once a minute on each node, one
-line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)). Other refusals
+pipeline's, and a person's without the console), a workload's refused read of the people or
+refused mail, and a person's refused read or change of secrets, of an environment template's role
+entries or people agreement, or of a data session, and a refused tunnel to a data session, are a
+row up to 60 a minute for each key the refusal is counted against: a tunnel's is counted against
+its session, since the client proves the session's key, not a person, and one with another key
+against the gateway's replica as well. A person's refusal of a capability they lack is counted apart from one
+that a decision makes where they hold it, such as a secret name that is not valid. So refusals of
+the second kind do not hide refusals of the first. Past that they are refused unrecorded, and
+counted only in EHOS's own logs: once a minute on each node, one line for each of the 100 most refused keys, and the rest summed ([D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)). Other refusals
 are not bounded so: some write a row for every call
-([#236](https://github.com/EmpoweredHouse/eh-os/issues/236))
+([#236](https://github.com/EmpoweredHouse/eh-os/issues/236),
+[#1521](https://github.com/EmpoweredHouse/eh-os/issues/1521))
 ([where a permission stops something](../authority/enforcement-points.md#what-is-recorded), which
 also lists what is refused without a record).
 
 **Who reads it.** `ehos.audit.read`, within the scopes where it is held: the administrator role, an application's administrators, and the platform operator role. Every person sees
-their own acts, and their agents', on their activity page, which needs no capability.
+their own acts, and their agents', on their activity page, which needs no capability. A refusal is
+recorded in an application or an environment only when one of the name asked for exists, so on
+that page a refused row shows its application only where the person may open the application, and
+its environment only where they may open the application there. A refused service agreement,
+people agreement, mail agreement or role binding by name records the same details whether the
+application is one or not ([#1689](https://github.com/EmpoweredHouse/eh-os/issues/1689)). The
+application's own readers of the record still see the refusal there.
 
 **How it is protected.** EHOS's running server connects to its database as a role that may add rows
 and never change or delete them, and triggers refuse it again ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)). That is all: the database's
@@ -61,7 +73,7 @@ nothing backs the database up yet ([#249](https://github.com/EmpoweredHouse/eh-o
 
 ## An application's own record
 
-Inside the application, in its own database, eh-os-contract keeps:
+Inside the application, in its own database, ehos_contract keeps:
 
 - **its log of events**, every event with the command that caused it, who acted, and the version of
   the contract that recorded it, written in the same transaction as the change ([D-03](../../ADR.md#d-03)); its
@@ -85,18 +97,15 @@ stays and its personal fields cannot be read.
   ([G-21](../../ADR.md#g-21)); nor does an application's record.
 - **An application's command and decision rows can be changed** by its own running code, and its log
   of events by the schema's owner
-  ([EmpoweredHouse/eh-os-contract#334](https://github.com/EmpoweredHouse/eh-os-contract/issues/334)).
+  ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
 - **What the cluster does is recorded nowhere**: no installation keeps the cluster's audit log
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A person's activity page leaves out what a pipeline did for them**
   ([#555](https://github.com/EmpoweredHouse/eh-os/issues/555)).
-- **The application's log as the source of what is published** is the shape of
-  [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), which is proposed, not of
-  D-03's separate outbox.
 
 ## Where the detail is
 
 Reading the audit record: [audit-api.md](../../audit-api.md). What a refusal says:
-[refusals.md](../../refusals.md). The application's tables: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+[refusals.md](../../refusals.md). The application's tables: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [Evidence](../evidence.md).

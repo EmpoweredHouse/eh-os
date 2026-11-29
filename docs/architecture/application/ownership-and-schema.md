@@ -24,7 +24,7 @@ included ([D-02](../../ADR.md#d-02), [D-54](../../adr/0054-resources-bindings-an
   read and write rows but not change the schema. The running application uses the runtime role.
 - **Its migrations.** They run at every start of the workload, before it serves, from the
   application's own image, as the owner role.
-- **eh-os-contract's tables**, made by those migrations: the application's log of events, its command
+- **ehos_contract's tables**, made by those migrations: the application's log of events, its command
   and decision records, its sign-in sessions, the keys it checks credentials with, which its running code can change, and
   the work its
   reactions still have to do ([what gets recorded](../evidence/what-is-recorded.md)).
@@ -45,7 +45,7 @@ ephemeral environment drops them ([D-100](../../adr/0100-an-ephemeral-environmen
 
 Applications on one database instance share one database, so its catalogue, notification channels,
 extensions, connections and locks ([resources and schemas](../operation/resources-and-schemas.md)).
-Using any of these needs no right on another's schema: a neighbour can hold the lock eh-os-contract
+Using any of these needs no right on another's schema: a neighbour can hold the lock ehos_contract
 appends under, stalling another application's commands, or signal its job queue to pause and its
 jobs to stop ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)). Applications on one instance trust each other not to. For a moment after a pod starts, its own network rules do not hold:
 its first container, its migrations when it has them, can reach any applications' database instance
@@ -57,7 +57,8 @@ and pods in other namespaces that no rule of their own guards ([G-23](../../ADR.
   against the image's author: every start runs the image's migrations, and its seed in an ephemeral
   environment, as the owner. In production only an image whose promotion was approved gets there.
 - **Its neighbours on its database instance**, which can stall it or pause its jobs ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
-- **Its neighbours on the network.** Within an environment every workload reaches every other; the
+- **Its neighbours on the network.** Within an environment every workload reaches every other, but
+  for a utility service, which opens no connection to the others and admits only its callers; the
   database stands between applications by their passwords alone.
 
 ## Where what runs falls short
@@ -73,6 +74,6 @@ and pods in other namespaces that no rule of their own guards ([G-23](../../ADR.
 ## Where the detail is
 
 How the schema and roles are made: [resources and schemas](../operation/resources-and-schemas.md).
-The engine's tables: [eh-os-contract's own documentation](https://github.com/EmpoweredHouse/eh-os-contract).
+The engine's tables: [ehos_contract's own documentation](https://github.com/EmpoweredHouse/ehos_contract).
 
 Part of [The application](../application.md).

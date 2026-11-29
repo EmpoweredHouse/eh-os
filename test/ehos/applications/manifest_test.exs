@@ -15,9 +15,10 @@ defmodule Ehos.Applications.ManifestTest do
     messages
   end
 
-  describe "the closing test's manifest, test/support/fixtures/manifests/ledger.json" do
-    # Written by hand for test/apps/ledger until ehos-contract generates manifests (its E10): one
-    # role per actor of Ledger.Domain, holding the one command that actor is named in `by:` for.
+  describe "test/apps/ledger's manifest, test/support/fixtures/manifests/ledger.json" do
+    # Written by hand for test/apps/ledger before `mix ehos_contract.manifest` existed: one role per
+    # actor of Ledger.Domain, holding the one command that actor is named in `by:` for. Kept as
+    # this ehos.manifest/v1; its `process` names one the contract no longer declares (#1853).
     test "is valid, and gives each of its two roles one capability of its own" do
       {:ok, parsed} =
         "test/support/fixtures/manifests/ledger.json" |> File.read!() |> Manifest.parse()
@@ -277,7 +278,9 @@ defmodule Ehos.Applications.ManifestTest do
     test "the schema version, required fields and types are checked" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
                 "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
-                "ehos.manifest/v8") in refused(Map.put(fixture(), "schema", "ehos.manifest/v9"))
+                "ehos.manifest/v8 or ehos.manifest/v9 or ehos.manifest/v10") in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v11")
+             )
 
       assert "capabilities[0].label: can't be blank" in refused(
                update_in(fixture(), ["capabilities", Access.at(0)], &Map.delete(&1, "label"))
@@ -425,7 +428,32 @@ defmodule Ehos.Applications.ManifestTest do
 
   test "the examples in docs/manifest.md are the fixtures, and are valid" do
     page = File.read!("docs/manifest.md")
-    [[_, v1], [_, v2]] = Regex.scan(~r/```json\n(.*?)\n```/s, page)
+
+    [[_, service], [_, publishes], [_, subscribes], [_, v1], [_, v2]] =
+      Regex.scan(~r/```json\n(.*?)\n```/s, page)
+
+    # D-41: the two keys the v10 section shows, each in a manifest of the application it names.
+    for {application, keys} <- [{"clinic", publishes}, {"billing", subscribes}] do
+      document =
+        "test/support/fixtures/manifests/ledger.v2.json"
+        |> File.read!()
+        |> String.replace("ledger", application)
+        |> Jason.decode!()
+        |> Map.put("schema", "ehos.manifest/v10")
+
+      merged =
+        Map.merge(document, Jason.decode!(keys), fn _key, ours, theirs ->
+          Map.merge(ours, theirs)
+        end)
+
+      assert {:ok, _parsed} = merged |> Jason.encode!() |> Manifest.parse()
+    end
+
+    # D-175: the utility service's manifest that the v9 section shows, with the authority form it
+    # says it has.
+    assert {:ok, parsed} = Manifest.parse(service)
+
+    assert page =~ "`#{Jcs.encode(parsed.authority)}`"
 
     assert Jason.decode!(v1) == fixture()
     assert {:ok, parsed} = Manifest.parse(v1)

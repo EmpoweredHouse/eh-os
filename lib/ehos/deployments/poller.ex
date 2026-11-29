@@ -9,6 +9,9 @@ defmodule Ehos.Deployments.Poller do
   comparison that raises restarts the poller, which passes again an interval later: every pass
   compares everything, so nothing a pass missed stays missed.
 
+  While an upgrade rolls out past this release, it passes without doing anything: what it would
+  write the newer release decides (`Ehos.Audit.upgrade_in_progress?/0`).
+
   It takes as start options `interval` (5 seconds) and `pending_after` (30 seconds), how long a
   pending deployment's writer has before the poller writes its objects in its place. That is
   longer than the writer can take: three calls to the cluster of
@@ -20,6 +23,7 @@ defmodule Ehos.Deployments.Poller do
 
   require Logger
 
+  alias Ehos.Audit
   alias Ehos.Deployments
   alias Ehos.Deployments.Cluster
 
@@ -38,8 +42,10 @@ defmodule Ehos.Deployments.Poller do
   """
   @spec pass(keyword()) :: {:ok, [Ehos.Deployments.Deployment.t()]} | {:error, term()}
   def pass(opts \\ []) do
-    opts = Keyword.merge(@defaults, opts)
+    if Audit.upgrade_in_progress?(), do: {:ok, []}, else: compare(Keyword.merge(@defaults, opts))
+  end
 
+  defp compare(opts) do
     listed_at = DateTime.utc_now()
 
     with {:ok, objects} <- Cluster.current().deployment_objects() do
@@ -50,6 +56,10 @@ defmodule Ehos.Deployments.Poller do
       _purged = Ehos.Secrets.purge_pending()
       # D-99: and the deployments a secret's setting did not move to it.
       _rotated = Deployments.rotate_lagging()
+      # D-161: and the role bindings a deployment could not give its environment.
+      _bound =
+        Deployments.give_missed_role_bindings(pending_after: Keyword.fetch!(opts, :pending_after))
+
       {:ok, moved}
     end
   end

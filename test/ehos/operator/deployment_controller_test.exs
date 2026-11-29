@@ -10,7 +10,20 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   import Ehos.OpenBao
   import Hammox
 
-  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout, Workload}
+  alias Ehos.NatsJwt
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey, Streams}
+
+  alias Ehos.Operator.{
+    Binding,
+    BusProxy,
+    DeploymentController,
+    Environment,
+    KubeMock,
+    ProvisionJob,
+    Rollout,
+    SettingsMock,
+    Workload
+  }
 
   @moduletag evidence: "D-54"
   @moduletag :capture_log
@@ -23,12 +36,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   }
 
   @app_secret "ehos-role-ehos-ledger-production-app"
+  # D-198, D-202: on a database outside the installation, the password in ehos-data is named after
+  # the resource, the application and the environment.
+  @data_app_secret "ehos-role-shared.ledger.production-app"
   # The uid of the environment's namespace, which names its addresses (D-117, #828).
   @namespace_uid "6c1f0e3a-0000-4000-8000-000000000000"
+  # D-172: the uid of the EhosEnvironment its namespace was made for.
+  @environment_uid "e7a0c2d4-0000-4000-8000-000000000000"
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
 
-  # The chart's instance's Cluster, which the managing role's mark names (D-150).
+  # The uid of the chart's instance's Cluster.
   @instance_uid "5e55105e-0000-4000-8000-000000000000"
 
   setup :verify_on_exit!
@@ -42,7 +60,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end)
 
     mock_cluster(cluster, self())
-    put(cluster, put_in(Environment.namespace("production"), ["metadata", "uid"], @namespace_uid))
+
+    put(
+      cluster,
+      put_in(
+        Environment.namespace("production", @environment_uid, "production"),
+        ["metadata", "uid"],
+        @namespace_uid
+      )
+    )
+
     %{cluster: cluster}
   end
 
@@ -52,16 +79,20 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     do: {kind, metadata["namespace"], metadata["name"]}
 
   # The API server keeps stringData as base64 data, and versions every object.
-  defp stored(%{"stringData" => string_data} = manifest) do
-    data = Map.new(string_data, fn {key, value} -> {key, Base.encode64(value)} end)
-    manifest |> Map.delete("stringData") |> Map.put("data", data) |> stored()
-  end
+  defp stored(%{"stringData" => _string_data} = manifest), do: stored(string_data(manifest))
 
   defp stored(manifest) do
     manifest
     |> put_in([Access.key("metadata", %{}), "resourceVersion"], "1")
     |> put_in(["metadata", "generation"], 1)
   end
+
+  defp string_data(%{"stringData" => string_data} = manifest) do
+    data = Map.new(string_data, fn {key, value} -> {key, Base.encode64(value)} end)
+    manifest |> Map.delete("stringData") |> Map.put("data", data)
+  end
+
+  defp string_data(manifest), do: manifest
 
   defp deep_merge(left, right) when is_map(left) and is_map(right),
     do: Map.merge(left, right, fn _key, l, r -> deep_merge(l, r) end)
@@ -171,6 +202,24 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     }
   end
 
+  # D-196: a deployment on the chart's database outside the installation, with the place the
+  # register resolved, which is the entry's (mock_settings_listing/2).
+  defp outside(opts \\ []),
+    do: put_in(deployment(opts), ["spec", "data", "location"], placed([]))
+
+  # The place of the chart's database outside the installation, with `changes`.
+  defp placed(changes) do
+    Map.merge(
+      %{
+        "provider" => "external",
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps"
+      },
+      Map.new(changes, fn {key, value} -> {Atom.to_string(key), value} end)
+    )
+  end
+
   # D-69: what the governance plane writes for a manifest that declares sign_in.
   defp signing_in(resource), do: put_in(resource, ["spec", "signIn"], %{"applications" => []})
 
@@ -185,14 +234,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp settings, do: Ehos.OperatorSettings.environment()
 
-  # What CloudNativePG does once the operator has written the roles and the schema.
+  # The binding's two roles and two groups (D-171), each a DatabaseRole in ehos-data.
+  @role_objects for role <- ~w(owner app read write), do: "ehos-ledger-production-#{role}"
+
+  # What CloudNativePG does once the operator has written the roles, the groups and the schema.
   defp applied_by_cloudnativepg(cluster, generation \\ 1) do
-    # The managing role's object goes once applied (D-150): a later call finds it gone.
-    for role <- [
-          "shared-ehos-sessions",
-          "ehos-ledger-production-owner",
-          "ehos-ledger-production-app"
-        ],
+    for role <- @role_objects,
         fetch(cluster, "DatabaseRole", "ehos-data", role) do
       update(
         cluster,
@@ -213,7 +260,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   end
 
   defp job_succeeded(cluster) do
-    name = Binding.job_name(@binding, settings())
+    name = Binding.job_name(@binding, settings(), @instance_uid)
 
     update(
       cluster,
@@ -241,6 +288,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
       end
 
+      # D-171: the two groups, with no password of their own.
+      for group <- [:read, :write] do
+        written = fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{group}")
+        assert written["spec"] == Binding.group_role(@binding, group)["spec"]
+
+        refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-#{group}")
+      end
+
       refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")[
                "data"
              ][
@@ -258,8 +313,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
 
-      # No grants before the roles and the schema exist.
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+      # No grants before the roles, the groups and the schema exist.
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
     test "runs the grants Job once CloudNativePG has applied them, and is ready when it succeeds",
@@ -272,7 +332,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "False", "reason" => "Granting"} =
                data_ready(run(:reconcile, deployment()))
 
-      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
 
       job_succeeded(cluster)
 
@@ -280,93 +345,101 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                data_ready(run(:reconcile, deployment()))
     end
 
-    # D-116, D-150: the instance's managing role, written with the first binding there, its
-    # password once; once CloudNativePG has made it, the instance is marked and the object let go,
-    # so nothing revokes the memberships it gets in the roles it makes. The grants wait for it.
-    test "makes the instance's managing role once, then lets go of its object, before the grants",
-         %{cluster: cluster} do
-      {key, value} = {Binding.sessions_mark(), @instance_uid}
-
-      marked? = fn ->
-        fetch(cluster, "Database", "ehos-data", "shared-apps")["metadata"]["annotations"][key] ==
-          value
-      end
-
+    # D-171: the grants give the groups their privileges, so they wait for both.
+    test "runs no grants Job while CloudNativePG has not applied a group", %{cluster: cluster} do
       run(:add, deployment())
-
-      secret = fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
-      assert secret["data"]["username"] == Base.encode64("ehos_sessions")
-      assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
-
       applied_by_cloudnativepg(cluster)
 
-      update(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions", fn role ->
-        put_in(role, ["status", "applied"], false)
-      end)
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        "ehos-ledger-production-write",
+        &Map.delete(&1, "status")
+      )
 
-      assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
-      refute marked?.()
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
 
-      applied_by_cloudnativepg(cluster)
-      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
-      assert marked?.()
-      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      assert message == "CloudNativePG has not applied the roles, the groups and the schema yet."
 
-      # Marked, a pass writes nothing of the managing role's again.
-      flush_writes()
-      run(:reconcile, deployment())
-      refute_received {:wrote, _verb, {"DatabaseRole", "ehos-data", "shared-ehos-sessions"}}
-      refute_received {:wrote, _verb, {"Secret", "ehos-data", "ehos-sessions-shared"}}
-      assert fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared") == secret
-
-      # A pass stopped between the mark and the deletion left the object: the next deletes it.
-      put(cluster, Binding.sessions_role("shared"))
-      run(:reconcile, deployment())
-      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
-    # A granted binding runs no grants again, but a mark that is gone, or names a Cluster made
-    # before this one, whose role went with it, has the role made again, and let go again.
-    test "makes the managing role again for a mark lost or of an earlier instance", %{
+    # D-171: a binding granted before its groups existed, by the Job of an earlier version, gets
+    # them, and its Job runs again under the new name, which gives them their privileges.
+    test "a binding granted by an earlier version gets its groups, and is granted again", %{
       cluster: cluster
     } do
-      key = Binding.sessions_mark()
-      run(:add, deployment())
-      applied_by_cloudnativepg(cluster)
-      run(:reconcile, deployment())
-      job_succeeded(cluster)
-      granted = run(:reconcile, deployment())
-      assert %{"reason" => "Provisioned"} = data_ready(granted)
-      done = put_in(deployment(), ["status"], %{"grantsJob" => status(granted)["grantsJob"]})
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
 
-      update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
-        put_in(database, ["metadata", "annotations", key], "an-earlier-cluster")
-      end)
+      for role <- [:owner, :app],
+          do: put(cluster, Binding.database_role(@binding, role, settings()))
 
-      run(:reconcile, done)
-      assert fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      run(:modify, earlier)
+
+      for group <- ["read", "write"],
+          do:
+            assert(fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{group}"))
 
       applied_by_cloudnativepg(cluster)
-      run(:reconcile, done)
-      refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, earlier))
 
-      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["metadata"]["annotations"][
-               key
-             ] ==
-               @instance_uid
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
-    # D-150: another binding's pass marks the instance and lets go of the object between this
-    # pass's write of it and its own check, so this pass finds the mark with the object back.
-    test "lets go of an object another pass made again after the mark", %{cluster: cluster} do
-      {key, value} = {Binding.sessions_mark(), @instance_uid}
+    # #1536: an instance made again under its name has no roles' grants; its Cluster's uid is
+    # another, so the Job's name is too, and the binding is granted again.
+    test "an instance made again under its name is granted again", %{cluster: cluster} do
+      granted(cluster)
+
+      granted =
+        put_in(deployment(), ["status"], %{
+          "grantsJob" => Binding.job_name(@binding, settings(), @instance_uid)
+        })
+
+      assert %{"reason" => "Provisioned"} = data_ready(run(:reconcile, granted))
+
+      update(
+        cluster,
+        "Cluster",
+        "ehos-data",
+        "shared",
+        &put_in(&1, ["metadata", "uid"], "a-later-uid")
+      )
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, granted))
+
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), "a-later-uid")
+             )
+    end
+
+    # D-171: a binding no longer makes the managing role or its password, and its grants wait for
+    # nothing of it; `Ehos.Operator.SessionsRole` disarms and drops it on every instance.
+    test "writes nothing of the instance's managing role", %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
-      mock_database_marked_after_two_reads(cluster, %{key => value})
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+      job_succeeded(cluster)
+      assert %{"reason" => "Provisioned"} = data_ready(run(:reconcile, deployment()))
 
-      run(:reconcile, deployment())
       refute fetch(cluster, "DatabaseRole", "ehos-data", "shared-ehos-sessions")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-sessions-shared")
     end
 
     # D-149: before 16, a role that makes roles may grant itself the server's programs and files,
@@ -390,7 +463,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     # #1073: an upgrade's image names the grants Job anew, so a binding an earlier version granted
-    # is granted again, ehos_sessions's privileges and the EXECUTE revoke with it.
+    # is granted again, the EXECUTE revoke and the revocation of ehos_sessions's privileges with it.
     test "runs the grants Job again for a binding an earlier image granted", %{cluster: cluster} do
       earlier =
         put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
@@ -399,7 +472,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster)
 
       assert %{"reason" => "Granting"} = data_ready(run(:reconcile, earlier))
-      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      assert fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
     # #892: on a node with no CPU to spare, the Job's pod waits until the Job's deadline.
@@ -407,7 +486,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
       unschedulable_pod(cluster, grants)
 
       assert %{"status" => "False", "reason" => "GrantsUnschedulable", "message" => message} =
@@ -430,7 +509,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
       unschedulable_pod(cluster, grants)
 
       # One of an earlier Job of the same name, being deleted, or under another uid.
@@ -468,7 +547,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
 
       # Granted before, by the Job of an earlier image.
       earlier =
@@ -502,7 +581,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         cluster,
         "Job",
         "ehos-env-production",
-        Binding.job_name(@binding, settings()),
+        Binding.job_name(@binding, settings(), @instance_uid),
         fn job ->
           Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
         end
@@ -525,6 +604,1183 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment(finalizers: []))
       assert_received {:finalizers, ["ehos.empowered.house/deployment"]}
     end
+  end
+
+  # D-170: the chart says which resources are outside the installation, and the operator takes
+  # the provider from there alone. Until it provisions there, a deployment bound to one fails, and
+  # nothing of the instance's is read or written.
+  describe "a database outside the installation" do
+    setup %{cluster: cluster} do
+      mock_settings_listing("shared")
+      mock_get_recording(cluster, self())
+      :ok
+    end
+
+    test "waits for the database's check, and writes nothing before it", %{cluster: cluster} do
+      result = run(:add, outside())
+
+      assert %{"status" => "False", "reason" => "ResourceNotChecked"} = data_ready(result)
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+      refute_received {:read, _kind, "ehos-data", _name}
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+    end
+
+    # D-196: an upgrade the check before it did not hold gave the operator another place for the
+    # entry than the register resolved for the binding: nothing is written for it, and nothing
+    # read in ehos-data.
+    test "waits with ResourceMoved where the entry is not the place the binding was made at",
+         %{cluster: cluster} do
+      checked(cluster)
+
+      for {why, place} <- [
+            {"another host", placed(host: "elsewhere.example.com")},
+            {"another port", placed(port: 6432)},
+            {"another database", placed(database: "other")},
+            {"an instance", %{"provider" => "cloudnativepg"}}
+          ] do
+        deployment = put_in(outside(), ["spec", "data", "location"], place)
+
+        assert %{"status" => "False", "reason" => "ResourceMoved", "message" => message} =
+                 data_ready(run(:add, deployment)),
+               why
+
+        assert message =~ "puts the entry shared back as it was.", why
+      end
+
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+      refute_received {:read, _kind, "ehos-data", _name}
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+    end
+
+    test "takes a host with one trailing dot for the same place", %{cluster: cluster} do
+      checked(cluster)
+
+      deployment =
+        put_in(outside(), ["spec", "data", "location"], placed(host: "billing-db.example.com."))
+
+      run(:add, deployment)
+
+      assert provisioning_job(cluster)
+    end
+
+    # D-196: a deployment decided before the place was recorded says nothing; on a database
+    # outside the installation it waits until it is deployed again.
+    test "waits with ResourceMoved for a deployment that does not say its place",
+         %{cluster: cluster} do
+      checked(cluster)
+
+      assert %{"reason" => "ResourceMoved", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "Deploy the application again."
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+    end
+
+    # D-196: the entry left the chart's list, or moved to the instances': the operator would take
+    # the instance's path.
+    test "waits with ResourceMoved for a place outside that the settings give as an instance",
+         %{cluster: cluster} do
+      stub(SettingsMock, :environment, fn -> settings() end)
+
+      assert %{"reason" => "ResourceMoved", "message" => message} =
+               data_ready(run(:add, outside()))
+
+      assert message =~ "now give the instance shared."
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
+    end
+
+    test "stops at a check that does not pass, with what it found", %{cluster: cluster} do
+      checked(cluster, "False", "certificate: The server's certificate does not verify.")
+
+      assert %{"reason" => "ResourceNotFit", "message" => message} =
+               data_ready(run(:add, outside()))
+
+      assert message ==
+               "The check of the database shared does not pass: certificate: The server's " <>
+                 "certificate does not verify. The administrator of the installation fixes " <>
+                 "what the check says."
+
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    test "waits on a failed check of the entry before, as the governance plane reads it",
+         %{cluster: cluster} do
+      checked(cluster, "False", "certificate: The server's certificate does not verify.", 99)
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, outside()))
+    end
+
+    # A Job of the entry before that ends after the entry changed: its result carries the object's
+    # generation on the condition, and its own in the status.
+    test "waits on a result of a Job that checked the entry before, passed or failed",
+         %{cluster: cluster} do
+      for {status, message} <- [{"True", "Every line of the check passed."}, {"False", "No."}] do
+        checked(cluster, status, message, 1, 0)
+
+        assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, outside())),
+               status
+      end
+    end
+
+    # The operator rolls with the chart's new values before Helm's hook writes the object again:
+    # a Fit for the entry before is no check of the entry now.
+    test "waits for a check of the entry as the operator's settings list it", %{cluster: cluster} do
+      checked(cluster)
+
+      update(
+        cluster,
+        "EhosResource",
+        "ehos-system",
+        "shared",
+        &put_in(&1, ["spec", "managingRoleSecret"], "an-earlier-role")
+      )
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, outside()))
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    # #1720: a pass that does not say what it signed in with, which an operator before it wrote,
+    # is no pass the provisioning Job can hold itself to.
+    test "waits for a pass that says what the check signed in with", %{cluster: cluster} do
+      checked(cluster)
+
+      update(cluster, "EhosResource", "ehos-system", "shared", fn resource ->
+        Map.update!(resource, "status", &Map.delete(&1, "checkedWith"))
+      end)
+
+      assert %{"reason" => "ResourceNotChecked", "message" => message} =
+               data_ready(run(:add, outside()))
+
+      assert message =~ "does not say what it signed in with"
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+    end
+
+    test "tells the provisioning Job what the check's pass signed in with", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+      env = hd(provisioning_job(cluster)["spec"]["template"]["spec"]["containers"])["env"]
+
+      assert %{"name" => "EHOS_CHECKED_CA_DIGEST", "value" => checked_with()["caDigest"]} in env
+      assert %{"name" => "EHOS_CHECKED_ROLE", "value" => checked_with()["role"]} in env
+    end
+
+    test "waits for a check of the object's current generation", %{cluster: cluster} do
+      checked(cluster, "True", "Every line of the check passed.", 1)
+
+      update(
+        cluster,
+        "EhosResource",
+        "ehos-system",
+        "shared",
+        &put_in(&1, ["metadata", "generation"], 2)
+      )
+
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, outside()))
+    end
+
+    test "writes the passwords, the rule to the ranges and the provisioning Job, and reads no " <>
+           "instance's Cluster or Database",
+         %{cluster: cluster} do
+      checked(cluster)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
+
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+      copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+
+      assert Base.decode64!(copy["data"]["uri"]) =~
+               ~r|\Apostgresql://ehos_ledger_production_app:[A-Za-z0-9_-]{43}@billing-db.example.com:5432/apps\z|
+
+      rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+
+      assert rule["spec"]["egress"] == [
+               %{
+                 "to" => [%{"ipBlock" => %{"cidr" => "10.20.0.0/24"}}],
+                 "ports" => [%{"port" => 5432, "protocol" => "TCP"}]
+               }
+             ]
+
+      job = provisioning_job(cluster)
+      assert job["metadata"]["labels"] == %{"ehos.empowered.house/resource-provision" => "shared"}
+      container = hd(job["spec"]["template"]["spec"]["containers"])
+      assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Provision.run()"]
+
+      for kind <- ["Cluster", "Database"],
+          do: refute_received({:read, ^kind, "ehos-data", _name})
+    end
+
+    # #1821: `a` in `b-c` and `a-b` in `c` name one schema. The governance plane frees the name
+    # when the first one's environment is removed, and its roles and their passwords in ehos-data
+    # are kept; outside the installation no DatabaseRole says whose they are. The second one's
+    # deployment writes its own passwords, and leaves the kept binding's as they were. The kept
+    # binding here has other names and this binding's schema, as `a` in `b-c` has `a-b` in `c`'s:
+    # ledger in production has no such pair.
+    test "leaves the passwords in ehos-data of a kept binding of the same schema's name",
+         %{cluster: cluster} do
+      checked(cluster)
+      kept = %{@binding | application: "ledger-production", environment: "kept"}
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role))
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
+
+      for role <- [:owner, :app] do
+        name = Binding.data_secret_name(kept, role, external_settings())
+
+        assert %{
+                 "metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}},
+                 "data" => %{"password" => password}
+               } = fetch(cluster, "Secret", "ehos-data", name)
+
+        assert Base.decode64!(password) == @stopped
+
+        ours = Binding.data_secret_name(@binding, role, external_settings())
+
+        assert %{
+                 "metadata" => %{
+                   "labels" => %{"ehos.empowered.house/environment" => "production"}
+                 }
+               } =
+                 fetch(cluster, "Secret", "ehos-data", ours)
+      end
+    end
+
+    # #1846: ledger in production was bound to another database outside the installation, and its
+    # environment removed with its data, roles and passwords in ehos-data kept. The environment
+    # made again binds ledger to this one: the same names, and no role here for the claim to
+    # refuse. Its deployment writes its own passwords, and leaves the kept binding's as they were.
+    test "leaves the passwords in ehos-data of a kept binding of the same names on another database outside",
+         %{cluster: cluster} do
+      checked(cluster)
+      kept = %{@binding | resource: "elsewhere"}
+
+      kept_settings =
+        update_in(external_settings().external_resources, &Map.put(&1, "elsewhere", &1["shared"]))
+
+      for role <- [:owner, :app], do: put(cluster, kept_password(kept, role, kept_settings))
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:add, outside()))
+
+      for role <- [:owner, :app] do
+        name = Binding.data_secret_name(kept, role, kept_settings)
+
+        assert %{"data" => %{"password" => password}} =
+                 fetch(cluster, "Secret", "ehos-data", name)
+
+        assert Base.decode64!(password) == @stopped
+        assert fetch(cluster, "Secret", "ehos-data", data_secret(role))
+      end
+    end
+
+    test "runs the grants Job against the database outside once the provisioning succeeded",
+         %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, outside()))
+
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+      job = fetch(cluster, "Job", "ehos-env-production", grants)
+      pod = job["spec"]["template"]["spec"]
+      env = Map.new(hd(pod["containers"])["env"], &{&1["name"], &1["value"]})
+
+      assert %{"PGHOST" => "billing-db.example.com", "PGPORT" => "5432", "PGDATABASE" => "apps"} =
+               env
+
+      assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in pod[
+               "volumes"
+             ]
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      result = run(:reconcile, outside())
+
+      assert %{"status" => "True", "reason" => "Provisioned"} = data_ready(result)
+      assert status(result)["grantsJob"] == grants
+    end
+
+    # #1737: data dropped by hand, or a binding started again without data, is seen only by a
+    # provisioning that runs; a later deployment of the same binding runs its own.
+    test "runs a provisioning Job again for each deployment, though its binding is the same", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      first = put_in(outside(), ["spec", "deployment"], "decision-1")
+      run(:add, first)
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+      flush_writes()
+
+      next =
+        outside()
+        |> put_in(["spec", "deployment"], "decision-2")
+        |> put_in(["status"], %{"grantsJob" => grants})
+
+      run(:reconcile, next)
+
+      assert_received {:wrote, :create,
+                       {"Job", "ehos-data", "ehos-provision-ledger-" <> _ = name}}
+
+      refute name == provisioning["metadata"]["name"]
+    end
+
+    test "waits, with the Job's reason, when the provisioning is refused", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+
+      provisioning_finished(
+        cluster,
+        provisioning_job(cluster),
+        ~s({"provisioned":false,"reason":"SchemaTaken","message":"The schema ehos_ledger_production is owned by another role."})
+      )
+
+      assert %{"reason" => "SchemaTaken", "message" => message} =
+               data_ready(run(:reconcile, outside()))
+
+      assert message ==
+               "The schema ehos_ledger_production is owned by another role. EHOS tries again " <>
+                 "within 5 minutes."
+
+      refute Enum.any?(
+               Agent.get(cluster, &Map.keys(&1)),
+               &match?({"Job", "ehos-env-production", _name}, &1)
+             )
+    end
+
+    # `ledger` in `production` and `ledger-production`'s twin name one schema, and so one
+    # password's Secret in ehos-data: a removal kept the other's roles on an instance, with their
+    # DatabaseRoles, which CloudNativePG reloads that Secret into.
+    test "refuses a binding whose roles' objects, kept on an instance, are another's", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      other = %{@binding | application: "ledger-production-x"}
+
+      put(cluster, %{
+        Binding.database_role(@binding, :owner, settings())
+        | "metadata" => %{
+            "name" => Binding.role_object_name(@binding, :owner),
+            "namespace" => "ehos-data",
+            "labels" => Binding.labels(%{other | application: "ledger-x"})
+          }
+      })
+
+      flush_writes()
+
+      assert %{"reason" => "RoleTaken", "message" => message} =
+               data_ready(run(:add, outside()))
+
+      assert message ==
+               "The roles of ehos_ledger_production are another binding's, kept on an instance."
+
+      refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
+    end
+
+    # #1820: the chart gives the operator its Role in ehos-data whatever it lists, so a refused
+    # read of the role objects is no proof that none is there.
+    test "writes no password where it may not read role objects, and waits", %{cluster: cluster} do
+      checked(cluster)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, "DatabaseRole", _namespace, _name -> {:error, {:forbidden, "no Role"}}
+        _conn, _api, kind, namespace, name -> found(fetch(cluster, kind, namespace, name))
+      end)
+
+      assert %{"reason" => "RoleNotApplied"} = data_ready(run(:add, outside()))
+      refute_received {:wrote, _verb, {"Secret", "ehos-data", _name}}
+    end
+
+    test "waits for the grants Job once it is there, and runs no provisioning again", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, outside())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, outside())
+      # The provisioning Job goes with its TTL while the grants Job still runs.
+      remove(cluster, "Job", "ehos-data", provisioning["metadata"]["name"])
+      flush_writes()
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, outside()))
+      refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
+    end
+
+    test "reads the result of the Job's own pod, not of an earlier Job's of its name", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, outside())
+      provisioning = provisioning_job(cluster)
+      name = provisioning["metadata"]["name"]
+
+      update(cluster, "Job", "ehos-data", name, fn job ->
+        job
+        |> put_in(["spec", "selector"], %{
+          "matchLabels" => %{"batch.kubernetes.io/controller-uid" => "now"}
+        })
+        |> Map.put("status", %{"conditions" => [%{"type" => "Complete", "status" => "True"}]})
+      end)
+
+      for {pod, uid} <- [{"earlier", "before"}, {"now", "now"}] do
+        put(cluster, %{
+          "apiVersion" => "v1",
+          "kind" => "Pod",
+          "metadata" => %{
+            "name" => pod,
+            "namespace" => "ehos-data",
+            "labels" => %{
+              "batch.kubernetes.io/job-name" => name,
+              "batch.kubernetes.io/controller-uid" => uid
+            }
+          }
+        })
+      end
+
+      stub(KubeMock, :log, fn
+        _conn, "ehos-data", "now", _bytes ->
+          {:ok, ~s(ehos-provision {"provisioned":true,"reason":"Provisioned","message":"Done."})}
+
+        _conn, "ehos-data", "earlier", _bytes ->
+          {:ok, ~s(ehos-provision {"provisioned":false,"reason":"SchemaTaken","message":"No."})}
+      end)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, outside()))
+    end
+
+    test "says the check cannot be read, a Job that cannot be made, and one that runs", %{
+      cluster: cluster
+    } do
+      mock_get_of(cluster, "EhosResource", {:error, :timeout})
+      assert %{"reason" => "ResourceNotChecked"} = data_ready(run(:add, outside()))
+
+      mock_get(cluster)
+      checked(cluster)
+      mock_create_of(cluster, "Job", {:error, :timeout})
+      assert %{"reason" => "ProvisioningNotStarted"} = data_ready(run(:reconcile, outside()))
+
+      mock_cluster(cluster, self())
+      run(:reconcile, outside())
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, outside()))
+
+      assert message =~
+               ~r/\AThe provisioning Job ehos-provision-ledger-[0-9a-f]{10} is running\.\z/
+    end
+
+    test "waits while the Job's result cannot be read", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      stub(KubeMock, :log, fn _conn, _namespace, _pod, _bytes -> {:error, :timeout} end)
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, outside()))
+
+      assert message =~ "result cannot be read now"
+    end
+
+    # A password replaced while a provisioning runs: the Job with the earlier one must not set it
+    # after the next sets the new one.
+    test "starts no provisioning while an earlier one of the application runs", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+      run(:add, outside())
+      earlier = provisioning_job(cluster)["metadata"]["name"]
+
+      # The copy made again with a new password, as the API server would give it a new uid.
+      update(
+        cluster,
+        "Secret",
+        "ehos-env-production",
+        @app_secret,
+        &put_in(&1, ["metadata", "uid"], "a-later-copy")
+      )
+
+      flush_writes()
+
+      assert %{"reason" => "Provisioning", "message" => message} =
+               data_ready(run(:reconcile, outside()))
+
+      assert message ==
+               "The Job #{earlier}, which provisions or removes the same application's data, " <>
+                 "is still running; the provisioning Job waits for it."
+
+      refute_received {:wrote, :create, {"Job", "ehos-data", _name}}
+    end
+
+    test "says a Job that ended without a result failed", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+      provisioning_finished(cluster, provisioning_job(cluster), "** (RuntimeError) stopped")
+
+      assert %{"reason" => "ProvisioningFailed"} = data_ready(run(:reconcile, outside()))
+    end
+
+    # D-170: no data session is opened there, so a rollout ends none and waits for none, and
+    # nothing in ehos-data is listed for them.
+    test "holds no rollout for data sessions", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, outside())
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      stub(KubeMock, :list, fn
+        _conn, _api, "DatabaseRole", _namespace, _labels -> flunk("listed DatabaseRoles")
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      result = run(:reconcile, outside())
+
+      assert %{"status" => "True"} = ready(result)
+      refute status(result)["sessionsEnded"]
+    end
+
+    test "gives the workload the database outside's own CA", %{cluster: cluster} do
+      checked(cluster)
+      run(:add, outside())
+      provisioning = provisioning_job(cluster)
+
+      provisioning_finished(
+        cluster,
+        provisioning,
+        ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+      )
+
+      run(:reconcile, outside())
+      grants = Binding.job_name(@binding, external_settings(), provisioning["metadata"]["name"])
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        grants,
+        &Map.put(&1, "status", %{"succeeded" => 1})
+      )
+
+      run(:reconcile, outside())
+
+      volumes =
+        fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["template"]["spec"][
+          "volumes"
+        ]
+
+      assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in volumes
+    end
+
+    # Nothing was made in ehos-data for this binding, so its removal neither looks nor waits there,
+    # also where the operator may not, as under a chart from before #1820 that listed no instance.
+    test "is let go when deleted, without looking in ehos-data", %{cluster: cluster} do
+      run(:add, outside())
+      mock_list_refused_in_data(cluster)
+
+      run(:modify, outside(deleting: true))
+
+      assert_received {:finalizers, []}
+      refute_received {:read, _kind, "ehos-data", _name}
+    end
+
+    # D-100, D-170: the provisioning Job asked to remove finds the binding's schema there; the
+    # reclaim Job drops it as its owner; a second removal Job drops the roles and the groups; then
+    # their passwords in ehos-data go.
+    test "takes its data down in an ephemeral environment: the schema, then the roles, then the passwords",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      assert %{"name" => "EHOS_RECLAIM", "value" => "delete"} in job_env(
+               provisioning_job(cluster)
+             )
+
+      # The first removal Job, before anything is dropped.
+      assert %{"reason" => "Reclaiming", "message" => message} = removed_pass()
+      assert message == "The removal Job #{removal_name(:before_reclaim)} is starting."
+      refute reclaim_job(cluster)
+      first = removal_job(cluster, :before_reclaim)
+
+      assert Enum.take(job_env(first), -3) == [
+               %{"name" => "EHOS_APPLICATION", "value" => "ledger"},
+               %{"name" => "EHOS_ENVIRONMENT", "value" => "production"},
+               %{"name" => "EHOS_ACTION", "value" => "remove"}
+             ]
+
+      refute Enum.any?(job_env(first), &(Map.has_key?(&1, "valueFrom") and &1["name"] =~ "EHOS_"))
+
+      provisioning_finished(cluster, first, schema_not_dropped())
+
+      # The reclaim Job, as the owner role, on the database outside.
+      assert %{"reason" => "Reclaiming"} = removed_pass()
+      [container] = reclaim_job(cluster)["spec"]["template"]["spec"]["containers"]
+      assert container["command"] == ["/app/bin/ehos", "eval", "Ehos.Operator.Reclaim.run()"]
+      assert %{"name" => "PGHOST", "value" => "billing-db.example.com"} in container["env"]
+      refute removal_job(cluster, :after_reclaim)
+
+      reclaim_job_status(cluster, %{"succeeded" => 1})
+      assert %{"reason" => "Reclaiming", "message" => message} = removed_pass()
+      assert message == "The removal Job #{removal_name(:after_reclaim)} is starting."
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+
+      provisioning_finished(
+        cluster,
+        removal_job(cluster, :after_reclaim),
+        ~s({"removed":true,"reason":"Removed","message":"Dropped."})
+      )
+
+      run(:reconcile, outside(deleting: true) |> reclaiming())
+      assert_received {:finalizers, []}
+
+      for role <- [:owner, :app] do
+        refute fetch(cluster, "Secret", "ehos-data", data_secret(role))
+      end
+    end
+
+    # A binding whose provisioning never made its roles or its schema has nothing there for a
+    # reclaim Job to sign in to.
+    test "runs no reclaim Job where the binding has no schema there", %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+      removed_pass()
+
+      provisioning_finished(
+        cluster,
+        removal_job(cluster, :before_reclaim),
+        ~s({"removed":true,"reason":"Removed","message":"Dropped."})
+      )
+
+      run(:reconcile, outside(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute reclaim_job(cluster)
+      refute fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+    end
+
+    # A deployment of the same name made again within a removal Job's time to live is not taken
+    # for gone by that Job's result.
+    test "reads no result of an earlier deployment's removal Job of the same name", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      removed_pass("uid-earlier")
+
+      provisioning_finished(
+        cluster,
+        fetch(cluster, "Job", "ehos-data", removal_name(:before_reclaim, "uid-earlier")),
+        ~s({"removed":true,"reason":"Removed","message":"Dropped."})
+      )
+
+      assert removed_pass("uid-later") |> Map.take(["reason", "message"]) == %{
+               "reason" => "Reclaiming",
+               "message" =>
+                 "The removal Job #{removal_name(:before_reclaim, "uid-later")} is starting."
+             }
+
+      refute_received {:finalizers, []}
+    end
+
+    test "starts no removal while a provisioning of the application runs", %{cluster: cluster} do
+      environment_object(cluster, "ephemeral")
+      checked(cluster)
+      run(:add, outside() |> reclaiming())
+      provisioning = provisioning_job(cluster)["metadata"]["name"]
+
+      assert removed_pass() |> Map.take(["reason", "message"]) == %{
+               "reason" => "Reclaiming",
+               "message" =>
+                 "The Job #{provisioning}, which provisions or removes the same application's " <>
+                   "data, is still running; the removal Job waits for it."
+             }
+
+      refute removal_job(cluster, :before_reclaim)
+      refute reclaim_job(cluster)
+    end
+
+    # D-170: a role it did not mark keeps all four, the schema, and their passwords.
+    test "waits, with the Job's reason, and drops nothing, when the removal is refused", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      removed_pass()
+
+      provisioning_finished(
+        cluster,
+        removal_job(cluster, :before_reclaim),
+        ~s({"removed":false,"reason":"RoleKept","message":"The role ehos_ledger_production_app is kept."})
+      )
+
+      assert removed_pass() |> Map.take(["reason", "message"]) == %{
+               "reason" => "RoleKept",
+               "message" =>
+                 "The role ehos_ledger_production_app is kept. EHOS tries again within 5 minutes."
+             }
+
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+      refute_received {:finalizers, []}
+    end
+
+    test "says a removal Job that ended without a result failed", %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+      removed_pass()
+
+      provisioning_finished(
+        cluster,
+        removal_job(cluster, :before_reclaim),
+        "** (RuntimeError) stopped"
+      )
+
+      assert %{"reason" => "RemovalFailed"} = removed_pass()
+      refute_received {:finalizers, []}
+    end
+
+    # D-170: a database that does not answer holds the teardown with the check's reason.
+    test "waits with the database's reason when the reclaim Job cannot reach it", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      removed_pass()
+      provisioning_finished(cluster, removal_job(cluster, :before_reclaim), schema_not_dropped())
+      removed_pass()
+
+      update(cluster, "EhosResource", "ehos-system", "shared", fn resource ->
+        put_in(resource, ["status", "checks"], [
+          %{
+            "name" => "reachable",
+            "passed" => false,
+            "message" => "The database does not answer at billing-db.example.com:5432."
+          }
+        ])
+      end)
+
+      reclaim_job_status(cluster, %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
+
+      assert removed_pass() |> Map.take(["reason", "message"]) == %{
+               "reason" => "DatabaseUnreachable",
+               "message" =>
+                 "The reclaim Job cannot reach the database outside the installation: The " <>
+                   "database does not answer at billing-db.example.com:5432. The teardown waits, " <>
+                   "and the reclaim Job runs again."
+             }
+
+      refute reclaim_job(cluster)
+      refute_received {:finalizers, []}
+    end
+
+    test "says a reclaim Job failed when the database's check found it answering", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      removed_pass()
+      provisioning_finished(cluster, removal_job(cluster, :before_reclaim), schema_not_dropped())
+      removed_pass()
+      reclaim_job_status(cluster, %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
+
+      assert %{"reason" => "ReclaimFailed"} = removed_pass()
+    end
+
+    # D-192: the administrator marked the database gone for good; nothing there is dropped, and
+    # the passwords go once its EhosResource reports it, which the governance plane reads.
+    test "drops nothing on a database marked gone, deletes the passwords and says so", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      result = run(:reconcile, outside(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      refute reclaim_job(cluster)
+
+      for role <- [:owner, :app] do
+        refute fetch(cluster, "Secret", "ehos-data", data_secret(role))
+      end
+
+      assert [%{event_type: :Warning, reason: "DataLeft", message: message}] = result.events
+
+      assert message ==
+               "The installation's values mark shared gone for good: the schema " <>
+                 "ehos_ledger_production and its roles there are left as they are. Each " <>
+                 "password in ehos-data that a confirmed copy shows the deployment wrote is " <>
+                 "deleted, and any other stays, as does one under an earlier name, if there is one."
+    end
+
+    # #1814: a binding whose check never passed wrote no password, so a Secret of its name in
+    # ehos-data is not its own, and stays. Before D-198, `a` in `b-c` and `a-b` in `c` shared that
+    # name, and a kept binding's was there.
+    test "on a database marked gone, keeps the passwords in ehos-data that the binding did not write",
+         %{cluster: cluster} do
+      environment_object(cluster, "ephemeral")
+      checked(cluster, "False", "reachable: The database does not answer.")
+      run(:add, outside() |> reclaiming())
+      flush_writes()
+      for role <- [:owner, :app], do: put(cluster, unwritten_password(role))
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      result = run(:reconcile, outside(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+
+      for role <- [:owner, :app] do
+        assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
+                 fetch(cluster, "Secret", "ehos-data", data_secret(role))
+      end
+
+      assert [%{reason: "DataLeft"}] = result.events
+    end
+
+    # A pass that stopped after it wrote a copy, marked pending, may not have replaced the Secret
+    # of that name in ehos-data yet.
+    test "on a database marked gone, keeps a password in ehos-data whose copy is pending",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
+        put_in(copy, ["metadata", "annotations"], %{"ehos.empowered.house/pending" => "true"})
+      end)
+
+      put(cluster, unwritten_password(:app))
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      run(:reconcile, outside(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute fetch(cluster, "Secret", "ehos-data", data_secret(:owner))
+
+      assert %{"metadata" => %{"labels" => %{"ehos.empowered.house/environment" => "kept"}}} =
+               fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+    end
+
+    # D-196: a binding made at another place than the entry gives keeps everything, and its
+    # removal waits with the reason.
+    test "drops nothing for a binding made at another place, and waits with ResourceMoved",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      deleted =
+        outside(deleting: true)
+        |> reclaiming()
+        |> put_in(["spec", "data", "location"], placed(host: "elsewhere.example.com"))
+
+      run(:reconcile, deleted)
+
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert %{"reason" => "ResourceMoved"} =
+               Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+
+      refute_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+    end
+
+    # D-196: a removal decided before the place was recorded says nothing of it: nothing is dropped
+    # until the administrator writes the place, which the definition admits; then it goes on.
+    test "drops nothing for a binding that does not say its place, until it is written",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+
+      run(:reconcile, deployment(deleting: true) |> reclaiming())
+
+      assert_received {:status_applied, "ledger-production", status}
+
+      assert Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+             |> Map.take(["reason", "message"]) == %{
+               "reason" => "ResourceMoved",
+               "message" =>
+                 "The deployment does not say where EHOS made the data of " <>
+                   "ehos_ledger_production: it was decided before EHOS recorded it, and the " <>
+                   "installation's values list shared as a database outside the installation. " <>
+                   "EHOS drops nothing there until the administrator of the cluster writes the " <>
+                   "entry's place into the deployment's spec.data.location."
+             }
+
+      refute_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+
+      assert %{"reason" => "Reclaiming"} = removed_pass()
+      assert removal_job(cluster, :before_reclaim)
+    end
+
+    # D-196: on a database marked gone, which drops nothing there, a binding made on an instance of
+    # the same name keeps its passwords in ehos-data, which its roles there still use.
+    test "on a database marked gone, keeps the passwords of a binding made on an instance",
+         %{cluster: cluster} do
+      provisioned_to_remove(cluster)
+      mock_settings_listing("shared", true)
+      reported_gone(cluster)
+
+      deleted =
+        outside(deleting: true)
+        |> reclaiming()
+        |> put_in(["spec", "data", "location"], %{"provider" => "cloudnativepg"})
+
+      run(:reconcile, deleted)
+
+      refute_received {:finalizers, []}
+
+      for role <- [:owner, :app] do
+        assert fetch(cluster, "Secret", "ehos-data", data_secret(role))
+      end
+    end
+
+    test "waits on a database marked gone until its EhosResource reports it", %{
+      cluster: cluster
+    } do
+      provisioned_to_remove(cluster)
+      mock_settings_listing("shared", true)
+
+      assert %{"reason" => "WaitingForGone"} = removed_pass()
+
+      refute_received {:finalizers, []}
+      refute removal_job(cluster, :before_reclaim)
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+    end
+
+    test "keeps its data in a production environment", %{cluster: cluster} do
+      environment_object(cluster, "production")
+      checked(cluster)
+      run(:add, outside() |> reclaiming())
+      flush_writes()
+
+      run(:modify, outside(deleting: true) |> reclaiming())
+
+      assert_received {:finalizers, []}
+      refute reclaim_job(cluster)
+      refute_received {:wrote, _verb, {_kind, "ehos-data", _name}}
+      assert fetch(cluster, "Secret", "ehos-data", @data_app_secret)
+    end
+
+    test "tells the provisioning Job that an earlier deployment had the data ready", %{
+      cluster: cluster
+    } do
+      checked(cluster)
+
+      run(:add, put_in(outside(), ["spec", "data", "ready"], true))
+
+      assert %{"name" => "EHOS_DATA_READY", "value" => "true"} in job_env(
+               provisioning_job(cluster)
+             )
+    end
+  end
+
+  defp job_env(job), do: hd(job["spec"]["template"]["spec"]["containers"])["env"]
+
+  defp removal_name(phase, uid \\ "") do
+    settings = external_settings()
+
+    ProvisionJob.removal_name(
+      @binding,
+      settings.external_resources["shared"],
+      settings,
+      phase,
+      uid
+    )
+  end
+
+  defp removal_job(cluster, phase),
+    do: fetch(cluster, "Job", "ehos-data", removal_name(phase))
+
+  defp schema_not_dropped,
+    do:
+      ~s({"removed":false,"reason":"SchemaNotDropped","message":"The schema ehos_ledger_production is still there."})
+
+  # A deployment in an ephemeral environment that asks its data dropped, provisioned on the
+  # database outside.
+  defp provisioned_to_remove(cluster) do
+    environment_object(cluster, "ephemeral")
+    checked(cluster)
+    run(:add, outside() |> reclaiming())
+
+    provisioning_finished(
+      cluster,
+      provisioning_job(cluster),
+      ~s({"provisioned":true,"reason":"Provisioned","message":"Done."})
+    )
+
+    flush_writes()
+  end
+
+  # One pass of a deleted deployment that asks its data dropped, and the Removed condition it
+  # wrote to the object.
+  defp removed_pass(uid \\ nil) do
+    deleted = outside(deleting: true) |> reclaiming()
+    deleted = if uid, do: put_in(deleted, ["metadata", "uid"], uid), else: deleted
+    run(:reconcile, deleted)
+
+    receive do
+      {:status_applied, "ledger-production", status} ->
+        Enum.find(status["conditions"], &(&1["type"] == "Removed"))
+    after
+      0 -> flunk("no status written")
+    end
+  end
+
+  # What the check's pass signed in with (#1720), which the provisioning Job is told.
+  defp checked_with, do: %{"caDigest" => String.duplicate("c", 64), "role" => "ehos_managing"}
+
+  # The EhosResource of the chart's database outside the installation, as the operator's check
+  # left it (D-170).
+  defp checked(
+         cluster,
+         status \\ "True",
+         message \\ "Every line of the check passed.",
+         generation \\ 1,
+         checked_generation \\ nil
+       ) do
+    put(cluster, %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosResource",
+      "metadata" => %{"name" => "shared", "namespace" => "ehos-system"},
+      # What the chart wrote, the same entry as the operator's settings (mock_settings_listing/1).
+      "spec" => %{
+        "provider" => "external",
+        "version" => 17,
+        "host" => "billing-db.example.com",
+        "port" => 5432,
+        "database" => "apps",
+        "ca" => "-----BEGIN CERTIFICATE-----\n",
+        "addressRanges" => ["10.20.0.0/24"],
+        "managingRoleSecret" => "billing-managing-role"
+      },
+      "status" => %{
+        # The generation the Job checked, which the operator writes from its annotation.
+        "observedGeneration" => checked_generation || generation,
+        "checkedWith" => checked_with(),
+        "conditions" => [
+          %{
+            "type" => "Fit",
+            "status" => status,
+            "reason" => if(status == "True", do: "Fit", else: "Unfit"),
+            "message" => message,
+            "observedGeneration" => generation
+          }
+        ]
+      }
+    })
+  end
+
+  defp data_secret(role), do: Binding.data_secret_name(@binding, role, external_settings())
+
+  # A Secret of the binding's name in ehos-data that it did not write, labelled for another.
+  defp unwritten_password(role) do
+    kept = %{@binding | application: "ledger-production", environment: "kept"}
+    put_in(kept_password(kept, role), ["metadata", "name"], data_secret(role))
+  end
+
+  # A role's password in ehos-data, as the operator wrote it for `binding` under `settings`.
+  defp kept_password(binding, role, settings \\ external_settings()),
+    do: Binding.password(binding, role, @stopped, "ehos-data", settings)
+
+  # The operator's check of a database marked gone (D-192).
+  defp reported_gone(cluster) do
+    update(cluster, "EhosResource", "ehos-system", "shared", fn resource ->
+      generation = get_in(resource, ["metadata", "generation"]) || 1
+
+      resource
+      |> put_in(["metadata", "generation"], generation)
+      |> Map.put("status", %{
+        "observedGeneration" => generation,
+        "conditions" => [
+          %{
+            "type" => "Fit",
+            "status" => "False",
+            "reason" => "Gone",
+            "message" => "The installation's values mark shared gone for good.",
+            "observedGeneration" => generation
+          }
+        ]
+      })
+    end)
+  end
+
+  defp external_settings, do: SettingsMock.environment()
+
+  defp provisioning_job(cluster) do
+    [{_key, job}] =
+      cluster
+      |> Agent.get(& &1)
+      |> Enum.filter(&match?({{"Job", "ehos-data", "ehos-provision-ledger-" <> _}, _job}, &1))
+
+    job
+  end
+
+  # The provisioning Job finished, and its pod's log says `line` after the marker.
+  defp provisioning_finished(cluster, job, line) do
+    name = job["metadata"]["name"]
+
+    update(cluster, "Job", "ehos-data", name, fn job ->
+      Map.put(job, "status", %{"conditions" => [%{"type" => "Complete", "status" => "True"}]})
+    end)
+
+    put(cluster, %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{
+        "name" => name <> "-abcde",
+        "namespace" => "ehos-data",
+        "labels" => %{"batch.kubernetes.io/job-name" => name}
+      }
+    })
+
+    log = if String.starts_with?(line, "{"), do: "ehos-provision " <> line, else: line
+
+    stub(KubeMock, :log, fn _conn, "ehos-data", _pod, _bytes ->
+      {:ok, "starting\n" <> log <> "\n"}
+    end)
   end
 
   describe "a password" do
@@ -714,7 +1970,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         applied_by_cloudnativepg(cluster)
         run(:reconcile, deployment())
 
-        job = fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+        job =
+          fetch(
+            cluster,
+            "Job",
+            "ehos-env-production",
+            Binding.job_name(@binding, settings(), @instance_uid)
+          )
+
         assert job["spec"]["template"]["spec"]["priorityClassName"] == class, type
 
         job_succeeded(cluster)
@@ -726,7 +1989,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         Agent.update(cluster, fn objects ->
           objects
           |> Map.delete({"Deployment", "ehos-env-production", "ledger"})
-          |> Map.delete({"Job", "ehos-env-production", Binding.job_name(@binding, settings())})
+          |> Map.delete(
+            {"Job", "ehos-env-production", Binding.job_name(@binding, settings(), @instance_uid)}
+          )
         end)
       end
     end
@@ -1011,7 +2276,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       copy = fetch(cluster, "Secret", "ehos-env-production", name)
       password = Base.decode64!(copy["data"]["password"])
 
-      assert Base.decode64!(copy["data"]["uri"]) == Binding.uri(@binding, :app, password)
+      assert Base.decode64!(copy["data"]["uri"]) ==
+               Binding.uri(@binding, :app, password, settings())
     end
 
     test "loses the Service and route of an entry its spec no longer names, and the rule with the last public one",
@@ -1038,6 +2304,30 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Service", "ehos-addresses", address("ledger"))
       refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
       assert fetch(cluster, "Service", "ehos-env-production", "ledger")
+    end
+
+    # D-175: the rule admitting a utility service's callers follows the callers its spec names.
+    @tag evidence: "D-175"
+    test "of a utility service gets the rule admitting its callers, and loses it with the last one",
+         %{cluster: cluster} do
+      service =
+        deployment(data: false)
+        |> put_in(["spec", "kind"], "service")
+        |> put_in(["spec", "serves"], [%{"name" => "http", "port" => 8080, "public" => false}])
+
+      run(:add, put_in(service, ["spec", "callers"], ["office"]))
+
+      rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
+
+      assert [%{"from" => [%{"podSelector" => %{"matchExpressions" => [office]}}]}] =
+               rule["spec"]["ingress"]
+
+      assert office["values"] == ["office"]
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
+
+      run(:modify, service)
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
     end
 
     test "of a spec the operator makes nothing from is refused, and nothing is written", %{
@@ -1199,7 +2489,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"status" => "True", "reason" => "Provisioned"} = data_ready(result)
       assert %{"status" => "False", "reason" => "DeploymentNotApplied"} = ready(result)
-      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings())
+      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings(), @instance_uid)
     end
 
     test "that the API refuses stops at its step, and says which", %{cluster: cluster} do
@@ -1350,6 +2640,77 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert status(again)["lastAvailable"] == kept
       assert status(again)["image"] == "sha256:" <> String.duplicate("a", 64)
+    end
+
+    # D-185 (#1611): the callers of a utility service are the service agreements that hold now,
+    # whichever spec is put back, and the stalled decision written again with others stays stalled.
+    @tag evidence: "D-185"
+    test "puts a utility service's spec back with the callers the spec names now", %{
+      cluster: cluster
+    } do
+      service = fn generation, decision, image, callers, status ->
+        generation(generation, image, status, [
+          %{"name" => "http", "port" => 8080, "public" => false}
+        ])
+        |> put_in(["spec", "kind"], "service")
+        |> put_in(["spec", "deployment"], decision)
+        |> put_in(["spec", "callers"], callers)
+      end
+
+      admitted = fn ->
+        rule = fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-callers-ledger")
+
+        [%{"from" => [%{"podSelector" => %{"matchExpressions" => [callers]}}]}] =
+          rule["spec"]["ingress"]
+
+        callers["values"]
+      end
+
+      kept = service.(1, "decision-1", @old, ["office", "payroll"], %{})["spec"]
+
+      # payroll's agreement was withdrawn during the rollout that stalls.
+      run(:add, service.(2, "decision-2", @new, ["office"], %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+
+      stalled =
+        run(:reconcile, service.(2, "decision-2", @new, ["office"], %{"lastAvailable" => kept}))
+
+      assert applied_image(cluster) == @old
+      assert admitted.() == ["office"]
+      assert status(stalled)["stalledDeployment"] == "decision-2"
+
+      # office's agreement is withdrawn and billing's given while it is stalled.
+      again = run(:reconcile, service.(3, "decision-2", @new, ["billing"], status(stalled)))
+
+      assert applied_image(cluster) == @old
+      assert admitted.() == ["billing"]
+      assert status(again)["stalled"] == 3
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["metadata"]["annotations"][Rollout.annotation()] == "3-restored"
+    end
+
+    # #1552: the namespace's check and the types of the spec and of the one put back come from one
+    # read, so from one object.
+    test "reads its environment's object once in a pass, a stalled one put back included", %{
+      cluster: cluster
+    } do
+      environment_object(cluster, "production")
+      kept = generation(1, @old)["spec"]
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+      test = self()
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        if kind == "EhosEnvironment", do: send(test, {:read, name})
+        found(fetch(cluster, kind, namespace, name))
+      end)
+
+      run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+
+      assert applied_image(cluster) == @old
+      assert_received {:read, "production"}
+      refute_received {:read, _again}
     end
 
     test "of a first deployment that stalls is scaled to zero", %{cluster: cluster} do
@@ -1645,10 +3006,185 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
 
       refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
+
       assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
+
+    # D-149: a new spec is applied only once the sessions on its binding are ended and the keeper
+    # has had its time to end their connections.
+    @tag evidence: "D-149"
+    test "a new spec waits until its binding's sessions are ended, and the keeper has had its time",
+         %{cluster: cluster} do
+      granted(cluster)
+      session_role(cluster, "ehos-s-cccccccccccccccccccc")
+      id = "0b6b3a52-8d47-4d7e-a0a5-3c1d2b4e5f61"
+      new = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+      next =
+        deployment()
+        |> put_in(["spec", "deployment"], id)
+        |> put_in(["spec", "image"], new)
+
+      result = run(:reconcile, next)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+      role = fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc")
+      assert role["spec"]["login"] == false
+
+      update(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc", fn role ->
+        Map.put(role, "status", %{
+          "applied" => true,
+          "observedGeneration" => role["metadata"]["generation"]
+        })
+      end)
+
+      result = run(:reconcile, next)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      assert %{"deployment" => ^id} = status(result)["sessionsEnded"]
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc")
+      refute image(cluster) == new
+
+      given = DateTime.utc_now() |> DateTime.add(-20, :second) |> DateTime.to_iso8601()
+
+      # A role made since, as for a session let through just before the spec changed, is ended
+      # once the keeper has had its time, before the spec is applied.
+      session_role(cluster, "ehos-s-dddddddddddddddddddd")
+      held = put_in(next, ["status", "sessionsEnded"], %{"deployment" => id, "at" => given})
+      result = run(:reconcile, held)
+
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+
+      Agent.update(
+        cluster,
+        &Map.delete(&1, {"DatabaseRole", "ehos-data", "ehos-s-dddddddddddddddddddd"})
+      )
+
+      # A role whose end is applied and whose object is being deleted, waiting for CloudNativePG to
+      # drop it, holds the rollout only until the keeper has had its time from that deletion.
+      deleting = fn seconds_ago ->
+        session_role(cluster, "ehos-s-eeeeeeeeeeeeeeeeeeee", %{
+          "login" => false,
+          "inRoles" => [],
+          "deletionTimestamp" =>
+            DateTime.utc_now() |> DateTime.add(-seconds_ago, :second) |> DateTime.to_iso8601()
+        })
+      end
+
+      deleting.(2)
+      result = run(:reconcile, held)
+      assert %{"status" => "False", "reason" => "SessionsEnding"} = ready(result)
+      refute image(cluster) == new
+
+      deleting.(60)
+
+      result =
+        run(
+          :reconcile,
+          put_in(next, ["status", "sessionsEnded"], %{"deployment" => id, "at" => given})
+        )
+
+      refute ready(result)["reason"] == "SessionsEnding"
+      assert image(cluster) == new
+    end
+
+    # D-171, #1187: its binding's sessions end first, and a role that stays being deleted, because
+    # it owns something, does not hold the removal.
+    @tag evidence: "D-171"
+    test "ends its binding's sessions first, and is let go once each end is applied and deleted",
+         %{cluster: cluster} do
+      granted(cluster)
+      session_role(cluster, "ehos-s-aaaaaaaaaaaaaaaaaaaa")
+
+      run(:modify, deployment(deleting: true))
+
+      refute_received {:finalizers, []}
+      role = fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-aaaaaaaaaaaaaaaaaaaa")
+      assert role["spec"]["login"] == false
+      assert role["spec"]["inRoles"] == []
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      update(cluster, "DatabaseRole", "ehos-data", "ehos-s-aaaaaaaaaaaaaaaaaaaa", fn role ->
+        Map.put(role, "status", %{
+          "applied" => true,
+          "observedGeneration" => role["metadata"]["generation"]
+        })
+      end)
+
+      run(:modify, deployment(deleting: true))
+
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-aaaaaaaaaaaaaaaaaaaa")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-s-aaaaaaaaaaaaaaaaaaaa")
+      assert_received {:finalizers, []}
+    end
+
+    @tag evidence: "D-171"
+    test "is let go while an ended session's role stays being deleted", %{cluster: cluster} do
+      granted(cluster)
+
+      session_role(cluster, "ehos-s-bbbbbbbbbbbbbbbbbbbb", %{
+        "login" => false,
+        "inRoles" => [],
+        "deletionTimestamp" => "2026-11-13T10:00:00Z"
+      })
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+    end
+  end
+
+  # A session's role on the binding's schema, as the operator wrote it (D-171).
+  defp image(cluster) do
+    case fetch(cluster, "Deployment", "ehos-env-production", "ledger") do
+      nil ->
+        nil
+
+      deployment ->
+        get_in(deployment, ["spec", "template", "spec", "containers", Access.at(0), "image"])
+    end
+  end
+
+  defp session_role(cluster, name, changes \\ %{}) do
+    {deleting, spec} = Map.pop(changes, "deletionTimestamp")
+
+    metadata = %{
+      "name" => name,
+      "namespace" => "ehos-data",
+      "labels" => %{
+        "app.kubernetes.io/managed-by" => "ehos-operator",
+        "ehos.empowered.house/session" => name,
+        "ehos.empowered.house/schema" => "ehos_ledger_production"
+      }
+    }
+
+    metadata = if deleting, do: Map.put(metadata, "deletionTimestamp", deleting), else: metadata
+
+    put(cluster, %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => metadata,
+      "spec" =>
+        Map.merge(
+          %{
+            "name" => String.replace(name, "-", "_"),
+            "login" => true,
+            "inRoles" => ["ehos_ledger_production_read"],
+            "validUntil" => "2099-01-01T00:00:00Z"
+          },
+          spec
+        )
+    })
   end
 
   # D-100: a deployment whose spec asks its data dropped.
@@ -1658,7 +3194,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     put(cluster, %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
-      "metadata" => %{"name" => "production", "namespace" => "ehos-system"},
+      "metadata" => %{
+        "name" => "production",
+        "namespace" => "ehos-system",
+        "uid" => @environment_uid
+      },
       "spec" => if(type, do: %{"type" => type}, else: %{})
     })
   end
@@ -1763,14 +3303,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-app")
       refute_received {:finalizers, _}
 
-      run(:reconcile, deployment(deleting: true) |> reclaiming())
-      refute_received {:finalizers, _}
+      # Then the runtime role's, and the two groups' (D-171), one a pass.
+      for role <- ["app", "read", "write"] do
+        run(:reconcile, deployment(deleting: true) |> reclaiming())
+        refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
+        refute_received {:finalizers, _}
+      end
 
       run(:reconcile, deployment(deleting: true) |> reclaiming())
       assert_received {:finalizers, []}
 
       for role <- ["owner", "app"] do
-        refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
         refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-#{role}")
       end
 
@@ -1785,7 +3328,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       granted(cluster, reclaiming: true)
       environment_object(cluster, "ephemeral")
       serving_pod(cluster, "ghcr.io/x/ledger@sha256:" <> String.duplicate("a", 64))
-      grants = Binding.job_name(@binding, settings())
+      grants = Binding.job_name(@binding, settings(), @instance_uid)
       assert fetch(cluster, "Job", "ehos-env-production", grants)
 
       # One an earlier image or pull credential started, under another name.
@@ -1999,11 +3542,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
           do:
             remove(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
 
-      run(:reconcile, deployment(deleting: true) |> reclaiming())
+      # The groups' objects go one a pass, with no Job (D-171).
+      for _group <- [:read, :write, :done],
+          do: run(:reconcile, deployment(deleting: true) |> reclaiming())
 
       refute reclaim_job(cluster)
       assert_received {:finalizers, []}
       refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
+      refute fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-write")
     end
 
     for {why, type} <- [{"that is production", "production"}, {"with no type", nil}] do
@@ -2092,11 +3638,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute reclaim_job(cluster)
     end
 
-    test "makes each role labelled to be dropped with it", %{cluster: cluster} do
+    test "makes each role and group labelled to be dropped with it", %{cluster: cluster} do
       granted(cluster, reclaiming: true)
       {key, value} = Binding.reclaim_label()
 
-      for role <- [:owner, :app] do
+      for role <- [:owner, :app, :read, :write] do
         role =
           fetch(cluster, "DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role))
 
@@ -2141,6 +3687,34 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         refute reclaim_job(cluster)
         assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
       end
+    end
+
+    # D-171: a group made without the label holds the reclaim as a role does.
+    test "keeps the data, changing nothing, when a group was not made to be dropped", %{
+      cluster: cluster
+    } do
+      granted(cluster, reclaiming: true)
+      environment_object(cluster, "ephemeral")
+
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        "ehos-ledger-production-write",
+        &update_in(&1, ["metadata", "labels"], fn l ->
+          Map.delete(l, "ehos.empowered.house/reclaim")
+        end)
+      )
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          run(:modify, deployment(deleting: true) |> reclaiming())
+        end)
+
+      assert log =~ "DatabaseRole ehos-ledger-production-write was not made to be dropped"
+      refute_received {:finalizers, _}
+      refute reclaim_job(cluster)
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
 
     test "a reclaim Job whose pod cannot be scheduled says why", %{cluster: cluster} do
@@ -2203,7 +3777,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       put(
         cluster,
-        put_in(Environment.namespace("production"), ["metadata", "deletionTimestamp"], "now")
+        put_in(
+          Environment.namespace("production", @environment_uid, "production"),
+          ["metadata", "deletionTimestamp"],
+          "now"
+        )
       )
 
       assert %{"reason" => "EnvironmentNotReady", "message" => message} =
@@ -2211,8 +3789,30 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message =~ "being deleted"
 
-      mock_namespace_unreadable()
+      mock_get_of(cluster, "Namespace", {:error, :timeout})
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+    end
+
+    @tag evidence: "D-172"
+    test "a namespace an earlier object of its environment's name left, waits", %{
+      cluster: cluster
+    } do
+      put(cluster, %{
+        "apiVersion" => "ehos.empowered.house/v1alpha1",
+        "kind" => "EhosEnvironment",
+        "metadata" => %{
+          "name" => "production",
+          "namespace" => "ehos-system",
+          "uid" => "a-later-uid"
+        },
+        "spec" => %{"type" => "production"}
+      })
+
+      assert %{"reason" => "EnvironmentNotReady", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message == "The namespace ehos-env-production is not the environment's."
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
     # Invalid bytes would fail the request's encoding, whose error carries the request itself.
@@ -2286,7 +3886,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     } do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       mock_job_not_created()
 
@@ -2484,7 +4084,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster, 0)
 
       assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
-      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      refute fetch(
+               cluster,
+               "Job",
+               "ehos-env-production",
+               Binding.job_name(@binding, settings(), @instance_uid)
+             )
     end
 
     # CloudNativePG keeps the Database's observed generation while any binding's schema fails.
@@ -2589,18 +4195,23 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       job_succeeded(cluster)
       result = run(:reconcile, deployment())
 
-      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings())
+      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings(), @instance_uid)
 
       # The Job's TTL deletes it; the status remembers it succeeded.
       Agent.update(
         cluster,
-        &Map.delete(&1, {"Job", "ehos-env-production", Binding.job_name(@binding, settings())})
+        &Map.delete(
+          &1,
+          {"Job", "ehos-env-production", Binding.job_name(@binding, settings(), @instance_uid)}
+        )
       )
 
       flush()
 
       granted =
-        put_in(deployment(), ["status"], %{"grantsJob" => Binding.job_name(@binding, settings())})
+        put_in(deployment(), ["status"], %{
+          "grantsJob" => Binding.job_name(@binding, settings(), @instance_uid)
+        })
 
       Agent.update(
         cluster,
@@ -2622,7 +4233,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       copy =
         fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ehos-ledger-production-app")
@@ -2656,7 +4267,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
-      name = Binding.job_name(@binding, settings())
+      name = Binding.job_name(@binding, settings(), @instance_uid)
 
       update(cluster, "Job", "ehos-env-production", name, fn job ->
         Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
@@ -2819,6 +4430,908 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
   end
 
+  # D-206 (#1969): a bus proxy per application and environment, in ehos-bus, with its own NATS user,
+  # put in force before the workload's pods start and narrowed once no old pod runs.
+  describe "a bus proxy (D-206, #1969)" do
+    @describetag evidence: "D-206"
+
+    @entry "ledger.entry_posted.v1"
+    @closed "ledger.period_closed.v1"
+    @nats_labels %{"app.kubernetes.io/component" => "nats"}
+
+    setup %{cluster: cluster} do
+      keys = Keys.new()
+      %{cert: ca} = :public_key.pkix_test_root_cert(~c"EHOS test CA", [])
+
+      put(cluster, Keys.secret(keys, "ehos-system"))
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "ConfigMap",
+        "metadata" => %{"name" => "ehos-nats-ca", "namespace" => "ehos-system"},
+        "data" => %{"ca.crt" => :public_key.pem_encode([{:Certificate, ca, :not_encrypted}])}
+      })
+
+      put(cluster, %{
+        "apiVersion" => "ehos.empowered.house/v1alpha1",
+        "kind" => "EhosEnvironment",
+        "metadata" => %{
+          "name" => "production",
+          "namespace" => "ehos-system",
+          "uid" => @environment_uid
+        },
+        "spec" => %{"type" => "production"},
+        "status" => %{}
+      })
+
+      stub(SettingsMock, :nats, fn -> Ehos.NatsSettings.settings() end)
+
+      stub(SettingsMock, :environment, fn ->
+        %{
+          settings()
+          | events: %{
+              "namespace" => "ehos-system",
+              "podLabels" => @nats_labels,
+              "ports" => [%{"port" => 4222, "protocol" => "TCP"}]
+            }
+        }
+      end)
+
+      test = self()
+
+      stub(KubeMock, :apply_status_as, fn _conn, object, "ehos-operator-revocations" ->
+        send(test, {:revoked, object["status"]["eventsRevokedUsers"]})
+
+        update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+          put_in(
+            environment,
+            ["status", "eventsRevokedUsers"],
+            object["status"]["eventsRevokedUsers"]
+          )
+        end)
+      end)
+
+      # The server does not hold the account yet: a revocation is recorded, and pushed with it.
+      stub(ConnectorMock, :request, fn _connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
+        {:ok, ""}
+      end)
+
+      %{keys: keys, account: Keys.account(keys, @environment_uid)}
+    end
+
+    defp publishing(resource, publications),
+      do: put_in(resource, ["spec", "publishes"], publications)
+
+    defp bus(cluster, kind) do
+      fetch(
+        cluster,
+        kind,
+        "ehos-bus",
+        BusProxy.name(%{application: "ledger", environment: "production"})
+      )
+    end
+
+    defp bus_config(cluster) do
+      {:ok, json} = BusProxy.config_of(bus(cluster, "Secret"))
+      Jason.decode!(json)
+    end
+
+    defp bus_user(cluster) do
+      {:ok, claims} = NatsJwt.verify(bus_config(cluster)["nats"]["jwt"])
+      claims
+    end
+
+    # What the proxy's Deployment controller reports once the pod of its current configuration is
+    # available and no other runs.
+    defp bus_rolled_out(cluster) do
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "bus-proxy-1",
+          "namespace" => "ehos-bus",
+          "labels" => BusProxy.selector(%{application: "ledger", environment: "production"})
+        },
+        "status" => %{"phase" => "Running"}
+      })
+
+      update(
+        cluster,
+        "Deployment",
+        "ehos-bus",
+        BusProxy.name(%{application: "ledger", environment: "production"}),
+        fn proxy ->
+          Map.put(proxy, "status", %{
+            "observedGeneration" => proxy["metadata"]["generation"],
+            "replicas" => 1,
+            "updatedReplicas" => 1,
+            "availableReplicas" => 1
+          })
+        end
+      )
+    end
+
+    defp workload_env(cluster) do
+      fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      |> get_in(["spec", "template", "spec", "containers"])
+      |> hd()
+      |> Map.fetch!("env")
+      |> Map.new(&{&1["name"], &1["value"]})
+    end
+
+    test "is made before the workload, with its user, the rule to it and its address given", %{
+      cluster: cluster,
+      account: account
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}]))
+
+      for kind <- ["Secret", "Service", "NetworkPolicy", "Deployment"] do
+        assert bus(cluster, kind), "the proxy's #{kind}"
+      end
+
+      writes = for {:wrote, :apply, {kind, namespace, _name}} <- flushed(), do: {kind, namespace}
+
+      proxy = Enum.find_index(writes, &(&1 == {"Deployment", "ehos-bus"}))
+      workload = Enum.find_index(writes, &(&1 == {"Deployment", "ehos-env-production"}))
+      assert is_integer(proxy) and is_integer(workload)
+      assert proxy < workload
+
+      config = bus_config(cluster)
+      assert config["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
+      assert config["nats"]["url"] == "tls://ehos-nats.ehos-system.svc.cluster.local:4222"
+
+      user = bus_user(cluster)
+      assert user["iss"] == Nkey.public_key(account)
+      assert user["nats"]["pub"] == %{"allow" => [@entry]}
+      assert user["nats"]["sub"] == %{"allow" => ["_INBOX.#{user["sub"]}.>"]}
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+
+      assert workload_env(cluster)["EHOS_BUS_URL"] ==
+               BusProxy.url(%{application: "ledger", environment: "production"})
+
+      assert %{"status" => "True"} =
+               ready(
+                 run(
+                   :reconcile,
+                   publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+                 )
+               )
+    end
+
+    test "keeps its user, and so its pods, on a pass that changes nothing", %{cluster: cluster} do
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, resource)
+      before = bus(cluster, "Deployment")["spec"]["template"]["metadata"]["annotations"]
+
+      run(:reconcile, resource)
+
+      assert bus(cluster, "Deployment")["spec"]["template"]["metadata"]["annotations"] == before
+    end
+
+    test "holds both versions while old pods may run, then narrows, revoking the wider user", %{
+      cluster: cluster
+    } do
+      v1 =
+        publishing(generation(1, @old), [
+          %{"name" => @entry, "fields" => ["amount", "memo"]},
+          %{"name" => @closed, "fields" => []}
+        ])
+
+      run(:add, v1)
+      wide = bus_user(cluster)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => ["amount"]}
+        ])
+
+      # The Deployment still runs version 1's pods.
+      run(:modify, v2)
+
+      assert bus_config(cluster)["publishes"] == [
+               %{"name" => @entry, "fields" => ["amount"]},
+               %{"name" => @entry, "fields" => ["amount", "memo"]},
+               %{"name" => @closed, "fields" => []}
+             ]
+
+      assert bus_user(cluster)["sub"] == wide["sub"]
+      refute_received {:revoked, _users}
+
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+      run(:reconcile, v2)
+
+      assert bus_config(cluster)["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
+      narrow = bus_user(cluster)
+      assert narrow["nats"]["pub"] == %{"allow" => [@entry]}
+      refute narrow["sub"] == wide["sub"]
+
+      bus_rolled_out(cluster)
+      run(:reconcile, v2)
+      assert_received {:revoked, [%{"user" => user}]}
+      assert user == wide["sub"]
+    end
+
+    test "stays wide while an old pod is still terminating", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-0",
+          "namespace" => "ehos-env-production",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        }
+      })
+
+      run(:reconcile, v2)
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry, @closed]
+    end
+
+    # The last available spec moves to the new one once its pods serve, while an old pod may
+    # still be terminating: the proxy keeps what it held until that pod is gone.
+    test "stays wide on a later pass that finds the new spec last available, while an old pod terminates",
+         %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      run(:modify, v2)
+      wide = bus_user(cluster)["sub"]
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+      flushed()
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-0",
+          "namespace" => "ehos-env-production",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        }
+      })
+
+      run(:reconcile, put_in(v2, ["status", "lastAvailable"], v2["spec"]))
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry, @closed]
+      assert bus_user(cluster)["sub"] == wide
+      refute_received {:revoked, _users}
+    end
+
+    # A user left valid at a widening would keep, after a later narrowing, what that takes away.
+    test "revokes the user it replaces when the rights widen too", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      narrow = bus_user(cluster)["sub"]
+
+      run(
+        :modify,
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+      )
+
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry, @closed]}
+      # The old user serves until the proxy's new pod does, so the bus is not interrupted.
+      refute_received {:revoked, _users}
+
+      bus_rolled_out(cluster)
+
+      run(
+        :reconcile,
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+      )
+
+      assert_received {:revoked, [%{"user" => ^narrow}]}
+      assert BusProxy.retired_of(bus(cluster, "Secret")) == []
+    end
+
+    test "stays while an old pod terminates, though the new spec uses no events", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+      v2 = generation(2, @new, %{"lastAvailable" => v1["spec"]})
+      run(:modify, v2)
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-0",
+          "namespace" => "ehos-env-production",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        }
+      })
+
+      run(:reconcile, put_in(v2, ["status", "lastAvailable"], v2["spec"]))
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@closed]
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+    end
+
+    # Only the operator writes there, but what it signs comes from a spec, never from the Secret.
+    test "signs no right its configuration names that no spec gives", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+      name = BusProxy.name(%{application: "ledger", environment: "production"})
+
+      update(cluster, "Secret", "ehos-bus", name, fn secret ->
+        {:ok, json} = BusProxy.config_of(secret)
+
+        forged =
+          json
+          |> Jason.decode!()
+          |> Map.put("publishes", [%{"name" => ">", "fields" => []}])
+          |> Map.put("consumers", [
+            %{
+              "consumer" => "ledger.x:inbox:y",
+              "name" => "billing.a.v1",
+              "stream" => "billing",
+              "durable" => ">"
+            }
+          ])
+          |> Jason.encode!()
+
+        put_in(secret, ["data", "config.json"], Base.encode64(forged))
+      end)
+
+      run(
+        :modify,
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+      )
+
+      # A configuration that names one right no spec could give holds nothing of its own.
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry, @closed]}
+    end
+
+    test "replaces its user though the account revokes as many as it keeps, and says the old one still works",
+         %{
+           cluster: cluster
+         } do
+      run(
+        :add,
+        publishing(generation(1, @old), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+      )
+
+      old = bus_user(cluster)["sub"]
+      at = DateTime.to_unix(DateTime.utc_now())
+
+      update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+        put_in(
+          environment,
+          ["status", "eventsRevokedUsers"],
+          for(n <- 1..1000, do: %{"user" => "U#{n}", "at" => at})
+        )
+      end)
+
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+      narrowed = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:modify, narrowed)
+      bus_rolled_out(cluster)
+
+      # Applied, with its new user, and Ready says that the user it replaced still works.
+      assert %{"status" => "False", "reason" => "UsersNotRevoked"} =
+               ready(run(:reconcile, narrowed))
+
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert [{^old, _at}] = BusProxy.retired_of(bus(cluster, "Secret"))
+    end
+
+    test "revokes the user it replaced only once the old proxy pod is gone", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      old = bus_user(cluster)["sub"]
+
+      wider =
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+
+      run(:modify, wider)
+      bus_rolled_out(cluster)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "bus-proxy-0",
+          "namespace" => "ehos-bus",
+          "deletionTimestamp" => "2026-11-29T12:00:00Z",
+          "labels" => BusProxy.selector(%{application: "ledger", environment: "production"})
+        },
+        "status" => %{"phase" => "Running"}
+      })
+
+      run(:reconcile, wider)
+      refute_received {:revoked, _users}
+
+      remove(cluster, "Pod", "ehos-bus", "bus-proxy-0")
+      run(:reconcile, wider)
+      assert_received {:revoked, [%{"user" => ^old}]}
+    end
+
+    test "revokes the users its configuration names as replaced, though it cannot read the rest",
+         %{
+           cluster: cluster
+         } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      old = bus_user(cluster)["sub"]
+
+      run(
+        :modify,
+        publishing(generation(2, @new), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+      )
+
+      name = BusProxy.name(%{application: "ledger", environment: "production"})
+
+      update(cluster, "Secret", "ehos-bus", name, fn secret ->
+        put_in(secret, ["data", "config.json"], Base.encode64("not json"))
+      end)
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      refute bus(cluster, "Deployment")
+      assert_received {:revoked, [%{"user" => ^old}]}
+    end
+
+    test "fetches only its own durable consumers", %{cluster: cluster} do
+      subscriber =
+        put_in(generation(1, @old), ["spec", "subscribes"], [
+          %{"name" => "billing.invoice_issued.v1", "consumers" => ["ledger.books:inbox:invoices"]}
+        ])
+
+      run(:add, subscriber)
+
+      durable =
+        Streams.consumer_name(
+          "ledger",
+          "billing.invoice_issued.v1",
+          "ledger.books:inbox:invoices"
+        )
+
+      assert bus_user(cluster)["nats"]["pub"] == %{
+               "allow" => [
+                 "$JS.ACK.billing.#{durable}.>",
+                 "$JS.API.CONSUMER.MSG.NEXT.billing.#{durable}"
+               ]
+             }
+
+      assert bus_config(cluster)["consumers"] == [
+               %{
+                 "consumer" => "ledger.books:inbox:invoices",
+                 "name" => "billing.invoice_issued.v1",
+                 "stream" => "billing",
+                 "durable" => durable
+               }
+             ]
+    end
+
+    test "goes, revoking its user, once the deployment neither publishes nor subscribes", %{
+      cluster: cluster
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      user = bus_user(cluster)["sub"]
+
+      # Kept while version 1's pods may run, then gone once only version 2's do.
+      run(:modify, generation(2, @new))
+      assert bus(cluster, "Deployment")
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+      run(:reconcile, generation(2, @new))
+
+      for kind <- ["Secret", "Service", "NetworkPolicy", "Deployment"] do
+        refute bus(cluster, kind), "the proxy's #{kind} is left"
+      end
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+      refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "goes with a deleted deployment, revoking its user", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      user = bus_user(cluster)["sub"]
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      for kind <- ["Secret", "Service", "NetworkPolicy", "Deployment"] do
+        refute bus(cluster, kind), "the proxy's #{kind} is left"
+      end
+
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "issues its user again once it was revoked, as after a pass that stopped", %{
+      cluster: cluster
+    } do
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:add, resource)
+      user = bus_user(cluster)["sub"]
+
+      update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+        put_in(environment, ["status", "eventsRevokedUsers"], [
+          %{"user" => user, "at" => DateTime.to_unix(DateTime.utc_now())}
+        ])
+      end)
+
+      run(:reconcile, resource)
+      refute bus_user(cluster)["sub"] == user
+      flushed()
+
+      # Revoked again once the new pod serves, so a revocation that NATS never took is pushed.
+      bus_rolled_out(cluster)
+      run(:reconcile, resource)
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "narrows once the old pods are gone, though one that ended is still listed", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-evicted",
+          "namespace" => "ehos-env-production",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          }
+        },
+        "status" => %{"phase" => "Failed", "reason" => "Evicted"}
+      })
+
+      run(:reconcile, v2)
+
+      assert Enum.map(bus_config(cluster)["publishes"], & &1["name"]) == [@entry]
+    end
+
+    test "goes with a deleted deployment though its account revokes as many users as it keeps", %{
+      cluster: cluster
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      at = DateTime.to_unix(DateTime.utc_now())
+
+      update(cluster, "EhosEnvironment", "ehos-system", "production", fn environment ->
+        put_in(
+          environment,
+          ["status", "eventsRevokedUsers"],
+          for(n <- 1..1000, do: %{"user" => "U#{n}", "at" => at})
+        )
+      end)
+
+      result =
+        run(
+          :modify,
+          publishing(deployment(deleting: true, data: false), [
+            %{"name" => @entry, "fields" => []}
+          ])
+        )
+
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      assert result.halted
+    end
+
+    test "goes, revoking its user, once a stalled spec is put back that uses no events", %{
+      cluster: cluster
+    } do
+      kept = generation(1, @old)["spec"]
+
+      stalled =
+        publishing(generation(2, @new, %{"lastAvailable" => kept}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      run(:add, stalled)
+      user = bus_user(cluster)["sub"]
+      rolled_out(cluster, "2", :stalled)
+      result = run(:reconcile, stalled)
+
+      # The spec put back runs, and once its rollout is complete the proxy holds nothing.
+      rolled_out(cluster, "2-restored", :complete)
+      serving_pod(cluster, @old)
+      run(:reconcile, put_in(stalled, ["status"], status(result)))
+
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "goes with its deployment though its configuration cannot be read", %{cluster: cluster} do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      update(
+        cluster,
+        "Secret",
+        "ehos-bus",
+        BusProxy.name(%{application: "ledger", environment: "production"}),
+        fn secret ->
+          put_in(secret, ["data", "config.json"], Base.encode64("not json"))
+        end
+      )
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      refute_received {:revoked, _users}
+    end
+
+    test "goes with a deleted deployment whose environment is gone, with its account", %{
+      cluster: cluster
+    } do
+      run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      remove(cluster, "EhosEnvironment", "ehos-system", "production")
+
+      run(
+        :modify,
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+      )
+
+      refute bus(cluster, "Deployment")
+      refute_received {:revoked, _users}
+    end
+
+    test "stays when its user cannot be revoked, and says why", %{cluster: cluster} do
+      v1 =
+        publishing(generation(1, @old), [
+          %{"name" => @entry, "fields" => []},
+          %{"name" => @closed, "fields" => []}
+        ])
+
+      run(:add, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+      stub(KubeMock, :apply_status_as, fn _conn, _object, _manager -> {:error, :timeout} end)
+
+      # The narrower user serves at once; the wider one waits to be revoked, and says so.
+      narrowed = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:modify, narrowed)
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
+      bus_rolled_out(cluster)
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} =
+               ready(run(:reconcile, narrowed))
+
+      assert BusProxy.retired_of(bus(cluster, "Secret")) != []
+
+      deleted =
+        publishing(deployment(deleting: true, data: false), [%{"name" => @entry, "fields" => []}])
+
+      run(:modify, deleted)
+
+      assert bus(cluster, "Deployment")
+    end
+
+    test "waits while the NATS keys or the workload's pods cannot be read", %{cluster: cluster} do
+      keys = fetch(cluster, "Secret", "ehos-system", "ehos-nats-keys")
+      remove(cluster, "Secret", "ehos-system", "ehos-nats-keys")
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied", "message" => keys_message} =
+               ready(run(:add, resource))
+
+      assert keys_message =~ "ehos-nats-keys"
+
+      put(cluster, keys)
+
+      stub(KubeMock, :list, fn
+        _conn, _api, "Pod", _namespace, _labels -> {:error, :timeout}
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied", "message" => message} =
+               ready(run(:reconcile, resource))
+
+      assert message == "the Kubernetes API did not answer in time"
+    end
+
+    # Another replica's clock may run ahead: a replaced user issued after this node's now is kept,
+    # and revoked at its issue.
+    test "keeps a replaced user issued ahead of its clock, and revokes it at its issue", %{
+      cluster: cluster
+    } do
+      resource = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:add, resource)
+      ahead = DateTime.to_unix(DateTime.utc_now()) + 60
+      name = BusProxy.name(%{application: "ledger", environment: "production"})
+
+      update(cluster, "Secret", "ehos-bus", name, fn secret ->
+        put_in(
+          secret,
+          ["metadata", "annotations", "ehos.empowered.house/retired-users"],
+          Jason.encode!([%{"user" => "UAHEAD", "issuedAt" => ahead}])
+        )
+      end)
+
+      run(:reconcile, resource)
+      assert BusProxy.retired_of(bus(cluster, "Secret")) == [{"UAHEAD", ahead}]
+
+      bus_rolled_out(cluster)
+      run(:reconcile, resource)
+      assert_received {:revoked, [%{"user" => "UAHEAD", "at" => ^ahead}]}
+    end
+
+    test "waits for its environment's object", %{cluster: cluster} do
+      remove(cluster, "EhosEnvironment", "ehos-system", "production")
+
+      result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+      refute bus(cluster, "Deployment")
+    end
+
+    test "says so when its configuration cannot be read from the cluster", %{cluster: cluster} do
+      stub(KubeMock, :get, fn
+        _conn, _api, "Secret", "ehos-bus", _name -> {:error, :timeout}
+        _conn, _api, kind, namespace, name -> found(fetch(cluster, kind, namespace, name))
+      end)
+
+      result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+    end
+
+    test "is refused for a name not the application's own", %{cluster: cluster} do
+      result =
+        run(:add, publishing(generation(1, @old), [%{"name" => "billing.x.v1", "fields" => []}]))
+
+      assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+      refute bus(cluster, "Deployment")
+    end
+
+    test "is not made where the installation runs no events, and Ready says so", %{
+      cluster: cluster
+    } do
+      stub(SettingsMock, :nats, fn -> nil end)
+      stub(SettingsMock, :environment, &settings/0)
+
+      # The operator has no Role in ehos-bus there: nothing is read or written in it.
+      test = self()
+
+      stub(KubeMock, :list, fn
+        _conn, _api, _kind, "ehos-bus", _labels ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, labels ->
+          {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, _kind, "ehos-bus", _name ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, name ->
+          found(fetch(cluster, kind, namespace, name))
+      end)
+
+      result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
+      refute_received :touched_bus
+
+      assert %{"status" => "False", "reason" => "EventsNotInstalled"} = ready(result)
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
+      refute bus(cluster, "Deployment")
+    end
+
+    test "touches nothing in ehos-bus for a deployment that never used events, where none run", %{
+      cluster: cluster
+    } do
+      stub(SettingsMock, :nats, fn -> nil end)
+      stub(SettingsMock, :environment, &settings/0)
+      test = self()
+
+      stub(KubeMock, :list, fn
+        _conn, _api, _kind, "ehos-bus", _labels ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, labels ->
+          {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      stub(KubeMock, :get, fn
+        _conn, _api, _kind, "ehos-bus", _name ->
+          send(test, :touched_bus)
+          {:error, :forbidden}
+
+        _conn, _api, kind, namespace, name ->
+          found(fetch(cluster, kind, namespace, name))
+      end)
+
+      assert %{"status" => "True"} = ready(run(:add, generation(1, @old)))
+      run(:modify, deployment(deleting: true, data: false))
+
+      refute_received :touched_bus
+    end
+
+    test "is never made for a deployment that neither publishes nor subscribes", %{
+      cluster: cluster
+    } do
+      run(:add, generation(1, @old))
+
+      refute bus(cluster, "Deployment")
+      refute Map.has_key?(workload_env(cluster), "EHOS_BUS_URL")
+    end
+  end
+
+  defp flushed do
+    receive do
+      message -> [message | flushed()]
+    after
+      0 -> []
+    end
+  end
+
   # An in-memory cluster: `test` receives each write, the finalizers set, and each status applied.
   defp mock_cluster(cluster, test) do
     mock_get(cluster)
@@ -2831,9 +5344,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     stub(KubeMock, :apply, fn _conn, manifest ->
       send(test, {:wrote, :apply, key(manifest)})
 
+      # The API server keeps stringData as data, replacing what data held under the same key.
       Agent.update(
         cluster,
-        &Map.update(&1, key(manifest), stored(manifest), fn old -> deep_merge(old, manifest) end)
+        &Map.update(&1, key(manifest), stored(manifest), fn old ->
+          deep_merge(old, string_data(manifest))
+        end)
       )
     end)
 
@@ -2877,6 +5393,45 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
   end
 
+  # The chart lists `name` as a database outside the installation (D-170).
+  defp mock_settings_listing(name, gone \\ false) do
+    external = %{
+      name => %{
+        version: 17,
+        host: "billing-db.example.com",
+        port: 5432,
+        database: "apps",
+        address_ranges: ["10.20.0.0/24"],
+        managing_role_secret: "billing-managing-role",
+        administrator_role: nil,
+        gone: gone
+      }
+    }
+
+    stub(SettingsMock, :environment, fn ->
+      %{settings() | external_resources: external}
+    end)
+  end
+
+  # Listing anything in ehos-data is forbidden, as for an operator with no Role there.
+  defp mock_list_refused_in_data(cluster) do
+    stub(KubeMock, :list, fn
+      _conn, _api, _kind, "ehos-data", _labels ->
+        {:error, :forbidden}
+
+      _conn, _api, kind, namespace, labels ->
+        {:ok, listed(cluster, kind, namespace, labels)}
+    end)
+  end
+
+  # As mock_get/1, and each read is sent to `test`.
+  defp mock_get_recording(cluster, test) do
+    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+      send(test, {:read, kind, namespace, name})
+      found(fetch(cluster, kind, namespace, name))
+    end)
+  end
+
   defp mock_get(cluster) do
     stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
       case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
@@ -2895,32 +5450,6 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp found(nil), do: {:error, :not_found}
   defp found(object), do: {:ok, object}
-
-  defp mock_namespace_unreadable do
-    stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
-  end
-
-  # D-150: the schema's read and this pass's write of the Database see it unmarked; from the third
-  # read on, the other pass's mark, `annotations`, has landed.
-  defp mock_database_marked_after_two_reads(cluster, annotations) do
-    reads = :counters.new(1, [])
-
-    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-      object = fetch(cluster, kind, namespace, name)
-
-      if kind == "Database" do
-        :counters.add(reads, 1, 1)
-        found(marked_after_two_reads(object, :counters.get(reads, 1), annotations))
-      else
-        found(object)
-      end
-    end)
-  end
-
-  defp marked_after_two_reads(object, reads, annotations) when reads > 2,
-    do: put_in(object, ["metadata", "annotations"], annotations)
-
-  defp marked_after_two_reads(object, _reads, _annotations), do: object
 
   # Writes succeed in the cluster, none of them reported.
   defp mock_writes(cluster) do
@@ -3046,8 +5575,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end)
   end
 
-  defp mock_every_list(answer),
-    do: stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> answer end)
+  # Every list but that of the sessions' roles, which a removal reads first (D-171) and finds none.
+  defp mock_every_list(answer) do
+    stub(KubeMock, :list, fn
+      _conn, _api, "DatabaseRole", "ehos-data", _labels -> {:ok, []}
+      _conn, _api, _kind, _ns, _labels -> answer
+    end)
+  end
 
   # Pods cannot be listed, and nothing else is listed.
   defp mock_only_pods_unlisted do

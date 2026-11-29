@@ -213,11 +213,15 @@ defmodule EhosWeb.Router do
       pipe_through [:api, :platform_api]
 
       get "/applications/:name/builds", BuildController, :index
+      get "/applications/:name/builds/:id/openapi", BuildController, :openapi
 
       # D-123 (#791): an environment's landscape, for what the caller may see there; and the
       # environments whose landscape the caller may read (ehos-tools#546).
       get "/environments/:name/landscape", LandscapeController, :show
       get "/landscape/environments", LandscapeController, :environments
+      # D-41 (#1918): the integration events in force in an environment, for what the caller may
+      # see there.
+      get "/environments/:name/events", EventsController, :index
       # D-134 (#890): what a deployment carried of its graph documents, and one of them.
       get "/applications/:name/deployments/:id/graph", DeploymentGraphController, :index
       get "/applications/:name/deployments/:id/graph/:kind/:ref", DeploymentGraphController, :show
@@ -227,6 +231,8 @@ defmodule EhosWeb.Router do
       patch "/environments/:name", EnvironmentController, :update
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
+      # #1682 (D-170): a binding's data dropped on purpose; the next deployment starts empty.
+      delete "/environments/:name/bindings/:id/data-ready", EnvironmentController, :data_dropped
       # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from.
       get "/environment-templates", EnvironmentTemplateController, :index
       post "/environment-templates", EnvironmentTemplateController, :create
@@ -236,6 +242,8 @@ defmodule EhosWeb.Router do
       post "/environment-templates/:name/bindings", EnvironmentTemplateController, :bind
       delete "/environment-templates/:name/bindings/:kind", EnvironmentTemplateController, :unbind
       get "/resources", ResourceController, :index
+      # D-170 (#1712): one resource, with what the last check of a database outside found.
+      get "/resources/:name", ResourceController, :show
       post "/resources/:name/classify", ResourceController, :classify
       get "/role-bindings", RoleBindingController, :index
       get "/role-bindings/roles", RoleBindingController, :roles
@@ -286,6 +294,28 @@ defmodule EhosWeb.Router do
       delete "/applications/:name/environments/:environment/mail",
              AgreementController,
              :mail_withdraw
+
+      # D-175: which application may call which utility service, per environment.
+      get "/applications/:name/environments/:environment/services",
+          ServiceAgreementController,
+          :index
+
+      post "/applications/:name/environments/:environment/callers/:caller",
+           ServiceAgreementController,
+           :agree
+
+      delete "/applications/:name/environments/:environment/callers/:caller",
+             ServiceAgreementController,
+             :withdraw
+
+      # D-175: the calling application's side, where the utility service names a host outside.
+      post "/applications/:name/environments/:environment/services/:service",
+           ServiceAgreementController,
+           :agree_for_application
+
+      delete "/applications/:name/environments/:environment/services/:service",
+             ServiceAgreementController,
+             :withdraw_for_application
 
       # D-110 (#530): the GitHub accounts people claimed, confirmed by a people manager.
       get "/github-accounts", GitHubAccountController, :waiting
@@ -344,6 +374,28 @@ defmodule EhosWeb.Router do
              TemplateEntryController,
              :people_withdraw
 
+      # D-188 (#1744): the utility services an ephemeral environment made from a template gets a
+      # copy of, for the application.
+      get "/applications/:name/templates/:template/service-entries",
+          TemplateServiceEntryController,
+          :index
+
+      post "/applications/:name/templates/:template/service-entries",
+           TemplateServiceEntryController,
+           :create
+
+      delete "/applications/:name/templates/:template/service-entries/:service",
+             TemplateServiceEntryController,
+             :delete
+
+      put "/applications/:name/templates/:template/service-entries/:service/application",
+          TemplateServiceEntryController,
+          :agree
+
+      delete "/applications/:name/templates/:template/service-entries/:service/application",
+             TemplateServiceEntryController,
+             :withdraw
+
       # D-110 (#530): an application's trusts of GitHub repositories, each its deployment identity.
       get "/applications/:name/deployment-trusts", DeploymentTrustController, :index
       post "/applications/:name/deployment-trusts", DeploymentTrustController, :create
@@ -352,6 +404,21 @@ defmodule EhosWeb.Router do
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
+
+      # D-116, D-171 (#1606): a person's data sessions on an application's data.
+      post "/applications/:name/environments/:environment/sessions",
+           DataSessionController,
+           :create
+
+      get "/applications/:name/environments/:environment/sessions",
+          DataSessionController,
+          :index
+
+      get "/sessions", DataSessionController, :mine
+      get "/sessions/:id", DataSessionController, :show
+      delete "/sessions/:id", DataSessionController, :delete
+      # D-179 (#1623): the data CA, which `ehosctl login` keeps.
+      get "/data-ca", DataSessionController, :data_ca
     end
 
     scope prefix, EhosWeb do
@@ -395,6 +462,8 @@ defmodule EhosWeb.Router do
       post "/:id/enable", PeopleController, :enable
       # D-163: a link that sets a new password, mailed to the person only.
       post "/:id/password-reset", PeopleController, :reset_password
+      # D-207: the invitation link of an application again, mailed to the person only.
+      post "/:id/invitation-resend", PeopleController, :resend_invitation
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
@@ -521,6 +590,8 @@ defmodule EhosWeb.Router do
       live "/templates/:name", TemplatesLive, :show
       live "/templates/:name/edit", TemplatesLive, :edit
       live "/resources", ResourcesLive, :index
+      # D-170 (#1712): one resource, with what the check of a database outside found.
+      live "/resources/:name", ResourceLive, :show
       live "/installation", InstallationLive, :index
       # D-158, D-162 (#1282): the company's DNS records for the installation's domain.
       live "/installation/domain", InstallationDomainLive, :index
@@ -531,6 +602,7 @@ defmodule EhosWeb.Router do
       live "/bindings/:principal", BindingsLive, :principal
       live "/me", MyRolesLive, :index
       live "/me/activity", MyActivityLive, :index
+      live "/me/sessions", MyDataSessionsLive, :index
       # D-110 (#530): one's GitHub accounts, and for a people manager the claims waiting.
       live "/github-accounts", GitHubAccountsLive, :index
       live "/credentials", CredentialsLive, :index
@@ -540,6 +612,10 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+
+    # D-175 (#1599): the console's link to a utility service's OpenAPI file, a download the
+    # builds tab offers; who may read it is `Ehos.Builds.openapi/3`'s, as on the API's route.
+    get "/applications/:name/builds/:id/openapi", BuildController, :openapi
   end
 
   scope "/", EhosWeb do

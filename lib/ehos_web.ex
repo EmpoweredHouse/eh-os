@@ -12,7 +12,7 @@ defmodule EhosWeb do
 
   use Boundary,
     deps: [Ehos, Ehos.Cluster],
-    exports: [Endpoint, Health, Telemetry, TLSCertificate, TLSTransport]
+    exports: [Endpoint, Health, Internal, Telemetry, TLSCertificate, TLSTransport]
 
   @doc "The top-level paths under `priv/static` the endpoint serves, which `~p` checks."
   @spec static_paths() :: [String.t()]
@@ -53,11 +53,16 @@ defmodule EhosWeb do
     end
   end
 
-  @doc "What `use EhosWeb, :live_view` puts in a LiveView: the helpers of HTML."
+  @doc """
+  What `use EhosWeb, :live_view` puts in a LiveView: the helpers of HTML, and the notice of an
+  upgrade in progress (`EhosWeb.UpgradeInProgress`).
+  """
   @spec live_view() :: Macro.t()
   def live_view do
     quote do
       use Phoenix.LiveView
+
+      on_mount EhosWeb.UpgradeInProgress
 
       unquote(html_helpers())
     end

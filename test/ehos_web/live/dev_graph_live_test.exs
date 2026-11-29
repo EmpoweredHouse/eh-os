@@ -1,6 +1,6 @@
 defmodule EhosWeb.DevGraphLiveTest do
   # D-123: the console serves its pages under `default-src 'self'`, so the graph canvas it draws
-  # with must set no style attribute and carry no inline script or style, as eh_os_contract_graph's
+  # with must set no style attribute and carry no inline script or style, as ehos_contract_graph's
   # own tests hold for it; this holds it for the version EHOS pins, rendered by EHOS (#691).
   use EhosWeb.ConnCase, async: true
 
@@ -17,6 +17,6 @@ defmodule EhosWeb.DevGraphLiveTest do
 
     assert document |> LazyHTML.query("[style]") |> Enum.to_list() == []
     assert document |> LazyHTML.query("script, style") |> Enum.to_list() == []
-    assert document |> LazyHTML.query("[phx-hook=EhOsContractGraph]") |> Enum.count() == 2
+    assert document |> LazyHTML.query("[phx-hook=EhosContractGraph]") |> Enum.count() == 2
   end
 end

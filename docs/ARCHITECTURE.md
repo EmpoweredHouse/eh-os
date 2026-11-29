@@ -58,10 +58,10 @@ running, so a change reaches production only as the company allows, and every de
 
 ## The parts, across the ecosystem
 
-![EHOS runs beside the client's applications: the client's application, with the eh_os_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
+![EHOS runs beside the client's applications: the client's application, with the ehos_contract library inside it, beside EHOS's governance plane and operator; both use shared services, and Kubernetes runs everything underneath](architecture/img/context.svg)
 
-EHOS is one image that starts in one of two roles that decide and act, and a third that only
-forwards ([D-26](adr/0026-one-image-two-roles.md)):
+EHOS is one image that starts in one of two roles that decide and act, or in one of two that act
+for data sessions, beside a third part that only forwards ([D-26](adr/0026-one-image-two-roles.md)):
 
 - The **governance plane** serves the console and the API, signs people in, holds the governance
   database, and writes the desired state as EHOS's cluster objects. Through the cluster's API it
@@ -75,6 +75,14 @@ forwards ([D-26](adr/0026-one-image-two-roles.md)):
 A third role decides nothing: the **egress proxy**, Squid, through which the governance plane
 reaches the internet, admitting only the hosts it names
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
+The image's three other roles decide no session, though each reaches every instance's PostgreSQL:
+the **keeper** ends a data session's connections on each instance at the session's end, the
+**data gateway** carries a data session's connections to its instance, within bounds of its own,
+and the **data relay** carries them from the gateway into the instances' namespace, the only place
+an instance admits a session's role from
+([reaching an application's data](architecture/operation/data-sessions.md)). The **bus proxy**,
+which the operator runs for each application that uses events, is the one way an application
+publishes and receives events between applications ([what carries the events](architecture/system/event-bus.md)).
 
 The client's applications run beside EHOS, not underneath it. Each is a **workload** of its own,
 with its own data, and carries the contract engine inside it. EHOS reaches its people, developers
@@ -84,12 +92,12 @@ to the others by a named, versioned **interface**
 
 | Component | Repository | What it is |
 | --- | --- | --- |
-| `ehos` | eh-os | The platform: the governance plane and the operator |
+| `ehos` | eh-os | The platform: the governance plane and the operator, with the egress proxy, the keeper, the data gateway, the data relay and the bus proxy |
 | `ehosctl` | ehos-tools | The command line, in two planes: the **governed plane** through EHOS's API, and the **platform plane** that makes a server and installs EHOS ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | `ehos_platform` | ehos-tools | The code that installs and upgrades an installation, the same for a laptop and a server ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)) |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with |
 | `ehos_design` | ehos-tools | The design system of the console and of every application ([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)) |
-| `eh_os_contract` and its packages | eh-os-contract | The contract engine, the credential verifier and the application's routes, inside every application |
+| `ehos_contract` and its packages | ehos_contract | The contract engine, the credential verifier and the application's routes, inside every application |
 
 [Platform and ecosystem](architecture/platform.md) says how they are released, installed and kept
 compatible.

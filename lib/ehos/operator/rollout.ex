@@ -14,12 +14,19 @@ defmodule Ehos.Operator.Rollout do
 
   A generation stalls when the `Deployment` made from it reports `Progressing` `False` with
   `ProgressDeadlineExceeded` (`stalled?/2`): its rollout did not become ready within
-  `progressDeadlineSeconds`. The operator records the generation as `status.stalled` and never
-  applies it again: a new spec, a later decision, has a new generation.
+  `progressDeadlineSeconds`. The operator records the generation as `status.stalled`, and the
+  decision it carries, `spec.deployment`, as `status.stalledDeployment`, and never applies that
+  decision again (D-185): a spec that carries it is stalled whatever its generation, since the
+  governance plane writes the same decision again when the mapped domains or service agreements it
+  adds move on. A later decision has another id.
 
   The `Deployment` carries the generation it was made from, and whether it was put back, in the
   annotation `#{"ehos.empowered.house/generation"}`, so what it reports is never read as the
   rollout of another generation.
+
+  A rollout of a decision that was available already is never its stall: a restart, or the same
+  decision written again with other mapped domains or service agreements, which can change the pod
+  template too. It is reported as not progressing, and nothing is put back.
 
   The status (`status/5`):
 
@@ -57,16 +64,25 @@ defmodule Ehos.Operator.Rollout do
   @doc """
   What the operator applies for `resource`, an `EhosDeployment`, given `deployment`, its
   `Deployment` as the API server returned it before this pass, or nil: `{:stalled, source}` when
-  the spec's rollout has just been reported stalled, which the status then records (`stall/2`),
-  or `{:ok, source}`.
+  the spec's rollout has just been reported stalled, which the status then records (`stall/2`);
+  `{:carried, source}` when a stall recorded before is recorded again, for a later generation of
+  the same decision or with the decision a stall recorded before it named none (D-185); or
+  `{:ok, source}`.
   """
-  @spec next(map(), map() | nil) :: {:ok | :stalled, source()}
+  @spec next(map(), map() | nil) :: {:ok | :stalled | :carried, source()}
   def next(resource, deployment) do
-    with {:spec, _spec} <- source(resource),
-         true <- stalled?(resource, deployment) do
-      {:stalled, source(Map.put(resource, "status", stall(resource["status"] || %{}, resource)))}
-    else
-      _not_now -> {:ok, source(resource)}
+    status = resource["status"] || %{}
+
+    case source(resource) do
+      {:spec, _spec} = source ->
+        if stalled?(resource, deployment),
+          do: {:stalled, source(Map.put(resource, "status", stall(status, resource)))},
+          else: {:ok, source}
+
+      # D-185: the stalled decision written again with what the governance plane adds, or a stall
+      # recorded before `stalledDeployment` was: recorded again for this generation.
+      put_back ->
+        if stall(status, resource) == status, do: {:ok, put_back}, else: {:carried, put_back}
     end
   end
 
@@ -76,35 +92,64 @@ defmodule Ehos.Operator.Rollout do
     status = resource["status"] || %{}
 
     cond do
-      status["stalled"] != generation(resource) -> {:spec, resource["spec"]}
+      not stalled_spec?(resource) -> {:spec, resource["spec"]}
       keepable?(status["lastAvailable"], resource["spec"]) -> {:restore, status["lastAvailable"]}
       true -> :scaled_to_zero
     end
   end
 
+  # D-185: the generation recorded stalled, or another generation of the decision that stalled.
+  defp stalled_spec?(resource) do
+    status = resource["status"] || %{}
+    decision = get_in(resource, ["spec", "deployment"])
+
+    status["stalled"] == generation(resource) or
+      (is_binary(decision) and status["stalledDeployment"] == decision)
+  end
+
   # Only the operator writes the status, and only from a spec the definition held to its rules,
   # which do not reach the status. So a spec kept there is put back only for the same application
-  # and environment, with the same data, which a spec never changes.
+  # and environment, with the same binding, which a spec never changes. D-170: a later spec may say
+  # the binding's data was ready, which an earlier one did not, and the definition lets it.
   defp keepable?(%{} = kept, spec),
-    do: Enum.all?(["application", "environment", "data"], &(kept[&1] == spec[&1]))
+    do:
+      kept["application"] == spec["application"] and kept["environment"] == spec["environment"] and
+        bound_to(kept["data"]) == bound_to(spec["data"])
 
   defp keepable?(_kept, _spec), do: false
+
+  defp bound_to(%{} = data), do: Map.delete(data, "ready")
+  defp bound_to(data), do: data
 
   @doc """
   Whether `deployment`, the `Deployment` as the API server returned it, reports the rollout of
   `resource`'s current spec stalled. A `Deployment` made from another generation, or put back, or
   whose controller has not seen its latest template, says nothing about it; nor does a later
-  rollout of a spec that was available already, such as a restart: that spec was not refused.
+  rollout of a spec that was available already, such as a restart, or the same decision written
+  again with other mapped domains or service agreements: that decision was not refused.
   """
   @spec stalled?(map(), map() | nil) :: boolean()
   def stalled?(resource, %{} = deployment) do
     made_from(deployment) == Integer.to_string(generation(resource)) and
       observed?(deployment) and
       match?({"False", @stalled}, progressing(deployment)) and
-      get_in(resource, ["status", "lastAvailable"]) != resource["spec"]
+      not available_before?(resource)
   end
 
   def stalled?(_resource, nil), do: false
+
+  # The decision that was available: the governance plane writes a decision again only with the
+  # mapped domains and service agreements it adds (#1672), and a later decision has another id. A
+  # spec that names no decision is compared whole.
+  defp available_before?(resource) do
+    kept = get_in(resource, ["status", "lastAvailable"])
+    spec = resource["spec"]
+
+    case {kept, spec["deployment"]} do
+      {%{"deployment" => decision}, decision} when is_binary(decision) -> true
+      _other -> kept == spec
+    end
+  end
 
   @doc """
   The `Deployment` `manifest` made from `source`, marked with the generation of `resource` it was
@@ -170,9 +215,19 @@ defmodule Ehos.Operator.Rollout do
     end)
   end
 
-  @doc "`status` with the generation of `resource` recorded as stalled."
+  @doc """
+  `status` with the generation of `resource` recorded as stalled, and the decision its spec carries
+  (D-185).
+  """
   @spec stall(map(), map()) :: map()
-  def stall(status, resource), do: Map.put(status, "stalled", generation(resource))
+  def stall(status, resource) do
+    status = Map.put(status, "stalled", generation(resource))
+
+    case get_in(resource, ["spec", "deployment"]) do
+      decision when is_binary(decision) -> Map.put(status, "stalledDeployment", decision)
+      _none -> status
+    end
+  end
 
   defp conditions(_resource, {:spec, spec}, observation, current?, serving?) do
     available =
@@ -196,7 +251,8 @@ defmodule Ehos.Operator.Rollout do
         # decision's stall, so nothing is put back, but it is not progressing either.
         {true, {"False", reason}} ->
           {"Progressing", "False", reason,
-           "Rolling out #{spec["image"]} again did not progress; it was available before."}
+           "A later rollout of #{spec["image"]} did not progress; this decision was available " <>
+             "before, so nothing is put back."}
 
         _other ->
           {"Progressing", "True", "Applying", rolling(spec)}
@@ -246,8 +302,13 @@ defmodule Ehos.Operator.Rollout do
   defp put_or_delete(status, key, nil), do: Map.delete(status, key)
   defp put_or_delete(status, key, value), do: Map.put(status, key, value)
 
-  defp made_for(resource, {:spec, _spec}), do: Integer.to_string(generation(resource))
-  defp made_for(resource, _put_back), do: "#{generation(resource)}-restored"
+  @doc """
+  What a `Deployment` made for `resource` from `source` is marked with, which `observe/2` reports
+  as `made_from`.
+  """
+  @spec made_for(map(), source()) :: String.t()
+  def made_for(resource, {:spec, _spec}), do: Integer.to_string(generation(resource))
+  def made_for(resource, _put_back), do: "#{generation(resource)}-restored"
 
   defp generation(resource), do: get_in(resource, ["metadata", "generation"]) || 0
 

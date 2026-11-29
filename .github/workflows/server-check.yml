@@ -85,24 +85,7 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      # ehos_design and eh_os_contract_graph, from the private ehos-tools and eh-os-contract, as in
-      # CI's jobs (D-72, D-123).
-      - id: ehos-tools
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools,eh-os-contract
-          permission-contents: read
-
       - name: Fetch the dependencies
-        env:
-          GIT_CONFIG_COUNT: "2"
-          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
-          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
-          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
-          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get
 
       - run: mix compile
@@ -137,17 +120,6 @@ jobs:
             "helm@$(awk '$1 == "helm" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")" \
             "kubectl@$(awk '$1 == "kubectl" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")"
 
-      # ehosctl is downloaded from ehos-tools' release, private, with a token that reads it alone,
-      # minted here: the check starts within minutes, and the token lives an hour.
-      - id: ehosctl-release
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
-
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
       # job's. It starts no step after 35 minutes and bounds every wait, so it ends, with its
       # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut
@@ -169,10 +141,8 @@ jobs:
           PROVIDER: ${{ inputs.provider }}
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USERNAME: ${{ github.actor }}
-          # The job's token reads eh-os's releases, which ehosctl and the task read; the App's
-          # reads ehos-tools', where ehosctl is downloaded from.
+          # The job's token reads eh-os's releases, which ehosctl and the task read.
           GITHUB_TOKEN: ${{ github.token }}
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
         run: |
           set -euo pipefail
           if [ -n "$UPGRADE_TO" ]; then
@@ -180,18 +150,6 @@ jobs:
           else
             mix ehos.server.check --version "$VERSION" --provider "$PROVIDER"
           fi
-
-      # A fresh token for `down`, whose ehosctl is downloaded again: the first may have lived out
-      # its hour by now.
-      - id: ehosctl-release-down
-        if: always()
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-tools
-          permission-contents: read
 
       # Whatever happened above, cancellation and the bound included.
       - name: Remove the server and everything made with it
@@ -205,7 +163,6 @@ jobs:
           OCI_FINGERPRINT: ${{ inputs.provider == 'oci' && secrets.OCI_FINGERPRINT || '' }}
           OCI_REGION: ${{ inputs.provider == 'oci' && secrets.OCI_REGION || '' }}
           OCI_PRIVATE_KEY: ${{ inputs.provider == 'oci' && secrets.OCI_PRIVATE_KEY || '' }}
-          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release-down.outputs.token }}
           # An `up` cut off before it kept its release's modules leaves `down` to read them again
           # from eh-os's release, with the job's token, by the version the check made it from.
           GITHUB_TOKEN: ${{ github.token }}

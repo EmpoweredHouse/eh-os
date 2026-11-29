@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-28 · EHOS's cluster objects: group `ehos.empowered.house`, prefixed kinds, all in `ehos-system`
 
+*Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* one more kind, `EhosSession`, which the governance plane writes for a person's database session and the operator realises.
+
 ## Context and problem statement
 
 [D-23](../ADR.md#d-23) makes EHOS an operator on Kubernetes: the governance plane writes three kinds

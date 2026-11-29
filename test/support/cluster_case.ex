@@ -2,7 +2,8 @@ defmodule Ehos.ClusterCase do
   @moduledoc """
   Tests that run against the local cluster `mix ehos.cluster up` creates, with EHOS installed from
   its chart. They are tagged `:cluster`, excluded by default, and run with
-  `mix test --only cluster` (CI's `Cluster` job does so after `mix ehos.cluster up`).
+  `mix test --only cluster --timeout 600000` (CI's `Cluster` job does so after
+  `mix ehos.cluster up`); the run's timeout bounds a module's restore in `setup_all`.
 
   They talk to the cluster through `kubectl`, always naming its context, so they never touch
   another cluster. Authorization is tested with real requests made as a service account
@@ -17,13 +18,33 @@ defmodule Ehos.ClusterCase do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.ServerCheck
 
-  using do
+  # The chart's data namespace, where its PostgreSQL instances run.
+  @data "ehos-data"
+  # D-194: what tells a test's stand-in for the data relay from the relay's own pods.
+  @relay_stand_in "ehos.empowered.house/relay-stand-in"
+
+  # D-183: a module carries exactly one tier tag. `:cluster` is the core a pull request waits for;
+  # the others run in CI's full run, and an `--only cluster` run would include a module that also
+  # carried `:cluster`, since ExUnit's include wins over its exclude.
+  @tiers [:cluster, :cluster_load, :cluster_failover, :cluster_full]
+
+  using opts do
+    tier = Keyword.get(opts, :tier, :cluster)
+
+    if tier not in @tiers do
+      raise ArgumentError, "tier: must be one of #{inspect(@tiers)}, got: #{inspect(tier)}"
+    end
+
     quote do
       import Ehos.ClusterCase
 
-      @moduletag :cluster
+      @moduletag unquote(tier)
     end
   end
+
+  @doc "The tier tags of D-183 a module that uses this case may carry, the core's first."
+  @spec tiers() :: [atom()]
+  def tiers, do: @tiers
 
   @doc "The cluster the tests run against, as `deploy/k3d/ehos.yaml` describes it."
   @spec cluster() :: Cluster.t()
@@ -229,18 +250,46 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Waits until the operator holds its rights in the environment's namespace `managed`, and fails the
+  test after 90 s.
+
+  The operator makes the namespace first and the RoleBinding that gives it its rights there second,
+  so a namespace that exists does not yet say that the operator may write in it. Only that
+  RoleBinding's role lets it create a NetworkPolicy.
+  """
+  @spec await_operator_rights(String.t()) :: true
+  def await_operator_rights(managed) do
+    what = "the operator held no rights in #{managed}"
+    deadline = System.monotonic_time(:second) + 90
+
+    # Each question is bounded, and so is the whole wait: a question that hangs would otherwise
+    # hold `await/3` past its 90 tries.
+    await(what, 90, fn ->
+      if System.monotonic_time(:second) > deadline,
+        do: ExUnit.Assertions.flunk("#{what} within 90 s")
+
+      can_i?(service_account("operator"), "create", "networkpolicies.networking.k8s.io", managed,
+        request_timeout: "5s"
+      )
+    end)
+  end
+
+  @doc """
   Asks whether `user` may `verb` `resource` in `namespace`, as the API server decides it.
 
-  A subresource is named with `subresource:`. Written as `resource/status`, kubectl would read
-  `status` as the name of an object instead. For a resource of no namespace, such as nodes,
+  A bound on the request is given with `request_timeout:`, such as `"5s"`, and a request that runs
+  out answers no. A subresource is named with `subresource:`. Written as `resource/status`, kubectl
+  would read `status` as the name of an object instead. For a resource of no namespace, such as nodes,
   kubectl still asks in `namespace`, where a RoleBinding may answer yes for a request the API
   server refuses. The warning kubectl prints then, before its answer, is skipped.
   """
   @spec can_i?(String.t(), String.t(), String.t(), String.t(), keyword()) :: boolean()
   def can_i?(user, verb, resource, namespace, opts \\ []) do
     subresource = for s <- List.wrap(opts[:subresource]), do: "--subresource=" <> s
+    timeout = for t <- List.wrap(opts[:request_timeout]), do: "--request-timeout=" <> t
+    args = ["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource]
 
-    case kubectl(["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource]) do
+    case kubectl(args ++ timeout) do
       {output, 0} -> output |> String.split("\n", trim: true) |> List.last() == "yes"
       {_output, _refused} -> false
     end
@@ -420,7 +469,11 @@ defmodule Ehos.ClusterCase do
     pem = cluster_ca_certificate()
     path = Cluster.ca_file()
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, pem)
+    # Async modules may write it at once (D-183): each writes a file of its own and renames it, so
+    # no reader sees one half written.
+    partial = "#{path}.#{System.unique_integer([:positive])}"
+    File.write!(partial, pem)
+    File.rename!(partial, path)
     :persistent_term.put({__MODULE__, :ca_file}, path)
     path
   end
@@ -474,7 +527,8 @@ defmodule Ehos.ClusterCase do
   of its own is adopted and deleted by that workload's controller. With `as:`, it is created as that
   user: in an environment, only the operator's workloads' controllers may make a pod with an
   application's labels (#454). With `script:`, the pod runs that bash script instead, after the same
-  wait, and `target` and `port` are not used.
+  wait, and `target` and `port` are not used. With `memory:`, its container's memory limit is that
+  instead of 128Mi.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
@@ -528,7 +582,10 @@ defmodule Ehos.ClusterCase do
             # workloads of an ephemeral environment's quota.
             "resources" => %{
               "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
-              "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+              "limits" => %{
+                "memory" => Keyword.get(opts, :memory, "128Mi"),
+                "ephemeral-storage" => "64Mi"
+              }
             },
             "securityContext" => %{
               "allowPrivilegeEscalation" => false,
@@ -560,16 +617,19 @@ defmodule Ehos.ClusterCase do
     if created != :created,
       do: flunk("the probe could not be created in #{ns} within 20 s: #{created}")
 
-    await("the probe in #{ns} did not finish", 60, fn ->
-      kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
-      |> last_line()
-      |> Kernel.in(["Succeeded", "Failed"])
-    end)
+    try do
+      await("the probe in #{ns} did not finish", 60, fn ->
+        kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
+        |> last_line()
+        |> Kernel.in(["Succeeded", "Failed"])
+      end)
 
-    output = kubectl!(["-n", ns, "logs", pod])
-    # A probe in a namespace that outlives the test, ehos-system among them, is not left behind.
-    _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
-    output
+      kubectl!(["-n", ns, "logs", pod])
+    after
+      # A probe in a namespace that outlives the test, ehos-system and `default` among them, is not
+      # left behind, also when it did not finish.
+      _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
+    end
   end
 
   @doc """
@@ -651,19 +711,159 @@ defmodule Ehos.ClusterCase do
     found || ExUnit.Assertions.flunk("#{deployment["id"]} was not #{state} within #{bound} s")
   end
 
+  @doc """
+  `pod`, a Pod's manifest for ehos-data, made a stand-in for the data relay (D-194): an instance's
+  `pg_hba` admits a data session's role from the relay's pods alone, so a test's client that signs
+  in as one carries the relay's labels, and one of its own that a test excludes to find the real
+  relay (`relay_selector/0`). Its first container is never ready, so the relay's Service never
+  sends it the gateway's connections; CloudNativePG names a pod by its labels, ready or not.
+  The relay's own network rule then holds the pod in too: it reaches the instances' PostgreSQL and
+  DNS. `await_relay_address/2` waits until an instance admits it.
+  """
+  @spec relay_stand_in(map()) :: map()
+  def relay_stand_in(pod) do
+    relay = %{
+      "app.kubernetes.io/name" => "ehos",
+      "app.kubernetes.io/instance" => "ehos",
+      "app.kubernetes.io/component" => "relay",
+      @relay_stand_in => "true"
+    }
+
+    never_ready = %{"exec" => %{"command" => ["false"]}, "periodSeconds" => 60}
+
+    pod
+    |> update_in(["metadata", "labels"], &Map.merge(&1 || %{}, relay))
+    |> update_in(["spec", "containers"], fn [first | rest] ->
+      [Map.put(first, "readinessProbe", never_ready) | rest]
+    end)
+  end
+
+  @doc "A label selector for the data relay's own pods, never a `relay_stand_in/1`."
+  @spec relay_selector() :: String.t()
+  def relay_selector, do: "app.kubernetes.io/component=relay,!#{@relay_stand_in}"
+
+  @doc """
+  Makes a client pod of PostgreSQL's image in ehos-data that stands in for the data relay
+  (`relay_stand_in/1`), named `name`, and waits until the chart's instance `instance` admits it.
+  Its container is `client`; it is deleted when the test ends. `dir` is where its manifest is
+  written.
+  """
+  @spec relay_stand_in!(String.t(), String.t(), Path.t()) :: String.t()
+  def relay_stand_in!(name, instance, dir) do
+    image =
+      kubectl!(["-n", @data, "get", "cluster", instance, "-o", "jsonpath={.spec.imageName}"])
+      |> last_line()
+
+    pod = %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{"name" => name, "namespace" => @data, "labels" => %{}},
+      "spec" => %{
+        "automountServiceAccountToken" => false,
+        "restartPolicy" => "Never",
+        "terminationGracePeriodSeconds" => 1,
+        "securityContext" => %{
+          "runAsNonRoot" => true,
+          "runAsUser" => 26,
+          "runAsGroup" => 26,
+          "seccompProfile" => %{"type" => "RuntimeDefault"}
+        },
+        "containers" => [
+          %{
+            "name" => "client",
+            "image" => image,
+            "imagePullPolicy" => "IfNotPresent",
+            "command" => ["sleep", "infinity"],
+            "resources" => %{
+              "requests" => %{"cpu" => "10m", "memory" => "64Mi"},
+              "limits" => %{"memory" => "256Mi"}
+            },
+            "securityContext" => %{
+              "allowPrivilegeEscalation" => false,
+              "capabilities" => %{"drop" => ["ALL"]}
+            }
+          }
+        ]
+      }
+    }
+
+    ExUnit.Callbacks.on_exit(fn ->
+      kubectl(["-n", @data, "delete", "pod", name, "--ignore-not-found", "--wait=false"])
+    end)
+
+    _created = kubectl!(["-n", @data, "create", "-f", write!(relay_stand_in(pod), dir)])
+
+    await("the relay's stand-in #{name} did not start", 180, fn ->
+      kubectl_stdout!(["-n", @data, "get", "pod", name, "-o", "jsonpath={.status.phase}"])
+      |> last_line() == "Running"
+    end)
+
+    await_relay_address(instance, name)
+    name
+  end
+
+  @doc """
+  Waits until every pod of the chart's instance `instance` admits a session's role from the pod
+  `pod` in ehos-data, a `relay_stand_in/1`: CloudNativePG has written its address into
+  the instance's `pg_hba` (D-194). Fails the test after 90 s.
+  """
+  @spec await_relay_address(String.t(), String.t()) :: true
+  def await_relay_address(instance, pod) do
+    ip = named_pod_ip!(@data, pod)
+
+    pods =
+      kubectl_stdout!([
+        "-n",
+        @data,
+        "get",
+        "pods",
+        "-l",
+        "cnpg.io/cluster=#{instance},cnpg.io/podRole=instance",
+        "-o",
+        "jsonpath={.items[*].metadata.name}"
+      ])
+      |> last_line()
+      |> String.split(" ", trim: true)
+
+    await("#{instance}'s pg_hba did not admit #{pod}'s address", 90, fn ->
+      Enum.all?(pods, &admits?(&1, ip))
+    end)
+  end
+
+  defp admits?(instance_pod, ip) do
+    case kubectl([
+           "-n",
+           @data,
+           "exec",
+           instance_pod,
+           "-c",
+           "postgres",
+           "--",
+           "psql",
+           "-d",
+           "apps",
+           "-tAc",
+           "SELECT count(*) FROM pg_hba_file_rules WHERE address = #{sql_literal(ip)}"
+         ]) do
+      {output, 0} -> last_line(output) != "0"
+      _failed -> false
+    end
+  end
+
   @doc "`value` as an SQL string literal, for psql: quoted, with its quotes doubled."
   @spec sql_literal(String.t()) :: String.t()
   def sql_literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
 
   @doc """
   Removes, as PostgreSQL's own superuser and with `kubectl`, what the operator keeps on purpose
-  for a binding to the chart's instance `shared` (D-54): the schema `schema`, its two roles, their
-  entries in CloudNativePG's objects, which it would otherwise keep failing on without the roles,
-  holding the `apps` `Database`'s status back, and their passwords in `ehos-data`.
+  for a binding to the chart's instance `instance`, `shared` unless named (D-54): the schema `schema`, its two roles and its
+  two groups (D-171), their entries in CloudNativePG's objects, which it would otherwise keep
+  failing on without the roles, holding the `apps` `Database`'s status back, and the roles'
+  passwords in `ehos-data`.
   """
-  @spec drop_binding_data(String.t()) :: :ok
-  def drop_binding_data(schema) do
-    data = "ehos-data"
+  @spec drop_binding_data(String.t(), String.t()) :: :ok
+  def drop_binding_data(schema, instance \\ "shared") do
+    data = @data
 
     # Each is best effort: what is already gone is left as it is.
     _dropped =
@@ -672,13 +872,16 @@ defmodule Ehos.ClusterCase do
             # The owner's default privilege in every schema (D-116), which the schema leaves.
             "DROP OWNED BY #{schema}_owner",
             "DROP ROLE IF EXISTS #{schema}_app",
+            # Its groups (D-171), once nothing is granted them: the schema took that with it.
+            "DROP ROLE IF EXISTS #{schema}_read",
+            "DROP ROLE IF EXISTS #{schema}_write",
             "DROP ROLE IF EXISTS #{schema}_owner"
           ] do
         kubectl([
           "-n",
           data,
           "exec",
-          "shared-1",
+          "#{instance}-1",
           "-c",
           "postgres",
           "--",
@@ -691,7 +894,8 @@ defmodule Ehos.ClusterCase do
       end
 
     _patched =
-      with {output, 0} <- kubectl(["-n", data, "get", "database", "shared-apps", "-o", "json"]),
+      with {output, 0} <-
+             kubectl(["-n", data, "get", "database", "#{instance}-apps", "-o", "json"]),
            {start, _length} <- :binary.match(output, "{") do
         database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
         schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == schema))
@@ -701,7 +905,7 @@ defmodule Ehos.ClusterCase do
           data,
           "patch",
           "database",
-          "shared-apps",
+          "#{instance}-apps",
           "--type=merge",
           "-p",
           Jason.encode!(%{"spec" => %{"schemas" => schemas}})
@@ -718,6 +922,8 @@ defmodule Ehos.ClusterCase do
         "databaserole",
         "#{dashed}-owner",
         "#{dashed}-app",
+        "#{dashed}-read",
+        "#{dashed}-write",
         "--wait=false"
       ])
 
@@ -897,6 +1103,60 @@ defmodule Ehos.ClusterCase do
     if pod["status"]["phase"] == "Running" and is_nil(pod["metadata"]["deletionTimestamp"]) and
          is_binary(ip) and ip =~ ~r/^\d+\.\d+\.\d+\.\d+$/,
        do: ip
+  end
+
+  @doc """
+  Prints to the job's log who holds the connections of the chart's instance `instance` when
+  `result`, a `{output, status}` from `psql`, is PostgreSQL's refusal for want of an unreserved
+  slot, and returns `result` as it is. The report is `instance_connections/1`'s.
+  """
+  @spec report_full_instance({String.t(), integer()}, String.t()) :: {String.t(), integer()}
+  def report_full_instance({output, _status} = result, instance) do
+    if output =~ "remaining connection slots are reserved",
+      do:
+        IO.puts(
+          "\n#{instance}'s connections when it refused one:\n#{instance_connections(instance)}"
+        )
+
+    result
+  end
+
+  @doc """
+  Who holds the connections of the chart's instance `instance`, read as its superuser, who still
+  has slots of its own: its connection settings, its client backends counted by role, application
+  and state (`true` where the role may take a reserved slot), and each one with its start and
+  address, fields split by `|`. The superuser's own connection is left out; a read that fails says
+  so first.
+  """
+  @spec instance_connections(String.t()) :: String.t()
+  def instance_connections(instance) do
+    clients =
+      "FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
+
+    queries = [
+      "SELECT 'settings: max_connections=' || current_setting('max_connections') || " <>
+        "' superuser_reserved_connections=' || current_setting('superuser_reserved_connections') || " <>
+        "' reserved_connections=' || current_setting('reserved_connections')",
+      "SELECT 'by role: count|role|application|state|may take a reserved slot'",
+      "SELECT concat_ws('|', count(*), coalesce(usename, '-'), " <>
+        "coalesce(nullif(application_name, ''), '-'), coalesce(state, '-'), " <>
+        "coalesce(pg_has_role(usename, 'pg_use_reserved_connections', 'USAGE')::text, '-')) " <>
+        "#{clients} GROUP BY usename, application_name, state ORDER BY count(*) DESC",
+      "SELECT 'each: role|application|state|started|address'",
+      "SELECT concat_ws('|', coalesce(usename, '-'), coalesce(nullif(application_name, ''), '-'), " <>
+        "coalesce(state, '-'), backend_start, coalesce(client_addr::text, 'local')) " <>
+        "#{clients} ORDER BY backend_start"
+    ]
+
+    # Bounded as the filler's count is, so a stalled instance holds no superuser slot for long.
+    psql =
+      ["env", "PGCONNECT_TIMEOUT=5", "PGOPTIONS=-c statement_timeout=5000", "psql", "-d", "apps"] ++
+        ["-tA", "-v", "ON_ERROR_STOP=1"] ++ Enum.flat_map(queries, &["-c", &1])
+
+    case kubectl(["-n", @data, "exec", "#{instance}-1", "-c", "postgres", "--" | psql]) do
+      {output, 0} -> output
+      {output, status} -> "(the read failed, status #{status})\n" <> output
+    end
   end
 
   @doc """

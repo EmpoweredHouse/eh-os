@@ -3,10 +3,10 @@ defmodule Ehos.Cluster.PriorityTest do
   # workload, so the scheduler places it first when the node runs short, and every database it
   # keeps names it. A workload's own class is held in test/cluster/rollout_test.exs.
   #
-  # Not async: Ehos.ClusterCase.probe/6 starts pods of its own in ehos-system for the async network
-  # tests, with no class, and this test lists every pod there. ExUnit runs every async module
-  # before the first that is not.
-  use Ehos.ClusterCase, async: false
+  # Async: the only pods the other async tests start in ehos-system are Ehos.ClusterCase.probe/6's,
+  # with no class, which this test leaves out by the name probe/6 gives them. Their labels are the
+  # caller's, often none, so a label cannot tell them. Every other pod there is the chart's.
+  use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-143"
 
@@ -44,6 +44,7 @@ defmodule Ehos.Cluster.PriorityTest do
           pod["status"]["phase"] not in ["Succeeded", "Failed"],
           pod["metadata"]["deletionTimestamp"] == nil,
           not Map.has_key?(pod["metadata"]["labels"] || %{}, "cnpg.io/cluster"),
+          not probe?(pod),
           do: pod
 
     assert running != [], "#{ns} runs no pod"
@@ -53,4 +54,8 @@ defmodule Ehos.Cluster.PriorityTest do
                {pod["metadata"]["name"], "ehos-platform", 1_000_000}
     end
   end
+
+  # A pod Ehos.ClusterCase.probe/6 made: `probe-` and a unique integer, a name no Deployment or
+  # StatefulSet of the chart gives, since theirs are `ehos-` and a suffix of letters and digits.
+  defp probe?(pod), do: pod["metadata"]["name"] =~ ~r/^probe-\d+$/
 end

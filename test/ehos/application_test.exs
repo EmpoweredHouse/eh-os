@@ -42,10 +42,14 @@ defmodule Ehos.ApplicationTest do
             Ehos.Deployments.Poller,
             Ehos.EnvironmentLifecycle.Expirer,
             Ehos.Builds.Expirer,
+            # D-203: the removal of role bindings past their end.
+            Ehos.RoleBindings.Expirer,
             Ehos.Installation.Domain.Checker,
             Ehos.Domains.Checker,
             Ehos.SignIn.Pruner,
-            Ehos.DeploymentIdentities.Trusted
+            Ehos.DeploymentIdentities.Trusted,
+            # D-171: the watch of the data sessions, which waiting requests share.
+            Ehos.DataAccess.Watch
           ],
           do: assert(process in modules, inspect(process))
 
@@ -72,6 +76,21 @@ defmodule Ehos.ApplicationTest do
 
     test "the operator starts only its own tree: no database, no endpoint" do
       assert modules(Application.children(release(:operator))) == [Ehos.Operator]
+    end
+
+    test "the keeper starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:keeper))) == [Ehos.Keeper]
+      assert Application.preflight(:keeper, []) == :ok
+    end
+
+    test "the data relay starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:relay))) == [Ehos.Relay]
+      assert Application.preflight(:relay, []) == :ok
+    end
+
+    test "the bus proxy starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:bus_proxy))) == [Ehos.BusProxy]
+      assert Application.preflight(:bus_proxy, []) == :ok
     end
   end
 

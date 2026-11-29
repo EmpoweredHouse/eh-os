@@ -1,9 +1,9 @@
 defmodule Ehos.RateLimit do
   @moduledoc """
-  Counts calls in fixed windows, in ETS on each governance node (Hammer). A limit is checked where
-  it applies, with `hit/4`, and is a constant of the code that applies it; a node that restarts
-  forgets its counts, and two nodes count apart, so a limit bounds the work one caller makes a
-  node do, not an exact rate.
+  Counts calls in fixed windows, in ETS on each governance node and each data gateway pod
+  (Hammer). A limit is checked where it applies, with `hit/4`, and is a constant of the code that
+  applies it; a node that restarts forgets its counts, and two nodes count apart, so a limit
+  bounds the work one caller makes a node do, not an exact rate.
 
   Each key's window starts at its first call, not on the clock's minute: calls made close
   together count together, and callers' windows do not all open again at the same instant.
@@ -31,6 +31,16 @@ defmodule Ehos.RateLimit do
   @doc "How many calls `key` has counted in its window of `window_ms`, without counting one."
   @callback get(key :: String.t(), window_ms :: pos_integer()) :: non_neg_integer()
 
+  @doc """
+  Takes back one call `hit/4` counted under `key` in its window, for a call that turned out not to
+  count, such as a correct password: it was counted before it was checked, so that calls made at
+  the same time could not pass the limit together. A count is never taken below 0. A call given
+  back after its window ended may take the count from the key's next window, if one has opened,
+  so the calls that end one window can raise the next one's allowance by as many, once: the burst
+  a fixed window already allows at its edge.
+  """
+  @callback give_back(key :: String.t()) :: :ok
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -50,4 +60,7 @@ defmodule Ehos.RateLimitImpl do
 
   @impl true
   def get(key, window_ms), do: Counter.get(key, window_ms)
+
+  @impl true
+  def give_back(key), do: Counter.give_back(key)
 end

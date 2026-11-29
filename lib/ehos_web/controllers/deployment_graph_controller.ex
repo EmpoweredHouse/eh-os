@@ -7,7 +7,7 @@ defmodule EhosWeb.DeploymentGraphController do
     document's `kind` (`domain`, `contract` or `process`), its `name` (a contract's or a process
     module's id; `null` for a domain), its `domain` and its domain's `module`, the domains first;
   - `GET /api/v1/applications/:name/deployments/:id/graph/:kind/:ref`: one of them, the `graph.v1`
-    document as EHOS kept it, named as `EhOsContract.GraphRenderer.Loader` names it: a domain by
+    document as EHOS kept it, named as `EhosContract.GraphRenderer.Loader` names it: a domain by
     its module, a contract or a process module by its id.
 
   For whoever may see the application in that deployment's environment, as its box in the landscape

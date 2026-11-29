@@ -100,6 +100,14 @@ defmodule Ehos.DeploymentStatusTest do
         image: image || deployment.image_digest
       )
 
+  defp deploy_returning_spec(c, image) do
+    {:ok, _deployment} = Deployments.deploy(c.admin, c.target, image, File.read!(@v2))
+    assert_received {:written, spec}
+    spec
+  end
+
+  defp written_spec(deployment), do: Repo.reload!(deployment).spec
+
   defp reconcile(objects, opts \\ []),
     do: Deployments.reconcile(objects, Keyword.put_new(opts, :pending_after, @pending_after))
 
@@ -121,6 +129,34 @@ defmodule Ehos.DeploymentStatusTest do
 
       assert id == c.deployment.id
       assert state(c.deployment) == :active
+    end
+
+    # D-170: so each later deployment says it, and a database outside the installation gets no
+    # empty schema in place of the data.
+    test "records, once active, that its binding had its data ready, which the next one says",
+         c do
+      # The application's own binding, which its first deployment made from the default.
+      binding = Repo.one!(from b in Ehos.Resources.Binding, where: not is_nil(b.application_id))
+      assert binding.data_ready_at == nil
+      refute Map.has_key?(written_spec(c.deployment)["data"], "ready")
+
+      reconcile(object(c.deployment, available(c.deployment)))
+      assert Repo.reload!(binding).data_ready_at
+
+      later = deploy_returning_spec(c, @later)
+      assert later["data"]["ready"] == true
+
+      # A later activation keeps the first time.
+      first = ~U[2026-11-01 08:00:00Z]
+
+      Repo.update_all(from(b in Ehos.Resources.Binding, where: b.id == ^binding.id),
+        set: [data_ready_at: first]
+      )
+
+      :ok =
+        Ehos.Resources.data_ready(binding.application_id, binding.environment_id, binding.schema)
+
+      assert Repo.reload!(binding).data_ready_at == first
     end
 
     test "stays activating while its rollout goes on", c do
@@ -170,6 +206,60 @@ defmodule Ehos.DeploymentStatusTest do
         )
 
       assert [%Deployment{state: :active}] = reconcile(object(c.deployment, restart))
+    end
+
+    # #1688: its decision was available once, then written again (a service agreement, a switched
+    # mapped domain, a restart) before a pass moved it; that rollout did not progress.
+    test "becomes active when its decision was available once and a later rollout of it did not " <>
+           "progress",
+         c do
+      later =
+        c.deployment
+        |> status(progressing: {"False", "ProgressDeadlineExceeded"})
+        |> Map.put("lastAvailable", written_spec(c.deployment))
+
+      assert [%Deployment{state: :active}] = reconcile(object(c.deployment, later))
+    end
+
+    test "stays activating while the spec kept as available carries another image", c do
+      other =
+        Map.put(
+          written_spec(c.deployment),
+          "image",
+          "ghcr.io/acme/other@sha256:" <> String.duplicate("b", 64)
+        )
+
+      kept =
+        c.deployment
+        |> status(progressing: {"False", "ProgressDeadlineExceeded"})
+        |> Map.put("lastAvailable", other)
+
+      assert reconcile(object(c.deployment, kept)) == []
+      assert state(c.deployment) == :activating
+    end
+
+    # An operator of an earlier version may record a stall of a later rollout of a decision that was
+    # available: the stall is recorded, so the deployment fails, as before.
+    test "becomes failed, not active, when a stall is recorded though its decision was available once",
+         c do
+      stalled =
+        c.deployment
+        |> stalled()
+        |> Map.put("lastAvailable", written_spec(c.deployment))
+
+      assert [%Deployment{state: :failed}] = reconcile(object(c.deployment, stalled))
+    end
+
+    test "stays activating while the spec kept as available is another decision's", c do
+      earlier = Map.put(written_spec(c.deployment), "deployment", Ecto.UUID.generate())
+
+      kept =
+        c.deployment
+        |> status(progressing: {"False", "ProgressDeadlineExceeded"})
+        |> Map.put("lastAvailable", earlier)
+
+      assert reconcile(object(c.deployment, kept)) == []
+      assert state(c.deployment) == :activating
     end
 
     # D-65: once a stalled spec is put back, the previous copy is Available under the stalled
@@ -379,7 +469,8 @@ defmodule Ehos.DeploymentStatusTest do
           "lastAvailable" => carried.spec
         })
 
-      assert reconcile(object(carried, status)) == []
+      # #1688: a spec kept as available carries its decision, so the deployment moves to active.
+      assert [%Deployment{state: :active}] = reconcile(object(carried, status))
 
       assert Deployments.served_domains(in_force.application_id, in_force.environment_id) ==
                %{domains: [web], reported: [report], available: [web]}
@@ -430,6 +521,23 @@ defmodule Ehos.DeploymentStatusTest do
       assert_received {:written, spec}
       assert spec == in_force.spec
       assert state(in_force) == :activating
+    end
+
+    # D-196: a decision recorded before the place was is written with the register's place, so a
+    # write never takes `location` away from an object that has one.
+    test "is written again with the register's place, for a decision recorded without one", c do
+      earlier = deploy(c)
+      in_force = deploy(c, @later)
+      place = in_force.spec["data"]["location"]
+      assert place == %{"provider" => "cloudnativepg"}
+
+      spec = update_in(in_force.spec, ["data"], &Map.delete(&1, "location"))
+      in_force |> Ecto.Changeset.change(spec: spec) |> Ehos.Repo.update!()
+
+      assert reconcile(object(earlier, status(earlier, []))) == []
+      assert_received {:written, spec}
+      assert spec["deployment"] == in_force.id
+      assert spec["data"]["location"] == place
     end
 
     test "is logged when the cluster does not take the spec written again", c do

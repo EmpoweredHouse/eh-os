@@ -11,6 +11,16 @@ consulted: []
 `docs/adr/**` get a filter output of their own, `architecture`, which starts the Check job alone, and
 `test/ci_test.exs` accepts a page the code reads in either list.
 
+*Amended by [D-176](0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md) (accepted, 13 November 2026):* a branch ruleset, which admins
+bypass, has `main` require the commit status `Cluster gate` from GitHub Actions, which passes for a pull request that touches what Cluster installs or runs only once
+Cluster passed on its head, and a merge that touches those paths starts Cluster on `main` by hand.
+
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the Cluster job runs in shards: on a pull request the core, the modules tagged `:cluster`, and on `main` each night, by hand with `full` or on a pull request with the label `cluster-full`, every tier.
+
+*Amended by [D-200](0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md) (accepted, 25 November 2026):* Cluster on a pull request runs only when D-176's gate waits for it, and on a push to `main` the code jobs run only when the push changes code, as on a pull request.
+
+*Amended by [D-205](0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md) (accepted, 27 November 2026):* Cluster does not run on a pull request into an integration branch; it runs on the pull request that merges that branch into `main`.
+
 Takes up what [D-25](0025-one-repository-for-specification-and-code.md) left open: "CI can skip
 code jobs for changes under `docs/` alone".
 

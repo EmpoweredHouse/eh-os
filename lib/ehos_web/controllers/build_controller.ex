@@ -7,11 +7,14 @@ defmodule EhosWeb.BuildController do
     or a person holding `ehos.application.deploy` on the application. The body is
     `multipart/form-data`, in this order: a part `build`, JSON with `image` (pinned by digest)
     and `stated`; a part `bundle`, its `bundle.json`; a part `manifest`; then a part `graph` for
-    each graph document, in the order `bundle.json` lists them (`EhosWeb.Plugs.DeploymentParts`,
-    read once the caller is admitted). 201 with the build; 200 with the build already kept for
-    the same run attempt and bundle.
+    each graph document, in the order `bundle.json` lists them; then a part `openapi`, a utility
+    service's OpenAPI file, when `bundle.json` names one (`EhosWeb.Plugs.DeploymentParts`, read
+    once the caller is admitted). 201 with the build; 200 with the build already kept for the
+    same run attempt and bundle.
   - `GET /api/v1/applications/:name/builds` lists them, newest first, with `ref` for one ref's
     and `limit` for at most so many, for someone who may read the application's promotions.
+  - `GET /api/v1/applications/:name/builds/:id/openapi` gives a utility service's build's OpenAPI
+    file, as it came, to the same readers (D-175); 404 for a build that carries none.
 
   | Status | When |
   | --- | --- |
@@ -47,7 +50,9 @@ defmodule EhosWeb.BuildController do
     manifest: Ehos.Applications.max_manifest_bytes(),
     document: Ehos.Landscape.max_document_bytes(),
     total: Ehos.Landscape.max_total_bytes(),
-    most: Ehos.Landscape.max_documents()
+    most: Ehos.Landscape.max_documents(),
+    # D-175: a utility service's OpenAPI file, at most 1 MiB as the bundle's other files.
+    trailing: {"openapi", Ehos.Applications.max_manifest_bytes()}
   ]
 
   # D-146: who may register, and the rate of the application and ref, settled before any part is read.
@@ -70,7 +75,8 @@ defmodule EhosWeb.BuildController do
       build: conn.private.ehos_leading_parts["build"],
       bundle: conn.private.ehos_leading_parts["bundle"],
       manifest: conn.private.ehos_raw_body,
-      graph: Map.get(conn.private, :ehos_graph_documents, [])
+      graph: Map.get(conn.private, :ehos_graph_documents, []),
+      openapi: conn.private[:ehos_trailing_part]
     }
 
     case Builds.register(scope, application, parts, credential_jti: conn.assigns[:credential_jti]) do
@@ -95,6 +101,33 @@ defmodule EhosWeb.BuildController do
     else
       {:error, :invalid, detail} -> refuse(conn, :unprocessable_entity, :invalid, detail)
       {:error, refusal} -> refused(conn, refusal)
+    end
+  end
+
+  @doc """
+  `GET /api/v1/applications/:name/builds/:id/openapi`: the OpenAPI file a utility service's build
+  carries, as it came, as a download no browser renders (D-175): `EhosWeb.Endpoint.Nosniff` says
+  nosniff on it, as on every answer.
+  """
+  @spec openapi(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def openapi(conn, %{"name" => name, "id" => id}) do
+    case Builds.openapi(conn.assigns.current_scope, name, id) do
+      {:ok, %{path: path, bytes: bytes}} ->
+        conn
+        |> put_resp_content_type("application/octet-stream", nil)
+        |> put_resp_header("content-disposition", ~s(attachment; filename="#{name}-#{path}"))
+        |> send_resp(:ok, bytes)
+
+      {:error, :not_found} ->
+        refuse(
+          conn,
+          :not_found,
+          :not_found,
+          "No such application, or no build of it with that id carries an OpenAPI file."
+        )
+
+      {:error, refusal} ->
+        refused(conn, refusal)
     end
   end
 
@@ -131,7 +164,8 @@ defmodule EhosWeb.BuildController do
         |> refuse(
           :unprocessable_entity,
           :invalid,
-          "A build's body is multipart/form-data: build, bundle, manifest, then each graph document."
+          "A build's body is multipart/form-data: build, bundle, manifest, each graph " <>
+            "document, then its OpenAPI file, if any."
         )
         |> halt()
   end

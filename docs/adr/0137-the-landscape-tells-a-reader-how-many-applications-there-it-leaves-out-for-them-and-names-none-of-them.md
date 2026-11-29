@@ -7,6 +7,12 @@ consulted: []
 
 # D-137 · The landscape tells a reader how many applications there it leaves out for them, and names none of them
 
+*Amended by [D-41](0041-integration-events-publish-consumes-and-inbox.md) (accepted, 27 November
+2026):* a reader also learns, for each name published
+by an application the reader may open there, how many applications it may not open are granted
+that name, and none of their names. Whether a publication is in force, and its fields, are shown
+only to a reader who may open the publishing application.
+
 ## Context and problem statement
 
 An environment's landscape ([D-123](0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md))

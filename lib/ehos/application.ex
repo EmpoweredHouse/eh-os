@@ -1,21 +1,25 @@
 defmodule Ehos.Application do
   @moduledoc """
-  Starts EHOS in the role this node was configured with (D-26): the governance plane or the
-  operator, never both. The role is read in `config/runtime.exs`; see `Ehos.Role`.
+  Starts EHOS in the role this node was configured with (D-26): the governance plane, the operator,
+  the keeper, the data gateway, the data relay or the bus proxy, never two. The role is read in `config/runtime.exs`; see `Ehos.Role`.
   """
 
   use Application
-  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
+
+  use Boundary,
+    top_level?: true,
+    deps: [Ehos, EhosWeb, Ehos.Operator, Ehos.Keeper, Ehos.Gateway, Ehos.Relay, Ehos.BusProxy]
 
   require Logger
 
+  alias Ehos.Audit.NewerDatabaseLog
   alias Ehos.Deployments.Poller
   alias Ehos.EnvironmentLifecycle.Expirer
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145: the processes a governance node starts beside the ones
-  # it always does, each on in a release. config/dev.exs, config/conformance.exs and
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203: the processes a governance
+  # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
   # pass itself. `*_flush`: a counter writes what it counted on its own timer.
@@ -23,8 +27,10 @@ defmodule Ehos.Application do
     poller: true,
     environment_expirer: true,
     build_expirer: true,
+    role_binding_expirer: true,
     domain_checker: true,
     mapping_checker: true,
+    data_sessions: true,
     pruner: true,
     trusted: true,
     refusals_flush: true,
@@ -36,8 +42,10 @@ defmodule Ehos.Application do
           poller: boolean(),
           environment_expirer: boolean(),
           build_expirer: boolean(),
+          role_binding_expirer: boolean(),
           domain_checker: boolean(),
           mapping_checker: boolean(),
+          data_sessions: boolean(),
           pruner: boolean(),
           trusted: boolean(),
           refusals_flush: boolean(),
@@ -55,11 +63,14 @@ defmodule Ehos.Application do
           server?: boolean(),
           health_port: pos_integer() | nil,
           tls: %{directory: Path.t(), port: pos_integer()} | nil,
+          internal: EhosWeb.Internal.settings() | nil,
           starts: starts()
         }
 
   @impl true
   def start(_type, _args) do
+    # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
+    :ok = NewerDatabaseLog.add()
     settings = settings()
     started(settings, preflight(settings.role))
   end
@@ -94,6 +105,7 @@ defmodule Ehos.Application do
         if(server? and tls != [],
           do: %{directory: Keyword.fetch!(tls, :directory), port: Keyword.fetch!(tls, :port)}
         ),
+      internal: if(server?, do: Application.get_env(:ehos, :internal_listener)),
       starts:
         :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
     }
@@ -136,6 +148,10 @@ defmodule Ehos.Application do
   end
 
   def preflight(:operator, _credentials), do: :ok
+  def preflight(:keeper, _credentials), do: :ok
+  def preflight(:gateway, _credentials), do: :ok
+  def preflight(:relay, _credentials), do: :ok
+  def preflight(:bus_proxy, _credentials), do: :ok
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
@@ -143,11 +159,12 @@ defmodule Ehos.Application do
   The processes a node starts, from `settings` alone (`settings/0`).
 
   The governance plane owns the database, the keys that sign credentials and the web endpoint.
-  The operator starts only its own tree, so a node in that role has no database connection and
-  listens on no port.
+  The operator, the keeper, the data gateway, the data relay and the bus proxy each start only their
+  own tree, so a node in any of those roles has no connection to EHOS's database.
   """
   @spec children(settings()) :: [Supervisor.module_spec()]
   def children(%{role: :governance} = settings) do
+    # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
@@ -172,6 +189,8 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
       # #1033: the deployments and registrations each caller reads the parts of at once.
       EhosWeb.PartsReaders,
+      # #1620, D-41: the hosts and the events each manifest version names, read once on a node.
+      Ehos.Applications.VersionsKept,
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
       {Ehos.DeploymentIdentities.Refusals, flush: settings.starts.refusals_flush},
@@ -182,16 +201,23 @@ defmodule Ehos.Application do
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++
+      EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
+      started_if(settings.starts.role_binding_expirer, Ehos.RoleBindings.Expirer) ++
       started_if(settings.starts.pruner, Pruner) ++
       started_if(settings.starts.domain_checker, DomainChecker) ++
-      started_if(settings.starts.mapping_checker, Ehos.Domains.Checker)
+      started_if(settings.starts.mapping_checker, Ehos.Domains.Checker) ++
+      started_if(settings.starts.data_sessions, Ehos.DataAccess.Watch)
   end
 
   def children(%{role: :operator}), do: [Ehos.Operator]
+  def children(%{role: :keeper}), do: [Ehos.Keeper]
+  def children(%{role: :gateway}), do: [Ehos.Gateway]
+  def children(%{role: :relay}), do: [Ehos.Relay]
+  def children(%{role: :bus_proxy}), do: [Ehos.BusProxy]
 
   defp started_if(true, child), do: [child]
   defp started_if(false, _child), do: []

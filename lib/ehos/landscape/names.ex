@@ -1,7 +1,7 @@
 defmodule Ehos.Landscape.Names do
   @moduledoc """
   The names a domain's graph document publishes events under and subscribes to (D-132), as
-  `EhOsContract.GraphRenderer.Landscape.join/1` matches them: a publication node's name, where a
+  `EhosContract.GraphRenderer.Landscape.join/1` matches them: a publication node's name, where a
   `publishes` relation of the document goes to it, or a `subscribed_by` relation comes from it.
   `Ehos.Landscape.keep/2` keeps them beside each document it keeps, and
   `priv/repo/migrations/20261022130000_create_graph_document_names.exs` read those kept before.

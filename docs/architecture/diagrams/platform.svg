@@ -1,7 +1,7 @@
 <!-- title: EHOS's components, across their repositories -->
-<!-- desc: In ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS, which draws graphs with eh-os-contract's eh_os_contract_graph; in a client's repository, an application with eh_os_contract inside it. ehosctl calls EHOS's API, the installation code installs EHOS from a release, the application template makes the application, which submits its manifest to EHOS, and EHOS issues the credentials eh_os_contract checks. -->
+<!-- desc: In ehos-tools, ehosctl, the installation code, the application template and the design system; in eh-os, EHOS, which draws graphs with ehos_contract's ehos_contract_graph; in a client's repository, an application with ehos_contract inside it. ehosctl calls EHOS's API, the installation code installs EHOS from a release, the application template makes the application, which submits its manifest to EHOS, and EHOS issues the credentials ehos_contract checks. -->
 <!-- words: application template, application, governance plane, operator -->
-<!-- technical: ehosctl, ehos_platform, ehos_design, ehos, eh_os_contract, eh_os_contract_graph, ehos.api/v1, ehos.manifest, ehos.credential -->
+<!-- technical: ehosctl, ehos_platform, ehos_design, ehos, ehos_contract, ehos_contract_graph, ehos.api/v1, ehos.manifest, ehos.credential -->
 <!-- verbs: installs, makes -->
 <!-- parts: ehosctl = ehosctl-planes, platform = installation-and-upgrade, template = application-template, design = components-and-interfaces, ehos = components-and-interfaces, client = how-a-command-runs, library = components-and-interfaces -->
 <svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg">
@@ -88,16 +88,16 @@
   <text class="name" x="760" y="136" text-anchor="middle">ehos</text>
   <text class="sub" x="760" y="154" text-anchor="middle">governance plane · operator · chart</text>
   <text class="sub" x="760" y="170" text-anchor="middle">says at GET /api/v1 what it accepts</text>
-  <text class="sub" x="760" y="186" text-anchor="middle">draws graphs with eh_os_contract_graph</text>
+  <text class="sub" x="760" y="186" text-anchor="middle">draws graphs with ehos_contract_graph</text>
 
-  <!-- A client's application, with eh_os_contract inside it -->
+  <!-- A client's application, with ehos_contract inside it -->
   <rect class="knock" x="584" y="332" width="352" height="120" rx="6"/>
   <rect id="platform-client" class="n-back" x="584" y="332" width="352" height="120" rx="6"/>
   <text class="name" x="700" y="356" text-anchor="middle">Application</text>
 
   <rect id="platform-library" class="n-store" x="600" y="380" width="320" height="56" rx="6"/>
-  <text class="name" x="760" y="404" text-anchor="middle">eh_os_contract</text>
-  <text class="sub" x="760" y="422" text-anchor="middle">from eh-os-contract · the manifest · credentials</text>
+  <text class="name" x="760" y="404" text-anchor="middle">ehos_contract</text>
+  <text class="sub" x="760" y="422" text-anchor="middle">from ehos_contract · the manifest · credentials</text>
 
   <!-- Key: the numbered connectors in words -->
   <g class="key">
@@ -118,7 +118,7 @@
   <text class="keyt" x="520" y="552">The application submits its manifest, and its ehos.yaml, to EHOS.</text>
   <circle class="badge" cx="506" cy="572" r="6"/>
   <text class="badget" x="506" y="575" text-anchor="middle">5</text>
-  <text class="keyt" x="520" y="576">EHOS issues credentials, which eh_os_contract checks.</text>
+  <text class="keyt" x="520" y="576">EHOS issues credentials, which ehos_contract checks.</text>
   <text class="keyt" x="520" y="600">ehos_design is a library of the console and of every application.</text>
   </g>
 

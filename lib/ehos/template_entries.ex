@@ -2,8 +2,8 @@ defmodule Ehos.TemplateEntries do
   @moduledoc """
   Sets what an environment template holds, per application, about who may use an ephemeral
   environment made from it (D-161): role entries and a standing people agreement. Each is set by
-  whoever could give what it stands for, and each change is a decision, recorded allowed or
-  refused.
+  whoever could give what it stands for, and each change is a decision, recorded allowed, or
+  refused up to D-169's bound on a person's refusals.
 
   - **A role entry** names a person and a role of the application, in its namespace
     (`<application>.…`). A person who holds `ehos.role_binding.manage` over the application or the
@@ -14,9 +14,14 @@ defmodule Ehos.TemplateEntries do
     environment made from the template. A person who holds `ehos.people.manage` at the whole
     platform sets and withdraws it, as a people agreement is given.
 
+  - **A service entry** (D-188) names a utility service an application's ephemeral environments
+    are to get a copy of, from a production environment, set by whoever may deploy the service,
+    with the application's side agreeing to its hosts outside (`Ehos.TemplateEntries.ServiceEntries`).
+    The application's deployment there makes the copy (`Ehos.Deployments`).
+
   An ephemeral environment made with `template_entries` true gets the role entries for its
   application as role bindings when its first version is in force there (`give_role_bindings/2`).
-  A template that holds either is not removed (`Ehos.Secrets.remove_template/2`).
+  A template that holds any of these is not removed (`Ehos.Secrets.remove_template/2`).
 
   Each function takes the application and the template by their names, as EHOS's API names them.
   A name that names nothing is told apart from a refusal only to someone who holds the capability
@@ -38,24 +43,34 @@ defmodule Ehos.TemplateEntries do
     ]
 
   import Ecto.Query, warn: false
+  import Ehos.TemplateEntries.Decision
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
-  alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.Principal
-  alias Ehos.Environments.{Template, TemplatePeopleAgreement, TemplateRoleEntry, Templates}
+
+  alias Ehos.Environments.{
+    Template,
+    TemplatePeopleAgreement,
+    TemplateRoleEntry,
+    Templates,
+    TemplateServiceEntry
+  }
+
   alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.TemplateEntries.{Given, GivenAgreement}
+  alias Ehos.TemplateEntries.{Given, GivenAgreement, ServiceEntries}
 
   @bind "ehos.role_binding.manage"
   @people "ehos.people.manage"
+  @deploy "ehos.application.deploy"
+  @approve "ehos.release.approve"
   @max_role_entries 200
 
-  @typedoc "Why a change or a read was refused; each refusal is recorded."
+  @typedoc "Why a change or a read was refused; recorded up to D-169's bound."
   @type refusal ::
           :forbidden
           | :not_found
@@ -83,6 +98,14 @@ defmodule Ehos.TemplateEntries do
   defdelegate give_role_bindings(scope, environment_id), to: Given, as: :role_bindings
 
   @doc """
+  The ephemeral environments, each with its application, that `give_role_bindings/2` would still
+  give to: no version was in force there yet, or the deployment that put one in force could not
+  give them.
+  """
+  @spec awaiting_role_bindings() :: [{Ecto.UUID.t(), Ecto.UUID.t()}]
+  defdelegate awaiting_role_bindings, to: Given, as: :awaiting
+
+  @doc """
   Gives the environment of `deployment` its template's standing people agreement for its
   application, when a person, not a deployment identity, put in force there a version that asks to
   read the people, recorded as a decision of `scope` (`Ehos.TemplateEntries.GivenAgreement`). Call
@@ -92,6 +115,71 @@ defmodule Ehos.TemplateEntries do
   @spec give_people_agreement(Scope.t() | nil, GivenAgreement.deployment()) ::
           {:ok, Ehos.People.Agreement.t() | nil}
   defdelegate give_people_agreement(scope, deployment), to: GivenAgreement, as: :people_agreement
+
+  @doc "The service entries `template` holds for `application` (D-188, `Ehos.TemplateEntries.ServiceEntries.list/3`)."
+  @spec service_entries(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, [ServiceEntries.listed()]} | {:error, :forbidden | :not_found}
+  defdelegate service_entries(scope, application, template), to: ServiceEntries, as: :list
+
+  @doc "Sets a service entry (D-188, `Ehos.TemplateEntries.ServiceEntries.set/5`)."
+  @spec set_service_entry(Scope.t() | nil, String.t(), String.t(), String.t(), String.t()) ::
+          {:ok, ServiceEntries.listed()} | {:error, ServiceEntries.refusal()}
+  defdelegate set_service_entry(scope, application, template, service, source),
+    to: ServiceEntries,
+    as: :set
+
+  @doc "Whether the console shows service entries on an application's page (`ServiceEntries.readable?/2`)."
+  @spec service_entries_readable?(Scope.t() | nil, Application.t()) :: boolean()
+  defdelegate service_entries_readable?(scope, application), to: ServiceEntries, as: :readable?
+
+  @doc "For the console, an application's service entries per template (`ServiceEntries.on_application/2`)."
+  @spec service_entries_on_application(Scope.t() | nil, Application.t()) ::
+          [ServiceEntries.placed()] | nil
+  defdelegate service_entries_on_application(scope, application),
+    to: ServiceEntries,
+    as: :on_application
+
+  @doc "For the console, the service entries that name a utility service (`ServiceEntries.of_service/2`)."
+  @spec service_entries_of_service(Scope.t() | nil, Application.t()) ::
+          [ServiceEntries.placed()] | nil
+  defdelegate service_entries_of_service(scope, service), to: ServiceEntries, as: :of_service
+
+  @doc "For the console, the service entries an approver agrees to (`ServiceEntries.for_approver/1`)."
+  @spec service_entries_for_approver(Scope.t() | nil) :: [ServiceEntries.placed()]
+  defdelegate service_entries_for_approver(scope), to: ServiceEntries, as: :for_approver
+
+  @doc "The service entries a deployment copies (D-188, `Ehos.TemplateEntries.ServiceEntries.for_copies/2`)."
+  @spec service_entries_for_copies(Ecto.UUID.t(), Ecto.UUID.t()) :: [TemplateServiceEntry.t()]
+  defdelegate service_entries_for_copies(template_id, application_id),
+    to: ServiceEntries,
+    as: :for_copies
+
+  @doc "Removes a service entry, for either side (D-188, D-190, `Ehos.TemplateEntries.ServiceEntries.remove/4`)."
+  @spec remove_service_entry(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, TemplateServiceEntry.t()} | {:error, ServiceEntries.refusal()}
+  defdelegate remove_service_entry(scope, application, template, service),
+    to: ServiceEntries,
+    as: :remove
+
+  @doc """
+  Gives a service entry's application's side, for the hosts shown (D-188,
+  `Ehos.TemplateEntries.ServiceEntries.agree/5`).
+  """
+  @spec agree_service_entry(Scope.t() | nil, String.t(), String.t(), String.t(), term()) ::
+          {:ok, ServiceEntries.listed()} | {:error, ServiceEntries.refusal()}
+  defdelegate agree_service_entry(scope, application, template, service, shown),
+    to: ServiceEntries,
+    as: :agree
+
+  @doc """
+  Withdraws a service entry's application's side (D-188,
+  `Ehos.TemplateEntries.ServiceEntries.withdraw/4`).
+  """
+  @spec withdraw_service_entry(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, ServiceEntries.listed()} | {:error, ServiceEntries.refusal()}
+  defdelegate withdraw_service_entry(scope, application, template, service),
+    to: ServiceEntries,
+    as: :withdraw
 
   @typedoc """
   What an application's page shows of one environment template: its role entries, or nil for a
@@ -125,7 +213,8 @@ defmodule Ehos.TemplateEntries do
             %{
               application: Application.t(),
               role_entries: non_neg_integer() | nil,
-              agreement?: boolean() | nil
+              agreement?: boolean() | nil,
+              service_entries: non_neg_integer() | nil
             }
           ],
           others: non_neg_integer()
@@ -185,11 +274,14 @@ defmodule Ehos.TemplateEntries do
   end
 
   @doc """
-  The applications for which `template` holds role entries or a standing people agreement, in the
-  order of their name: each one for which `scope` may see something it holds, with what of it they
-  may set, and how many others, which are not named (D-82). A count of role entries is shown only to
-  whoever may set them for the application, and the agreement only to a people manager, as the
-  application's page shows them; an application is listed only for what the reader may see.
+  The applications for which `template` holds role entries, a standing people agreement or service
+  entries, in the order of their name: each one for which `scope` may see something it holds, with
+  what of it they may set or read, and how many others, which are not named (D-82). A count of role
+  entries is shown only to whoever may set them for the application, and the agreement only to a
+  people manager, as the application's page shows them. A count of service entries is shown to a
+  reader of every entry the application holds, counting each, and to a person who may deploy a
+  utility service, counting those that name the services they may deploy (D-188). An application
+  is listed only for what the reader may see.
   """
   @spec on_template(Scope.t() | nil, Template.t()) :: on_template()
   def on_template(scope, %Template{id: id}) do
@@ -210,11 +302,20 @@ defmodule Ehos.TemplateEntries do
           select: a
       )
 
+    services =
+      Repo.all(
+        from e in TemplateServiceEntry,
+          join: a in assoc(e, :application),
+          where: e.template_id == ^id,
+          select: {a, e.service_id}
+      )
+
     counts = Map.new(entries, fn {app, count} -> {app.id, count} end)
     agreed_ids = MapSet.new(agreed, & &1.id)
+    service_ids = Enum.group_by(services, &elem(&1, 0).id, &elem(&1, 1))
 
     holding =
-      (Enum.map(entries, &elem(&1, 0)) ++ agreed)
+      (Enum.map(entries, &elem(&1, 0)) ++ agreed ++ Enum.map(services, &elem(&1, 0)))
       |> Enum.uniq_by(& &1.id)
       |> Enum.sort_by(& &1.name)
 
@@ -225,32 +326,49 @@ defmodule Ehos.TemplateEntries do
     {listed, others} =
       holding
       |> Enum.map(fn app ->
-        %{entries?: entries?, people?: people?} = shown.(app)
+        %{entries?: entries?, people?: people?, services: services?} = shown.(app)
 
         %{
           application: app,
           role_entries: if(entries?, do: Map.get(counts, app.id, 0)),
-          agreement?: if(people?, do: MapSet.member?(agreed_ids, app.id))
+          agreement?: if(people?, do: MapSet.member?(agreed_ids, app.id)),
+          service_entries:
+            case Enum.count(Map.get(service_ids, app.id, []), services?) do
+              0 -> nil
+              count -> count
+            end
         }
       end)
-      |> Enum.split_with(&(&1.role_entries not in [nil, 0] or &1.agreement? == true))
+      |> Enum.split_with(
+        &(&1.role_entries not in [nil, 0] or &1.agreement? == true or
+            &1.service_entries != nil)
+      )
 
     %{listed: listed, others: length(others)}
   end
 
   # What the reader may set for each application: their grants read once, and not at all when the
   # template holds nothing, as most do not.
-  defp shown_to(_scope, []), do: fn _app -> %{entries?: false, people?: false} end
+  defp shown_to(_scope, []),
+    do: fn _app -> %{entries?: false, people?: false, services: fn _service_id -> false end} end
 
   defp shown_to(scope, _holding) do
     person = principal(scope)
     people? = Authority.allowed?(person, @people, :platform)
     held = Authority.scopes(person, @bind)
+    deploys = Authority.scopes(person, @deploy)
+    approves = Authority.scopes(person, @approve)
+    over? = fn held, id -> Enum.any?(held, &Authority.contains?(&1, {:application, id})) end
 
     fn app ->
+      reader? = over?.(deploys, app.id) or over?.(approves, app.id)
+
       %{
-        entries?: Enum.any?(held, &Authority.contains?(&1, {:application, app.id})),
-        people?: people?
+        entries?: over?.(held, app.id),
+        people?: people?,
+        # D-188: every entry for a reader of the application's, else those of the services the
+        # reader deploys.
+        services: fn service_id -> reader? or over?.(deploys, service_id) end
       }
     end
   end
@@ -287,10 +405,11 @@ defmodule Ehos.TemplateEntries do
   `role`, a role in the application's namespace, as a decision of `scope`, who needs
   `ehos.role_binding.manage` over the application.
 
-  Refused, and recorded: `:platform_role` for a role of EHOS's own; `:wrong_application` for a role
-  of another application; `:unknown_role` for anything that is no role name;
-  `:unknown_principal` for an id that names no enabled person; `:already_set` when the template
-  holds that entry; `:too_many_entries` when it holds #{@max_role_entries} for the application.
+  Refused, and recorded up to D-169's bound: `:platform_role` for a role of EHOS's own;
+  `:wrong_application` for a role of another application; `:unknown_role` for anything that is no
+  role name; `:unknown_principal` for an id that names no enabled person; `:already_set` when the
+  template holds that entry; `:too_many_entries` when it holds #{@max_role_entries} for the
+  application.
   """
   @spec set_role_entry(Scope.t() | nil, String.t(), String.t(), term(), term()) ::
           {:ok, TemplateRoleEntry.t()} | {:error, refusal()}
@@ -328,8 +447,8 @@ defmodule Ehos.TemplateEntries do
   @doc """
   Removes the role entry `entry_id` from `template` for `application`, as a decision of `scope`,
   who needs `ehos.role_binding.manage` over the application. An environment that already has the
-  role binding keeps it (D-161, rule 7). Refused, and recorded, as `:not_found` when the template
-  holds no such entry for the application.
+  role binding keeps it (D-161, rule 7). Refused, and recorded up to D-169's bound, as
+  `:not_found` when the template holds no such entry for the application.
   """
   @spec remove_role_entry(Scope.t() | nil, String.t(), String.t(), term()) ::
           {:ok, TemplateRoleEntry.t()} | {:error, refusal()}
@@ -401,8 +520,8 @@ defmodule Ehos.TemplateEntries do
   @doc """
   Withdraws `template`'s standing people agreement for `application`, as a decision of `scope`, who
   needs `ehos.people.manage` at the whole platform. An environment that already has the agreement
-  keeps it until a people manager withdraws it there (D-161, rule 7). Refused, and recorded, as
-  `:not_found` when the template holds none for the application.
+  keeps it until a people manager withdraws it there (D-161, rule 7). Refused, and recorded up to
+  D-169's bound, as `:not_found` when the template holds none for the application.
   """
   @spec withdraw_people(Scope.t() | nil, String.t(), String.t()) ::
           {:ok, agreement()} | {:error, refusal()}
@@ -424,21 +543,6 @@ defmodule Ehos.TemplateEntries do
       {:ok, agreement |> Repo.delete!() |> labelled(), details: details(app, locked)}
     end
   end
-
-  # D-47: whoever decides keeps their own role bindings while their authority is relied on, so the
-  # decision asks again what `may_decide/5` asked before it, under the lock. A capability lost
-  # between the two is recorded as missing, as a refused read is, and told as `:forbidden`.
-  defp decide(scope, action, entry, decided) do
-    scope
-    |> Audit.decide(action, entry, fn ->
-      :ok = Authority.lock_bindings(:shared)
-      decided.()
-    end)
-    |> told()
-  end
-
-  defp told({:error, :missing_capability}), do: {:error, :forbidden}
-  defp told(result), do: result
 
   defp agreement(template, app),
     do: Repo.get_by(TemplatePeopleAgreement, template_id: template.id, application_id: app.id)
@@ -514,15 +618,6 @@ defmodule Ehos.TemplateEntries do
       {:ok, principal}
     else
       _ -> {:error, :unknown_principal}
-    end
-  end
-
-  # Held until the decision commits, as `Ehos.Environments.Templates` locks it: a removal waits for
-  # the entry, and the count below is the template's own.
-  defp lock_template(%Template{id: id}) do
-    case Repo.one(from t in Templates.current(), where: t.id == ^id, lock: "FOR UPDATE") do
-      nil -> {:error, :not_found}
-      locked -> {:ok, locked}
     end
   end
 
@@ -610,63 +705,10 @@ defmodule Ehos.TemplateEntries do
     end
   end
 
-  defp may(scope, capability, at, action, given) do
-    if Authority.allowed?(principal(scope), capability, at) do
-      :ok
-    else
-      refused(scope, action, capability: capability, scope: at, details: given)
-    end
-  end
-
-  # D-161, rule 2, and the capability, asked before the decision as `allowed/3` asks them in it,
-  # so that a caller looping on a change it may not make is bounded as a refused read is.
-  defp may_decide(scope, capability, at, action, entry) do
-    case allowed(scope, capability, at) do
-      {:ok, _setter} -> :ok
-      {:error, reason} -> refused(scope, action, reason, entry)
-    end
-  end
-
-  defp refused(scope, action, entry), do: refused(scope, action, :missing_capability, entry)
-
-  # D-145: a caller looping on what it may not read or change is refused all the same, unrecorded
-  # past its bound, so it cannot fill the record.
-  defp refused(scope, action, reason, entry) do
-    _recorded =
-      Audit.recordable_refusal?(scope, action) and Audit.refused(scope, action, reason, entry)
-
-    told({:error, reason})
-  end
-
-  # D-161, rule 2: a person sets each, never an agent, since the person's authority is what is
-  # checked again when an environment takes it.
-  defp allowed(%Scope{person: %Person{} = person}, capability, at) do
-    if Authority.allowed?(person, capability, at),
-      do: {:ok, person},
-      else: {:error, :missing_capability}
-  end
-
-  defp allowed(%Scope{person: %{}}, _capability, _at), do: {:error, :not_a_person}
-  defp allowed(_scope, _capability, _at), do: {:error, :missing_capability}
-
-  defp principal(%Scope{person: person}), do: person
-  defp principal(_scope), do: nil
-
-  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form.
-  defp uuid?(id),
-    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _}, Ecto.UUID.cast(id))
-
   defp details(app, template),
     do: %{
       "application" => app.name,
       "template" => template.name,
       "template_id" => template.id
     }
-
-  # What the caller sent, as the record keeps it (D-46).
-  defp given(given) do
-    given
-    |> Map.reject(fn {_key, value} -> is_nil(value) end)
-    |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
-  end
 end

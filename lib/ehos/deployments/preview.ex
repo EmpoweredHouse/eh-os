@@ -13,6 +13,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Repo
+  alias Ehos.Services.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -74,6 +75,7 @@ defmodule Ehos.Deployments.Preview do
     %{
       application: parsed.manifest.application,
       known: application != nil,
+      kind: Manifest.kind(parsed.manifest),
       environment: environment,
       digest: parsed.digest,
       authority_digest: parsed.authority_digest,
@@ -94,6 +96,12 @@ defmodule Ehos.Deployments.Preview do
         runtime.mail &&
           %{Map.from_struct(runtime.mail) | reply_domains: Enum.sort(runtime.mail.reply_domains)},
       compute: runtime.compute && Map.from_struct(runtime.compute),
+      # D-175: the utility services it asks for, by name; it reaches one only while a service
+      # agreement for it holds there.
+      services: Enum.map(runtime.services, & &1.name),
+      # D-175: the hosts outside that it reaches through each utility service it starts to ask for.
+      services_hosts:
+        Agreements.hosts_started(environment, application, Enum.map(runtime.services, & &1.name)),
       room: %{fits: room == [], whose: whose},
       refusals:
         refusals(environment, application, parsed, needs, room) ++
@@ -129,9 +137,36 @@ defmodule Ehos.Deployments.Preview do
               Checks.kept(environment, application, runtime),
           do: Refusal.sentence(reason, details, about)
 
-    for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
+    kind(application, parsed) ++
+      services(environment, runtime) ++
+      callers_served(environment, application, runtime) ++
+      for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
       naming ++
       Checks.unresolved_secrets(application, environment, runtime) ++ room
+  end
+
+  # D-175: a manifest of the other kind than the one its name was registered as.
+  defp kind(application, parsed) do
+    case Applications.same_kind(application, parsed) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
+  end
+
+  # D-175: a utility service it asks for that has no active deployment in its production environment.
+  defp services(environment, runtime) do
+    case Checks.services_deployed(environment, runtime) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
+  end
+
+  # #1614: a utility service that would serve nothing while applications call it there.
+  defp callers_served(environment, application, runtime) do
+    case Checks.serves_its_callers(environment, application, runtime) do
+      :ok -> []
+      {:error, reasons} -> reasons
+    end
   end
 
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]

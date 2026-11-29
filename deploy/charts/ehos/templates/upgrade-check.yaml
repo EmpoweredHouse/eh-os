@@ -1,0 +1,129 @@
+{{- /*
+D-187: before an upgrade changes anything, a Job of the new release's image checks the new list of
+data resources against EHOS's database as the version before left it: a database that resource
+bindings name may not be taken away from dataResources.external, nor change its host, port,
+database or provider (Ehos.Release.refuse_moves/0, Ehos.Resources.moves/1). When it refuses, Helm
+applies nothing of the release: not the operator's settings, not an EhosResource, not the governance
+plane. bin/migrate refuses the same list as the last check, for an upgrade run without hooks, and
+for one rendered without the cluster (helm template, Argo CD), which gets no Secret from lookup and
+so no Job (#1772).
+
+It runs as the migrations do, with the same settings, as the database's owner, and reads only
+what every version's tables hold. Its pod carries the release's instance and the governance
+component, which the governance database's rule admits, in the release before as in this one, and
+not the name the governance plane's Service and Deployment select by, so no request reaches it.
+A rule of its own, written before it as a hook too, lets it reach DNS and the governance database
+alone, as the migrations do from the governance plane's pod. It holds no service account's token,
+names no priority class, which an upgrade from before 0.23.0 does not have yet, and is deleted
+once it succeeded. A database that does not answer is not checked, and the upgrade goes on. So
+is one whose Secrets, the owner's URL and its CA, the release before has not made: the first
+upgrade to a governance database the chart makes, whose Secrets CloudNativePG makes only after
+this release's Cluster, would otherwise hold the upgrade it is part of. CloudNativePG's CA Secret
+holds the CA's private key too, so Helm does not read it: CloudNativePG makes it before the owner's
+URL, which Helm reads. A CA Secret of the installer's is read.
+*/ -}}
+{{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
+{{- $databaseUrl := include "ehos.databaseUrl" . | fromYaml -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $cloudnativepg := .Values.governance.database.cloudnativepg.enabled -}}
+{{- $secretsThere := and (lookup "v1" "Secret" $namespace $databaseUrl.name) (or (not $databaseCa) $cloudnativepg (lookup "v1" "Secret" $namespace ($databaseCa | default dict).name)) -}}
+{{- if and .Release.IsUpgrade $secretsThere }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "upgrade-check") }}
+  namespace: {{ include "ehos.namespace" . }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: upgrade-check
+spec:
+  podSelector:
+    matchLabels:
+      ehos.empowered.house/upgrade-check: "true"
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    {{- if .Values.governance.database.cloudnativepg.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "ehos.databaseCluster" . }}
+      ports:
+        - port: 5432
+          protocol: TCP
+    {{- end }}
+    {{- /* A governance database outside the cluster, as the governance plane reaches it. */}}
+    {{- with (.Values.governance.egress | default dict).extraRules }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "upgrade-check") }}
+  namespace: {{ include "ehos.namespace" . }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    # A Job that refused, or failed, is kept until the next upgrade, with its log, and its pod
+    # matches the governance plane's component label until then. One that succeeded goes, with its
+    # pod, by which label tools and tests find the governance plane's pods; a check it skipped
+    # leaves no record then but the governance plane's own refusal and Helm's --wait result.
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: upgrade-check
+spec:
+  backoffLimit: 0
+  # The check waits a minute and a half for the database (lib/ehos/release.ex), after the pull of
+  # the image; Helm's own --timeout is five minutes by default.
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: governance
+        ehos.empowered.house/upgrade-check: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: check
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/app/bin/ehos", "eval", "Ehos.Release.refuse_moves()"]
+          env:
+            {{- include "ehos.governanceEnv" (dict "context" . "as" "owner") | nindent 12 }}
+          resources:
+            {{- toYaml .Values.governance.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $databaseCa }}
+            - name: database-ca
+              mountPath: /etc/ehos/database-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- include "ehos.tmpVolume" (dict "resources" .Values.governance.resources "default" "512Mi") | nindent 8 }}
+        {{- with $databaseCa }}
+        # Only the CA's certificate: CloudNativePG's secret also holds the CA's private key.
+        - name: database-ca
+          secret:
+            secretName: {{ .name }}
+            items:
+              - key: {{ .key }}
+                path: ca.crt
+        {{- end }}
+{{- end }}

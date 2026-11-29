@@ -20,7 +20,8 @@ defmodule Ehos.Promotions.Review do
   alias Ehos.Deployments.Promotion
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Promotions
-  alias Ehos.Promotions.{ReaderCheck, Readers}
+  alias Ehos.Promotions.{Callers, ReaderCheck, Readers}
+  alias Ehos.Services.Agreements
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -121,7 +122,10 @@ defmodule Ehos.Promotions.Review do
       breaks: [],
       breaks_held: false,
       requester_can_deploy: nil,
-      mail_relay: []
+      mail_relay: [],
+      callers: nil,
+      services_hosts: [],
+      service_callers: nil
     }
   end
 
@@ -153,14 +157,7 @@ defmodule Ehos.Promotions.Review do
     authority = Applications.authority_change(asked, promotion.authority_digest)
 
     readers = readers_side(scope, promotion, requested?)
-
-    refusals =
-      if requested? do
-        {:ok, parsed} = parsed(promotion.manifest_version)
-        Deployments.refusals(environment, application, parsed) ++ readers.refused
-      else
-        []
-      end
+    {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
     diff = Applications.diff(from, to)
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -189,8 +186,89 @@ defmodule Ehos.Promotions.Review do
       breaks: readers.breaks,
       breaks_held: readers.held,
       # Asked only of a promotion that waits: nil once it is decided.
-      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at))
+      requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
+      callers: callers_side(scope, promotion, requested?),
+      services_hosts: services_hosts,
+      service_callers: service_callers(scope, promotion, requested?)
     }
+  end
+
+  # D-175 (#1645): what a promotion of a utility service puts in front of its callers there, while
+  # it waits: each application that asks to call it or is agreed to, with its service agreement,
+  # as the service's tab lists them, named as D-132 names readers; nil for an application, and
+  # once it is decided, when the callers now no longer say what the decision was about.
+  defp service_callers(_scope, _promotion, false = _requested?), do: nil
+
+  defp service_callers(_scope, %Promotion{application: %{kind: :application}}, _requested?),
+    do: nil
+
+  defp service_callers(scope, %Promotion{application: service, environment: environment}, true) do
+    requests = Agreements.requests_of(service, environment)
+    seen = Readers.seen(scope, environment, Enum.map(requests, & &1.application_id))
+    {open, hidden} = Enum.split_with(requests, &MapSet.member?(seen, &1.application_id))
+
+    %{
+      named:
+        Enum.map(
+          open,
+          &%{
+            application: &1.application,
+            asks: &1.asks,
+            deployed: &1.deployed,
+            agreed: &1.agreement != nil,
+            holds: &1.holds,
+            application_side: &1.application_side
+          }
+        ),
+      others: if(hidden == [], do: nil, else: Readers.hidden())
+    }
+  end
+
+  # While it waits: why production would refuse it, and the hosts the candidate reaches through each
+  # utility service it starts to ask for there (D-175). A decided promotion's manifest is not
+  # parsed again.
+  defp waiting(_promotion, _readers, false = _requested?), do: {[], []}
+
+  defp waiting(
+         %Promotion{application: application, environment: environment} = promotion,
+         readers,
+         true
+       ) do
+    {:ok, parsed} = parsed(promotion.manifest_version)
+    asked = Enum.map(parsed.manifest.runtime.services, & &1.name)
+
+    {Deployments.refusals(environment, application, parsed) ++ readers.refused,
+     Agreements.hosts_started(environment, application, asked)}
+  end
+
+  # D-175: the callers a promotion of a utility service that adds a host decides for. While it
+  # waits, as its approval would read them now; once decided, as its request kept them.
+  defp callers_side(scope, %Promotion{environment: environment} = promotion, requested?) do
+    outcome =
+      if requested?,
+        do: Callers.check(environment, promotion.application, promotion.manifest_version),
+        else: %{
+          adds: promotion.adds_hosts,
+          before: [],
+          after: [],
+          callers:
+            promotion.callers
+            |> Applications.get_applications()
+            |> Enum.map(&%{id: &1.id, name: &1.name})
+            |> Enum.sort_by(& &1.name)
+        }
+
+    if outcome.adds == [] do
+      nil
+    else
+      %{
+        adds: outcome.adds,
+        named: Callers.named(scope, environment, outcome),
+        held: Readers.approves_each?(scope, environment, Callers.ids(outcome)),
+        changed:
+          requested? and Callers.unkept(outcome, promotion.adds_hosts, promotion.callers) != []
+      }
+    end
   end
 
   # D-132: the readers it would break and what the check cannot tell, worked out now for this
@@ -350,6 +428,7 @@ defmodule Ehos.Promotions.Review do
       review.promotion.state == :requested,
       not (review.self and review.four_eyes),
       review.breaks == [] or review.breaks_held,
+      is_nil(review.callers) or (review.callers.held and not review.callers.changed),
       not review.changed and review.refusals == [],
       review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held

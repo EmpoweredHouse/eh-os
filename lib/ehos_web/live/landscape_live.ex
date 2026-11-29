@@ -3,7 +3,7 @@ defmodule EhosWeb.LandscapeLive do
   Draws an environment's landscape (D-123): its applications as one system, a box for each domain
   whose document an active deployment carried, empty where it publishes and subscribes to nothing,
   a dashed one for an application whose active deployment carried none, which leads to its page,
-  and between the boxes each name an event is published under, drawn by eh_os_contract_graph's
+  and between the boxes each name an event is published under, drawn by ehos_contract_graph's
   canvas from `Ehos.Deployments.landscape_of_environment/2`; beside it, what the picture leaves
   out, with how many applications running there the reader may not see, and each application named
   leads to its page. A box's domain, and a contract in it, opens on the page of the deployment it
@@ -90,18 +90,76 @@ defmodule EhosWeb.LandscapeLive do
         <% true -> %>
           <section id="landscape" class="space-y-2">
             <.live_component
-              module={EhOsContract.GraphRenderer.Canvas}
+              module={EhosContract.GraphRenderer.Canvas}
               id="landscape-canvas"
               document={@landscape.landscape}
               view={:landscape}
               link={opener(@landscape.deployments)}
-              select={EhOsContract.GraphRenderer.Landscape.box(@landscape.landscape, @application)}
+              select={EhosContract.GraphRenderer.Landscape.box(@landscape.landscape, @application)}
             />
             <p id="landscape-drawn" class="text-sm text-fg-secondary">
               Drawn applications: <.application_links names={@landscape.drawn} />
             </p>
           </section>
       <% end %>
+
+      <section
+        :if={@landscape && @landscape.events != []}
+        id="landscape-events"
+        class="mt-8 space-y-4"
+      >
+        <h2 class="text-base font-semibold">Events</h2>
+        <p class="text-sm text-fg-secondary">
+          The events that the applications you can see publish here, and the applications that
+          read them. A person approves each event and each subscription for this environment.
+          An event that is only declared is in the description of a contract, and nobody approved
+          it here.
+        </p>
+        <div
+          :for={publisher <- @landscape.events}
+          id={"landscape-events-#{publisher.application}"}
+          class="space-y-2 text-sm"
+        >
+          <h3 class="font-medium">
+            <.link navigate={~p"/applications/#{publisher.application}"}>
+              {publisher.application}
+            </.link>
+          </h3>
+          <ul class="space-y-2">
+            <li
+              :for={publication <- publisher.publications}
+              id={"landscape-event-#{publication.name}"}
+              data-state={publication.state}
+            >
+              <code>{publication.name}</code>: {state(publication.state)}
+              <span :if={publication.fields != nil}>
+                Fields: {fields(publication.fields)}.
+              </span>
+              <span :if={publication.idempotent_on not in [nil, []]}>
+                A repeat is recognised by {Enum.join(publication.idempotent_on, ", ")}.
+              </span>
+              <span :if={publication.readers != []}>
+                Read by <span
+                  :for={{reader, index} <- Enum.with_index(publication.readers)}
+                  id={"landscape-event-#{publication.name}-reader-#{reader.application}"}
+                  data-state={reader.state}
+                >
+                  <.link navigate={~p"/applications/#{reader.application}"}>{reader.application}</.link>
+                  ({reader_state(reader.state)}){if index < length(publication.readers) - 1, do: ","}
+                </span>.
+              </span>
+              <%!-- D-137 as D-41 amends it: how many, never which. --%>
+              <span
+                :if={publication.hidden_readers > 0}
+                id={"landscape-event-#{publication.name}-hidden"}
+                data-count={publication.hidden_readers}
+              >
+                {hidden_readers(publication.hidden_readers)}
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
 
       <section :if={@landscape} id="landscape-beside" class="mt-8 space-y-3 text-sm">
         <p :if={@landscape.no_active_deployment != []} id="landscape-no-active">
@@ -128,6 +186,21 @@ defmodule EhosWeb.LandscapeLive do
     </Layouts.app>
     """
   end
+
+  defp state(:in_force), do: "in force here."
+  defp state(:declared), do: "declared only. Nobody approved it here."
+
+  defp reader_state(:granted), do: "granted"
+  defp reader_state(:declared), do: "declared only"
+
+  defp fields([]), do: "none"
+  defp fields(fields), do: Enum.join(fields, ", ")
+
+  defp hidden_readers(1),
+    do: "1 application that you cannot see is granted this event."
+
+  defp hidden_readers(count),
+    do: "#{count} applications that you cannot see are granted this event."
 
   defp unread(true), do: "This version of EHOS does not read them, so its box shows no domain."
   defp unread(false), do: "This version of EHOS does not read them."

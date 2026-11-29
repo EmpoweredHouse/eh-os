@@ -7,6 +7,8 @@ consulted: [D-31, D-32, D-39, D-47, D-57, D-58, D-70, D-81, D-87, D-98, D-100, D
 
 # D-161 · An ephemeral environment gets role bindings and a people agreement from what its environment template holds for its application, each set by whoever could give it
 
+*Extended by [D-188](0188-a-pull-request-preview-gets-each-utility-service-its-environment-template-names-for-its-application-as-a-copy-of-the-build-in-force-in-a-production-environment.md) (accepted, 18 November 2026):* an environment template also holds service entries, set by the service's side and, where the service names hosts outside, the application's side, each checked again at use.
+
 Extends [D-98](0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)
 (what a template gives an environment). Amends
 [D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md),
@@ -15,6 +17,8 @@ on a template, for requests to come. Amends
 [D-112](0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md):
 a role binding made from a template is no rule to grant by. Both are accepted and are not
 rewritten.
+
+*Amended by [D-183](0183-the-cluster-tests-run-in-two-tiers-a-core-a-pull-request-waits-for-in-shards-and-a-full-run-nightly-and-before-a-release-which-is-tagged-only-on-a-commit-it-passed.md) (accepted, 17 November 2026):* the Confirmation's test of an ephemeral environment made with `--no-role-bindings` stays in `test/cluster/template_entries_test.exs`, in the core; its other two cases moved to `test/cluster/template_entries_full_test.exs`, in the full run.
 
 ## Context and problem statement
 

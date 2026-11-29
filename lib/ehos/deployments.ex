@@ -23,6 +23,7 @@ defmodule Ehos.Deployments do
       Ehos.Authority,
       Ehos.Builds,
       Ehos.Credentials,
+      Ehos.DataAccess,
       Ehos.Environments,
       Ehos.Landscape,
       Ehos.Mailer,
@@ -30,11 +31,14 @@ defmodule Ehos.Deployments do
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
+      Ehos.Services,
       Ehos.TemplateEntries,
       Ehos.Text,
       Ehos.Workloads
     ],
     exports: [Deployment, Poller, Promotion]
+
+  require Logger
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -43,12 +47,14 @@ defmodule Ehos.Deployments do
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Source}
+  alias Ehos.DataAccess
 
   alias Ehos.Deployments.{
     Addresses,
     ApplicationOverview,
     Checks,
     Cluster,
+    Copies,
     Deployment,
     Fit,
     LandscapeDrawing,
@@ -121,6 +127,10 @@ defmodule Ehos.Deployments do
     deployments in force there ask;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
+  - `services`, the utility services it asks for, by name, and `services_hosts`, the hosts
+    outside that it reaches through each that it starts to ask for there, as the service's version
+    in force there names them (D-175): a service agreement for such a service holds only once the
+    application's side agrees to them;
   - `room`, whether the environment has room for it, with one more pod for a rollout, and whose
     quota it is counted against, as a refusal names it (D-143); why not is in `refusals`;
   - `refusals`, why the deployment would be refused, empty when it would not.
@@ -128,6 +138,7 @@ defmodule Ehos.Deployments do
   @type preview :: %{
           application: String.t(),
           known: boolean(),
+          kind: :application | :service,
           environment: Environment.t(),
           digest: String.t(),
           authority_digest: String.t(),
@@ -142,6 +153,8 @@ defmodule Ehos.Deployments do
           people: %{adds: boolean()} | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
+          services: [String.t()],
+          services_hosts: [%{service: String.t(), hosts: [String.t()]}],
           room: %{fits: boolean(), whose: String.t()},
           refusals: [String.t()]
         }
@@ -321,7 +334,7 @@ defmodule Ehos.Deployments do
          :ok <- pinned(scope, image, about),
          {:ok, parsed} <- deploying(scope, document, about),
          # D-135: what is recorded from here on names the hosts, refused or allowed.
-         about = Map.merge(about, egress_details(parsed)),
+         about = about |> Map.merge(egress_details(parsed)) |> Map.merge(events_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, build, Keyword.get(opts, :documents, []), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
@@ -335,25 +348,88 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          decided(scope, environment, image, parsed, Keyword.put(opts, :graph, graph))
+          scope
+          |> decided(environment, image, parsed, Keyword.put(opts, :graph, graph))
+          |> with_copies_withdrawn()
         end)
 
       given_and_realised_once_decided(scope, decided)
     end
   end
 
-  defp given_and_realised_once_decided(scope, {:ok, deployment}),
-    do: given_and_realised(scope, deployment)
+  # D-188: the copies a preview's deployment withdrew, whose objects are deleted once it commits:
+  # carried out of the decision under the key its record names them by, which only these two use.
+  @copies_withdrawn "copies_withdrawn"
+
+  defp with_copies_withdrawn({:ok, deployment, opts}) do
+    withdrawn = get_in(opts, [:details, @copies_withdrawn]) || []
+    {:ok, {deployment, withdrawn}, opts}
+  end
+
+  defp with_copies_withdrawn(refused), do: refused
+
+  defp given_and_realised_once_decided(scope, {:ok, {deployment, withdrawn}}) do
+    :ok = Teardown.delete_withdrawn_objects(withdrawn)
+    given_and_realised(scope, deployment)
+  end
 
   defp given_and_realised_once_decided(_scope, refused), do: refused
 
   # D-161, rules 3 and 6: once the version is in force, each in a transaction of its own that takes
   # D-47's lock first, and before the cluster is written.
   defp given_and_realised(scope, deployment) do
-    {:ok, _bound} = TemplateEntries.give_role_bindings(scope, deployment.environment_id)
-    {:ok, _agreement} = TemplateEntries.give_people_agreement(scope, deployment)
+    _bound =
+      given(:role_bindings, deployment.environment_id, fn ->
+        TemplateEntries.give_role_bindings(scope, deployment.environment_id)
+      end)
+
+    _agreement =
+      given(:people_agreement, deployment.environment_id, fn ->
+        TemplateEntries.give_people_agreement(scope, deployment)
+      end)
+
+    :ok = copies_realised(deployment)
     Realisation.realised(deployment)
   end
+
+  # D-188: the copies decided with it, before it, so its object names their addresses. One a later
+  # decision moved is left to it, and the poller writes any this misses (D-65).
+  defp copies_realised(deployment) do
+    _realised =
+      for copy <- Copies.pending(deployment.environment_id), do: Realisation.realised(copy)
+
+    :ok
+  end
+
+  # The deployment is decided, so a give the database failed (a timeout while it waits for D-47's
+  # lock, or for the environment's row) does not turn it into an error: the caller would deploy
+  # again. It is logged with the environment and the database's code, no value, and the cluster is
+  # written as for any deployment. The poller gives the role bindings later
+  # (`give_missed_role_bindings/1`); the people agreement waits for the next deployment by a person,
+  # and until then no read is allowed. Any other error is a defect, and raises. deploy/5 is called
+  # outside any transaction, so the give's own rolled back alone.
+  defp given(what, environment_id, give) do
+    {:ok, _given} = result = give.()
+    result
+  rescue
+    error in [DBConnection.ConnectionError, Postgrex.Error] ->
+      not_given(what, environment_id, error, __STACKTRACE__)
+  end
+
+  @transient [:lock_not_available, :query_canceled, :deadlock_detected, :serialization_failure]
+
+  defp not_given(what, environment_id, %Postgrex.Error{postgres: %{code: code}}, _stacktrace)
+       when code in @transient do
+    Logger.error("the #{what} from a template were not given to #{environment_id}: #{code}")
+    :not_given
+  end
+
+  defp not_given(what, environment_id, %DBConnection.ConnectionError{}, _stacktrace) do
+    Logger.error("the #{what} from a template were not given to #{environment_id}: no connection")
+    :not_given
+  end
+
+  defp not_given(_what, _environment_id, error, stacktrace), do: reraise(error, stacktrace)
 
   @doc """
   Deploys the build of the application `name` that `selector` names (`Ehos.Builds.deployable/2`)
@@ -556,23 +632,38 @@ defmodule Ehos.Deployments do
     with :ok <- taken(Keyword.get(opts, :build)),
          :ok <- Authority.lock_bindings(:shared),
          {:ok, environment} <- Locks.held(environment, Cluster.name(name, environment.name)),
+         # D-188: the services a preview copies, their rows before the application's.
+         entries = Copies.locked(environment, runtime),
          known = Applications.lock_application({:name, name}),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- Checks.its_own(environment, known),
+         # D-175: a registered workload never changes its kind. After the capability, so the
+         # refusal tells only a person who may deploy the application there what it was
+         # registered as.
+         :ok <- Applications.same_kind(known, parsed),
+         # D-175: a utility service it calls in production runs there.
+         :ok <- Checks.services_deployed(environment, runtime),
+         # #1614: nor does a utility service stop serving the applications that call it.
+         :ok <- Checks.serves_its_callers(environment, known, runtime),
          :ok <- as_previewed(known, environment, opts),
          :ok <-
            authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
-         # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once.
-         :ok <- Fit.roomy(environment, known, runtime),
+         {copies, skipped} = Copies.wanted(entries, environment),
+         # D-188, D-190: a copy the template no longer gives, before the quota is counted.
+         withdrawn = Copies.withdrawn(environment, copies),
+         # D-143: before OpenBao is asked, so a deployment that cannot fit is refused at once;
+         # D-188: with the copies it brings.
+         :ok <- Fit.roomy(environment, [{known, runtime} | Copies.workloads(copies)]),
          {:ok, secrets} <- Checks.resolved_secrets(known, environment, runtime),
+         {:ok, copies} <- copies_checked(environment, {name, runtime}, copies),
          # D-132: a promotion's check of the readers there, under the environment's lock, so it
          # sees every deployment decided there before it.
          {:ok, checked} <- checked(Keyword.get(opts, :check), environment),
-         version = Applications.record_version(scope, parsed),
+         {:ok, version} <- Applications.record_version(scope, parsed),
          application = version.application,
          :ok <- created_as_previewed(known, application, environment, opts),
          {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
@@ -584,7 +675,9 @@ defmodule Ehos.Deployments do
         runtime: runtime,
         data: data,
         seed: seeded(environment),
-        secrets: secrets
+        secrets: secrets,
+        publishes: published(parsed.manifest),
+        subscribes: parsed.manifest.subscribes
       }
 
       deployment =
@@ -596,6 +689,9 @@ defmodule Ehos.Deployments do
           opts
         )
 
+      made = copied(environment, application, copies)
+      copies_record = Map.merge(copies_named(made), withdrawn_named(skipped, withdrawn))
+
       {:ok, deployment,
        scope: {:application, application.id, environment.id},
        details:
@@ -603,8 +699,135 @@ defmodule Ehos.Deployments do
            "deployment_id" => deployment.id,
            "activation" => activation,
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
-         })}
+         })
+         |> Map.merge(copies_record)}
     end
+  end
+
+  # D-188, rule 3: what would refuse a deployment of the copy there refuses the application's, with
+  # the service named; a build already in force there is not checked again. Each new copy's object
+  # is locked before its names are checked, as the application's is, and no two of the workloads
+  # decided here may share a name, since neither is in force yet for the other's check to see.
+  defp copies_checked(environment, {name, runtime}, copies) do
+    own = Checks.entry_names(name, runtime)
+
+    copies
+    |> Enum.reduce_while({:ok, [], %{name => own}}, fn copy, {:ok, checked, held} ->
+      case copy_checked(environment, copy, held) do
+        {:ok, copy, held} ->
+          {:cont, {:ok, [copy | checked], held}}
+
+        {:error, reason, details: details} ->
+          {:halt, {:error, reason, details: Map.put(details, "service", copy.service.name)}}
+      end
+    end)
+    |> then(fn
+      {:ok, checked, _held} -> {:ok, Enum.reverse(checked)}
+      refused -> refused
+    end)
+  end
+
+  defp copy_checked(_environment, %Copies{there?: true} = copy, held), do: {:ok, copy, held}
+
+  defp copy_checked(environment, copy, held) do
+    service = copy.service
+    runtime = copy.parsed.manifest.runtime
+    names = Checks.entry_names(service.name, runtime)
+    # Out of `Locks`' order, after rows: safe, since every other holder of a copy's object lock
+    # takes the environment's lock first, which this decision holds, or no row at all.
+    _locked = Locks.locked(Cluster.name(service.name, environment.name))
+
+    with :ok <- not_held(names, held),
+         :ok <- first_refusal(Checks.naming(environment, service.name, runtime)),
+         :ok <- first_refusal(Checks.kept(environment, service, runtime)),
+         {:ok, secrets} <- Checks.resolved_secrets(service, environment, runtime) do
+      {:ok, %{copy | secrets: secrets}, Map.put(held, service.name, names)}
+    end
+  end
+
+  defp not_held(names, held) do
+    case for(
+           {other, theirs} <- held,
+           taken = names -- (names -- theirs),
+           taken != [],
+           do: {other, taken}
+         ) do
+      [] ->
+        :ok
+
+      [{other, taken} | _more] ->
+        {:error, :name_taken, details: %{"names" => taken, "held_by" => other}}
+    end
+  end
+
+  # D-188, rule 3: in a preview, each copy not there yet is put in force as its source's build,
+  # decided as the entry's setter, with the template as its origin; then the service agreements, of
+  # every copy, and those the template gave before for a service not copied now withdrawn. What
+  # each was made of, for the record of the application's deployment.
+  defp copied(%Environment{type: :ephemeral} = environment, caller, copies) do
+    made =
+      for copy <- copies do
+        deployment = if copy.there?, do: nil, else: copy_made(environment, copy)
+
+        %{
+          "service" => copy.service.name,
+          "deployment_id" => deployment && deployment.id,
+          "from_deployment_id" => copy.from.id,
+          "set_by" => copy.setter.id
+        }
+      end
+
+    withdrawn = Copies.agreed(copies, caller, environment)
+    {made, withdrawn}
+  end
+
+  defp copied(%Environment{}, _caller, []), do: {[], []}
+
+  # D-41: a manifest before v10, and a utility service's, publishes no event.
+  defp published(%{offers: %{publishes: publishes}}) when is_list(publishes), do: publishes
+  defp published(_manifest), do: []
+
+  defp copy_made(environment, copy) do
+    setter = Scope.for_person(copy.setter)
+    service = copy.service
+    runtime = copy.parsed.manifest.runtime
+    version = copy.from.manifest_version
+    {:ok, _activation} = Applications.put_version_in_force(setter, version, environment)
+
+    objects = %{
+      application: service.name,
+      environment: environment.name,
+      image: copy.from.image,
+      runtime: runtime,
+      data: nil,
+      seed: seeded(environment),
+      secrets: copy.secrets,
+      # D-175: a utility service publishes and subscribes to no event.
+      publishes: [],
+      subscribes: []
+    }
+
+    recorded(
+      setter,
+      {service, environment, version},
+      Checks.entry_names(service.name, runtime),
+      objects,
+      carried_from: copy.from,
+      from_template_id: environment.template_id
+    )
+  end
+
+  # What the record of the application's deployment says of the copies, where there are any: those
+  # made or kept, and the services whose agreements from the template it withdrew.
+  defp copies_named({[], []}), do: %{}
+
+  defp copies_named({made, withdrawn}),
+    do: %{"copies" => made, "agreements_withdrawn" => withdrawn}
+
+  # D-188, rule 3: the entries skipped and why, and the copies withdrawn, where there are any.
+  defp withdrawn_named(skipped, withdrawn) do
+    %{"copies_skipped" => skipped, @copies_withdrawn => withdrawn}
+    |> Map.reject(fn {_key, value} -> value == [] end)
   end
 
   defp taken(nil), do: :ok
@@ -629,6 +852,21 @@ defmodule Ehos.Deployments do
 
   def egress_details(%{manifest: %{runtime: %EhosYaml{egress: egress}}}),
     do: %{"egress" => for(host <- Checks.sorted_egress(egress), do: "#{host.host}:#{host.port}")}
+
+  @doc """
+  What a record of a deployment or a promotion's approval of `parsed`, once the manifest is read,
+  says of the integration events it publishes and subscribes to (D-41): `"publishes"` and
+  `"subscribes"`, each the events' names, sorted, and each left out when it names none.
+  """
+  @spec events_details(Manifest.parsed()) :: map()
+  def events_details(%{manifest: manifest}) do
+    %{}
+    |> put_names("publishes", Enum.map(published(manifest), & &1.name))
+    |> put_names("subscribes", Enum.map(manifest.subscribes, & &1.name))
+  end
+
+  defp put_names(details, _key, []), do: details
+  defp put_names(details, key, names), do: Map.put(details, key, Enum.sort(names))
 
   @doc """
   The deployment in force of an application in each environment where one is, by the
@@ -799,12 +1037,50 @@ defmodule Ehos.Deployments do
   defdelegate rotate_lagging, to: Rotation
 
   @doc """
+  Gives the role bindings from their template to each ephemeral environment whose version has been
+  in force for longer than `pending_after` milliseconds without them, as the governance
+  plane's own decision (`Scope.governance/0`): the poller's pass finishes what a deployment could
+  not (D-161, rule 3). The wait leaves a deployment being made the time to give them itself. An
+  environment whose first deployment failed in the cluster gets them with its next deployment.
+  Returns the role bindings made.
+  """
+  @spec give_missed_role_bindings(pending_after: non_neg_integer()) ::
+          [Ehos.Authority.RoleBinding.t()]
+  def give_missed_role_bindings(opts) do
+    since =
+      DateTime.add(DateTime.utc_now(), -Keyword.fetch!(opts, :pending_after), :millisecond)
+
+    # Each in turn, so one whose give fails leaves the others theirs, and is given again next pass.
+    for {environment_id, application_id} <- TemplateEntries.awaiting_role_bindings(),
+        Reads.in_force_since?(application_id, environment_id, since),
+        {:ok, bound} <- [missed(environment_id)],
+        binding <- bound,
+        do: binding
+  end
+
+  # A defect in one environment's give is logged, by its kind, and the others are given all the
+  # same: raised, it would stop every pass at that environment, and restart the poller each time.
+  defp missed(environment_id) do
+    given(:role_bindings, environment_id, fn ->
+      TemplateEntries.give_role_bindings(Scope.governance(), environment_id)
+    end)
+  rescue
+    error ->
+      Logger.error(
+        "the role_bindings from a template were not given to #{environment_id}: #{inspect(error.__struct__)}"
+      )
+
+      :not_given
+  end
+
+  @doc """
   Finishes the teardowns the cluster has not caught up with (D-100, D-101), from the
   `EhosDeployment` objects the poller listed: deletes each object, not being deleted, whose spec
   names a deployment of a removed environment, as one the writer wrote after the teardown, or one
   whose deletion was refused; and deletes the resource bindings of removed environments whose
   schema no object names any more, which kept those names reserved while the operator dropped
-  them. Returns what it deleted.
+  them. Deletes too the object of a preview's copy of a utility service that is no longer in force
+  while the preview lives (D-188), unless a newer copy holds its name. Returns what it deleted.
 
   An object is matched by the deployment its spec names, never by its name alone: an environment's
   name comes back once it is removed, and the same application deployed in a new environment of
@@ -950,14 +1226,19 @@ defmodule Ehos.Deployments do
 
   defp claimed(environment, application, [{kind, resource, schema}]) do
     case Resources.claim(environment, application, kind, resource, schema) do
-      {:ok, _binding} ->
+      {:ok, binding} ->
         # D-100: an ephemeral environment's data is dropped when its deployment goes; one made
-        # before D-98, which nothing takes down, keeps its own.
+        # before D-98, which nothing takes down, keeps its own. D-170: and whether an earlier
+        # deployment had it ready.
         {:ok,
          %{
            resource: resource.name,
            schema: schema,
-           reclaim: environment.type == :ephemeral and not is_nil(environment.application_id)
+           reclaim: environment.type == :ephemeral and not is_nil(environment.application_id),
+           ready: not is_nil(binding.data_ready_at),
+           # D-196: where the register says the data is, which the operator acts at alone, read
+           # after the claim: the register refuses a list that moves a bound resource.
+           location: Resources.location(resource.name)
          }}
 
       {:error, {:schema_taken, schema}} ->
@@ -965,6 +1246,13 @@ defmodule Ehos.Deployments do
 
       {:error, :moved} ->
         {:error, :binding_moved}
+
+      # #1691: the chart stopped listing it since the need was resolved.
+      {:error, {:not_listed, unlisted}} ->
+        {:error, :unbound,
+         details: %{
+           "needs" => ["needs.database: " <> Checks.not_listed(unlisted, environment.name)]
+         }}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:error, changeset}
@@ -1013,10 +1301,14 @@ defmodule Ehos.Deployments do
         # D-146: and its build, which a promotion carries to production.
         build_id: built_from(from, build),
         deployed_by_id: Scope.acting_person(scope).id,
-        deployed_through_id: scope.deployment_identity && scope.deployment_identity.id
+        deployed_through_id: scope.deployment_identity && scope.deployment_identity.id,
+        # D-188: a utility service's copy in a preview keeps the template that named it.
+        from_template_id: Keyword.get(opts, :from_template_id)
       })
 
     :ok = documents(deployment, from, build, graph)
+    # D-149: the database sessions there end first, under the lock opening one takes.
+    :ok = DataAccess.end_for_deployment(scope, application.id, environment.id, deployment.id)
     deployment
   end
 
@@ -1127,6 +1419,18 @@ defmodule Ehos.Deployments do
   defdelegate landscape_environment(scope, name), to: Reads
 
   @doc """
+  The integration events in force in the environment named `name` (D-41): for each application
+  `scope` may see there by D-98's rule, the events its version in force publishes and those of
+  other applications it subscribes to, as `Ehos.Applications.events_in_force/2` gives them. The
+  environment is found, or refused, as `landscape_environment/2` finds it. Nothing is recorded
+  when it is read.
+  """
+  @spec events_in_force(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t(), [Applications.events_in_force()]}
+          | {:error, :not_found | :forbidden}
+  defdelegate events_in_force(scope, name), to: Reads
+
+  @doc """
   The deployment `id` of the application named `name`, for drawing the graph documents it carried
   (D-134, #890), with its application and environment, and the application's latest `active`
   deployment there when that is another, later one; for whoever may see the application there by
@@ -1163,6 +1467,40 @@ defmodule Ehos.Deployments do
   """
   @spec listed_landscapes(Scope.t() | nil) :: {:ok, [Environment.t()]} | {:error, :forbidden}
   defdelegate listed_landscapes(scope), to: Reads
+
+  @doc """
+  Why `deployment`, still activating, waits for its data on a database outside the installation,
+  as the operator says it in its object's `DataReady` condition (D-170): `%{reason:, message:}`,
+  or nil when its data is ready, it is not activating, or its object cannot be read now. A reason
+  from before the operator looked at the data, such as its environment not being ready, is the
+  `DataReady` condition's too.
+  `binding` is the application's binding there that a deployment used (`Ehos.Resources.used_binding/3`):
+  the cluster is read only when it is on a database outside the installation.
+  """
+  @spec waiting(
+          Deployment.t(),
+          Application.t(),
+          Environment.t(),
+          Ehos.Resources.Binding.t() | nil
+        ) ::
+          %{reason: String.t(), message: String.t()} | nil
+  def waiting(
+        %Deployment{state: :activating},
+        %Application{} = application,
+        %Environment{} = environment,
+        %{resource: %{provider: "external"}}
+      ) do
+    case Cluster.current().deployment_data_ready(Cluster.name(application.name, environment.name)) do
+      {:ok, %{"status" => "False", "reason" => reason, "message" => message}}
+      when is_binary(reason) and is_binary(message) ->
+        %{reason: reason, message: message}
+
+      _ready_or_unread ->
+        nil
+    end
+  end
+
+  def waiting(_deployment, _application, _environment, _binding), do: nil
 
   @doc """
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`
@@ -1346,7 +1684,28 @@ defmodule Ehos.Deployments do
           no_active_deployment: [String.t()],
           no_documents: [String.t()],
           unread_versions: [%{application: String.t(), versions: [pos_integer()]}],
-          hidden_applications: non_neg_integer()
+          hidden_applications: non_neg_integer(),
+          events: [landscape_events()]
+        }
+
+  @typedoc """
+  The events of one publisher the reader may see there, in a landscape (D-41): each of its names,
+  `:in_force` with its fields (`"name: type"`) and `idempotent_on`, or `:declared` by its
+  documents alone, with neither; its readers the reader may see, `:granted` or `:declared`; and
+  how many applications the reader may not see are granted it.
+  """
+  @type landscape_events :: %{
+          application: String.t(),
+          publications: [
+            %{
+              name: String.t(),
+              state: :in_force | :declared,
+              fields: [String.t()] | nil,
+              idempotent_on: [String.t()] | nil,
+              readers: [%{application: String.t(), state: :granted | :declared}],
+              hidden_readers: non_neg_integer()
+            }
+          ]
         }
 
   @doc """
@@ -1363,7 +1722,10 @@ defmodule Ehos.Deployments do
   read, in `unread_versions` with that version, as is one drawn from documents of another version.
   The applications with an `active` deployment there that `scope` may not see are counted, and not
   named (D-137): those D-98 lets the environment hold, so in an ephemeral environment only its own
-  application. The documents are `Ehos.Landscape`'s (D-134). Nothing is recorded.
+  application. The documents are `Ehos.Landscape`'s (D-134). `events` says, for each publisher
+  `scope` may see there, which of its events are in force and which only declared, and who reads
+  each (D-41, D-137 as D-41 amends it): the readers `scope` may see by name, also one with no box,
+  and a count of the granted readers it may not see. Nothing is recorded.
   """
   @spec landscape_of_environment(
           Scope.t() | nil | {:held, [Authority.scope()]},

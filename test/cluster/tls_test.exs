@@ -46,7 +46,7 @@ defmodule Ehos.Cluster.TlsTest do
     without_ca = curl_pod(namespace, "without-ca", [@jwks])
 
     traefik =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         "ehos-ingress",
         "get",
@@ -225,7 +225,7 @@ defmodule Ehos.Cluster.TlsTest do
       # EHOS's, which it will not, but the HSTS middleware addresses made before 0.17.0 name until
       # the operator renames it (until D-117's step 5).
       route =
-        kubectl!([
+        kubectl_stdout!([
           "-n",
           "ehos-ingress",
           "get",
@@ -238,7 +238,7 @@ defmodule Ehos.Cluster.TlsTest do
 
       assert route["spec"]["tls"] == %{"passthrough" => true}
 
-      assert kubectl!([
+      assert kubectl_stdout!([
                "-n",
                namespace(),
                "get",
@@ -249,7 +249,7 @@ defmodule Ehos.Cluster.TlsTest do
              |> String.split("\n", trim: true) ==
                ["middleware.traefik.io/ehos-application-hsts"]
 
-      ingresses = kubectl!(["get", "ingress", "-A", "-o", "json"]) |> Jason.decode!()
+      ingresses = kubectl_stdout!(["get", "ingress", "-A", "-o", "json"]) |> Jason.decode!()
 
       refute Enum.any?(ingresses["items"], fn ingress ->
                Enum.any?(
@@ -373,7 +373,10 @@ defmodule Ehos.Cluster.TlsTest do
             "image" => @curl,
             # curl resolves `*.localhost` to loopback itself, without asking DNS (RFC 6761), so
             # the name is resolved first by the pod's system resolver, as an application's runtime
-            # resolves it, and curl is sent to that address under the name.
+            # resolves it, and curl is sent to that address under the name. curl's errors go to
+            # stdout too: the log interleaves stdout and stderr in the order the container runtime
+            # read them, and one stream keeps the order they were written in, the `resolved` line
+            # first (#1753).
             "command" => [
               "sh",
               "-c",
@@ -382,7 +385,7 @@ defmodule Ehos.Cluster.TlsTest do
               echo "resolved $ip"
               exec curl --silent --show-error --fail --max-time 10 \
                 --connect-to "ehos.localhost:443:$ip:443" \
-                --connect-to "ehos.localhost:80:$ip:80" "$@"
+                --connect-to "ehos.localhost:80:$ip:80" "$@" 2>&1
               """,
               "probe" | args
             ],
@@ -418,8 +421,9 @@ defmodule Ehos.Cluster.TlsTest do
       "--timeout=2m"
     ])
 
+    # Without kubectl's own warnings, which String.to_integer/1 below would not parse.
     status =
-      kubectl!([
+      kubectl_stdout!([
         "-n",
         namespace,
         "get",
@@ -429,7 +433,8 @@ defmodule Ehos.Cluster.TlsTest do
         "jsonpath={.status.containerStatuses[0].state.terminated.exitCode}"
       ])
 
-    logs = kubectl!(["-n", namespace, "logs", pod])
+    # Without kubectl's own warnings, which would come before the pod's first line.
+    logs = kubectl_stdout!(["-n", namespace, "logs", pod])
 
     case String.split(logs, "\n", parts: 2) do
       [resolved, output] -> {String.to_integer(status), resolved, output}

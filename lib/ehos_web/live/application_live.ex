@@ -36,12 +36,18 @@ defmodule EhosWeb.ApplicationLive do
 
   An environment's tab also lists the other applications whose pages ask, by their deployment in
   force there, for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for
-  a holder of `ehos.application.deploy` there.
+  a holder of `ehos.application.deploy` there. A utility service's tab lists the applications that
+  ask to call it there, with "Agree" and "Withdraw" for the same holder; an application's lists
+  the utility services it asks to call there, and whether a service agreement holds (D-175).
+
+  An environment's tab lists the data sessions open there (D-116): every one for whoever manages
+  role bindings there, their own for a person who may open one, as `Ehos.DataAccess.list/3`
+  decides, each with "End data session"; anyone else sees no such section.
 
   This module reads, decides and moves between tabs; each tab's part is shown by its own module
   beside it: `EhosWeb.ApplicationLive.Builds`, `EhosWeb.ApplicationLive.Roles`,
-  `EhosWeb.ApplicationLive.Environment`, `EhosWeb.ApplicationLive.Secrets` and
-  `EhosWeb.ApplicationLive.TemplateEntries`.
+  `EhosWeb.ApplicationLive.Environment`, `EhosWeb.ApplicationLive.Secrets`,
+  `EhosWeb.ApplicationLive.ServiceAgreements` and `EhosWeb.ApplicationLive.TemplateEntries`.
   """
 
   use EhosWeb, :live_view
@@ -51,21 +57,29 @@ defmodule EhosWeb.ApplicationLive do
     scope: :within_application
 
   import EhosWeb.ApplicationLive.Builds
+  import EhosWeb.DataSessionComponents
   import EhosWeb.ApplicationLive.Environment
   import EhosWeb.ApplicationLive.Roles
   import EhosWeb.ApplicationLive.Secrets
   import EhosWeb.ApplicationLive.TemplateEntries
+  import EhosWeb.ApplicationLive.ServiceEntries
 
+  alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Builds
+  alias Ehos.DataAccess
   alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
   alias Ehos.People.Agreements, as: PeopleAgreements
+  alias Ehos.Principals
   alias Ehos.Secrets
+  alias Ehos.Services.Agreements, as: ServiceAgreements
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
+  alias EhosWeb.ApplicationLive.Format
+  alias EhosWeb.ApplicationLive.ServiceAgreements, as: ServiceAgreementsView
   alias EhosWeb.EnvironmentRemoval
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
@@ -78,8 +92,12 @@ defmodule EhosWeb.ApplicationLive do
       <.header>
         {@application.name}
         <:subtitle>
-          This page shows the roles of the application in each environment, and what is deployed
-          there.
+          <span id="application-kind" class="block">{Format.kind(@application.kind)}</span>
+          {if @application.kind == :service,
+            do:
+              "This page shows the versions of the utility service, and what is deployed in each environment.",
+            else:
+              "This page shows the roles of the application in each environment, and what is deployed there."}
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>
@@ -126,7 +144,7 @@ defmodule EhosWeb.ApplicationLive do
           patch={~p"/applications/#{@application.name}?#{[tab: "roles"]}"}
           active={@tab == :versions}
         >
-          Roles
+          {if @application.kind == :service, do: "Versions", else: "Roles"}
         </.tab>
         <%!-- #767: the application's secrets for ephemeral environments, for whoever manages them;
              D-161: what each environment template gives them, for whoever may set it. --%>
@@ -186,6 +204,7 @@ defmodule EhosWeb.ApplicationLive do
         streams={@streams}
         deploy?={@deploy?}
         graph?={@graph?}
+        waiting={@waiting}
       />
 
       <.sign_in_requests
@@ -225,6 +244,63 @@ defmodule EhosWeb.ApplicationLive do
         request={@mail}
       />
 
+      <%!-- D-175: a utility service's callers, or the utility services an application calls. --%>
+      <ServiceAgreementsView.callers
+        :if={is_nil(@setting) and is_binary(@tab) and @application.kind == :service}
+        application={@application}
+        environment={@environment}
+        requests={@service_agreements}
+        deploy?={@deploy?}
+      />
+
+      <ServiceAgreementsView.services
+        :if={
+          is_nil(@setting) and is_binary(@tab) and @application.kind == :application and
+            @service_agreements != []
+        }
+        application={@application}
+        environment={@environment}
+        requests={@service_agreements}
+        approve?={@approve?}
+      />
+
+      <.section
+        :if={is_nil(@setting) and is_binary(@tab) and is_list(@data_sessions)}
+        id="data-sessions"
+        title="Data sessions"
+      >
+        <:description>
+          <%= if @data_every? do %>
+            These people have a data session open on the database of {@application.name} in {@environment.name}. A data session gives one person a database role of their own until it ends. If you end a session here, EHOS takes away the access of its database role to the data and closes its connections.
+          <% else %>
+            These are your own data sessions open on the database of {@application.name} in {@environment.name}. A person who manages role bindings here sees the data sessions of every person.
+          <% end %>
+        </:description>
+
+        <.notice :if={@data_outside} id="data-sessions-outside">
+          The database of {@application.name} in {@environment.name} is outside the installation.
+          EHOS opens no data session there. The administrator of that database gives a person a
+          way in through its provider, as a member of {@data_outside}_read or {@data_outside}_write.
+        </.notice>
+
+        <.data_sessions
+          :if={is_nil(@data_outside)}
+          id="data-sessions-list"
+          sessions={@data_sessions}
+          people={@data_people}
+          viewer_id={@current_scope.person.id}
+        >
+          <:empty>
+            <span :if={@data_every?} id="no-data-sessions">
+              No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open.
+            </span>
+            <span :if={not @data_every?} id="no-data-sessions">
+              You have no open data session here. Your data session shows here from when you open it until it ends.
+            </span>
+          </:empty>
+        </.data_sessions>
+      </.section>
+
       <.default_form
         :if={@setting == :default and is_list(@defaults)}
         application={@application}
@@ -246,6 +322,15 @@ defmodule EhosWeb.ApplicationLive do
         people={@entry_people}
         roles={@entry_roles}
         form={@entry_form}
+      />
+
+      <.service_entries
+        :if={@tab == :defaults and is_nil(@setting) and @service_entries}
+        application={@application}
+        entries={@service_entries}
+        templates={@service_entry_templates}
+        sources={@service_entry_sources}
+        form={@service_entry_form}
       />
 
       <.builds
@@ -333,20 +418,26 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:environment, nil)
      |> assign(:history, nil)
+     |> assign(:waiting, nil)
      |> assign(:graph?, false)
      |> assign(:description, nil)
      |> assign(:deploy?, false)
+     |> assign(:approve?, false)
      |> assign(:sign_in, [])
      |> assign(:people, nil)
      |> assign(:mail, nil)
+     |> assign(:service_agreements, [])
      |> assign(:secrets, nil)
      |> assign(:secrets_manage?, false)
+     |> assign(data_sessions: nil, data_people: %{}, data_every?: false, data_outside: nil)
+     |> assign(:data_binding, nil)
      |> assign(:secret_form, empty_secret_form())
      |> assign(:default_form, empty_default_form())
      |> assign(:setting, nil)
      |> assign(:gathered, nil)
      |> assign_defaults()
      |> assign_entries_settable()
+     |> assign_service_entries_readable()
      |> assign(:logs?, false)
      |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
@@ -458,8 +549,14 @@ defmodule EhosWeb.ApplicationLive do
   defp defaults_tab(socket, params) do
     socket =
       case socket.assigns.gathered do
-        :defaults -> assign(socket, :gathered, nil)
-        _other -> gathering(socket, &(&1 |> assign_defaults() |> assign_entries()))
+        :defaults ->
+          assign(socket, :gathered, nil)
+
+        _other ->
+          gathering(
+            socket,
+            &(&1 |> assign_defaults() |> assign_entries() |> assign_service_entries())
+          )
       end
 
     # Read again, they may no longer be the person's to manage.
@@ -482,10 +579,14 @@ defmodule EhosWeb.ApplicationLive do
 
   defp tab_still_theirs(socket), do: socket
 
-  # Whether the reader may manage the application's secret defaults or set what an environment
-  # template gives it.
-  defp templates_tab?(%{defaults: defaults, entries_settable?: entries_settable?}),
-    do: is_list(defaults) or entries_settable?
+  # Whether the reader may manage the application's secret defaults, set what an environment
+  # template gives it, or read the service entries that name it or copy services for it (D-188).
+  defp templates_tab?(%{
+         defaults: defaults,
+         entries_settable?: entries_settable?,
+         service_entries?: service_entries?
+       }),
+       do: is_list(defaults) or entries_settable? or service_entries?
 
   # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
   # goes to the page's own address.
@@ -617,18 +718,36 @@ defmodule EhosWeb.ApplicationLive do
     with {:ok, history} <- Deployments.history(scope, application, environment),
          {:ok, sign_in} <- Agreements.requests(scope, application, environment),
          {:ok, people} <- PeopleAgreements.status(scope, application, environment),
-         {:ok, mail} <- MailAgreements.status(scope, application, environment) do
+         {:ok, mail} <- MailAgreements.status(scope, application, environment),
+         {:ok, services} <- ServiceAgreements.requests(scope, application, environment) do
       socket
       |> assign(:sign_in, sign_in)
       |> assign(:people, people)
       |> assign(:mail, mail)
+      |> assign(:service_agreements, services)
       |> assign_secrets(application, environment)
+      |> assign(:data_binding, Ehos.Resources.used_binding(environment, application, "postgres"))
+      |> assign_data_sessions(application, environment)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
       # D-93: its logs, for whoever may read them there.
       |> assign(:logs?, Telemetry.readable?(scope, application, environment))
       # The list is streamed, and only the rest is kept.
       |> assign(:history, Map.delete(history, :before))
+      # D-170: why the deployment in force waits for its data on a database outside.
+      |> then(
+        &assign(
+          &1,
+          :waiting,
+          history.in_force &&
+            Deployments.waiting(
+              history.in_force.deployment,
+              application,
+              environment,
+              &1.assigns.data_binding
+            )
+        )
+      )
       # D-134: whether the deployment in force carried graph documents to draw.
       |> assign(
         :graph?,
@@ -641,6 +760,15 @@ defmodule EhosWeb.ApplicationLive do
         Authority.allowed?(
           scope.person,
           "ehos.application.deploy",
+          {:application, application.id, environment.id}
+        )
+      )
+      # D-175: who may agree for the application's side to a utility service's hosts.
+      |> assign(
+        :approve?,
+        Authority.allowed?(
+          scope.person,
+          "ehos.release.approve",
           {:application, application.id, environment.id}
         )
       )
@@ -674,6 +802,10 @@ defmodule EhosWeb.ApplicationLive do
   def guard_secret_event(socket, handle) do
     handle.()
   rescue
+    # #1593: refused before anything was set; the page says why rather than crashing on it.
+    refused in Ehos.Audit.NewerDatabase ->
+      {:noreply, put_flash(socket, :error, Exception.message(refused))}
+
     exception ->
       Secrets.log_crash("A secret's form failed", exception, __STACKTRACE__)
       {:noreply, put_flash(socket, :error, @form_failed)}
@@ -815,12 +947,15 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # A binding removed since the tab opened is handled as open_tab/2 handles it.
+  # A binding removed since the tab opened is handled as open_tab/2 handles it. Another
+  # application's deployment there also changes who asks to call a utility service (D-175).
   defp sign_in_again(socket, environment) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Agreements.requests(scope, application, environment) do
-      {:ok, sign_in} -> assign(socket, :sign_in, sign_in)
+    with {:ok, sign_in} <- Agreements.requests(scope, application, environment),
+         {:ok, services} <- ServiceAgreements.requests(scope, application, environment) do
+      socket |> assign(:sign_in, sign_in) |> assign(:service_agreements, services)
+    else
       {:error, :forbidden} -> open_tab(socket, environment)
     end
   end
@@ -902,6 +1037,125 @@ defmodule EhosWeb.ApplicationLive do
   def handle_event(action, _params, socket) when action in ["agree", "withdraw"],
     do: {:noreply, socket}
 
+  # D-175: on a utility service's tab, an event can name any caller, or none; the decision checks
+  # it and records a refusal.
+  def handle_event(action, params, %{assigns: %{environment: %{} = environment}} = socket)
+      when action in ["agree_caller", "withdraw_caller"] do
+    %{current_scope: scope, application: service} = socket.assigns
+    name = if is_map(params) and is_binary(params["caller"]), do: params["caller"], else: ""
+    caller = Applications.get_application_by_name(name)
+    caller_id = (caller && caller.id) || name
+
+    decided =
+      case action do
+        "agree_caller" ->
+          ServiceAgreements.agree(scope, service.id, caller_id, environment.id)
+
+        "withdraw_caller" ->
+          ServiceAgreements.withdraw(scope, service.id, caller_id, environment.id)
+      end
+
+    said = %{name: name}
+
+    socket =
+      case decided do
+        {:ok, _agreement} ->
+          put_flash(
+            socket,
+            :info,
+            ServiceAgreementsView.agreed(
+              String.trim_trailing(action, "_caller"),
+              service,
+              said,
+              environment
+            )
+          )
+
+        {:error, reason} ->
+          put_flash(
+            socket,
+            :error,
+            ServiceAgreementsView.refusal(reason, service, said, environment)
+          )
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event(action, _params, socket) when action in ["agree_caller", "withdraw_caller"],
+    do: {:noreply, socket}
+
+  # D-175: on an application's tab, the application's side of a service agreement for a utility
+  # service that names hosts. An event can name any service, or none; the decision checks it and
+  # records a refusal.
+  def handle_event(action, params, %{assigns: %{environment: %{} = environment}} = socket)
+      when action in ["agree_side", "withdraw_side"] do
+    %{current_scope: scope, application: caller} = socket.assigns
+    name = if is_map(params) and is_binary(params["service"]), do: params["service"], else: ""
+    service = Applications.get_application_by_name(name)
+    service_id = (service && service.id) || name
+
+    decided =
+      case action do
+        "agree_side" ->
+          ServiceAgreements.agree_for_application(
+            scope,
+            service_id,
+            caller.id,
+            environment.id,
+            shown_hosts(params)
+          )
+
+        "withdraw_side" ->
+          ServiceAgreements.withdraw_for_application(scope, service_id, caller.id, environment.id)
+      end
+
+    said = %{name: name}
+    verb = String.trim_trailing(action, "_side")
+
+    socket =
+      case decided do
+        {:ok, _agreement} ->
+          put_flash(
+            socket,
+            :info,
+            ServiceAgreementsView.side_agreed(verb, said, caller, environment)
+          )
+
+        {:error, reason} ->
+          put_flash(
+            socket,
+            :error,
+            ServiceAgreementsView.side_refusal(reason, said, caller, environment)
+          )
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event(action, _params, socket) when action in ["agree_side", "withdraw_side"],
+    do: {:noreply, socket}
+
+  # D-116: the event can name any session, or none; ending it decides, as the API's does, and
+  # records a refusal.
+  def handle_event(
+        "end_data_session",
+        %{} = params,
+        %{assigns: %{environment: %{} = environment}} = socket
+      ) do
+    scope = socket.assigns.current_scope
+
+    socket =
+      case DataAccess.end_session(scope, params["id"]) do
+        {:ok, session} -> put_flash(socket, :info, ended(session, scope))
+        {:error, reason} -> put_flash(socket, :error, refused(reason))
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event("end_data_session", _params, socket), do: {:noreply, socket}
+
   # D-99: the value goes to OpenBao and is kept in no assign: the form is emptied whatever happens.
   def handle_event("set_secret", params, %{assigns: %{environment: %{} = environment}} = socket),
     do: guard_secret_event(socket, fn -> set_secret_event(params, environment, socket) end)
@@ -956,7 +1210,17 @@ defmodule EhosWeb.ApplicationLive do
            ],
       do:
         {:noreply,
-         socket |> entry_event(event, params) |> assign_defaults() |> tab_still_theirs()}
+         socket
+         |> entry_event(event, params)
+         |> assign_defaults()
+         |> assign_service_entries()
+         |> tab_still_theirs()}
+
+  # D-188, D-190: a utility service's entries on environment templates, set and removed by whoever
+  # may deploy it.
+  def handle_event(event, params, socket)
+      when event in ["set_service_entry", "remove_service_entry"],
+      do: {:noreply, socket |> service_entry_event(event, params) |> tab_still_theirs()}
 
   def handle_event("delete_default", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns
@@ -981,4 +1245,32 @@ defmodule EhosWeb.ApplicationLive do
 
     {:noreply, assign_defaults(socket)}
   end
+
+  # D-175: the hosts the page showed the person, which the decision holds to the hosts in force.
+  defp shown_hosts(%{"hosts" => hosts}) when is_binary(hosts),
+    do: String.split(hosts, ",", trim: true)
+
+  defp shown_hosts(_params), do: []
+
+  # D-116: the open data sessions there, as the API lists them, for whoever may list them; the
+  # section is not shown to anyone else, and asking whether they may records nothing.
+  defp assign_data_sessions(socket, application, environment) do
+    case DataAccess.open_sessions(socket.assigns.current_scope, application, environment) do
+      {whose, sessions} ->
+        assign(socket,
+          data_outside: outside_schema(socket.assigns.data_binding),
+          data_sessions: sessions,
+          data_people: Principals.labels(Enum.map(sessions, & &1.person_id)),
+          data_every?: whose == :every
+        )
+
+      :none ->
+        assign(socket, data_sessions: nil, data_people: %{}, data_every?: false)
+    end
+  end
+
+  # D-170: the schema whose groups a person asks for, where the application's database there, as a
+  # deployment used it, is outside the installation; nil where it is not, or where it has none.
+  defp outside_schema(%{resource: %{provider: "external"}, schema: schema}), do: schema
+  defp outside_schema(_instance_or_none), do: nil
 end

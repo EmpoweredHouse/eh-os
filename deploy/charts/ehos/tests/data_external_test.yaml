@@ -1,0 +1,418 @@
+suite: data resources outside the installation
+templates:
+  - templates/data.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-170: the namespace holds the managing role's Secret, and denies everything; nothing of an
+  # instance's is made for a database outside the installation.
+  - it: makes ehos-data with its deny-everything rule and the operator's Role, and nothing of an instance's, for a database outside
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - &billing
+          name: billing
+          version: 17
+          host: billing-db.example.com
+          database: apps
+          ca: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfake
+            -----END CERTIFICATE-----
+          addressRanges: ["10.20.0.0/24", "10.20.16.0/20"]
+          managingRoleSecret: billing-managing-role
+          administratorRole: alice@example.com
+    asserts:
+      - hasDocuments:
+          count: 4
+      - containsDocument:
+          kind: Namespace
+          apiVersion: v1
+          name: ehos-data
+          any: true
+      - containsDocument:
+          kind: NetworkPolicy
+          apiVersion: networking.k8s.io/v1
+          name: ehos-data-default-deny
+          namespace: ehos-data
+          any: true
+
+  # #1820: ehos-data and the operator's Role there are kept when neither list has an entry, for an
+  # instance taken out of the list, whose Cluster and sessions' roles stay.
+  - it: keeps ehos-data, its deny-everything rule and the operator's Role when neither list has an entry
+    set:
+      dataResources.postgres: []
+      dataResources.external: []
+    asserts:
+      - hasDocuments:
+          count: 4
+
+  # #1773: the list needs no development flag. A value that an earlier release took, and that an
+  # installation still holds, changes nothing.
+  - it: takes the list whatever the former development flag says
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: false
+      dataResources.external:
+        - *billing
+    asserts:
+      - hasDocuments:
+          count: 4
+
+  - it: takes the list with the former development flag that an installation still holds
+    set:
+      dataResources.postgres: []
+      dataResources.externalUnderDevelopment: true
+      dataResources.external:
+        - *billing
+    asserts:
+      - hasDocuments:
+          count: 4
+
+  - it: refuses one name in both lists
+    set:
+      dataResources.postgres:
+        - name: billing
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+      dataResources.external:
+        - *billing
+    asserts:
+      - failedTemplate:
+          errorPattern: '"billing" is also in dataResources.postgres'
+
+  - it: refuses one name twice in the list
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - *billing
+        - name: billing
+          version: 17
+          host: other.example.com
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----"
+          addressRanges: ["10.30.0.0/24"]
+          managingRoleSecret: other
+    asserts:
+      - failedTemplate:
+          errorPattern: '"billing" is listed twice'
+
+  # D-187: two entries' checks would take the same groups back from each other's administrator.
+  - it: refuses two entries for one database
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - *billing
+        - <<: *billing
+          name: billing-reports
+          administratorRole: reports_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing-reports: .* is also billing's database; list a database once"
+
+  # #1774: a name and the same name with its trailing dot reach one server.
+  - it: refuses two entries for one database whose hosts differ by a trailing dot
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - *billing
+        - <<: *billing
+          name: billing-reports
+          host: billing-db.example.com.
+          administratorRole: reports_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing-reports: .* is also billing's database; list a database once"
+
+  - it: refuses a version before 16
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          version: 15
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: version must be 16 or later"
+
+  - it: refuses an address for the host
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          host: 10.20.0.5
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: host must be a lowercase DNS name"
+
+  # #1774: Cloud SQL's certificate names the instance with a trailing dot, and TLS matches only that.
+  - it: takes a host with one trailing dot, as a certificate may write it
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          host: a1bb33a926af.3b4b5hiwzwbtj.us-east1.sql.goog.
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: refuses a host with two trailing dots
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          host: billing-db.example.com..
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: host must be a lowercase DNS name"
+
+  - it: refuses a port past 65535
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          port: 70000
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: port must be from 1 to 65535"
+
+  - it: refuses a database PostgreSQL would need quoted
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          database: Apps
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: database must be a lowercase PostgreSQL name"
+
+  - it: refuses a ca with no certificate
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          ca: not a certificate
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: ca must hold one or more certificates in PEM"
+
+  - it: refuses a ca with a private key
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          ca: "-----BEGIN CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----"
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: ca holds a private key"
+
+  - it: refuses a database with no address range
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "billing: addressRanges must list the IPv4 ranges"
+
+  - it: refuses a range that is not IPv4
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: ["fd00::/64"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'addressRanges: "fd00::/64" is not an IPv4 range'
+
+  - it: refuses a range in the link-local range
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: ["169.254.169.0/24"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "169.254.169.0/24 is in the link-local range"
+
+  - it: refuses a loopback range
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: ["127.0.0.0/24"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "127.0.0.0/24 is loopback"
+
+  - it: refuses a range wider than /20
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: ["10.0.0.0/19"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "10.0.0.0/19 is wider than /20"
+
+  # Admission compares an environment's rule with the listed range as text.
+  - it: refuses a range with address bits after its prefix, and names the range to write
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: ["10.20.17.5/20"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "10.20.17.5/20 has address bits after its prefix; write it as 10.20.16.0/20"
+
+  - it: refuses one range twice
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          addressRanges: ["10.20.0.0/24", "10.20.0.0/24"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "addressRanges lists 10.20.0.0/24 twice"
+
+  - it: refuses a managing role's Secret under ehos-role-
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: ehos-role-billing
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not start with ehos-role- or ehos-sessions-"
+
+  - it: refuses a managing role's Secret under ehos-sessions-
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: ehos-sessions-billing
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not start with ehos-role- or ehos-sessions-"
+
+  - it: refuses an administrator's role that starts with ehos_
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          administratorRole: ehos_admin
+    asserts:
+      - failedTemplate:
+          errorPattern: "administratorRole must not start with ehos_ or pg_, nor be public"
+
+  - it: refuses an administrator's role PostgreSQL could not name unquoted safely
+    set:
+      dataResources.postgres: []
+      dataResources.external:
+        - <<: *billing
+          administratorRole: "alice; DROP"
+    asserts:
+      - failedTemplate:
+          errorPattern: "administratorRole must be a role's name of at most 63 characters"
+
+  # #1637: an instance taken out of dataResources.postgres keeps its Cluster and its Secrets in
+  # ehos-data, so the name of an instance listed now is not enough.
+  - it: refuses a managing role's Secret named as CloudNativePG names an instance's own
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: removed-superuser
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser, -app, -replication, -ca, -server, -pull-secret or -pooler, which CloudNativePG gives the Secrets of an instance, one taken out of the list included"
+
+  - it: refuses a managing role's Secret that ends with -app
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-app
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -replication
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-replication
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -ca
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-ca
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -server
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-server
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -pull-secret
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-pull-secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  - it: refuses a managing role's Secret that ends with -pooler
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: old-pooler
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not end with -superuser"
+
+  # ehosctl names the Secret after the entry, and no instance's name starts with ehos-.
+  - it: takes the Secret ehosctl names for an entry whose name has one of CloudNativePG's endings
+    set:
+      dataResources.external:
+        - <<: *billing
+          name: orders-app
+          managingRoleSecret: ehos-external-orders-app
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: takes a managing role's Secret whose name only holds one of CloudNativePG's endings
+    set:
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: billing-app-manager
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: refuses a managing role's Secret that names an instance's own Secrets
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
+      dataResources.external:
+        - <<: *billing
+          managingRoleSecret: shared-manager
+    asserts:
+      - failedTemplate:
+          errorPattern: "managingRoleSecret must not start with shared-, which names the Secrets of the instance shared"

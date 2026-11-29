@@ -21,9 +21,10 @@ defmodule Ehos.ClusterRelease do
 
   @typedoc """
   What an upgrade or a rollback waits for: `:ready` waits for every object, custom resources
-  included, as `--wait` does; `:workloads` for the workloads alone, as `--wait=legacy` does.
+  included, as `--wait` does; `:workloads` for the workloads alone, as `--wait=legacy` does;
+  `:none` for nothing, for an upgrade whose objects may not all become ready.
   """
-  @type wait :: :ready | :workloads
+  @type wait :: :ready | :workloads | :none
 
   @doc "The kube context of the test cluster."
   @spec context() :: String.t()
@@ -80,7 +81,8 @@ defmodule Ehos.ClusterRelease do
   @spec upgrade([String.t()], keyword()) :: :ok | {:error, String.t()}
   def upgrade(values, opts \\ []) do
     case helm(
-           ["upgrade", "ehos", @chart, "--reuse-values", wait(opts), "--timeout", "10m"] ++ values
+           ["upgrade", "ehos", @chart, "--reuse-values"] ++
+             wait(opts) ++ ["--timeout", "10m"] ++ values
          ) do
       {_output, 0} -> :ok
       {output, status} -> {:error, "helm upgrade exited #{status}:\n#{output}"}
@@ -102,13 +104,14 @@ defmodule Ehos.ClusterRelease do
   """
   @spec rollback(pos_integer(), keyword()) :: {String.t(), non_neg_integer()}
   def rollback(revision, opts \\ []) do
-    helm(["rollback", "ehos", to_string(revision), wait(opts), "--timeout", "10m"])
+    helm(["rollback", "ehos", to_string(revision)] ++ wait(opts) ++ ["--timeout", "10m"])
   end
 
   defp wait(opts) do
     case Keyword.get(opts, :wait, :ready) do
-      :ready -> "--wait"
-      :workloads -> "--wait=legacy"
+      :ready -> ["--wait"]
+      :workloads -> ["--wait=legacy"]
+      :none -> []
     end
   end
 end

@@ -11,8 +11,9 @@ defmodule Ehos.Applications.Manifest do
   1. the lists that are sets of declarations are sorted by name, and so are the strings in a
      role's capabilities and grant rule and a capability's principals. In v2 they are under
      `offers`, `serves` is sorted by name too, `needs.egress` by host and port,
-     `needs.mail.reply_domains` by name, and `migrate` keeps its order, since it is a command and
-     its arguments;
+     `needs.mail.reply_domains` by name, `offers.publishes` and `needs.subscribes` by name, with a
+     publication's fields by name and a subscription's consumers sorted, and `migrate` keeps its
+     order, since it is a command and its arguments;
   2. the result is serialised with RFC 8785;
   3. the manifest digest is `sha256:` and the lowercase hex SHA-256 of those bytes;
   4. the authority digest is the same of the authority form (`authority_form/1`), which is built
@@ -25,6 +26,7 @@ defmodule Ehos.Applications.Manifest do
 
   import Ecto.Changeset
 
+  alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.Egress
   alias Ehos.Applications.Manifest.{Capability, Contract, Engine, Offers, Role, Strict, V2}
 
@@ -136,12 +138,12 @@ defmodule Ehos.Applications.Manifest do
   defp validate(%{"schema" => schema} = params) when schema in @v2_schemas do
     changeset = V2.changeset(params)
 
-    case {apply_action(changeset, :parse), V2.read_runtime(params)} do
-      {{:ok, manifest}, {:ok, runtime}} ->
-        {:ok, V2.put_runtime(manifest, params, runtime)}
+    case {apply_action(changeset, :parse), V2.read_runtime(params), V2.read_subscribes(params)} do
+      {{:ok, manifest}, {:ok, runtime}, {:ok, subscribes}} ->
+        {:ok, manifest |> V2.put_runtime(params, runtime) |> V2.put_subscribes(subscribes)}
 
-      {applied, runtime} ->
-        {:error, finish(reasons(applied) ++ reasons(runtime))}
+      {applied, runtime, subscribes} ->
+        {:error, finish(reasons(applied) ++ reasons(runtime) ++ reasons(subscribes, "needs"))}
     end
   end
 
@@ -214,10 +216,16 @@ defmodule Ehos.Applications.Manifest do
   defp reasons({:ok, _valid}), do: []
   defp reasons({:error, reasons}) when is_list(reasons), do: reasons
 
-  defp reasons({:error, %Ecto.Changeset{} = changeset}) do
+  defp reasons({:error, %Ecto.Changeset{}} = refused), do: reasons(refused, "")
+
+  # D-41: `needs.subscribes` is read apart from the rest of the manifest, and its reasons are
+  # under `needs`.
+  defp reasons({:ok, _valid}, _prefix), do: []
+
+  defp reasons({:error, %Ecto.Changeset{} = changeset}, prefix) do
     changeset
     |> traverse_errors(&interpolate/1)
-    |> flatten("")
+    |> flatten(prefix)
   end
 
   # In a stable order, at most `max_messages/0` of them, each cut.
@@ -270,7 +278,7 @@ defmodule Ehos.Applications.Manifest do
     end
   end
 
-  defp join(prefix, :fields), do: prefix
+  defp join(prefix, :__unknown__), do: prefix
   defp join("", field), do: to_string(field)
   defp join(prefix, field), do: "#{prefix}.#{field}"
 
@@ -289,19 +297,19 @@ defmodule Ehos.Applications.Manifest do
       "schema" => manifest.schema,
       "ehos_yaml" => manifest.ehos_yaml,
       "application" => manifest.application,
-      "offers" => %{
-        "capabilities" =>
-          manifest.offers.capabilities |> Enum.sort_by(& &1.name) |> Enum.map(&capability_map/1),
-        "roles" => manifest.offers.roles |> Enum.sort_by(& &1.name) |> Enum.map(&role_map/1)
-      },
       "health" => manifest.health
     }
+    |> put_present("offers", offers_map(manifest.offers))
+    |> put_present("kind", manifest.kind)
     |> put_present("engine", manifest.engine && Map.take(manifest.engine, [:name, :version]))
     |> put_present(
       "contracts",
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
     )
-    |> put_present("needs", manifest.needs |> sort_egress() |> sort_reply_domains())
+    |> put_present(
+      "needs",
+      manifest.needs |> sort_egress() |> sort_reply_domains() |> put_subscribes(manifest)
+    )
     |> put_present("serves", manifest.serves && Enum.sort_by(manifest.serves, & &1["name"]))
     |> put_sign_in(manifest.sign_in)
   end
@@ -318,6 +326,56 @@ defmodule Ehos.Applications.Manifest do
     |> put_present(
       "contracts",
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
+    )
+  end
+
+  # D-175: a utility service offers nothing, and its `offers`, left out or empty, is left out, so
+  # both make one version. An application's offers are never empty.
+  defp offers_map(nil), do: nil
+
+  defp offers_map(offers) do
+    %{}
+    |> put_present(
+      "capabilities",
+      offers.capabilities |> Enum.sort_by(& &1.name) |> Enum.map(&capability_map/1)
+    )
+    |> put_present("roles", offers.roles |> Enum.sort_by(& &1.name) |> Enum.map(&role_map/1))
+    |> put_present(
+      "publishes",
+      offers.publishes |> Enum.sort_by(& &1.name) |> Enum.map(&publication_map/1)
+    )
+  end
+
+  # D-41: a publication's fields and the fields that make two deliveries one fact are sets, so
+  # their order makes no new version; an empty `idempotent_on` is left out.
+  defp publication_map(publication) do
+    %{
+      "name" => publication.name,
+      "fields" =>
+        publication.fields
+        |> Enum.sort_by(& &1.name)
+        |> Enum.map(&%{"name" => &1.name, "type" => &1.type})
+    }
+    |> put_present(
+      "idempotent_on",
+      publication.idempotent_on && Enum.sort(publication.idempotent_on)
+    )
+  end
+
+  # D-41: the subscriptions as read, sorted, each with its consumers sorted, in place of what the
+  # document wrote; none is no key, so a v10 that subscribes to nothing has the digest of one that
+  # leaves it out.
+  defp put_subscribes(nil, _manifest), do: nil
+
+  defp put_subscribes(needs, %V2{subscribes: []}), do: Map.delete(needs, "subscribes")
+
+  defp put_subscribes(needs, %V2{subscribes: subscribes}) do
+    Map.put(
+      needs,
+      "subscribes",
+      subscribes
+      |> Enum.sort_by(& &1.name)
+      |> Enum.map(&%{"name" => &1.name, "consumers" => Enum.sort(&1.consumers)})
     )
   end
 
@@ -383,11 +441,15 @@ defmodule Ehos.Applications.Manifest do
   @doc """
   The authority form of a manifest in its canonical form, of any version: everything it says about
   authority, and nothing else (D-52). It holds `application`, `capabilities` and `roles` at its top
-  level, each role with its grant rule when it has one (D-112), v2's taken out of `offers`, and, under `needs`, the keys of v2's `needs` marked as
-  authority (`V2.authority_needs/0`), left out when there are none. Under `needs` they cannot take
+  level, each role with its grant rule when it has one (D-112), v2's taken out of `offers`, from
+  v10 `publishes`, each publication whole, left out when there is none (D-41), and, under `needs`,
+  the keys of v2's `needs` marked as authority (`V2.authority_needs/0`), left out when there are
+  none; `subscribes` by the names alone. Under `needs` they cannot take
   the place of the offers, whatever they are named. `engine` is not in it, nor, since D-76,
   `contracts` or a capability's `process`: they grant nothing, and no review shows them, so a change
   to them alone must not ask for `ehos.application.register`.
+  A utility service's manifest offers nothing, so its `capabilities` and `roles` are empty lists,
+  still written, and every reader of the form finds both (D-175).
 
   Its lists are sorted because the canonical form's are, so it is built from a canonical form: a
   version's stored document, or `canonical_map/1`'s. A version newer than this EHOS reads, which a
@@ -396,9 +458,10 @@ defmodule Ehos.Applications.Manifest do
   """
   @spec authority_form(map()) :: map()
   def authority_form(%{"schema" => schema} = canonical) when schema in @v2_schemas do
-    offers = Map.fetch!(canonical, "offers")
+    offers = offers(canonical)
 
     authority(canonical, offers)
+    |> put_present("publishes", offers["publishes"])
     |> put_present("needs", authority_needs(canonical["needs"] || %{}))
   end
 
@@ -412,6 +475,11 @@ defmodule Ehos.Applications.Manifest do
       else: raise(FunctionClauseError, module: __MODULE__, function: :authority_form, arity: 1)
   end
 
+  # D-175: a utility service's canonical form has no offers, and its authority form offers
+  # nothing. Any other canonical form without them is not one EHOS wrote, and raises.
+  defp offers(%{"offers" => offers}), do: offers
+  defp offers(%{"kind" => "service"}), do: %{"capabilities" => [], "roles" => []}
+
   # An empty one says nothing, so `egress: []` and no egress are one authority; a host's port is
   # written as the one it means, so a port left out and 443 are one authority too (D-135).
   defp authority_needs(needs) do
@@ -424,6 +492,10 @@ defmodule Ehos.Applications.Manifest do
 
   defp authority_need("egress", egress),
     do: Enum.map(egress, &%{"host" => &1["host"], "port" => egress_port(&1)})
+
+  # D-41: a subscription is granted by its name; its consumers grant nothing, as decided with
+  # Stage 17's plan (#1907).
+  defp authority_need("subscribes", subscribes), do: Enum.map(subscribes, & &1["name"])
 
   # A port written 443.0 is 443, so every reader of the form gets an integer.
   defp egress_port(entry), do: entry |> Map.get("port", Egress.default_port()) |> trunc()
@@ -439,6 +511,14 @@ defmodule Ehos.Applications.Manifest do
 
   # D-76: a capability's `process` names the business process of its contract, and grants nothing.
   defp authority_capability(capability), do: Map.delete(capability, "process")
+
+  @doc """
+  What kind of workload a valid manifest is (D-175): `:service` when its `ehos.yaml` says
+  `kind: service`, and `:application` otherwise, as every manifest before `ehos.manifest/v9` is.
+  """
+  @spec kind(t() | V2.t()) :: :application | :service
+  def kind(%V2{runtime: %EhosYaml{kind: kind}}), do: kind
+  def kind(%__MODULE__{}), do: :application
 
   @doc "The authority digest of an authority form (`authority_form/1`): the digest of its RFC 8785 bytes."
   @spec authority_digest(map()) :: String.t()

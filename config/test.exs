@@ -56,15 +56,21 @@ config :ehos, Ehos.Health, impl: Ehos.HealthMock
 # Ehos.Operator.JobEnvironmentMock.
 config :ehos, Ehos.Operator, manager: false
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeMock
+config :ehos, Ehos.Operator.Nats.Connector, impl: Ehos.Operator.Nats.ConnectorMock
+config :ehos, Ehos.BusProxy.Nats, impl: Ehos.BusProxy.NatsMock
 config :ehos, Ehos.Operator.JobEnvironment, impl: Ehos.Operator.JobEnvironmentMock
 
 # D-160: the operator's settings for environments are a mock, stubbed with the chart's defaults
 # (Ehos.SettingsStubs).
 config :ehos, Ehos.Operator.Settings, impl: Ehos.Operator.SettingsMock
+config :ehos, Ehos.Keeper.Pods, impl: Ehos.Keeper.PodsMock
+config :ehos, Ehos.Keeper.Postgres, impl: Ehos.Keeper.PostgresMock
 
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, Ehos.Environments.Cluster, impl: Ehos.Environments.ClusterMock
+config :ehos, Ehos.Resources.Cluster, impl: Ehos.Resources.ClusterMock
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterMock
+config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterMock
 config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 
 # D-160: the Kubernetes client too; the tests of what sends through it against a fake API server
@@ -89,6 +95,11 @@ config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsMock
 # themselves.
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
+config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsMock
+config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceMock
+config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceMock
+config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionMock
+config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock
 
 # D-160: the history `mix ehos.release.file` reads is a mock, which its test expects.
@@ -119,8 +130,10 @@ config :ehos, Ehos.Application,
     poller: false,
     environment_expirer: false,
     build_expirer: false,
+    role_binding_expirer: false,
     domain_checker: false,
     mapping_checker: false,
+    data_sessions: false,
     pruner: false,
     trusted: false,
     refusals_flush: false,

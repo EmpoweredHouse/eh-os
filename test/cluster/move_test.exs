@@ -9,8 +9,8 @@ defmodule Ehos.Cluster.MoveTest do
   # console answers there under Pebble's chain, the installation's CA is gone, a credential EHOS
   # issued before the move is refused, and the person signs in again with their password.
   #
-  # Like public_certificates_test.exs, it runs after every other cluster test, in the Cluster job's
-  # step `mix test --only public_certificates`, and puts the cluster back when it ends: the CA's
+  # Like public_certificates_test.exs, it runs in the full run's shard
+  # `mix test --only public_certificates` (D-183), and puts the cluster back when it ends: the CA's
   # Secret, kept from before the move, so the CA every other test trusts is the same one; the
   # release's revision; CoreDNS's rule for ehos.localhost. The person it signs in is the same one
   # each run, `moved@move.test`, since EHOS never deletes a person: a developer's cluster keeps one.
@@ -24,7 +24,7 @@ defmodule Ehos.Cluster.MoveTest do
   use ExUnit.Case, async: false
 
   import Ehos.ClusterCase
-  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, keep: 3, post_form: 5]
+  import Ehos.ClusterBrowser, only: [at: 3, csrf!: 2, failure: 1, keep: 3, post_form: 5]
 
   alias Ehos.ClusterAcme
   alias Ehos.ClusterRelease
@@ -307,7 +307,7 @@ defmodule Ehos.Cluster.MoveTest do
            headers: [{"authorization", "Bearer " <> credential}, {"accept", "application/json"}]
          ) do
       {:ok, %Req.Response{status: status}} -> status
-      {:error, exception} -> flunk("GET /api/v1 at #{host}: #{inspect(exception.__struct__)}")
+      {:error, exception} -> flunk("GET /api/v1 at #{host}: #{failure(exception)}")
     end
   end
 

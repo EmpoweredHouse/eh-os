@@ -35,15 +35,16 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Actor, Event, Unrecorded]
+    exports: [Actor, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
 
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Audit.{Actor, Event, Unrecorded}
+  alias Ehos.Audit.{Actor, Event, NewerDatabase, Unrecorded}
   alias Ehos.Authority
   alias Ehos.Authority.Principal
   alias Ehos.Repo
+  alias Ehos.Repo.Migrations
 
   @actions %{
     "session.sign_in" => "Sign in to the console",
@@ -56,6 +57,8 @@ defmodule Ehos.Audit do
     "person.password_change" => "Change one's own password",
     "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
+    "person.invitation_resend" =>
+      "Have EHOS mail an invited person the invitation link of their application again",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",
@@ -75,6 +78,11 @@ defmodule Ehos.Audit do
     "role_binding.read" => "Read the role bindings (recorded only when refused)",
     "role_binding.bind" => "Bind a role",
     "role_binding.unbind" => "Remove a role binding",
+    "role_binding.expire" =>
+      "Remove a role binding to a production environment's data once its end has passed (D-203)",
+    "role_binding.expire_set" =>
+      "Give a role binding to a production environment's data that had no end the " <>
+        "installation's default end, at an upgrade (D-203)",
     "role_binding.bind_from_template" =>
       "Bind roles in an ephemeral environment from its environment template's role entries",
     "manifest.read" => "Read an application's versions (recorded only when refused)",
@@ -119,13 +127,26 @@ defmodule Ehos.Audit do
         "environments made from it (D-161)",
     "environment_template.withdraw_people" =>
       "Withdraw a template's standing agreement that an application may read the company's people",
+    "environment_template.set_service_entry" =>
+      "Set a service entry on a template: a utility service an application's ephemeral " <>
+        "environments get a copy of, from a production environment (D-188)",
+    "environment_template.remove_service_entry" => "Remove a service entry from a template",
+    "environment_template.agree_service_entry" =>
+      "Agree, for an application, to the hosts outside that a service entry's copy reaches (D-188)",
+    "environment_template.withdraw_service_entry" =>
+      "Withdraw an application's agreement to the hosts of a service entry's copy",
     "environment_template.read_entries" =>
-      "List a template's role entries or its standing people agreement for an application " <>
-        "(recorded only when refused)",
+      "List a template's role entries, standing people agreement or service entries for an " <>
+        "application (recorded only when refused)",
     "resource.register" => "Register a data resource the chart installs",
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",
     "resource.unbind" => "Remove a data resource's binding",
+    "resource.data_dropped" =>
+      "Record that a binding's data was dropped on purpose, so the next deployment starts empty",
+    "resource.left" =>
+      "Record what a teardown left on a database outside the installation marked gone, " <>
+        "when the binding goes (D-192)",
     "credential.issue" => "Issue a credential",
     "role_binding.grant" =>
       "Grant, through an application, a role that a rule of the granting person's role names",
@@ -147,6 +168,15 @@ defmodule Ehos.Audit do
     "mail.agree" =>
       "Agree how far an application may send mail through EHOS in an environment, or change it",
     "mail.withdraw" => "Withdraw an agreement that an application may send mail through EHOS",
+    "service.agree" =>
+      "Agree that an application may call a utility service in an environment (D-175)",
+    "service.withdraw" =>
+      "Withdraw a service agreement that an application may call a utility service (D-175)",
+    "service.agree_application" =>
+      "Agree for an application that it may call a utility service that reaches hosts outside " <>
+        "the installation, in an environment (D-175)",
+    "service.withdraw_application" =>
+      "Withdraw the agreement of an application to the hosts of a utility service it calls (D-175)",
     "domain.read" =>
       "Read the domains mapped to applications (recorded only when refused, D-155)",
     "domain.map" => "Map a domain of the company to an application's entry (D-155)",
@@ -171,6 +201,16 @@ defmodule Ehos.Audit do
         "never with its value",
     "secret.delete" => "Delete an application's secret with every version it has",
     "secret.read" => "List an application's secrets, never a value (recorded only when refused)",
+    "data.session.open" =>
+      "Open a database session on an application's data in an environment, never with a password (D-116)",
+    "data.session.end" =>
+      "End a database session: by its person, by whoever manages role bindings there, at its " <>
+        "end, or by EHOS (D-116)",
+    "data.session.read" =>
+      "List or read the database sessions on an application's data (recorded only when refused)",
+    "data.session.tunnel" =>
+      "Open a tunnel to a database session through the data gateway (recorded only when " <>
+        "refused, D-195)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }
@@ -223,21 +263,39 @@ defmodule Ehos.Audit do
   or `{:error, reason}`. A reason `{code, value}`, whose `code` is an atom, carries back to the
   caller what the refusal found, such as what holds a count; the row keeps `code` alone, and what
   `entry` says of the value.
+
+  With `bounded: true`, a refusal is a row only while `recordable_refusal?/3` allows it: for a
+  decision that a person who holds the capability can repeat at will, such as a setting refused
+  for its value (D-169). A `:missing_capability`, the capability lost under the lock, counts as
+  `:capability`, and any other reason as `:decision`.
+
+  Before `decide` runs, and again before an allowed decision commits, a database that holds a
+  migration this release does not ship raises `Ehos.Audit.NewerDatabase`, answered with 503 and
+  recorded nowhere: while an upgrade rolls out, a pod of the release before refuses to decide what
+  it no longer understands. The transaction rolls back; what `decide` did outside the database
+  before the second check stays done.
   """
   @spec decide(
           Scope.t() | nil,
           action(),
           entry(),
-          (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()})
+          (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()}),
+          bounded: boolean()
         ) :: {:ok, value} | {:error, term()}
         when value: term()
-  def decide(scope, action, entry, decide) when is_function(decide, 0) do
+  def decide(scope, action, entry, decide, opts \\ []) when is_function(decide, 0) do
+    bounded? = opts |> Keyword.validate!(bounded: false) |> Keyword.fetch!(:bounded)
     action = action!(action)
 
     result =
       Repo.transact(fn ->
+        :ok = refuse_if_newer!()
+
         case decide.() do
           {:ok, value, more} ->
+            # Again before the commit: a migration whose locks this decision waited on committed
+            # its version row with them, after the first check.
+            :ok = refuse_if_newer!()
             insert!(row(scope, action, :allowed, nil, merge(entry, more)))
             {:ok, value}
 
@@ -254,15 +312,41 @@ defmodule Ehos.Audit do
         {:ok, value}
 
       {:error, {:refused, reason, more}} ->
-        _ = refused(scope, action, reason, merge(entry, more))
-        {:error, reason}
+        refused_in_decision(scope, action, reason, merge(entry, more), bounded?)
 
       # A transaction inside `decide` rolled back and `decide` went on: nothing was changed.
       {:error, reason} ->
-        _ = refused(scope, action, reason, entry)
-        {:error, reason}
+        refused_in_decision(scope, action, reason, entry, bounded?)
     end
   end
+
+  @doc """
+  Whether an upgrade of EHOS rolls out past this release: the database holds a migration it does
+  not ship, so `decide/5` refuses every decision here. One query; a page asks it only when it
+  mounts again, as after a decision it refused.
+  """
+  @spec upgrade_in_progress?() :: boolean()
+  def upgrade_in_progress?, do: Migrations.newer?()
+
+  # #1593: a pod of the release before still serves while a new one has migrated; whatever the
+  # new release changed, a rule or a row's meaning, this one would decide without it. Inside the
+  # decision's transaction, before anything it reads or writes.
+  defp refuse_if_newer! do
+    if Migrations.newer?(), do: raise(NewerDatabase), else: :ok
+  end
+
+  defp refused_in_decision(scope, action, reason, entry, bounded?) do
+    _recorded =
+      (not bounded? or recordable_refusal?(scope, action, kind(reason))) and
+        refused(scope, action, reason, entry)
+
+    {:error, reason}
+  end
+
+  # D-47: a capability lost while the decision waited for the lock is counted as one the caller
+  # lacks, so that cheap refusals in a decision cannot hide it.
+  defp kind(:missing_capability), do: :capability
+  defp kind(_reason), do: :decision
 
   @doc """
   What a row keeps of text a caller sent that names nothing EHOS holds, such as a role asked for
@@ -321,13 +405,31 @@ defmodule Ehos.Audit do
 
   @doc """
   Whether a refusal of `action` to `scope` is to be a row, as `recordable?/1` says, counted against
-  the action and whoever was refused: the principal, or else the workload, so that each caller
-  loops through a bound of its own. A refusal any credential can repeat at will asks it before it
-  records (D-145).
+  the action, its kind and whoever was refused: the principal, or else the workload, so that each
+  caller loops through a bound of its own. A refusal any credential can repeat at will asks it
+  before it records (D-145).
+
+  `kind` is `:capability` for a refusal of what the caller may not do, and `:decision` for one
+  that a caller who may do it gets from the decision, such as a value that is not valid. Each kind
+  has its own bound, so that cheap refusals where the caller may act do not hide its refusals
+  where it may not (D-169).
   """
-  @spec recordable_refusal?(Scope.t() | nil, action()) :: boolean()
-  def recordable_refusal?(scope, action),
-    do: recordable?(["#{action}_refused:#{refused_by(scope)}"])
+  @spec recordable_refusal?(Scope.t() | nil, action(), :capability | :decision) :: boolean()
+  def recordable_refusal?(scope, action, kind),
+    do: recordable_refusal_against?([refused_by(scope)], action, kind)
+
+  @doc """
+  Whether a refusal of `action` is to be a row, as `recordable_refusal?/3` says, counted against
+  each of `against` in turn instead of whoever was refused: for a refusal that comes before EHOS
+  knows who asks, such as a tunnel's, counted against its session as `"session:<id>"` (D-195).
+  """
+  @spec recordable_refusal_against?([String.t()], action(), :capability | :decision) ::
+          boolean()
+  def recordable_refusal_against?(against, action, kind),
+    do: recordable?(Enum.map(against, &(refusal_key(action, kind) <> &1)))
+
+  defp refusal_key(action, :capability), do: "#{action}_refused:"
+  defp refusal_key(action, :decision), do: "#{action}_refused_in_decision:"
 
   # The principal as `Ehos.Accounts.Scope.principal/1` has it, a person or a deployment identity,
   # read from the scope's fields: the audit record does not call into accounts.
@@ -574,6 +676,12 @@ defmodule Ehos.Audit do
 
   Each actor is read on its own, newest first along the index `(actor_id, occurred_at, id)`, and
   the pages merged: one read across all of them could not use the index's order.
+
+  With `shown_to:`, a person, a refused row names its application only where that person may open
+  the application, and its environment only where they may also open the application there
+  (#1689). A refusal is recorded where it was asked, which is an application or an environment only
+  when one of the name asked for exists, so the row would tell whether it does. The application's
+  own readers of the record, through `list_events/3`, still see it.
   """
   @spec list_events_by([Ecto.UUID.t()], labels(), keyword()) :: [listed()]
   def list_events_by(actor_ids, labels, opts \\ []) when is_function(labels, 1) do
@@ -585,9 +693,43 @@ defmodule Ehos.Audit do
     # By the instant, not the struct: a DateTime's fields do not compare in time order.
     |> Enum.sort_by(&{DateTime.to_unix(&1.occurred_at, :microsecond), &1.id}, &>=/2)
     |> Enum.take(limit)
+    |> placed_for(Keyword.fetch(opts, :shown_to))
     |> Repo.preload([:application, :environment])
     |> labelled(labels)
   end
+
+  defp placed_for(events, :error), do: events
+
+  defp placed_for(events, {:ok, person}) do
+    held = Enum.flat_map(Authority.application_page(), &Authority.scopes(person, &1))
+    for event <- events, do: placed(event, held)
+  end
+
+  defp placed(%Event{outcome: :refused, application_id: application_id} = event, held)
+       when is_binary(application_id) do
+    cond do
+      not Enum.any?(held, &opens?(&1, application_id)) ->
+        %{event | application_id: nil, environment_id: nil}
+
+      is_binary(event.environment_id) and
+          not Enum.any?(
+            held,
+            &Authority.contains?(&1, {:application, application_id, event.environment_id})
+          ) ->
+        %{event | environment_id: nil}
+
+      true ->
+        event
+    end
+  end
+
+  defp placed(event, _held), do: event
+
+  # A binding in one environment of the application opens the application's page too.
+  defp opens?({:application, application_id, _environment_id}, application_id), do: true
+
+  defp opens?(scope, application_id),
+    do: Authority.contains?(scope, {:application, application_id})
 
   defp own_page(actor_id, before, limit) do
     Repo.all(

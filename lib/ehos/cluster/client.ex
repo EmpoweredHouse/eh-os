@@ -21,11 +21,11 @@ defmodule Ehos.Cluster.Client do
   @doc """
   Reads through `conn` what `operation`, a `get` or a `list` in one namespace or all, names, and
   answers with the object or the list within `timeout` milliseconds, or with
-  `{:error, :timeout}`. Its errors are those of `run/3`. Any other verb raises an
+  `{:error, :timeout}`. A subresource that answers text, a pod's log, answers it as a string. Its errors are those of `run/3`. Any other verb raises an
   `ArgumentError` that names only the verb, before a request is sent.
   """
   @callback read(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
-              {:ok, map()} | {:error, Ehos.Cluster.error()}
+              {:ok, map() | String.t()} | {:error, Ehos.Cluster.error()}
 
   @doc """
   Runs `operation`, a write (`create`, `update`, `patch`, which an `apply` is, `delete` or
@@ -37,6 +37,15 @@ defmodule Ehos.Cluster.Client do
   """
   @callback run(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
               :ok | {:error, Ehos.Cluster.error()}
+
+  @doc """
+  Sends `operation`, a `create`, and answers the object the API server returns within `timeout`
+  milliseconds, as `run/3` does otherwise: one it answers in its status and keeps nowhere, such as
+  a `TokenReview`, or one it keeps, with the `resourceVersion` it was created at. Any other verb
+  raises an `ArgumentError` that names only the verb.
+  """
+  @callback submit(K8s.Conn.t(), K8s.Operation.t(), timeout :: pos_integer()) ::
+              {:ok, map()} | {:error, Ehos.Cluster.error()}
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -130,6 +139,13 @@ defmodule Ehos.Cluster.ClientImpl do
 
   def run(_conn, %K8s.Operation{verb: verb}, _timeout),
     do: raise(ArgumentError, "run/3 takes a write, not #{inspect(verb)}")
+
+  @impl true
+  def submit(conn, %K8s.Operation{verb: :create} = operation, timeout),
+    do: answered(conn, operation, timeout)
+
+  def submit(_conn, %K8s.Operation{verb: verb}, _timeout),
+    do: raise(ArgumentError, "submit/3 takes a create, not #{inspect(verb)}")
 
   # The request runs in a process of its own, monitored and not linked, so nothing that happens to
   # it, or to the connection processes `k8s` links to it, takes the caller down: whatever it

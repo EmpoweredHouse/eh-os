@@ -3,14 +3,19 @@ defmodule Ehos.Cluster do
   EHOS's objects in the Kubernetes API: the contract between the governance plane, which writes
   them, and the operator, which realises them (D-23, D-28).
 
-  Three kinds, all namespaced in `ehos-system`, in the group `ehos.empowered.house`:
+  Five kinds, all namespaced in `ehos-system`, in the group `ehos.empowered.house`:
 
     * `EhosEnvironment` — a separate instance of the platform (`Ehos.Cluster.V1Alpha1.EhosEnvironment`)
     * `EhosApplication` — a workload EHOS knows about (`Ehos.Cluster.V1Alpha1.EhosApplication`)
     * `EhosDeployment` — one application's image, by digest, in one environment
       (`Ehos.Cluster.V1Alpha1.EhosDeployment`)
+    * `EhosSession` — a person's database session on one application in one environment, from
+      which the operator makes the session's role (`Ehos.Cluster.V1Alpha1.EhosSession`, D-171)
+    * `EhosResource` — a PostgreSQL database outside the installation, which the chart writes and
+      the operator checks (`Ehos.Cluster.V1Alpha1.EhosResource`, D-170)
 
-  The governance plane writes `spec`; the operator writes `status`. The YAML the distribution
+  The governance plane writes `spec`, but the chart writes an `EhosResource`'s; the operator
+  writes `status`. The YAML the distribution
   installs is generated from these definitions by `mix ehos.gen.crds`.
   """
 
@@ -25,7 +30,9 @@ defmodule Ehos.Cluster do
       SecretStore,
       V1Alpha1.EhosApplication,
       V1Alpha1.EhosDeployment,
-      V1Alpha1.EhosEnvironment
+      V1Alpha1.EhosEnvironment,
+      V1Alpha1.EhosResource,
+      V1Alpha1.EhosSession
     ]
 
   alias Bonny.API.CRD
@@ -64,12 +71,78 @@ defmodule Ehos.Cluster do
                                |> String.trim_trailing("$")) <> "\\z"
                           )
 
+  # D-171: a session's role, `ehos_s_` and 20 characters, matched whole everywhere, so it never
+  # overlaps a binding's roles or groups, which end `_owner`, `_app`, `_read` or `_write`.
+  @session_role "^ehos_s_[a-z0-9]{20}$"
+  @session_role_regex ~r/\Aehos_s_[a-z0-9]{20}\z/
+
+  # D-171: a SCRAM-SHA-256 verifier and nothing else, in the form CloudNativePG forwards unchanged:
+  # 4096 to 100 000 iterations, a salt of 12 to 88 characters and two 32-byte keys, each in
+  # standard padded base64. The client computes the iterations; the bound keeps a value sane.
+  @base64_block "[A-Za-z0-9+/]"
+  @scram_key "#{@base64_block}{42}[AEIMQUYcgkosw048]="
+  @scram_verifier "^SCRAM-SHA-256\\$(409[6-9]|4[1-9][0-9]{2}|[5-9][0-9]{3}|[1-9][0-9]{4}|100000):" <>
+                    "(#{@base64_block}{4}){2,21}" <>
+                    "(#{@base64_block}{2}==|#{@base64_block}{3}=|#{@base64_block}{4})" <>
+                    "\\$#{@scram_key}:#{@scram_key}$"
+  @scram_verifier_regex Regex.compile!(
+                          "\\A" <>
+                            (@scram_verifier
+                             |> String.trim_leading("^")
+                             |> String.trim_trailing("$")) <> "\\z"
+                        )
+
+  @doc """
+  The pattern a session's role's name matches (D-171): `ehos_s_` and 20 characters of
+  `[a-z0-9]`, whole, as every engine EHOS uses reads it.
+  """
+  @spec session_role() :: String.t()
+  def session_role, do: @session_role
+
+  @doc """
+  Whether `name` is a session's role's name, as `session_role/0` says.
+
+      iex> Ehos.Cluster.session_role?("ehos_s_k3v9q0w2m7d1x8c4b6na")
+      true
+      iex> Ehos.Cluster.session_role?("ehos_s_ledger_production_read")
+      false
+  """
+  @spec session_role?(term()) :: boolean()
+  def session_role?(name), do: is_binary(name) and Regex.match?(@session_role_regex, name)
+
+  @doc """
+  The pattern a session's password verifier matches (D-171): `SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey>`,
+  with nothing before or after, as every engine EHOS uses reads it.
+  """
+  @spec scram_verifier() :: String.t()
+  def scram_verifier, do: @scram_verifier
+
+  @doc """
+  Whether `value` is, whole, a SCRAM-SHA-256 verifier as `scram_verifier/0` says: the one copy of
+  the rule the kind's schema, the operator and the governance plane check.
+
+      iex> key = String.duplicate("A", 43) <> "="
+      iex> Ehos.Cluster.scram_verifier?("SCRAM-SHA-256$4096:c2FsdHNhbHRzYWx0$" <> key <> ":" <> key)
+      true
+      iex> Ehos.Cluster.scram_verifier?("SCRAM-SHA-256$4096:c2FsdHNhbHRzYWx0$" <> key <> ":" <> key <> "\\n")
+      false
+  """
+  @spec scram_verifier?(term()) :: boolean()
+  def scram_verifier?(value), do: is_binary(value) and Regex.match?(@scram_verifier_regex, value)
+
   @doc """
   The pattern an image by digest matches, as a regular expression every engine EHOS uses reads
   alike: `<registry>[:<port>]/<repository>@sha256:<64 hexadecimal digits>`, lowercase ASCII.
   """
   @spec image_by_digest() :: String.t()
   def image_by_digest, do: @image_by_digest
+
+  @doc """
+  The most applications that may call one utility service in one environment (D-175): what an
+  `EhosDeployment`'s `callers` holds, and so how many service agreements hold there at once.
+  """
+  @spec max_callers() :: pos_integer()
+  def max_callers, do: 128
 
   @doc "The longest image reference EHOS takes, which a `varchar(255)` holds."
   @spec max_image_length() :: pos_integer()
@@ -173,6 +246,13 @@ defmodule Ehos.Cluster do
   @spec schema_label() :: String.t()
   def schema_label, do: "ehos.empowered.house/schema"
 
+  @doc """
+  The label naming the data resource an `EhosDeployment` binds, by which the operator finds the
+  deployments whose place holds the check of a database outside the installation (D-196).
+  """
+  @spec resource_label() :: String.t()
+  def resource_label, do: "ehos.empowered.house/resource"
+
   @doc "The namespace every EHOS object lives in (D-28)."
   @spec namespace() :: String.t()
   def namespace, do: "ehos-system"
@@ -194,6 +274,29 @@ defmodule Ehos.Cluster do
   """
   @spec addresses_namespace() :: String.t()
   def addresses_namespace, do: "ehos-addresses"
+
+  @doc """
+  The variable an application's workload is given a utility service's address in (D-175):
+  `EHOS_SERVICE_<NAME>_URL`, the service's name in upper case with `-` as `_`. The operator gives
+  it, and the console and the API show it.
+
+      iex> Ehos.Cluster.service_variable("invoice-pdf")
+      "EHOS_SERVICE_INVOICE_PDF_URL"
+  """
+  @spec service_variable(String.t()) :: String.t()
+  def service_variable(service),
+    do: "EHOS_SERVICE_" <> String.upcase(String.replace(service, "-", "_")) <> "_URL"
+
+  @doc """
+  The port of an entry's `Service`, the same for every entry, which a caller's address and the
+  public route name (D-175): an entry that moves to another port in its pods keeps its address, so
+  its callers are not started again and their pods reach it meanwhile.
+
+      iex> Ehos.Cluster.entry_port()
+      8080
+  """
+  @spec entry_port() :: 8080
+  def entry_port, do: 8080
 
   @doc """
   What an application's entry is called in its environment, the name of its `Service` and, when it
@@ -231,7 +334,9 @@ defmodule Ehos.Cluster do
     [
       crd("EhosEnvironment", ["ehosenv"], V1Alpha1.EhosEnvironment),
       crd("EhosApplication", ["ehosapp"], V1Alpha1.EhosApplication),
-      crd("EhosDeployment", ["ehosdeploy"], V1Alpha1.EhosDeployment)
+      crd("EhosDeployment", ["ehosdeploy"], V1Alpha1.EhosDeployment),
+      crd("EhosSession", ["ehossession"], V1Alpha1.EhosSession),
+      crd("EhosResource", ["ehosresource"], V1Alpha1.EhosResource)
     ]
   end
 
@@ -271,6 +376,8 @@ defmodule Ehos.Cluster do
           | {:invalid, String.t()}
           | :timeout
           | :not_a_list
+          | :not_a_log
+          | :too_many_pages
           | term()
 
   @doc """
@@ -293,6 +400,11 @@ defmodule Ehos.Cluster do
   def describe({:invalid, message}), do: message
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
   def describe(:not_a_list), do: "the Kubernetes API answered a list with no items"
+  def describe(:not_a_log), do: "the Kubernetes API answered a pod's log with an object"
+
+  def describe(:too_many_pages),
+    do: "the Kubernetes API answered a list in more pages than EHOS reads"
+
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   # A middleware's error carries the request, whose headers hold the operator's token and whose
   # body may hold a password: only the error itself is said.

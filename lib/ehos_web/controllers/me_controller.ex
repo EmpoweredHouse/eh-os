@@ -142,7 +142,9 @@ defmodule EhosWeb.MeController do
       gone: listed.gone?,
       beyond_owner: listed.beyond_owner?,
       grant: granted(listed),
-      from_template: templated(listed)
+      from_template: templated(listed),
+      # D-203: when it ends, as My roles shows it; null for one with no end.
+      expires_at: binding.expires_at
     }
   end
 

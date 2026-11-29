@@ -69,18 +69,18 @@ defmodule Ehos.Operator.EgressProxy do
   end
 
   @doc """
-  The pull credential's copy in `ehos-egress`, `ehos-pull`, which every proxy's pods name, from the
-  installation's `.dockerconfigjson` document.
+  The pull credential's copy in `namespace`, `ehos-egress` unless given, `ehos-pull`, which every
+  proxy's pods there name, from the installation's `.dockerconfigjson` document.
   """
-  @spec pull_secret(binary()) :: map()
-  def pull_secret(dockerconfigjson) do
+  @spec pull_secret(binary(), String.t()) :: map()
+  def pull_secret(dockerconfigjson, namespace \\ Workload.egress_namespace()) do
     %{
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "kubernetes.io/dockerconfigjson",
       "metadata" => %{
         "name" => Environment.pull_secret_name(),
-        "namespace" => Workload.egress_namespace(),
+        "namespace" => namespace,
         "labels" => %{elem(Environment.managed_by(), 0) => elem(Environment.managed_by(), 1)}
       },
       "data" => %{".dockerconfigjson" => Base.encode64(dockerconfigjson)}

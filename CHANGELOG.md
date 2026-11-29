@@ -9,14 +9,616 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- EHOS's image has a bus proxy role, and its release record and `GET /api/v1` list
+  `ehos.bus/v1`, the interface that role serves an application's bus adapter.
+
+- Where `events.enabled` is on, the operator runs a bus proxy in the new namespace `ehos-bus` for
+  each application that publishes or subscribes in an environment, with a NATS user of its own
+  that lasts 30 days, and gives the application's workload its address as `EHOS_BUS_URL`. During a
+  rollout the proxy accepts the names and fields of both versions. The operator revokes each user
+  it replaces once the proxy's new pod serves and its old pod has stopped; where the account
+  already revokes 1000 users, the replaced user works until it expires, and the deployment says so. Without events, such a deployment shows `EventsNotInstalled` (#1969).
+
+- On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
+  --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
+  2 minutes, so the server keeps its disk. The company that owns an installation gets in this way
+  when no installation administrator is left. A server made before keeps its key until it is made
+  again (#1960).
+
+### Changed
+
+- The startup probes of the governance plane and the data gateway wait 180 seconds, not 60, for
+  EHOS to start. Kubernetes restarts such a pod only when it has not started in 180 seconds,
+  so an upgrade on a server with 2 CPUs does not restart a pod that starts in up to 3 minutes
+  (#1980).
+
+- The data gateway asks for 100m of CPU, not 10m (`gateway.resources.requests.cpu`), so it starts
+  faster on a busy server. On 2 CPUs beside a container that kept about 1 CPU of requests busy,
+  it started in 26 to 54 seconds, not 95 to 196. The 2 gateway pods reserve 180m more of the
+  server's CPU. An upgrade with `--reuse-values` keeps the value the installation had (#1984).
+
 ### Fixed
 
+- An installation that turned `events.enabled` on with 0.33.0 can be upgraded: the NATS server's
+  volume template no longer carries the chart's version, which Kubernetes does not let an upgrade
+  change. Before the first upgrade from 0.33.0, delete that StatefulSet with its pods and volumes
+  kept, `kubectl -n ehos-system delete statefulset ehos-nats --cascade=orphan`, and the upgrade
+  makes it again (#1976).
+
+## [0.33.0] - 2026-11-28
+
+### Added
+
+- EHOS accepts `ehos.manifest/v10`. Its `offers.publishes` lists the events the application sends
+  to other applications, with their fields. Its `needs.subscribes` lists the events of other
+  applications that it takes in. Both are authority: a version that adds an event, a field or a
+  subscription waits for a person who may approve authority changes there. EHOS refuses an event
+  published under another application's name, and a utility service that lists either key. A
+  version's review in EHOS's API names each event and subscription added, removed or changed. EHOS
+  does not deliver events between applications yet.
+
+- The deploy page, a promotion's review and the page that compares two versions list the events a
+  version starts or stops publishing or subscribing to, and the fields of each event it adds or
+  changes. A deployment's object in the cluster carries its events, each publication with its
+  fields and each subscription with the parts of the application that take it.
+  `GET /api/v1/environments/:name/events` lists the events in force in an environment, for the
+  applications the caller may see there.
+
+- The chart can run a NATS JetStream server in `ehos-system`, for the events between applications
+  that EHOS will carry. It is off unless `events.enabled` is `true`. With it on, EHOS's operator
+  makes the keys the server trusts on its first start and keeps them in the Secret
+  `ehos-nats-keys`. The server takes connections only over TLS, and its network rule admits the
+  operator. No event crosses yet (#1931).
+
+- With events on, EHOS's operator gives each environment an account on the NATS server, with limits
+  from the chart's `events.streams` and `events.accounts`, and removes it, with what it stored,
+  when the environment is removed. An account that does not fit the server's store beside the
+  others is made once another environment is removed: an ephemeral environment waits for it, and
+  says why; a production environment is ready without it, and says so (#1949).
+
+- With events on, EHOS's operator makes, in each environment, a stream for each application whose
+  version in force publishes events, and a durable consumer for each part of an application that
+  takes an event it subscribes to. It deletes a consumer when its subscription is dropped, and a
+  stream when its application no longer publishes. A stream deletes a message after 7 days by
+  default (`events.streams.maxAgeHours`), or earlier when it is full. If the server loses a
+  stream, the operator makes it again, and the environment's status and an event name the
+  application whose relay a person must reset. The condition `EventsStreams` says what is in
+  place. No event crosses yet (#1954).
+
+- A promotion that stops publishing an event is refused when another application's version in force
+  in production subscribes to it, also when that application's deployments carry no description of
+  their contracts. The refusal names the event and the reader as before (#1924).
+
+- The landscape of an environment lists, for each application you can see, the events it
+  publishes there: in force, with their fields, or only declared in the description of a contract.
+  For each event it names the applications you can see that read it, granted or only declared, and
+  says how many applications that you cannot see are granted it.
+  `GET /api/v1/environments/:name/landscape` gives the same as `events`. From 0.56.0,
+  `ehosctl landscape` shows it too (#1929).
+
+- A people manager can send the invitation of an application again, from the page of an invited
+  person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with
+  `ehosctl people resend-invitation`. EHOS mails a new link that opens the same application. The
+  roles of the person do not change, and the link before it still works. The command needs
+  `ehosctl` 0.51.0 or later.
+
+- An application can keep its data in a PostgreSQL database that the company runs outside the
+  installation, such as one on Cloud SQL. List it in `dataResources.external`, or with
+  `ehosctl resources add-database`, and bind it in an environment. EHOS checks the database, makes
+  each application's schema and roles there, and drops them with an ephemeral environment. EHOS
+  does not back up or restore the database: the administrator of the installation arranges its
+  backups and restores. The chart no longer needs `dataResources.externalUnderDevelopment`, and
+  ignores it. It ran on Cloud SQL, at a public and at a private address. It has not run on
+  Amazon RDS yet (#1859). The commands of `ehosctl` for it need `ehosctl` 0.50.0 or later.
+  `docs/INSTALLING.md`, "Use a database outside the installation", says how.
+- An entry of `dataResources.external` takes `gone: true` when its database is gone for good.
+  EHOS then checks nothing there, binds nothing new there, and the teardown of an ephemeral
+  environment bound to it drops nothing there. The audit record names what each teardown left
+  (`resource.left`), and the console shows the database as Gone. An upgrade that marks a database
+  gone while an environment that is not removed is bound to it is refused before it changes
+  anything. The cluster tests of EHOS check the mark; nobody has used it, or
+  `ehosctl resources mark-gone` and `remove-database`, on a real server yet.
+- The answer that opens or reads a data session now names the schema of the application in
+  `database.schema`. From 0.51.0, `ehosctl db connect` uses it to set the `search_path` of `psql`
+  (#1656).
+- The audit record now keeps a tunnel that EHOS refuses for a data session, as
+  `data.session.tunnel`. A key that is not the session's is recorded with no actor. A session that
+  ended, is not ready, or has 3 tunnels open is recorded as the act of the person of the session.
+  EHOS records up to 60 of each kind a minute for each session on each node, and up to 60 of
+  another key a minute for each gateway pod on each node.
+- The audit record now keeps a read or an end of a data session that names no session. The row of
+  a refused read or end now names the session.
+
+### Changed
+
+- **Breaking:** if an application invited a person, an invitation of them from the console or
+  the API now asks first. EHOS says that the person can then open the console, and that the link
+  from the application stops working. Before, EHOS did both without a word (#1470). The API
+  refuses as `confirmation_required` until the request sends `"confirm": true`. From 0.51.0,
+  `ehosctl people invite` asks, and takes `--yes`. A script that invites such a person must give
+  `--yes`.
+- **Breaking:** `GET` and `DELETE /api/v1/sessions/:id` now answer 403, not 404, for an id that
+  names no session when the caller may open or manage data sessions nowhere, as for an application
+  that does not exist. A caller who may open or manage a session somewhere still gets 404.
+
+- The console draws contracts' graphs with `ehos_contract_graph` 0.11.0, the contract library's
+  graph package under its new name (#963). EHOS now keeps each graph document under the format's
+  new name, `ehos_contract.graph.v1`, and still takes `eh_os_contract.graph.v1`. So the digest of
+  each document an application deployed before changes once: its next deployment stores its graph
+  documents again, and the landscape shows them as before.
+
+- **Breaking:** The chart refuses `gateway.replicas` times `gateway.maxTunnels` above 100,000,
+  because each data relay pod can hold every tunnel of the gateway. Lower one of the two values
+  before you upgrade.
+
+- **Breaking:** Access to the data of a production environment now ends on its own. A role
+  binding of `ehos.data_reader` or `ehos.data_writer` in a production environment has an end and
+  a reason. Other role bindings are as before.
+  - Give a reason when you bind the role. EHOS refuses such a role binding without a reason. It
+    refuses a reason or a time on any other role binding.
+  - Give how long the role binding lasts, from 1 hour to 7 days. If you give no time, it lasts 24
+    hours. The chart sets these two times in `dataAccess.productionBinding.defaultDuration` and
+    `dataAccess.productionBinding.maxDuration`. The maximum can be up to 90 days.
+  - To extend or shorten the role binding, bind the same role to the same person there again. In
+    the console, select **Extend role binding** in its row.
+  - After its end, the role binding grants nothing. EHOS removes it within a minute, and the audit
+    record shows `role_binding.expire`.
+
+  The role bindings page, `POST /api/v1/role-bindings` and `ehosctl role-bindings bind --for
+  --reason` ask for the time and the reason. The role bindings page, `GET /api/v1/role-bindings`
+  and `ehosctl role-bindings list` show the end and the reason. **My roles**,
+  `GET /api/v1/me/roles` and `ehosctl roles` show the end, in `expires_at`. `ehosctl` does this
+  from 0.52.0.
+- **Breaking:** In a production environment, only a role binding of `ehos.data_reader` or
+  `ehos.data_writer` there opens the data of an application. `ehos.administrator` and
+  `ehos.application_administrator` bound in a production environment stop opening its data at the
+  upgrade, and keep their other capabilities. EHOS ends a data session opened through them within
+  about 10 seconds, and closes its connections within about half a minute. To reach the data, bind
+  one of the two data roles with a reason.
+
+  At the upgrade, EHOS gives each role binding of the two data roles in production the default end,
+  `dataAccess.productionBinding.defaultDuration`, counted from the upgrade. The audit record shows
+  each one as `role_binding.expire_set`. To keep the access, bind the role again before that end. A
+  role binding of the two data roles in production that has no end opens no data. During a rolling
+  upgrade, a pod of the older version can still make one. The next start of the governance plane
+  gives it the default end. To use it before then, bind the role again.
+- A data session in a production environment ends 10 seconds before the end of the role binding that
+  it is held through, if that comes before the end that the session asked for. EHOS refuses a
+  session with `binding_ends` when that role binding ends in less than a minute. If a person
+  shortens the role binding, EHOS moves the end of the open session earlier. Once the database has
+  the new end, EHOS ends the connections of the session at that end, also when the governance plane
+  is stopped. The session's JSON says in `ends_with_role_binding` whether the role binding sets its
+  end. The data sessions pages of the console, `ehosctl db connect` and `ehosctl db tunnel` say so,
+  `ehosctl` from 0.52.0.
+
+### Fixed
+
+- The data gateway now accepts a frame that carries exactly 1 MiB. Before, it closed the tunnel
+  with code 1009, because it counted the header of the frame in the limit.
+
+### Security
+
+- On its first boot, a new server now turns off password authentication in SSH, and closes a
+  session that signs in as root with the operator's key. Before, these settings came only from the
+  Ubuntu image of the cloud provider, which turns both off. A server that exists keeps them as its
+  image set them, and needs no change.
+- The log-in page of the console refuses a password after 10 wrong passwords for one email
+  address in 15 minutes, and after 30 wrong passwords from one network address when EHOS ends the
+  console's TLS itself. Each pod of the governance plane counts apart. The refusal tells the
+  person when to try again. EHOS does not check the password that it refuses, also when it is
+  correct. Anyone can use up the attempts for an email address. If EHOS sends mail, the person can
+  then sign in with a sign-in link. If not, the person waits until the 15 minutes end.
+  `ehosctl login` signs in on the same page, so the same limit applies to it. The audit record
+  shows one refusal for each period of 15 minutes, not one for each attempt. Wrong passwords are
+  recorded within the bound that applies to the other refusals of the log-in page: past 60 a
+  minute, EHOS counts them in its logs only.
+- A data session's role now signs in to its instance only from the pods of the data relay. The
+  data relay is a new part of EHOS beside the instances. It carries the connections of the data
+  gateway. An instance refuses the role from a pod of an application that uses the same instance.
+  A pod that gets the address of a stopped relay pod passes until CloudNativePG updates the rules
+  of the instance, and it still needs the password of the session. During the upgrade to this
+  version, a new data session can fail for about a minute, until the instances admit the relay.
+- The chart now always makes the namespace `ehos-data`, with its rule that denies all traffic and
+  the operator's rights there, also when it lists no database instance. Before, when an upgrade
+  took the last instance out of the list, the operator could not end the database role of a data
+  session on that instance before the role expired.
+- A data session's database role now ends when its session's end moves earlier, also when the
+  new end is still ahead. Before, the role kept its first end until the operator saw the new end
+  pass, so with the operator stopped it signed in until the first end.
+- The operator now ends a data session whose password verifier in the cluster was replaced before
+  CloudNativePG first applied its role. Before, it saw only a replacement after that.
+- A person who may open or manage data sessions in no place now sees one refused row in their own
+  activity, whatever the session id or application name that they sent. Before, the row named
+  another capability when the session or the application existed, so the person could find out
+  that it existed. A person still reads and ends their own sessions.
+- EHOS opens no data session on a database instance that the chart no longer lists, and refuses
+  it with `not_listed`. Such an instance keeps the rules for sign-in that its last listing wrote,
+  and these can admit a session's role from any application pod. EHOS also ends a data session
+  that is open on such an instance, within about 10 seconds of the upgrade that takes the instance
+  out of the list. The audit log records each end, and the refusals up to the bound it keeps for
+  a person's refusals at a data session. The keeper ends a connection that is open on such an
+  instance after the end of its session, as on a listed instance, while the Cluster of the
+  instance is kept. Each `helm upgrade` finds these instances. If you render the chart without the
+  cluster, as `helm template` or Argo CD does, the keeper reaches only the listed instances.
+- An admission policy accepts the `DatabaseRole` of an application's owner or runtime role from
+  the operator only in the object named for that role. Before, a stolen operator account could make
+  a second object for a kept role, labelled for removal, and delete it to ask CloudNativePG to drop
+  the role.
+- EHOS takes db_connection 2.10.3, which corrects EEF-CVE-2026-133555. An attacker who can make
+  an application decode an untrusted Erlang term can forge a database stream that calls a function
+  when it is read. EHOS decodes no untrusted Erlang term, so the advisory did not reach it.
+
+## [0.31.0] - 2026-11-22
+
+### Added
+
+- An environment template holds service entries. An entry names an application, a utility
+  service, and the production environment that the application's previews copy the service from.
+  - A person who may deploy the service sets an entry.
+  - A person who may deploy the service, or one who may approve the application's releases,
+    removes it.
+  - A service can send data to hosts outside the installation. A person who may approve the
+    application's releases then agrees to those hosts, or withdraws that agreement. The agreement
+    covers every build deployed to the application's previews, builds that no person reviewed
+    included.
+  - EHOS's API lists, sets and removes the entries, and agrees to and withdraws their hosts. The
+    first release of `ehosctl` after 0.44.0 does the same with `ehosctl env template service-entry`.
+  - EHOS refuses to remove a template that holds an entry.
+- A deployment to an ephemeral environment can now copy utility services into it. It copies each
+  service that the template names for the application and that the version asks for. The
+  environment's template entries must be on.
+  - The copy is the build that is active in the entry's production environment. A build that is
+    still rolling out there is not copied. The application may call the copy.
+  - EHOS refuses the deployment when a copy cannot be made there, and names the service. For
+    example, a secret of the service has no value there, or the copy's name is taken or too long.
+    A deployment that does not fit the quota names the services it copies.
+  - EHOS skips an entry when the copy cannot be given. For example, the service needs a database,
+    the source has no active build, the hosts are not agreed, or the person who set or agreed it
+    lost that right. The deployment's record names each entry skipped and why.
+  - A removed entry, a withdrawn agreement or a lost right reaches a preview at the application's
+    next deployment there. Until then, the copy stays. Before it counts the quota, that deployment
+    withdraws a copy whose entry is gone or skipped, or that the version no longer asks for.
+- The console shows the service entries of environment templates.
+  - A utility service's page lists the entries that name it. A person who may deploy the service
+    adds and removes them there.
+  - On the Approvals page, a person who may approve an application's releases agrees to an
+    entry's hosts, withdraws that agreement, and removes the entry.
+  - An application's page lists its entries, and its preview marks a utility service that a
+    template copied there. EHOS's API gives that template as `from_template` on the service
+    agreement.
+
+### Fixed
+
+- A tunnel of a database session that ends now closes with the end reason, also when the instance
+  ends the connection first. Before, `ehosctl` was often told "instance closed", and not that the
+  session ended or that the person lost the right to it.
+
+### Security
+
+- EHOS takes Phoenix 1.8.17, which corrects EEF-CVE-2026-128361 and EEF-CVE-2026-129344, and
+  Phoenix PubSub 2.4.1, which it needs. EHOS uses no Phoenix Presence and declares no channel. Its
+  only broadcasts to browsers are `disconnect` messages with an empty payload, so neither advisory
+  reached it.
+- EHOS takes Phoenix LiveView 1.1.34, which corrects EEF-CVE-2026-126334. With an earlier
+  version, a browser could open a console page again and skip the checks of its group of pages.
+  Each console page also checks the person who is signed in, so no page opened that way.
+- EHOS now refuses `forbidden` to an agent that may not set or remove a role entry or a people
+  agreement on an environment template. Before, EHOS refused it `not_a_person`
+  only for an application that exists, which told whether an application of that name existed.
+  An agent that holds the capability is still refused `not_a_person`.
+
+## [0.30.0] - 2026-11-19
+
+### Added
+
+- The data gateway carries a person's data session to its database, at `data.<host>`: one
+  WebSocket for each database connection, with TLS between the client and the database inside it.
+  The gateway accepts a connection only from the client that holds the key of the session. It
+  checks each session every 15 seconds and closes its connections when the session ends or its
+  person loses the role binding. While the governance plane does not answer, the gateway refuses
+  new connections and keeps the open ones until their session expires. A session expires at
+  most 8 hours after it opened. The gateway's certificate comes from a CA of the installation.
+  The chart adds no DNS record: without a record for `*.<host>`, add one for `data.<host>`. The
+  gateway runs only where the chart makes data instances and the governance plane's ingress is on
+  and ends its own TLS (`governance.ingress.tls.secretName`). Set `gateway.enabled: false` to run
+  no gateway.
+- A data session's answer says how to reach it: `tunnel` (the gateway's URL and the WebSocket
+  subprotocol), `database` (the host, port, database and user), `dataCa` and `gatewayCa`.
+  `GET /api/v1/data-ca` answers the two CAs, which `ehosctl` keeps from its first login.
+  From `ehosctl` 0.42.0, `ehosctl db tunnel` reaches a data session for any PostgreSQL client.
+  `ehosctl db connect` cannot start `psql` yet (EmpoweredHouse/ehos-tools#976).
+- The console shows open data sessions. The tab of an environment on the page of an application
+  lists the sessions there: every session for a person who manages role bindings there, and
+  their own for anyone else who may open one. The new page **My data sessions** (`/me/sessions`)
+  lists the open sessions of the person who is signed in. **End data session** on each row ends
+  the session, as `DELETE /api/v1/sessions/:id` does.
+- `GET /api/v1/promotions/:id` gives `kind`, which is `application` or `service`. For a
+  promotion of a utility service that waits for a decision, it also gives `service_callers`: the
+  callers of the service in that environment, with their service agreements. For a person who
+  does not deploy, register or approve there, `service_callers` is null.
+
+### Changed
+
+- EHOS refuses a deployment of a utility service that serves nothing while applications have a
+  service agreement for it in that environment. The refusal names those applications. Withdraw
+  their service agreements first. Before, the deployment went through, and each of them lost the
+  service's address without a record.
+- `GET /api/v1/resources` gives each resource its `host`, `port` and `database`, whether the chart
+  still lists it (`listed`), and for a database outside the installation the state of its last
+  check and when it ran. `GET /api/v1/resources/:name` shows one resource, the lines of its last
+  check, and the bindings that name it.
+- **Breaking:** EHOS refuses to bind a resource that the chart no longer lists, with `not_listed`,
+  and a first deployment gets no schema on one: it is refused as `unbound`. An upgrade marks such
+  a resource, and an upgrade that lists it again takes the mark away.
+- Each upgrade runs a Job first, with the new image, which signs in to EHOS's database as its
+  owner and refuses an upgrade that takes away or moves a database outside the installation that a
+  resource binding names. Helm deletes the Job once it succeeds and keeps one that refused, with
+  its log (`kubectl -n ehos-system logs job/<release>-upgrade-check`). When EHOS's database does
+  not answer within 90 seconds, the Job checks nothing and the upgrade goes on. The operator may
+  now delete an `EhosResource`, which it does an hour after the chart stops listing it.
+
+- The console's review of a promotion of a utility service says that the approver confirms that
+  the service does what the applications that call it need. It no longer speaks of
+  specifications or subscriptions, and shows no rows for capabilities or roles. While the
+  promotion waits, it lists the applications that ask to call the service in that environment,
+  with their service agreements. When the promotion adds a host outside the installation, it
+  names the applications that the approval agrees for.
+- **Breaking:** `POST /api/v1/applications/:name/environments/:environment/sessions` accepts as
+  `publicKey` only an ECDSA P-256 public key, its `SubjectPublicKeyInfo` in base64. No released
+  client sent another.
+- A data session ends with the reason `revoked` when its person no longer holds the role binding
+  for it, or is disabled. EHOS finds this when the data gateway checks the session's open
+  connections, or when a client opens a connection. Until then, the session and its database role
+  stay, and the gateway refuses a new connection for it.
+- The chart installs the CRD `EhosResource`, also where no database outside the installation is
+  used. The operator may list nodes and `networking.k8s.io/servicecidrs` in the cluster. It may
+  read `ehosresources` in its namespace, write their status and delete one. The governance plane may read
+  `ehosresources` in its namespace. Where the data gateway runs, the governance plane may also
+  create `tokenreviews`. Where `dataResources.external` lists a database, the operator may create
+  and delete Jobs and Secrets in `ehos-data` and read its pods' logs. If `crds.enabled` is
+  `false`, apply the CRDs in the chart's `files/crds/` before the upgrade.
+- EHOS deploys an application that asks for a utility service to a production environment only
+  once the service's deployment there is active. While the service rolls out, the deployment and a
+  promotion's request and approval are refused, and the reason says to ask again once it is
+  active. Before, the application got the service's address at once, and lost it if that rollout
+  failed.
+- The address of an entry inside the installation, which a caller of a utility service gets in
+  `EHOS_SERVICE_<NAME>_URL`, uses port 8080, whatever port the entry is served on. When a utility
+  service moves an entry to another port, its callers keep their address and are not started
+  again. The entry's own port still answers, for an address given before. When the operator is
+  upgraded, each caller of an entry not on port 8080 starts again once; if the operator is rolled
+  back, such a caller reaches the service only once it has started again.
+
+### Fixed
+
+- While an upgrade of EHOS rolls out, a server of the earlier version that still answers makes no
+  decision once the new version has changed the database: no deployment, build, promotion,
+  registration, other change or credential. A sign-in to the console is the one exception. Its
+  background work that deploys and expires also stops. EHOS's API answers 503 with the code
+  `upgrade_in_progress`, and the console shows the same sentence on the page. Before, that server
+  decided by the rules of the earlier version. Only servers of 0.30.0 or later have this check.
+  During an upgrade from 0.29.0, the servers of 0.29.0 still decide.
+- While a rollout is stalled, a mapped domain now reaches the cluster for an entry that the
+  running version serves in public. While the rollout of a utility service is stalled, a service
+  agreement given or withdrawn now reaches the rule that admits its callers. The `EhosDeployment`
+  status has the new field `stalledDeployment`.
+- When EHOS changes the mapped domains or service agreements of a deployment that was available,
+  and the rollout that follows does not progress, the operator no longer puts back the deployment
+  as it was with the earlier domains or service agreements. Before, it kept that copy until the
+  next deployment, so the change did not reach the pods. The `EhosDeployment` reports such a
+  rollout as not progressing.
+- While a deployment moves an entry to another port, the network rules admit the ingress
+  controller and the callers of a utility service to the old pods and the new ones. The rules now
+  name the entry, not its port. Before, they admitted only the new port, so the old pods were cut
+  off until the new pods were ready. The callers of a utility service still get a new address
+  with the new port, and are started again with it.
+- When EHOS refuses to list service agreements, the message now also names `ehos.release.approve`,
+  which admits the listing for an application that is not a utility service.
+- A service agreement for a caller that is no application, or that is a utility service, is now
+  refused with 409 `not_requested`, as for an application that does not ask to call the service.
+  Before, EHOS answered 404 `not_found`, so a person who may deploy the utility service could
+  learn which application names exist.
+- A deployment whose workload was available once moves to active, though a later rollout of it,
+  for a new service agreement, a switched mapped domain or a restart, has not finished. Before, it
+  stayed activating until such a rollout finished, and the deployment it replaced stayed in force.
+
+### Security
+
+- EHOS ends a person's database session at the next pass of its watch, every 10 seconds, once the
+  person no longer may hold it: a role binding removed, a grant revoked, an entry of an
+  environment template removed, or the person disabled. The session's role then loses its rights
+  as for any session that ends. Before, EHOS ended such a session only when a tunnel through the
+  data gateway was open, so the role could sign in from elsewhere until the session expired.
+- While an upgrade of EHOS rolls out, a console page that a server of the earlier version refuses
+  is logged as one line. Before, the report of the page's stop held the form's fields and the
+  page's state, such as the email address of a person being invited.
+- Plug 1.20.4, from 1.20.3, for EEF-CVE-2026-120287: the multipart parser counted a part with no
+  headers as 0 bytes towards its length limit. A request with many such parts could make a node
+  read and parse much more than the limit. EHOS parses multipart bodies on its public endpoint
+  before it checks who sends them.
+- A withdrawn service agreement admits no new connection from the application to the utility
+  service, also when the service's rollout is stalled. Before, the application could connect
+  until a new deployment of the service. A connection that is open at the withdrawal can stay
+  open. For a rollout that stalled before the upgrade, this holds after the operator and the
+  governance plane have each passed on it, which takes seconds.
+- EHOS uses idna 8.0.0, which fixes EEF-CVE-2026-117678, and public_sufx 0.8.20261106. Before, a
+  long label in a domain that a person maps to an application cost the server about a fifth of a
+  second of CPU for each request. EHOS now refuses a domain to map that has a label of digits, or
+  one that starts with a digit, beside a Hebrew or Arabic label. A domain mapped before stays
+  mapped, and is still found and removed by the name it is kept as.
+- In a person's own activity, in the console and through EHOS's API, a refused row shows its
+  application only when the person may open that application, and its environment only when they
+  may open the application there. A refused service agreement, people agreement, mail agreement or
+  role binding by name records the same details whether the application is one or not. Before,
+  such a row told whether an application or an environment of the name the person asked for
+  existed. The application's administrators still see each refusal in the audit record. A refused
+  agreement recorded before this version still holds the application's id in its details.
+
+## [0.29.0] - 2026-11-16
+
+### Added
+
+- A deployment, and a rotation of a secret, ends the database sessions on its application in its
+  environment before its workload changes, and EHOS records each end. The operator applies the
+  new workload once the roles of those sessions have lost their sign-in and are being dropped, and
+  the keeper has had 15 seconds to end their connections. A session asked for while the new
+  workload rolls out is refused.
+- EHOS's API opens, lists and ends a person's data session on an application's database:
+  `POST` and `GET /api/v1/applications/:name/environments/:environment/sessions`,
+  `GET /api/v1/sessions`, `GET` and `DELETE /api/v1/sessions/:id`. The request carries the
+  SCRAM-SHA-256 verifier of a password that the person's client made, never the password. EHOS
+  answers when the database accepts the session. EHOS records each opening, refusal and end. A
+  person opens at most 10 sessions in an hour and one at a time on an application in an
+  environment. No tunnel reaches a session yet, and `ehosctl` has no command for it yet.
+- Two platform roles: `ehos.data_reader` opens sessions that read an application's data, and
+  `ehos.data_writer`, bound only in one environment of one application, opens sessions that also
+  write its rows. `ehos.application_administrator` now reads data too. In a production
+  environment, a session needs a role binding in that environment.
+- Each instance in `dataResources.postgres` limits data sessions to its `sessionConnections`,
+  each session counted at 3 connections. With the default of 10, an instance takes 3 sessions.
+- `ehos.yaml/v8` adds two keys. `kind` says what the workload is: `application`, or `service` for
+  a utility service, which has no contract. A file without `kind` is the file of an application.
+  `needs.services` lists the utility services that an application calls, by name. The schema and
+  EHOS refuse the file of a utility service that has no `application`, or that gives
+  `needs.database`, `needs.people`, `needs.mail`, `needs.services`, `sign_in` or a public entry of
+  `serves`. The check page and `POST /api/v1/ehos-yaml/check` show the kind and the services.
+- `ehos.manifest/v9` carries `ehos.yaml/v8`. A manifest that says `kind: service` registers a
+  utility service: it offers no capability and no role, and names no contract. EHOS refuses a
+  manifest with no capability or no role that does not say `kind: service`, as before. Register a
+  utility service with `POST /api/v1/applications/manifests`, or upload its `ehos.yaml` at
+  **Applications** in the console, which writes the manifest from the file.
+- EHOS records the kind of each application when its first manifest registers it, and refuses a
+  manifest of the other kind under that name. Every application registered before has the kind
+  `application`. The applications list, the page of an application,
+  `GET /api/v1/applications/:name/versions` and the check of a manifest show the kind.
+- The review of a deployment, in the console and in `POST /api/v1/deployments/preview`, shows the
+  utility services that the deployment asks to call, and the kind of the workload.
+- EHOS deploys a utility service to an ephemeral environment of its own and promotes it to a
+  production environment, as it does an application. The same people approve the promotion.
+- A utility service can name hosts outside the installation in `needs.egress`. It reaches them, and
+  no other host outside, through a proxy of its own, as an application does. The hosts are part of
+  its authority: a change of them needs `ehos.application.register`.
+- The pods of a utility service carry the label `ehos.empowered.house/kind: service`. Only the
+  operator, and the controllers that make its pods, can set or remove that label. These pods open
+  no connection to the other pods of their environment. They still reach DNS, the log collector
+  and the ingress controller.
+- A service agreement lets one application call one utility service in one environment. A person
+  who can deploy the utility service there gives and withdraws it, on the environment tab of the
+  service or with `POST` and `DELETE` on
+  `/api/v1/applications/:service/environments/:environment/callers/:application`. EHOS records
+  each one. The tab of the service, the tab of the application and
+  `GET /api/v1/applications/:name/environments/:environment/services` show them. While a service
+  agreement holds, and the deployment of the application still asks for the service, the
+  operator lets the pods of the application, and no other pod, open a connection to the ports of
+  the service. EHOS then gives the application the address of the service in
+  `EHOS_SERVICE_<NAME>_URL`, and starts its pods again for it. A change takes effect without a new
+  deployment of either side. No other pod of the environment reaches a utility service.
+- Where the version in force of a utility service in an environment names a host outside, a service
+  agreement there holds only after the side of the application also agrees. A person who can
+  approve the releases of the application there agrees or withdraws on the environment tab of the
+  application, on **Approvals**, or with `POST` and `DELETE` on
+  `/api/v1/applications/:application/environments/:environment/services/:service`. EHOS records
+  each one. The side of the application agrees to the hosts that it is shown, and EHOS refuses the
+  agreement if they are no longer the hosts in force. If the hosts change other than by a
+  promotion, the service agreement stops holding until the side agrees again.
+  A service agreement that is withdrawn and given again needs the side of the application again.
+  One person who holds both rights can agree for both sides.
+- The hosts of a utility service show on its tab, on the tab of each application that asks for it,
+  on **Approvals**, in `GET …/environments/:environment/services`, and in
+  `GET …/environments/:environment/deployments` as `services_hosts`. The review of a deployment or a
+  promotion of an application that starts to ask for a utility service shows the hosts of the
+  service in that environment.
+- A promotion of a utility service that adds a host, or a port of a host, also decides for each
+  application with a service agreement there. The request lists the hosts and these applications.
+  The approver needs `ehos.release.approve` there for each application, or the approval is refused
+  as `callers_not_held`. An application that gets a service agreement after the request refuses
+  the approval as `callers_changed`; ask for the promotion again. An approval agrees for the side of
+  each application, so no application loses the service.
+- EHOS refuses to deploy or promote an application to a production environment when a utility
+  service that it asks for has no deployment there. In an ephemeral environment of the
+  application, EHOS deploys it and gives it no address of a service.
+- `ehos.bundle/v2` lets the bundle of a utility service hold one OpenAPI file of at most 1 MiB.
+  EHOS keeps it with the build as it came. A person who may read the builds of the service
+  downloads it from the **Builds** tab, or with
+  `GET /api/v1/applications/:name/builds/:id/openapi`. `POST /api/v1/applications/:name/builds`
+  takes it as the part `openapi`, after the graph documents. EHOS refuses an OpenAPI file in the
+  build of an application. `ehos.bundle/v1` is unchanged.
+- The chart installs a fourth kind of object, `EhosSession`: a person's database session on one
+  application. From it, the operator makes a database role on the instance of the application. The
+  role is a member of the read group or the write group of the schema, and signs in until the end
+  of the session. At the end, the operator takes the sign-in and the group from the role, then
+  drops it. The operator also does this when the object is deleted, or when the deployment is
+  removed. The governance plane writes an `EhosSession` when a person opens a session through
+  EHOS's API.
+- The chart has a new value, `dataAccess.maxSessionTtl`: the longest time that a person's database
+  session can last, from 1h to 8h (8h unless you set less). The chart refuses another value.
+- Each application's schema has two more database roles, `<schema>_read` and `<schema>_write`.
+  They cannot sign in and have no password. The first can read the tables of the schema; the
+  second can also insert, update and delete rows. A later database session will use one of them.
+  After the upgrade, the operator makes them for each application and runs the grants job of each
+  application one time again.
+- The chart runs a new part of EHOS, the keeper, in the namespace `ehos-data`. At the end of a
+  person's database session, the keeper ends the connections of that session on each pod of the
+  instance, also on a standby, and also when the governance plane and the operator are stopped.
+  The keeper has no access to the cluster's API and opens no port. Each instance gets a database
+  role `ehos_keeper`, which signs in with a certificate from the keeper's pods only, and a Service
+  `ehos-pods-<instance>` that gives the keeper the address of each pod. The chart changes the
+  `pg_hba` of each instance for this; PostgreSQL reloads it without a restart. The keeper uses 3
+  of the connections that each instance reserves.
+
+### Changed
+
+- A deployment or a promotion that EHOS refuses `no_room` now says how to make room: whom to ask
+  to raise the quota or the limits of the environment, or the ceiling of the installation, or that
+  the application can change `needs.compute`. For an ephemeral environment made from an environment
+  template, it can say to make a new one from a template with more room.
+
+### Fixed
+
+- If a database instance is deleted and made again with the same name, the operator now gives its
+  applications' roles their rights on their schemas again. Before, the applications could not use
+  their tables on the new instance.
+- If the Kubernetes API answers slowly, the operator no longer stops its periodic checks in the
+  middle and starts them again at once. A slow check goes on in its own task, and the operator
+  runs at most 20 such checks at the same time.
+- If a person or a pipeline removes an ephemeral environment while the operator still makes it,
+  the operator now deletes the namespace of the environment. Before, the namespace stayed in the
+  cluster with nothing in it. A new environment does not take over a namespace that an earlier
+  environment of the same name left.
+- The operator deletes such a namespace on its own only for an ephemeral environment. If the
+  namespace belongs to a production environment, for example after a cluster restore, the operator
+  leaves it, and logs a warning with its name and type every 30 seconds. It also leaves a namespace
+  that an earlier version made, because it does not say its type. Find these namespaces in the
+  operator's log. Delete one whose type is "not known" with `kubectl delete namespace` only after
+  you make sure its environment is gone. Delete one whose type is production only if its
+  environment is gone for good. If its `EhosEnvironment` was made again, for example by a restore,
+  read the object's new uid with `kubectl -n ehos-system get ehosenvironment <name> -o
+  jsonpath='{.metadata.uid}'`. Give it to the namespace with `kubectl label namespace <namespace>
+  ehos.empowered.house/environment-uid=<uid> --overwrite`. The operator then takes the namespace
+  over while its applications keep running.
+- If the database fails to give an ephemeral environment its template's role bindings, the
+  deployment there still succeeds. The same holds for the people agreement. Before, the person or
+  pipeline got an error, and a pipeline that tried again made a second deployment. EHOS gives the
+  missed role bindings about 30 seconds later. The people agreement comes with the next deployment
+  by a person (#1338).
 - A request to map a domain that names an application or an environment that EHOS does not know
   says which one, with its name, and the `ehosctl` command that lists the names. The code of the
   refusal stays `not_found`.
 
 ### Security
 
+- The operator removes the database role `ehos_sessions`, which EHOS 0.24.0 to 0.28.0 made on each
+  data instance with an application's database. The role could read and change the data of every
+  application on its instance. On every instance, the operator first takes from the role its
+  sign-in, its right to make roles and to end connections, and its password. Each deployment's
+  grants then take back what the role holds, and CloudNativePG drops the role. An instance that
+  keeps the schema of a removed deployment needs one statement from the installation
+  administrator, who also deletes each Secret `ehos-sessions-<instance>`: see "Remove the role
+  `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left" in `docs/INSTALLING.md`. The section of 0.23.0
+  below lists the role, its Secret and the kept connections, but the first release with them is
+  0.24.0.
 - **Breaking:** the server modules refuse an SSH block wider than `/16`, 65,536 addresses, in
   `ssh_from`. Before, they refused only `0.0.0.0/0`, so a block such as `128.0.0.0/1` admitted
   SSH from half of the internet. `ehosctl server up --ssh-from` refuses the same widths. If a
@@ -32,9 +634,22 @@ GitHub (`docs/releases.md`).
   people agreement of an environment template. Before, each refusal was a row, so a person who
   repeated a call that they may not make filled the audit record without a bound. Past the bound,
   EHOS refuses the call all the same, and its own logs count the refusal (#1304).
+- A person who may change the secrets of an application, or the role entries or the people
+  agreement of an environment template, can still get a refusal. Examples are a secret name that
+  is not valid, a role that is not the application's, or an entry that is not there. EHOS now
+  records at most 60 such refusals a minute for each person and action. Before, each was a row.
+  These refusals have their own bound, so they do not hide a refusal of what the person may not
+  do (#1516).
 - The chart refuses an `environments.dns.ports` that is empty. Before, every rule to the
   cluster's DNS then admitted every port of the DNS pods: each component's, each environment's and
   each egress proxy's.
+- EHOS signs people in with version 2.19.0 of attesto, its OpenID Connect library, in place of
+  2.1.0. The author of attesto withdrew 2.1.0 for a security fix in SD-JWT key binding, a part
+  that EHOS does not use. The token endpoint now also refuses a client assertion whose `typ` is
+  not `JWT` or `client-authentication+jwt`. It also refuses one that carries a parameter of an
+  authorization request, such as `redirect_uri`. It refuses an assertion larger than 16 KiB, one
+  whose `nbf` is more than 60 seconds in the future, and one whose `exp` is before its `iat`. An
+  application that signs in through `eh_os_contract_auth` sends none of these.
 
 ## [0.28.0] - 2026-11-10
 
