@@ -20,6 +20,12 @@ bounded by the roles in operator.yaml.
 {{- $bus := include "ehos.busNamespace" . -}}
 {{- /* D-206: the NATS server's pods, which a bus proxy's rule names. */ -}}
 {{- $natsLabels := include "ehos.selectorLabels" (dict "context" . "component" "nats") | fromYaml -}}
+{{- /* DNS's ports, each as "<port>/<protocol>": CEL takes no map literal whose values differ in
+type, so a rule's ports are compared as these strings (#1969). */ -}}
+{{- $dnsPorts := list -}}
+{{- range ((include "ehos.environmentSettings" . | fromJson).dns.ports) -}}
+{{- $dnsPorts = append $dnsPorts (printf "%v/%s" .port (.protocol | default "TCP")) -}}
+{{- end -}}
 {{- /* D-135 (#918): the ranges a proxy's rule leaves out of every public address, as the
 governance plane's proxy's does. */ -}}
 {{- $private := (index (include "ehos.publicAddresses" . | fromYamlArray) 0).ipBlock.except -}}
@@ -872,11 +878,15 @@ spec:
              !has(peer.ipBlock) &&
              peer.?namespaceSelector.?matchExpressions.orValue([]).size() == 0 &&
              peer.?podSelector.?matchExpressions.orValue([]).size() == 0) &&
-           ((rule.?ports.orValue([]) == {{ $dns.ports | toJson }} &&
+           ((rule.?ports.orValue([]).map(port,
+               (has(port.port) ? string(port.port) : '') + '/' + port.?protocol.orValue('TCP')) ==
+               {{ $dnsPorts | toJson }} &&
              rule.to.all(peer,
                peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $dns.namespace | squote }}} &&
                peer.?podSelector.?matchLabels.orValue({}) == {{ $dns.podLabels | toJson }})) ||
-            (rule.?ports.orValue([]) == [{'port': 4222, 'protocol': 'TCP'}] &&
+            (rule.?ports.orValue([]).map(port,
+               (has(port.port) ? string(port.port) : '') + '/' + port.?protocol.orValue('TCP')) ==
+               ['4222/TCP'] &&
              rule.to.all(peer,
                peer.?namespaceSelector.?matchLabels.orValue({}) == {'kubernetes.io/metadata.name': {{ $namespace | squote }}} &&
                peer.?podSelector.?matchLabels.orValue({}) == {{ $natsLabels | toJson }})))))
