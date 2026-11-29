@@ -58,6 +58,9 @@ defmodule Ehos.Dev.Cluster do
   # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
   # amount; its limit, and an installation's request, stay the chart's.
   @keeper_cpu "1m"
+  # #1984: the chart asks 100m for each of the 2 gateway pods, so a gateway boots on a busy node.
+  # CI's one node has no CPU to spare for it; the local cluster alone keeps the gateway's 10m.
+  @gateway_cpu "10m"
   # #919: every environment's container that asks for no CPU gets the LimitRange's request, 100m
   # in the chart. The cluster tests leave about ten applications running on CI's one node, most
   # asking for none, and the node ran out. The local cluster alone gives such a container this.
@@ -659,11 +662,11 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
-  # cluster tests, the keeper's CPU request, and the CPU an environment's container gets when it
-  # asks for none. Helm replaces a list whole, so the file repeats every instance and every
-  # LimitRange item, read from the checkout's chart, whose images Renovate keeps; it merges a map,
-  # so the keeper's other resources and the environments' other settings stay the chart's. It is
-  # JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
+  # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's
+  # container gets when it asks for none. Helm replaces a list whole, so the file repeats every
+  # instance and every LimitRange item, read from the checkout's chart, whose images Renovate
+  # keeps; it merges a map, so the keeper's and the gateway's other resources and the environments'
+  # other settings stay the chart's. It is JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
   # caller of this module passes, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path, runner, outside_dir) do
@@ -688,6 +691,7 @@ defmodule Ehos.Dev.Cluster do
     values = %{
       "dataResources" => Map.put(outside, "postgres", instances),
       "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
+      "gateway" => %{"resources" => %{"requests" => %{"cpu" => @gateway_cpu}}},
       # The NATS tests run `bin/ehos eval` in the operator's container, a second VM beside the
       # operator's, which together passed the chart's 256 MiB and had the container killed (#1951).
       "operator" => %{"resources" => %{"limits" => %{"memory" => "512Mi"}}},

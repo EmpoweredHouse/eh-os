@@ -319,6 +319,8 @@ defmodule Ehos.Dev.ClusterTest do
       assert written == Enum.map(chart, sized)
       # #1609: the keeper asks CI's one node for a token of CPU; Helm merges it into the chart's.
       assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
+      # #1984: the data gateway keeps 10m there, not the chart's 100m.
+      assert values["gateway"] == %{"resources" => %{"requests" => %{"cpu" => "10m"}}}
 
       # The NATS tests' second VM in the operator's container needs room beside the operator.
       assert values["operator"] == %{"resources" => %{"limits" => %{"memory" => "512Mi"}}}
