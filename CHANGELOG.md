@@ -26,6 +26,14 @@ GitHub (`docs/releases.md`).
   when no installation administrator is left. A server made before keeps its key until it is made
   again (#1960).
 
+### Fixed
+
+- An installation that turned `events.enabled` on with 0.33.0 can be upgraded: the NATS server's
+  volume template no longer carries the chart's version, which Kubernetes does not let an upgrade
+  change. Before the first upgrade from 0.33.0, delete that StatefulSet with its pods and volumes
+  kept, `kubectl -n ehos-system delete statefulset ehos-nats --cascade=orphan`, and the upgrade
+  makes it again (#1976).
+
 ## [0.33.0] - 2026-11-28
 
 ### Added

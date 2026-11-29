@@ -64,6 +64,8 @@ defmodule Ehos.Dev.Cluster do
   @environment_cpu "10m"
   @host "ehos.localhost"
   @namespace "ehos-system"
+  # The chart's NATS server's StatefulSet (D-206).
+  @nats "ehos-nats"
   # The address the cluster tests act as the platform's administrator with
   # (test/support/cluster/administrator.exs).
   @administrator "administrator@ledger.test"
@@ -445,6 +447,7 @@ defmodule Ehos.Dev.Cluster do
          {:ok, pull_credential?} <- Install.pull_credential(target),
          values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
          :ok <- write_values(values_file, runner, outside_dir(opts)),
+         :ok <- nats_claims_current(target),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
@@ -462,6 +465,48 @@ defmodule Ehos.Dev.Cluster do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
          "cluster's CA, in #{ca_file}"}
+    end
+  end
+
+  # #1976: EHOS 0.33.0 labelled the NATS server's claim template with the chart's version, which
+  # Kubernetes refuses to change, so no upgrade from it went through. The StatefulSet is deleted
+  # with its pods and volumes kept, and the chart makes it again with a template that keeps.
+  defp nats_claims_current(target) do
+    args =
+      Install.kubectl_args(target, [
+        "-n",
+        @namespace,
+        "get",
+        "statefulset",
+        @nats,
+        "--ignore-not-found",
+        "--output",
+        ~S(jsonpath={.spec.volumeClaimTemplates[0].metadata.labels.app\.kubernetes\.io/version})
+      ])
+
+    case target.runner.run("kubectl", args) do
+      {"", 0} -> :ok
+      {_version, 0} -> nats_orphaned(target)
+      answer -> failure("kubectl", answer)
+    end
+  end
+
+  defp nats_orphaned(target) do
+    target.progress.({:step, "Making #{@nats} again, its pods and volumes kept (#1976)"})
+
+    args =
+      Install.kubectl_args(target, [
+        "-n",
+        @namespace,
+        "delete",
+        "statefulset",
+        @nats,
+        "--cascade=orphan"
+      ])
+
+    case target.runner.run("kubectl", args) do
+      {_output, 0} -> :ok
+      answer -> failure("kubectl", answer)
     end
   end
 

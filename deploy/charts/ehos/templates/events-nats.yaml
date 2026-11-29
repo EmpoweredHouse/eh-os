@@ -267,12 +267,13 @@ spec:
         - name: pid
           emptyDir:
             sizeLimit: 1Mi
+  # Labelled with what no release changes: Kubernetes refuses any change to a claim template, and
+  # an upgrade that changed the chart's version in it failed (#1976).
   volumeClaimTemplates:
     - metadata:
         name: data
         labels:
-          {{- include "ehos.labels" . | nindent 10 }}
-          app.kubernetes.io/component: nats
+          {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 10 }}
       spec:
         accessModes: ["ReadWriteOnce"]
         {{- with $nats.storageClass }}
