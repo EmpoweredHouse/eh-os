@@ -1423,7 +1423,11 @@ right to end connections.
   make it again, remove that folder, and remove its copy and the state passphrase from the shared
   password manager and from the recovery kit of the company
   ([The recovery kit](#the-recovery-kit)). Keep the passphrase if another installation uses it.
-  An `up` from a copy that stays makes a new server.
+  An `up` from a copy that stays makes a new server. If no other installation pulls with the
+  machine account ([A token for the cluster](#a-token-for-the-cluster)), revoke its tokens, and
+  remove the account or its access to the packages. Then remove its sign-in and its token from the
+  shared password manager and from the recovery kit. Until you revoke it, the token reads the
+  packages of the installation for up to 90 days.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
@@ -1651,7 +1655,9 @@ If an installation administrator leaves:
    machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token. If
    they could sign in as the machine account, change its password and its second factor first, and
    revoke each of its tokens except the new one. Check its email address, its recovery codes, its
-   SSH keys and the applications that it authorized.
+   SSH keys and the applications that it authorized. Put the new token in the shared password
+   manager. Put it in the recovery kit of the company too, with the sign-in if it changed
+   ([The recovery kit](#the-recovery-kit)).
 4. Remove their key and their access to the cluster:
 
    ```bash
