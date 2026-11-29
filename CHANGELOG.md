@@ -15,6 +15,12 @@ GitHub (`docs/releases.md`).
   `ehos.bus/v1`, the interface that role serves an application's bus adapter. No installation runs
   the role yet.
 
+- On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
+  --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
+  2 minutes, so the server keeps its disk. The company that owns an installation gets in this way
+  when no installation administrator is left. A server made before keeps its key until it is made
+  again (#1960).
+
 ## [0.33.0] - 2026-11-28
 
 ### Added
@@ -63,8 +69,8 @@ GitHub (`docs/releases.md`).
   publishes there: in force, with their fields, or only declared in the description of a contract.
   For each event it names the applications you can see that read it, granted or only declared, and
   says how many applications that you cannot see are granted it.
-  `GET /api/v1/environments/:name/landscape` gives the same as `events`. `ehosctl landscape` needs
-  a release that shows it (#1929).
+  `GET /api/v1/environments/:name/landscape` gives the same as `events`. From 0.56.0,
+  `ehosctl landscape` shows it too (#1929).
 
 - A people manager can send the invitation of an application again, from the page of an invited
   person in the console, with `POST /api/v1/people/:id/invitation-resend`, and with

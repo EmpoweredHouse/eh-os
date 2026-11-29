@@ -144,8 +144,9 @@ resource "google_compute_instance" "server" {
     block-project-ssh-keys = "TRUE"
     enable-oslogin         = "FALSE"
     user-data = templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
-      k3s_version        = var.k3s_version
-      k3s_install_sha256 = var.k3s_install_sha256
+      k3s_version                    = var.k3s_version
+      k3s_install_sha256             = var.k3s_install_sha256
+      provisioning_key_from_metadata = false
     })
   }
 

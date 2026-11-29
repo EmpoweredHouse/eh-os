@@ -184,7 +184,15 @@ defmodule Ehos.Dev.TofuTest do
     version = "v1.2.3+k3s4"
     sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-    document = render_cloud_init(%{k3s_version: version, k3s_install_sha256: sha256}, tmp_dir)
+    document =
+      render_cloud_init(
+        %{
+          k3s_version: version,
+          k3s_install_sha256: sha256,
+          provisioning_key_from_metadata: false
+        },
+        tmp_dir
+      )
 
     assert "#cloud-config\n" <> _ = document
 
@@ -223,12 +231,63 @@ defmodule Ehos.Dev.TofuTest do
     assert check < run, "k3s-install.sh runs before its checksum is checked"
   end
 
+  # D-208: on Oracle Cloud, the document also installs the script and the timer that add a new
+  # provisioning key from the instance's metadata; on the other providers it does not. The script
+  # is parsed by dash, as the commands are.
+  test "the first-boot document installs the provisioning key's timer on Oracle Cloud alone",
+       %{tmp_dir: tmp_dir} do
+    vars = %{k3s_version: "v1.2.3+k3s4", k3s_install_sha256: String.duplicate("0", 64)}
+
+    oracle =
+      vars
+      |> Map.put(:provisioning_key_from_metadata, true)
+      |> render_cloud_init(tmp_dir)
+      |> YamlElixir.read_from_string!()
+
+    other =
+      vars
+      |> Map.put(:provisioning_key_from_metadata, false)
+      |> render_cloud_init(tmp_dir)
+      |> YamlElixir.read_from_string!()
+
+    paths = fn document -> Enum.map(document["write_files"], & &1["path"]) end
+
+    assert paths.(oracle) == [
+             "/etc/rancher/k3s/config.yaml",
+             "/usr/local/sbin/ehos-provisioning-key",
+             "/etc/systemd/system/ehos-provisioning-key.service",
+             "/etc/systemd/system/ehos-provisioning-key.timer"
+           ]
+
+    assert paths.(other) == ["/etc/rancher/k3s/config.yaml"]
+    assert ["systemctl", "enable", "--now", "ehos-provisioning-key.timer"] in oracle["runcmd"]
+
+    refute Enum.any?(
+             other["runcmd"],
+             &(&1 == ["systemctl", "enable", "--now", "ehos-provisioning-key.timer"])
+           )
+
+    [script] =
+      for %{"path" => "/usr/local/sbin/ehos-provisioning-key", "content" => content} <-
+            oracle["write_files"],
+          do: content
+
+    assert "#!/bin/sh\nset -euf\n" <> _ = script
+    shell = posix_shell()
+    {output, status} = System.cmd(shell, ["-n", "-c", script], stderr_to_stdout: true)
+    assert status == 0, "`#{shell} -n` refused the script:\n#{output}"
+  end
+
+  # A boolean goes into HCL as it is, so that `%{ if }` reads it; anything else as a string.
+  defp hcl_argument({name, value}) when is_boolean(value), do: "#{name} = #{value}"
+  defp hcl_argument({name, value}), do: ~s(#{name} = "#{value}")
+
   # `tofu console` reads its expression from standard input, which System.cmd/3 cannot write, so a
   # shell hands it over. The directory holds no configuration, so nothing has to be initialised. The
   # values are the test's own constants, written into HCL strings as they are. The document comes
   # back base64-encoded, so the console's quoting of a long string need not be parsed.
   defp render_cloud_init(vars, tmp_dir) do
-    arguments = Enum.map_join(vars, ", ", fn {name, value} -> ~s(#{name} = "#{value}") end)
+    arguments = Enum.map_join(vars, ", ", &hcl_argument/1)
     expression = ~s[base64encode(templatefile("k3s.yaml.tftpl", {#{arguments}}))]
 
     {output, status} =
