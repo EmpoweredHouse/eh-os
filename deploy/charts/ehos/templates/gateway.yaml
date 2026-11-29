@@ -372,8 +372,8 @@ spec:
             - name: health
               containerPort: 4001
           # The release boots before the probes' listener starts. On a node of 2 CPUs where the
-          # rest of EHOS starts too, that can take more than a minute with the gateway's small CPU
-          # request (#1980): 180 seconds, as the governance plane's, delays only a kill.
+          # rest of EHOS starts too, that took up to 54 seconds with the CPU request of 100m
+          # (#1984): 180 seconds, as the governance plane's, delays only a kill.
           startupProbe:
             httpGet:
               path: /health/live
