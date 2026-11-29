@@ -1600,9 +1600,10 @@ Prerequisites:
    ```
 
    The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
-   on the server adds your key within 1 minute, and `up` waits for it. The old provisioning key
-   leaves the metadata of the instance, but it logs in from the line of an installation
-   administrator, or from `shared`, until step 6 removes it. SSH admits your address only. If `up`
+   on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
+   provisioning key leaves the metadata of the instance; on Oracle Cloud, it stays in the metadata
+   that Oracle set when it made the instance, which changes nothing on the server. It logs in from
+   the line of an installation administrator, or from `shared`, until step 6 removes it. SSH admits your address only. If `up`
    stops after the apply, run it again with the same options.
 6. Add the new installation administrator, and remove each person who left:
 
@@ -1626,7 +1627,7 @@ You stay an installation administrator with the provisioning key. On GCP, `admin
 to remove you while your key is the provisioning key. Keep the key in the password manager of the
 company: it is the way in next time. On Oracle Cloud, the server adds a key from the metadata only
 when the key there changes: if the key in the metadata is yours already and does not log in, put
-another key there first, wait 1 minute, then put yours back.
+another key there first, wait 2 minutes, then put yours back.
 
 Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
 server. You can still get root on it. On GCP, put your key in the metadata of the instance in place
@@ -1649,7 +1650,7 @@ from a copy found later puts the old provisioning key back.
 On Oracle Cloud, put your key in the extended metadata of the instance. In the console of Oracle
 Cloud, set the source of the ingress rule for TCP port 22 in the security list
 `ehos-<installation>` to `<your address>/32`, and delete the other rules for port 22. Then log in
-within 1 minute:
+within 2 minutes:
 
 ```bash
 oci compute instance update --instance-id <instance OCID> --force \

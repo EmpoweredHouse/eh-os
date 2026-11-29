@@ -13,7 +13,7 @@ GitHub (`docs/releases.md`).
 
 - On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
   --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
-  1 minute, so the server keeps its disk. The company that owns an installation gets in this way
+  2 minutes, so the server keeps its disk. The company that owns an installation gets in this way
   when no installation administrator is left. A server made before keeps its key until it is made
   again (#ISSUE).
 

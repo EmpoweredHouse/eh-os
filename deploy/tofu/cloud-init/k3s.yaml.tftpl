@@ -32,7 +32,8 @@ write_files:
   # in place. This script, run by the timer below as root, adds a key it finds there to `ubuntu`'s
   # authorized_keys only when the metadata's key changes: its first run records the key that
   # cloud-init put on the server, and a key removed with `ehosctl server admin remove` stays
-  # removed until the metadata changes again. It writes under the lock that `ehosctl` writes the
+  # removed until the metadata changes again. Oracle's metadata service shows the extended metadata
+  # in `metadata`; `extendedMetadata` is read too, should it ever show it apart. It writes under the lock that `ehosctl` writes the
   # file under, with a rename, and marks its line `ehos-provisioning-key`, which `ehosctl` reads.
   - path: /usr/local/sbin/ehos-provisioning-key
     permissions: "0755"
@@ -42,7 +43,7 @@ write_files:
       stamp=/var/lib/ehos/provisioning-key
       key=$(curl -sSf --noproxy '*' --max-time 10 -H 'Authorization: Bearer Oracle' \
         http://169.254.169.254/opc/v2/instance/ |
-        python3 -I -c 'import json, sys; m = json.load(sys.stdin).get("extendedMetadata") or {}; print(str(m.get("ehos-provisioning-key", "")).split("\n")[0])')
+        python3 -I -c 'import json, sys; d = json.load(sys.stdin); k = "ehos-provisioning-key"; v = (d.get("metadata") or {}).get(k) or (d.get("extendedMetadata") or {}).get(k) or ""; print(str(v).split("\n")[0])')
       # shellcheck disable=SC2086
       set -- $key
       [ "$#" -ge 2 ] || exit 0
@@ -64,7 +65,7 @@ write_files:
       mkdir -p "$d"
       exec 9>"$p.lock"
       flock -w 120 9
-      if [ -e "$f" ] && grep -qF -- "$1" "$f"; then exit 0; fi
+      if [ -e "$f" ] && grep -v '^[[:space:]]*#' "$f" | grep -qF -- "$1"; then exit 0; fi
       n=$(mktemp "$p.XXXXXX")
       if [ -s "$f" ]; then
         cat "$f" >"$n"
@@ -90,6 +91,7 @@ write_files:
       [Timer]
       OnBootSec=30s
       OnUnitActiveSec=30s
+      AccuracySec=1s
       [Install]
       WantedBy=timers.target
 %{ endif ~}
