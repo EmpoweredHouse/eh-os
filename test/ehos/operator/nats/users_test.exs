@@ -75,16 +75,16 @@ defmodule Ehos.Operator.Nats.UsersTest do
                :keep
     end
 
-    test "is revoked, then issued again, after 20 days, before it expires", c do
+    test "is replaced, and is to be revoked,, after 20 days, before it expires", c do
       assert Users.next(c.claims, c.public, @rights, {[], DateTime.add(@now, 20, :day)}) ==
-               {:revoke, c.claims.public_key}
+               {:replace, c.claims.public_key}
     end
 
     # An earlier user left valid at a widening would keep, after a later narrowing, the rights
     # that narrowing takes away.
-    test "is revoked, then issued again, when its rights widen too", c do
+    test "is replaced, and is to be revoked,, when its rights widen too", c do
       assert Users.next(c.claims, c.public, ["billing.invoice_voided.v1" | @rights], {[], @now}) ==
-               {:revoke, c.claims.public_key}
+               {:replace, c.claims.public_key}
     end
 
     test "is issued again with nothing revoked once it has expired, revoked or narrowed", c do
@@ -99,15 +99,15 @@ defmodule Ehos.Operator.Nats.UsersTest do
       end
     end
 
-    test "is revoked, then issued again, when its rights narrow", c do
+    test "is replaced, and is to be revoked,, when its rights narrow", c do
       assert Users.next(c.claims, c.public, tl(@rights), {[], @now}) ==
-               {:revoke, c.claims.public_key}
+               {:replace, c.claims.public_key}
     end
 
-    test "is revoked again, and issued again, once the account revokes it, so NATS gets the revocation",
+    test "is replaced, and revoked again, once the account revokes it, so NATS gets the revocation",
          c do
       assert Users.next(c.claims, c.public, @rights, {[c.claims.public_key], @now}) ==
-               {:revoke, c.claims.public_key}
+               {:replace, c.claims.public_key}
     end
 
     test "is issued again when it is of another account", c do

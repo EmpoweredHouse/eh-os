@@ -284,13 +284,14 @@ as that application's workloads in that environment and out only DNS and NATS, a
 issues the proxy's NATS user, with step 9's rights: publish only its approved names, request the
 next messages and acknowledge only on its own durable consumers by their exact names, receive only
 on an inbox prefix of its own. A user expires after 30 days and is issued again after 20; a user
-replaced while still valid is revoked first. During a
+replaced while still valid is revoked once the proxy's pod that holds its successor is available,
+and one whose proxy goes is revoked first. During a
 rollout, until the `Deployment` is complete with no pod of another version left, the proxy holds
 the union of the spec's and the last available spec's publications, fields and consumers, and of
 what it held. The
 revocations are kept in the environment's status, so a lost volume does not lose them, and pushed
-in the account's JWT. An account keeps at most 1000: past that a replacement waits, and a proxy
-that goes leaves its user to expire, within 30 days. A
+in the account's JWT. An account keeps at most 1000: past that a replaced user, and the user of a
+proxy that goes, work until they expire, within 30 days. A
 workload of such an application is given `EHOS_BUS_URL` and a rule to its proxy (D-56's amendment);
 one with neither key is given no proxy and no address. Without `events.enabled`, a deployment that
 publishes or subscribes is applied without them, and its `Ready` says why.

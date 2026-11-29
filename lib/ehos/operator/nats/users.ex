@@ -7,9 +7,9 @@ defmodule Ehos.Operator.Nats.Users do
 
   A user expires 30 days after it is issued, and is issued again after 20, so a copied credential
   does not outlive both. `next/4` says, from the user a proxy holds, whether it is kept or issued
-  again. A user that is replaced while it is still valid is revoked first, whatever the reason:
-  so at most one user of a proxy works at a time, and a narrowing leaves no earlier user with the
-  rights it takes away.
+  again. A user replaced while it is still valid, whatever the reason, is to be revoked once the
+  proxy no longer uses it: so once a proxy has rolled out, one user of it works, and a narrowing
+  leaves no earlier user with the rights it takes away.
   """
 
   alias Ehos.Operator.Nats.{Jwt, Nkey}
@@ -84,15 +84,14 @@ defmodule Ehos.Operator.Nats.Users do
 
     * `:keep` — the same account and rights, issued less than 20 days ago, and not revoked;
     * `:issue` — a new user, the one held being of another account or expired: it works no more;
-    * `{:revoke, public_key}` — a new user, with the one held revoked first, since it is still
-      valid: its rights differ, it is 20 days old, or the account revokes it already, when it is
-      revoked again, so that a revocation recorded by a pass that stopped before NATS took it is
-      pushed.
+    * `{:replace, public_key}` — a new user, the one held to be revoked, since it is still valid:
+      its rights differ, it is 20 days old, or the account revokes it already, when it is revoked
+      again, so that a revocation recorded by a pass that stopped before NATS took it is pushed.
 
   `revoked` are the public keys the account revokes.
   """
   @spec next(claims() | nil, String.t(), [String.t()], {[String.t()], DateTime.t()}) ::
-          :keep | :issue | {:revoke, String.t()}
+          :keep | :issue | {:replace, String.t()}
   def next(nil, _account, _publish, _revoked_now), do: :issue
 
   def next(%{account: held}, account, _publish, _revoked_now) when held != account, do: :issue
@@ -102,9 +101,9 @@ defmodule Ehos.Operator.Nats.Users do
 
     cond do
       age >= @lifetime -> :issue
-      public_key in revoked -> {:revoke, public_key}
-      claims.publish != Enum.sort(publish) -> {:revoke, public_key}
-      age >= @renewal -> {:revoke, public_key}
+      public_key in revoked -> {:replace, public_key}
+      claims.publish != Enum.sort(publish) -> {:replace, public_key}
+      age >= @renewal -> {:replace, public_key}
       true -> :keep
     end
   end

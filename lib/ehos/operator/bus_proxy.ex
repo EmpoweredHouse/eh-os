@@ -24,6 +24,11 @@ defmodule Ehos.Operator.BusProxy do
   @user 65_534
   # Read by the kubelet as the pod's group, fsGroup: the seed is no one else's to read.
   @config_mode 0o440
+  # The digest of the configuration on a proxy's pods.
+  @config_annotation "ehos.empowered.house/config"
+  # The users a proxy held before the one its configuration holds, still to revoke once no pod of
+  # it runs: on the Secret, outside the configuration, so writing it rolls no pod.
+  @retired "ehos.empowered.house/retired-users"
 
   @event ~r/\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*\z/
   @consumer ~r/\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*\z/
@@ -45,6 +50,9 @@ defmodule Ehos.Operator.BusProxy do
 
   @typedoc "What a proxy holds: its publications, each spec's listed apart, and its consumers."
   @type held :: %{publishes: [publication()], consumers: [consumer()]}
+
+  @typedoc "A user replaced and not yet revoked: its public key and when it was issued."
+  @type retired :: {String.t(), integer()}
 
   @typedoc "Where the proxy reaches NATS, and the user it connects as."
   @type nats :: %{url: String.t(), ca: binary(), jwt: String.t(), seed: String.t()}
@@ -127,22 +135,23 @@ defmodule Ehos.Operator.BusProxy do
   end
 
   @doc """
-  What a proxy's configuration, `document`, the JSON object `config/3` wrote, decoded, holds; what
-  it does not hold in that form is left out.
+  What the proxy of `application` holds by its configuration, `document`, the JSON object
+  `config/3` wrote, decoded: checked as `held/2` checks a spec, each durable consumer's names made
+  again from its engine consumer and name, so nothing the configuration says reaches a user's rights
+  that a spec could not give. A configuration that check refuses holds nothing.
   """
-  @spec held_of(map()) :: held()
-  def held_of(document) do
-    publishes =
-      for %{"name" => name, "fields" => fields} <- List.wrap(document["publishes"]),
-          is_binary(name) and is_list(fields),
-          do: %{name: name, fields: fields}
+  @spec held_of(String.t(), map()) :: held()
+  def held_of(application, document) do
+    subscribes =
+      for %{"name" => name, "consumer" => consumer} <- List.wrap(document["consumers"]),
+          do: %{"name" => name, "consumers" => [consumer]}
 
-    consumers =
-      for %{"consumer" => consumer, "name" => name, "stream" => stream, "durable" => durable} <-
-            List.wrap(document["consumers"]),
-          do: %{consumer: consumer, name: name, stream: stream, durable: durable}
+    spec = %{"publishes" => List.wrap(document["publishes"]), "subscribes" => subscribes}
 
-    %{publishes: publishes, consumers: consumers}
+    case held(application, [spec]) do
+      {:ok, held} -> held
+      {:error, _message} -> %{publishes: [], consumers: []}
+    end
   end
 
   @doc "What `held` and `other` hold together, each publication and consumer once."
@@ -218,18 +227,61 @@ defmodule Ehos.Operator.BusProxy do
   order they are applied: its configuration, its address, its rule and the proxy itself. `type` is
   its environment's, which its pods' priority follows (D-143).
   """
-  @spec objects(Workload.names(), Environment.t(), String.t(), :production | :ephemeral | nil) ::
-          [map()]
-  def objects(names, %Environment{events: %{}} = settings, config, type) do
-    digest = :crypto.hash(:sha256, config) |> Base.encode16(case: :lower)
+  @spec objects(
+          Workload.names(),
+          Environment.t(),
+          String.t(),
+          :production | :ephemeral | nil,
+          [retired()]
+        ) :: [map()]
+  def objects(names, %Environment{events: %{}} = settings, config, type, retired \\ []) do
+    digest = digest(config)
 
     [
-      secret(names, config),
+      secret(names, config, retired),
       service(names),
       rule(names, settings),
       deployment(names, settings, digest, type)
     ]
   end
+
+  @doc "The digest of `config` that a proxy's pods carry, so another configuration is a new pod."
+  @spec digest(String.t()) :: String.t()
+  def digest(config), do: :crypto.hash(:sha256, config) |> Base.encode16(case: :lower)
+
+  @doc """
+  The users a proxy's Secret, as the API server returned it, names as replaced and not yet revoked:
+  each the public key and when it was issued, in Unix seconds.
+  """
+  @spec retired_of(map()) :: [retired()]
+  def retired_of(secret) do
+    with json when is_binary(json) <- get_in(secret, ["metadata", "annotations", @retired]),
+         {:ok, entries} when is_list(entries) <- Jason.decode(json) do
+      for %{"user" => user, "issuedAt" => at} <- entries,
+          is_binary(user) and is_integer(at),
+          do: {user, at}
+    else
+      _none -> []
+    end
+  end
+
+  @doc """
+  Whether `deployment`, a proxy's `Deployment` as the API server returned it, has rolled out the
+  configuration of `digest`: its one pod made from it is available, and no other runs.
+  """
+  @spec rolled_out?(map() | nil, String.t()) :: boolean()
+  def rolled_out?(%{} = deployment, digest) do
+    status = deployment["status"] || %{}
+    count = &(status[&1] || 0)
+
+    get_in(deployment, ["spec", "template", "metadata", "annotations", @config_annotation]) ==
+      digest and
+      (status["observedGeneration"] || 0) >= (get_in(deployment, ["metadata", "generation"]) || 0) and
+      count.("replicas") == 1 and count.("updatedReplicas") == 1 and
+      count.("availableReplicas") == 1
+  end
+
+  def rolled_out?(nil, _digest), do: false
 
   @doc """
   The rule that admits the workload's pods to their bus proxy, on its port, and nothing else beside
@@ -324,12 +376,14 @@ defmodule Ehos.Operator.BusProxy do
     }
   end
 
-  defp secret(names, config) do
+  defp secret(names, config, retired) do
+    annotation = Jason.encode!(for {user, at} <- retired, do: %{"user" => user, "issuedAt" => at})
+
     %{
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "Opaque",
-      "metadata" => metadata(names),
+      "metadata" => Map.put(metadata(names), "annotations", %{@retired => annotation}),
       "stringData" => %{@config_file => config}
     }
   end
@@ -402,7 +456,7 @@ defmodule Ehos.Operator.BusProxy do
           "metadata" => %{
             "labels" => selector,
             # The proxy reads its configuration once: another one is a new pod.
-            "annotations" => %{"ehos.empowered.house/config" => digest}
+            "annotations" => %{@config_annotation => digest}
           },
           "spec" =>
             %{

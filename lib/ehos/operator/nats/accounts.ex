@@ -18,7 +18,7 @@ defmodule Ehos.Operator.Nats.Accounts do
   environments reconciled at once never both take the last room. An account that does not fit is
   not made: an ephemeral environment then waits, and a production one is ready without it.
 
-  A bus proxy's user whose rights narrow, or whose proxy goes, is revoked in the account
+  A bus proxy's user that is replaced while still valid, or whose proxy goes, is revoked in the account
   (`revoke/4`): the environment's status keeps each revoked user with when it was revoked,
   `eventsRevokedUsers`, written only by the field manager `ehos-operator-revocations`, for as long
   as a user lasts, and the account's JWT carries them. So a lost volume, which takes the JWT the
