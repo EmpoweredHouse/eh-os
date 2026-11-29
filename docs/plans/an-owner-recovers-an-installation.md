@@ -16,10 +16,10 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 | 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
 | 1 · On GCP, the owner gets in with no administrator | ☑ | [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925), [ehos-tools#1217](https://github.com/EmpoweredHouse/ehos-tools/pull/1217), [#1928](https://github.com/EmpoweredHouse/eh-os/pull/1928) |
 | 2 · On Oracle Cloud, a way in that keeps the server | ☑ | [#1960](https://github.com/EmpoweredHouse/eh-os/issues/1960), [ehos-tools#1241](https://github.com/EmpoweredHouse/ehos-tools/pull/1241), [#1963](https://github.com/EmpoweredHouse/eh-os/pull/1963) |
-| 3 · The guide and `handover` follow the owner | ◐ | [#1966](https://github.com/EmpoweredHouse/eh-os/issues/1966) |
-| 4 · A run on a real server | ☐ | |
+| 3 · The guide and `handover` follow the owner | ☑ | [#1966](https://github.com/EmpoweredHouse/eh-os/issues/1966), [ehos-tools#1251](https://github.com/EmpoweredHouse/ehos-tools/pull/1251), [#1968](https://github.com/EmpoweredHouse/eh-os/pull/1968) |
+| 4 · A run on a real server | ☑ | [#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974) |
 
-**Current:** step 3 is under way: the guide and `handover` follow the owner; `ehosctl` with step 2 is not released yet. **Next:** step 4.
+**Current:** every step is done; `ehosctl` with steps 2 and 3 is not released yet. **Next:** the retro, which closes the plan.
 
 ## Context
 

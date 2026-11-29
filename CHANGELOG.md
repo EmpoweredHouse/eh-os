@@ -26,6 +26,13 @@ GitHub (`docs/releases.md`).
   when no installation administrator is left. A server made before keeps its key until it is made
   again (#1960).
 
+### Changed
+
+- The startup probes of the governance plane and the data gateway wait 180 seconds, not 60, for
+  EHOS to start. Kubernetes restarts such a pod only when it has not started in 180 seconds,
+  so an upgrade on a server with 2 CPUs does not restart a pod that starts in up to 3 minutes
+  (#1980).
+
 ### Fixed
 
 - An installation that turned `events.enabled` on with 0.33.0 can be upgraded: the NATS server's
