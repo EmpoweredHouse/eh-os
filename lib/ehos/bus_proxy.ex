@@ -42,10 +42,19 @@ defmodule Ehos.BusProxy do
   end
 
   defp config(opts) do
-    Keyword.merge(
-      Application.get_env(:ehos, __MODULE__, []),
-      Keyword.take(opts, [:settings, :settings_error, :connection, :polls, :body_ms])
-    )
+    given = Keyword.take(opts, [:settings, :settings_error, :connection, :polls, :body_ms])
+
+    :ehos
+    |> Application.get_env(__MODULE__, [])
+    |> configured(given)
+    |> Keyword.merge(given)
+  end
+
+  # Settings given replace the configuration's, and why it refused its own.
+  defp configured(config, given) do
+    if Keyword.has_key?(given, :settings),
+      do: Keyword.delete(config, :settings_error),
+      else: config
   end
 
   @doc """

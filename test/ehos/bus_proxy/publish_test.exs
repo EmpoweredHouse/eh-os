@@ -311,7 +311,7 @@ defmodule Ehos.BusProxy.PublishTest do
   defp received(socket, deadline, taken) do
     case :gen_tcp.recv(socket, 0, max(deadline - System.monotonic_time(:millisecond), 0)) do
       {:ok, more} -> received(socket, deadline, taken <> more)
-      {:error, :closed} -> taken
+      {:error, _closed_or_timeout} -> taken
     end
   end
 
