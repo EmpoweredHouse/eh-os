@@ -63,7 +63,8 @@ defmodule Ehos.BusProxyFixtures do
       connection: :bus_proxy_test_connection,
       polls: polls,
       publishing: :atomics.new(1, signed: true),
-      max_publishing: 1
+      max_publishing: 1,
+      body_ms: 30_000
     }
   end
 

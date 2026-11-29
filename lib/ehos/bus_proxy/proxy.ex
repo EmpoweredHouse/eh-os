@@ -8,14 +8,23 @@ defmodule Ehos.BusProxy.Proxy do
 
   alias Ehos.BusProxy.Config
 
-  @enforce_keys [:config, :inbox_prefix, :connection, :polls, :publishing, :max_publishing]
+  @enforce_keys [
+    :config,
+    :inbox_prefix,
+    :connection,
+    :polls,
+    :publishing,
+    :max_publishing,
+    :body_ms
+  ]
   @derive {Inspect, only: [:connection, :polls, :max_publishing]}
   defstruct @enforce_keys
 
   @typedoc """
   The configuration; the prefix of the user's inbox (`Ehos.BusProxy.Config.inbox_prefix/1`); the
   connection's registered name; the polls' registry; an `:atomics` counter
-  of the publishes being served, and how many may be served at once.
+  of the publishes being served, and how many may be served at once; how long a request's body may
+  take to arrive, in milliseconds.
   """
   @type t :: %__MODULE__{
           config: Config.t(),
@@ -23,7 +32,8 @@ defmodule Ehos.BusProxy.Proxy do
           connection: atom(),
           polls: atom(),
           publishing: :atomics.atomics_ref(),
-          max_publishing: pos_integer()
+          max_publishing: pos_integer(),
+          body_ms: pos_integer()
         }
 
   @typedoc """
@@ -37,9 +47,9 @@ defmodule Ehos.BusProxy.Proxy do
 
   @doc """
   `text`, a name a client sent, as a refusal shows it: whole up to #{@shown_bytes} bytes, and its first
-  64 characters, marked as cut, past that, so a refusal never echoes a long body.
+  64 bytes, marked as cut, past that, so a refusal never echoes a long body.
   """
   @spec shown(String.t()) :: String.t()
   def shown(text) when byte_size(text) <= @shown_bytes, do: text
-  def shown(text), do: String.slice(text, 0, 64) <> "…"
+  def shown(text), do: String.byte_slice(text, 0, 64) <> "…"
 end

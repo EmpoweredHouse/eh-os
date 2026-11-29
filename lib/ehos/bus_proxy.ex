@@ -11,7 +11,8 @@ defmodule Ehos.BusProxy do
     * `settings:` — what `Ehos.BusProxy.Settings.from_env/1` read;
     * `settings_error:` — why those were refused, which stops the proxy from starting;
     * `connection:`, `polls:` — the names the connection and the registry are registered under,
-      `Ehos.BusProxy.Connection` and `Ehos.BusProxy.Polls` by default.
+      `Ehos.BusProxy.Connection` and `Ehos.BusProxy.Polls` by default;
+    * `body_ms:` — how long a request's body may take to arrive, 30 000 by default.
   """
 
   use Boundary,
@@ -41,7 +42,7 @@ defmodule Ehos.BusProxy do
   end
 
   defp config(opts) do
-    case Keyword.take(opts, [:settings, :settings_error, :connection, :polls]) do
+    case Keyword.take(opts, [:settings, :settings_error, :connection, :polls, :body_ms]) do
       [] -> Application.get_env(:ehos, __MODULE__, [])
       given -> given
     end
@@ -65,7 +66,8 @@ defmodule Ehos.BusProxy do
       connection: connection,
       polls: polls,
       publishing: :atomics.new(1, signed: true),
-      max_publishing: @max_publishing
+      max_publishing: @max_publishing,
+      body_ms: Keyword.get(config, :body_ms, 30_000)
     }
 
     [

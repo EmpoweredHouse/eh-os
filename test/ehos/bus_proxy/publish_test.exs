@@ -115,6 +115,76 @@ defmodule Ehos.BusProxy.PublishTest do
              refusal(400, "invalid", "the body is not JSON")
   end
 
+  test "refuses a body that does not say its length, or says more than the route takes, unread",
+       c do
+    expect(NatsMock, :request, 0, fn _, _, _, _, _ -> {:ok, "{}"} end)
+    body = Jason.encode!(%{"messages" => [message("1")]})
+
+    unsaid =
+      :post
+      |> conn("/v1/publish", body)
+      |> Router.call(Router.init(c.proxy))
+
+    assert {unsaid.status, Jason.decode!(unsaid.resp_body)} ==
+             refusal(411, "length_required", "the body must say its length in content-length")
+
+    assert Plug.Conn.get_resp_header(unsaid, "connection") == ["close"]
+
+    chunked =
+      :post
+      |> conn("/v1/publish", body)
+      |> Plug.Conn.put_req_header("transfer-encoding", "chunked")
+      |> Plug.Conn.put_req_header("content-length", Integer.to_string(byte_size(body)))
+      |> Router.call(Router.init(c.proxy))
+
+    assert chunked.status == 411
+
+    declared =
+      :post
+      |> conn("/v1/publish", body)
+      |> Plug.Conn.put_req_header("content-length", "999999999")
+      |> Router.call(Router.init(c.proxy))
+
+    assert {declared.status, Jason.decode!(declared.resp_body)["error"]["reason"]} ==
+             {413, "too_large"}
+  end
+
+  test "answers an error a new try corrects when a body does not arrive in time, over HTTP", c do
+    proxy = %{c.proxy | body_ms: 300}
+
+    server =
+      start_supervised!(
+        {Bandit, plug: {Router, proxy}, port: 0, ip: :loopback, startup_log: false}
+      )
+
+    {:ok, {_address, port}} = ThousandIsland.listener_info(server)
+
+    {:ok, socket} = :gen_tcp.connect(~c"localhost", port, [:binary, active: false])
+
+    :ok =
+      :gen_tcp.send(
+        socket,
+        "POST /v1/publish HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\n" <>
+          "content-length: 100\r\n\r\n{\"messages\""
+      )
+
+    {:ok, answer} = :gen_tcp.recv(socket, 0, 5_000)
+    :gen_tcp.close(socket)
+
+    assert answer =~ "HTTP/1.1 503"
+    assert answer =~ "connection: close"
+
+    assert answer =~
+             ~s({"error":{"message":"the body did not arrive in time; try again","reason":"unavailable"}})
+  end
+
+  test "refuses an integer too long for the runtime as a body it cannot read", c do
+    body = ~s({"messages": [) <> String.duplicate("9", 5_000_000) <> "]}"
+
+    assert post_raw(c.proxy, "/v1/publish", body) ==
+             refusal(400, "invalid", "the body is not JSON")
+  end
+
   test "refuses a body nested deeper than 32 levels before it decodes it", c do
     deep = put_in(message("1"), ["payload", "total"], nested(31))
 
@@ -208,6 +278,7 @@ defmodule Ehos.BusProxy.PublishTest do
       :post
       |> conn(path, body)
       |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> Plug.Conn.put_req_header("content-length", Integer.to_string(byte_size(body)))
       |> Router.call(Router.init(proxy))
 
     {conn.status, Jason.decode!(conn.resp_body)}

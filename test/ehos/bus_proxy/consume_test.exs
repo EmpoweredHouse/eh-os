@@ -283,6 +283,10 @@ defmodule Ehos.BusProxy.ConsumeTest do
     conn =
       :post
       |> conn(path, Jason.encode!(body))
+      |> Plug.Conn.put_req_header(
+        "content-length",
+        Integer.to_string(byte_size(Jason.encode!(body)))
+      )
       |> Router.call(Router.init(proxy))
 
     {conn.status, Jason.decode!(conn.resp_body)}

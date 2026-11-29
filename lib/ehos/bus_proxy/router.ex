@@ -10,9 +10,10 @@ defmodule Ehos.BusProxy.Router do
 
   The body of each call is JSON, as is each answer but a probe's. A refusal is
   `{"error": {"reason": …, "message": …}}`, its status a 4xx for an error a new try does not correct
-  and 503 for one it does. A body longer than its route takes is refused with 413 once that much
-  was read, one nested deeper than 32 levels with 400 before it is decoded, and one that does not
-  arrive within 30 seconds with 503; a publish beyond those the proxy serves at once, with 503.
+  and 503 for one it does. A body that does not say its length is refused unread with 411, one
+  longer than its route takes with 413, one nested deeper than 32 levels with 400 before it is
+  decoded, and one that does not arrive within the proxy's `body_ms` (30 seconds) with 503; a
+  publish beyond those the proxy serves at once, with 503.
   """
 
   use Plug.Router, copy_opts_to_assign: :proxy
@@ -21,8 +22,7 @@ defmodule Ehos.BusProxy.Router do
 
   # A fetch or an acknowledgement is a few names.
   @small_body 64 * 1024
-  # How long a body may take to arrive, and how much of it is read at a time.
-  @body_ms 30_000
+  # How much of a body is read at a time.
   @piece 1_048_576
   # A message's payload is a JSON object of fields, inside the batch's object and list.
   @max_depth 32
@@ -75,26 +75,54 @@ defmodule Ehos.BusProxy.Router do
     case body(conn, limit) do
       {:ok, decoded, conn} -> answer(conn, fun.(decoded))
       {:refused, nil, refusal} -> conn |> close() |> refused(refusal)
+      {:refused, read, {:refused, 413, _, _} = refusal} -> read |> close() |> refused(refusal)
       {:refused, read, refusal} -> refused(read, refusal)
     end
   end
 
-  # A body read only in part leaves the connection unusable for another request.
+  # A body read only in part, or not at all, leaves the connection unusable for another request.
   defp close(conn), do: put_resp_header(conn, "connection", "close")
 
+  # A body must say its length, which is checked before anything is read: a chunked body is read
+  # chunk by chunk, each with a wait of its own, so no deadline would hold for it.
   defp body(conn, limit) do
-    deadline = System.monotonic_time(:millisecond) + @body_ms
-    read(conn, limit, deadline, {[], 0})
+    with {:ok, length} <- declared(conn),
+         :ok <- within(length, limit) do
+      deadline = System.monotonic_time(:millisecond) + conn.assigns.proxy.body_ms
+      read(conn, limit, deadline, {[], 0})
+    end
   end
 
+  defp declared(conn) do
+    with [] <- get_req_header(conn, "transfer-encoding"),
+         [value] <- get_req_header(conn, "content-length"),
+         {length, ""} <- Integer.parse(value) do
+      {:ok, length}
+    else
+      _other ->
+        {:refused, nil,
+         {:refused, 411, "length_required", "the body must say its length in content-length"}}
+    end
+  end
+
+  defp within(length, limit) when length > limit, do: {:refused, nil, too_large(limit)}
+  defp within(_length, _limit), do: :ok
+
   # A body is read in pieces, all within one deadline, so a client that sends slowly holds the
-  # proxy, and a publish's place among those served at once, for no longer.
+  # proxy, and a publish's place among those served at once, for no longer. Bandit raises when a
+  # read waits past its timeout.
   defp read(conn, limit, deadline, {taken, size}) do
     remaining = max(deadline - System.monotonic_time(:millisecond), 1)
+    piece = min(@piece, limit + 1)
 
     conn
-    |> Plug.Conn.read_body(length: @piece, read_length: @piece, read_timeout: remaining)
+    |> Plug.Conn.read_body(length: piece, read_length: piece, read_timeout: remaining)
     |> piece(limit, deadline, {taken, size})
+  rescue
+    error in Bandit.HTTPError ->
+      if error.plug_status == :request_timeout,
+        do: piece({:error, :timeout}, limit, deadline, {taken, size}),
+        else: reraise(error, __STACKTRACE__)
   end
 
   defp piece({:ok, data, conn}, limit, _deadline, {taken, size}) do
@@ -112,9 +140,7 @@ defmodule Ehos.BusProxy.Router do
   end
 
   defp piece({:error, :timeout}, _limit, _deadline, _taken) do
-    {:refused, nil,
-     {:refused, 503, "unavailable",
-      "the body did not arrive within #{div(@body_ms, 1000)} seconds; try again"}}
+    {:refused, nil, {:refused, 503, "unavailable", "the body did not arrive in time; try again"}}
   end
 
   defp piece({:error, _reason}, _limit, _deadline, _taken),
@@ -124,7 +150,7 @@ defmodule Ehos.BusProxy.Router do
   # takes gigabytes to decode.
   defp decoded(conn, body) do
     with true <- Depth.within?(body, @max_depth),
-         {:ok, decoded} <- Jason.decode(body) do
+         {:ok, decoded} <- json(body) do
       {:ok, decoded, conn}
     else
       false ->
@@ -134,6 +160,13 @@ defmodule Ehos.BusProxy.Router do
       {:error, _reason} ->
         {:refused, conn, {:refused, 400, "invalid", "the body is not JSON"}}
     end
+  end
+
+  # An integer of millions of digits passes Jason and fails in the runtime.
+  defp json(body) do
+    Jason.decode(body)
+  rescue
+    _limit in [SystemLimitError, ArgumentError] -> {:error, :invalid}
   end
 
   defp too_large(limit),

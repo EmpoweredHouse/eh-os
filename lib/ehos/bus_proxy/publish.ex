@@ -12,7 +12,8 @@ defmodule Ehos.BusProxy.Publish do
   every message is published at once, with `Nats-Msg-Id` set to its id, and the batch is published
   once JetStream acknowledged each; a missing stream, a server that does not answer within 5
   seconds, or an acknowledgement JetStream refuses is an error a new try corrects, and the relay
-  then publishes the batch again under the same ids.
+  then publishes the batch again under the same ids. A message larger than the server takes is an
+  error a new try does not correct, though the batch's other messages may be published already.
   """
 
   alias Ehos.BusProxy.{Nats, Proxy}
