@@ -116,9 +116,9 @@ defmodule Ehos.Operator.BusProxy do
 
     subscriptions =
       for spec <- specs,
-          %{"name" => name, "consumers" => consumers} <- spec["subscribes"] || [],
-          consumer <- consumers,
-          do: {name, consumer}
+          subscription <- spec["subscribes"] || [],
+          pair <- pairs(subscription),
+          do: pair
 
     with {:ok, publishes} <- publications(application, publishes),
          {:ok, consumers} <- consumers(application, subscriptions) do
@@ -280,6 +280,12 @@ defmodule Ehos.Operator.BusProxy do
   end
 
   defp consumer(_application, _subscription), do: :error
+
+  # Each engine consumer of a subscription, with its name; one not of that shape is refused.
+  defp pairs(%{"name" => name, "consumers" => [_ | _] = consumers}),
+    do: for(consumer <- consumers, do: {name, consumer})
+
+  defp pairs(subscription), do: [subscription]
 
   defp metadata(names) do
     %{
