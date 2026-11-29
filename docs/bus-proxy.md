@@ -20,7 +20,7 @@ The interface has three calls:
 | Item | Value |
 | --- | --- |
 | Transport | HTTP/1.1, in plain text, inside the installation. |
-| Body of a request | A JSON object, with `content-type: application/json`. |
+| Body of a request | A JSON object, with `content-type: application/json` and a `content-length`. |
 | Body of an answer | A JSON object. |
 | Version | `/v1` in each path. |
 
@@ -40,6 +40,7 @@ The adapter decides from the HTTP status what to do. The `message` is for a pers
 | 403 | `not_approved` | A name or a field of a message is not approved for the application in this environment. | Raise. |
 | 403 | `not_granted` | The application is not granted this consumer or name, or the acknowledgement is not of its own consumers. | Raise. |
 | 404 | `not_found` | The path is not a route of the proxy. | Raise. |
+| 411 | `length_required` | The request has no `content-length`, or it is chunked. | Raise. Send the body with its length. |
 | 413 | `too_many` | The batch has more than 100 messages. | Raise. |
 | 413 | `too_large` | A message is larger than 256 KiB or than the NATS server accepts, or the body is larger than the route accepts. | Raise. |
 | 503 | `unavailable` | NATS does not answer, no stream takes the name yet, the consumer is not there yet, or the body did not arrive within 30 seconds. | Return an error and try again later. |
@@ -97,8 +98,8 @@ check, the proxy refuses the whole batch and publishes nothing.
 3. The payload in JSON, with the headers of the message, is 256 KiB or smaller. If not, the answer
    is `413 too_large`.
 
-The body of a publish is at most 100 times 260 KiB. The proxy stops when it has read that much,
-and answers `413 too_large`. The proxy refuses a body that nests deeper than 32 levels before it
+The body of a publish is at most 100 times 260 KiB. If the `content-length` is larger, the proxy
+answers `413 too_large` and reads nothing. The proxy refuses a body that nests deeper than 32 levels before it
 decodes the body.
 
 ### What JetStream receives
@@ -113,6 +114,9 @@ JetStream receives:
 | Header `Nats-Msg-Id` | The `id`. JetStream drops a second message with the same id in its duplicate window. |
 | Header `Ehos-Key` | The `key`. |
 | Header `Ehos-Correlation-Id` | The `correlation_id`. |
+
+If the NATS server does not accept the size of a message, the answer is `413 too_large`. Other
+messages of the batch can then be in JetStream already.
 
 If JetStream does not acknowledge each message within 5 seconds, the answer is `503 unavailable`.
 JetStream can then hold some messages of the batch. The relay publishes the whole batch again,

@@ -78,8 +78,8 @@ complete in one response, and the proxy's only state is the poll it is serving.
   again after NATS's acknowledgement wait.
 - **Errors.** Every refusal is `{"error": {"reason": "...", "message": "..."}}`. A status of `4xx`
   is an error a new try does not correct: `400` a request it cannot read or outside a bound, `403`
-  a name, a field, a consumer or an acknowledgement not granted, `413` a body or a message too
-  large. `503` is an error a new try corrects: NATS does not answer, no stream takes the name, a
+  a name, a field, a consumer or an acknowledgement not granted, `411` a body that does not say its
+  length, `413` a body or a message too large. `503` is an error a new try corrects: NATS does not answer, no stream takes the name, a
   poll on the same durable consumer is in progress, as another pod of the application holds one,
   or the proxy is serving as many publishes as it may at once. The adapter
   raises on `4xx` and returns `{:error, _}` on `503`, on any other `5xx` and on a lost connection.
@@ -108,7 +108,7 @@ runs one loop per name.
 - Bad, because an adapter with an engine consumer of many names holds as many open polls. Mitigation:
   they are bounded by what the operator made, and the manifest bounds the names and consumers.
 - Bad, because a batch's body can be about 26 MiB, read whole before it is checked. Mitigation: the
-  proxy reads no more than that within 30 seconds, refuses a body nested deeper than 32 levels
+  proxy reads no more than that within 30 seconds, takes only a body that says its length, refuses a body nested deeper than 32 levels
   before it decodes it, and serves one publish at a time.
 - Neutral: the wire format is between EHOS and its own adapter; an application never calls it except
   through that adapter.
