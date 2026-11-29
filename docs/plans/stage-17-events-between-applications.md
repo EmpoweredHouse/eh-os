@@ -26,7 +26,7 @@ both accepted on 27 November 2026.
 | 8 · Streams and durable consumers from what is in force | ☑ | [#1954](https://github.com/EmpoweredHouse/eh-os/issues/1954); [#1957](https://github.com/EmpoweredHouse/eh-os/pull/1957) |
 | 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
 | 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
-| 11 · The application's adapter, and the template uses it | ☐ | |
+| 11 · The application's adapter, and the template uses it | ◐ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995) |
 | 12 · The closing test | ☐ | |
 | 13 · Two applications on a server, and the stage closes | ☐ | |
 
@@ -50,8 +50,8 @@ decides. The operator runs one for each application and environment that uses ev
 one yet. No EHOS release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
-**Next:** step 11, the application's adapter and the template that uses it, in ehos-tools; its
-issue is not open yet.
+**Next:** step 11, the application's adapter and the template that uses it, in ehos-tools
+([#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995)).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
@@ -303,12 +303,13 @@ through a proxy the operator runs.
 
 ### 11 · The application's adapter, and the template uses it
 
-In ehos-tools: a package that implements `EhosContract.Bus` over HTTP to the proxy, at the address
-`EHOS_BUS_URL` names, and passes `EhosContract.Bus.Suite`. `ehos_app`'s template configures it when
-the address is set and `EhosContract.Bus.Local` otherwise. Released, and pinned by `ehosctl`.
-In eh-os, CI's Cluster job runs `EhosContract.Bus.Suite` against the adapter, through a proxy,
-against NATS, with a configuration that approves the suite's names and fields. Done when that job
-passes.
+In ehos-tools: a new package, `ehos_bus`, implements `EhosContract.Bus` over HTTP to the proxy, at
+the address `EHOS_BUS_URL` names, and passes `EhosContract.Bus.Suite` against a proxy of its tests'
+own. `ehos_app`'s template configures it in production when the address is set, and
+`EhosContract.Bus.Local` in development and tests; without the address, production has no bus and
+its relays wait. Released, and pinned by `ehosctl`. In eh-os, CI's Cluster job runs
+`EhosContract.Bus.Suite` against the adapter, through a proxy, against NATS, with a configuration
+that approves the suite's names and fields. Done when that job passes.
 
 ### 12 · The closing test
 
