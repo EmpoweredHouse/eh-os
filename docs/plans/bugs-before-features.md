@@ -37,10 +37,10 @@ releases yet (#1392). Step 6 stays parked.
 repository and released, and no branch holds unmerged work. Do these in order:
 
 1. Ask the user for step 5's decision when they take it up again (#1392).
-2. One thing is left outside the table. Steps 2, 3 and 7 are in EHOS 0.33.0, released on
+2. Nothing is left outside the table. Steps 2, 3 and 7 are in EHOS 0.33.0, released on
    29 November 2026; step 7's side of `ehosctl` is in `ehosctl` 0.51.0, and step 8's refusal is in
-   `ehos_contract` 0.18.0. Nobody saw the keeper's pod pull EHOS's image from GHCR on a real
-   installation yet: that waits for an installation upgraded to 0.33.0, which the user upgrades.
+   `ehos_contract` 0.18.0. On 29 November 2026 the user upgraded an installation to 0.33.0, and its
+   keeper's pod runs EHOS's image from GHCR with its own pull credential (#1604).
 
 The plan closes when steps 1 to 5, 7 and 8 are ☑, or when the user drops one of them.
 
