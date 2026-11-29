@@ -83,18 +83,19 @@ images. The kit holds no key to the server, but together with a snapshot of Open
 secret, as a copy of the disk does alone, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
 server through the provider, keeping the server, and names a new installation administrator
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
-When its copy of the state is old or lost, `ehosctl` writes a new state from the resources that the
-module makes in the account, and changes nothing there. It refuses an account that holds more or
-fewer of them than the module makes, or a plan with the new state that would make, remove or
-replace one, on GCP and Oracle Cloud only
-([ehos-tools T-39](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0039-ehosctl-server-adopt-writes-a-new-state-for-a-server-that-exists-from-the-resources-its-module-names-in-the-cloud-account.md)).
 The guide says so before the first server is made
 ([who owns the installation](../../INSTALLING.md#who-owns-the-installation)). What runs falls short
 of this: an installation made in another company's account moves to the owning company's only as a
 new server. On GCP and
 Oracle Cloud the guide gives the way in
 ([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)),
-and nothing has run it on a real server yet. On GCP the provider's guest agent puts the key on the
+and nothing has run it on a real server yet. On GCP and Oracle Cloud, when the company's copy of
+the state is old or lost, `ehosctl` writes a new state from the resources of the module in the
+account, and changes nothing there
+([ehos-tools T-39](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0039-ehosctl-server-adopt-writes-a-new-state-for-a-server-that-exists-from-the-resources-its-module-names-in-the-cloud-account.md)).
+It refuses a missing or doubled resource, some kinds of resource on the module's network that the
+module does not make, and a plan that would make, remove or replace one. It lists only some kinds,
+and nothing has run it on a real server yet either. On GCP the provider's guest agent puts the key on the
 server; on Oracle Cloud, which sets an instance's SSH key only when it makes it, a timer that the
 first boot installs adds a new key from the instance's metadata, so a server made before that timer
 takes one only by being made again. Whoever may update the instance, a smaller right than making it

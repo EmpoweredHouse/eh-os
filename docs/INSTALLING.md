@@ -1703,7 +1703,8 @@ Prerequisites:
   `oci` command with an API key of your own.
 - The recovery kit of the company ([The recovery kit](#the-recovery-kit)): a copy of
   `~/.ehos/<installation>/`, the state passphrase, and the token of the machine account that the
-  cluster pulls images with.
+  cluster pulls images with. If the copy or the passphrase is lost, do steps 1 and 2, then follow
+  [Without a current copy](#without-a-current-copy).
 
 1. Remove the access to the cloud account of each person who left and of the company that built
    the installation:
@@ -1732,7 +1733,8 @@ Prerequisites:
 
    Look for changes to the metadata of the instance `ehos-<installation>`, to the metadata of the
    project on GCP, and to its firewall (the
-   security list on Oracle Cloud), and for snapshots, boot volume backups and clones, disk images
+   security list on Oracle Cloud). Look also for firewall policies on GCP, and for network security
+   groups on Oracle Cloud. Look for snapshots, boot volume backups and clones, disk images
    and machine images, and to whom they were shared or exported. A copy of the disk reads every
    secret. Delete each copy that you do not need, and replace the secrets that people
    supplied if a copy left the project.
@@ -1802,26 +1804,30 @@ another key there first, wait 2 minutes, then put yours back.
 #### Without a current copy
 
 Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or when the copy or
-the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the account.
-It needs `ehosctl` 0.57.0 or later, and it works on GCP and Oracle Cloud.
+the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the
+account. It needs `ehosctl` 0.57.0 or later, and it works on GCP and Oracle Cloud.
 
-1. Move a restored copy aside. `adopt` refuses a folder that holds a state:
+Do steps 1 and 2 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) first. A person who still has access to the account can
+change the server while you adopt it.
+
+1. If you restored a copy, move it aside. `adopt` refuses a folder that holds a state:
 
    ```bash
    mv ~/.ehos/<installation> ~/.ehos/<installation>.old
    ```
 
-2. Make a new state passphrase, and keep it with the recovery kit. Do not use the passphrase of the
-   old copy, which the people who left can know:
+2. Make a new state passphrase in the password manager of the company, and save it there first. Do
+   not use the passphrase of the old copy: the people who left can know it. Then paste it into this
+   command, which does not show it:
 
    ```bash
-   export EHOS_STATE_PASSPHRASE="$(openssl rand -base64 32)"
+   read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
    ```
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
    lists the resources with the first, and OpenTofu reads them with the second. On Oracle Cloud,
    `adopt` uses the profile `DEFAULT` of `~/.oci/config`.
-4. Make the SSH key of step 5, then write the new state:
+4. Make the SSH key of step 5 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left). Then write the new state:
 
    ```bash
    # GCP
@@ -1832,26 +1838,47 @@ It needs `ehosctl` 0.57.0 or later, and it works on GCP and Oracle Cloud.
      --ssh-key ~/.ssh/<installation>_owner
    ```
 
-   `adopt` finds each resource of the module by its name, `ehos-<installation>`, and each resource
-   on the network of the module. It refuses if one is missing, if one is there two times, or if the
-   network holds one that the module does not make. The refusal names each resource, and `adopt`
-   writes nothing. Compare those resources with the audit log of step 2: remove each one that
-   nobody made for the installation, then run `adopt` again.
+5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
+   step 4 there, because the folder is new. Give `up` the `--ssh-from` options that `adopt` printed,
+   or only your own address.
+6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
+   the old copy and its passphrase from the recovery kit and from the password manager that the
+   installation administrators share. Delete `~/.ehos/<installation>.old`.
 
-   `adopt` then plans with the new state. It refuses if the plan makes, removes or replaces a
-   resource. It warns if the plan changes a resource in place, such as the addresses that SSH
-   admits: step 6 applies that change.
-5. Go on with step 6 of this section, `up` with your provisioning key and your name. Skip step 4:
-   the folder is new.
-6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy.
+`adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
+other resources on the network of the module:
 
-The old copy and its passphrase then describe no server that `ehosctl` acts on. Remove them from
-the recovery kit and from the password manager that the installation administrators share.
+- on GCP, the firewall rules, the subnets and the instances;
+- on Oracle Cloud, the gateways of each kind, the route tables, the security lists, the network
+  security groups, the subnets, the DRG attachments and the instances attached to the subnet.
+
+It refuses if a resource of the module is missing, if one is there two times, or if one of those
+other resources is not one that the module makes. The refusal names each resource, and `adopt`
+writes nothing. It does not list other kinds of resources, such as a firewall policy on GCP: the
+audit log of step 2 shows them.
+
+If the refusal names two servers `ehos-<installation>`, an `up` from an old copy made the second.
+Keep the instance that holds the reserved address of the installation, because its disk holds the
+databases. Read its disk and its address in the console of the provider before you delete the
+other. You cannot undo a deletion. Remove each other resource that nobody made for the
+installation, then run `adopt` again.
+
+`adopt` then plans with the new state. If the plan makes, removes or replaces a resource, `adopt`
+refuses. The server can then be from an older release of EHOS than the newest: run `adopt` again
+with `--version` and that release. If the plan changes a resource in place, `adopt` names the
+attributes that change, such as the metadata of the instance. Compare each change with the audit
+log of step 2 before step 6, which applies it.
+
+`adopt` shows the addresses that SSH admits and the provisioning key that it found. Step 6 replaces
+the provisioning key with yours.
+
+Do not run `up` from an old copy that you find later. It acts on the server as the copy describes
+it, and puts the old provisioning key back in the metadata. Run `adopt` instead.
 
 #### If adopt refuses
 
-If `adopt` refuses and you cannot make the account match the module, you can still get root on the
-server without `ehosctl`. Then `ehosctl` cannot change the server, or remove it, until `adopt`
+If `adopt` refuses, and you cannot fix the account or find the release that made the server, you
+can still get root on the server without `ehosctl`. Then `ehosctl` cannot change the server, or remove it, until `adopt`
 succeeds. On GCP, put your key in the metadata of the instance in place of the old one, and admit
 your address:
 
@@ -1881,9 +1908,6 @@ ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 
 The timer adds the key on a line `ehos-provisioning-key`. Delete the lines of the people who left
 by hand, as on GCP.
-
-Do not run `up` from an old copy that you find later. It puts the old provisioning key back in the
-metadata, and the server adds it again. Run `adopt` instead.
 
 ### Backing up and restoring OpenBao
 
