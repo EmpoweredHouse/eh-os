@@ -950,6 +950,22 @@ defmodule Ehos.ClusterCase do
           result
         when result: term()
   def with_port_forward(ns, target, remote_port, fun) do
+    {port, local_port} = port_forward(ns, target, remote_port)
+
+    try do
+      fun.(local_port)
+    after
+      stop_port_forward(port)
+    end
+  end
+
+  @doc """
+  Forwards a free local port to `target`'s `remote_port` in `ns` until `stop_port_forward/1`, for a
+  forward that outlives one call, such as one a module's `setup_all` starts for all its tests.
+  Answers the forward and the local port; the forward ends with the process that started it too.
+  """
+  @spec port_forward(String.t(), String.t(), pos_integer()) :: {port(), pos_integer()}
+  def port_forward(ns, target, remote_port) do
     kubectl = System.find_executable("kubectl")
 
     port =
@@ -968,13 +984,17 @@ defmodule Ehos.ClusterCase do
         ]
       ])
 
-    try do
-      fun.(forwarded_port(port, ""))
-    after
-      # Gone already when kubectl has exited, which forwarded_port/2 reports itself.
-      with {:os_pid, pid} <- Port.info(port, :os_pid),
-           do: System.cmd("kill", [Integer.to_string(pid)])
-    end
+    {port, forwarded_port(port, "")}
+  end
+
+  @doc "Stops a forward `port_forward/3` started."
+  @spec stop_port_forward(port()) :: :ok
+  def stop_port_forward(port) do
+    # Gone already when kubectl has exited, which forwarded_port/2 reports itself.
+    with {:os_pid, pid} <- Port.info(port, :os_pid),
+         do: System.cmd("kill", [Integer.to_string(pid)])
+
+    :ok
   end
 
   defp forwarded_port(port, seen) do

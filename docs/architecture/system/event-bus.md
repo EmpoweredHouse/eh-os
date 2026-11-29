@@ -34,8 +34,12 @@ each application that publishes or subscribes in an environment, in `ehos-bus`, 
 workload's pods start, with a NATS user it issues and revokes, and holds both versions' names while
 a rollout runs ([`Ehos.Operator.BusProxy`](../../../lib/ehos/operator/bus_proxy.ex),
 [`Ehos.Operator.Nats.Users`](../../../lib/ehos/operator/nats/users.ex),
-`test/cluster/bus_proxies_test.exs`). No application has an adapter that calls its proxy yet, so
-no event crosses ([G-16](../../ADR.md#g-16)).
+`test/cluster/bus_proxies_test.exs`). An application reaches its proxy through `EhosBus`, the
+adapter in ehos-tools' [`ehos_bus`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_bus),
+which the template of `ehos_app` configures from `EHOS_BUS_URL`; `EhosContract.Bus.Suite` passes
+through it, a proxy the operator runs and the chart's NATS server
+(`test/cluster/bus_suite_test.exs`). No test has yet carried an event from one application's
+workload to another's ([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 
