@@ -148,7 +148,8 @@ What reaches the server from the internet, and what leaves it, is on
   `ehos-egress`, which the chart makes and the operator fills; only a deployment changes the hosts
   it admits ([reaching a host outside the installation](hosts-outside.md)).
 - **Events, through a proxy of its own.** An application that publishes or subscribes reaches its
-  own bus proxy in `ehos-bus`, and no other; the proxy alone reaches the NATS server
+  own bus proxy in `ehos-bus`, and no other; the NATS server admits only the bus proxies and the
+  operator
   ([what carries the events](../system/event-bus.md)).
 - **Not by application, but for a utility service.** Inside one environment every application's
   workload reaches every other. A utility service's pods open no connection to the other pods of
@@ -174,7 +175,8 @@ What reaches the server from the internet, and what leaves it, is on
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, and OpenBao, which it reads; nothing reaches it, as it opens no port
+  watches and writes, OpenBao, which it reads, and, where events run, the NATS server, which it
+  administers; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the

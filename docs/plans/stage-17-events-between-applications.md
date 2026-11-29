@@ -45,7 +45,9 @@ publishing application and a durable consumer per granted subscriber, from what 
 records a stream the server lost. EHOS's image has a `bus-proxy` role that holds an
 application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
 [D-210](../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
-decides; the operator runs none yet. No EHOS release reads v10 yet
+decides. The operator runs one for each application and environment that uses events, in
+`ehos-bus`, once step 10's pull request is merged; no application's adapter calls one yet. No EHOS
+release reads v10 yet
 ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
 
 **Next:** step 10, the operator runs a bus proxy per application and environment
@@ -281,11 +283,14 @@ its configuration in a Secret whose digest is on its pods, a rule that admits in
 as that application's workloads in that environment and out only DNS and NATS, and a Service. It
 issues the proxy's NATS user, with step 9's rights: publish only its approved names, request the
 next messages and acknowledge only on its own durable consumers by their exact names, receive only
-on an inbox prefix of its own. A user expires after 30 days and is issued again after 20. During a
+on an inbox prefix of its own. A user expires after 30 days and is issued again after 20; a user
+replaced while still valid is revoked first. During a
 rollout, until the `Deployment` is complete with no pod of another version left, the proxy holds
-the union of the spec's and the last available spec's publications, fields and consumers. A user
-whose rights narrow, or whose proxy goes, is revoked in the account: the revocations are kept in the
-environment's status, so a lost volume does not lose them, and pushed in the account's JWT. A
+the union of the spec's and the last available spec's publications, fields and consumers, and of
+what it held. The
+revocations are kept in the environment's status, so a lost volume does not lose them, and pushed
+in the account's JWT. An account keeps at most 1000: past that a replacement waits, and a proxy
+that goes leaves its user to expire, within 30 days. A
 workload of such an application is given `EHOS_BUS_URL` and a rule to its proxy (D-56's amendment);
 one with neither key is given no proxy and no address. Without `events.enabled`, a deployment that
 publishes or subscribes is applied without them, and its `Ready` says why.

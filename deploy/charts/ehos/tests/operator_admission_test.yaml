@@ -443,6 +443,9 @@ tests:
           pattern: "volume.secret.\\?secretName.orValue\\(''\\) == object.metadata.name"
       - matchRegex:
           path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "mount.name == 'configuration' && mount.mountPath == '/etc/ehos/bus'"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
           pattern: "variable.name == 'EHOS_ROLE' && variable.\\?value.orValue\\(''\\) == 'bus-proxy'"
       - matchRegex:
           path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
@@ -452,7 +455,7 @@ tests:
           pattern: "filter\\(variable, variable.name == 'EHOS_ROLE'\\).size\\(\\) == 1"
       - matchRegex:
           path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
-          pattern: "!has\\(container.lifecycle\\) &&\\s+\\[container.\\?livenessProbe, container.\\?readinessProbe, container.\\?startupProbe\\].all\\(probe,\\s+!has\\(probe.orValue\\(\\{\\}\\).exec\\)\\)"
+          pattern: "!has\\(container.lifecycle\\) &&[\\s\\S]+\\[container.\\?livenessProbe, container.\\?readinessProbe, container.\\?startupProbe\\].all\\(probe,\\s+!has\\(probe.orValue\\(\\{\\}\\).exec\\)\\)"
       - matchRegex:
           path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
           pattern: "variable.name in \\['EHOS_ROLE', 'EHOS_BUS_PROXY_CONFIG', 'EHOS_BUS_PROXY_PORT'\\]"

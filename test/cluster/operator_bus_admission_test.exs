@@ -104,6 +104,14 @@ defmodule Ehos.Cluster.OperatorBusAdmissionTest do
               &(&1 ++ [%{"name" => "EHOS_ROLE", "value" => "operator"}])
             ),
             put_in(good, container ++ ["command"], ["/app/bin/ehos", "eval", "IO.puts(1)"]),
+            update_in(good, container ++ ["volumeMounts"], fn mounts ->
+              for mount <- mounts,
+                  do:
+                    if(mount["name"] == "configuration",
+                      do: Map.put(mount, "mountPath", "/app/bin"),
+                      else: mount
+                    )
+            end),
             put_in(good, container ++ ["lifecycle"], %{
               "postStart" => %{"exec" => %{"command" => ["/app/bin/ehos", "eval", "IO.puts(1)"]}}
             }),
