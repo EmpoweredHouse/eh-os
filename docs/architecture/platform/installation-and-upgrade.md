@@ -79,12 +79,14 @@ administrator hold only a role that the owning company can take away, which is r
 installation all the same. In a password manager of its own, apart from the installation
 administrators', the owning company keeps a recovery kit: what `ehosctl` needs to change the
 server, without its kubeconfig, a backup of OpenBao's key and the account that pulls EHOS's
-images. The kit holds no key to the server, but together with a copy of the disk it reads every
-secret, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
+images. The kit holds no key to the server, but together with a snapshot of OpenBao it reads every
+secret, as a copy of the disk does alone, so it is kept apart from the snapshots. With no installation administrator left, the owning company puts a key of its own on the
 server through the provider, keeping the server, and names a new installation administrator
 ([D-208](../../adr/0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)).
-What runs falls short of this: the guide does not yet say whose the account is, and an installation
-made in another company's account moves to the owning company's only as a new server. On GCP and
+The guide says so before the first server is made
+([who owns the installation](../../INSTALLING.md#who-owns-the-installation)). What runs falls short
+of this: an installation made in another company's account moves to the owning company's only as a
+new server. On GCP and
 Oracle Cloud the guide gives the way in
 ([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)),
 and nothing has run it on a real server yet. On GCP the provider's guest agent puts the key on the

@@ -16,10 +16,10 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 | 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
 | 1 · On GCP, the owner gets in with no administrator | ☑ | [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925), [ehos-tools#1217](https://github.com/EmpoweredHouse/ehos-tools/pull/1217), [#1928](https://github.com/EmpoweredHouse/eh-os/pull/1928) |
 | 2 · On Oracle Cloud, a way in that keeps the server | ☑ | [#1960](https://github.com/EmpoweredHouse/eh-os/issues/1960), [ehos-tools#1241](https://github.com/EmpoweredHouse/ehos-tools/pull/1241), [#1963](https://github.com/EmpoweredHouse/eh-os/pull/1963) |
-| 3 · The guide and `handover` follow the owner | ☐ | |
+| 3 · The guide and `handover` follow the owner | ◐ | [#1966](https://github.com/EmpoweredHouse/eh-os/issues/1966) |
 | 4 · A run on a real server | ☐ | |
 
-**Current:** steps 1 and 2 are merged; `ehosctl` with step 2 is not released yet. **Next:** step 3.
+**Current:** step 3 is under way: the guide and `handover` follow the owner; `ehosctl` with step 2 is not released yet. **Next:** step 4.
 
 ## Context
 
@@ -137,15 +137,16 @@ step 4.
 
 ### 3 · The guide and `handover` follow the owner
 
-`docs/INSTALLING.md` gets the owner's model:
+Steps 1 and 2 wrote "Get in when no installation administrator is left", with the audit log, for
+GCP and Oracle Cloud. What is left of D-208 in `docs/INSTALLING.md`:
 
-- who owns the account, what the recovery kit holds and where it is kept;
-- "Share an installation" and "When an administrator leaves", rewritten for `admin add` and
-  `admin remove`;
-- a new section on recovering an installation with no administrator, per provider. On GCP, the
-  audit log is read for disk images, machine images and snapshots shared outside the account, and
-  for changes to the firewall, as well as for the instance's metadata. `ehosctl server handover` prints the same. The voice and the glossary
-follow `ehos-dev:voice`.
+- before step 1, who owns the account, what the recovery kit holds and where it is kept;
+- "Share an installation" and "If an installation administrator leaves", rewritten for
+  `admin add` and `admin remove`;
+- the recovery section names the recovery kit.
+
+`ehosctl server handover` prints the same: the owner and its recovery kit, apart from the
+installation administrators' password manager. The voice and the glossary follow `ehos-dev:voice`.
 
 It ends when the guide and `handover` say the same, and no section describes a shared SSH key as
 the way to share.
