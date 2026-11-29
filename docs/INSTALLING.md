@@ -1748,7 +1748,7 @@ Prerequisites:
    On GCP, the method of such a line ends in `insert` or `delete`. On Oracle Cloud, its event type
    holds `Launch`, `Create`, `Terminate` or `Delete`, as in
    `com.oraclecloud.computeApi.LaunchInstance.end`. If you find such a line, the copy is old: do not
-   run `up` from it. Get root on the server without the copy, as the end of this section says.
+   run `up` from it. Follow [Without a current copy](#without-a-current-copy) instead.
 
    A change in place does not make the copy old. `up` sets the values of the copy again: the
    addresses that SSH admits, and the size of the server, which restarts it. If the server was
@@ -1757,8 +1757,8 @@ Prerequisites:
 
    Without `--replace`, `up` refuses a plan that removes or replaces a resource, and changes
    nothing. It does not refuse a plan that makes one. If `up` refuses because the plan removes or
-   replaces a resource, the copy is old too. Do not run it again with `--replace`, which makes the
-   server again without its disk.
+   replaces a resource, the copy is old too. Do not run it again with `--replace`. That makes the
+   server again without its disk. Follow [Without a current copy](#without-a-current-copy).
 4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
 6. Make that key the provisioning key, and name yourself an installation administrator with it,
@@ -1799,9 +1799,61 @@ reaches it, apart from the recovery kit: it is the way in next time. On Oracle C
 when the key there changes: if the key in the metadata is yours already and does not log in, put
 another key there first, wait 2 minutes, then put yours back.
 
-Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
-server. You can still get root on it. On GCP, put your key in the metadata of the instance in place
-of the old one, and admit your address:
+#### Without a current copy
+
+Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or when the copy or
+the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the account.
+It needs `ehosctl` 0.57.0 or later, and it works on GCP and Oracle Cloud.
+
+1. Move a restored copy aside. `adopt` refuses a folder that holds a state:
+
+   ```bash
+   mv ~/.ehos/<installation> ~/.ehos/<installation>.old
+   ```
+
+2. Make a new state passphrase, and keep it with the recovery kit. Do not use the passphrase of the
+   old copy, which the people who left can know:
+
+   ```bash
+   export EHOS_STATE_PASSPHRASE="$(openssl rand -base64 32)"
+   ```
+
+3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
+   lists the resources with the first, and OpenTofu reads them with the second. On Oracle Cloud,
+   `adopt` uses the profile `DEFAULT` of `~/.oci/config`.
+4. Make the SSH key of step 5, then write the new state:
+
+   ```bash
+   # GCP
+   ehosctl server adopt --installation <installation> --provider gcp --gcp-project <project> \
+     --ssh-key ~/.ssh/<installation>_owner
+   # Oracle Cloud
+   ehosctl server adopt --installation <installation> --provider oci \
+     --ssh-key ~/.ssh/<installation>_owner
+   ```
+
+   `adopt` finds each resource of the module by its name, `ehos-<installation>`, and each resource
+   on the network of the module. It refuses if one is missing, if one is there two times, or if the
+   network holds one that the module does not make. The refusal names each resource, and `adopt`
+   writes nothing. Compare those resources with the audit log of step 2: remove each one that
+   nobody made for the installation, then run `adopt` again.
+
+   `adopt` then plans with the new state. It refuses if the plan makes, removes or replaces a
+   resource. It warns if the plan changes a resource in place, such as the addresses that SSH
+   admits: step 6 applies that change.
+5. Go on with step 6 of this section, `up` with your provisioning key and your name. Skip step 4:
+   the folder is new.
+6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy.
+
+The old copy and its passphrase then describe no server that `ehosctl` acts on. Remove them from
+the recovery kit and from the password manager that the installation administrators share.
+
+#### If adopt refuses
+
+If `adopt` refuses and you cannot make the account match the module, you can still get root on the
+server without `ehosctl`. Then `ehosctl` cannot change the server, or remove it, until `adopt`
+succeeds. On GCP, put your key in the metadata of the instance in place of the old one, and admit
+your address:
 
 ```bash
 gcloud compute instances add-metadata ehos-<installation> --zone <zone> --project <project> \
@@ -1814,8 +1866,7 @@ ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 The user `ubuntu` has `sudo`. Read the rest of the metadata with
 `gcloud compute instances describe`, for a startup script or the serial port that you did not
 expect. The installation administrators who left still log in with the keys on their lines in
-`/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand. An `up`
-from a copy found later puts the old provisioning key back.
+`/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand.
 
 On Oracle Cloud, put your key in the extended metadata of the instance. In the console of Oracle
 Cloud, set the source of the ingress rule for TCP port 22 in the security list
@@ -1829,8 +1880,10 @@ ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 ```
 
 The timer adds the key on a line `ehos-provisioning-key`. Delete the lines of the people who left
-by hand, as on GCP. An `up` from a copy found later puts the old provisioning key back in the
-metadata, and the server adds it again.
+by hand, as on GCP.
+
+Do not run `up` from an old copy that you find later. It puts the old provisioning key back in the
+metadata, and the server adds it again. Run `adopt` instead.
 
 ### Backing up and restoring OpenBao
 
