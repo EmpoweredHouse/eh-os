@@ -26,8 +26,11 @@ durable consumer for each engine consumer granted a name, from the environment's
 deletes those no longer in force. A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
 ([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
-`test/cluster/nats_streams_test.exs`). No bus proxy exists yet, so no event crosses
-([G-16](../../ADR.md#g-16)).
+`test/cluster/nats_streams_test.exs`). EHOS's image starts as a bus proxy, which publishes only
+approved names with approved fields and fetches only the application's own durable consumers
+([`Ehos.BusProxy`](../../../lib/ehos/bus_proxy.ex), [its HTTP interface](../../bus-proxy.md),
+proposed in [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), `test/cluster/bus_proxy_test.exs`). The operator runs no proxy
+yet, so no event crosses ([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 

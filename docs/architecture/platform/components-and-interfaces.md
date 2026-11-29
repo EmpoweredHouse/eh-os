@@ -20,7 +20,7 @@ that is the whole of what joins them.
 
 | Component | Repository | What it is | Who uses it |
 | --- | --- | --- | --- |
-| `ehos` | eh-os | One image in two roles, the **governance plane** and the **operator**, with a third, the **egress proxy**, a fourth, the **keeper**, a fifth, the **data gateway**, a sixth, the **data relay**, a seventh, the **bus proxy**, decided and not built ([what carries the events](../system/event-bus.md)), and the chart that installs them | People in the console; `ehosctl`; each application's workload |
+| `ehos` | eh-os | One image in two roles, the **governance plane** and the **operator**, with a third, the **egress proxy**, a fourth, the **keeper**, a fifth, the **data gateway**, a sixth, the **data relay**, a seventh, the **bus proxy**, in the image and not run yet ([what carries the events](../system/event-bus.md)), and the chart that installs them | People in the console; `ehosctl`; each application's workload |
 | `ehosctl` | ehos-tools | The command line: one binary for the developer and the **installation administrator** | Developers and installation administrators |
 | `ehos_platform` | ehos-tools | The code that makes a server and installs or upgrades EHOS on a cluster | `ehosctl`; eh-os's developer tools, for the local cluster and the server check |
 | `ehos_app` | ehos-tools | The **application template** a new application is made from and kept current with | Developers, through `ehosctl init` |
@@ -56,6 +56,7 @@ carries its version in its address
 | `ehos.manifest` | `ehos_contract` | EHOS | What an application offers, its capabilities and roles, and what it needs, from its `ehos.yaml` |
 | `ehos.credential` | EHOS | `ehos_contract` | Who is calling, and what their roles grant |
 | `ehos_contract.api` | `ehos_contract` | `ehosctl` | A command or a query called from the terminal |
+| `ehos.bus` | EHOS's bus proxy | The application's bus adapter, from ehos-tools, not built yet | A batch of events to publish, the next events of a durable consumer, and their acknowledgements ([the reference](../../bus-proxy.md); proposed in [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)) |
 
 Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md), and being built ([Stage 16](../../plans/stage-16-the-landscape-of-applications.md)): EHOS will accept a second interface from `ehos_contract`, beside the manifest,
 `ehos_contract.graph`, each domain's graph document, submitted with a deployment, and will
