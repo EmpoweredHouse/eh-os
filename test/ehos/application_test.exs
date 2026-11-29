@@ -87,6 +87,11 @@ defmodule Ehos.ApplicationTest do
       assert modules(Application.children(release(:relay))) == [Ehos.Relay]
       assert Application.preflight(:relay, []) == :ok
     end
+
+    test "the bus proxy starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:bus_proxy))) == [Ehos.BusProxy]
+      assert Application.preflight(:bus_proxy, []) == :ok
+    end
   end
 
   test "the test suite runs the governance role" do

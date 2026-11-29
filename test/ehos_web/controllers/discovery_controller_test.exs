@@ -22,7 +22,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
       conn |> as(Scope.for_person(person_fixture())) |> get(~p"/api/v1") |> json_response(200)
 
     assert Map.delete(body, "routes") == Ehos.Version.describe()
-    assert body["produces"] == ["ehos.api/v1", "ehos.credential/v1"]
+    assert body["produces"] == ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"]
     assert body["requires"] == %{"ehosctl" => ">= 0.3.0-dev"}
   end
 

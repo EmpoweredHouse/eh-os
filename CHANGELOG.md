@@ -11,6 +11,10 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- EHOS's image has a bus proxy role, and its release record and `GET /api/v1` list
+  `ehos.bus/v1`, the interface that role serves an application's bus adapter. No installation runs
+  the role yet.
+
 - On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
   --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
   2 minutes, so the server keeps its disk. The company that owns an installation gets in this way
