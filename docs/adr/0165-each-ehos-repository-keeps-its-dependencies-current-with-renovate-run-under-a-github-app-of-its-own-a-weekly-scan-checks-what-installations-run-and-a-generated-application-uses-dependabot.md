@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -386,7 +386,7 @@ user's go:
    graph and Dependabot alerts in eh-os, and gives *ehos-tools Renovate* read access to Dependabot
    alerts. Phases 4 and 5 create their Apps with that access. Push protection is turned on in
    `EmpoweredHouse/.github`.
-1. **This record**, proposed.
+1. **This record**, accepted on 30 November 2026.
 2. **The shared preset** in `EmpoweredHouse/.github`, with its first tag and a ruleset that keeps its
    tags from moving. ehos-tools' `renovate.json5` extends it. Its behaviour does not change: the
    release delay does not apply to acme-dns's pin, which is ours. Before this phase, check what
