@@ -506,9 +506,15 @@ considers the others in the same session:
 - The same marketplace lists `ehos-core`, the method that every EHOS repository and application
   shares, and `.claude/settings.json` enables it beside `ehos-dev`. It comes from the commit of the
   `ehos-dev` tag; no `ehos-core-v…` tag is pinned. `mix ehos.review plugins` compares the installed
-  version of `ehos-dev` alone with the tag. It does not show whether `ehos-core` is installed. If
-  a session does not know `ehos-core:plan`, run
-  `claude plugin install ehos-core@ehos-tools --scope project` in the checkout, then restart.
+  version of `ehos-dev` alone with the tag. It does not show whether `ehos-core` is installed
+  ([#2006](https://github.com/EmpoweredHouse/eh-os/issues/2006)). If a session does not know
+  `ehos-core:plan` or `ehos-core:retro`, install the plugin where the session runs, then run
+  `/reload-plugins`:
+  - In the main checkout, run `claude plugin install ehos-core@ehos-tools --scope project`.
+  - In a worktree, run `claude plugin install ehos-core@ehos-tools --scope local` in the
+    worktree. The command with `--scope project` answers that the plugin is installed, because
+    `.claude/settings.json` enables it, and installs nothing in the worktree.
+  - If the session still does not know the skill, restart it.
 - The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which
   `.claude/settings.json` also enables for the `ehos-dev:diagrams` skill. If you have it from its own
   marketplace as well, disable that copy, or a session may use another version.
