@@ -223,7 +223,8 @@ its retries, and which the role passes to the application as the key the engine 
   the hosts the chart names, which the installer sets, and no address inside the installation, so
   the console cannot widen what the governance plane reaches: a URL whose host the chart does not
   name is refused when it is listed, with that reason. The document's `client_id` must equal its URL,
-  and a sign-in's redirect URI must equal one it lists. A sign-in from a URL not listed is refused
+  and a sign-in's redirect URI must equal one it lists, except for the port of a loopback address
+  (RFC 8252 §7.3), as D-89 compares `ehosctl`'s. A sign-in from a URL not listed is refused
   with `invalid_client`, without a fetch. Dynamic registration stays off.
 - **Removing a URL ends its client's sign-ins**: EHOS revokes every refresh token issued to it and
   refuses its exchanges and views from then on. A person sees and ends their own assistant sign-ins
@@ -234,8 +235,9 @@ its retries, and which the role passes to the application as the key the engine 
   may lower. Every refresh is decided again from the person's bindings, as D-64 decides every
   renewal.
 - **Two scopes.** `ehos.mcp.read` opens queries; `ehos.mcp.write` opens commands and recordings,
-  which record events ([D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md)). The
-  consent page offers read alone first.
+  which record events ([D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md)).
+  Write needs read: EHOS refuses a sign-in that asks for `ehos.mcp.write` without `ehos.mcp.read`
+  with `invalid_scope`. The consent page offers read alone first.
 
 ### The tokens
 
@@ -252,7 +254,10 @@ its retries, and which the role passes to the application as the key the engine 
   environment, asked for by its address as the `resource` (D-64). It lives ten minutes, and never
   past the subject token, as D-112's exchange never outlives what it exchanged. Its `cap` is what
   the person's bindings grant at that moment, narrowed to capabilities the version in force does
-  not hide, and, without the write scope, to its queries. It carries the assistant's `client_id`,
+  not hide, and then to its queries under the read scope, or to its queries, commands and
+  recordings under read and write. A capability a later deployment hides stays in a credential
+  already issued until that credential ends, ten minutes at most, as a removed role binding does
+  ([FM-20](../TESTING.md#authority)). It carries the assistant's `client_id`,
   and `act` as `{"sub": "mcp"}` (RFC 8693 §4.1): the role is no principal, so `act` names the role,
   where D-112's names a workload's principal. EHOS refuses an exchange for a sign-in that has ended.
 - **This amends D-31 and D-33.** A credential exchanged for an assistant carries a part of the
@@ -356,6 +361,9 @@ or reach OpenBao, a database or the cluster's API.
   - a hidden capability called through a crafted request is refused by the engine, not only by the
     role;
   - an assistant client's token request naming an application's address or EHOS's API is refused;
+  - a sign-in that asks for the write scope without the read scope is refused;
+  - an assistant sign-in from a loopback redirect is admitted on any port, and one from any other
+    redirect only on the exact URI;
   - an assistant token presented to the exchange by anyone but the `mcp` role is refused, the
     gateway's service account included, and the `mcp` role's account is refused at the gateway's
     routes;
