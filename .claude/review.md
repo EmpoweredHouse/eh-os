@@ -80,9 +80,8 @@ whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and 
 
 The `ehos-dev:pull-request` skill writes the description and opens the pull request. This section
 gives the rules that are this repository's own. `.claude/settings.json` pins a tag of `ehos-dev`
-that has the skill. If the session does not have it, its plugin did not load or Claude Code still
-holds an older version: tell the user, who can run `/reload-plugins` or restart, and in a run with
-no user, stop and report it, as `AGENTS.md` says for a skill the session does not know.
+that has the skill. If the session does not have it, do as `AGENTS.md` says for a skill the
+session does not know.
 
 - **The base** is `main`.
 - **A draft** while more pushes are expected: CI's Cluster job, close to an hour in October 2026
