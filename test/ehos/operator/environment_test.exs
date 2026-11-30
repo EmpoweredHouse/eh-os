@@ -460,6 +460,30 @@ defmodule Ehos.Operator.EnvironmentTest do
                 "the environment settings' telemetry.traces is missing or not true or false"}
     end
 
+    test "read the server for events, and none when the chart names none (D-206)" do
+      assert settings().events == nil
+
+      server = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{"app.kubernetes.io/component" => "nats"},
+        "ports" => [%{"port" => 4222, "protocol" => "TCP"}]
+      }
+
+      read = fn events ->
+        @settings_json
+        |> Jason.decode!()
+        |> Map.put("events", events)
+        |> Jason.encode!()
+        |> Environment.settings({"ehos-system", "ehos-operator"}, "role", @image)
+      end
+
+      assert {:ok, %Environment{events: ^server}} = read.(server)
+      assert {:ok, %Environment{events: nil}} = read.(nil)
+
+      assert read.(Map.delete(server, "podLabels")) ==
+               {:error, "the environment settings' events.podLabels is missing or not an object"}
+    end
+
     test "are read from the chart's JSON" do
       settings = settings()
 

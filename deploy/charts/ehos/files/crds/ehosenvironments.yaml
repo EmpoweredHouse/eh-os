@@ -157,6 +157,24 @@ spec:
                   format: int64
                   minimum: 1
                   type: integer
+                eventsRevokedUsers:
+                  description: The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).
+                  items:
+                    properties:
+                      at:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      user:
+                        maxLength: 64
+                        type: string
+                    required:
+                      - user
+                      - at
+                    type: object
+                  maxItems: 1000
+                  type: array
+                  x-kubernetes-list-type: atomic
                 eventsStreams:
                   description: The streams the operator made on the server for events, one for each application that publishes there (D-206).
                   items:

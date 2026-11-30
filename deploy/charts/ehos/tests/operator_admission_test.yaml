@@ -386,14 +386,86 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "!\\(variables.managed \\|\\| request.namespace == 'ehos-egress'\\)"
+          pattern: "!\\(variables.managed \\|\\| request.namespace in \\['ehos-egress', 'ehos-bus'\\]\\)"
 
-  - it: admits, as a peer of an environment's rule, only the selected application's own proxy there
+  - it: admits, as a peer of an environment's rule, only the selected application's own proxies there
     documentIndex: 8
     asserts:
       - matchRegex:
           path: spec.variables[?(@.name == "named")].expression
-          pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) == 'ehos-egress' &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component': 'egress-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"
+          pattern: "\\[\\?'kubernetes.io/metadata.name'\\].orValue\\(''\\) in \\['ehos-egress', 'ehos-bus'\\] &&\\s+peer.podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\\s+'app.kubernetes.io/component':\\s+peer.namespaceSelector.matchLabels\\['kubernetes.io/metadata.name'\\] == 'ehos-egress' \\? 'egress-proxy' : 'bus-proxy',\\s+'ehos.empowered.house/application': string\\(object.spec.podSelector"
+
+  # D-206 (#1969): where the installation runs events, in ehos-bus each bus proxy's objects,
+  # labelled with its application and environment, and the pull credential's copy; its rule out
+  # to DNS and NATS alone; its Deployment EHOS's image in the bus-proxy role with its own Secret.
+  # The CEL itself is compiled and held on the cluster (test/cluster/bus_proxies_test.exs).
+  - it: lets the operator write in ehos-bus only a bus proxy's labelled objects and the pull credential
+    documentIndex: 0
+    set:
+      events.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "request.namespace == 'ehos-bus' && request.\\?subResource.orValue\\(''\\) == '' &&\\s+\\(\\(variables.busProxyLabelled &&"
+      - matchRegex:
+          path: spec.variables[?(@.name == "busProxyLabelled")].expression
+          pattern: "'app.kubernetes.io/component'\\]\\.orValue\\(''\\) == 'bus-proxy'"
+
+  - it: writes nothing in ehos-bus where the installation runs no events
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[0].expression
+          pattern: "ehos-bus"
+
+  - it: holds a bus proxy's rule in ehos-bus to its own pods, its workload, DNS and NATS
+    documentIndex: 0
+    set:
+      events.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "'kubernetes.io/metadata.name': 'ehos-env-' \\+ string\\(variables.proxyLabels"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "== \\{'kubernetes.io/metadata.name': 'ehos-system'\\} &&\\s+peer.\\?podSelector.\\?matchLabels.orValue\\(\\{\\}\\) == \\{\"app.kubernetes.io/component\":\"nats\""
+      - notMatchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "ipBlock.cidr"
+      # Each rule's ports are its peer's: DNS's, or NATS's client port alone.
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "port.\\?protocol.orValue\\('TCP'\\)\\) ==\\s+\\['4222/TCP'\\]"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus proxy's rule/)].expression
+          pattern: "==\\s+\\[\"53/UDP\",\"53/TCP\"\\]"
+
+  - it: holds a bus proxy's Deployment in ehos-bus to EHOS's image in the bus-proxy role and its own Secret
+    documentIndex: 0
+    set:
+      events.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "volume.secret.\\?secretName.orValue\\(''\\) == object.metadata.name"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "mount.name == 'configuration' && mount.mountPath == '/etc/ehos/bus'"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "variable.name == 'EHOS_ROLE' && variable.\\?value.orValue\\(''\\) == 'bus-proxy'"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "!has\\(container.command\\) && !has\\(container.args\\) && !has\\(container.envFrom\\)"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "filter\\(variable, variable.name == 'EHOS_ROLE'\\).size\\(\\) == 1"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "!has\\(container.lifecycle\\) &&[\\s\\S]+\\[container.\\?livenessProbe, container.\\?readinessProbe, container.\\?startupProbe\\].all\\(probe,\\s+!has\\(probe.orValue\\(\\{\\}\\).exec\\)\\)"
+      - matchRegex:
+          path: spec.validations[?(@.message =~ /bus-proxy role/)].expression
+          pattern: "variable.name in \\['EHOS_ROLE', 'EHOS_BUS_PROXY_CONFIG', 'EHOS_BUS_PROXY_PORT'\\]"
 
   # D-143 (#1039): a pod in an environment, or a proxy in ehos-egress, runs as a workload's class or
   # none, never EHOS's own; the CEL itself is compiled and held on the cluster
@@ -411,7 +483,7 @@ tests:
           pattern: "in\\s+\\['', 'ehos-production',\\s+'ehos-ephemeral'\\]"
       - matchRegex:
           path: spec.validations[0].expression
-          pattern: "request.namespace == 'ehos-egress'"
+          pattern: "request.namespace in \\['ehos-egress', 'ehos-bus'\\]"
 
 
   # D-170: in ehos-data a Job of the operator's is the check Job of a listed database, whole, with

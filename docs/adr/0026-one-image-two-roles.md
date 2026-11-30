@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-26 · The governance plane and the operator ship as one image with two roles
 
+*Amended by [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* the image also runs as `mcp`, the MCP server AI assistants reach, with no database connection, no OpenBao access, no signing key and no access to the cluster's API.
+
 *Amended by [D-206](0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md) (accepted, 27 November 2026, not built yet):* the image also
 runs as `bus-proxy`, an application's proxy to NATS in `ehos-bus`, with that application's NATS
 credential, no service account token, and a network rule that lets it reach only NATS.

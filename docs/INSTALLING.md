@@ -37,7 +37,7 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | `ehosctl` 0.19.0 or later, and 0.41.0 or later for EHOS 0.29.0 and later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
 | A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN`: a fine-grained token with read-only *Contents* on eh-os |
-| **On Oracle:** an account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
+| **On Oracle:** an account | The server | The company that owns the installation signs up at cloud.oracle.com ([Who owns the installation](#who-owns-the-installation)); an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
 | **On GCP:** a project and your sign-in | The server, about 70–75 USD a month while it runs in `europe-west3`: the machine, its static address and its disk | A project with billing and the Compute Engine API on ([below](#a-project-on-gcp)); `gcloud auth application-default login`; its id is given as `--gcp-project` |
@@ -59,6 +59,83 @@ and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state
 GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
 `GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
 
+### Who owns the installation
+
+The company that uses the installation owns it. Whoever controls the cloud account controls the
+server, so the company owns the cloud account too. Set up the account this way before you make the
+server:
+
+1. The company makes the cloud account or the project, and pays for it. At least two people of the
+   company have the owner role of the provider, each with a second factor. Then the company does
+   not lose the installation if it loses one person or one password.
+2. Only people of the company have a role that changes the roles in the account. The company that
+   builds the installation never gets such a role: with it, the builder can lock the owner out.
+   Such a role is any role that may change who holds a role, or act as someone who may. These
+   are examples, not a complete list:
+   - On GCP: a role that may set the IAM policy of the project, or of a folder or the organization
+     above it (`setIamPolicy`). Owner, `roles/resourcemanager.projectIamAdmin`,
+     `roles/resourcemanager.folderIamAdmin` and `roles/iam.securityAdmin` are such roles.
+     `roles/iam.roleAdmin` can add that permission to a custom role.
+   - On GCP: a role that may act as a service account with such a role, or make a key for it.
+     `roles/iam.serviceAccountTokenCreator` and `roles/iam.serviceAccountKeyAdmin` are such roles.
+   - On Oracle Cloud: membership of the group `Administrators`. An administrator role of the
+     identity domain, such as User Administrator, also changes the members of a group.
+   - On Oracle Cloud: a group whose policy may use or manage users, groups, policies or dynamic
+     groups, or manage all resources, in the tenancy.
+3. The company gives each installation administrator, the builder included, a sign-in of their
+   own, with the role that `ehosctl server` needs. On GCP, this is `roles/compute.admin` on the
+   project. The company removes the sign-in when the person leaves.
+
+**A role that may change the instance or read its disk is root.** With such a role, a person can
+put a key or a script on the server, or read every secret from a copy of the disk. Give such roles
+to installation administrators only. These are examples, not a complete list:
+
+- On GCP: a role that may change the metadata of the instance (`compute.instances.setMetadata`),
+  such as `roles/compute.admin`, `roles/compute.instanceAdmin.v1` or Editor.
+- On GCP: a role that may change the metadata of the project
+  (`compute.projects.setCommonInstanceMetadata`). A startup script there runs as root on the
+  server.
+- On GCP: a role that may read the disk by any path: a snapshot, an image, a machine image, a
+  clone, or the disk attached to another instance.
+- On Oracle Cloud: a policy that may update the instance (`use instances`), connect to its
+  console, or run commands on it.
+- On Oracle Cloud: a policy that may read the boot volume by any path: a backup, a clone, a
+  custom image, or the volume attached to another instance.
+- On Oracle Cloud: a policy that gives a dynamic group one of these rights. Whoever controls an
+  instance in that group has the right too.
+
+If the server runs in an account of the builder, the builder controls it. To move the installation
+to an account of the company, make a new server there. A new server does not keep the databases of
+the old one yet (#249).
+
+#### The recovery kit
+
+The recovery kit is what the company needs to change the server when no installation
+administrator is left. The company keeps it in a password manager of its own, apart from the
+password manager that the installation administrators share:
+
+- the state passphrase;
+- a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
+  server. [Share an installation](#share-an-installation-with-another-installation-administrator)
+  gives the command;
+- the backup of the key of OpenBao
+  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the sign-in of the machine account that the cluster pulls images with, and its current token
+  ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
+  the machine account can make the next one.
+
+The recovery kit holds no SSH key and no kubeconfig. The company makes an SSH key when it needs
+one. `ehosctl server tunnel` gives each installation administrator a certificate of their own.
+After the company gets in with a key of its own, it keeps that key apart from the recovery kit:
+the key logs in to the server with `sudo`.
+
+**A copy of the disk reads every secret.** The recovery kit with a snapshot of OpenBao reads every
+secret too. Keep the recovery kit apart from the snapshots of OpenBao. Without a role in the cloud
+account or a key on the server, the recovery kit changes nothing on the server.
+
+[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
+says how the company uses the recovery kit.
+
 ### A token for the cluster
 
 `ehosctl install` and `upgrade` put `GHCR_TOKEN` into the cluster. The cluster then pulls the image
@@ -74,17 +151,22 @@ Use a token of a machine account, not the token of a person:
    [access control for packages](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
    says how.
 3. Sign in as the machine account and make a classic token with `read:packages` only, for 90 days.
-4. Keep the token in the password manager that the installation administrators share. Give it as
-   `GHCR_TOKEN` to `install` and `upgrade`.
+4. Keep the token in the password manager that the installation administrators share. Give it
+   as `GHCR_TOKEN` to `install` and `upgrade`.
+5. Keep the sign-in of the machine account and its current token in the recovery kit of the
+   company ([The recovery kit](#the-recovery-kit)).
 
-The token then reads only those packages. It stays valid when a person leaves. When it expires, an
-installation administrator makes a new one and runs `ehosctl install` with it
+The token then reads only those packages. It stays valid when a person leaves. When it expires,
+the company makes a new one with the sign-in, or lets an installation administrator use the
+sign-in for it. An installation administrator then runs `ehosctl install` with the new token
 ([Looking after it](#looking-after-it)).
 
 ### A project on GCP
 
 Give the installation a project of its own, so that its costs and its resources are easy to find.
-Make the project, attach billing and turn on Compute Engine:
+The company that owns the installation makes the project
+([Who owns the installation](#who-owns-the-installation)). Make the project, attach billing and turn
+on Compute Engine:
 
 ```bash
 gcloud projects create <project> --organization=<organization id>  # leave out --organization without one
@@ -1337,6 +1419,15 @@ right to end connections.
   installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
+  `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
+  make it again, remove that folder, and remove its copy and the state passphrase from the shared
+  password manager and from the recovery kit of the company
+  ([The recovery kit](#the-recovery-kit)). Keep the passphrase if another installation uses it.
+  An `up` from a copy that stays makes a new server. If no other installation pulls with the
+  machine account ([A token for the cluster](#a-token-for-the-cluster)), revoke each of its tokens
+  now. Until you revoke a token, it reads the packages for up to 90 days. Remove the account, or
+  its access to the packages. Then remove its sign-in and its token from the shared password
+  manager and from the recovery kit.
 - **Deletion protection**: on AWS and GCP the provider refuses deleting the server from its console,
   its API or its CLI, to anyone who has not lifted it first; whoever may change the instance may
   lift it, so it guards against a mistake, not against a person. On GCP it stops a `tofu destroy`
@@ -1454,41 +1545,71 @@ An installation administrator makes and removes the server with `ehosctl server`
 upgrades EHOS with `ehosctl install` and `upgrade`. A developer who deploys an application is not
 one. Invite a developer as a person (step 4), and give them `ca.crt` only.
 
+`ehosctl server handover --installation <installation> --email <their email>` prints the steps of
+this section, with the values of your installation.
+
 Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
-- the SSH key that `up` put on the server;
 - a copy of `~/.ehos/<installation>/`, which holds the encrypted state (below);
 - the token of the machine account that the cluster pulls images with
-  ([A token for the cluster](#a-token-for-the-cluster));
-- a backup of the key of OpenBao. Keep its snapshots in another place, as
-  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao) says.
+  ([A token for the cluster](#a-token-for-the-cluster)).
 
-Do not send the key of OpenBao to the person who joins. With the `kubeconfig` that
-`ehosctl server tunnel` writes, they read it from the cluster with the command in
-[Backing up and restoring OpenBao](#backing-up-and-restoring-openbao). The copy in the password
-manager is a backup for a lost server.
+The company that owns the installation keeps its recovery kit in a password manager of its own
+([The recovery kit](#the-recovery-kit)), with the backup of the key of OpenBao. If the shared
+password manager holds the backup of the key of OpenBao, move the backup to the recovery kit. If
+it holds the SSH key that every installation administrator shared before each had their own,
+delete that key after `ehosctl server admin remove shared`.
 
 Do not share these:
 
-- the access to the cloud account: give each installation administrator a sign-in and a role of
-  their own. On GCP, `roles/compute.admin` on the project is enough for `ehosctl server`, since
-  the server has no service account. Do not give Owner or Editor;
-- the GitHub token that reads EHOS's releases: each installation administrator makes their own.
+- an SSH key: each installation administrator has a key of their own, which `admin add` puts on
+  the server;
+- the access to the cloud account: the company gives each installation administrator a sign-in and
+  a role of their own ([Who owns the installation](#who-owns-the-installation)). On GCP,
+  `roles/compute.admin` on the project is enough for `ehosctl server`, since the server has no
+  service account. Do not give Owner or Editor;
+- the GitHub token that reads EHOS's releases: each installation administrator makes their own;
+- the key of OpenBao. With the `kubeconfig` that `ehosctl server tunnel` writes, the person reads
+  it from the cluster with the command in
+  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao).
 
 **The cloud role reads every secret.** The key of OpenBao, the encryption key of k3s and the data
 of OpenBao are on the one disk of the server. A person who may copy that disk can read the value of
 every secret that people supplied. On GCP, `roles/compute.admin` may make a snapshot of the disk.
 Give the cloud role to installation administrators only.
 
+To add an installation administrator:
+
+1. The person makes an SSH key on their workstation:
+   `ssh-keygen -t ed25519 -f ~/.ssh/ehos_<installation>_admin`. They send you the `.pub` file. The
+   private key stays on their workstation.
+2. Add the person with their name as an installation administrator:
+
+   ```bash
+   ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
+   ```
+
+3. Compare the fingerprint that the report shows with the one that
+   `ssh-keygen -l -f ~/.ssh/ehos_<installation>_admin.pub` shows on their workstation. If the two
+   differ, remove the person at once.
+4. Give the person the items of the shared password manager. They restore the copy as below, with
+   their own key. Their `ehosctl server tunnel` writes a `kubeconfig` with a certificate of their
+   own.
+
+[The installation administrators of a server](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-admin.md)
+says what `admin add`, `admin remove` and `admin list` do.
+
 **One installation administrator owns the state.** OpenTofu keeps the state of the server in a
-file on the workstation that ran `up`. Two copies of it diverge. An `up` or a `down` from an old
-copy can make a second server or remove resources, and the owner does not see it. Until the state
-is shared and locked (#251), only its owner runs `ehosctl server up` and `down`. The others keep
-the copy to restore the installation if the workstation of the owner is lost.
+file on the workstation that ran `up`. Two copies of it diverge. An `up` from an old copy can make
+a second server, and a `down` from it can remove resources that the current server uses. The
+installation administrator who owns the state does not see it. Until the state is shared and locked
+(#251), only that installation administrator runs `ehosctl server up` and `down`. The others keep
+the copy to restore the installation if that workstation is lost.
 
 SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
-the owner gives `up` the address of each of them as `--ssh-from`, on every `up`.
+the installation administrator who owns the state gives `up` the address of each of them as
+`--ssh-from`, on every `up`.
 
 Make the copy again after each `up`:
 
@@ -1498,20 +1619,22 @@ Make the copy again after each `up`:
   --exclude '<installation>/kubeconfig' <installation>)
 ```
 
-Put the file in the password manager, then remove it from the disk. The copy leaves out three
-things that the next command writes again:
+Put the file in the shared password manager, and give the company a copy for its recovery kit.
+Then remove it from the disk. The recovery kit then holds a second copy of the state.
+The copy leaves out three things that the next command writes again:
 
 - `tofu/providers`, the program of the cloud provider for your workstation;
 - the files of the tunnel;
-- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` reads
-  from the server each time.
+- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` writes
+  each time.
 
 To restore the copy on another workstation:
 
 1. Run `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`. You now own the state.
-2. Run `ehosctl server up --installation <installation> --ssh-key <the key>` from your
-   workstation, so that SSH admits your address. It changes nothing else on the server.
-3. Run `ehosctl server tunnel --installation <installation> --ssh-key <the key>`, which writes the
+2. Run `ehosctl server up --installation <installation> --ssh-key <your key> --ssh-from <address>`
+   from your workstation, with your address and each address that SSH admits now.
+   `ehosctl server handover` lists them. This `up` changes nothing else on the server.
+3. Run `ehosctl server tunnel --installation <installation> --ssh-key <your key>`, which writes the
    `kubeconfig` again.
 4. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
    token of the machine account as `GHCR_TOKEN`. It adds the
@@ -1520,29 +1643,57 @@ To restore the copy on another workstation:
 
 If an installation administrator leaves:
 
-1. Remove their cloud role, and disable them as a person in EHOS.
+1. The company removes their access to the cloud account, and reads its audit log, as steps 1
+   and 2 of
+   [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
+   say. Disable them as a person in EHOS.
 2. If the cluster pulls with their own token, move it to the token of the machine account before
    they revoke theirs. Run `ehosctl install --version <the version that runs>` with that token as
    `GHCR_TOKEN`. The cluster pulls its images with the token of the last `install` or `upgrade`.
    If their token is revoked first, the cluster cannot pull a new image.
 3. If they could read the token of the machine account, replace it. Make a new token for the
-   machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token.
-4. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
-   stay. SSH then
-   refuses the addresses of the person who left.
-5. On GCP, also make a new SSH key: `ehosctl server up --ssh-key <the new key>` puts it on the
-   server in place of the old one. On AWS, Oracle and OVHcloud a new key makes the server again,
-   with the loss of its databases.
+   machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token. If
+   they could sign in as the machine account, change its password and its second factor first, and
+   revoke each of its tokens except the new one. Check its email address, its recovery codes, its
+   SSH keys and the applications that it authorized. Put the new token in the shared password
+   manager. Put it in the recovery kit of the company too, with the sign-in if it changed
+   ([The recovery kit](#the-recovery-kit)).
+4. Remove their key and their access to the cluster:
+
+   ```bash
+   ehosctl server admin remove <name> --installation <installation>
+   ehosctl server admin list --installation <installation>
+   ```
+
+   On GCP, `admin remove` refuses while their key is the provisioning key. First run
+   `ehosctl server up --installation <installation> --provisioning-key <your key>.pub --ssh-from <address>`,
+   with the key of an installation administrator who stays, and the address of each one who stays.
+   If the list shows `shared`, the key that every installation administrator shared before each had
+   their own, run `ehosctl server admin remove shared --installation <installation>` too.
+5. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
+   stay. SSH then refuses the addresses of the person who left.
 6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
    them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
 
+An SSH session that the person has open stays open after `admin remove`, with `sudo`. After step 5,
+end each open SSH connection on the server with `sudo pkill -u ubuntu sshd`. This also ends your
+own connection and the tunnels of the others. It does not end a process that the person started,
+such as a `tmux` session, a job under `sudo` or a timer. Look for these with
+`ps -eo user,pid,lstart,cmd` and `systemctl list-timers`. The
+certificate of their own that `tunnel` gave them stops working at once. A kubeconfig with the
+administrator certificate of k3s does not: `tunnel` wrote it with the shared key, or with `ehosctl`
+0.49.0 or earlier. It works for up to a year from the server and from inside the cluster
+([The installation administrators of a server](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-admin.md)).
+A person who had root can have left access in another place, such as another user or a scheduled
+job. `admin list` shows the keys of the user `ubuntu` and each
+binding to `cluster-admin`. If you do not trust them, make a new server.
+
 `ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
 they could read stays valid.
 
-In 1Password, import the SSH key in the app: *New Item*, *SSH Key*, *Import a Key File*. The
-1Password CLI saves an SSH key from `op item create` that it cannot read back. The passphrase and
-the copy go in with the CLI (`op item create`, `op document create`).
+In 1Password, the passphrase and the copy go in with the CLI (`op item create`,
+`op document create`). `ehosctl server handover` prints these commands when `op` is on the path.
 
 ### Get in when no installation administrator is left
 
@@ -1556,8 +1707,10 @@ Prerequisites:
 - On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
 - On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
   `oci` command with an API key of your own.
-- From the password manager of the company: a copy of `~/.ehos/<installation>/`, the state
-  passphrase, and the token of the machine account that the cluster pulls images with.
+- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): a copy of
+  `~/.ehos/<installation>/`, the state passphrase, and the token of the machine account that the
+  cluster pulls images with. If the copy or the passphrase is lost, do steps 1 and 2, then follow
+  [Without a current copy](#without-a-current-copy).
 
 1. Remove the access to the cloud account of each person who left and of the company that built
    the installation:
@@ -1584,14 +1737,39 @@ Prerequisites:
      --output table
    ```
 
-   Look for changes to the metadata of the instance `ehos-<installation>` and to its firewall (the
-   security list on Oracle Cloud), and for snapshots, boot volume backups and clones, disk images
+   Look for changes to the metadata of the instance `ehos-<installation>`, to the metadata of the
+   project on GCP, and to its firewall (the
+   security list on Oracle Cloud). Look also for firewall policies on GCP, and for network security
+   groups on Oracle Cloud. Look for snapshots, boot volume backups and clones, disk images
    and machine images, and to whom they were shared or exported. A copy of the disk reads every
    secret. Delete each copy that you do not need, and replace the secrets that people
    supplied if a copy left the project.
-3. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
-4. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
-5. Make that key the provisioning key, and name yourself an installation administrator with it,
+3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
+   halfway.
+   1. Run `tar tzvf <file> | grep 'terraform.tfstate$'`. It gives the time of the state in the
+      copy, in the local time of the workstation that made it.
+   2. Run the command of step 2 again, from 1 day before that time.
+   3. Look for each line after that time that makes, replaces or removes the instance
+      `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
+      log gives the time in UTC.
+
+   On GCP, the method of such a line ends in `insert` or `delete`. On Oracle Cloud, its event type
+   holds `Launch`, `Create`, `Terminate` or `Delete`, as in
+   `com.oraclecloud.computeApi.LaunchInstance.end`. If you find such a line, the copy is old: do not
+   run `up` from it. Follow [Without a current copy](#without-a-current-copy) instead.
+
+   A change in place does not make the copy old. `up` sets the values of the copy again: the
+   addresses that SSH admits, and the size of the server, which restarts it. If the server was
+   resized after the copy, give `up` the size it has now (`--instance-type`, or `--ocpus` and
+   `--memory-gb`).
+
+   Without `--replace`, `up` refuses a plan that removes or replaces a resource, and changes
+   nothing. It does not refuse a plan that makes one. If `up` refuses because the plan removes or
+   replaces a resource, the copy is old too. Do not run it again with `--replace`. That makes the
+   server again without its disk. Follow [Without a current copy](#without-a-current-copy).
+4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
+5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
+6. Make that key the provisioning key, and name yourself an installation administrator with it,
    with the state passphrase in `EHOS_STATE_PASSPHRASE`:
 
    ```bash
@@ -1603,9 +1781,9 @@ Prerequisites:
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
    provisioning key leaves the metadata of the instance; on Oracle Cloud, it stays in the metadata
    that Oracle set when it made the instance, which changes nothing on the server. It logs in from
-   the line of an installation administrator, or from `shared`, until step 6 removes it. SSH admits your address only. If `up`
+   the line of an installation administrator, or from `shared`, until step 7 removes it. SSH admits your address only. If `up`
    stops after the apply, run it again with the same options.
-6. Add the new installation administrator, and remove each person who left:
+7. Add the new installation administrator, and remove each person who left:
 
    ```bash
    ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
@@ -1617,21 +1795,112 @@ Prerequisites:
    in the file of the user `ubuntu`, and each binding to `cluster-admin`. Remove each one that you
    do not know. A person who left had root on the server, and can have left access in another
    place, such as another user or a scheduled job. If you do not trust them, make a new server.
-7. Give the new installation administrator what
+8. Give the new installation administrator what
    [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
    names. They run `ehosctl server tunnel` with their key.
-8. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
+9. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
    that the cluster pulls with, and OpenBao.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
-to remove you while your key is the provisioning key. Keep the key in the password manager of the
-company: it is the way in next time. On Oracle Cloud, the server adds a key from the metadata only
+to remove you while your key is the provisioning key. Keep the private key where only the company
+reaches it, apart from the recovery kit: it is the way in next time. On Oracle Cloud, the server adds a key from the metadata only
 when the key there changes: if the key in the metadata is yours already and does not log in, put
 another key there first, wait 2 minutes, then put yours back.
 
-Without the copy of `~/.ehos/<installation>/` or the passphrase, `ehosctl` cannot change the
-server. You can still get root on it. On GCP, put your key in the metadata of the instance in place
-of the old one, and admit your address:
+#### Without a current copy
+
+Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or when the copy or
+the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the
+account. It needs `ehosctl` 0.58.0 or later, and it works on GCP and Oracle Cloud.
+
+Do steps 1 and 2 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) first. A person who still has access to the account can
+change the server while you adopt it.
+
+1. If you restored a copy, move it aside. `adopt` refuses a folder that holds a state:
+
+   ```bash
+   mv ~/.ehos/<installation> ~/.ehos/<installation>.old
+   ```
+
+2. Make a new state passphrase of at least 16 characters in the password manager of the company,
+   and save it there first. Do not use the passphrase of the old copy: the people who left can know
+   it. Then paste it into this command, which does not show it:
+
+   ```bash
+   IFS= read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
+   ```
+
+3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
+   lists the resources with the first, and OpenTofu reads them with the second. On Oracle Cloud,
+   `adopt` uses the profile `DEFAULT` of `~/.oci/config`.
+4. Make the SSH key of step 5 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left). Then write the new state:
+
+   ```bash
+   # GCP
+   ehosctl server adopt --installation <installation> --provider gcp --gcp-project <project> \
+     --ssh-key ~/.ssh/<installation>_owner
+   # Oracle Cloud
+   ehosctl server adopt --installation <installation> --provider oci \
+     --ssh-key ~/.ssh/<installation>_owner
+   ```
+
+   If `adopt` refuses, read the paragraphs after step 6.
+5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
+   step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
+   address. A person who left can have added an address to the firewall: give `up` an address that
+   `adopt` printed only after the audit log shows who added it.
+6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
+   the old copy and its passphrase from the recovery kit and from the password manager that the
+   installation administrators share. Delete `~/.ehos/<installation>.old`.
+
+`adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
+other resources on the network of the module:
+
+- on GCP, the firewall rules, the subnets and the instances;
+- on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
+  tables, the security lists, the network security groups, the subnets, the DRG attachments and the
+  instances attached to the subnet.
+
+It refuses if a resource of the module is missing, if one is there two times, or if one of those
+other resources is not one that the module makes. The refusal names each resource, and `adopt`
+writes nothing. It does not list other kinds of resources, such as a firewall policy on GCP, or a
+resource in another compartment on Oracle Cloud. The audit log of step 2 of
+[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) shows them.
+
+If the refusal names two networks or two servers `ehos-<installation>`, an `up` from an old copy
+can have made the second. Keep the server, with its network, that serves the installation and holds
+its databases: the domain of the installation resolves to its public address, and the audit log
+shows when it was made. If the domain and the audit log do not point to the same server, remove
+neither: get in by hand as [If adopt refuses](#if-adopt-refuses) says.
+
+Before you remove any resource that `adopt` names, find who made it and what uses it, in the audit
+log and in the console. You cannot undo a deletion.
+
+- If `adopt` names two resources of one kind, such as two internet gateways, keep the one that the
+  server uses, such as the gateway that its route table names. Remove only the other. If you
+  cannot tell which one the server uses, remove neither.
+- Remove a resource only if nothing else needs it. Then run `adopt` again.
+- If a resource must stay, get in by hand as [If adopt refuses](#if-adopt-refuses) says.
+
+`adopt` then plans with the new state. If the plan makes, removes or replaces a resource, `adopt`
+refuses. The server can then be from an older release of EHOS than the newest. Run `adopt` again
+with `--version` and that release. A copy of the folder names its release in `release/release.json`.
+If the plan changes a resource in place, `adopt` names the attributes that change, such as the
+metadata of the instance. Compare each change with the audit log before step 5, which runs `up`
+and applies it.
+
+`adopt` shows the addresses that SSH admits and the provisioning key that it found. Compare them
+with the audit log too. Step 5 replaces the provisioning key with yours.
+
+Do not run `up` from an old copy that you find later. It acts on the server as the copy describes
+it, and puts the old provisioning key back in the metadata. Run `adopt` instead.
+
+#### If adopt refuses
+
+If `adopt` refuses, and you cannot fix the account or find the release that made the server, you
+can still get root on the server without `ehosctl`. Then `ehosctl` cannot change the server, or remove it, until `adopt`
+succeeds. On GCP, put your key in the metadata of the instance in place of the old one, and admit
+your address:
 
 ```bash
 gcloud compute instances add-metadata ehos-<installation> --zone <zone> --project <project> \
@@ -1644,8 +1913,7 @@ ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 The user `ubuntu` has `sudo`. Read the rest of the metadata with
 `gcloud compute instances describe`, for a startup script or the serial port that you did not
 expect. The installation administrators who left still log in with the keys on their lines in
-`/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand. An `up`
-from a copy found later puts the old provisioning key back.
+`/home/ubuntu/.ssh/authorized_keys`, and on the line `shared`: delete those lines by hand.
 
 On Oracle Cloud, put your key in the extended metadata of the instance. In the console of Oracle
 Cloud, set the source of the ingress rule for TCP port 22 in the security list
@@ -1659,8 +1927,7 @@ ssh -i ~/.ssh/<installation>_owner ubuntu@<address of the server>
 ```
 
 The timer adds the key on a line `ehos-provisioning-key`. Delete the lines of the people who left
-by hand, as on GCP. An `up` from a copy found later puts the old provisioning key back in the
-metadata, and the server adds it again.
+by hand, as on GCP.
 
 ### Backing up and restoring OpenBao
 
@@ -1695,7 +1962,7 @@ bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao
 ```
 
 and, once and after every rotation of it, the key, with every key the Secret holds, straight to
-somewhere other than the snapshots, such as a password manager or another disk:
+the recovery kit of the company ([The recovery kit](#the-recovery-kit)), apart from the snapshots:
 
 ```bash
 (umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json)

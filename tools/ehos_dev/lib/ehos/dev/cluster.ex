@@ -21,11 +21,11 @@ defmodule Ehos.Dev.Cluster do
       unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, with more connections and memory for the PostgreSQL
-      instance `shared` than the chart gives, a smaller CPU request for the keeper and for an
-      environment's container that names none, for the cluster tests, and waits until everything is
-      ready and the console's certificate is issued. When `ehos-system` holds the Secret
-      `ehos-pull-credential`, which the developer creates, the chart gives it to environments as
-      their pull credential;
+      instance `shared` than the chart gives, a smaller CPU request for the keeper, the data gateway
+      and an environment's container that names none, for the cluster tests, and waits until
+      everything is ready and the console's certificate is issued. When `ehos-system` holds the
+      Secret `ehos-pull-credential`, which the developer creates, the chart gives it to environments
+      as their pull credential;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 
@@ -58,12 +58,17 @@ defmodule Ehos.Dev.Cluster do
   # Job late in the suite found none. The local cluster alone asks for the keeper's CPU a token
   # amount; its limit, and an installation's request, stay the chart's.
   @keeper_cpu "1m"
+  # #1984: the chart asks 100m for each of the 2 gateway pods, so a gateway boots on a busy node.
+  # CI's one node has no CPU to spare for it; the local cluster alone keeps the gateway's 10m.
+  @gateway_cpu "10m"
   # #919: every environment's container that asks for no CPU gets the LimitRange's request, 100m
   # in the chart. The cluster tests leave about ten applications running on CI's one node, most
   # asking for none, and the node ran out. The local cluster alone gives such a container this.
   @environment_cpu "10m"
   @host "ehos.localhost"
   @namespace "ehos-system"
+  # The chart's NATS server's StatefulSet (D-206).
+  @nats "ehos-nats"
   # The address the cluster tests act as the platform's administrator with
   # (test/support/cluster/administrator.exs).
   @administrator "administrator@ledger.test"
@@ -445,6 +450,7 @@ defmodule Ehos.Dev.Cluster do
          {:ok, pull_credential?} <- Install.pull_credential(target),
          values_file = Keyword.get_lazy(opts, :values_file, fn -> Ehos.Dev.path(@values_file) end),
          :ok <- write_values(values_file, runner, outside_dir(opts)),
+         :ok <- nats_claims_current(target),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
@@ -462,6 +468,52 @@ defmodule Ehos.Dev.Cluster do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
          "cluster's CA, in #{ca_file}"}
+    end
+  end
+
+  # #1976: EHOS 0.33.0 labelled the NATS server's claim template with the chart's version, which
+  # Kubernetes refuses to change, so no upgrade from it went through. The StatefulSet is deleted
+  # with its pods and volumes kept, and the chart makes it again with a template that keeps.
+  defp nats_claims_current(target) do
+    args =
+      Install.kubectl_args(target, [
+        "-n",
+        @namespace,
+        "get",
+        "statefulset",
+        @nats,
+        "--ignore-not-found",
+        "--output",
+        ~S(jsonpath=template-version={.spec.volumeClaimTemplates[0].metadata.labels.app\.kubernetes\.io/version})
+      ])
+
+    # kubectl's warnings share the output, so only the line it was asked for decides.
+    case target.runner.run("kubectl", args) do
+      {output, 0} -> if versioned?(output), do: nats_orphaned(target), else: :ok
+      answer -> failure("kubectl", answer)
+    end
+  end
+
+  defp versioned?(output),
+    do: Enum.any?(String.split(output, "\n"), &String.match?(&1, ~r/\Atemplate-version=\S/))
+
+  defp nats_orphaned(target) do
+    target.progress.({:step, "Making #{@nats} again, its pods and volumes kept (#1976)"})
+
+    args =
+      Install.kubectl_args(target, [
+        "-n",
+        @namespace,
+        "delete",
+        "statefulset",
+        @nats,
+        "--cascade=orphan",
+        "--ignore-not-found"
+      ])
+
+    case target.runner.run("kubectl", args) do
+      {_output, 0} -> :ok
+      answer -> failure("kubectl", answer)
     end
   end
 
@@ -659,12 +711,13 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
-  # cluster tests, the keeper's CPU request, and the CPU an environment's container gets when it
-  # asks for none. Helm replaces a list whole, so the file repeats every instance and every
-  # LimitRange item, read from the checkout's chart, whose images Renovate keeps; it merges a map,
-  # so the keeper's other resources and the environments' other settings stay the chart's. It is
-  # JSON, which Helm reads as YAML. The path is `_build/k3d/values.json` or the `:values_file` a
-  # caller of this module passes, never input from a request.
+  # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's
+  # container gets when it asks for none. Helm replaces a list whole, so the file repeats every
+  # instance and every LimitRange item, read from the checkout's chart, whose images Renovate
+  # keeps; it merges a map, so the keeper's and the gateway's other resources and the environments'
+  # other settings stay the chart's. It is JSON, which Helm reads as YAML. The path is
+  # `_build/k3d/values.json` or the `:values_file` a caller of this module passes, never input from
+  # a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_values(path, runner, outside_dir) do
     # D-170: the stand-in for a database outside the installation stays listed once
@@ -688,6 +741,7 @@ defmodule Ehos.Dev.Cluster do
     values = %{
       "dataResources" => Map.put(outside, "postgres", instances),
       "keeper" => %{"resources" => %{"requests" => %{"cpu" => @keeper_cpu}}},
+      "gateway" => %{"resources" => %{"requests" => %{"cpu" => @gateway_cpu}}},
       # The NATS tests run `bin/ehos eval` in the operator's container, a second VM beside the
       # operator's, which together passed the chart's 256 MiB and had the container killed (#1951).
       "operator" => %{"resources" => %{"limits" => %{"memory" => "512Mi"}}},

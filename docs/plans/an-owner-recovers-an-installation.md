@@ -15,11 +15,47 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 | --- | --- | --- |
 | 0 · The decision | ☑ | [#1919](https://github.com/EmpoweredHouse/eh-os/issues/1919), [#1920](https://github.com/EmpoweredHouse/eh-os/pull/1920) |
 | 1 · On GCP, the owner gets in with no administrator | ☑ | [#1925](https://github.com/EmpoweredHouse/eh-os/issues/1925), [ehos-tools#1217](https://github.com/EmpoweredHouse/ehos-tools/pull/1217), [#1928](https://github.com/EmpoweredHouse/eh-os/pull/1928) |
-| 2 · On Oracle Cloud, a way in that keeps the server | ◐ | [#1960](https://github.com/EmpoweredHouse/eh-os/issues/1960) |
-| 3 · The guide and `handover` follow the owner | ☐ | |
-| 4 · A run on a real server | ☐ | |
+| 2 · On Oracle Cloud, a way in that keeps the server | ☑ | [#1960](https://github.com/EmpoweredHouse/eh-os/issues/1960), [ehos-tools#1241](https://github.com/EmpoweredHouse/ehos-tools/pull/1241), [#1963](https://github.com/EmpoweredHouse/eh-os/pull/1963) |
+| 3 · The guide and `handover` follow the owner | ☑ | [#1966](https://github.com/EmpoweredHouse/eh-os/issues/1966), [ehos-tools#1251](https://github.com/EmpoweredHouse/ehos-tools/pull/1251), [#1968](https://github.com/EmpoweredHouse/eh-os/pull/1968) |
+| 4 · A run on a real server | ☑ | [#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974) |
 
-**Current:** step 2 is under way: the module, the timer, `ehosctl` and the guide are in review. **Next:** merge step 2, then step 3.
+**Current:** the plan is closed. Every step is done, and `ehosctl` 0.58.0 holds all of them, with
+`ehosctl server adopt`. The retro ran on 30 November 2026 (below). **Next:** none. What is left is
+under the Hardening milestone and in ehos-tools.
+
+### Retro
+
+The plan came before D-209, so it names no outcome, judge or expected result. Step 4 was its
+judge: on a throwaway GCP server, a person with only the owner's cloud access and the recovery kit
+got in and named an installation administrator, who reached EHOS
+([#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974)). The run showed what step 4
+expected, on GCP alone and with an `ehosctl` built from `main`.
+
+What the retro found, where it should have been caught, and where it went:
+
+- Reviews found the recovery kit's gaps one at a time after the planned steps: a copy kept after
+  `down`, an old copy, the machine account's token, and no way back from an old copy. They cost
+  six follow-ups and a new command. The plan should have named what makes each kept item stale,
+  replaces it and removes it. Lesson
+  [ehos-tools#1309](https://github.com/EmpoweredHouse/ehos-tools/issues/1309).
+- The way in on Oracle Cloud and `ehosctl server adopt` have not run on a real server. The judge
+  covered GCP alone. Follow-up
+  [#2005](https://github.com/EmpoweredHouse/eh-os/issues/2005), Hardening.
+- The run's note on certificate requests of removed installation administrators had no issue.
+  Filed as [ehos-tools#1310](https://github.com/EmpoweredHouse/ehos-tools/issues/1310).
+- The first cycle of the run used an old Burrito payload of `ehosctl`. The tool should have caught
+  it, and [ehos-tools#1280](https://github.com/EmpoweredHouse/ehos-tools/pull/1280) fixed it.
+- Two sessions could not load `ehos-core:retro` in a worktree, because the repository's
+  instructions did not work there. The rules are fixed in
+  [#2007](https://github.com/EmpoweredHouse/eh-os/pull/2007), and
+  [#2006](https://github.com/EmpoweredHouse/eh-os/issues/2006), Hardening, has
+  `mix ehos.review plugins` check the plugin.
+- `ehosctl server adopt` has two known limits:
+  [ehos-tools#1283](https://github.com/EmpoweredHouse/ehos-tools/issues/1283) (Oracle Cloud's
+  child compartments) and [ehos-tools#1284](https://github.com/EmpoweredHouse/ehos-tools/issues/1284)
+  (GCP's other interfaces and firewall policies). They stay in ehos-tools, outside this plan.
+
+No rule of eh-os was found that this work did not need.
 
 ## Context
 
@@ -137,15 +173,16 @@ step 4.
 
 ### 3 · The guide and `handover` follow the owner
 
-`docs/INSTALLING.md` gets the owner's model:
+Steps 1 and 2 wrote "Get in when no installation administrator is left", with the audit log, for
+GCP and Oracle Cloud. What is left of D-208 in `docs/INSTALLING.md`:
 
-- who owns the account, what the recovery kit holds and where it is kept;
-- "Share an installation" and "When an administrator leaves", rewritten for `admin add` and
-  `admin remove`;
-- a new section on recovering an installation with no administrator, per provider. On GCP, the
-  audit log is read for disk images, machine images and snapshots shared outside the account, and
-  for changes to the firewall, as well as for the instance's metadata. `ehosctl server handover` prints the same. The voice and the glossary
-follow `ehos-dev:voice`.
+- before step 1, who owns the account, what the recovery kit holds and where it is kept;
+- "Share an installation" and "If an installation administrator leaves", rewritten for
+  `admin add` and `admin remove`;
+- the recovery section names the recovery kit.
+
+`ehosctl server handover` prints the same: the owner and its recovery kit, apart from the
+installation administrators' password manager. The voice and the glossary follow `ehos-dev:voice`.
 
 It ends when the guide and `handover` say the same, and no section describes a shared SSH key as
 the way to share.

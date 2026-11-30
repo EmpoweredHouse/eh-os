@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-31 · Authority is granted by binding roles to principals, and a credential carries the union of what they grant
 
+*Amended by [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* a credential exchanged for an AI assistant carries a part of the union, narrowed to what the application opens to assistants and to the scopes the person consented to.
+
 *Amended by [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) (accepted, 26 November 2026):* a role binding of `ehos.data_reader` or `ehos.data_writer` at a production environment has an end and a reason, and grants nothing after its end.
 
 *Amended by [D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md) (accepted, 28 October 2026, not built yet):* `ehos.data.read` and `ehos.data.write` in a production environment hold only from a binding at that application × environment, whatever wider binding a person has; a binder's check still counts their wider bindings, so an installation's administrator may bind `ehos.data_reader` and `ehos.data_writer` there and an application's administrator `ehos.data_reader`, themselves included.

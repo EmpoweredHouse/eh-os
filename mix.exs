@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.33.0",
+      version: "0.34.0-dev",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -99,6 +99,7 @@ defmodule Ehos.MixProject do
         # Support of the cluster tests, which run only against a cluster, in CI's Cluster job.
         Ehos.ClusterAcme,
         Ehos.ClusterBrowser,
+        Ehos.ClusterBusSuite,
         Ehos.ClusterCase,
         Ehos.ClusterLedgerSignIn,
         Ehos.ClusterRelease,
@@ -173,6 +174,15 @@ defmodule Ehos.MixProject do
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_tunnel",
        ref: "072237418ce7d72287153af6cdecef70bf9dfe42"},
+      # D-206, D-210: an application's adapter to its bus proxy, which the Cluster job runs
+      # `EhosContract.Bus.Suite` through (test/cluster/bus_suite_test.exs). Not on Hex: from
+      # ehos-tools, pinned to the commit tagged `ehos_bus-v0.1.0`. Its `ehos_contract` comes with
+      # it, in :test alone.
+      {:ehos_bus, "~> 0.1.0",
+       github: "EmpoweredHouse/ehos-tools",
+       sparse: "packages/ehos_bus",
+       ref: "4b0f14aeb613dc1cdf62170096e425bfb59f377e",
+       only: :test},
       # D-159: eh-os's developer tools, the `mix ehos.*` tasks that only a developer or CI runs, with
       # the installation code (D-92) and the diagrams' generator (D-153) they use. A path dependency
       # in :dev and :test only, so its tasks run from this root and the release never has them.

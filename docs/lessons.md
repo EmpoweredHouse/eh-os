@@ -12,7 +12,8 @@ eh-os (`CONTRIBUTING.md`, "What leaves eh-os"). A draft that was not sent has a 
 
 | Issue | What is wrong | What changes here when it is fixed |
 | --- | --- | --- |
-| None yet | — | — |
+| [ehos-tools#1309](https://github.com/EmpoweredHouse/ehos-tools/issues/1309) | `ehos-core:plan` names what a person must keep, but not what makes it stale, replaces it or removes it | Nothing in eh-os's files. The next plan here that asks a person to keep something gets the question from `plan` |
+| [ehos-tools#1310](https://github.com/EmpoweredHouse/ehos-tools/issues/1310) | `ehosctl server admin list` shows the certificate requests of removed installation administrators as issued | Nothing in eh-os's files |
 
 ## Done
 

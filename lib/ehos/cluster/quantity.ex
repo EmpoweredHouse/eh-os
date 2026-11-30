@@ -100,14 +100,18 @@ defmodule Ehos.Cluster.Quantity do
 
   defp parsed(_text), do: :error
 
-  defp bounded(amount) when abs(amount) <= @max_integer, do: {:ok, amount}
+  defp bounded(amount) when is_integer(amount) and abs(amount) <= @max_integer, do: {:ok, amount}
   defp bounded(_amount), do: :error
 
+  # Decimal 3.2 raises where rounding needs more digits than its context's precision keeps, which
+  # 3.1 answered with a number past the bound: either way, no quantity Kubernetes holds.
   defp scale(number, power, rounding) do
     number
     |> Decimal.mult(Decimal.new(1, 1, power))
     |> Decimal.round(0, rounding)
     |> Decimal.to_integer()
+  rescue
+    Decimal.Error -> :error
   end
 
   # `run/2` leaves out a trailing group that matched nothing, so no suffix is `[]`.

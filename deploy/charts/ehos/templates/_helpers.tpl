@@ -355,7 +355,23 @@ governance plane. The CA is left out: the operator does not read it. */ -}}
       "externalResources" $external
       "dataPullSecrets" $dataPullSecrets
       "priorityClasses" (dict "production" (include "ehos.priorityClass" (dict "context" . "for" "production")) "ephemeral" (include "ehos.priorityClass" (dict "context" . "for" "ephemeral")))
-      "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))) -}}
+      "telemetry" (ternary ($collector | fromJson) nil (ne $collector ""))
+      "events" (include "ehos.natsPeer" . | fromJson | default nil)) -}}
+{{- end -}}
+
+{{- /*
+D-206: where the NATS server runs, as a bus proxy's rule names it, when the installation runs
+events; "{}" when it does not, which the environment settings carry as null.
+*/ -}}
+{{- define "ehos.natsPeer" -}}
+{{- if .Values.events.enabled -}}
+{{- toJson (dict
+      "namespace" (include "ehos.namespace" .)
+      "podLabels" (include "ehos.selectorLabels" (dict "context" . "component" "nats") | fromYaml)
+      "ports" (list (dict "port" 4222 "protocol" "TCP"))) -}}
+{{- else -}}
+{}
+{{- end -}}
 {{- end -}}
 
 {{- /*
@@ -724,6 +740,13 @@ ehos-addresses
 {{/* D-135 (#918): the namespace of the applications' egress proxies. */}}
 {{- define "ehos.egressNamespace" -}}
 ehos-egress
+{{- end }}
+
+{{/*
+D-206: the namespace of every application's bus proxy, as Ehos.Operator.BusProxy names it.
+*/}}
+{{- define "ehos.busNamespace" -}}
+ehos-bus
 {{- end }}
 
 {{/*
@@ -1640,7 +1663,7 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
   "maxTunnels" 500
   "connectionsPerClient" 20
   "resources" (dict
-    "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
+    "requests" (dict "cpu" "100m" "memory" "96Mi" "ephemeral-storage" "32Mi")
     "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
   "relayResources" (dict
     "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")

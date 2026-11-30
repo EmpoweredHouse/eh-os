@@ -7,6 +7,8 @@ consulted: ["#962", "#964", "#536", "#553", "#570", "#574", "#778", D-26, D-31, 
 
 # D-149 · A person's database session reaches its instance through a data gateway of its own, not the governance plane
 
+*Amended by [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* the internal listener also admits the `mcp` role's service account, each account to its own routes only, with a pool of its own for the role.
+
 *Amended by [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) (accepted, 26 November 2026):* in a production environment, `ehos.data.read` and `ehos.data.write` hold only from a role binding of `ehos.data_reader` or `ehos.data_writer` there, which has an end and a reason, and a session never outlives the latest end, at its opening, of the role bindings it holds from; a second person's approval is an installation option, off and not built.
 
 *Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* a resource outside the installation gets no data gateway and no keeper. The connections kept for the applications, the rule that production's data is reached only from a role binding there, and the end of every session before a deployment hold on the instances EHOS runs alone.

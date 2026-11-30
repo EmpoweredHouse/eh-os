@@ -52,11 +52,14 @@ defmodule Ehos.Operator.Nats.Jwt do
   operator's JWT names. Its limits are NATS's own, unlimited, except JetStream's, which are off
   unless `:jetstream` gives them (D-206): `storage`, the bytes its streams may hold on disk in
   all, `streams` and `consumers`, how many it may have, and `stream_max_bytes`, the most one
-  stream may hold, which every stream must then state. Nothing of it is kept in memory.
+  stream may hold, which every stream must then state. Nothing of it is kept in memory. With
+  `:limits`, the limits are those, as `account_limits/1` or a JWT the server holds states them,
+  in place of `:jetstream`'s. `:revocations` maps each user's public key the account revokes to a
+  time in Unix seconds: NATS refuses every JWT of that user issued then or before.
   """
   @spec account(String.t(), String.t(), keyword()) :: String.t()
   def account(signing_seed, public_key, opts) do
-    limits = account_limits(Keyword.get(opts, :jetstream))
+    limits = Keyword.get_lazy(opts, :limits, fn -> account_limits(opts[:jetstream]) end)
 
     claims(
       Nkey.public_key(signing_seed),
@@ -64,9 +67,13 @@ defmodule Ehos.Operator.Nats.Jwt do
       Keyword.fetch!(opts, :name),
       Keyword.fetch!(opts, :issued_at),
       %{"type" => "account", "version" => 2, "limits" => limits}
+      |> revoking(Keyword.get(opts, :revocations, %{}))
     )
     |> signed(signing_seed)
   end
+
+  defp revoking(nats, revocations) when map_size(revocations) == 0, do: nats
+  defp revoking(nats, revocations), do: Map.put(nats, "revocations", revocations)
 
   @doc """
   The request that removes the accounts `public_keys` from the server's resolver, as

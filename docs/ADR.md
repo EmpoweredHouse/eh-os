@@ -641,6 +641,10 @@ are callable; a frontend alone does not make a product part of someone else's in
 until there are two, so it is not a v1 surface. An application's own screens belong to the
 application. → [REQ-08](REQUIREMENTS.md#req-08), [REQ-14](REQUIREMENTS.md#req-14)
 
+*Amended by [D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* MCP does
+not wrap the generated client: EHOS runs one MCP server over a document each deployment carries,
+and calls the applications' own routes.
+
 <a id="d-22"></a>**D-22 · A frontend is a declared workload, and its unit is the product, not the process.** Screens
 over the headless core are in scope, not a later nice-to-have: every application needs them and
 somebody builds them either way. A frontend is registered in the console like any other workload, in

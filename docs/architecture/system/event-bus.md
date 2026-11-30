@@ -29,8 +29,20 @@ status names its publisher, whose relay a person resets
 `test/cluster/nats_streams_test.exs`). EHOS's image starts as a bus proxy, which publishes only
 approved names with approved fields and fetches only the application's own durable consumers
 ([`Ehos.BusProxy`](../../../lib/ehos/bus_proxy.ex), [its HTTP interface](../../bus-proxy.md),
-[D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), `test/cluster/bus_proxy_test.exs`). The operator runs no proxy
-yet, so no event crosses ([G-16](../../ADR.md#g-16)).
+[D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), `test/cluster/bus_proxy_test.exs`). The operator runs one for
+each application that publishes or subscribes in an environment, in `ehos-bus`, before the
+workload's pods start, with a NATS user it issues and revokes, and holds both versions' names while
+a rollout runs ([`Ehos.Operator.BusProxy`](../../../lib/ehos/operator/bus_proxy.ex),
+[`Ehos.Operator.Nats.Users`](../../../lib/ehos/operator/nats/users.ex),
+`test/cluster/bus_proxies_test.exs`). An application reaches its proxy through `EhosBus`, the
+adapter in ehos-tools' [`ehos_bus`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_bus),
+and `EhosContract.Bus.Suite` passes through it, a proxy the operator runs and the chart's NATS
+server (`test/cluster/bus_suite_test.exs`). The template of `ehos_app` configures it from
+`EHOS_BUS_URL` from its release 0.41.0, but EHOS gives that address only to a deployment whose
+manifest lists events, which the template's `ehos_contract` 0.18.0 does not write
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). So no application made from the
+template calls its proxy yet, and no test has carried an event from one application's workload to
+another's ([G-16](../../ADR.md#g-16)).
 
 ## What it must do
 
@@ -62,7 +74,12 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   limits below. No workload of the application holds its NATS user; the proxy does, issued by the
   operator. It publishes only
   approved names with approved fields, and fetches only from that application's own durable
-  consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP.
+  consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP. NATS
+  takes a user of a limited size, so the operator refuses a version whose names and durable
+  consumers would not fit its proxy's user, before it touches the version's data or sessions; the
+  version in force keeps running, with its proxy's user still renewed, or its proxy removed where
+  it uses no events and its pods alone run
+  ([the bus proxy's limits](../../bus-proxy.md#how-many-events-a-proxy-can-hold)).
 - **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
   stream and consumer from what is in force. It makes the keys on its first start, keeps them in a
   Secret of EHOS's namespace that Helm never renders, and writes the server's configuration, which

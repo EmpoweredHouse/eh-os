@@ -102,6 +102,7 @@ several applications running on `shared`, and each one keeps its connections. CI
 node and no CPU to spare, so the local cluster asks for less CPU too:
 
 - The keeper asks for 1 millicore instead of 20.
+- Each of the 2 data gateway pods asks for 10 millicores instead of 100.
 - A container that asks for no CPU, in any environment, gets 10 millicores instead of 100. A
   container that already runs keeps the old request until it starts again.
 

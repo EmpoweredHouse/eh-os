@@ -80,9 +80,8 @@ whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and 
 
 The `ehos-dev:pull-request` skill writes the description and opens the pull request. This section
 gives the rules that are this repository's own. `.claude/settings.json` pins a tag of `ehos-dev`
-that has the skill. If the session does not have it, its plugin did not load or Claude Code still
-holds an older version: tell the user, who can run `/reload-plugins` or restart, and in a run with
-no user, stop and report it, as `AGENTS.md` says for a skill the session does not know.
+that has the skill. If the session does not have it, do as `AGENTS.md` says for a skill the
+session does not know.
 
 - **The base** is `main`.
 - **A draft** while more pushes are expected: CI's Cluster job, close to an hour in October 2026
@@ -141,7 +140,9 @@ Look for these on purpose; each one has already happened here.
 - The operator reads only in namespaces it made or the chart gave it a Role in. Elsewhere, an
   environment that does not exist included, the API server answers 403, not 404, and the unit
   tests' fake cluster answers 404 everywhere. #1664's first guard read another environment's
-  namespace and would have held every hyphenated name for ever.
+  namespace and would have held every hyphenated name for ever. A namespace the chart makes only
+  behind a value off by default, such as `ehos-bus` behind `events.enabled`, is such a namespace
+  wherever the value is off: #1969's first bus step listed Secrets there on every deployment's pass.
 - A rename that reaches `test/support/cluster/*.exs` or `test/cluster/` is checked by the Cluster
   job alone: `mix precommit` neither compiles nor runs those scripts. Their aliases are often
   local to one function, so a short name that another function aliases is undefined in this one
@@ -187,6 +188,13 @@ Look for these on purpose; each one has already happened here.
   in `ehos-data` for the same binding. #1634's first round guarded only provisioning for a database
   outside the installation, and the removal of such a deployment would have held its finalizer on
   a list that the operator has no right to make there.
+
+- A refusal in the operator's pass returns before the steps that keep the version in force alive,
+  and a keeper that runs anyway must not keep more than that version holds. #2009: a version
+  refused for too many events stopped the renewal of its proxy's NATS user, which expires after
+  30 days; the first fix renewed it from everything the proxy's Secret held, the names of a
+  version with no pod left included. For each early refusal, ask what a pass renews or revokes
+  after it, and from which spec.
 
 **TLS and the console's address**
 

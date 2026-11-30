@@ -49,6 +49,7 @@ defmodule Ehos.Operator.Environment do
   defstruct @enforce_keys ++
               [
                 telemetry: nil,
+                events: nil,
                 ephemeral: nil,
                 sign_in_limits: nil,
                 ceiling: nil,
@@ -92,6 +93,8 @@ defmodule Ehos.Operator.Environment do
     * `telemetry` — where the log collector runs, as `ingress_controller`, with the `"endpoint"`
       a workload sends OpenTelemetry to and whether it takes `"traces"` (only when the
       installation sends them on), or nil when the installation collects no logs (D-93);
+    * `events` — where the server for events runs, as `ingress_controller`, which a bus proxy's
+      rule admits it out to, or nil when the installation runs no events (D-206);
     * `sign_in_limits` — how long a sign-in to an application lasts, `%{absolute: …, idle: …}`
       in seconds, which every workload is given (D-113); always set by `settings/5`;
     * `priority` — the `PriorityClass` each workload's pods run as, by its environment's type,
@@ -130,6 +133,7 @@ defmodule Ehos.Operator.Environment do
           ehos_ca: boolean(),
           pull_credential: Path.t() | nil,
           telemetry: peer() | nil,
+          events: peer() | nil,
           sign_in_limits: %{absolute: pos_integer(), idle: pos_integer()} | nil,
           priority: %{production: String.t(), ephemeral: String.t()} | nil,
           tmp_size_limit: String.t(),
@@ -251,6 +255,7 @@ defmodule Ehos.Operator.Environment do
          {:ok, allowed_domains} <- allowed_domains(map),
          {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false"),
          {:ok, telemetry} <- telemetry(map),
+         {:ok, events} <- events(map),
          {:ok, ephemeral} <- ephemeral(map),
          {:ok, sign_in_limits} <- sign_in_limits(map),
          {:ok, priority} <- priority_classes(map),
@@ -278,6 +283,7 @@ defmodule Ehos.Operator.Environment do
          ehos_ca: ehos_ca,
          pull_credential: opts[:pull_credential],
          telemetry: telemetry,
+         events: events,
          ephemeral: ephemeral,
          sign_in_limits: sign_in_limits,
          priority: priority,
@@ -539,6 +545,14 @@ defmodule Ehos.Operator.Environment do
 
       _collector ->
         telemetry_peer(map)
+    end
+  end
+
+  # D-206: absent or null when the installation runs no events, a chart before Stage 17 among them.
+  defp events(map) do
+    case Map.get(map, "events") do
+      nil -> {:ok, nil}
+      _server -> peer(map, "events")
     end
   end
 

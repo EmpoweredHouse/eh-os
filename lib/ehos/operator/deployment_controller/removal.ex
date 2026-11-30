@@ -19,8 +19,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       certificate_removed: 5
     ]
 
-  alias Ehos.Operator.{Binding, Environment, Kube, Place, SessionRole, Workload}
-  alias Ehos.Operator.DeploymentController.{Addresses, Egress, Jobs, Objects, Target}
+  alias Ehos.Operator.{Binding, BusProxy, Environment, Kube, Place, SessionRole, Workload}
+  alias Ehos.Operator.DeploymentController.{Addresses, Bus, Egress, Jobs, Objects, Target}
   alias Ehos.Operator.DeploymentController.Removal.External
 
   @typedoc "What the removal deletes by name: an entry's objects, or an object by its kind."
@@ -607,7 +607,8 @@ defmodule Ehos.Operator.DeploymentController.Removal do
 
     with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end),
          :ok <- Addresses.addresses_removed(conn, labels),
-         :ok <- Egress.egress_removed(conn, labels, "NotRemoved") do
+         :ok <- Egress.egress_removed(conn, labels, "NotRemoved"),
+         :ok <- Bus.bus_removed(conn, workload, "NotRemoved") do
       each(named, fn
         {:entry, name} -> entry_removed(conn, workload, namespace, name)
         {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved")
@@ -621,6 +622,7 @@ defmodule Ehos.Operator.DeploymentController.Removal do
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.egress_policy_name(names)},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.callers_policy_name(names)},
+      {"networking.k8s.io/v1", "NetworkPolicy", BusProxy.policy_name(names)},
       {"v1", "Secret", Workload.secret_key_base_name(names)},
       {"v1", "Secret", Workload.sign_in_key_name(names)}
     ]

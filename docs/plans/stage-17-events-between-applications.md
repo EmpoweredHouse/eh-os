@@ -24,9 +24,9 @@ both accepted on 27 November 2026.
 | 6 · The chart installs NATS, and the operator holds its keys | ☑ | [#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931); [#1944](https://github.com/EmpoweredHouse/eh-os/pull/1944), [#1948](https://github.com/EmpoweredHouse/eh-os/pull/1948), [#1952](https://github.com/EmpoweredHouse/eh-os/pull/1952) |
 | 7 · An account per environment, with limits | ☑ | [#1949](https://github.com/EmpoweredHouse/eh-os/issues/1949); [#1951](https://github.com/EmpoweredHouse/eh-os/pull/1951) |
 | 8 · Streams and durable consumers from what is in force | ☑ | [#1954](https://github.com/EmpoweredHouse/eh-os/issues/1954); [#1957](https://github.com/EmpoweredHouse/eh-os/pull/1957) |
-| 9 · The `bus-proxy` role | ◐ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959) |
-| 10 · The operator runs a bus proxy per application and environment | ☐ | |
-| 11 · The application's adapter, and the template uses it | ☐ | |
+| 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
+| 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
+| 11 · The application's adapter, and the template uses it | ☑ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995); [#2000](https://github.com/EmpoweredHouse/eh-os/pull/2000), [ehos-tools#1271](https://github.com/EmpoweredHouse/ehos-tools/pull/1271), [ehos-tools#1279](https://github.com/EmpoweredHouse/ehos-tools/pull/1279), [ehos-tools#1286](https://github.com/EmpoweredHouse/ehos-tools/pull/1286) |
 | 12 · The closing test | ☐ | |
 | 13 · Two applications on a server, and the stage closes | ☐ | |
 
@@ -42,10 +42,21 @@ CA of its own, and the operator makes and holds its keys and connects to it over
 replica that leads. Each environment has an account there, with limits, within the server's store,
 removed with the environment. In each account, the operator makes a stream per
 publishing application and a durable consumer per granted subscriber, from what is in force, and
-records a stream the server lost. No EHOS release reads v10 yet
-([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
+records a stream the server lost. EHOS's image has a `bus-proxy` role that holds an
+application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
+[D-210](../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
+decides. The operator runs one for each application and environment that uses events, in
+`ehos-bus`, with a NATS user of its own that it renews and revokes; the server takes a proxy's
+credential of up to 128 KiB. ehos-tools' `ehos_bus` 0.1.0 is an application's adapter to its proxy,
+and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.41.0
+configures it, and `ehosctl` 0.57.0 makes new applications from that template; EHOS gives the proxy's
+address only to a manifest that lists events, which the template's `ehos_contract` 0.18.0 does not
+write yet ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). No EHOS release reads v10
+yet ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event
+between two applications' workloads yet.
 
-**Next:** step 9, the `bus-proxy` role, in [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959).
+**Next:** step 12, the closing test; it needs the template on `ehos_contract` 0.19.0
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). Its issue is not open yet.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
@@ -269,29 +280,41 @@ in CI show each refusal and bound of D-206's proxy confirmation.
 
 ### 10 · The operator runs a bus proxy per application and environment
 
-The chart adds the namespace `ehos-bus`. For each application that publishes or subscribes in an
-environment, the operator runs a proxy there: no service account token, a read-only root, a network
-rule that admits in only pods labelled as that application's workloads in that environment and out
-only NATS, and a configuration from what is in force. It issues the proxy's NATS user, which may
-publish only on its approved subjects, may fetch and acknowledge only on its own durable consumers
-by their exact names, and receives replies only on an inbox prefix of its own. A narrowed user is
-revoked in the account; every user expires after 30 days and is issued again. During a rollout the
-proxy holds the union of the old and the new version's publications and fields, and is narrowed
-only once no old pod runs. A workload of such an application is given `EHOS_BUS_URL` (D-56's
-amendment); one with neither key is given no proxy and no address.
+When `events.enabled` is on, the chart adds the namespace `ehos-bus`, with a deny-by-default, the
+operator's rights there, and admission that holds what the operator writes there to a proxy's
+shape, as for `ehos-egress`. For each deployment that publishes or subscribes, the operator runs a
+proxy there, from step 9's role, before the workload: no service account token, a read-only root,
+its configuration in a Secret whose digest is on its pods, a rule that admits in only pods labelled
+as that application's workloads in that environment and out only DNS and NATS, and a Service. It
+issues the proxy's NATS user, with step 9's rights: publish only its approved names, request the
+next messages and acknowledge only on its own durable consumers by their exact names, receive only
+on an inbox prefix of its own. A user expires after 30 days and is issued again after 20; a user
+replaced while still valid is revoked once the proxy's pod that holds its successor is available
+and its old pod has stopped, and one whose proxy goes is revoked first. During a
+rollout, until the `Deployment` is complete with no pod of another version left, the proxy holds
+the union of the spec's and the last available spec's publications, fields and consumers, and of
+what it held. The
+revocations are kept in the environment's status, so a lost volume does not lose them, and pushed
+in the account's JWT. An account keeps at most 1000: past that a replaced user, and the user of a
+proxy that goes, work until they expire, within 30 days, and `Ready` says so while the proxy runs. A
+workload of such an application is given `EHOS_BUS_URL` and a rule to its proxy (D-56's amendment);
+one with neither key is given no proxy and no address. Without `events.enabled`, a deployment that
+publishes or subscribes is applied without them, and its `Ready` says why.
 
 The threat model gains the rows for a workload to its bus proxy and a bus proxy to NATS. Done when
-tests show the proxy's rule, its configuration and its rollout union, and CI's Cluster job shows
-D-206's network rule and NATS user confirmations.
+tests show the proxy's rule, its configuration, its user's rights and renewal, the revocation and
+the rollout union, and CI's Cluster job shows D-206's network rule and NATS user confirmations
+through a proxy the operator runs.
 
 ### 11 · The application's adapter, and the template uses it
 
-In ehos-tools: a package that implements `EhosContract.Bus` over HTTP to the proxy, at the address
-`EHOS_BUS_URL` names, and passes `EhosContract.Bus.Suite`. `ehos_app`'s template configures it when
-the address is set and `EhosContract.Bus.Local` otherwise. Released, and pinned by `ehosctl`.
-In eh-os, CI's Cluster job runs `EhosContract.Bus.Suite` against the adapter, through a proxy,
-against NATS, with a configuration that approves the suite's names and fields. Done when that job
-passes.
+In ehos-tools: a new package, `ehos_bus`, implements `EhosContract.Bus` over HTTP to the proxy, at
+the address `EHOS_BUS_URL` names, and passes `EhosContract.Bus.Suite` against a proxy of its tests'
+own. `ehos_app`'s template configures it in production when the address is set, and
+`EhosContract.Bus.Local` in development and tests; without the address, production has no bus and
+its relays wait. Released, and pinned by `ehosctl`. In eh-os, CI's Cluster job runs
+`EhosContract.Bus.Suite` against the adapter, through a proxy, against NATS, with a configuration
+that approves the suite's names and fields. Done when that job passes.
 
 ### 12 · The closing test
 

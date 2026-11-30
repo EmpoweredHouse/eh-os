@@ -62,17 +62,26 @@ ehos_contract has the application's half:
 - **the inbox**: an event received is written, its policy run and the result committed together, and a
   repeat is dropped by its key; a foreign event never enters the receiving application's log;
 - **the bus's interface** (`EhosContract.Bus`), which any bus adapter must meet, and a bus adapter that
-  works only inside one running program, for tests and development.
+  works only inside one running program, for tests and development. The adapter that carries events
+  between applications on EHOS is `EhosBus`, in ehos-tools, a client of the application's bus
+  proxy.
 
 ## What is not built
 
-- **In EHOS**: nothing of it. The manifest carries no publications or subscribed events, EHOS
-  approves no publication and grants no `<published name>.subscribe`, the landscape shows nothing
-  of either, and no bus adapter runs. An application's relay that has no bus waits.
+- **Between two applications' workloads**: no test has yet carried an event from one to the other.
+  EHOS approves publications and grants subscriptions as authority, makes the streams and durable
+  consumers, and runs a bus proxy for each application, and the application's adapter, `EhosBus`
+  in ehos-tools' `ehos_bus`, passes the bus's tests through a proxy
+  ([what carries the events](event-bus.md)). The template of `ehos_app` configures that adapter,
+  but its application is not given its proxy's address until the template writes the manifest's
+  events ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). An application's relay
+  that has no bus waits.
 - **Who may publish under a name.** The design gives that check to a bus proxy of each
   application's own, which takes a request as its application's by its network rule, with the
   limits [what carries the events](event-bus.md) names
-  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)); none of it is built.
+  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)). The
+  operator runs the proxies, and the application's adapter calls its own once EHOS gives it the
+  address.
 - **How long an inbox keeps what it received**: for good, today.
 
 ## Where the detail is

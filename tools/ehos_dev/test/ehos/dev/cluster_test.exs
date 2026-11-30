@@ -207,6 +207,17 @@ defmodule Ehos.Dev.ClusterTest do
                   "{{.State.Running}}",
                   "ehos-outside-database"
                 ]},
+               # #1976: whether the NATS server's claim template is one a release can upgrade.
+               {"kubectl",
+                [
+                  "--context",
+                  "k3d-ehos",
+                  "-n",
+                  "ehos-system",
+                  "get",
+                  "statefulset",
+                  "ehos-nats" | _
+                ]},
                {"helm", ["package", chart, "--destination", _dir]},
                # D-117: a console Certificate cert-manager made for the Ingress is handed over.
                {"kubectl",
@@ -319,6 +330,8 @@ defmodule Ehos.Dev.ClusterTest do
       assert written == Enum.map(chart, sized)
       # #1609: the keeper asks CI's one node for a token of CPU; Helm merges it into the chart's.
       assert values["keeper"] == %{"resources" => %{"requests" => %{"cpu" => "1m"}}}
+      # #1984: the data gateway keeps 10m there, not the chart's 100m.
+      assert values["gateway"] == %{"resources" => %{"requests" => %{"cpu" => "10m"}}}
 
       # The NATS tests' second VM in the operator's container needs room beside the operator.
       assert values["operator"] == %{"resources" => %{"limits" => %{"memory" => "512Mi"}}}
@@ -603,6 +616,47 @@ defmodule Ehos.Dev.ClusterTest do
       assert message =~ "runs k3s's Traefik"
       assert message =~ "`mix ehos.cluster down`, then `mix ehos.cluster up`"
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+  end
+
+  # #1976: 0.33.0 labelled the claim template with the chart's version, which no upgrade may change.
+  describe "deploy/1 over a NATS server from EHOS 0.33.0" do
+    test "makes its StatefulSet again, its pods and volumes kept, before the chart" do
+      calls = mock_programs_recording(exists: true, nats_version: "template-version=0.33.0")
+
+      assert {:ok, _running} = deploy()
+
+      kubectl = for {"kubectl", [_, _, "-n", "ehos-system" | rest]} <- calls.(), do: rest
+
+      assert ["delete", "statefulset", "ehos-nats", "--cascade=orphan", "--ignore-not-found"] in kubectl
+
+      programs = Enum.map(calls.(), fn {program, args} -> {program, Enum.take(args, 6)} end)
+
+      assert Enum.find_index(
+               programs,
+               &match?({"kubectl", [_, _, _, _, "delete", "statefulset"]}, &1)
+             ) <
+               Enum.find_index(
+                 programs,
+                 &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1)
+               )
+    end
+
+    test "leaves one whose template keeps, or none, whatever kubectl warns of" do
+      calls =
+        mock_programs_recording(
+          exists: true,
+          nats_version:
+            "E1129 memcache.go:265] couldn't get resource list for metrics.k8s.io/v1beta1\n" <>
+              "template-version="
+        )
+
+      assert {:ok, _running} = deploy()
+
+      refute Enum.any?(
+               calls.(),
+               &match?({"kubectl", [_, _, "-n", _, "delete", "statefulset" | _]}, &1)
+             )
     end
   end
 
@@ -1090,6 +1144,8 @@ defmodule Ehos.Dev.ClusterTest do
     Process.put({__MODULE__, :bundled_traefik}, Keyword.get(opts, :bundled_traefik, false))
     # D-170: whether the stand-in for a database outside the installation runs.
     Process.put({__MODULE__, :outside_running}, Keyword.get(opts, :outside_running, false))
+    # #1976: the chart's version the NATS server's claim template carries, "" when none.
+    Process.put({__MODULE__, :nats_version}, Keyword.get(opts, :nats_version, ""))
 
     # Commands answered the same whatever came before.
     fixed = %{
@@ -1245,6 +1301,9 @@ defmodule Ehos.Dev.ClusterTest do
       do: {"true\n", 0},
       else: {"Error: No such object: ehos-outside-database\n", 1}
   end
+
+  defp answer("kubectl", [_, _, "-n", _, "get", "statefulset", "ehos-nats" | _], _, _, _),
+    do: {Process.get({__MODULE__, :nats_version}), 0}
 
   defp answer(_program, _args, _exists?, _push, _installed?), do: {"", 0}
 

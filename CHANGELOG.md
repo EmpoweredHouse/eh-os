@@ -12,14 +12,51 @@ GitHub (`docs/releases.md`).
 ### Added
 
 - EHOS's image has a bus proxy role, and its release record and `GET /api/v1` list
-  `ehos.bus/v1`, the interface that role serves an application's bus adapter. No installation runs
-  the role yet.
+  `ehos.bus/v1`, the interface that role serves an application's bus adapter.
+
+- Where `events.enabled` is on, the operator runs a bus proxy in the new namespace `ehos-bus` for
+  each application that publishes or subscribes in an environment, with a NATS user of its own
+  that lasts 30 days, and gives the application's workload its address as `EHOS_BUS_URL`. During a
+  rollout the proxy accepts the names and fields of both versions. The operator revokes each user
+  it replaces once the proxy's new pod serves and its old pod has stopped; where the account
+  already revokes 1000 users, the replaced user works until it expires, and the deployment says so. Without events, such a deployment shows `EventsNotInstalled` (#1969).
 
 - On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
   --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
   2 minutes, so the server keeps its disk. The company that owns an installation gets in this way
   when no installation administrator is left. A server made before keeps its key until it is made
   again (#1960).
+
+### Changed
+
+- The startup probes of the governance plane and the data gateway wait 180 seconds, not 60, for
+  EHOS to start. Kubernetes restarts such a pod only when it has not started in 180 seconds,
+  so an upgrade on a server with 2 CPUs does not restart a pod that starts in up to 3 minutes
+  (#1980).
+
+- The data gateway asks for 100m of CPU, not 10m (`gateway.resources.requests.cpu`), so it starts
+  faster on a busy server. On 2 CPUs beside a container that kept about 1 CPU of requests busy,
+  it started in 26 to 54 seconds, not 95 to 196. The 2 gateway pods reserve 180m more of the
+  server's CPU. An upgrade with `--reuse-values` keeps the value the installation had (#1984).
+
+### Fixed
+
+- An installation that turned `events.enabled` on with 0.33.0 can be upgraded: the NATS server's
+  volume template no longer carries the chart's version, which Kubernetes does not let an upgrade
+  change. Before the first upgrade from 0.33.0, delete that StatefulSet with its pods and volumes
+  kept, `kubectl -n ehos-system delete statefulset ehos-nats --cascade=orphan`, and the upgrade
+  makes it again (#1976).
+- A bus proxy connects to the NATS server whatever the number of events its application publishes
+  and takes. The server refused a client whose credential was longer than 4 KiB, which a proxy's
+  is with a few durable consumers of long names; it now takes one of up to 128 KiB (#1995).
+- A version that publishes and subscribes to more events than its bus proxy's NATS user can hold
+  is not applied: its deployment says `EventsTooMany`, with the sizes, and the version in force
+  keeps running. One version may hold 22 500 bytes of names, and the versions whose pods run
+  together during a rollout 90 000, which fits what NATS takes (#2001).
+- While the operator refuses a version with `EventsTooMany`, the bus proxy of the version in force
+  keeps working: the operator issues its NATS user again before the user expires after 30 days, and
+  revokes the users it replaced. A version refused because the versions of a rollout hold too many
+  names no longer changes the data or ends the database sessions of the version in force (#2009).
 
 ## [0.33.0] - 2026-11-28
 

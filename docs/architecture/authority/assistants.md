@@ -1,0 +1,92 @@
+# Reaching applications from an AI assistant
+
+<!-- generated: concept assistants -->
+
+**Maturity:** [Decided](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) ([what it means](../glossary.md#how-real-a-part-is))
+
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
+
+<!-- /generated -->
+
+A person can work with the company's applications from an AI assistant, such as claude.ai, with
+at most the rights they have by hand
+([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)). The [glossary](../glossary.md)
+defines the words of this page.
+
+## The parts
+
+- **The MCP server** is a role of EHOS's image, `mcp`. It has no connection to EHOS's database,
+  no access to OpenBao, no signing key and no access to the cluster's API. It reaches only the
+  governance plane's internal listener and the applications' addresses.
+- **The assistant** is an OAuth client of EHOS. The installation lists each one it allows, apart
+  from a built-in client for testing, `mcp-inspector`, that the chart turns on and that reaches no
+  production environment. The person signs in with their own account and consents to read, or to
+  read and write.
+- **The assistant document** comes with each deployment, from the same commit as the image. It
+  names the capabilities the application opens to assistants. A contract opens them in its code,
+  and a capability stays hidden unless a contract or its domain opens it.
+- **The application's engine** decides every call, as it decides a call from the application's
+  own pages or from `ehosctl`.
+
+## How a call reaches an application
+
+1. The assistant calls the MCP server with an assistant token, a credential whose audience is the
+   MCP server alone.
+2. The MCP server checks the call against the assistant document in force.
+3. The MCP server exchanges the token at the internal listener for the person's credential of that
+   application and environment. EHOS narrows the credential, when it issues it, to the
+   capabilities the application opens, and to queries under read-only consent.
+4. The MCP server sends the call to the application's own route. The engine decides the call and
+   records it, with the client the call came through.
+
+The model sees at most 25 tools: 5 tools that search, describe, query, explain and issue commands
+by name, and at most 20 capabilities as tools of their own. The number of applications does not
+change that.
+
+## What holds
+
+- **No more than by hand.** A credential through an assistant carries a part of what the person
+  holds, never more ([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+- **Nothing on the way widens a call.** The MCP server can refuse more than the engine does: a
+  capability hidden a moment ago, arguments that fail the schema, a call that waits for
+  confirmation, a rate limit. Only the engine allows a call, and it refuses a capability the
+  credential does not carry.
+- **The channel is recorded.** The application's record names the client of every call: its own
+  pages, `ehosctl`, the console or an assistant. For a program on the person's computer, the record
+  names the client that the program claims to be, and EHOS marks its sign-in as a loopback one.
+- **Production opens only by promotion.** A version that opens more to assistants is a widening,
+  which reaches production only through a promotion and its review
+  ([roles, capabilities and role bindings](roles-and-capabilities.md)).
+
+## What it does not protect against
+
+- **Data that leaves to the model's provider.** What a query returns reaches the company that runs
+  the model. The application decides what it opens. EHOS does not record whether the company
+  allows it.
+- **Ten minutes after a change.** A capability that a deployment hides, a removed role binding, an
+  ended sign-in and a removed client stay usable for up to ten minutes, the life of a credential
+  already issued.
+- **A refresh token outside the installation.** The provider of the assistant holds it for up to
+  7 days, and the assistant can use it with no person present. Only the sign-in's lifetime and
+  scopes bound that ([G-3](../../ADR.md#g-3)).
+- **An assistant that answers for the person.** The engine does not enforce confirmation. An
+  assistant that answers its own question skips it.
+- **A compromised MCP server.** For ten minutes, it holds the assistant token of each person who
+  calls it. With those tokens, it can run their capabilities without confirmation and read every
+  result. It cannot widen a credential.
+- **A program that claims another's name.** Any program on the person's computer can sign in as a
+  client marked as such a program, or as `mcp-inspector`. The consent page says so.
+- **Text that steers the model.** A model can be led by what it reads to act in another
+  application, within what the person holds and consented to.
+
+## What runs today
+
+Nothing of this is built. No MCP server runs, EHOS lists no assistant client, and the application
+template writes no assistant document.
+
+## Where the detail is
+
+The tools, the tokens, the bounds and the tests are in the record,
+[D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md).
+
+Part of [Authority](../authority.md).

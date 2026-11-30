@@ -189,6 +189,71 @@ grant was removed: NATS removed its messages with it.
 Acknowledge a message only after the inbox commits it. If the adapter does not acknowledge a
 message, NATS gives it again after 30 seconds.
 
+## Where the proxy runs
+
+The operator of EHOS runs the proxy and keeps it current. An installation runs proxies only when
+the chart value `events.enabled` is `true`.
+
+| Item | Value |
+| --- | --- |
+| Namespace | `ehos-bus`. |
+| Count | 1 proxy for each application that publishes or subscribes in an environment. |
+| Address | The value of `EHOS_BUS_URL`, on port `8080`. |
+| Who can connect | The pods of the workload of the application in that environment. |
+| What the proxy can connect to | DNS and the NATS server. |
+| Configuration | A Secret that the operator writes. A change of the configuration starts a new pod of the proxy. |
+| Memory | At most 1 GiB. |
+
+The NATS user of the proxy can publish only the approved names of the application. It can take and
+acknowledge messages only from the durable consumers of the application. The operator gives the
+proxy a new user after 20 days. Each user expires after 30 days.
+
+While a new version of the application rolls out, the proxy accepts the names and fields of the
+old version and of the new version. When no pod of the old version runs, the proxy accepts only
+those of the new version. If the new version publishes fewer names, the operator revokes the old
+user of the proxy, so that a copy of it stops working.
+
+If the installation does not run events, the operator applies a deployment that publishes or
+subscribes without a proxy and without `EHOS_BUS_URL`. The deployment then shows the reason
+`EventsNotInstalled`.
+
+### How many events a proxy can hold
+
+The NATS user of the proxy lists each name that the proxy publishes, and two subjects for each
+durable consumer. NATS takes a user of a limited size, so the operator limits what a proxy holds:
+
+| What | The most it can hold |
+| --- | --- |
+| One version of the application | 22 500 bytes of these names |
+| All the versions whose pods run during a rollout | 90 000 bytes of these names |
+
+A name takes its length and 3 bytes more. For example, one version can publish about 90 names of
+240 characters, or many more short names.
+
+If a version holds more than one version can, the operator does not apply it. The version in force
+keeps running, and its proxy keeps what it holds. The deployment shows the reason `EventsTooMany`
+and the sizes. Publish or subscribe to fewer events, or give them shorter names, and deploy again.
+
+While the operator refuses a version, it keeps the proxy of the version in force. It issues the
+NATS user of that proxy again before the user expires. If only the pods of the last available
+version run, the user holds the names of that version. If that version does not publish or
+subscribe, the operator removes the proxy. Otherwise, and if no version was available,
+the user keeps the names that the proxy holds. The operator revokes the users
+that this proxy replaced. If the operator cannot keep the proxy, the deployment says why after the
+sizes. The operator does not change the data or end the database sessions of the application for
+a version that it refuses.
+
+During a rollout, the proxy holds the names of each version whose pods can run. If these hold more
+than 90 000 bytes, the operator does not apply the workload of the new version, and shows
+`EventsTooMany`. When only the pods of the last available version run, the proxy stops holding the
+names of the versions before it, and the operator applies the new version on its next pass. If the
+pods of another version run, deploy that version again.
+
+The operator checks these sizes only where the installation runs events.
+
+The NATS server takes a user of up to 128 KiB, its `max_control_line`. The chart writes it into the
+server's configuration, and the configuration's reloader applies a change of it without a restart.
+
 ## Probes
 
 | Path | Answer |
