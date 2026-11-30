@@ -120,7 +120,9 @@ changes by signing a new license.
   feature only EE has, the first of them from D-20's list), `iat` and `exp`.
 - `exp` is 30 days after `iat`. A license for an installation with no internet access may last
   longer, at most a year; EmpoweredHouse decides that per agreement.
-- Each release of eh-os carries the public keys that may sign a license, each under its `kid`: the
+- Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
+  JWK thumbprint of that public key (RFC 7638): two keys never share a `kid`, and a key's `kid` never
+  changes, while a rotated or imported version, being another key, has its own. The keys are: the
   key `get-license.empowered.house` signs with, at a pinned key version that every supported
   release carries, and a standby key that EmpoweredHouse keeps outside any installation. A new key
   version is signed with only once no supported release lacks it.

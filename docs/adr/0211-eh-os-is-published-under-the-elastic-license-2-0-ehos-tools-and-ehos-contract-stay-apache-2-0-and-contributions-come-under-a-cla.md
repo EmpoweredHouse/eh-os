@@ -63,7 +63,8 @@ forbids, in the license text, to "move, change, disable, or circumvent the licen
 functionality", and what tells the editions apart is exactly such a function in eh-os's own code.
 It also forbids offering EHOS to third parties as a hosted or managed service that gives them a
 substantial set of its features or functionality, and allows
-everything else: use in production, change, redistribution and contributions.
+everything else: use in production, change, redistribution and contributions, on the conditions
+that a copy passed on carries the license's terms and a changed file says that it was changed.
 
 With it:
 
