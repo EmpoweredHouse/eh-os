@@ -2,14 +2,17 @@
 status: proposed
 date: 2026-11-30
 decision-makers: []
-consulted: [D-12, D-26, D-33, D-43, D-47, D-64, D-89, D-123, "MCP specification 2026-07-28", "Claude's connector authentication documentation", "phantom_mcp 0.8.0", "attesto's changelog"]
+consulted: [D-12, D-26, D-31, D-33, D-38, D-39, D-43, D-47, D-64, D-73, D-89, D-110, D-112, D-123, D-125, D-145, D-149, D-154, "MCP specification 2026-07-28", "Claude's connector authentication documentation", "phantom_mcp 0.8.0", "attesto's changelog"]
 ---
 
 # D-214 · A person reaches applications from an AI assistant through one MCP server that EHOS runs, signed in as themselves, with a fixed set of tools over what each application opens to assistants
 
-Amends [D-12](../ADR.md#d-12), [D-26](0026-one-image-two-roles.md) and
-[D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md); extends what a deployment
-carries, as [D-123](0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
+Amends [D-12](../ADR.md#d-12), [D-26](0026-one-image-two-roles.md),
+[D-31](0031-roles-and-the-union-credential.md), [D-33](0033-credential-format-and-keys.md),
+[D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) and
+[D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md);
+extends what a deployment carries, as
+[D-123](0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)
 did. None of them is rewritten.
 
 ## Context and problem statement
@@ -32,9 +35,8 @@ client:
    model chooses worse among many. The MCP specification of
    [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) has no tool
    search, groups or namespaces. It lets `tools/list` vary with the authorization of the request,
-   and leaves progressive discovery to clients as advice
+   not with the connection, and leaves progressive discovery to clients as advice
    ([client best practices](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices)).
-   A working group on it is exploratory.
 2. **Signing in from a third party.** D-64 makes EHOS an OpenID Connect provider for the workloads
    it deploys and for `ehosctl`
    ([D-89](0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)),
@@ -50,6 +52,12 @@ client:
    a credential yet ([principals](../architecture/authority/principals.md)), and acting for another
    principal is [G-3](../ADR.md#g-3), designed nowhere.
 
+EHOS already exchanges one credential for another (RFC 8693): a pipeline's GitHub token for a
+deployment identity's credential
+([D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)),
+and a person's credential, presented by a workload, for one naming that workload as `act`
+([D-112](0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)).
+
 [REQ-01](../REQUIREMENTS.md#req-01) asks that people and agents use the same governed operations
 within their authority, and [REQ-08](../REQUIREMENTS.md#req-08) that every surface keeps the same
 meaning, permissions and rules.
@@ -59,15 +67,16 @@ meaning, permissions and rules.
 1. **The application's engine decides every call**, as it decides a call from the application's
    pages or from `ehosctl` ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)). Nothing
    on the way gets a privileged path, and nothing on the way can widen what a credential carries.
-2. **No more than by hand.** Through an assistant a person holds at most what they hold, and the
-   application's record says the call came through that assistant.
+2. **No more than by hand.** Through an assistant a person holds at most what they hold, and both
+   EHOS's record and the application's say which channel a call came through: the application's
+   pages, `ehosctl` or that assistant.
 3. **Nothing is opened to an assistant unless the application's code says so**, capability by
    capability, because what it returns leaves the installation.
 4. **The tools a model sees do not grow with the number of applications or capabilities.**
 5. **One connector per person**, not one per application.
-6. **The tools match the version in force.** What an assistant sees changes with a deployment and
-   with nothing else, as the authority in force does
-   ([D-154](0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)).
+6. **What is offered changes only with a deployment**, as the authority in force does
+   ([D-154](0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md));
+   what one person sees of it follows their bindings.
 7. **An application runs no MCP code and holds no new secret.**
 8. **Standard, maintained libraries** for the protocol and for OAuth.
 
@@ -115,34 +124,41 @@ in an application beyond what it already generates.
   key and no access to the cluster's API. A network rule lets it reach only the governance plane's
   internal listener and the applications' addresses. It learns what it needs from the internal
   listener, as the data gateway does
-  ([D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)).
-- **The protocol is [phantom_mcp](https://hex.pm/packages/phantom_mcp)** (MIT, 0.8.0 of 5 November
-  2026), pinned exactly. It serves Streamable HTTP for the stateless protocol of 2026-07-28 and for
-  clients of 2025-11-25, and leaves OAuth to its host. The role keeps no state between requests, so
-  any replica answers any request.
+  ([D-149](0149-a-person-s-database-session-reaches-its-instance-through-a-data-gateway-of-its-own-not-the-governance-plane.md)),
+  whose network rule then admits the `mcp` role's pods as well as the gateway's.
+- **The protocol is [phantom_mcp](https://hex.pm/packages/phantom_mcp)** (MIT, 0.8.0), pinned
+  exactly. It serves Streamable HTTP for the stateless protocol of 2026-07-28 and leaves OAuth to
+  its host. The role keeps no state between requests beyond the cache of exchanged credentials
+  below, so any replica answers any request.
 - **It is an OAuth resource server**, through attesto's `Attesto.Plug.ProtectResource` and its
   protected resource metadata (RFC 9728), which needs attesto 2.22 or later; EHOS pins 2.19.0 and
-  moves. It accepts only a token whose audience is `https://mcp.<host>/`, and never sends that token
-  to anyone.
+  moves. It accepts only an assistant token (below), and sends that token nowhere but to EHOS's
+  exchange, as its subject token.
+- **A rate limit per person and per client**, taken before the exchange, so a model in a loop is
+  stopped at the role, not at the applications. The plan that builds it sets the numbers.
 
 ### What the model sees
 
-Five tools, always:
+Four tools with the read scope, five with the write scope:
 
-| Tool | Does | Needs |
+| Tool | Does | Scope |
 | --- | --- | --- |
 | `find` | Searches the capabilities and processes open to the person, in every application they reach, and returns names with one line each | read |
 | `describe` | Returns one capability's input schema, its guidance and whether it asks for confirmation | read |
-| `query` | Runs a query or reads a recording by name, with arguments | read |
-| `command` | Issues a command or enters a recording by name, with arguments | write |
+| `query` | Runs a query by name, with arguments | read |
 | `explain` | Returns a process's or a contract's description for its process owner | read |
+| `command` | Issues a command or enters a recording by name, with arguments | write |
 
-`find` searches only what the person's credential would carry in the environment asked, production
-when none is named, so a person's list is narrow before anything is ranked. Beside the five, a
-capability an application marks `featured` is a tool of its own, named `<application>__<capability>`,
-with its schema, so the usual case is one call. A person gets at most 20 featured tools; past 20,
-they are cut in the order of application and capability name, and the rest stay reachable through
-`find`. `tools/list` therefore never returns more than 25 tools.
+Every tool takes an optional `environment`, production when none is named. `find` searches only
+what the person's credential would carry in that environment, so a person's list is narrow before
+anything is ranked; the role reads that view in one call of the internal listener, not one exchange
+per application.
+
+Beside them, a capability an application marks `featured` is a tool of its own, named
+`<application>__<capability>`, with its schema and the same `environment` argument, listed only to
+a person who holds it in production. An application may mark at most five; a person gets at most 20,
+cut in the order of application and capability name, and the rest stay reachable through `find`.
+`tools/list` therefore never returns more than 25 tools.
 
 The role checks a call's arguments against the capability's schema before it sends it, and returns
 the schema's error to the model as a tool error. A command the application marks for confirmation
@@ -156,70 +172,143 @@ its retries, and which the role passes to the application as the key the engine 
 
 - **A behaviour of ehos_contract**, implemented per domain, with three optional callbacks:
   `exposure/1` returns `:hidden`, `:listed` or `:featured` for a capability; `guidance/1` returns
-  text for the model beyond the contract's own label and description; `confirm?/1` says whether a
-  command asks the person first. A capability is `:hidden` unless the callback says otherwise, and a
-  domain that does not implement the behaviour opens nothing. The behaviour's name and module are
-  ehos_contract's to settle.
+  text for the model beyond the contract's own label and description, at most 1,000 characters;
+  `confirm?/1` says whether a command or recording asks the person first. A capability is
+  `:hidden` unless the callback says otherwise, and a domain that does not implement the behaviour
+  opens nothing. The behaviour's name and module are ehos_contract's to settle.
 - **An assistant document per application**, written by the pipeline from the same commit as the
   image and the manifest, and submitted with the deployment beside the manifest and the graph
-  documents ([D-123](0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)).
-  For each capability not hidden, it holds its name, its kind, its label and description, the
-  guidance, the input schema (JSON Schema 2020-12), a query's output schema, its exposure and
-  whether it confirms. For each process, it holds the description the contract gives its process
-  owner. EHOS reads it strictly, as it reads a manifest
-  ([D-38](0038-manifest-schema-and-digest.md)), refuses one that names a capability its manifest
-  does not offer, keeps it with the manifest's version, and puts it in force with the deployment. A
-  deployment without it opens nothing.
+  documents (D-123). For each capability not hidden, it holds its name, its kind, its label and
+  description, the guidance, the input schema (JSON Schema 2020-12), a query's output schema, its
+  exposure and whether it confirms. For each process, it holds the description the contract gives
+  its process owner. A deployment without it opens nothing.
+- **EHOS reads it strictly**, within the bounds D-123 sets for a graph document (raw bytes first,
+  then depth and lengths), and as it reads a manifest
+  ([D-38](0038-manifest-schema-and-digest.md)). It refuses one that names a capability its manifest
+  does not offer, or a schema with a `$ref` outside the document. The role checks a schema's
+  `pattern` with a time limit. EHOS keeps the document with the manifest's version and puts it in
+  force with the deployment. A version that opens a capability the version in force hides is a
+  widening, and a deployment of it needs what a change of authority needs
+  ([roles and capabilities](../architecture/authority/roles-and-capabilities.md)).
 
 ### Who acts, and how they sign in
 
 - **The person.** The assistant is a public OAuth client of EHOS's provider (D-64), with PKCE
   `S256`, a rotated refresh token, and the person's own sign-in and consent in EHOS's pages. This
   amends D-64's "not a provider for third parties": it becomes a provider for the workloads EHOS
-  deploys, for `ehosctl`, and for the assistant clients an installation lists.
+  deploys, for `ehosctl`, and for the assistant clients an installation lists. An assistant acting
+  for the person who signed in to it is D-64's person through a client, as an application's pages
+  are, not [G-3](../ADR.md#g-3)'s one principal acting for another.
 - **The client.** EHOS advertises `client_id_metadata_document_supported` and accepts a Client ID
   Metadata Document only from a URL the installation lists. A person who holds a new platform
   capability, `ehos.assistant_client.manage`, lists and removes URLs through the API, the console
-  and `ehosctl`. A sign-in from a URL not listed is refused with `invalid_client` and recorded
-  ([D-39](0039-audit-record-of-platform-decisions.md)). Dynamic registration stays off.
-- **Two scopes.** `ehos.mcp.read` opens `find`, `describe`, `query` and `explain`;
-  `ehos.mcp.write` opens `command`. The consent page offers read alone first.
-- **The credential an application sees.** For each call, the role exchanges the person's token at
-  EHOS (RFC 8693) for the ten-minute credential of that application and environment
-  ([D-33](0033-credential-format-and-keys.md)), asked for by the application's address as the
-  `resource` (D-64). EHOS issues the person's credential narrowed three ways: to capabilities the
-  application's assistant document does not hide, to queries and recordings to read unless the
-  token has the write scope, and to what the person's bindings grant at that moment. Its
-  `client_id` is the assistant's, so the application's record names it (D-64). A hidden capability
-  is therefore refused by the engine even if the role were made to call it.
+  and `ehosctl`. EHOS fetches a listed URL only: over HTTPS, through the governance plane's egress
+  proxy ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
+  which admits the listed hosts and no address inside the installation, with no redirect, a size
+  and time limit, and a cache of at most one day. The document's `client_id` must equal its URL,
+  and a sign-in's redirect URI must equal one it lists. A sign-in from a URL not listed is refused
+  with `invalid_client`, without a fetch. Dynamic registration stays off.
+- **Removing a URL ends its client's sign-ins**: EHOS revokes every refresh token issued to it and
+  refuses its exchanges from then on. A person sees and ends their own assistant sign-ins through
+  the console, the API and `ehosctl`.
+- **How long a sign-in lasts.** Seven days absolute and one day idle, as the plan that builds it
+  may lower. Every refresh is decided again from the person's bindings, as D-64 decides every
+  renewal.
+- **Two scopes.** `ehos.mcp.read` opens queries; `ehos.mcp.write` opens commands and recordings,
+  which record events ([D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md)). The
+  consent page offers read alone first.
+
+### The tokens
+
+- **The assistant token** is a credential of [D-33](0033-credential-format-and-keys.md)'s format,
+  ten minutes long, whose audience is the `mcp` role's address, with an empty `cap`, and the
+  assistant's `client_id` and its `scope`. No application and no route of EHOS's API accepts that
+  audience. An assistant client may name no other `resource`: EHOS refuses its token request for an
+  application's address or for EHOS's own API with `invalid_target`, so the only way from an
+  assistant to an application's credential is the role's exchange.
+- **The exchange** is a call of the internal listener (D-149), which the role makes with its
+  projected service account token, as the data gateway does; EHOS refuses an assistant token as a
+  subject token anywhere else. EHOS takes the person, the client and the scope from the subject
+  token, never from the role's request, and issues the ten-minute credential of that application
+  and environment, asked for by its address as the `resource` (D-64). The credential's `cap` is
+  what the person's bindings grant at that moment, narrowed to capabilities the version in force
+  does not hide, and, without the write scope, to its queries. It carries the assistant's
+  `client_id`, and `act` naming the `mcp` role (RFC 8693 §4.1), as D-112's exchange names its
+  workload. This amends D-31 and D-33: a credential exchanged for an assistant carries a part of
+  the union, never more. A hidden capability, or a command under the read scope, is therefore
+  refused by the engine even if the role were made to call it.
+- **The role keeps an exchanged credential** in memory for its life, keyed by a hash of the subject
+  token and the address, so a model's run of calls to one application costs one exchange in ten
+  minutes, not one per call.
+
+### What is recorded
+
+- **By the application.** Every call reaches the engine with the person's own credential, so the
+  verifier records it, allowed or refused, as any other call
+  ([how a command runs](../architecture/application/how-a-command-runs.md)), and the events name the
+  person who acted. **Every call records the channel it came through**, not only an assistant's:
+  each credential a person holds already names the client it was issued to (D-64), the
+  application's own pages (`<workload>/<environment>`), `ehosctl` (D-89) or an assistant. So
+  ehos_contract keeps the credential's `client_id`, and `act` where it has one, in its actor, and
+  writes them into its record and into the events it appends, for every call. A call made in the
+  application's pages, one through `ehosctl` and one through claude.ai are then told apart in the
+  application's own record. That is work for ehos_contract: its actor holds neither today, and a
+  verifier that does not know a claim ignores it (D-64).
+- **By EHOS** ([D-39](0039-audit-record-of-platform-decisions.md)): each listing and removal of a
+  client URL; each sign-in and the scopes it was granted; each sign-in a person or a removal ended;
+  each exchange it issues, at most one per person, application and ten minutes with the role's
+  cache; each exchange it refuses. A refused sign-in from a URL not listed is recorded up to 60 a
+  minute and with the URL cut short, as
+  [D-145](0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md)
+  records refusals no route decided.
+- **The threat model** gains, with the pull request that builds it, the internet to the `mcp` role,
+  the role to the exchange, and an application's data leaving to a model's provider.
+
+### What a compromised `mcp` role reaches
+
+It holds the assistant token of each person who calls while it is compromised, for that token's ten
+minutes. With them it can exchange for those people's credentials, within the scopes they
+consented to and the capabilities their applications do not hide; run those capabilities without
+confirmation; read every result; and tell the model and the person anything. It cannot widen a
+credential, sign one, renew a sign-in (it never holds a refresh token), reach EHOS's API as anyone,
+or reach OpenBao, a database or the cluster's API.
 
 ### What this does not decide
 
-- An agent still holds no credential. An assistant that runs without a person present waits for
-  that, and for [G-3](../ADR.md#g-3).
+- An agent still holds no credential. Nothing tells EHOS whether the person is present when the
+  assistant refreshes its sign-in, so an assistant that runs on its own is bounded only by the
+  sign-in's lifetime and scopes; acting in a person's absence stays [G-3](../ADR.md#g-3).
 - No application data is offered as MCP resources, no subscriptions, and no long-running tasks.
 - How `find` ranks beyond filtering: a plain text match is enough to start, and a better one does
   not change this record.
+- Whether a company may send a given application's data to a given model's provider is the
+  company's own decision; EHOS records which clients are listed, not that decision.
 
 ### Consequences
 
 - Good, because every call reaches the application's engine with the person's own credential, and
   a credential through an assistant carries less than one from the application's pages, never more
   (drivers 1, 2).
-- Good, because an application opens a capability by writing code that a review sees, and a version
-  that opens more is a deployment like any other, through promotion in production (drivers 3, 6).
+- Good, because an application opens a capability by writing code that a review sees, and a
+  version that opens more is a widening, through promotion in production (drivers 3, 6).
 - Good, because the model sees at most 25 tools whatever the installation holds (driver 4).
 - Good, because an application gains one generated document and no running code (driver 7).
 - Bad, because what a query returns reaches the model's provider. The mitigations are hidden by
-  default, read-only consent by default, and the installation's list of clients. Whether a company
-  may send a given application's data to a given provider is its own decision, which EHOS does not
-  record yet.
-- Bad, because the model can be led by text it reads, from one application, to issue a command in
-  another. The mitigations are the write scope, confirmation of marked commands, and a credential
-  that carries only what the person holds; a person's whole authority is still reachable within one
-  session.
+  default, read-only consent by default, and the installation's list of clients.
+- Bad, because a refresh token is held by the assistant's provider, outside the installation, for up
+  to seven days, and Claude refreshes ahead of expiry rather than on demand. The mitigations are the
+  idle limit, revocation per sign-in and per client, and every refresh decided again.
+- Bad, because the model can be led by text it reads to issue a command in another application,
+  and by an application's own guidance, which EHOS hands the model for every application the person
+  reaches. The mitigations are the write scope, the bound on guidance, and a credential that
+  carries only what the person holds; a person's whole authority under the scopes they gave is
+  still reachable within one sign-in.
+- Bad, because confirmation is enforced by the role and shown by the assistant, not by the engine:
+  a client that answers `input_required` by itself, or a compromised role, skips it.
 - Bad, because a capability reached through `find` costs the model two calls more than a tool of its
   own, and the assistant does not validate the arguments itself. The role validates them.
+- Bad, because an application that sorts early can take featured places from those after it. The
+  cap of five per application bounds it.
 - Bad, because an assistant works only while the governance plane does: the role asks it for every
   exchange. Applications keep serving their pages
   ([FM-11](../TESTING.md#outages)).
@@ -230,18 +319,28 @@ its retries, and which the role passes to the application as the key the engine 
 
 ### Confirmation
 
-- [FM-16](../TESTING.md#authority) and
-  [FM-21](../TESTING.md#authority) through the `mcp` role: a call for a
-  capability the person does not hold is refused by the application and recorded as the same call
-  through `ehosctl` is ([P-4](../TESTING.md#a1-the-nine-properties)).
-- [FM-20](../TESTING.md#authority): a role binding removed while an assistant is
-  connected stops taking effect within the credential's lifetime.
-- To be written: a command sent to an application with a credential exchanged under the read scope
-  alone is refused by its engine; a hidden capability called through a crafted request is refused
-  by the engine, not only by the role; a sign-in from a client URL the installation does not list is
-  refused and recorded; an assistant document that names a capability its manifest does not offer
-  is refused; `tools/list` returns at most 25 tools for a person who holds every capability of an
-  installation with more than 25 featured ones.
+- [FM-16](../TESTING.md#authority) and [FM-21](../TESTING.md#authority) through the `mcp` role: a
+  call for a capability the person does not hold is refused by the application and recorded as the
+  same call through `ehosctl` is ([P-4](../TESTING.md#a1-the-nine-properties)).
+- [FM-20](../TESTING.md#authority): a role binding removed while an assistant is connected stops
+  taking effect within the credential's lifetime.
+- To be written:
+  - a command, and a recording, sent with a credential exchanged under the read scope alone are
+    refused by the engine;
+  - a hidden capability called through a crafted request is refused by the engine, not only by the
+    role;
+  - an assistant client's token request naming an application's address or EHOS's API is refused;
+  - an assistant token presented to the exchange by anyone but the `mcp` role is refused;
+  - a sign-in from a client URL the installation does not list is refused without a fetch, and
+    recorded within D-145's bound;
+  - removing a client URL ends its refresh tokens and refuses its next exchange;
+  - an assistant document that names a capability its manifest does not offer, or a `$ref` outside
+    itself, is refused;
+  - `tools/list` returns at most 25 tools for a person who holds every capability of an installation
+    with more than 25 featured ones;
+  - the application's record and events of one command, sent once from its pages, once through
+    `ehosctl` and once through an assistant, name three different clients, and the last also the
+    `mcp` role.
 
 ## Pros and cons of the options
 
@@ -259,7 +358,7 @@ its retries, and which the role passes to the application as the key the engine 
 
 - Good, because one connector reaches every application, and EHOS already knows which version is in
   force where and what a person holds there.
-- Bad, because every call takes one more hop, and depends on the governance plane for the exchange.
+- Bad, because every call takes one more hop, and an exchange depends on the governance plane.
 
 **A gateway product in front of each application's endpoint.**
 
@@ -285,14 +384,15 @@ few capabilities are worth a tool of their own.
 ### Who acts
 
 **The person.** Chosen: it is what the person does by hand, through a flow EHOS already runs for
-`ehosctl`, and the record names the client.
+`ehosctl`, and both records name the client.
 
 **An agent.** It would let an assistant run without the person, but needs a credential agents do
 not have and a decision on [G-3](../ADR.md#g-3), and is not what a person asks for when they use an
 assistant themselves.
 
-**A pasted token.** It needs no OAuth client, but a long-lived secret in a third party's settings is
-what D-64's ten-minute credentials avoid, and nothing ends it when the person stops using it.
+**A pasted token.** It needs no OAuth client, but a token pasted into a third party's settings is
+not rotated, has no idle end, cannot be ended per sign-in, and carries no client a record could
+name.
 
 ### How the assistant's client is known
 

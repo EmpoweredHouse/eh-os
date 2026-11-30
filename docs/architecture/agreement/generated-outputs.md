@@ -49,14 +49,16 @@ Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-doc
 manifest, from which EHOS will draw [the landscape of applications](../system/landscape.md). EHOS
 takes and keeps them; the template's pipeline does not write or send them yet.
 
+Planned, and proposed only: an assistant document of each application, submitted with a deployment
+beside the manifest, naming the capabilities the application opens to AI assistants, over which an
+MCP server that EHOS runs serves them
+([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+
 ## What is not generated
 
 - **The client others call an application through.** One generated client, used by the command
   line, agents and frontends alike, is decided and not built; `ehosctl` calls an application's
-  routes generically ([D-12](../../ADR.md#d-12)). Planned, and proposed only: a document of the
-  capabilities each application opens to AI assistants, carried by its deployment, over which an
-  MCP server that EHOS runs serves them
-  ([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+  routes generically ([D-12](../../ADR.md#d-12)).
 - **The decisions themselves.** A decision is written by a person, or by an agent with ehos_contract's
   skills, to pass its scenarios; it is not generated one at a time with its example as its test, as
   D-11 describes.
