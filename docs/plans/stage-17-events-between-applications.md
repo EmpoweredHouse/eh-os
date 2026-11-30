@@ -329,11 +329,32 @@ and B's inbox takes each event once (FM-04, FM-08). The badges of
 
 ### 13 · Two applications on a server, and the stage closes
 
-On an installation of the user's, with the releases that carry the stage: two applications made by
-`ehosctl init`, the publication and the subscription approved in the console, an event crossing,
-and the landscape showing the granted arrow. The server's and a proxy's resources measured there
-with two applications become the chart's defaults if they differ. The evidence record, the
-milestone closed, the roadmap's status line.
+On the user's installation at <https://ehos.kestrow.empowered.house/>, with the releases that carry
+the stage, on the Kestrow example (decided by the user on 30 November 2026): its two applications,
+`kestrow-sales` (`ehos_kestrow_sales`) and `kestrow-field-service` (`ehos_kestrow_field_service`),
+made by `ehosctl init`. Today sales hands an accepted quote to field service as an order by calling
+it as the person signed in (`KestrowSales.FieldService`). In this step that hand-over becomes an
+event that sales publishes and field service subscribes to: the publication and the subscription
+are approved in the console, an accepted quote crosses as an event, and the landscape shows the
+granted arrow. The server's and a proxy's resources measured there with two applications become
+the chart's defaults if they differ. The evidence record, the milestone closed, the roadmap's status
+line.
+
+The step settles first:
+
+- both applications on `ehos_contract` 0.19.0, which writes `ehos.manifest/v10`, and on the
+  template that configures `ehos_bus`;
+- `events.enabled` on that server, and an EHOS release there that reads v10
+  ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917));
+- whether sales needs anything back from field service once the hand-over is one-way: today the
+  call answers with the order, and sales also asks for an estimate and reads an order's progress,
+  which stay calls;
+- the demo's hand-over is no longer a person's click: an accepted quote publishes the event, and
+  the demo's script says so.
+
+Step 12 stays in CI's Cluster job, on applications from the template, unchanged: it stops the
+governance plane and the operator, empties the NATS volume and fills a stream, which a live demo
+cannot take, and it guards against regressions after the stage closes.
 
 ## Done when
 
@@ -341,7 +362,9 @@ Two applications made by `ehosctl init` and deployed to one environment exchange
 publication and B's subscription are approved as authority changes, B's inbox takes the event once,
 an application without the grant receives nothing, A's proxy refuses a field A did not have
 approved, delivery goes on with the governance plane and the operator stopped, and the landscape
-shows the granted arrow.
+shows the granted arrow. CI's Cluster job shows this on applications from the template (step 12);
+the Kestrow example shows the publication, the grant, the crossing and the arrow on the user's
+installation, with sales' hand-over of an accepted quote as the event (step 13).
 
 ## Decided with the plan
 
