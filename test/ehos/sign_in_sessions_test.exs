@@ -28,7 +28,7 @@ defmodule Ehos.SignInSessionsTest do
     })
   end
 
-  defp spent?(%Code{code_hash: hash}), do: Repo.get!(Code, hash).data == nil
+  defp cut_off?(%Code{code_hash: hash}), do: Repo.get(Code, hash) == nil
   defp kept?(%RefreshToken{token_hash: hash}), do: Repo.get(RefreshToken, hash) != nil
 
   defp ended(sids), do: Repo.all(from e in EndedSession, where: e.sid in ^sids, select: e.sid)
@@ -47,13 +47,13 @@ defmodule Ehos.SignInSessionsTest do
     assert ended([a, b]) == [a]
     assert SignInSessions.session_ended?(a)
     refute SignInSessions.session_ended?(b)
-    assert spent?(code)
+    assert cut_off?(code)
     refute kept?(token)
     assert kept?(other)
   end
 
   @tag evidence: "D-89"
-  test "ends a person's sign-ins at one client, codes spent and families revoked, and no other" do
+  test "ends a person's sign-ins at one client, codes cut off and families revoked, and no other" do
     person = Ecto.UUID.generate()
     terminal = SignInSessions.terminal_client_id()
     code = code!(terminal, person)
@@ -67,7 +67,7 @@ defmodule Ehos.SignInSessionsTest do
         {:ok, SignInSessions.end_subject(terminal, person)}
       end)
 
-    assert spent?(code)
+    assert cut_off?(code)
     refute kept?(token)
     assert Repo.get(RevokedFamily, token.family_id)
     assert kept?(elsewhere)

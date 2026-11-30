@@ -148,17 +148,15 @@ defmodule Ehos.Unboxed do
       {"DELETE FROM audit_events WHERE details->>'client_id' = $1", [client_id]},
       [
         {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
-        # A spent code keeps no data, only whom it was for.
         {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
-           "OR data->>'client_id' = $2", [person_ids, client_id]},
+           "OR COALESCE(grant_data, data)->>'client_id' = $2", [person_ids, client_id]},
         {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]}
       ]
     )
   end
 
   @doc """
-  Removes the codes `codes` by their hashes. A code a refused exchange spent keeps neither its
-  context nor whom it was for, so `remove_sign_ins/2` cannot find it.
+  Removes the codes `codes` by their hashes.
   """
   def remove_codes(codes) do
     hashes = Enum.map(codes, &Attesto.Secret.hash/1)

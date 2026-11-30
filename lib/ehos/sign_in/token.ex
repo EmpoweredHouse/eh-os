@@ -32,8 +32,10 @@ defmodule Ehos.SignIn.Token do
   - a person disabled, or with no role in the client's own application, renewing without a
     `resource`, is `invalid_grant`: the sign-in is over for that client.
 
-  A code is redeemed outside any transaction, so it is spent even when the exchange fails. A code
-  presented again by the client it was issued to revokes the family its first exchange started;
+  A code presented with another client, redirect URI or verifier than its own is refused and
+  stays usable (attesto 2.23.0). A code that matches is claimed outside any transaction, so
+  it stays claimed even when the exchange then fails. A code presented again by the client it was
+  issued to, with its redirect URI and verifier, revokes the family its first exchange started;
   presented by another client, it is refused and revokes nothing.
 
   **The terminal**, `ehosctl`, is a public client: it sends its `client_id` and no
@@ -207,7 +209,7 @@ defmodule Ehos.SignIn.Token do
   defp allowed_grant?(client, grant_type), do: grant_type in client.grant_types
 
   # attesto signs ID tokens only under an https issuer (RFC 8414 §2), as a release has. Refused
-  # before anything is consumed, so a code is not spent where nothing could be issued for it.
+  # before anything is consumed, so a code is not claimed where nothing could be issued for it.
   defp served do
     if URI.parse(Credentials.issuer()).scheme == "https",
       do: :ok,
@@ -381,7 +383,7 @@ defmodule Ehos.SignIn.Token do
   ## The code exchange
 
   defp exchange(client, %{"code" => code} = params) when is_binary(code) do
-    # Outside any transaction: the code is spent whatever follows (Ehos.SignIn.CodeStore).
+    # Outside any transaction: a code claimed stays claimed whatever follows (Ehos.SignIn.CodeStore).
     redeemed =
       AuthorizationCode.redeem(CodeStore, code, redemption(client, params), now: Clock.unix_now())
 

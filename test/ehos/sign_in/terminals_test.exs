@@ -83,7 +83,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     hash = unexchanged_code(grace)
 
     assert Terminals.revoke_all(Scope.for_person(manager), grace.id) == {:ok, 0}
-    assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
+    refute Repo.get(Ehos.SignInSessions.Code, hash)
     assert [%Event{outcome: :allowed, details: %{"count" => 0}}] = revocations()
   end
 
@@ -146,7 +146,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     hash = unexchanged_code(grace)
 
     assert {:ok, _count} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
-    assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
+    refute Repo.get(Ehos.SignInSessions.Code, hash)
     # And marks when, so a code being redeemed meanwhile is refused at its exchange.
     assert %{terminals_signed_out_at: %DateTime{}} = Repo.reload!(grace)
   end

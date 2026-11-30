@@ -15,7 +15,7 @@ defmodule Ehos.SignInSessions do
     deps: [Ehos.Clock, Ehos.Repo],
     exports: [Code, EndedSession, RefreshToken, RevokedFamily]
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [dynamic: 2, from: 2]
 
   alias Ehos.Clock
   alias Ehos.Repo
@@ -32,7 +32,8 @@ defmodule Ehos.SignInSessions do
   @doc """
   Ends the sessions `sids` at once, as a password change or a disabling ends every one (D-64): in
   one transaction, their locks taken in one order, so that two such ends cannot deadlock. Each is
-  kept as ended, its codes not yet exchanged are spent, and its refresh tokens deleted.
+  kept as ended, its codes not yet exchanged are cut off (`cut_off_codes/1`), and its refresh
+  tokens deleted.
   """
   @spec end_sessions([String.t()]) :: :ok
   def end_sessions(sids) when is_list(sids) do
@@ -49,7 +50,7 @@ defmodule Ehos.SignInSessions do
         now = Clock.unix_now()
         ended = for sid <- sids, do: %{sid: sid, ended_at: now}
         _ = Repo.insert_all(EndedSession, ended, on_conflict: :nothing)
-        :ok = spend_sessions(sids)
+        :ok = cut_off_sessions(sids)
         :ok = delete_sessions(sids)
         {:ok, :ok}
       end)
@@ -59,15 +60,45 @@ defmodule Ehos.SignInSessions do
 
   @doc """
   Ends every sign-in of `client_id` for the person `subject`: its codes not yet exchanged are
-  spent first, so one issued just before cannot start a sign-in after, then each refresh family is
-  revoked. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
+  cut off first (`cut_off_codes/1`), so one issued just before cannot start a sign-in after, then
+  each refresh family is revoked. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
   here, inside the caller's transaction, under `lock_terminals/2`, which the caller holds: a
   terminal's code exchange then cannot make a new family between the two steps.
   """
   @spec end_subject(String.t(), String.t()) :: :ok
   def end_subject(client_id, subject) do
-    :ok = spend_subject(client_id, subject)
+    :ok = cut_off_subject(client_id, subject)
     revoke_subject(client_id, subject)
+  end
+
+  @doc """
+  Cuts off the codes `matching` selects, a condition on `Code` over the grant
+  (`COALESCE(grant_data, data)`), in one transaction: a live code is deleted, and a claimed code,
+  whose redemption has not finished, is flagged revoked, so attesto revokes what that redemption
+  issues. A code whose redemption finished is left: ending its sign-in revokes its refresh family.
+  Returns how many codes it deleted.
+  """
+  @spec cut_off_codes(Ecto.Query.dynamic_expr()) :: non_neg_integer()
+  def cut_off_codes(matching) do
+    {:ok, deleted} =
+      Repo.transact(fn ->
+        {deleted, _rows} =
+          Repo.delete_all(from c in Code, where: not is_nil(c.data), where: ^matching)
+
+        # A code claimed after the delete began is found here, in a snapshot of its own.
+        _flagged =
+          Repo.update_all(
+            from(c in Code,
+              where: is_nil(c.data) and is_nil(c.consumed_meta) and not is_nil(c.grant_data),
+              where: ^matching
+            ),
+            set: [revoked: true]
+          )
+
+        {:ok, deleted}
+      end)
+
+    deleted
   end
 
   @doc """
@@ -111,25 +142,23 @@ defmodule Ehos.SignInSessions do
   def lock_family(family), do: advisory_lock("sign_in_family", family, :exclusive)
 
   # D-64: every code not yet exchanged that the sessions `sids` were issued.
-  defp spend_sessions(sids) do
-    _ =
-      Repo.update_all(
-        from(c in Code, where: fragment("?->'claims'->>'sid'", c.data) in ^sids),
-        set: [data: nil]
+  defp cut_off_sessions(sids) do
+    _cut_off =
+      cut_off_codes(
+        dynamic([c], fragment("COALESCE(?, ?)->'claims'->>'sid'", c.grant_data, c.data) in ^sids)
       )
 
     :ok
   end
 
-  defp spend_subject(client_id, subject) do
-    _ =
-      Repo.update_all(
-        from(c in Code,
-          where:
-            fragment("?->>'client_id'", c.data) == ^client_id and
-              fragment("?->>'subject'", c.data) == ^subject
-        ),
-        set: [data: nil]
+  defp cut_off_subject(client_id, subject) do
+    _cut_off =
+      cut_off_codes(
+        dynamic(
+          [c],
+          fragment("COALESCE(?, ?)->>'client_id'", c.grant_data, c.data) == ^client_id and
+            fragment("COALESCE(?, ?)->>'subject'", c.grant_data, c.data) == ^subject
+        )
       )
 
     :ok

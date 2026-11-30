@@ -2,15 +2,149 @@ defmodule Ehos.SignIn.CodeStoreTest do
   use Ehos.DataCase, async: true
 
   alias Attesto.AuthorizationCode
+  alias Attesto.RefreshToken
   alias Attesto.Secret
   alias Ehos.SignIn.CodeStore
+  alias Ehos.SignIn.RefreshStore
+  alias Ehos.SignInSessions
   alias Ehos.SignInSessions.Code
 
   @moduletag evidence: "D-64"
 
   @verifier String.duplicate("v", 43)
 
+  test "a code is redeemed once" do
+    code = issue()
+
+    assert {:ok, grant} = redeem(code)
+    assert grant.claims == %{"nonce" => "n", "sid" => grant.claims["sid"]}
+    assert redeem(code) == {:error, :invalid_grant}
+  end
+
+  test "a presentation with the wrong verifier leaves the code to its client" do
+    code = issue()
+
+    assert redeem(code, String.duplicate("w", 43)) == {:error, :pkce_failed}
+    assert {:ok, _grant} = redeem(code)
+  end
+
+  test "a code presented again after its redemption completed reports what it issued" do
+    code = issue()
+    {:ok, grant} = redeem(code)
+    :ok = AuthorizationCode.finalize(CodeStore, code, grant)
+
+    assert redeem(code) ==
+             {:error,
+              {:reuse, %{family_id: nil, subject: grant.subject, replay_retain_until: nil}}}
+  end
+
+  test "a code presented again reports what it issued from a marker with no family deadline" do
+    code = issue()
+    {:ok, grant} = redeem(code)
+    # As attesto before 2.4.0 wrote it: no `replay_retain_until`.
+    meta = %{"family_id" => "family-1", "subject" => grant.subject}
+
+    Code
+    |> Repo.get!(Secret.hash(code))
+    |> Ecto.Changeset.change(consumed_meta: meta)
+    |> Repo.update!()
+
+    assert redeem(code) ==
+             {:error,
+              {:reuse, %{family_id: "family-1", subject: grant.subject, replay_retain_until: nil}}}
+  end
+
+  test "an expired code is refused" do
+    code = issue(ttl: 1, now: System.os_time(:second) - 10)
+    assert redeem(code) == {:error, :expired}
+  end
+
+  test "a code a node of the release before issued is redeemed" do
+    code = issue()
+
+    Code
+    |> Repo.get!(Secret.hash(code))
+    |> Ecto.Changeset.change(grant_data: nil)
+    |> Repo.update!()
+
+    assert {:ok, _grant} = redeem(code)
+    assert {:ok, %{state: :claimed}} = CodeStore.read(Secret.hash(code))
+  end
+
+  test "a code a node of the release before claimed is claimed here too" do
+    code = issue()
+    # As attesto before 2.23.0 spent a code: its `data` cleared.
+    Repo.update_all(from(c in Code, where: c.code_hash == ^Secret.hash(code)), set: [data: nil])
+
+    assert {:ok, %{state: :claimed}} = CodeStore.read(Secret.hash(code))
+    assert redeem(code) == {:error, :invalid_grant}
+  end
+
+  test "ending a session deletes its live codes and flags its claimed ones revoked" do
+    sid = "sid-#{System.unique_integer([:positive])}"
+    live = issue(sid: sid)
+    claimed = issue(sid: sid)
+    {:ok, _grant} = redeem(claimed)
+
+    :ok = SignInSessions.end_sessions([sid])
+
+    assert CodeStore.read(Secret.hash(live)) == :error
+    assert {:ok, %{state: :claimed, revoked: true}} = CodeStore.read(Secret.hash(claimed))
+  end
+
+  test "a redemption that finishes after its session ended revokes the family it issued" do
+    sid = "sid-#{System.unique_integer([:positive])}"
+    code = issue(sid: sid)
+    {:ok, grant} = redeem(code)
+    :ok = SignInSessions.end_sessions([sid])
+
+    {:ok, issued} =
+      AuthorizationCode.issue_refresh_and_finalize(
+        CodeStore,
+        code,
+        grant,
+        RefreshStore,
+        %{
+          subject: grant.subject,
+          client_id: grant.client_id,
+          scope: grant.scope,
+          auth_time: System.os_time(:second)
+        }
+      )
+
+    assert RefreshStore.get(Secret.hash(issued.token)) == :error
+  end
+
+  test "pruning removes the rows of codes expired more than ten minutes ago" do
+    old = issue(ttl: 1, now: System.os_time(:second) - 3600)
+    recent = issue(ttl: 1, now: System.os_time(:second) - 60)
+
+    assert CodeStore.prune() == :ok
+
+    refute Repo.get(Code, Secret.hash(old))
+    assert Repo.get(Code, Secret.hash(recent))
+  end
+
+  test "pruning keeps a redeemed code while the family it issued has a token" do
+    code = issue(ttl: 1, now: System.os_time(:second) - 3600)
+    hash = Secret.hash(code)
+    {:ok, issued} = issue_refresh()
+    :ok = CodeStore.claim(hash)
+    redemption = %{family_id: issued.family_id, subject: "s", replay_retain_until: nil}
+    {:ok, false} = CodeStore.finish(hash, redemption)
+
+    assert CodeStore.prune() == :ok
+    assert Repo.get(Code, hash)
+
+    :ok = RefreshStore.revoke_family(issued.family_id)
+
+    assert CodeStore.prune() == :ok
+    refute Repo.get(Code, hash)
+  end
+
   defp issue(opts \\ []) do
+    {sid, opts} = Keyword.pop(opts, :sid, "sid-#{System.unique_integer([:positive])}")
+
     {:ok, code} =
       AuthorizationCode.issue(
         CodeStore,
@@ -21,7 +155,7 @@ defmodule Ehos.SignIn.CodeStoreTest do
           code_challenge_method: "S256",
           subject: Ecto.UUID.generate(),
           scope: ["openid"],
-          claims: %{"nonce" => "n"}
+          claims: %{"nonce" => "n", "sid" => sid}
         },
         opts
       )
@@ -37,57 +171,13 @@ defmodule Ehos.SignIn.CodeStoreTest do
     })
   end
 
-  test "a code is redeemed once" do
-    code = issue()
-
-    assert {:ok, grant} = redeem(code)
-    assert grant.claims == %{"nonce" => "n"}
-    assert redeem(code) == {:error, :invalid_grant}
-  end
-
-  test "a code is spent by a redemption that fails" do
-    code = issue()
-
-    assert redeem(code, String.duplicate("w", 43)) == {:error, :pkce_failed}
-    assert redeem(code) == {:error, :invalid_grant}
-  end
-
-  test "a code presented again after its redemption completed reports what it issued" do
-    code = issue()
-    {:ok, grant} = redeem(code)
-    :ok = AuthorizationCode.finalize(CodeStore, code, grant)
-
-    assert {:error, {:reuse, meta}} = redeem(code)
-    assert meta.subject == grant.subject
-  end
-
-  test "a code presented again reports what it issued from a marker with no family deadline" do
-    code = issue()
-    {:ok, grant} = redeem(code)
-    # As attesto before 2.4.0 wrote it: no `replay_retain_until`.
-    meta = %{"family_id" => "family-1", "subject" => grant.subject}
-
-    Code
-    |> Repo.get!(Secret.hash(code))
-    |> Ecto.Changeset.change(consumed_meta: meta)
-    |> Repo.update!()
-
-    assert redeem(code) ==
-             {:error, {:reuse, %{family_id: "family-1", subject: grant.subject}}}
-  end
-
-  test "an expired code is refused" do
-    code = issue(ttl: 1, now: System.os_time(:second) - 10)
-    assert redeem(code) == {:error, :expired}
-  end
-
-  test "pruning removes the rows of codes expired more than ten minutes ago" do
-    old = issue(ttl: 1, now: System.os_time(:second) - 3600)
-    recent = issue(ttl: 1, now: System.os_time(:second) - 60)
-
-    assert CodeStore.prune() == :ok
-
-    refute Repo.get(Code, Secret.hash(old))
-    assert Repo.get(Code, Secret.hash(recent))
+  defp issue_refresh do
+    RefreshToken.issue(RefreshStore, %{
+      subject: Ecto.UUID.generate(),
+      client_id: "ledger/production",
+      scope: ["openid"],
+      auth_time: System.os_time(:second),
+      claims: %{"granted" => ["ledger/production"]}
+    })
   end
 end
