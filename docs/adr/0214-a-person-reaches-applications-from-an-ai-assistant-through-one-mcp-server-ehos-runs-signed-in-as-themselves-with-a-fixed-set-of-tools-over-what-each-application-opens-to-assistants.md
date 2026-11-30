@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-11-30
 decision-makers: []
-consulted: [D-12, D-26, D-31, D-33, D-38, D-39, D-43, D-47, D-64, D-73, D-89, D-105, D-110, D-112, D-123, D-125, D-145, D-149, D-154, "MCP specification 2026-07-28", "Claude's connector authentication documentation", "phantom_mcp 0.8.0", "attesto's changelog", "MCP Inspector documentation"]
+consulted: [D-12, D-26, D-31, D-33, D-38, D-39, D-43, D-47, D-64, D-73, D-89, D-105, D-110, D-112, D-119, D-128, D-123, D-125, D-145, D-149, D-154, "MCP specification 2026-07-28", "Claude's connector authentication documentation", "phantom_mcp 0.8.0", "attesto's changelog", "MCP Inspector documentation"]
 ---
 
 # D-214 · A person reaches applications from an AI assistant through one MCP server that EHOS runs, signed in as themselves, with a fixed set of tools over what each application opens to assistants
@@ -191,18 +191,28 @@ its retries, and which the role passes to the application as the key the engine 
   recordings it declares, with three optional callbacks: `exposure/1` returns `:hidden`, `:listed`
   or `:featured` for a capability; `guidance/1` returns text for the model beyond the contract's
   own label and description, at most 1,000 characters; `confirm?/1` says whether a command or
-  recording asks the person first. A domain may implement the same behaviour to give a default for
-  its contracts, and a contract's own answer wins. A capability is `:hidden` unless one of them
-  says otherwise, so a contract and a domain that do not implement it open nothing. The
-  behaviour's name and module are ehos_contract's to settle.
-- **The developer writes it; the process owner decides it in production.** The behaviour is code,
-  so the developer opens a capability in a commit that a review sees. A version that opens more is
-  a widening (below). In production it arrives only through a promotion, which the process owner
-  of the application approves
-  ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
-  The promotion's review lists each capability whose exposure or confirmation changes against
-  production, so the process owner sees what an assistant gains before they approve. Opening or
-  closing a capability without a deployment is not part of this record.
+  recording asks the person first. The behaviour's name and module are ehos_contract's to settle.
+- **A domain may give a default** for its contracts, by implementing the same behaviour. Each
+  callback is decided apart: the contract's answer where it implements that callback, else the
+  domain's, else `:hidden`, no guidance and no confirmation. Two limits keep a domain from opening
+  what a contract's author did not choose: a domain's `exposure/1` may answer `:hidden` or
+  `:listed`, never `:featured`; and a command confirms when either the contract or the domain
+  says it does. The assistant document says, for each capability, whether the contract or the
+  domain opened it.
+- **The developer writes it; whoever approves the promotion decides it in production.** The
+  behaviour is code, so the developer opens a capability in a commit that a review sees. A version
+  that opens more is a widening (below). In production it arrives only through a promotion
+  ([D-105](0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)),
+  which a person who may approve it approves: the process owner or the administrator, who for a
+  widening must also be able to register the authority
+  ([D-119](0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)),
+  and who is someone other than the deployer and the requester only where the installation turns
+  four eyes on
+  ([D-128](0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
+  The promotion's review lists each capability whose exposure, confirmation or guidance changes
+  against production, with the guidance's change and whether the contract or the domain opened
+  it, so the approver sees what an assistant gains. Opening or closing a capability without a
+  deployment is not part of this record.
 - **An assistant document per application**, written by the pipeline from the same commit as the
   image and the manifest, and submitted with the deployment beside the manifest and the graph
   documents (D-123). For each capability not hidden, it holds its name, its kind, its label and
@@ -253,20 +263,33 @@ its retries, and which the role passes to the application as the key the engine 
   computer can present such a client's URL and catch its code (RFC 8252 §8.6), so its `client_id` names what
   the program claims, not what it is: the consent page says that the sign-in goes to a program on
   this computer, and EHOS records the sign-in as a loopback one.
-- **A URL not listed.** EHOS refuses its sign-in with `invalid_client`, without a fetch. Dynamic
+- **A `client_id` that is not a listed URL.** EHOS first matches the built-in ids, `ehosctl` and
+  `mcp-inspector`. It refuses any other with `invalid_client`, without a fetch. Dynamic
   registration stays off.
+- **Consent for a program on the person's computer** is asked at every sign-in, never remembered,
+  because any program there can start one.
 - **A built-in client for testing, `mcp-inspector`.** A developer tests what an application opens
   with the [MCP Inspector](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/web),
   which signs in with a fixed client id. EHOS builds this client in, as it builds in `ehosctl`
-  (D-89), with no metadata document. It is a public client with PKCE `S256` and the two scopes.
-  Its redirect is `http` on `127.0.0.1` or `[::1]`, on any port, at the path `/oauth/callback`,
-  which the Inspector uses on the web and on its command line. It is a program on the person's
-  computer, with the same consent page and record as one (above). The chart turns it off unless
-  the installer turns it on, and turns it on for the local cluster. A developer runs:
+  (D-89), with no metadata document:
+  - It is a public client with PKCE `S256` and the two scopes. Its redirect is `http` on
+    `127.0.0.1` or `[::1]`, on any port, at the path `/oauth/callback`, which the Inspector uses on
+    port 6274 from its web page and on port 6276 from its command line.
+  - It is a program on the person's computer, with the same consent page and record as one.
+  - It reaches no production environment: EHOS refuses its exchange for one. Each sign-in asks for
+    the person's password again (`max_age=0`, as D-89 does), and lasts one day absolute.
+  - The chart turns it off unless the installer turns it on, and the install of the local cluster
+    turns it on. When it is turned off, EHOS revokes its refresh tokens and refuses its exchanges,
+    as for a removed URL.
+  - EHOS answers cross-origin requests from `127.0.0.1` and `[::1]`, with no credentials, at its
+    token, metadata and revocation endpoints only, since the Inspector's page calls them from the
+    browser. The authorization endpoint and every page that reads a cookie stay closed to them.
+  - A developer opens the Inspector at `http://127.0.0.1:6274`, not at `localhost`, since its page
+    builds the redirect from the address it was opened at. They run an exact version that the plan
+    which builds this names, 0.14.1 or later, with its session token on:
 
   ```text
-  npx @modelcontextprotocol/inspector --server-url https://mcp.<host>/ --transport http
-      --protocol-era modern --client-id mcp-inspector
+  npx @modelcontextprotocol/inspector@<version> --server-url https://mcp.<host>/ --transport http --protocol-era modern --client-id mcp-inspector
   ```
 
 - **Removing a URL ends its client's sign-ins**: EHOS revokes every refresh token issued to it and
@@ -411,8 +434,8 @@ or reach OpenBao, a database or the cluster's API.
   - an assistant client's token request naming an application's address or EHOS's API is refused;
   - the write scope without the read scope is refused, in an authorization request and in a
     refresh that narrows the scope;
-  - an assistant sign-in is admitted on any port only for a URL marked as a program on the
-    person's computer, when everything but the port equals a loopback URI its document lists; it
+  - a sign-in from a listed client is admitted on any port only for a URL marked as a program on
+    the person's computer, when everything but the port equals a loopback URI its document lists; it
     is refused for a loopback redirect to a URL not so marked, for another path, and for `https`
     where `http` is listed;
   - a client document is refused, on its first fetch and on a later one after it changed, when it
@@ -430,11 +453,17 @@ or reach OpenBao, a database or the cluster's API.
   - removing a client URL ends its refresh tokens and refuses its next exchange;
   - a sign-in as `mcp-inspector` is refused where the chart has not turned it on, and admitted on
     the local cluster from `http://127.0.0.1:6274/oauth/callback` and from another port, but not
-    from another path;
-  - a capability that a contract opens and its domain hides is open, and one that neither opens is
-    hidden;
-  - a promotion's review lists a capability whose exposure or confirmation differs from
-    production's;
+    from another path; its exchange for a production environment is refused; a sign-in without a
+    fresh password is refused; and turning it off ends its sign-ins;
+  - a `client_id` that is neither a listed URL nor a built-in id is refused;
+  - consent for a program on the person's computer is asked at every sign-in;
+  - EHOS answers a cross-origin request from `127.0.0.1` at the token endpoint, and not at the
+    authorization endpoint;
+  - a capability that a contract opens and its domain hides is open; one that its domain lists and
+    its contract hides is hidden; one that neither opens is hidden; a domain's `:featured` is
+    refused; and a contract's `confirm?` false does not undo its domain's true;
+  - a promotion's review lists a capability whose exposure, confirmation or guidance differs from
+    production's, and says whether the contract or the domain opened it;
   - an assistant document that names a capability its manifest does not offer, a `$ref` outside
     itself, or more than five featured capabilities, is refused;
   - listing a client URL whose host the chart does not name is refused;
@@ -506,8 +535,9 @@ specification deprecates it.
 
 **A client registered by hand.** It works with every assistant, but each installation repeats it,
 and a redirect URI the assistant may change is kept in many places. One client is the exception:
-the MCP Inspector, which EHOS builds in as `mcp-inspector`, because its fixed redirect needs no
-document and every installation would register it the same way.
+the MCP Inspector, which EHOS builds in as `mcp-inspector`. Its redirect, the path
+`/oauth/callback` on a loopback port, is the same everywhere, so it needs no document, and every
+installation would register it the same way.
 
 ## More information
 
