@@ -1871,7 +1871,8 @@ Before you remove any resource that `adopt` names, find who made it and what use
 log and in the console. You cannot undo a deletion.
 
 - If `adopt` names two resources of one kind, such as two internet gateways, keep the one that the
-  server uses, such as the gateway that its route table names. Remove only the other.
+  server uses, such as the gateway that its route table names. Remove only the other. If you
+  cannot tell which one the server uses, remove neither.
 - Remove a resource only if nothing else needs it. Then run `adopt` again.
 - If a resource must stay, get in by hand as [If adopt refuses](#if-adopt-refuses) says.
 
