@@ -19,7 +19,43 @@ The plan runs beside the stages, as the user decided on 28 November 2026 under
 | 3 · The guide and `handover` follow the owner | ☑ | [#1966](https://github.com/EmpoweredHouse/eh-os/issues/1966), [ehos-tools#1251](https://github.com/EmpoweredHouse/ehos-tools/pull/1251), [#1968](https://github.com/EmpoweredHouse/eh-os/pull/1968) |
 | 4 · A run on a real server | ☑ | [#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974) |
 
-**Current:** every step is done; `ehosctl` with steps 2 and 3 is not released yet. **Next:** the retro, which closes the plan.
+**Current:** the plan is closed. Every step is done, and `ehosctl` 0.58.0 holds all of them, with
+`ehosctl server adopt`. The retro ran on 30 November 2026 (below). **Next:** none. What is left is
+under the Hardening milestone and in ehos-tools.
+
+### Retro
+
+The plan came before D-209, so it names no outcome, judge or expected result. Step 4 was its
+judge: on a throwaway GCP server, a person with only the owner's cloud access and the recovery kit
+got in and named an installation administrator, who reached EHOS
+([#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974)). The run showed what step 4
+expected, on GCP alone and with an `ehosctl` built from `main`.
+
+What the retro found, where it should have been caught, and where it went:
+
+- Reviews found the recovery kit's gaps one at a time after the planned steps: a copy kept after
+  `down`, an old copy, the machine account's token, and no way back from an old copy. They cost
+  six follow-ups and a new command. The plan should have named what makes each kept item stale,
+  replaces it and removes it. Lesson
+  [ehos-tools#1309](https://github.com/EmpoweredHouse/ehos-tools/issues/1309).
+- The way in on Oracle Cloud and `ehosctl server adopt` have not run on a real server. The judge
+  covered GCP alone. Follow-up
+  [#2005](https://github.com/EmpoweredHouse/eh-os/issues/2005), Hardening.
+- The run's note on certificate requests of removed installation administrators had no issue.
+  Filed as [ehos-tools#1310](https://github.com/EmpoweredHouse/ehos-tools/issues/1310).
+- The first cycle of the run used an old Burrito payload of `ehosctl`. The tool should have caught
+  it, and [ehos-tools#1280](https://github.com/EmpoweredHouse/ehos-tools/pull/1280) fixed it.
+- Two sessions could not load `ehos-core:retro` in a worktree, because the repository's
+  instructions did not work there. The rules are fixed in
+  [#2007](https://github.com/EmpoweredHouse/eh-os/pull/2007), and
+  [#2006](https://github.com/EmpoweredHouse/eh-os/issues/2006), Hardening, has
+  `mix ehos.review plugins` check the plugin.
+- `ehosctl server adopt` has two known limits:
+  [ehos-tools#1283](https://github.com/EmpoweredHouse/ehos-tools/issues/1283) (Oracle Cloud's
+  child compartments) and [ehos-tools#1284](https://github.com/EmpoweredHouse/ehos-tools/issues/1284)
+  (GCP's other interfaces and firewall policies). They stay in ehos-tools, outside this plan.
+
+No rule of eh-os was found that this work did not need.
 
 ## Context
 
