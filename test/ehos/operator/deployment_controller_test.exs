@@ -5667,6 +5667,35 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert image(cluster) == @old
     end
 
+    test "reads the workload's pods once on a pass that refuses a union", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+
+      %{all: all} = BusProxy.max_rights()
+      left = %{"publishes" => names_of(div(all, 243) - 10, "old")}
+      {:ok, wide} = BusProxy.held("ledger", [v1["spec"], left])
+      held_by_proxy(cluster, wide)
+
+      test = self()
+
+      stub(KubeMock, :list, fn _conn, _api, kind, namespace, labels ->
+        send(test, {:listed, kind, namespace})
+        {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      v2 =
+        publishing(
+          generation(2, @new, %{"lastAvailable" => v1["spec"], "lastAvailableFrom" => "0"}),
+          names_of(40, "new")
+        )
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+
+      assert for({:listed, "Pod", "ehos-env-production"} <- flushed(), do: :pods) == [:pods]
+    end
+
     test "is checked only where a proxy is made: without events a large version is applied", %{
       cluster: cluster
     } do
