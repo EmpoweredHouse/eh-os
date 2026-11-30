@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-33 · A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret
 
+*Amended by [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* a third audience, the `mcp` role's address, for the assistant token, and an `act` that names the `mcp` role in a credential exchanged for an assistant.
+
 *Extended by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed, 25 September 2026):* a
 credential with a scoped capability also carries `scp`, the allowed values per capability and
 dimension.

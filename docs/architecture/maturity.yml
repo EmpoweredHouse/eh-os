@@ -217,6 +217,11 @@ concepts:
     badge: built
     records: [D-140, D-141, D-147]
     pulls: [971, 975, 977]
+  assistants:
+    area: authority
+    title: Reaching applications from an AI assistant
+    badge: decided
+    records: [D-214]
   enforcement-points:
     area: authority
     title: Where a permission stops something

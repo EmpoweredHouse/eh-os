@@ -7,6 +7,8 @@ consulted: []
 
 # D-145 · A credential refused before a route decides, and a workload's refused reads of the people, are recorded up to 60 a minute, and past that refused unrecorded
 
+*Extended by [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* two more keys: one for every refused sign-in from an assistant client the installation does not list, and the person and client of a refused exchange.
+
 *Amended on 26 October 2026 ([#1000](https://github.com/EmpoweredHouse/eh-os/issues/1000), Emil):*
 a workload's refused `mail.send` is bounded too, counted apart from its other refusals and for each
 of its five reasons, so at most 60 rows a minute for each reason: a workload's malformed calls do

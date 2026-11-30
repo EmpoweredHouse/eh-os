@@ -49,10 +49,10 @@ Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-doc
 manifest, from which EHOS will draw [the landscape of applications](../system/landscape.md). EHOS
 takes and keeps them; the template's pipeline does not write or send them yet.
 
-Planned, and proposed only: an assistant document of each application, submitted with a deployment
-beside the manifest, naming the capabilities the application opens to AI assistants, over which an
-MCP server that EHOS runs serves them
-([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+Decided in [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md): each application's [assistant document](../glossary.md),
+submitted with a deployment beside the manifest, naming the capabilities the application opens to
+AI assistants, over which [the MCP server EHOS runs](../authority/assistants.md) serves them. The
+template's pipeline does not write it yet.
 
 ## What is not generated
 

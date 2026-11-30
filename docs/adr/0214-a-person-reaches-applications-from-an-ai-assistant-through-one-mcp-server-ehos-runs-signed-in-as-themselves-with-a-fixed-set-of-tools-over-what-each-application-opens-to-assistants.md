@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-30
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-12, D-26, D-31, D-33, D-38, D-39, D-43, D-47, D-64, D-73, D-89, D-105, D-110, D-112, D-119, D-128, D-123, D-125, D-145, D-149, D-154, "MCP specification 2026-07-28", "Claude's connector authentication documentation", "phantom_mcp 0.8.0", "attesto's changelog", "MCP Inspector documentation"]
 ---
 
 # D-214 · A person reaches applications from an AI assistant through one MCP server that EHOS runs, signed in as themselves, with a fixed set of tools over what each application opens to assistants
+
+*Accepted by Emil on 30 November 2026, under [#2011](https://github.com/EmpoweredHouse/eh-os/pull/2011).*
 
 Amends [D-12](../ADR.md#d-12), [D-26](0026-one-image-two-roles.md),
 [D-31](0031-roles-and-the-union-credential.md), [D-33](0033-credential-format-and-keys.md),
