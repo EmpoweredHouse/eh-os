@@ -17,7 +17,6 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
   import Ehos.ClusterEvents
 
-  @moduletag :tmp_dir
   @moduletag timeout: :timer.minutes(30)
 
   @system ["-n", "ehos-system"]
@@ -54,7 +53,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
     # Each candidate's ephemeral environment counts against the installation's six (D-98): the
     # subscribers' go once their promotions are approved, the publisher's when the module ends.
     on_exit(fn -> remove_environment(candidate_environment()) end)
-    _deployed = dir |> build!() |> deploy!()
+    _deployed = dir |> load!() |> deploy!()
     for application <- [granted(), refused()], do: remove_environment(application <> "-candidate")
 
     await("production's stream of #{publisher()} was not made", 180, fn ->
@@ -180,14 +179,23 @@ defmodule Ehos.Cluster.EventsClosingTest do
     %{"production" => token} = credentials(["production"])
     before = for _n <- 1..2, do: record_entry!(token)
     _taken = await_taken(granted(), before)
+    lost_before = lost_at(publisher())
 
     emptied!()
 
+    # A loss recorded before, by an earlier run on this cluster, is not this one.
     await("the operator did not record #{publisher()}'s lost stream", 300, fn ->
-      publisher() in lost_streams()
+      lost = lost_at(publisher())
+      lost != nil and lost != lost_before
     end)
 
     reset_relay!()
+
+    # The new stream holds the whole log published again, `before` among it, from its first
+    # sequence: the reset, not a later entry, put them there.
+    await("#{publisher()}'s relay did not publish its log again", 180, fn ->
+      Map.get(stream_state("production", publisher()), "messages", 0) >= length(before)
+    end)
 
     %{"production" => token} = credentials(["production"])
     later = record_entry!(token)
@@ -241,9 +249,19 @@ defmodule Ehos.Cluster.EventsClosingTest do
   end
 
   # The server's pod stopped, its claim deleted with what it held, and the server started again on
-  # a new one, as a lost disk leaves it.
+  # a new one, as a lost disk leaves it. However the test ends, the server is put back, ready.
   defp emptied! do
-    kubectl!(@system ++ ["scale", "--replicas=0", "statefulset/ehos-nats"])
+    nats = "statefulset/ehos-nats"
+
+    replicas =
+      kubectl!(@system ++ ["get", nats, "-o", "jsonpath={.spec.replicas}"]) |> last_line()
+
+    on_exit(fn ->
+      kubectl!(@system ++ ["scale", "--replicas=#{replicas}", nats])
+      kubectl!(@system ++ ["rollout", "status", "--timeout=5m", nats])
+    end)
+
+    kubectl!(@system ++ ["scale", "--replicas=0", nats])
 
     kubectl!(
       @system ++
@@ -251,8 +269,8 @@ defmodule Ehos.Cluster.EventsClosingTest do
     )
 
     kubectl!(@system ++ ["delete", "pvc", "data-ehos-nats-0", "--wait=true", "--timeout=2m"])
-    kubectl!(@system ++ ["scale", "--replicas=1", "statefulset/ehos-nats"])
-    kubectl!(@system ++ ["rollout", "status", "--timeout=5m", "statefulset/ehos-nats"])
+    kubectl!(@system ++ ["scale", "--replicas=#{replicas}", nats])
+    kubectl!(@system ++ ["rollout", "status", "--timeout=5m", nats])
   end
 
   defp stream_state(environment, stream) do
@@ -273,9 +291,12 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
   defp streams, do: status_list("production", "{.status.eventsStreams}")
 
-  defp lost_streams do
-    for %{"stream" => stream} <- status_list("production", "{.status.eventsStreamsLost}"),
-        do: stream
+  # When the operator found `stream` lost in production, or nil.
+  defp lost_at(stream) do
+    Enum.find_value(status_list("production", "{.status.eventsStreamsLost}"), fn
+      %{"stream" => ^stream, "at" => at} -> at
+      _other -> nil
+    end)
   end
 
   defp status_list(environment, path) do

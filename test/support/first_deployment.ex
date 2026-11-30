@@ -176,7 +176,7 @@ defmodule Ehos.FirstDeployment do
       )
 
     if before_ledger?(nil, response),
-      do: flunk("#{host} was not routed to ledger within a minute: #{response.status}")
+      do: flunk("#{host} was not routed to its application within a minute: #{response.status}")
 
     {response.status, response.body}
   end
