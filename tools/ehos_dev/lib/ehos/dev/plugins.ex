@@ -294,9 +294,10 @@ defmodule Ehos.Dev.Plugins do
     missing =
       for pin <- pins,
           {id, version} <- versioned(pin),
-          {where, versions} = installed_versions(installed, id, dir),
+          {where, versions, scope} = installed_versions(installed, id, dir, pin.scope),
+          not only_turned_off?(versions, installed, id),
           Enum.all?(versions, &older?(&1, version)),
-          do: {where, id, version, versions, pin.scope}
+          do: {where, id, version, versions, scope}
 
     case missing do
       [] -> :ok
@@ -316,7 +317,7 @@ defmodule Ehos.Dev.Plugins do
           not_here_note(
             id,
             pin.scope,
-            Enum.any?(installed, &(&1["id"] == id and off_here?(&1, dir)))
+            Enum.find(installed, &(&1["id"] == id and off_here?(&1, dir)))
           )
   end
 
@@ -332,13 +333,19 @@ defmodule Ehos.Dev.Plugins do
 
   defp here?(_entry, _dir), do: false
 
-  defp not_here_note(id, scope, false = _off_here) do
+  defp not_here_note(id, scope, nil = _turned_off) do
     "This repository enables #{id}. This checkout has no install of it. If a session here " <>
       "does not know the skills of #{id}, run #{install_command(id, scope)} at the top of this " <>
       "checkout. Then run `/reload-plugins`, or restart Claude Code."
   end
 
-  defp not_here_note(id, scope, true = _off_here) do
+  # It is enabled in the scope it was installed in, which `claude` names.
+  defp not_here_note(id, checkout_scope, %{} = turned_off) do
+    scope =
+      if turned_off["scope"] in ["user", "project", "local"],
+        do: turned_off["scope"],
+        else: checkout_scope
+
     "This repository enables #{id}. The install of it for this checkout is turned off. If a " <>
       "session here does not know the skills of #{id}, run " <>
       "`claude plugin enable #{id} --scope #{scope}` at the top of this checkout. Then run " <>
@@ -358,22 +365,38 @@ defmodule Ehos.Dev.Plugins do
   end
 
   # The versions of the enabled installs for this checkout or the user, which a session here
-  # loads, when there are any; else of every enabled install on the machine, since which one a
-  # session loads then `claude` does not say (`not_here/3`).
-  defp installed_versions(installed, id, dir) do
-    versions = fn entries ->
-      for %{"id" => ^id, "version" => version} = entry <- entries,
+  # loads, when there are any, with the scope of those installs, which `claude plugin update`
+  # takes; else of every enabled install on the machine, since which one a session loads then
+  # `claude` does not say (`not_here/3`), with the scope of a new install for this checkout.
+  defp installed_versions(installed, id, dir, checkout_scope) do
+    enabled =
+      for %{"id" => ^id, "version" => version} = entry <- installed,
           entry["enabled"] != false,
           is_binary(version),
-          uniq: true,
-          do: version
-    end
+          do: entry
 
-    case versions.(Enum.filter(installed, &here?(&1, dir))) do
-      [] -> {:machine, versions.(installed)}
-      here -> {:here, here}
+    versions = fn entries -> entries |> Enum.map(& &1["version"]) |> Enum.uniq() end
+
+    case Enum.filter(enabled, &here?(&1, dir)) do
+      [] -> {:machine, versions.(enabled), checkout_scope}
+      here -> {:here, versions.(here), install_scope_of(here, checkout_scope)}
     end
   end
+
+  # The scope of the oldest install here, as `claude` names it; one it does not name plainly is
+  # not printed, and the checkout's scope is.
+  defp install_scope_of(here, checkout_scope) do
+    oldest = Enum.min_by(here, & &1["version"], fn a, b -> compare_versions(a, b) != :gt end)
+
+    case oldest["scope"] do
+      scope when scope in ["user", "project", "local"] -> scope
+      _other -> checkout_scope
+    end
+  end
+
+  # A plugin whose every install is turned off gets the note of `not_here/3`, not a refusal.
+  defp only_turned_off?([], installed, id), do: Enum.any?(installed, &(&1["id"] == id))
+  defp only_turned_off?(_versions, _installed, _id), do: false
 
   defp older?(held, pinned) do
     compare_versions(held, pinned) == :lt

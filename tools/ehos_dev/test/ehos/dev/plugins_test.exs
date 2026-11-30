@@ -240,6 +240,44 @@ defmodule Ehos.Dev.PluginsTest do
                 "Claude Code."}
   end
 
+  test "updates an older install for the user in its own scope", %{tmp_dir: dir} do
+    write_settings!(dir, @settings)
+    File.write!(Path.join(dir, ".git"), "gitdir: /elsewhere/.git/worktrees/one\n")
+    mock_marketplaces([@held])
+
+    mock_plugins([
+      %{"id" => "ehos-dev@ehos-tools", "version" => "0.11.0", "scope" => "user"},
+      %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "user"}
+    ])
+
+    assert Plugins.check(dir, runner: CommandRunnerMock) ==
+             {:error,
+              "This checkout has version 0.11.0 of ehos-dev@ehos-tools, and this repository " <>
+                "pins 0.12.0. At the top of this checkout, run " <>
+                "`claude plugin update ehos-dev@ehos-tools --scope user`, then restart " <>
+                "Claude Code."}
+  end
+
+  test "gives the note, not a refusal, for a plugin whose only install is turned off", %{
+    tmp_dir: dir
+  } do
+    write_settings!(dir, @settings)
+    mock_marketplaces([@held])
+
+    mock_plugins([
+      %{
+        "id" => "ehos-dev@ehos-tools",
+        "version" => "0.12.0",
+        "scope" => "user",
+        "enabled" => false
+      },
+      %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "user"}
+    ])
+
+    assert {:ok, [note]} = Plugins.check(dir, runner: CommandRunnerMock)
+    assert note =~ "`claude plugin enable ehos-dev@ehos-tools --scope user`"
+  end
+
   test "counts an install for the user as one for this checkout", %{tmp_dir: dir} do
     write_settings!(dir, @settings)
     mock_marketplaces([@held])
