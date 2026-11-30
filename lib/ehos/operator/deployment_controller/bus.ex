@@ -211,7 +211,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # Narrowed to a spec that uses no events, as a stalled one's put back: the proxy goes.
   defp narrowed_plan(
          conn,
-         {_resource, workload, _observation} = applying,
+         {_resource, workload, _observation} = judged,
          {held, _current} = held_current,
          events,
          environment
@@ -224,14 +224,14 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
-        fitting(conn, applying, held_current, {events, environment})
+        fitting(conn, judged, held_current, {events, environment})
     end
   end
 
   # What the proxy holds while a rollout runs, the union of the versions whose pods may run.
   defp fitting(
          conn,
-         {_resource, workload, _observation} = applying,
+         {_resource, workload, _observation} = judged,
          {held, current},
          {events, environment}
        ) do
@@ -241,7 +241,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
       {:error, message} ->
         {:ok, current}
-        |> kept(conn, applying, {events, environment})
+        |> kept(conn, judged, {events, environment})
         |> refused(workload, message)
     end
   end
@@ -255,20 +255,20 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp kept(
          {:ok, %{claims: %{}} = current},
          conn,
-         {_resource, workload, _observation} = applying,
+         {_resource, workload, _observation} = judged,
          {events, environment}
        )
        when is_map(environment) do
     conn
-    |> in_force(applying, current)
+    |> in_force(judged, current)
     |> kept_as(conn, workload, {current, events, environment})
   end
 
-  defp kept({:ok, %{claims: %{}}}, _conn, _applying, {_events, nil}),
+  defp kept({:ok, %{claims: %{}}}, _conn, _judged, {_events, nil}),
     do: {:error, @reason, "The environment's EhosEnvironment is not found."}
 
-  defp kept({:ok, _none_or_unreadable}, _conn, _applying, _events_environment), do: :ok
-  defp kept(error, _conn, _applying, _events_environment), do: error
+  defp kept({:ok, _none_or_unreadable}, _conn, _judged, _events_environment), do: :ok
+  defp kept(error, _conn, _judged, _events_environment), do: error
 
   defp kept_as({:ok, :gone}, conn, workload, {_current, events, _environment}) do
     case gone(conn, workload, events) do
@@ -287,10 +287,10 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   # What the proxy keeps for the version in force, the last available one, or `:gone` where it needs
   # none; with no last available one, what the proxy holds.
-  defp in_force(conn, {resource, _workload, _observation} = applying, current),
-    do: in_force(last_available(resource), conn, applying, current)
+  defp in_force(conn, {resource, _workload, _observation} = judged, current),
+    do: in_force(last_available(resource), conn, judged, current)
 
-  defp in_force(nil, _conn, _applying, current), do: {:ok, current.held}
+  defp in_force(nil, _conn, _judged, current), do: {:ok, current.held}
 
   defp in_force(spec, conn, {resource, workload, observation}, current) do
     conn
@@ -380,11 +380,10 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp holding(%{held: held}), do: held
   defp holding(_none_or_unreadable), do: %{publishes: [], consumers: []}
 
-  # `:settled` when the Deployment made from the applied spec is complete, with no other pod left, a
-  # terminating one included; `:steady` when it is so for the last available spec's, or for a spec
-  # put back, which runs the last available one; `:rolling` otherwise. A pod that ended stays listed
-  # until it is collected, and runs nothing. Read once a pass: the plan and a refusal's upkeep
-  # judge the same pods.
+  # Whether the workload's Deployment is complete with no other pod left, a terminating one
+  # included, and which spec it was made from. A pod that ended stays listed until it is
+  # collected, and runs nothing. Read once a pass: the plan and a refusal's upkeep judge the same
+  # pods.
   defp observation(conn, workload) do
     with {:ok, current} <- read(deployment(conn, workload)),
          {:ok, pods} <-
@@ -398,16 +397,18 @@ defmodule Ehos.Operator.DeploymentController.Bus do
              )
            ) do
       running = Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in @terminal))
-      observation = Rollout.observe(current, running)
+      rollout = Rollout.observe(current, running)
 
-      steady =
-        observation.complete? and length(running) == observation.wanted and
+      alone? =
+        rollout.complete? and length(running) == rollout.wanted and
           not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))
 
-      {:ok, %{alone?: steady, made_from: observation.made_from}}
+      {:ok, %{alone?: alone?, made_from: rollout.made_from}}
     end
   end
 
+  # `:settled` when the Deployment made from `source` runs alone; `:steady` when the last available
+  # spec's does, or a spec put back, which runs the last available one; `:rolling` otherwise.
   defp rollout_state(%{alone?: alone?, made_from: made_from}, resource, source),
     do:
       rollout_state(

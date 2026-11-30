@@ -5685,15 +5685,30 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         {:ok, listed(cluster, kind, namespace, labels)}
       end)
 
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        send(test, {:read, kind, namespace, name})
+        found(fetch(cluster, kind, namespace, name))
+      end)
+
       v2 =
         publishing(
           generation(2, @new, %{"lastAvailable" => v1["spec"], "lastAvailableFrom" => "0"}),
           names_of(40, "new")
         )
 
-      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+      assert %{"status" => "False", "reason" => "EventsTooMany", "message" => message} =
+               ready(run(:modify, v2))
 
-      assert for({:listed, "Pod", "ehos-env-production"} <- flushed(), do: :pods) == [:pods]
+      # The union's refusal, not one version's: version 2 alone fits, and the proxy is kept.
+      refute message =~ "one version may take"
+      assert @entry in Enum.map(bus_config(cluster)["publishes"], & &1["name"])
+
+      reads = flushed()
+      assert for({:listed, "Pod", "ehos-env-production"} <- reads, do: :pods) == [:pods]
+
+      # One read before anything is applied (`Rollout.next/2`), and one for the bus proxy's plan.
+      assert for({:read, "Deployment", "ehos-env-production", "ledger"} <- reads, do: :read) ==
+               [:read, :read]
     end
 
     test "is checked only where a proxy is made: without events a large version is applied", %{
