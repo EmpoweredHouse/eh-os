@@ -295,7 +295,7 @@ defmodule Ehos.Dev.Plugins do
       for pin <- pins,
           {id, version} <- versioned(pin),
           {where, versions, scope} = installed_versions(installed, id, dir, pin.scope),
-          not only_turned_off?(versions, installed, id),
+          not only_turned_off?(installed, id),
           Enum.all?(versions, &older?(&1, version)),
           do: {where, id, version, versions, scope}
 
@@ -346,7 +346,7 @@ defmodule Ehos.Dev.Plugins do
         do: turned_off["scope"],
         else: checkout_scope
 
-    "This repository enables #{id}. The install of it for this checkout is turned off. If a " <>
+    "This repository enables #{id}. An install of it that sessions here load is turned off. If a " <>
       "session here does not know the skills of #{id}, run " <>
       "`claude plugin enable #{id} --scope #{scope}` at the top of this checkout. Then run " <>
       "`/reload-plugins`, or restart Claude Code."
@@ -395,8 +395,10 @@ defmodule Ehos.Dev.Plugins do
   end
 
   # A plugin whose every install is turned off gets the note of `not_here/3`, not a refusal.
-  defp only_turned_off?([], installed, id), do: Enum.any?(installed, &(&1["id"] == id))
-  defp only_turned_off?(_versions, _installed, _id), do: false
+  defp only_turned_off?(installed, id) do
+    entries = Enum.filter(installed, &(&1["id"] == id))
+    entries != [] and Enum.all?(entries, &(&1["enabled"] == false))
+  end
 
   defp older?(held, pinned) do
     compare_versions(held, pinned) == :lt

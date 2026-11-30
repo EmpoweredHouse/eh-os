@@ -191,8 +191,8 @@ defmodule Ehos.Dev.PluginsTest do
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:ok,
               [
-                "This repository enables ehos-dev@ehos-tools. The install of it for this " <>
-                  "checkout is turned off. If a session here does not know the skills of " <>
+                "This repository enables ehos-dev@ehos-tools. An install of it that sessions " <>
+                  "here load is turned off. If a session here does not know the skills of " <>
                   "ehos-dev@ehos-tools, run " <>
                   "`claude plugin enable ehos-dev@ehos-tools --scope project` at the top of this " <>
                   "checkout. Then run `/reload-plugins`, or restart Claude Code."
@@ -274,8 +274,55 @@ defmodule Ehos.Dev.PluginsTest do
       %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "user"}
     ])
 
-    assert {:ok, [note]} = Plugins.check(dir, runner: CommandRunnerMock)
-    assert note =~ "`claude plugin enable ehos-dev@ehos-tools --scope user`"
+    assert Plugins.check(dir, runner: CommandRunnerMock) ==
+             {:ok,
+              [
+                "This repository enables ehos-dev@ehos-tools. An install of it that sessions " <>
+                  "here load is turned off. If a session here does not know the skills of " <>
+                  "ehos-dev@ehos-tools, run " <>
+                  "`claude plugin enable ehos-dev@ehos-tools --scope user` at the top of this " <>
+                  "checkout. Then run `/reload-plugins`, or restart Claude Code."
+              ]}
+  end
+
+  test "refuses a plugin with no install, or an install without a version", %{tmp_dir: dir} do
+    write_settings!(dir, @settings)
+
+    diagram_design = %{
+      "id" => "diagram-design@ehos-tools",
+      "version" => "2.6.64",
+      "scope" => "user"
+    }
+
+    for installed <- [
+          [diagram_design],
+          [diagram_design, %{"id" => "ehos-dev@ehos-tools", "scope" => "user"}]
+        ] do
+      mock_marketplaces([@held])
+      mock_plugins(installed)
+
+      assert Plugins.check(dir, runner: CommandRunnerMock) ==
+               {:error,
+                "This machine has no version of ehos-dev@ehos-tools, and this repository pins " <>
+                  "0.12.0. At the top of this checkout, run " <>
+                  "`claude plugin install ehos-dev@ehos-tools --scope project`, then restart " <>
+                  "Claude Code."},
+             inspect(installed)
+    end
+  end
+
+  test "prints the checkout's scope where claude names one it does not know", %{tmp_dir: dir} do
+    write_settings!(dir, @settings)
+    mock_marketplaces([@held])
+
+    mock_plugins([
+      %{"id" => "ehos-dev@ehos-tools", "version" => "0.11.0", "scope" => "x; rm"},
+      %{"id" => "ehos-dev@ehos-tools", "version" => "0.11.0", "scope" => "user"},
+      %{"id" => "diagram-design@ehos-tools", "version" => "2.6.64", "scope" => "user"}
+    ])
+
+    assert {:error, message} = Plugins.check(dir, runner: CommandRunnerMock)
+    refute message =~ "x; rm"
   end
 
   test "counts an install for the user as one for this checkout", %{tmp_dir: dir} do
