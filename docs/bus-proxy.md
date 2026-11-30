@@ -217,6 +217,31 @@ If the installation does not run events, the operator applies a deployment that 
 subscribes without a proxy and without `EHOS_BUS_URL`. The deployment then shows the reason
 `EventsNotInstalled`.
 
+### How many events a proxy can hold
+
+The NATS user of the proxy lists each name that the proxy publishes, and two subjects for each
+durable consumer. NATS takes a user of a limited size, so the operator limits what a proxy holds:
+
+| What | The most it can hold |
+| --- | --- |
+| One version of the application | 22 500 bytes of these names |
+| All the versions whose pods run during a rollout | 90 000 bytes of these names |
+
+A name takes its length and 3 bytes more. For example, one version can publish about 90 names of
+240 characters, or many more short names.
+
+If a version holds more than one version can, the operator does not apply it. The version in force
+keeps running, and its proxy keeps what it holds. The deployment shows the reason `EventsTooMany`
+and the sizes. Publish or subscribe to fewer events, or give them shorter names, and deploy again.
+
+During a rollout, the proxy holds the names of each version whose pods can run. If these hold more
+than 90 000 bytes, the operator does not apply the workload of the new version, and shows
+`EventsTooMany`. When only the pods of the last available version run, the proxy stops holding the
+names of the versions before it, and the operator applies the new version on its next pass. If the
+pods of another version run, deploy that version again.
+
+The operator checks these sizes only where the installation runs events.
+
 ## Probes
 
 | Path | Answer |

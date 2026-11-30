@@ -977,6 +977,10 @@ spec:
                         - name
                       x-kubernetes-list-type: map
                   type: object
+                lastAvailableFrom:
+                  description: What the workload of lastAvailable was made for, so a pass that finds that workload running knows which spec its pods run (#2001).
+                  maxLength: 32
+                  type: string
                 observedGeneration:
                   format: int64
                   type: integer

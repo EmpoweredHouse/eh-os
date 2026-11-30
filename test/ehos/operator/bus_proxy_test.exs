@@ -115,38 +115,75 @@ defmodule Ehos.Operator.BusProxyTest do
   end
 
   # NATS holds a client's CONNECT, which carries its user's JWT, to the control line's limit, which
-  # the chart's server sets to 128 KiB (deploy/charts/ehos/templates/events-nats.yaml, #1995): the
-  # largest user, 100 names and 64 durable consumers, all of the longest names, fits it with room
-  # for the rest of CONNECT.
-  test "the largest proxy's user fits the NATS server's control line" do
-    longest = fn prefix, n ->
-      prefix <> String.duplicate("x", 255 - byte_size(prefix) - 4) <> "#{1000 + n}"
+  # the chart's server is configured with (#2001).
+  describe "what a proxy's user may hold" do
+    test "is the control line the chart's NATS server takes" do
+      config = File.read!("deploy/charts/ehos/templates/events-nats.yaml")
+
+      assert config =~ "max_control_line: #{BusProxy.max_control_line()}\n"
     end
 
-    stream = String.duplicate("s", 63)
+    test "fits CONNECT within that line at the most a proxy may hold" do
+      %{all: all} = BusProxy.max_rights()
+      # A name of 250 bytes takes 253 in the list: its quotes and separator.
+      held = %{publishes: names(div(all, 253), 250), consumers: []}
+      seed = Nkey.new(:user)
 
-    rights =
-      for(n <- 1..100, do: longest.("billing.", n)) ++
-        for n <- 1..64,
-            durable = longest.("d", n),
-            subject <- [
-              "$JS.API.CONSUMER.MSG.NEXT.#{stream}.#{durable}",
-              "$JS.ACK.#{stream}.#{durable}.>"
-            ],
-            do: subject
+      jwt =
+        Jwt.user(Nkey.new(:account), Nkey.public_key(seed),
+          name: "largest",
+          issued_at: ~U[2026-11-30 00:00:00Z],
+          expires_at: ~U[2026-12-30 00:00:00Z],
+          publish: BusProxy.rights(held),
+          subscribe: ["_INBOX.#{Nkey.public_key(seed)}.>"]
+        )
 
-    seed = Nkey.new(:user)
+      assert BusProxy.rights_size(held) > all - 300
+      assert BusProxy.rights_size(held) <= all
+      assert byte_size(jwt) + 4_096 < BusProxy.max_control_line()
+    end
 
-    jwt =
-      Jwt.user(Nkey.new(:account), Nkey.public_key(seed),
-        name: "largest",
-        issued_at: ~U[2026-11-30 00:00:00Z],
-        expires_at: ~U[2026-12-30 00:00:00Z],
-        publish: rights,
-        subscribe: ["_INBOX.#{Nkey.public_key(seed)}.>"]
-      )
+    test "counts each subject as the JWT lists it, a durable consumer's two included" do
+      {:ok, held} = BusProxy.held("billing", [v1()])
 
-    assert byte_size(jwt) + 4_096 < 131_072
+      assert BusProxy.rights_size(held) ==
+               held |> BusProxy.rights() |> Enum.map(&(byte_size(&1) + 3)) |> Enum.sum()
+
+      assert length(BusProxy.rights(held)) == 3
+    end
+
+    test "is a quarter of it for one version, and is refused past it with the sizes" do
+      %{version: version} = BusProxy.max_rights()
+      fitting = %{"publishes" => spec_names(div(version, 243), 240)}
+      over = %{"publishes" => spec_names(div(version, 243) + 1, 240)}
+
+      assert BusProxy.version_fits("billing", fitting) == :ok
+      assert {:error, message} = BusProxy.version_fits("billing", over)
+      assert message =~ "one version may take #{version}"
+    end
+
+    test "is refused for the versions a rollout holds together past the whole" do
+      %{all: all} = BusProxy.max_rights()
+
+      assert BusProxy.fits(%{publishes: names(div(all, 253), 250), consumers: []}) == :ok
+
+      assert {:error, message} =
+               BusProxy.fits(%{publishes: names(div(all, 253) + 1, 250), consumers: []})
+
+      assert message =~ "it may hold #{all}"
+    end
+  end
+
+  defp names(count, length),
+    do: for(n <- 1..count, do: %{name: name(n, length), fields: []})
+
+  defp spec_names(count, length),
+    do: for(n <- 1..count, do: %{"name" => name(n, length), "fields" => []})
+
+  # A name of billing's own, `length` bytes long, ending in its version.
+  defp name(n, length) do
+    head = "billing.e#{n}_"
+    head <> String.duplicate("x", length - byte_size(head) - 3) <> ".v1"
   end
 
   test "the configuration is one the bus-proxy role reads, holding the union of the fields" do
