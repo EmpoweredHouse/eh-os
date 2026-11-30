@@ -5366,6 +5366,31 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert @entry in held
     end
 
+    test "keeps what it held and refuses a version that overflows it while another version runs",
+         %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+
+      # The pods run version 1, which lastAvailable does not name: it lags, at an earlier version.
+      %{all: all} = BusProxy.max_rights()
+      left = %{"publishes" => names_of(div(all, 243) - 10, "old")}
+      {:ok, wide} = BusProxy.held("ledger", [v1["spec"], left])
+      held_by_proxy(cluster, wide)
+      before = bus_config(cluster)
+
+      v2 =
+        publishing(
+          generation(2, @new, %{"lastAvailable" => %{}, "lastAvailableFrom" => "0"}),
+          names_of(40, "new")
+        )
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+      assert bus_config(cluster) == before
+      assert @entry in Enum.map(bus_config(cluster)["publishes"], & &1["name"])
+    end
+
     test "is checked only where a proxy is made: without events a large version is applied", %{
       cluster: cluster
     } do
