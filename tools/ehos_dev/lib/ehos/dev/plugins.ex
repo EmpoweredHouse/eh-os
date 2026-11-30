@@ -390,8 +390,10 @@ defmodule Ehos.Dev.Plugins do
   # The scope of the oldest install here, as `claude` names it; one it does not name plainly is
   # not printed, and the checkout's scope is.
   defp install_scope_of(here, checkout_scope) do
+    # One that reports no version comes first: it is the one the refusal is about.
     oldest =
-      Enum.min_by(here, &to_string(&1["version"]), fn a, b -> compare_versions(a, b) != :gt end)
+      Enum.find(here, &(not is_binary(&1["version"]))) ||
+        Enum.min_by(here, & &1["version"], fn a, b -> compare_versions(a, b) != :gt end)
 
     case oldest["scope"] do
       scope when scope in ["user", "project", "local"] -> scope

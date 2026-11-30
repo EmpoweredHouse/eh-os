@@ -323,16 +323,27 @@ defmodule Ehos.Dev.PluginsTest do
                 "Claude Code."}
   end
 
-  test "refuses when one of the installs here reports no version", %{tmp_dir: dir} do
+  test "refuses when one of the installs here reports no version, and names its scope", %{
+    tmp_dir: dir
+  } do
     write_settings!(dir, @settings)
-    mock_marketplaces([@held])
 
-    mock_plugins(
-      installed(dir, "0.12.0") ++ [%{"id" => "ehos-dev@ehos-tools", "scope" => "user"}]
-    )
+    for version <- [nil, %{}] do
+      mock_marketplaces([@held])
 
-    assert {:error, "This checkout has no version of ehos-dev@ehos-tools" <> _rest} =
-             Plugins.check(dir, runner: CommandRunnerMock)
+      mock_plugins(
+        installed(dir, "0.12.0") ++
+          [%{"id" => "ehos-dev@ehos-tools", "scope" => "user", "version" => version}]
+      )
+
+      assert Plugins.check(dir, runner: CommandRunnerMock) ==
+               {:error,
+                "This checkout has no version of ehos-dev@ehos-tools, and this repository " <>
+                  "pins 0.12.0. At the top of this checkout, run " <>
+                  "`claude plugin update ehos-dev@ehos-tools --scope user`, then restart " <>
+                  "Claude Code."},
+             inspect(version)
+    end
   end
 
   test "prints the checkout's scope where claude names one it does not know", %{tmp_dir: dir} do
