@@ -118,7 +118,14 @@ defmodule Ehos.Cluster.BusSuiteTest do
     )
 
     # The operator makes the durable consumers in the pass that lists the reader's deployment,
-    # which can come after the stream's; until then the reader's proxy answers 503 for each.
+    # which can come after the stream's; until then the reader's proxy answers 503 for each. On a
+    # timeout, the environment's status and the proxy's last answer say which side is missing.
+    durables_made(environment)
+
+    :ok
+  end
+
+  defp durables_made(environment) do
     await("the reader's durable consumers were not made", 180, fn ->
       opts = [url: ClusterBusSuite.url(:reader), wait_ms: 0, max_messages: 1]
 
@@ -126,8 +133,21 @@ defmodule Ehos.Cluster.BusSuiteTest do
         match?({:ok, _}, EhosBus.ProxyImpl.fetch(consumer, name, opts))
       end)
     end)
+  rescue
+    error in ExUnit.AssertionError ->
+      {consumer, name} = hd(ClusterBusSuite.durables())
+      opts = [url: ClusterBusSuite.url(:reader), wait_ms: 0, max_messages: 1]
+      answer = EhosBus.ProxyImpl.fetch(consumer, name, opts)
 
-    :ok
+      reraise %{
+                error
+                | message:
+                    error.message <>
+                      "\nThe first one answered #{inspect(answer)}; the environment's " <>
+                      "streams: #{get(environment, "{.status.eventsStreams}")}, conditions: " <>
+                      get(environment, "{.status.conditions}")
+              },
+              __STACKTRACE__
   end
 
   defp get(environment, path) do
