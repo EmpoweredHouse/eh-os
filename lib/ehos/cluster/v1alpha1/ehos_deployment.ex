@@ -296,6 +296,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               description:
                 "The last spec that became available, which a stalled rollout gets back (D-65)."
             },
+            lastAvailableFrom: %{
+              type: :string,
+              maxLength: 32,
+              description:
+                "What the workload of lastAvailable was made for, so a pass that finds that " <>
+                  "workload running knows which spec its pods run (#2001)."
+            },
             sessionsEnded: %{
               type: :object,
               required: ["deployment", "at"],

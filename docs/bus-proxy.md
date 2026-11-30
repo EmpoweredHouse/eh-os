@@ -236,8 +236,9 @@ and the sizes. Publish or subscribe to fewer events, or give them shorter names,
 
 During a rollout, the proxy holds the names of each version whose pods can run. If these hold more
 than 90 000 bytes, the operator does not apply the workload of the new version, and shows
-`EventsTooMany`. When the pods of one version alone run, the proxy stops holding the names of the
-versions before it, and the operator applies the new version on its next pass.
+`EventsTooMany`. When only the pods of the last available version run, the proxy stops holding the
+names of the versions before it, and the operator applies the new version on its next pass. If the
+pods of another version run, deploy that version again.
 
 The operator checks these sizes only where the installation runs events.
 

@@ -209,23 +209,15 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # Once the pods that may run are the applied spec's alone, the proxy holds that spec's alone.
   # Until then it holds what it held too: a spec whose pods still run may no longer be the last
   # available one, which moves once the new pods serve, before the old ones have stopped.
-  # Pods of one version alone, none of them the applied spec's yet: they are most often the last
-  # available one's, which `held` holds, but `lastAvailable` can lag a version that completed before
-  # a pass saw it. So the proxy keeps what it held too, unless that is more than it may hold; then
-  # what it held for earlier versions goes, rather than a union no rollout can ever clear (#2001).
+  # Pods of the last available version alone, which `held` holds: what the proxy held for earlier
+  # versions goes, so a union no rollout could clear does not stay (#2001). Pods of another version,
+  # as when `lastAvailable` lags one that completed before a pass saw it, keep the whole union.
   defp narrowed(conn, {resource, workload, source}, held, current) do
     case rollout(conn, resource, workload, source) do
       {:ok, :settled} -> held(resource, [applied_spec(resource, source)])
-      {:ok, :steady} -> {:ok, within(BusProxy.union(held, holding(current)), held)}
+      {:ok, :steady} -> {:ok, held}
       {:ok, :rolling} -> {:ok, BusProxy.union(held, holding(current))}
       error -> error
-    end
-  end
-
-  defp within(union, held) do
-    case BusProxy.fits(union) do
-      :ok -> union
-      {:error, _message} -> held
     end
   end
 
@@ -233,8 +225,9 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp holding(_none_or_unreadable), do: %{publishes: [], consumers: []}
 
   # `:settled` when the Deployment made from the applied spec is complete, with no other pod left, a
-  # terminating one included; `:steady` when it is so for the version it is made from, another;
-  # `:rolling` otherwise. A pod that ended stays listed until it is collected, and runs nothing.
+  # terminating one included; `:steady` when it is so for the last available spec's, or for a spec
+  # put back, which runs the last available one; `:rolling` otherwise. A pod that ended stays listed
+  # until it is collected, and runs nothing.
   defp rollout(conn, resource, workload, source) do
     with {:ok, current} <- read(deployment(conn, workload)),
          {:ok, pods} <-
@@ -254,13 +247,25 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         observation.complete? and length(running) == observation.wanted and
           not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))
 
-      {:ok, rollout_state(steady, observation.made_from == Rollout.made_for(resource, source))}
+      {:ok,
+       rollout_state(
+         steady,
+         observation.made_from == Rollout.made_for(resource, source),
+         last_available?(resource, observation.made_from)
+       )}
     end
   end
 
-  defp rollout_state(true, true), do: :settled
-  defp rollout_state(true, false), do: :steady
-  defp rollout_state(false, _applied), do: :rolling
+  defp rollout_state(true, true, _last_available), do: :settled
+  defp rollout_state(true, false, true), do: :steady
+  defp rollout_state(_steady, _applied, _last_available), do: :rolling
+
+  defp last_available?(_resource, nil), do: false
+
+  defp last_available?(resource, made_from),
+    do:
+      made_from == get_in(resource, ["status", "lastAvailableFrom"]) or
+        String.ends_with?(made_from, "-restored")
 
   defp read({:ok, found}), do: {:ok, found}
   defp read({:error, error}), do: {:error, @reason, describe(error)}

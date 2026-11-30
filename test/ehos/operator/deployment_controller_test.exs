@@ -5321,9 +5321,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       {:ok, wide} = BusProxy.held("ledger", [v1["spec"], left])
       held_by_proxy(cluster, wide)
 
-      # Only version 1's pods run: version 2 is applied, holding its names and version 1's alone.
+      # Only version 1's pods run, the last available version's: version 2 is applied, holding its
+      # names and version 1's alone.
       v2 =
-        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), names_of(40, "new"))
+        publishing(
+          generation(2, @new, %{"lastAvailable" => v1["spec"], "lastAvailableFrom" => "1"}),
+          names_of(40, "new")
+        )
 
       run(:modify, v2)
       held = Enum.map(bus_config(cluster)["publishes"], & &1["name"])
@@ -5336,8 +5340,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert "2" in Map.values(deployment["metadata"]["annotations"])
     end
 
-    # `lastAvailable` can lag a version whose pods run: what the proxy held stays while it fits.
-    test "keeps what it held while one version's pods run, when that fits", %{cluster: cluster} do
+    # `lastAvailable` can lag a version whose pods run, one that completed before a pass saw it: the
+    # proxy keeps what it held, which has that version's names.
+    test "keeps what it held while the pods run a version lastAvailable does not name", %{
+      cluster: cluster
+    } do
       v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
       run(:add, v1)
       rolled_out(cluster, "1", :complete)

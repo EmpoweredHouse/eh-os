@@ -210,7 +210,10 @@ defmodule Ehos.Operator.Rollout do
     |> put_or_delete("deployment", resource["spec"]["deployment"])
     |> then(fn status ->
       if match?({"Available", "True", _, _}, available) and match?({:spec, _}, source),
-        do: Map.put(status, "lastAvailable", resource["spec"]),
+        do:
+          status
+          |> Map.put("lastAvailable", resource["spec"])
+          |> Map.put("lastAvailableFrom", observation.made_from),
         else: status
     end)
   end

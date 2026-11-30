@@ -223,8 +223,9 @@ defmodule Ehos.Operator.BusProxy do
       else:
         {:error,
          "The bus proxy would hold the events of every version whose pods may run, " <>
-           "#{size} bytes of names, and it may hold #{@max_rights}. Deploy again once the pods " <>
-           "of earlier versions have stopped. The version in force keeps running."}
+           "#{size} bytes of names, and it may hold #{@max_rights}. The version in force keeps " <>
+           "running, and this one is applied once only the last available version's pods " <>
+           "run; if that does not come, deploy the version whose pods run again."}
   end
 
   @doc "Whether `held` names anything: a proxy holding nothing is not run."
