@@ -369,24 +369,29 @@ defmodule Ehos.Dev.Plugins do
   # takes; else of every enabled install on the machine, since which one a session loads then
   # `claude` does not say (`not_here/3`), with the scope of a new install for this checkout.
   defp installed_versions(installed, id, dir, checkout_scope) do
-    enabled =
-      for %{"id" => ^id, "version" => version} = entry <- installed,
-          entry["enabled"] != false,
-          is_binary(version),
-          do: entry
-
-    versions = fn entries -> entries |> Enum.map(& &1["version"]) |> Enum.uniq() end
+    enabled = for %{"id" => ^id} = entry <- installed, entry["enabled"] != false, do: entry
 
     case Enum.filter(enabled, &here?(&1, dir)) do
-      [] -> {:machine, versions.(enabled), checkout_scope}
-      here -> {:here, versions.(here), install_scope_of(here, checkout_scope)}
+      [] -> {:machine, versions(enabled), checkout_scope}
+      here -> {:here, here_versions(here), install_scope_of(here, checkout_scope)}
     end
+  end
+
+  defp versions(entries) do
+    for %{"version" => version} <- entries, is_binary(version), uniq: true, do: version
+  end
+
+  # An install here that reports no version leaves none to compare: the check refuses rather
+  # than take another checkout's.
+  defp here_versions(here) do
+    if Enum.all?(here, &is_binary(&1["version"])), do: versions(here), else: []
   end
 
   # The scope of the oldest install here, as `claude` names it; one it does not name plainly is
   # not printed, and the checkout's scope is.
   defp install_scope_of(here, checkout_scope) do
-    oldest = Enum.min_by(here, & &1["version"], fn a, b -> compare_versions(a, b) != :gt end)
+    oldest =
+      Enum.min_by(here, &to_string(&1["version"]), fn a, b -> compare_versions(a, b) != :gt end)
 
     case oldest["scope"] do
       scope when scope in ["user", "project", "local"] -> scope
