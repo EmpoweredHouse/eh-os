@@ -5505,6 +5505,28 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
     end
 
+    test "goes while a larger version is refused, once only a version with no events runs", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
+      run(:add, v1)
+      user = bus_user(cluster)["sub"]
+      plain = generation(2, @new, %{"lastAvailable" => v1["spec"]})
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      v3 =
+        publishing(
+          generation(3, @new, %{"lastAvailable" => plain["spec"], "lastAvailableFrom" => "2"}),
+          many_names()
+        )
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v3))
+      refute bus(cluster, "Deployment")
+      refute bus(cluster, "Secret")
+      assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
     # An operator before #2001 may have applied a version that is now refused: its pods run, so the
     # proxy keeps their names.
     test "keeps what it holds while the pods run the version now refused", %{cluster: cluster} do

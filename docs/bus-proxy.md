@@ -236,7 +236,8 @@ and the sizes. Publish or subscribe to fewer events, or give them shorter names,
 
 While the operator refuses a version, it keeps the proxy of the version in force. It issues the
 NATS user of that proxy again before the user expires. If only the pods of the last available
-version run, the user holds the names of that version. Otherwise, and if no version was available,
+version run, the user holds the names of that version. If that version does not publish or
+subscribe, the operator removes the proxy. Otherwise, and if no version was available,
 the user keeps the names that the proxy holds. The operator revokes the users
 that this proxy replaced. If the operator cannot keep the proxy, the deployment says why after the
 sizes. The operator does not change the data or end the database sessions of the application for

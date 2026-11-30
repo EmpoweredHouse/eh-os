@@ -229,15 +229,14 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # #2009: while a version is refused, the proxy of the one in force is applied again, so its user
   # is issued again before it expires and the users it replaced are revoked. It holds what the
   # version in force holds once only its pods run, so a refusal does not keep the names of a
-  # version whose pods are gone. A proxy with no configuration, or one that cannot be read,
-  # has nothing to keep: applying it would cut the running workload off.
+  # version whose pods are gone; where that version uses no events, the proxy goes. A proxy with
+  # no configuration, or one that cannot be read, has nothing to keep: applying it would cut the
+  # running workload off.
   defp kept({:ok, %{claims: %{}} = current}, conn, {resource, workload}, {events, environment})
        when is_map(environment) do
-    with {:ok, held} <- in_force(conn, {resource, workload}, current) do
-      if BusProxy.any?(held),
-        do: applied_proxy(conn, workload, {held, current}, events, environment),
-        else: :ok
-    end
+    conn
+    |> in_force({resource, workload}, current)
+    |> kept_as(conn, workload, {current, events, environment})
   end
 
   defp kept({:ok, %{claims: %{}}}, _conn, _applying, {_events, nil}),
@@ -245,6 +244,21 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   defp kept({:ok, _none_or_unreadable}, _conn, _applying, _events_environment), do: :ok
   defp kept(error, _conn, _applying, _events_environment), do: error
+
+  defp kept_as({:ok, :gone}, conn, workload, {_current, events, _environment}) do
+    case gone(conn, workload, events) do
+      {:ok, :ok} -> :ok
+      error -> error
+    end
+  end
+
+  defp kept_as({:ok, held}, conn, workload, {current, events, environment}) do
+    if BusProxy.any?(held),
+      do: applied_proxy(conn, workload, {held, current}, events, environment),
+      else: :ok
+  end
+
+  defp kept_as(error, _conn, _workload, _current_events_environment), do: error
 
   # What the proxy keeps for the version in force, the last available one; with none, what it holds.
   defp in_force(conn, {resource, workload}, current),
@@ -257,11 +271,15 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # the refused one included where an operator before #2001 applied it (`:settled`).
   defp in_force(spec, conn, {resource, workload}, current) do
     case rollout(conn, resource, workload, {:spec, spec}) do
-      {:ok, :steady} -> held(resource, [spec])
+      {:ok, :steady} -> resource |> held([spec]) |> steady()
       {:ok, _settled_or_rolling} -> {:ok, current.held}
       error -> error
     end
   end
+
+  # A version in force that uses no events, alone with its pods, needs no proxy.
+  defp steady({:ok, held}), do: if(BusProxy.any?(held), do: {:ok, held}, else: {:ok, :gone})
+  defp steady(error), do: error
 
   # The refusal is what the developer acts on, so `Ready` says it first, and then why the proxy
   # of the version in force is not renewed, which the next pass tries again.
