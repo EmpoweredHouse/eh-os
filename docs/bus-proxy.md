@@ -235,9 +235,11 @@ keeps running, and its proxy keeps what it holds. The deployment shows the reaso
 and the sizes. Publish or subscribe to fewer events, or give them shorter names, and deploy again.
 
 While the operator refuses a version, it keeps the proxy of the version in force. It issues the
-NATS user of that proxy again before the user expires, with the same names. It revokes the users
-that this proxy replaced. The operator does not change the data or end the database sessions of the
-application for a version that it refuses.
+NATS user of that proxy again before the user expires. The user holds the names of the last
+available version, and of each other version whose pods still run. The operator revokes the users
+that this proxy replaced. If the operator cannot keep the proxy, the deployment says why after the
+sizes. The operator does not change the data or end the database sessions of the application for
+a version that it refuses.
 
 During a rollout, the proxy holds the names of each version whose pods can run. If these hold more
 than 90 000 bytes, the operator does not apply the workload of the new version, and shows

@@ -189,6 +189,13 @@ Look for these on purpose; each one has already happened here.
   outside the installation, and the removal of such a deployment would have held its finalizer on
   a list that the operator has no right to make there.
 
+- A refusal in the operator's pass returns before the steps that keep the version in force alive,
+  and a keeper that runs anyway must not keep more than that version holds. #2009: a version
+  refused for too many events stopped the renewal of its proxy's NATS user, which expires after
+  30 days; the first fix renewed it from everything the proxy's Secret held, the names of a
+  version with no pod left included. For each early refusal, ask what a pass renews or revokes
+  after it, and from which spec.
+
 **TLS and the console's address**
 
 - TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.

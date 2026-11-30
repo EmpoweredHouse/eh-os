@@ -16,8 +16,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   What the proxy is to hold is read, and the versions whose pods may run together checked against
   what NATS takes, before the deployment's data or sessions are touched (`planned/6`); it is
   applied after them (`bus_proxy/2`). While a version is refused for holding too much, the proxy of
-  the one in force is applied again from what it holds, so its user is renewed and the users it
-  replaced are revoked.
+  the one in force is applied again from what that version holds, so its user is renewed and the
+  users it replaced are revoked.
 
   Where the installation runs no events, nothing is read or written in `ehos-bus`, which then has no
   Role of the operator's: a deployment that publishes or subscribes is applied without a proxy, and
@@ -51,6 +51,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
             | {:gone, Workload.t(), events()}
             | {:proxy, Workload.t(), {BusProxy.held(), current()}, events(), map()}
 
+  # `current` holds the proxy's user, its seed included, as the private steps before #2009 did: a
+  # clause of `bus_proxy/2` takes each shape of the plan, so no error prints it.
   @typep events :: {Environment.t(), Ehos.Operator.Nats.Settings.t()}
   @typep current :: :none | map()
 
@@ -98,18 +100,19 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   @doc """
   `:ok`, or `{:error, "EventsTooMany", message}` where `resource`'s spec alone holds more than one
   version of a bus proxy may (#2001), in an installation that runs events: checked before anything
-  of the deployment is done, so a refused version touches nothing of the one in force. Its proxy,
-  `workload`'s, is kept from what it holds meanwhile, in the environment `environment`. Without
+  of the deployment is done, so a refused version changes nothing of the one in force but its
+  proxy, `workload`'s, in the environment `environment`: that proxy is applied again from what the
+  version in force holds, so its user is renewed. A failure of that is said in the refusal. Without
   events the deployment is applied with no proxy, as `bus_proxy/2` says.
   """
   @spec version_fits(K8s.Conn.t(), map(), Workload.t(), Environment.t(), map() | nil) ::
           :ok | Objects.error()
-  def version_fits(conn, %{"spec" => spec}, workload, settings, environment) do
+  def version_fits(conn, %{"spec" => spec} = resource, workload, settings, environment) do
     with {_settings, _nats} = events <- events(settings),
          {:error, message} <- BusProxy.version_fits(spec["application"], spec) do
       conn
       |> current_user(workload, @reason)
-      |> kept(conn, workload, {events, environment})
+      |> kept(conn, {resource, workload}, {events, environment})
       |> refused(workload, message)
     else
       _fits_or_no_events -> :ok
@@ -187,17 +190,17 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # applied spec uses no events.
   defp planned_with(
          conn,
-         {_resource, workload, _source} = applying,
+         {resource, workload, _source} = applying,
          {held, current},
          events,
          environment
        ) do
     with {:ok, held} <- narrowed(conn, applying, held, current),
-         do: narrowed_plan(conn, workload, {held, current}, events, environment)
+         do: narrowed_plan(conn, {resource, workload}, {held, current}, events, environment)
   end
 
   # Narrowed to a spec that uses no events, as a stalled one's put back: the proxy goes.
-  defp narrowed_plan(conn, workload, {held, current}, events, environment) do
+  defp narrowed_plan(conn, {resource, workload}, {held, current}, events, environment) do
     cond do
       not BusProxy.any?(held) ->
         {:ok, {:gone, workload, events}}
@@ -206,58 +209,72 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
-        fitting(conn, workload, {held, current}, {events, environment})
+        fitting(conn, {resource, workload}, {held, current}, {events, environment})
     end
   end
 
   # What the proxy holds while a rollout runs, the union of the versions whose pods may run.
-  defp fitting(conn, workload, {held, current}, {events, environment}) do
+  defp fitting(conn, {resource, workload}, {held, current}, {events, environment}) do
     case BusProxy.fits(held) do
       :ok ->
         {:ok, {:proxy, workload, {held, current}, events, environment}}
 
       {:error, message} ->
         {:ok, current}
-        |> kept(conn, workload, {events, environment})
+        |> kept(conn, {resource, workload}, {events, environment})
         |> refused(workload, message)
     end
   end
 
-  # #2009: while a version is refused, the proxy of the one in force is applied again from what it
-  # holds, so its user is issued again before it expires and the users it replaced are revoked. A
-  # proxy with no configuration, or one that cannot be read, holds nothing to keep: applying that
-  # would cut the running workload off.
-  defp kept({:ok, %{claims: %{}, held: held} = current}, conn, workload, {events, environment})
+  # #2009: while a version is refused, the proxy of the one in force is applied again, so its user
+  # is issued again before it expires and the users it replaced are revoked. It holds what the
+  # version in force holds, narrowed as `narrowed/4` narrows, so a refusal does not keep the names
+  # of a version whose pods are gone. A proxy with no configuration, or one that cannot be read,
+  # has nothing to keep: applying it would cut the running workload off.
+  defp kept({:ok, %{claims: %{}} = current}, conn, {resource, workload}, {events, environment})
        when is_map(environment) do
-    if BusProxy.any?(held),
-      do: applied_proxy(conn, workload, {held, current}, events, environment),
-      else: :ok
+    with {:ok, held} <- in_force(conn, {resource, workload}, current) do
+      if BusProxy.any?(held),
+        do: applied_proxy(conn, workload, {held, current}, events, environment),
+        else: :ok
+    end
   end
 
-  defp kept({:ok, _none_or_unreadable}, _conn, _workload, _events_environment), do: :ok
-  defp kept(error, _conn, _workload, _events_environment), do: error
+  defp kept({:ok, %{claims: %{}}}, _conn, _applying, {_events, nil}),
+    do: {:error, @reason, "The environment's EhosEnvironment is not found."}
 
-  # The refusal is what the developer acts on, so `Ready` says it; the next pass keeps the proxy
-  # again.
+  defp kept({:ok, _none_or_unreadable}, _conn, _applying, _events_environment), do: :ok
+  defp kept(error, _conn, _applying, _events_environment), do: error
+
+  # What the proxy holds for the version in force, the last available one; with none, what it holds.
+  defp in_force(conn, {resource, workload}, current) do
+    case last_available(resource) do
+      nil ->
+        {:ok, current.held}
+
+      spec ->
+        with {:ok, held} <- held(resource, [spec]),
+             do: narrowed(conn, {resource, workload, {:spec, spec}}, held, current)
+    end
+  end
+
+  # The refusal is what the developer acts on, so `Ready` says it first, and then why the proxy
+  # of the version in force is not renewed, which the next pass tries again.
   defp refused(:ok, _workload, message), do: {:error, @too_many, message}
 
   defp refused({:full, message}, workload, refusal) do
     Logger.warning(
       "The bus proxy of #{workload.application} in #{workload.environment}, kept while a " <>
-        "version is refused, holds its new user, but a user it replaced still works: #{message}"
+        "version is refused, holds its user, but a user it replaced still works: #{message}"
     )
 
     {:error, @too_many, refusal}
   end
 
-  defp refused({:error, _reason, message}, workload, refusal) do
-    Logger.warning(
-      "The bus proxy of #{workload.application} in #{workload.environment} is not kept while a " <>
-        "version is refused: #{message}"
-    )
-
-    {:error, @too_many, refusal}
-  end
+  defp refused({:error, _reason, message}, _workload, refusal),
+    do:
+      {:error, @too_many,
+       refusal <> " The bus proxy of the version in force is not renewed: " <> message}
 
   defp proxy_outcome(:ok), do: {:ok, :ok}
 

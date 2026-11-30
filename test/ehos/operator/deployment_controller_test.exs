@@ -5448,6 +5448,50 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert_received {:revoked, [%{"user" => ^aged}]}
     end
 
+    # #2009: a refusal can last, so the user renewed meanwhile holds the version in force's names,
+    # not those of a version whose pods are gone.
+    test "narrows to the version in force while a larger one is refused", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+
+      {:ok, wide} =
+        BusProxy.held("ledger", [
+          v1["spec"],
+          %{"publishes" => [%{"name" => @closed, "fields" => []}]}
+        ])
+
+      held_by_proxy(cluster, wide)
+
+      v2 =
+        publishing(
+          generation(2, @new, %{"lastAvailable" => v1["spec"], "lastAvailableFrom" => "1"}),
+          many_names()
+        )
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+      assert bus_config(cluster)["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
+    end
+
+    test "says in the refusal when the proxy of the version in force cannot be kept", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      remove(cluster, "Secret", "ehos-system", "ehos-nats-keys")
+
+      v2 = publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), many_names())
+
+      assert %{"status" => "False", "reason" => "EventsTooMany", "message" => message} =
+               ready(run(:modify, v2))
+
+      assert message =~ "one version may take"
+      assert message =~ "The bus proxy of the version in force is not renewed:"
+      assert message =~ "ehos-nats-keys"
+    end
+
     test "refuses a union that overflows before it touches the data or ends a session", %{
       cluster: cluster
     } do
