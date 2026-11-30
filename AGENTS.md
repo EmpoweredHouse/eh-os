@@ -62,7 +62,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
   skill, its plugin did not load (`.claude/settings.json` enables it) or Claude Code holds an older
   version. `/reload-plugins` or a restart takes the pinned one. In a worktree, the plugin may need
   an install of its own: `CONTRIBUTING.md`, "Versions and releases", has the commands. Tell the
-  user, and in a run with no user, stop and report the missing skill, rather than doing its work
+  user. In a run with no user, stop and report the missing skill. Do not do the work of the skill
   from memory. When another skill names a skill as optional, do that skill's work without it, as
   the other skill says, and say so in the pull request.
 - Merge your own pull request once its checks pass; wait for Cluster only when the change touches
