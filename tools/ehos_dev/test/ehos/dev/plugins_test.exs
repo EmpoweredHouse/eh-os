@@ -123,7 +123,7 @@ defmodule Ehos.Dev.PluginsTest do
               "This machine does not have the marketplace ehos-tools, which this repository pins " <>
                 "at ehos-dev-v0.12.0. To add it:\n\n" <>
                 "1. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-                "2. In this checkout, run #{@install}.\n" <>
+                "2. At the top of this checkout, run #{@install}.\n" <>
                 "3. Restart Claude Code."}
   end
 
@@ -149,7 +149,7 @@ defmodule Ehos.Dev.PluginsTest do
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:error,
               "This machine has version 0.11.0 of ehos-dev@ehos-tools, and this repository pins " <>
-                "0.12.0. In this checkout, run " <>
+                "0.12.0. At the top of this checkout, run " <>
                 "`claude plugin install ehos-dev@ehos-tools --scope project`, then restart " <>
                 "Claude Code."}
   end
@@ -168,12 +168,37 @@ defmodule Ehos.Dev.PluginsTest do
     assert Plugins.check(dir, runner: CommandRunnerMock) ==
              {:ok,
               [
-                "This checkout has no install of ehos-dev@ehos-tools of its own, which this " <>
-                  "repository enables. If its sessions do not know the skills of " <>
-                  "ehos-dev@ehos-tools, run " <>
-                  "`claude plugin install ehos-dev@ehos-tools --scope project` in this checkout, " <>
-                  "then run `/reload-plugins` in Claude Code."
+                "This repository enables ehos-dev@ehos-tools, and this checkout has no install " <>
+                  "of it. If a session here does not know the skills of ehos-dev@ehos-tools, run " <>
+                  "`claude plugin install ehos-dev@ehos-tools --scope project` at the top of " <>
+                  "this checkout. Then run `/reload-plugins`, or restart Claude Code."
               ]}
+  end
+
+  test "counts no disabled install as one for this checkout", %{tmp_dir: dir} do
+    write_settings!(dir, @settings)
+    mock_marketplaces([@held])
+
+    mock_plugins(
+      Enum.map(installed(dir, "0.12.0"), fn
+        %{"id" => "ehos-dev@ehos-tools"} = entry -> Map.put(entry, "enabled", false)
+        entry -> entry
+      end)
+    )
+
+    assert {:ok, [note]} = Plugins.check(dir, runner: CommandRunnerMock)
+    assert note =~ "This repository enables ehos-dev@ehos-tools, and this checkout has no install"
+  end
+
+  test "compares the version of the install for this checkout, not of another's", %{
+    tmp_dir: dir
+  } do
+    write_settings!(dir, @settings)
+    mock_marketplaces([@held])
+    mock_plugins(installed(dir, "0.11.0") ++ installed(Path.join(dir, "main"), "0.12.0"))
+
+    assert {:error, "This machine has version 0.11.0 of ehos-dev@ehos-tools" <> _rest} =
+             Plugins.check(dir, runner: CommandRunnerMock)
   end
 
   test "gives a worktree the install of its own with --scope local", %{tmp_dir: dir} do
@@ -186,12 +211,18 @@ defmodule Ehos.Dev.PluginsTest do
     assert diagram_design =~ "`claude plugin install diagram-design@ehos-tools --scope local`"
     assert ehos_dev =~ "`claude plugin install ehos-dev@ehos-tools --scope local`"
 
+    mock_marketplaces([@held])
+
+    mock_plugins(Enum.map(installed(dir, "0.12.0"), &Map.put(&1, "scope", "local")))
+
+    assert Plugins.check(dir, runner: CommandRunnerMock) == {:ok, []}
+
     mock_marketplaces([])
 
     assert {:error, message} = Plugins.check(dir, runner: CommandRunnerMock)
 
     assert message =~
-             "2. In this checkout, run " <>
+             "2. At the top of this checkout, run " <>
                "`claude plugin install diagram-design@ehos-tools --scope local` and " <>
                "`claude plugin install ehos-dev@ehos-tools --scope local`.\n"
   end
@@ -338,7 +369,7 @@ defmodule Ehos.Dev.PluginsTest do
       "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
       "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
       "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-      "3. In this checkout, run #{@install}.\n" <>
+      "3. At the top of this checkout, run #{@install}.\n" <>
       "4. Restart Claude Code."
   end
 

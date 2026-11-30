@@ -249,7 +249,7 @@ defmodule Ehos.Dev.ReviewTest do
       "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
       "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
       "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-      "3. In this checkout, run `claude plugin install ehos-dev@ehos-tools --scope project`.\n" <>
+      "3. At the top of this checkout, run `claude plugin install ehos-dev@ehos-tools --scope project`.\n" <>
       "4. Restart Claude Code."
   end
 
