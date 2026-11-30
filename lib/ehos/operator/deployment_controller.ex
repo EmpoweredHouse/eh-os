@@ -115,12 +115,13 @@ defmodule Ehos.Operator.DeploymentController do
              Target.environment(axn.conn, workload.environment, settings, object),
            {:ok, workload} <- Target.typed(workload, object),
            {workload, refusal} = Workload.servable(workload, settings),
-           :ok <- events_fit(axn, settings),
-           {:ok, axn} <- data(axn, workload.binding, settings),
+           :ok <- events_fit(axn, workload, settings, object),
            {:ok, axn, source} <- rollout(axn, workload),
-           {:ok, axn} <- sessions_first(axn, workload.binding, settings),
            {:ok, applied, source} <- source_workload(axn, workload, source, object),
-           {:ok, bus_refusal} <- bus_proxy(axn, applied, settings, source, object),
+           {:ok, plan} <- bus_planned(axn, applied, settings, source, object),
+           {:ok, axn} <- data(axn, workload.binding, settings),
+           {:ok, axn} <- sessions_first(axn, workload.binding, settings),
+           {:ok, bus_refusal} <- bus_proxy(axn, plan),
            {:ok, client_key, move} <-
              applied_workload(axn, applied, settings, source, namespace_uid) do
         axn =
@@ -173,17 +174,27 @@ defmodule Ehos.Operator.DeploymentController do
   defp first_refusal(refusal, _later), do: refusal
 
   # #2001: a version that holds more events than its bus proxy may is refused before its data or
-  # sessions are touched; `Ready` alone says so.
-  defp events_fit(axn, settings) do
-    case Bus.version_fits(axn.resource, settings) do
+  # sessions are touched; `Ready` alone says so. #2009: the proxy of the version in force is kept,
+  # or removed where that version uses no events.
+  defp events_fit(axn, workload, settings, object) do
+    case Bus.version_fits(axn.conn, axn.resource, workload, settings, object) do
       :ok -> :ok
       {:error, reason, message} -> {:error, axn, reason, message}
     end
   end
 
+  # D-206, #2009: what the bus proxy is to hold is read, and the versions whose pods may run
+  # together checked, before the data or sessions are touched; it is applied after them.
+  defp bus_planned(axn, workload, settings, source, object) do
+    case Bus.planned(axn.conn, axn.resource, workload, settings, source, object) do
+      {:ok, plan} -> {:ok, plan}
+      {:error, reason, message} -> {:error, axn, reason, message}
+    end
+  end
+
   # D-206: the bus proxy, widened to what the applied spec publishes, before its pods start.
-  defp bus_proxy(axn, workload, settings, source, object) do
-    case Bus.bus_proxy(axn.conn, axn.resource, workload, settings, source, object) do
+  defp bus_proxy(axn, plan) do
+    case Bus.bus_proxy(axn.conn, plan) do
       {:ok, refusal} -> {:ok, refusal}
       {:error, reason, message} -> {:error, axn, reason, message}
     end

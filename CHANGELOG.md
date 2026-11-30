@@ -53,6 +53,10 @@ GitHub (`docs/releases.md`).
   is not applied: its deployment says `EventsTooMany`, with the sizes, and the version in force
   keeps running. One version may hold 22 500 bytes of names, and the versions whose pods run
   together during a rollout 90 000, which fits what NATS takes (#2001).
+- While the operator refuses a version with `EventsTooMany`, the bus proxy of the version in force
+  keeps working: the operator issues its NATS user again before the user expires after 30 days, and
+  revokes the users it replaced. A version refused because the versions of a rollout hold too many
+  names no longer changes the data or ends the database sessions of the version in force (#2009).
 
 ## [0.33.0] - 2026-11-28
 
