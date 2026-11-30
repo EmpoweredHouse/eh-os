@@ -1862,13 +1862,16 @@ resource in another compartment on Oracle Cloud. The audit log of step 2 of
 [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) shows them.
 
 If the refusal names two networks or two servers `ehos-<installation>`, an `up` from an old copy
-made the second. Keep the server whose public address the domain of the installation resolves to,
-and whose boot disk is older. Check both in the console of the provider before you delete the other
-server and its network. You cannot undo a deletion.
+can have made the second. Keep the server whose public address the domain of the installation
+resolves to, and whose boot disk is older, with its network.
 
-For each other resource that `adopt` names, find who made it and what uses it, in the audit log and
-in the console. Remove it only if nothing else needs it, then run `adopt` again. If it must stay,
-get in by hand as [If adopt refuses](#if-adopt-refuses) says.
+Before you remove any resource that `adopt` names, find who made it and what uses it, in the audit
+log and in the console. You cannot undo a deletion.
+
+- If `adopt` names two resources of one kind, such as two internet gateways, keep the one that the
+  server uses, such as the gateway that its route table names. Remove only the other.
+- Remove a resource only if nothing else needs it. Then run `adopt` again.
+- If a resource must stay, get in by hand as [If adopt refuses](#if-adopt-refuses) says.
 
 `adopt` then plans with the new state. If the plan makes, removes or replaces a resource, `adopt`
 refuses. The server can then be from an older release of EHOS than the newest. Run `adopt` again
