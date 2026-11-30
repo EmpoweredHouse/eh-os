@@ -33,7 +33,7 @@ defmodule Ehos.Operator.BusProxy do
   # NATS holds a client's CONNECT, which carries its user's JWT, to the control line's limit, which
   # the chart's server sets (deploy/charts/ehos/templates/events-nats.yaml, #2001). A user's rights
   # may take 90 000 bytes of names, which the JWT's encoding and the rest of CONNECT keep under it;
-  # one version a quarter, so a rollout's union of up to four versions fits.
+  # one version a quarter, so the versions whose pods run together during a rollout fit.
   @max_control_line 131_072
   @max_rights 90_000
   @max_version_rights div(@max_rights, 4)
@@ -189,23 +189,25 @@ defmodule Ehos.Operator.BusProxy do
 
   @doc """
   `:ok` when `spec`, one version of `application`'s `EhosDeployment`, holds no more rights than one
-  version may, a quarter of a proxy's; `{:error, message}` otherwise, or for a name `held/2`
-  refuses.
+  version may, a quarter of a proxy's; `{:error, message}` otherwise. A name `held/2` refuses is
+  left to it, and counts as nothing here.
   """
   @spec version_fits(String.t(), map()) :: :ok | {:error, String.t()}
   def version_fits(application, spec) do
-    with {:ok, held} <- held(application, [spec]) do
-      size = rights_size(held)
+    size =
+      case held(application, [spec]) do
+        {:ok, held} -> rights_size(held)
+        {:error, _message} -> 0
+      end
 
-      if size <= @max_version_rights,
-        do: :ok,
-        else:
-          {:error,
-           "This version publishes and subscribes to more events than its bus proxy can hold: " <>
-             "their names take #{size} bytes, and one version may take #{@max_version_rights}. " <>
-             "Publish or subscribe to fewer events, or give them shorter names, and deploy " <>
-             "again. The version in force keeps running."}
-    end
+    if size <= @max_version_rights,
+      do: :ok,
+      else:
+        {:error,
+         "This version publishes and subscribes to more events than its bus proxy can hold: " <>
+           "their names take #{size} bytes, and one version may take #{@max_version_rights}. " <>
+           "Publish or subscribe to fewer events, or give them shorter names, and deploy " <>
+           "again. The version in force keeps running."}
   end
 
   @doc """

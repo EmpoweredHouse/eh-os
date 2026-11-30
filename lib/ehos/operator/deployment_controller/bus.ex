@@ -51,9 +51,24 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         ) ::
           {:ok, Objects.result()} | Objects.error()
   def bus_proxy(conn, resource, workload, settings, source, environment) do
-    with {:ok, held} <- held(resource, specs(resource, source)),
-         :ok <- version_fits(resource) do
+    with {:ok, held} <- held(resource, specs(resource, source)) do
       placed(conn, {resource, workload, source}, held, events(settings), environment)
+    end
+  end
+
+  @doc """
+  `:ok`, or `{:error, "EventsTooMany", message}` where `resource`'s spec alone holds more than one
+  version of a bus proxy may (#2001), in an installation that runs events: checked before anything
+  of the deployment is done, so a refused version touches nothing of the one in force. Without
+  events the deployment is applied with no proxy, as `bus_proxy/6` says.
+  """
+  @spec version_fits(map(), Environment.t()) :: :ok | {:error, String.t(), String.t()}
+  def version_fits(%{"spec" => spec}, settings) do
+    with {_settings, _nats} <- events(settings),
+         {:error, message} <- BusProxy.version_fits(spec["application"], spec) do
+      {:error, @too_many, message}
+    else
+      _fits_or_no_events -> :ok
     end
   end
 
@@ -106,15 +121,6 @@ defmodule Ehos.Operator.DeploymentController.Bus do
     case BusProxy.held(resource["spec"]["application"], specs) do
       {:ok, held} -> {:ok, held}
       {:error, message} -> {:error, @reason, message}
-    end
-  end
-
-  # The spec being applied, refused before its pods start where it alone holds more than a version
-  # may; the versions before it were held to the same.
-  defp version_fits(%{"spec" => spec}) do
-    case BusProxy.version_fits(spec["application"], spec) do
-      :ok -> :ok
-      {:error, message} -> {:error, @too_many, message}
     end
   end
 
@@ -203,10 +209,13 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # Once the pods that may run are the applied spec's alone, the proxy holds that spec's alone.
   # Until then it holds what it held too: a spec whose pods still run may no longer be the last
   # available one, which moves once the new pods serve, before the old ones have stopped.
+  # Pods of one version alone, none of them the applied spec's yet: they are the last available
+  # one's, which `held` holds, so what the proxy held for versions with no pod left goes (#2001).
   defp narrowed(conn, {resource, workload, source}, held, current) do
-    case settled(conn, resource, workload, source) do
-      {:ok, true} -> held(resource, [applied_spec(resource, source)])
-      {:ok, false} -> {:ok, BusProxy.union(held, holding(current))}
+    case rollout(conn, resource, workload, source) do
+      {:ok, :settled} -> held(resource, [applied_spec(resource, source)])
+      {:ok, :steady} -> {:ok, held}
+      {:ok, :rolling} -> {:ok, BusProxy.union(held, holding(current))}
       error -> error
     end
   end
@@ -214,9 +223,10 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp holding(%{held: held}), do: held
   defp holding(_none_or_unreadable), do: %{publishes: [], consumers: []}
 
-  # The Deployment made from the applied spec is complete, with no other pod left, a terminating
-  # one included. A pod that ended stays listed until it is collected, and runs nothing.
-  defp settled(conn, resource, workload, source) do
+  # `:settled` when the Deployment made from the applied spec is complete, with no other pod left, a
+  # terminating one included; `:steady` when it is so for the version it is made from, another;
+  # `:rolling` otherwise. A pod that ended stays listed until it is collected, and runs nothing.
+  defp rollout(conn, resource, workload, source) do
     with {:ok, current} <- read(deployment(conn, workload)),
          {:ok, pods} <-
            read(
@@ -231,12 +241,17 @@ defmodule Ehos.Operator.DeploymentController.Bus do
       running = Enum.reject(pods, &(get_in(&1, ["status", "phase"]) in @terminal))
       observation = Rollout.observe(current, running)
 
-      {:ok,
-       observation.made_from == Rollout.made_for(resource, source) and observation.complete? and
-         length(running) == observation.wanted and
-         not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))}
+      steady =
+        observation.complete? and length(running) == observation.wanted and
+          not Enum.any?(running, &is_map_key(&1["metadata"], "deletionTimestamp"))
+
+      {:ok, rollout_state(steady, observation.made_from == Rollout.made_for(resource, source))}
     end
   end
+
+  defp rollout_state(true, true), do: :settled
+  defp rollout_state(true, false), do: :steady
+  defp rollout_state(false, _applied), do: :rolling
 
   defp read({:ok, found}), do: {:ok, found}
   defp read({:error, error}), do: {:error, @reason, describe(error)}
