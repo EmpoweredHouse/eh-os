@@ -92,12 +92,22 @@ defmodule Ehos.ClusterBusSuite do
 
   # terminate/2 does not run when init/1 fails, so a forward started before one that fails is
   # ended here.
-  defp forwarded(sides, state) do
-    Enum.reduce(sides, state, &forward/2)
+  defp forwarded(sides, state), do: Enum.reduce(sides, state, &forward_or_stop/2)
+
+  # `state` holds every forward started before this one, which a failure ends.
+  defp forward_or_stop(side, state) do
+    forward(side, state)
   rescue
     error ->
-      Enum.each(Map.values(state.forwards), state.stop_forward)
+      _ = stop_open(state)
       reraise error, __STACKTRACE__
+  end
+
+  # Only a forward whose kubectl still runs: an exited one's process id may be another's by now.
+  defp stop_open(state) do
+    for {port, _os_pid} = forward <- Map.values(state.forwards),
+        Port.info(port),
+        do: state.stop_forward.(forward)
   end
 
   @impl GenServer
@@ -112,6 +122,13 @@ defmodule Ehos.ClusterBusSuite do
         pooled = Enum.at(pool(), map_size(names)) || raise "the suite used more than the pool"
         {:reply, pooled, put_in(state.names[name], pooled)}
     end
+  end
+
+  def handle_call({:suite_name, pooled}, _from, state) do
+    suite_name =
+      Enum.find_value(state.names, pooled, fn {name, held} -> held == pooled && name end)
+
+    {:reply, suite_name, state}
   end
 
   def handle_call({:granted, name, pooled}, _from, state) do
@@ -155,7 +172,10 @@ defmodule Ehos.ClusterBusSuite do
   def handle_info(_message, state), do: {:noreply, state}
 
   @impl GenServer
-  def terminate(_reason, state), do: Enum.each(Map.values(state.forwards), state.stop_forward)
+  def terminate(_reason, state) do
+    _ = stop_open(state)
+    :ok
+  end
 
   defp forward(side, state) do
     target = "service/#{Map.fetch!(state.targets, side)}"
@@ -182,9 +202,12 @@ defmodule Ehos.ClusterBusSuite do
     {url, bus} = GenServer.call(__MODULE__, {:url, :reader}, @call_timeout)
 
     children =
-      for suite_name <- names do
-        pooled = pooled(suite_name)
-        unpooled = fn message -> handler.(%{message | name: suite_name}) end
+      for asked <- names do
+        pooled = pooled(asked)
+
+        # Each pooled name becomes the suite's name that holds it, so the suite sees a message of a
+        # name it did not ask for under that name; one outside the pool keeps its own.
+        unpooled = fn message -> handler.(%{message | name: suite_name(message.name)}) end
 
         consumer = %{name: granted(name, pooled), names: [pooled], handler: unpooled}
         Supervisor.child_spec(EhosBus.consumer([url: url] ++ bus, consumer), id: pooled)
@@ -199,6 +222,9 @@ defmodule Ehos.ClusterBusSuite do
 
   defp pool, do: for(n <- 1..@names, do: "#{@publisher}.p#{n}.v1")
   defp consumers, do: for(slot <- @slots, do: "#{@reader}.#{slot}:inbox:pool")
+
+  # The suite's name that holds `pooled`, or `pooled` itself outside the pool.
+  defp suite_name(pooled), do: GenServer.call(__MODULE__, {:suite_name, pooled}, @call_timeout)
 
   # The pooled name of the suite's `name`, the same each time it is asked.
   defp pooled(name), do: GenServer.call(__MODULE__, {:pooled, name}, @call_timeout)
