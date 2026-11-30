@@ -882,8 +882,8 @@ defmodule Ehos.Dev.Cluster do
   registry. Returns its digest, by which the cluster pulls it as
   `<registry>:<port>/<name>@<digest>`.
 
-  Options: `:runner` and `:progress`, as for `up/1`, and `:build_args`, each `NAME=value` passed
-  as a `--build-arg`.
+  Options: `:runner` and `:progress`, as for `up/1`, `:build_args`, each `NAME=value` passed
+  as a `--build-arg`, and `:secrets`, each `{id, file}` passed as a build secret read from `file`.
   """
   @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()}
@@ -898,8 +898,13 @@ defmodule Ehos.Dev.Cluster do
 
     build_args = opts |> Keyword.get(:build_args, []) |> Enum.flat_map(&["--build-arg", &1])
 
+    secrets =
+      opts
+      |> Keyword.get(:secrets, [])
+      |> Enum.flat_map(fn {id, file} -> ["--secret", "id=#{id},src=#{file}"] end)
+
     with :ok <-
-           run(runner, "docker", ["build", "--tag", tag | build_args] ++ [context]) do
+           run(runner, "docker", ["build", "--tag", tag | build_args] ++ secrets ++ [context]) do
       progress.({:step, "Pushing it to the cluster's registry"})
       pushed_digest(runner, tag)
     end

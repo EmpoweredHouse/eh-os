@@ -1,0 +1,347 @@
+defmodule Ehos.ClusterEvents do
+  @moduledoc """
+  Three applications made from the template, as Stage 17's closing test deploys and calls them
+  (test/cluster/events_closing_test.exs, #2016).
+
+  `build!/1` makes each with `ehosctl init`, the release eh-os pins (`Ehos.Ehosctl`), as a
+  developer does: `events-a` publishes the template's `events-a.entry_recorded.v1`, with
+  `idempotent_on: [:entry_id]` added, so a subscriber's inbox knows an entry published again under
+  a new id; `events-b` and `events-c` each get a contract that subscribes to it
+  (test/support/cluster/events/sightings.ex.eex). It writes each one's manifest with
+  `mix ehos_contract.manifest`, builds its image from the generated `Dockerfile` and pushes it to the
+  cluster's registry. `events-c`'s manifest is given without its subscription, so its code asks for
+  the event and its version in force is granted none.
+
+  `deploy!/1` deploys the three to `production` through the governance plane
+  (test/support/cluster/events.exs), each by a candidate and an approved promotion, and waits until
+  each workload runs its image. The rest calls `events-a` at its address, publishes through its bus
+  proxy, reads an application's inbox in its schema, and resets `events-a`'s relay.
+
+  Nothing here prints a credential: a failure message reaches CI's log.
+  """
+
+  use Boundary, top_level?: true, check: [out: false]
+
+  import Ehos.ClusterCase
+  import ExUnit.Assertions, only: [flunk: 1]
+
+  alias Ehos.Dev.Cluster
+  alias Ehos.Operator.BusProxy
+
+  @script "test/support/cluster/events.exs"
+  @sightings "test/support/cluster/events/sightings.ex.eex"
+
+  @publisher "events-a"
+  @granted "events-b"
+  @refused "events-c"
+  @applications [@publisher, @granted, @refused]
+
+  @environment "production"
+  @env_namespace "ehos-env-production"
+
+  # The name a contract of the publisher relays its entries under, which a person resets.
+  @relay "events-a.entries:relay:entry_recorded"
+  # Each subscriber's engine consumer, as its manifest names it.
+  @inbox "sightings:inbox:entry_seen"
+
+  @doc "The application that publishes."
+  @spec publisher() :: String.t()
+  def publisher, do: @publisher
+
+  @doc "The application whose subscription is granted."
+  @spec granted() :: String.t()
+  def granted, do: @granted
+
+  @doc "The application whose code subscribes and whose version in force is granted nothing."
+  @spec refused() :: String.t()
+  def refused, do: @refused
+
+  @doc "The environment the three are deployed to."
+  @spec environment() :: String.t()
+  def environment, do: @environment
+
+  @doc "The ephemeral environment the publisher's candidate runs in (D-105)."
+  @spec candidate_environment() :: String.t()
+  def candidate_environment, do: @publisher <> "-candidate"
+
+  @doc "The name the publisher publishes its entries under."
+  @spec recorded() :: String.t()
+  def recorded, do: @publisher <> ".entry_recorded.v1"
+
+  @doc "The name the publisher publishes a flagged entry under, which nobody subscribes to."
+  @spec flagged() :: String.t()
+  def flagged, do: @publisher <> ".entry_flagged.v1"
+
+  @doc """
+  Makes, builds and pushes the three applications in `dir`. Answers each application's name with
+  its image, by digest as the cluster pulls it, and its manifest, decoded.
+  """
+  @spec build!(Path.t()) :: %{String.t() => %{image: String.t(), manifest: map()}}
+  def build!(dir) do
+    terminal = Ehos.Ehosctl.terminal!(dir, "developer", Ehos.Ehosctl.binary!())
+    terminal = %{terminal | env: terminal.env ++ project_env()}
+    cluster = cluster()
+    secret = Path.join(dir, "github_token")
+    # The template's Dockerfile mounts a build secret, which public repositories do not need.
+    File.write!(secret, "unused")
+
+    Map.new(@applications, fn name ->
+      otp = String.replace(name, "-", "_")
+      project = Path.join(terminal.dir, otp)
+
+      case Ehos.Ehosctl.run(terminal, ["init", otp]) do
+        {0, _output} -> :ok
+        {status, output} -> flunk("ehosctl init #{otp} exited #{status}:\n#{tail(output)}")
+      end
+
+      changed!(name, project)
+      manifest = manifest!(name, project)
+
+      digest =
+        case Cluster.build_and_push(cluster, name, project,
+               secrets: [{"github_token", secret}],
+               progress: fn _event -> :ok end
+             ) do
+          {:ok, digest} -> digest
+          {:error, reason} -> flunk("#{name}'s image was not built and pushed:\n#{tail(reason)}")
+        end
+
+      {name,
+       %{
+         image: "#{cluster.registry}:#{cluster.registry_port}/#{name}@#{digest}",
+         manifest: manifest
+       }}
+    end)
+  end
+
+  # The generated project's own toolchain and Mix environment, not the test run's.
+  defp project_env do
+    [
+      {"MIX_ENV", nil},
+      {"MIX_TEST_PARTITION", nil},
+      {"MIX_BUILD_PATH", nil},
+      {"MIX_DEPS_PATH", nil}
+    ]
+  end
+
+  defp changed!(@publisher, project) do
+    path = Path.join(project, "lib/events_a/contracts/entries.ex")
+    source = File.read!(path)
+
+    published =
+      ~r/(publish\(?:entry_recorded,\s*from: :recorded,\s*fields: \[:entry_id, :amount\])/
+
+    if not Regex.match?(published, source),
+      do: flunk("#{path} no longer publishes :entry_recorded as the test expects")
+
+    File.write!(path, Regex.replace(published, source, "\\1,\n    idempotent_on: [:entry_id]"))
+  end
+
+  defp changed!(name, project) do
+    otp = String.replace(name, "-", "_")
+    module = Macro.camelize(otp)
+
+    File.write!(
+      Path.join(project, "lib/#{otp}/contracts/sightings.ex"),
+      EEx.eval_file(@sightings, assigns: [module: module, name: name])
+    )
+  end
+
+  defp manifest!(name, project) do
+    path = Path.join(project, "ehos.manifest.json")
+
+    case System.cmd("mise", ["exec", "--", "mix", "ehos_contract.manifest", "--output", path],
+           cd: project,
+           env: project_env(),
+           stderr_to_stdout: true
+         ) do
+      {_output, 0} ->
+        :ok
+
+      {output, status} ->
+        flunk("#{name}'s manifest was not written (#{status}):\n#{tail(output)}")
+    end
+
+    manifest = path |> File.read!() |> Jason.decode!()
+
+    # D-41: what is in force grants; `events-c`'s version in force asks for nothing.
+    if name == @refused,
+      do: Map.update!(manifest, "needs", &Map.delete(&1, "subscribes")),
+      else: manifest
+  end
+
+  defp tail(output),
+    do: output |> String.split("\n") |> Enum.take(-40) |> Enum.join("\n")
+
+  @doc """
+  Deploys `built` to production, then waits until each workload runs its image and each proxy is
+  ready.
+  """
+  @spec deploy!(%{String.t() => %{image: String.t(), manifest: map()}}) :: [map()]
+  def deploy!(built) do
+    applications =
+      for name <- @applications do
+        %{image: image, manifest: manifest} = Map.fetch!(built, name)
+        %{"image" => image, "manifest" => Jason.encode!(manifest)}
+      end
+
+    deployed = governance_eval!(@script, "EVENTS", action: "deploy", applications: applications)
+
+    for name <- @applications do
+      _ready =
+        kubectl!([
+          "-n",
+          @env_namespace,
+          "rollout",
+          "status",
+          "deployment/#{name}",
+          "--timeout=6m"
+        ])
+
+      _ready =
+        kubectl!([
+          "-n",
+          BusProxy.namespace(),
+          "rollout",
+          "status",
+          "deployment/#{proxy(name)}",
+          "--timeout=3m"
+        ])
+    end
+
+    deployed
+  end
+
+  @doc "The Service and Deployment name of `application`'s bus proxy in `environment`."
+  @spec proxy(String.t(), String.t()) :: String.t()
+  def proxy(application, environment \\ @environment),
+    do: BusProxy.name(%{application: application, environment: environment})
+
+  @doc """
+  A clerk's credential for the publisher in each of `environments`, issued now: it lives ten
+  minutes (D-33).
+  """
+  @spec credentials([String.t()]) :: %{String.t() => String.t()}
+  def credentials(environments) do
+    governance_eval!(@script, "EVENTS",
+      action: "credentials",
+      application: @publisher,
+      environments: environments,
+      run: System.system_time(:millisecond)
+    )
+  end
+
+  @doc """
+  Records a new entry at the publisher's address in `environment` with `token`. Answers its
+  `entry_id`; fails the test unless the publisher decided it.
+  """
+  @spec record_entry!(String.t(), String.t()) :: String.t()
+  def record_entry!(token, environment \\ @environment) do
+    entry = Ecto.UUID.generate()
+    host = "#{@publisher}.#{environment}.ehos.localhost"
+
+    case Ehos.FirstDeployment.command(
+           token,
+           "#{@publisher}.record_entry",
+           %{entry_id: entry, amount: 7},
+           host
+         ) do
+      {200, _decided} -> entry
+      {status, body} -> flunk("#{host} answered #{status} to record_entry: #{inspect(body)}")
+    end
+  end
+
+  @doc """
+  Publishes `messages` through the publisher's bus proxy in production, as its adapter does
+  (docs/bus-proxy.md): the status and the decoded body.
+  """
+  @spec publish([map()]) :: {pos_integer(), term()}
+  def publish(messages) do
+    with_port_forward(BusProxy.namespace(), "service/#{proxy(@publisher)}", BusProxy.port(), fn
+      port ->
+        response =
+          Req.post!("http://127.0.0.1:#{port}/v1/publish",
+            json: %{messages: messages},
+            retry: false,
+            receive_timeout: 60_000
+          )
+
+        {response.status, response.body}
+    end)
+  end
+
+  @doc """
+  The rows of `application`'s inbox in production: each message key its engine consumer took, with
+  the message's id, oldest first.
+  """
+  @spec inbox(String.t()) :: [%{String.t() => String.t()}]
+  def inbox(application) do
+    Ehos.FirstDeployment.shared_rows("""
+    SELECT key, message_id FROM #{schema(application)}.ehos_contract_inbox
+    WHERE consumer = #{sql_literal(application <> "." <> @inbox)}
+    ORDER BY received_at, key
+    """)
+  end
+
+  @doc "The sightings `application` noted of `entry`, from its log."
+  @spec sightings(String.t(), String.t()) :: non_neg_integer()
+  def sightings(application, entry) do
+    [%{"count" => count}] =
+      Ehos.FirstDeployment.shared_rows("""
+      SELECT count(*) FROM #{schema(application)}.ehos_contract_events
+      WHERE type LIKE '%.sighting_noted' AND stream_id LIKE #{sql_literal("%:" <> entry)}
+      """)
+
+    count
+  end
+
+  defp schema(application), do: Ehos.Resources.schema_name(application, @environment)
+
+  @doc """
+  Waits until `application`'s inbox holds a message for each of `entries`, and answers the inbox.
+  """
+  @spec await_taken(String.t(), [String.t()], pos_integer()) :: [map()]
+  def await_taken(application, entries, seconds \\ 120) do
+    await("#{application}'s inbox did not take #{inspect(entries)}", seconds, fn ->
+      Enum.all?(entries, &(sightings(application, &1) > 0))
+    end)
+
+    inbox(application)
+  end
+
+  @doc """
+  Resets the publisher's relay in production to the start of its log, as a person does after the
+  server lost its stream (D-206), with `EhosContract.Subscription.rebuild/2` in the workload's own
+  release: it publishes every entry again, under the same ids.
+  """
+  @spec reset_relay!() :: :ok
+  def reset_relay! do
+    code = """
+    Application.load(:events_a)
+    {:ok, :ok, _apps} =
+      Ecto.Migrator.with_repo(EventsA.Repo, fn repo ->
+        :ok = EhosContract.Subscription.rebuild(repo, #{inspect(@relay)})
+      end)
+    IO.puts("RELAY_RESET")
+    """
+
+    output =
+      kubectl_stdout!([
+        "-n",
+        @env_namespace,
+        "exec",
+        "deployment/#{@publisher}",
+        "-c",
+        "app",
+        "--",
+        "/app/bin/events_a",
+        "eval",
+        code
+      ])
+
+    if not String.contains?(output, "RELAY_RESET"),
+      do: flunk("events-a's relay was not reset:\n#{tail(output)}")
+
+    :ok
+  end
+end

@@ -1040,17 +1040,19 @@ jobs:
         run: mv ehos-ledger "$RUNNER_TEMP/ehos-ledger"
 
       # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
-      # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of
-      # 2026.9.12's linux-x64 build, and leaves later steps' environment as it was but for mise's
-      # directory on the PATH: no tools, no cache, no shims on the PATH, so every other step runs
-      # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
-      # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
-      # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
-      # only when they are unset, so they are set for this step alone and none of its values reaches
-      # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
-      # replaces the action's check of mise's signed checksums, and fails closed.
+      # (Ehosctl.Mise), and Stage 17's closing test makes three applications with `ehosctl init`,
+      # which installs their toolchain with mise (#2016). The action installs mise alone, its binary
+      # checked against the SHA-256 of 2026.9.12's linux-x64 build, and leaves later steps'
+      # environment as it was but for mise's directory on the PATH: no tools, no cache, no shims on
+      # the PATH, so every other step runs the toolchain setup-beam installed; no token for mise
+      # (`github_token: ""`), which would otherwise reach every later step as MISE_GITHUB_TOKEN; no
+      # `mise env` exported, and its `mise ls` run where no configuration is. It exports MISE_YES and
+      # MISE_TRUSTED_CONFIG_PATHS only when they are unset, so they are set for this step alone and
+      # none of its values reaches a later one (mise trusts every configuration in CI regardless). The
+      # binary's pinned sha256 replaces the action's check of mise's signed checksums, and fails
+      # closed.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        if: matrix.only == 'cluster_full'
+        if: matrix.only == 'cluster_full' || matrix.only == 'cluster_failover'
         env:
           MISE_YES: "0"
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
@@ -1087,6 +1089,19 @@ jobs:
           mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
             "$(dirname "$(dirname "$(command -v elixir)")")"
           mise -C "$RUNNER_TEMP/ehos-ledger" exec -- elixir --version
+
+      # #2016: `ehosctl init` installs the Erlang and Elixir the template pins with mise, which builds
+      # Erlang from source in minutes. The template pins those eh-os pins, so the ones setup-beam
+      # installed are linked into mise under their names, in seconds; a template that parts from
+      # them is installed by `ehosctl init` itself, slower.
+      - name: Give mise the Erlang and Elixir eh-os pins
+        if: matrix.only == 'cluster_failover'
+        run: |
+          set -euo pipefail
+          mise link "erlang@$(awk '$1 == "erlang" { print $2 }' .tool-versions)" \
+            "$(dirname "$(dirname "$(command -v erl)")")"
+          mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
+            "$(dirname "$(dirname "$(command -v elixir)")")"
 
       # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
       # gates compile only what changed rather than all of it on every run.
