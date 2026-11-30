@@ -143,6 +143,38 @@ defmodule Ehos.Operator.BusProxyTest do
       assert byte_size(jwt) + 4_096 < BusProxy.max_control_line()
     end
 
+    test "fits CONNECT within that line for a rollout's union of two versions at their share" do
+      %{version: version} = BusProxy.max_rights()
+      count = div(version, 243)
+      {:ok, one} = BusProxy.held("billing", [%{"publishes" => spec_names(count, 240)}])
+
+      {:ok, other} =
+        BusProxy.held("billing", [
+          %{
+            "publishes" =>
+              for(
+                %{"name" => n} = p <- spec_names(count, 240),
+                do: %{p | "name" => String.replace(n, "billing.e", "billing.f")}
+              )
+          }
+        ])
+
+      union = BusProxy.union(one, other)
+      seed = Nkey.new(:user)
+
+      jwt =
+        Jwt.user(Nkey.new(:account), Nkey.public_key(seed),
+          name: "union",
+          issued_at: ~U[2026-11-30 00:00:00Z],
+          expires_at: ~U[2026-12-30 00:00:00Z],
+          publish: BusProxy.rights(union),
+          subscribe: ["_INBOX.#{Nkey.public_key(seed)}.>"]
+        )
+
+      assert BusProxy.fits(union) == :ok
+      assert byte_size(jwt) + 4_096 < BusProxy.max_control_line()
+    end
+
     test "counts each subject as the JWT lists it, a durable consumer's two included" do
       {:ok, held} = BusProxy.held("billing", [v1()])
 
