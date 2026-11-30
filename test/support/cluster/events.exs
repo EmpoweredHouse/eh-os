@@ -35,6 +35,24 @@ alias Ehos.RoleBindings
 
 given = Map.new(binding())
 
+deployed = fn admin, production, %{"image" => image, "manifest" => manifest} ->
+  case promoted.(admin, production, image, manifest) do
+    {:ok, deployment} ->
+      application = Repo.get!(Applications.Application, deployment.application_id)
+      %{application: application.name, id: deployment.id, state: deployment.state}
+
+    {:error, reason} ->
+      raise "the deployment of #{image} was refused: #{inspect(reason)}"
+  end
+end
+
+clerk_bound = fn admin, person, application, where ->
+  case RoleBindings.bind(admin, person.id, "#{application.name}.clerk", where) do
+    {:ok, _binding} -> :ok
+    {:error, :already_bound} -> :ok
+  end
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
@@ -44,16 +62,7 @@ given = Map.new(binding())
         "deploy" ->
           production = served_by_shared.(admin, "production")
 
-          for %{"image" => image, "manifest" => manifest} <- given.applications do
-            case promoted.(admin, production, image, manifest) do
-              {:ok, deployment} ->
-                application = Repo.get!(Applications.Application, deployment.application_id)
-                %{application: application.name, id: deployment.id, state: deployment.state}
-
-              {:error, reason} ->
-                raise "the deployment of #{image} was refused: #{inspect(reason)}"
-            end
-          end
+          Enum.map(given.applications, &deployed.(admin, production, &1))
 
         "credentials" ->
           application = Applications.get_application_by_name(given.application)
@@ -64,10 +73,7 @@ given = Map.new(binding())
             environment = Environments.get_environment_by_name(name)
             where = {:application, application.id, environment.id}
 
-            case RoleBindings.bind(admin, person.id, "#{application.name}.clerk", where) do
-              {:ok, _binding} -> :ok
-              {:error, :already_bound} -> :ok
-            end
+            :ok = clerk_bound.(admin, person, application, where)
 
             {:ok, issued} = Credentials.issue(Scope.for_person(person), where)
             {name, issued.token}
