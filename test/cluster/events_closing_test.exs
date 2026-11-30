@@ -51,7 +51,11 @@ defmodule Ehos.Cluster.EventsClosingTest do
     File.mkdir_p!(dir)
     on_exit(fn -> File.rm_rf!(dir) end)
 
+    # Each candidate's ephemeral environment counts against the installation's six (D-98): the
+    # subscribers' go once their promotions are approved, the publisher's when the module ends.
+    on_exit(fn -> remove_environment(candidate_environment()) end)
     _deployed = dir |> build!() |> deploy!()
+    for application <- [granted(), refused()], do: remove_environment(application <> "-candidate")
 
     await("production's stream of #{publisher()} was not made", 180, fn ->
       publisher() in streams()
