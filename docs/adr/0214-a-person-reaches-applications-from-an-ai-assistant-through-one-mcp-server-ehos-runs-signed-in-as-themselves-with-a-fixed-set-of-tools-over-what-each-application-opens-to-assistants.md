@@ -287,10 +287,11 @@ its retries, and which the role passes to the application as the key the engine 
     browser. The authorization endpoint and every page that reads a cookie stay closed to them.
   - A developer opens the Inspector at `http://127.0.0.1:6274`, not at `localhost`, since its page
     builds the redirect from the address it was opened at. They run the exact version that the plan
-    which builds this names. That version has no open security advisory, and its session token is
-    on. On 30 November 2026, that is 2.17.0 or later, or 1.0.7 on the 1.x line. The Inspector's
+    which builds this names. That version takes the options below and has no open security
+    advisory, and its session token is on. On 30 November 2026, that is 2.17.0 or later: the 1.x
+    line takes neither `--protocol-era` nor `--client-id`, and the Inspector's
     [advisories](https://github.com/modelcontextprotocol/inspector/security/advisories) reach up to
-    2.16.0 and 1.0.6. One of them lets a page read stored tokens through DNS rebinding, up to 2.11.0. On the web page, they
+    2.16.0. One of them lets a page read stored tokens through DNS rebinding, up to 2.11.0. On the web page, they
     enter `mcp-inspector` as the OAuth client ID in the Inspector's OAuth settings for that server, since the web client
     takes no `--client-id`:
 
