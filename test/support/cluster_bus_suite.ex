@@ -92,8 +92,11 @@ defmodule Ehos.ClusterBusSuite do
 
   # terminate/2 does not run when init/1 fails, so a forward started before one that fails is
   # ended here.
-  defp forwarded(sides, state) do
-    Enum.reduce(sides, state, &forward/2)
+  defp forwarded(sides, state), do: Enum.reduce(sides, state, &forward_or_stop/2)
+
+  # `state` holds every forward started before this one, which a failure ends.
+  defp forward_or_stop(side, state) do
+    forward(side, state)
   rescue
     error ->
       Enum.each(Map.values(state.forwards), state.stop_forward)
@@ -184,7 +187,12 @@ defmodule Ehos.ClusterBusSuite do
     children =
       for suite_name <- names do
         pooled = pooled(suite_name)
-        unpooled = fn message -> handler.(%{message | name: suite_name}) end
+        # Only the pooled name becomes the suite's again: a delivery of another keeps its own, so
+        # the suite sees a message it did not ask for as one.
+        unpooled = fn
+          %{name: ^pooled} = message -> handler.(%{message | name: suite_name})
+          message -> handler.(message)
+        end
 
         consumer = %{name: granted(name, pooled), names: [pooled], handler: unpooled}
         Supervisor.child_spec(EhosBus.consumer([url: url] ++ bus, consumer), id: pooled)
