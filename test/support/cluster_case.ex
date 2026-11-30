@@ -961,8 +961,8 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   Forwards a free local port, or `local_port`, to `target`'s `remote_port` in `ns` until
-  `stop_port_forward/1`, for a forward that outlives one call. Answers the forward, its kubectl port and process id, and the
-  local port. The calling process owns the port and gets `{port, {:exit_status, status}}` when
+  `stop_port_forward/1`, for a forward that outlives one call. Answers the forward, its kubectl
+  port and process id, and the local port. The calling process owns the port and gets `{port, {:exit_status, status}}` when
   kubectl exits; once that process has exited, only `stop_port_forward/1` ends kubectl, by its
   process id.
   """
@@ -994,17 +994,18 @@ defmodule Ehos.ClusterCase do
     try do
       {{port, os_pid}, forwarded_port(port, "")}
     rescue
-      # A forward that did not start is ended here, or kubectl outlives the test.
+      # A forward that did not start is ended here, or kubectl outlives the test; one whose kubectl
+      # exited is not, since its process id may be another process's by now.
       error ->
-        stop_port_forward({port, os_pid})
+        if Port.info(port), do: stop_port_forward({port, os_pid})
         reraise error, __STACKTRACE__
     end
   end
 
-  @doc "Stops a forward `port_forward/3` started, by kubectl's process id; one already gone is no error."
+  @doc "Stops a forward `port_forward/4` started, by kubectl's process id."
   @spec stop_port_forward({port(), non_neg_integer()}) :: :ok
   def stop_port_forward({_port, os_pid}) do
-    System.cmd("kill", [Integer.to_string(os_pid)], stderr_to_stdout: true)
+    _ = System.cmd("kill", [Integer.to_string(os_pid)], stderr_to_stdout: true)
     :ok
   end
 

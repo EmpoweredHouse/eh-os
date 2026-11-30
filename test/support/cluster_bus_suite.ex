@@ -1,9 +1,9 @@
 defmodule Ehos.ClusterBusSuite do
   @moduledoc """
   The `EhosContract.Bus` that `test/cluster/bus_suite_test.exs` runs `EhosContract.Bus.Suite`
-  through: `EhosBus`, the adapter of every application (#1995), between the suite and two bus
-  proxies the operator runs, one for the application that publishes and one for the application
-  that subscribes.
+  through: `EhosBus`, ehos-tools' adapter of an application to its bus proxy, between the suite
+  and two bus proxies the operator runs, one for the application that publishes and one for the
+  application that subscribes.
 
   The suite names each event and each consumer anew in every test, and a proxy approves only the
   names its configuration lists, with a durable consumer the operator made before for each one it
@@ -14,13 +14,19 @@ defmodule Ehos.ClusterBusSuite do
   unchanged.
 
   The pool and the port forwards to the two proxies are held by a process `start_link/1` starts,
-  named `#{inspect(__MODULE__)}`, which the suite's tests share. It starts a forward again when
-  kubectl exits, as when a connection to the pod is lost, and ends both when it stops.
+  named `#{inspect(__MODULE__)}`, which the suite's tests share. It starts a forward again on the
+  same local port when kubectl exits, as when a connection to the pod is lost, up to
+  3 times a second apart, and ends both when it stops. Started as a temporary child, so that a
+  crash fails the suite's next call rather than starting a new pool.
   """
 
   @behaviour EhosContract.Bus
 
-  use GenServer
+  use GenServer, restart: :temporary
+
+  # A call waits for a forward started again, which takes up to 30 seconds.
+  @call_timeout :timer.seconds(40)
+  @tries 3
 
   @publisher "bus-suite"
   @reader "bus-suite-reader"
@@ -59,7 +65,7 @@ defmodule Ehos.ClusterBusSuite do
 
   @doc "The address of the `:publisher`'s or the `:reader`'s proxy, through its port forward."
   @spec url(:publisher | :reader) :: String.t()
-  def url(side), do: __MODULE__ |> GenServer.call({:url, side}) |> elem(0)
+  def url(side), do: __MODULE__ |> GenServer.call({:url, side}, @call_timeout) |> elem(0)
 
   @impl GenServer
   def init(opts) do
@@ -81,7 +87,17 @@ defmodule Ehos.ClusterBusSuite do
       consumers: %{}
     }
 
-    {:ok, Enum.reduce(Map.keys(targets), state, &forward/2)}
+    {:ok, forwarded(Map.keys(targets), state)}
+  end
+
+  # terminate/2 does not run when init/1 fails, so a forward started before one that fails is
+  # ended here.
+  defp forwarded(sides, state) do
+    Enum.reduce(sides, state, &forward/2)
+  rescue
+    error ->
+      Enum.each(Map.values(state.forwards), state.stop_forward)
+      reraise error, __STACKTRACE__
   end
 
   @impl GenServer
@@ -113,13 +129,27 @@ defmodule Ehos.ClusterBusSuite do
     end
   end
 
-  # Again on the same local port, so the address the consumers already hold still reaches it.
+  # Again on the same local port, so the address the consumers already hold still reaches it; the
+  # dead forward leaves the state first, so nothing kills its process id once it is reused.
   @impl GenServer
   def handle_info({port, {:exit_status, _status}}, state) do
     case Enum.find(state.forwards, fn {_side, {forwarded, _os_pid}} -> forwarded == port end) do
-      {side, _forward} -> {:noreply, forward(side, state)}
-      nil -> {:noreply, state}
+      {side, _forward} ->
+        send(self(), {:forward_again, side, @tries})
+        {:noreply, %{state | forwards: Map.delete(state.forwards, side)}}
+
+      nil ->
+        {:noreply, state}
     end
+  end
+
+  def handle_info({:forward_again, side, tries}, state) do
+    {:noreply, forward(side, state)}
+  rescue
+    error ->
+      if tries <= 1, do: reraise(error, __STACKTRACE__)
+      Process.send_after(self(), {:forward_again, side, tries - 1}, :timer.seconds(1))
+      {:noreply, state}
   end
 
   def handle_info(_message, state), do: {:noreply, state}
@@ -143,13 +173,13 @@ defmodule Ehos.ClusterBusSuite do
 
   @impl EhosContract.Bus
   def publish(_opts, messages) do
-    {url, bus} = GenServer.call(__MODULE__, {:url, :publisher})
+    {url, bus} = GenServer.call(__MODULE__, {:url, :publisher}, @call_timeout)
     EhosBus.publish([url: url] ++ bus, Enum.map(messages, &%{&1 | name: pooled(&1.name)}))
   end
 
   @impl EhosContract.Bus
   def consumer(_opts, %{name: name, names: names, handler: handler}) do
-    {url, bus} = GenServer.call(__MODULE__, {:url, :reader})
+    {url, bus} = GenServer.call(__MODULE__, {:url, :reader}, @call_timeout)
 
     children =
       for suite_name <- names do
@@ -171,9 +201,10 @@ defmodule Ehos.ClusterBusSuite do
   defp consumers, do: for(slot <- @slots, do: "#{@reader}.#{slot}:inbox:pool")
 
   # The pooled name of the suite's `name`, the same each time it is asked.
-  defp pooled(name), do: GenServer.call(__MODULE__, {:pooled, name})
+  defp pooled(name), do: GenServer.call(__MODULE__, {:pooled, name}, @call_timeout)
 
   # The engine consumer granted `pooled` that the suite's consumer `name` polls as, the same each
   # time it starts again.
-  defp granted(name, pooled), do: GenServer.call(__MODULE__, {:granted, name, pooled})
+  defp granted(name, pooled),
+    do: GenServer.call(__MODULE__, {:granted, name, pooled}, @call_timeout)
 end

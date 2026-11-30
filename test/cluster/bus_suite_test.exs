@@ -6,8 +6,9 @@ defmodule Ehos.Cluster.BusSuiteTest do
   # Two deployments in a production environment of its own: `bus-suite` publishes a pool of names
   # with the suite's fields, and `bus-suite-reader` is granted each of them for two engine
   # consumers, so the operator makes the stream, the durable consumers and both proxies, with the
-  # users it issues them. The suite reaches each proxy through a port forward; `Ehos.ClusterBusSuite`
-  # gives the suite's names and consumers pooled ones, and leaves the rest to `EhosBus`.
+  # users it issues them. The suite reaches each proxy through a port forward;
+  # `Ehos.ClusterBusSuite` gives the suite's names and consumers pooled ones, and leaves the rest
+  # to `EhosBus`.
   #
   # A message comes again after NATS's acknowledgement wait, 30 seconds, so the suite waits 45 for
   # a delivery; a poll lasts 2 seconds, so one left behind by a stopped consumer ends soon.
