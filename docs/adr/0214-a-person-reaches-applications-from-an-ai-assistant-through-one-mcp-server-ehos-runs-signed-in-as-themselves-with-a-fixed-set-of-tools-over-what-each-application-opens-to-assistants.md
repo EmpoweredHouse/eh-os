@@ -196,8 +196,9 @@ its retries, and which the role passes to the application as the key the engine 
   callback is decided apart: the contract's answer where it implements that callback, else the
   domain's, else `:hidden`, no guidance and no confirmation. Two limits keep a domain from opening
   what a contract's author did not choose: a domain's `exposure/1` may answer `:hidden` or
-  `:listed`, never `:featured`; and a command confirms when either the contract or the domain
-  says it does. The assistant document says, for each capability, whether the contract or the
+  `:listed`, never `:featured`; and a command or a recording confirms when either the contract or
+  the domain says it does, so `confirm?/1` is the one callback the contract's answer does not
+  simply replace. The assistant document says, for each capability, whether the contract or the
   domain opened it.
 - **The developer writes it; whoever approves the promotion decides it in production.** The
   behaviour is code, so the developer opens a capability in a commit that a review sees. A version
@@ -286,10 +287,18 @@ its retries, and which the role passes to the application as the key the engine 
     browser. The authorization endpoint and every page that reads a cookie stay closed to them.
   - A developer opens the Inspector at `http://127.0.0.1:6274`, not at `localhost`, since its page
     builds the redirect from the address it was opened at. They run an exact version that the plan
-    which builds this names, 0.14.1 or later, with its session token on:
+    which builds this names, 0.14.1 or later, with its session token on. On the web page, they
+    enter `mcp-inspector` as the OAuth client ID in the server's settings, since the web client
+    takes no `--client-id`:
 
   ```text
-  npx @modelcontextprotocol/inspector@<version> --server-url https://mcp.<host>/ --transport http --protocol-era modern --client-id mcp-inspector
+  npx @modelcontextprotocol/inspector@<version> --server-url https://mcp.<host>/ --transport http --protocol-era modern
+  ```
+
+  From the command line, the Inspector takes the client ID as an option:
+
+  ```text
+  npx @modelcontextprotocol/inspector@<version> --cli https://mcp.<host>/ --transport http --protocol-era modern --client-id mcp-inspector --method tools/list
   ```
 
 - **Removing a URL ends its client's sign-ins**: EHOS revokes every refresh token issued to it and
@@ -461,7 +470,8 @@ or reach OpenBao, a database or the cluster's API.
     authorization endpoint;
   - a capability that a contract opens and its domain hides is open; one that its domain lists and
     its contract hides is hidden; one that neither opens is hidden; a domain's `:featured` is
-    refused; and a contract's `confirm?` false does not undo its domain's true;
+    refused; and a contract's `confirm?` false does not undo its domain's true, for a command and
+    for a recording;
   - a promotion's review lists a capability whose exposure, confirmation or guidance differs from
     production's, and says whether the contract or the domain opened it;
   - an assistant document that names a capability its manifest does not offer, a `$ref` outside
