@@ -89,7 +89,7 @@ of this: an installation made in another company's account moves to the owning c
 new server. On GCP and
 Oracle Cloud the guide gives the way in
 ([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
-A run on a real GCP server passed it with a copy of the state that was current
+A run on a real GCP server passed it with a current copy of the state
 ([#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974)); nothing has run it on Oracle Cloud
 yet. On GCP and Oracle Cloud, when the company's copy of
 the state is old or lost, `ehosctl` writes a new state from the resources of the module in the
