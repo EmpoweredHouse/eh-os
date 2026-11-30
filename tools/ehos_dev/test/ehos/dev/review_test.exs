@@ -315,7 +315,9 @@ defmodule Ehos.Dev.ReviewTest do
 
   defp mock_installed do
     expect(CommandRunnerMock, :run_bounded, fn "claude", ["plugin", "list", "--json"], _timeout ->
-      {Jason.encode!([%{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0"}]), 0}
+      {Jason.encode!([
+         %{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0", "scope" => "user"}
+       ]), 0}
     end)
   end
 end
