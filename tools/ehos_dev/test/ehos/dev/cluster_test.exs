@@ -1028,6 +1028,35 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "build_and_push/4" do
+    test "builds with each build secret read from its file, pushes, and answers the digest" do
+      cluster = Cluster.parse_config(File.read!(@config))
+      tag = "localhost:5111/events-a:dev"
+
+      expect(CommandRunnerMock, :run, fn "docker", args ->
+        assert args == [
+                 "build",
+                 "--tag",
+                 tag,
+                 "--secret",
+                 "id=github_token,src=/run/token",
+                 "/work/events_a"
+               ]
+
+        {"", 0}
+      end)
+
+      expect(CommandRunnerMock, :run, fn "docker", ["push", ^tag] ->
+        {"dev: digest: #{@digest} size: 1234\n", 0}
+      end)
+
+      assert Cluster.build_and_push(cluster, "events-a", "/work/events_a",
+               runner: CommandRunnerMock,
+               secrets: [{"github_token", "/run/token"}]
+             ) == {:ok, @digest}
+    end
+  end
+
   describe "port_free?/2" do
     test "is false while something listens on the port, and true once it stops" do
       {:ok, socket} = :gen_tcp.listen(0, ip: {0, 0, 0, 0})
