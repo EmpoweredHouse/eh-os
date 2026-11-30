@@ -46,6 +46,9 @@ GitHub (`docs/releases.md`).
   change. Before the first upgrade from 0.33.0, delete that StatefulSet with its pods and volumes
   kept, `kubectl -n ehos-system delete statefulset ehos-nats --cascade=orphan`, and the upgrade
   makes it again (#1976).
+- A bus proxy connects to the NATS server whatever the number of events its application publishes
+  and takes. The server refused a client whose credential was longer than 4 KiB, which a proxy's
+  is with a few durable consumers of long names; it now takes one of up to 128 KiB (#1995).
 
 ## [0.33.0] - 2026-11-28
 
