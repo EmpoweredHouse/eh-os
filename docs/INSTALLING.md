@@ -1862,8 +1862,10 @@ resource in another compartment on Oracle Cloud. The audit log of step 2 of
 [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) shows them.
 
 If the refusal names two networks or two servers `ehos-<installation>`, an `up` from an old copy
-can have made the second. Keep the server whose public address the domain of the installation
-resolves to, and whose boot disk is older, with its network.
+can have made the second. Keep the server, with its network, that serves the installation and holds
+its databases: the domain of the installation resolves to its public address, and the audit log
+shows when it was made. If the domain and the audit log do not point to the same server, remove
+neither: get in by hand as [If adopt refuses](#if-adopt-refuses) says.
 
 Before you remove any resource that `adopt` names, find who made it and what uses it, in the audit
 log and in the console. You cannot undo a deletion.
