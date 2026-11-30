@@ -74,7 +74,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   limits below. No workload of the application holds its NATS user; the proxy does, issued by the
   operator. It publishes only
   approved names with approved fields, and fetches only from that application's own durable
-  consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP.
+  consumers. The application's implementation of `EhosContract.Bus` reaches it over HTTP. NATS
+  takes a user of a limited size, so the operator refuses a version whose names and durable
+  consumers would not fit its proxy's user, and the version in force keeps running
+  ([the bus proxy's limits](../../bus-proxy.md#how-many-events-a-proxy-can-hold)).
 - **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
   stream and consumer from what is in force. It makes the keys on its first start, keeps them in a
   Secret of EHOS's namespace that Helm never renders, and writes the server's configuration, which

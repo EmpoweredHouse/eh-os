@@ -4499,6 +4499,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       %{keys: keys, account: Keys.account(keys, @environment_uid)}
     end
 
+    # More names of ledger's own than one version may hold.
+    defp many_names do
+      %{version: version} = BusProxy.max_rights()
+
+      for n <- 1..(div(version, 243) + 1) do
+        head = "ledger.e#{n}_"
+        %{"name" => head <> String.duplicate("x", 237 - byte_size(head)) <> ".v1", "fields" => []}
+      end
+    end
+
     defp publishing(resource, publications),
       do: put_in(resource, ["spec", "publishes"], publications)
 
@@ -5237,6 +5247,42 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       result = run(:add, publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}]))
 
       assert %{"status" => "False", "reason" => "BusProxyNotApplied"} = ready(result)
+    end
+
+    # #2001: NATS takes a user's JWT up to the control line the chart sets, so one version may hold
+    # a quarter of what a proxy may.
+    test "is refused for a version that holds more than one may, before its pods start", %{
+      cluster: cluster
+    } do
+      result = run(:add, publishing(generation(1, @old), many_names()))
+
+      assert %{"status" => "False", "reason" => "EventsTooMany", "message" => message} =
+               ready(result)
+
+      assert message =~ "one version may take"
+      refute bus(cluster, "Deployment")
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    test "keeps the version in force and its proxy when a larger one is refused", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      user = bus_user(cluster)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), many_names())
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+      assert bus_config(cluster)["publishes"] == [%{"name" => @entry, "fields" => ["amount"]}]
+      assert bus_user(cluster)["sub"] == user["sub"]
+
+      assert hd(
+               fetch(cluster, "Deployment", "ehos-env-production", "ledger")["spec"]["template"][
+                 "spec"
+               ]["containers"]
+             )["image"] == @old
     end
 
     test "is refused for a name not the application's own", %{cluster: cluster} do

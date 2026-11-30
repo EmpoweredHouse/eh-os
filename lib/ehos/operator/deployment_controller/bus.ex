@@ -29,6 +29,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   alias Ehos.Operator.Nats.{Accounts, Keys, Nkey, Users}
 
   @reason "BusProxyNotApplied"
+  # #2001: more names than its NATS user can carry to the server.
+  @too_many "EventsTooMany"
   @terminal ["Succeeded", "Failed"]
   # How far ahead of this node's clock a replaced user's issue may be: another replica's clock.
   @skew 24 * 3600
@@ -49,7 +51,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         ) ::
           {:ok, Objects.result()} | Objects.error()
   def bus_proxy(conn, resource, workload, settings, source, environment) do
-    with {:ok, held} <- held(resource, specs(resource, source)) do
+    with {:ok, held} <- held(resource, specs(resource, source)),
+         :ok <- version_fits(resource) do
       placed(conn, {resource, workload, source}, held, events(settings), environment)
     end
   end
@@ -106,6 +109,15 @@ defmodule Ehos.Operator.DeploymentController.Bus do
     end
   end
 
+  # The spec being applied, refused before its pods start where it alone holds more than a version
+  # may; the versions before it were held to the same.
+  defp version_fits(%{"spec" => spec}) do
+    case BusProxy.version_fits(spec["application"], spec) do
+      :ok -> :ok
+      {:error, message} -> {:error, @too_many, message}
+    end
+  end
+
   # The workload's rule to a proxy goes either way: one an installation that ran events left.
   defp placed(conn, {_resource, workload, _source}, held, nil, _environment) do
     with :ok <- policy_removed(conn, workload, @reason), do: {:ok, without_events(held)}
@@ -145,9 +157,19 @@ defmodule Ehos.Operator.DeploymentController.Bus do
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
-        conn
-        |> applied_proxy(workload, {held, current}, events, environment)
-        |> proxy_outcome()
+        with :ok <- fitting(held) do
+          conn
+          |> applied_proxy(workload, {held, current}, events, environment)
+          |> proxy_outcome()
+        end
+    end
+  end
+
+  # What the proxy holds while a rollout runs, the union of the versions whose pods may run.
+  defp fitting(held) do
+    case BusProxy.fits(held) do
+      :ok -> :ok
+      {:error, message} -> {:error, @too_many, message}
     end
   end
 

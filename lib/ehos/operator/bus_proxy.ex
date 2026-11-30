@@ -30,6 +30,14 @@ defmodule Ehos.Operator.BusProxy do
   # its successor serves alone: on the Secret, outside the configuration, so writing it rolls no pod.
   @retired "ehos.empowered.house/retired-users"
 
+  # NATS holds a client's CONNECT, which carries its user's JWT, to the control line's limit, which
+  # the chart's server sets (deploy/charts/ehos/templates/events-nats.yaml, #2001). A user's rights
+  # may take 90 000 bytes of names, which the JWT's encoding and the rest of CONNECT keep under it;
+  # one version a quarter, so a rollout's union of up to four versions fits.
+  @max_control_line 131_072
+  @max_rights 90_000
+  @max_version_rights div(@max_rights, 4)
+
   @event ~r/\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*\z/
   @consumer ~r/\A[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*\z/
   @field ~r/\A[a-z][a-z0-9_]*\z/
@@ -162,6 +170,59 @@ defmodule Ehos.Operator.BusProxy do
         Enum.sort_by(Enum.uniq(held.publishes ++ other.publishes), &{&1.name, &1.fields}),
       consumers: Enum.sort_by(Enum.uniq(held.consumers ++ other.consumers), & &1.durable)
     }
+  end
+
+  @doc "The control line NATS takes from a client, which the chart's server is configured with."
+  @spec max_control_line() :: pos_integer()
+  def max_control_line, do: @max_control_line
+
+  @doc "The most bytes a proxy user's rights may take, and one version's (`version_fits/2`)."
+  @spec max_rights() :: %{all: pos_integer(), version: pos_integer()}
+  def max_rights, do: %{all: @max_rights, version: @max_version_rights}
+
+  @doc """
+  The bytes the rights of `held` take as its user's JWT lists them: each subject `rights/1` gives,
+  quoted, with its separator.
+  """
+  @spec rights_size(held()) :: non_neg_integer()
+  def rights_size(held), do: held |> rights() |> Enum.reduce(0, &(byte_size(&1) + 3 + &2))
+
+  @doc """
+  `:ok` when `spec`, one version of `application`'s `EhosDeployment`, holds no more rights than one
+  version may, a quarter of a proxy's; `{:error, message}` otherwise, or for a name `held/2`
+  refuses.
+  """
+  @spec version_fits(String.t(), map()) :: :ok | {:error, String.t()}
+  def version_fits(application, spec) do
+    with {:ok, held} <- held(application, [spec]) do
+      size = rights_size(held)
+
+      if size <= @max_version_rights,
+        do: :ok,
+        else:
+          {:error,
+           "This version publishes and subscribes to more events than its bus proxy can hold: " <>
+             "their names take #{size} bytes, and one version may take #{@max_version_rights}. " <>
+             "Publish or subscribe to fewer events, or give them shorter names, and deploy " <>
+             "again. The version in force keeps running."}
+    end
+  end
+
+  @doc """
+  `:ok` when a proxy holding `held`, the versions whose pods may run together, stays within what
+  NATS takes from its user; `{:error, message}` otherwise.
+  """
+  @spec fits(held()) :: :ok | {:error, String.t()}
+  def fits(held) do
+    size = rights_size(held)
+
+    if size <= @max_rights,
+      do: :ok,
+      else:
+        {:error,
+         "The bus proxy would hold the events of every version whose pods may run, " <>
+           "#{size} bytes of names, and it may hold #{@max_rights}. Deploy again once the pods " <>
+           "of earlier versions have stopped. The version in force keeps running."}
   end
 
   @doc "Whether `held` names anything: a proxy holding nothing is not run."

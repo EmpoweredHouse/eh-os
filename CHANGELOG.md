@@ -49,6 +49,10 @@ GitHub (`docs/releases.md`).
 - A bus proxy connects to the NATS server whatever the number of events its application publishes
   and takes. The server refused a client whose credential was longer than 4 KiB, which a proxy's
   is with a few durable consumers of long names; it now takes one of up to 128 KiB (#1995).
+- A version that publishes and subscribes to more events than its bus proxy's NATS user can hold
+  is not applied: its deployment says `EventsTooMany`, with the sizes, and the version in force
+  keeps running. One version may hold 22 500 bytes of names, so a rollout of up to four versions
+  fits what NATS takes (#2001).
 
 ## [0.33.0] - 2026-11-28
 
