@@ -100,8 +100,8 @@ installation does not already run.
 - **A network rule** lets only pods with the signing label, which admission holds, reach OpenBao's
   port. OpenBao's own rule admits them.
 - **The workload is given at start** OpenBao's address, its CA, the key's path and its standby path, and nothing that
-  is the key. It logs in once per token's life and signs over that session, over TLS, and verifies
-  OpenBao's certificate against that CA on each call.
+  is the key. It logs in once per token's life and signs over that session. Every connection to
+  OpenBao uses TLS and verifies OpenBao's certificate and name against that CA.
 - **Rotating a key** is a new version in OpenBao, made by `ehos-admin` or a person, never by the
   operator. Signatures made with an older version stay verifiable, and the public key of each
   version can be read. An application that others verify offline signs with a pinned

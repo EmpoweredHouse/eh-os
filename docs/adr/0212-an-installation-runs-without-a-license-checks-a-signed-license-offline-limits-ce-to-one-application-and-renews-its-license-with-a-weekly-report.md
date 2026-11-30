@@ -121,7 +121,7 @@ changes by signing a new license.
 - `exp` is 30 days after `iat`. A license for an installation with no internet access may last
   longer, at most a year; EmpoweredHouse decides that per agreement.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
-  JWK thumbprint of that public key (RFC 7638): two keys never share a `kid`, and a key's `kid` never
+  JWK thumbprint of that public key (RFC 7638, SHA-256, base64url): two keys never share a `kid`, and a key's `kid` never
   changes, while a rotated or imported version, being another key, has its own. The keys are: the
   key `get-license.empowered.house` signs with, at a pinned key version that every supported
   release carries, and a standby key that EmpoweredHouse keeps outside any installation. A new key
@@ -145,7 +145,7 @@ changes by signing a new license.
 
 At its first start the governance plane makes an Ed25519 key pair for the installation and keeps
 it in its database. The identifier of the installation is the thumbprint of the public key
-([RFC 7638](https://www.rfc-editor.org/rfc/rfc7638)). The private key signs what the installation
+([RFC 7638](https://www.rfc-editor.org/rfc/rfc7638), SHA-256, base64url). The private key signs what the installation
 sends `get-license.empowered.house`: its weekly report, and its request for a license. Each carries
 `iat`, `aud` and a `jti`, and the server refuses one that is old or seen before. Whoever holds a
 copy of the private key, or of the governance database, can report and renew that one

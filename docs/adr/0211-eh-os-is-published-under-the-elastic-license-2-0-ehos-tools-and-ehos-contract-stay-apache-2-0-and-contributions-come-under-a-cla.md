@@ -64,7 +64,8 @@ functionality", and what tells the editions apart is exactly such a function in 
 It also forbids offering EHOS to third parties as a hosted or managed service that gives them a
 substantial set of its features or functionality, and allows
 everything else: use in production, change, redistribution and contributions, on the conditions
-that a copy passed on carries the license's terms and a changed file says that it was changed.
+that a copy passed on carries the license's terms, a changed copy carries a prominent notice that
+it was changed, and the licensor's notices stay in place.
 
 With it:
 
