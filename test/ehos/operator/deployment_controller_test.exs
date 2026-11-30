@@ -5685,10 +5685,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         {:ok, listed(cluster, kind, namespace, labels)}
       end)
 
-      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
-        send(test, {:read, kind, namespace, name})
-        found(fetch(cluster, kind, namespace, name))
-      end)
+      mock_get_recording(cluster, test)
 
       v2 =
         publishing(

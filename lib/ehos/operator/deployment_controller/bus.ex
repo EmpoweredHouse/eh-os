@@ -419,7 +419,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   defp rollout_state(true, true, _last_available), do: :settled
   defp rollout_state(true, false, true), do: :steady
-  defp rollout_state(_steady, _applied, _last_available), do: :rolling
+  defp rollout_state(_alone, _applied, _last_available), do: :rolling
 
   defp last_available?(_resource, nil), do: false
 
