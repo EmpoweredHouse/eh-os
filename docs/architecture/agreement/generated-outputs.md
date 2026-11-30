@@ -39,7 +39,7 @@ The routes a command, a query and a recording are reached at are derived from th
 
 ## What EHOS reads
 
-Only the [application manifest](application-manifest.md). The application's pipeline generates it
+The [application manifest](application-manifest.md), and the graph documents below. The application's pipeline generates the manifest
 from the contracts and the `ehos.yaml` of the same commit as the image, and it is submitted with the
 image when it is deployed. EHOS reads no API description: nothing compares the running image's
 specifications with its manifest yet, which is the verification a promotion still lacks
