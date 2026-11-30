@@ -81,15 +81,9 @@ defmodule Ehos.ClusterEvents do
   def load!(dir) do
     made = made!(System.get_env("EHOS_EVENTS_APPS", ""), dir)
     cluster = cluster()
+    loaded!(Path.join(made, EventsApps.saved()))
 
     Map.new(EventsApps.applications(), fn name ->
-      case System.cmd("docker", ["load", "--input", Path.join(made, name <> ".tar")],
-             stderr_to_stdout: true
-           ) do
-        {_output, 0} -> :ok
-        {output, status} -> flunk("#{name}'s image was not loaded (#{status}):\n#{output}")
-      end
-
       digest =
         case Cluster.push_image(cluster, name, EventsApps.image(name), []) do
           {:ok, digest} -> digest
@@ -97,6 +91,9 @@ defmodule Ehos.ClusterEvents do
         end
 
       manifest = made |> Path.join(name <> ".manifest.json") |> File.read!() |> Jason.decode!()
+
+      if manifest["application"] != name,
+        do: flunk("#{name}'s manifest names #{inspect(manifest["application"])}")
 
       {name,
        %{
@@ -106,11 +103,31 @@ defmodule Ehos.ClusterEvents do
     end)
   end
 
-  defp made!("", dir) do
-    case EventsApps.make(dir, Ehos.Ehosctl.binary!()) do
-      :ok -> dir
-      {:error, reason} -> flunk("the applications were not made:\n#{reason}")
+  # `docker load` gives the images the names the archive lists: an archive made elsewhere is
+  # loaded only when it names the three images and nothing else.
+  defp loaded!(saved) do
+    expected = Enum.sort(Enum.map(EventsApps.applications(), &EventsApps.image/1))
+
+    named =
+      case :erl_tar.extract(String.to_charlist(saved), [{:files, [~c"manifest.json"]}, :memory]) do
+        {:ok, [{_name, json}]} ->
+          json |> Jason.decode!() |> Enum.flat_map(&(&1["RepoTags"] || [])) |> Enum.sort()
+
+        other ->
+          flunk("#{saved} holds no manifest.json: #{inspect(other)}")
+      end
+
+    if named != expected, do: flunk("#{saved} names #{inspect(named)}, not #{inspect(expected)}")
+
+    case System.cmd("docker", ["load", "--input", saved], stderr_to_stdout: true) do
+      {_output, 0} -> :ok
+      {output, status} -> flunk("#{saved} was not loaded (#{status}):\n#{output}")
     end
+  end
+
+  defp made!("", dir) do
+    Mix.Task.run("ehos.events.apps", [dir])
+    dir
   end
 
   defp made!(made, _dir), do: made

@@ -3,102 +3,134 @@ defmodule Ehos.Dev.EventsApps do
   The three applications of Stage 17's closing test (`test/cluster/events_closing_test.exs`,
   #2016), made from the template as a developer makes one, and built into images.
 
-  `make/2` runs `ehosctl init`, the release eh-os pins (`Ehos.Dev.Ehosctl`), for each of
-  `events_a`, `events_b` and `events_c` in a directory, changes their code (`changed/3`), writes
-  each one's manifest with `mix ehos_contract.manifest`, builds its image from the generated
-  `Dockerfile`, and saves it. In the directory it leaves, for each application, `<name>.tar`, the
-  image `ehos-events/<name>:closing` as `docker save` writes it, and `<name>.manifest.json`.
+  `make/3` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
+  eh-os pins (`Ehos.Dev.Ehosctl`), changes its code (`changed/3`), writes its manifest with
+  `mix ehos_contract.manifest`, and builds its image from the generated `Dockerfile`. It leaves in
+  a directory `<name>.manifest.json` for each, and `events-apps.tar`, the three images
+  `ehos-events/<name>:closing` as `docker save` writes them.
 
   `ehosctl init` resolves the newest Phoenix project and its dependencies from Hex, with no lock,
-  and compiles them, so their code runs where this runs. CI runs it in a job of its own that holds
-  no token and reaches no cluster, and hands the images to the Cluster job's failover shard
-  (`.github/workflows/ci.yml`, "Events applications").
+  and runs their code, and so does every step that compiles the project. Each such step runs inside
+  a Docker build (`tools/ehos_dev/priv/events/`), which reaches neither this machine nor what runs
+  here, and hands back only files, through `--output type=local`. What runs on this machine reads
+  and writes those files and calls Docker. CI runs it in a job of its own, "Events applications"
+  (`.github/workflows/ci.yml`).
   """
 
   alias EhosPlatform.CommandRunnerImpl
 
   @applications ["events-a", "events-b", "events-c"]
-  @sightings "tools/ehos_dev/priv/events/sightings.ex.eex"
+  @events "tools/ehos_dev/priv/events"
+  @sightings @events <> "/sightings.ex.eex"
+  @saved "events-apps.tar"
 
   # The template's publication of an entry, which the publisher's `changed/3` gives a business key.
   @recorded ~r/(publish\(?:entry_recorded,\s*from: :recorded,\s*fields: \[:entry_id, :amount\])/
-
-  # What a generated project runs under: its own toolchain and Mix environment, not this one's,
-  # and no token of the caller's.
-  @cleared ~w(MIX_ENV MIX_TEST_PARTITION MIX_BUILD_PATH MIX_DEPS_PATH GITHUB_TOKEN GH_TOKEN
-              MISE_GITHUB_TOKEN EHOSCTL_TEST_BINARY EHOSCTL_INSTALLATION)
 
   @doc "The applications' names in EHOS, the publisher's first."
   @spec applications() :: [String.t()]
   def applications, do: @applications
 
-  @doc "The image `make/2` saves for `name`."
+  @doc "The image `make/3` builds for `name`."
   @spec image(String.t()) :: String.t()
   def image(name), do: "ehos-events/#{name}:closing"
 
+  @doc "The file `make/3` saves the three images to, in its directory."
+  @spec saved() :: String.t()
+  def saved, do: @saved
+
   @doc """
-  Makes, builds and saves the three applications in `dir`, with the `ehosctl` binary `ehosctl`.
+  Makes, builds and saves the three applications in `dir`, with `ehosctl`, the pinned release's
+  binary for Linux on Docker's architecture, and the Erlang and Elixir versions `toolchain` names
+  (`{erlang, elixir}`), which the template pins.
 
   Options: `:runner`, an `EhosPlatform.CommandRunner`.
   """
-  @spec make(Path.t(), Path.t(), keyword()) :: :ok | {:error, String.t()}
-  def make(dir, ehosctl, opts \\ []) do
+  @spec make(Path.t(), Path.t(), {String.t(), String.t()}, keyword()) ::
+          :ok | {:error, String.t()}
+  def make(dir, ehosctl, toolchain, opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
-    projects = Path.join(dir, "projects")
-    File.mkdir_p!(projects)
+    context = Path.join(dir, "context")
+    File.mkdir_p!(context)
+    File.cp!(ehosctl, Path.join(context, "ehosctl"))
     secret = Path.join(dir, "github_token")
     # The template's Dockerfile mounts a build secret, which public repositories do not need.
     File.write!(secret, "unused")
 
-    Enum.reduce_while(@applications, :ok, fn name, :ok ->
-      case made(runner, {dir, projects, secret, ehosctl}, name) do
-        :ok -> {:cont, :ok}
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
-  end
+    made =
+      Enum.reduce_while(@applications, :ok, fn name, :ok ->
+        case made(runner, {dir, context, secret, toolchain}, name) do
+          :ok -> {:cont, :ok}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
 
-  defp made(runner, {dir, projects, secret, ehosctl}, name) do
-    otp = otp(name)
-    project = Path.join(projects, otp)
-    manifest = Path.join(dir, name <> ".manifest.json")
-
-    with :ok <- step(runner, projects, "ehosctl init #{otp}", env([ehosctl, "init", otp])),
-         :ok <- write_changed(project, name),
-         :ok <-
-           step(
-             runner,
-             project,
-             "#{name}'s manifest",
-             env(~w(mise exec -- mix ehos_contract.manifest --output) ++ [manifest])
-           ),
-         :ok <-
-           step(runner, project, "#{name}'s image", [
-             "docker",
-             "build",
-             "--tag",
-             image(name),
-             "--secret",
-             "id=github_token,src=#{secret}",
-             "."
-           ]) do
-      step(runner, dir, "#{name}'s saved image", [
-        "docker",
+    with :ok <- made do
+      step(runner, "the saved images", [
         "save",
         "--output",
-        Path.join(dir, name <> ".tar"),
-        image(name)
+        Path.join(dir, @saved) | Enum.map(@applications, &image/1)
       ])
     end
   end
 
-  defp env(command),
-    do: ["env" | Enum.flat_map(@cleared, &["-u", &1])] ++ ["EHOSCTL_NO_UPDATE_NOTICE=1" | command]
+  defp made(runner, {dir, context, secret, {erlang, elixir}}, name) do
+    otp = otp(name)
+    project = Path.join([dir, "projects", otp])
+    described = Path.join([dir, "manifests", name])
 
-  defp step(runner, dir, what, [program | args]) do
-    case runner.run_in(dir, program, args) do
+    with :ok <-
+           step(runner, "ehosctl init #{otp}", [
+             "build",
+             "--file",
+             Ehos.Dev.path(@events <> "/init.Dockerfile"),
+             "--build-arg",
+             "OTP=#{otp}",
+             "--build-arg",
+             "ERLANG=#{erlang}",
+             "--build-arg",
+             "ELIXIR=#{elixir}",
+             "--output",
+             "type=local,dest=#{project}",
+             context
+           ]),
+         :ok <- write_changed(project, name),
+         :ok <-
+           step(runner, "#{name}'s manifest", [
+             "build",
+             "--file",
+             Ehos.Dev.path(@events <> "/manifest.Dockerfile"),
+             "--output",
+             "type=local,dest=#{described}",
+             project
+           ]),
+         :ok <-
+           moved(
+             Path.join(described, "ehos.manifest.json"),
+             Path.join(dir, name <> ".manifest.json")
+           ) do
+      step(runner, "#{name}'s image", [
+        "build",
+        "--tag",
+        image(name),
+        "--secret",
+        "id=github_token,src=#{secret}",
+        project
+      ])
+    end
+  end
+
+  defp moved(from, to) do
+    case File.rename(from, to) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "#{from} was not written: #{inspect(reason)}"}
+    end
+  end
+
+  defp step(runner, what, args) do
+    case runner.run("docker", args) do
       {_output, 0} -> :ok
-      {:error, :not_found} -> {:error, "#{what}: `#{program}` is not installed"}
+      {:error, :not_found} -> {:error, "#{what}: `docker` is not installed"}
       {output, status} -> {:error, "#{what} failed with exit status #{status}:\n#{tail(output)}"}
     end
   end
@@ -113,7 +145,7 @@ defmodule Ehos.Dev.EventsApps do
   end
 
   @doc """
-  What `make/2` changes in the generated project `project` of `name`: a file's path and its new
+  What `make/3` changes in the generated project `project` of `name`: a file's path and its new
   source, read with `read` where the change is to a file there.
 
   The publisher's `entry_recorded` publication gets `idempotent_on: [:entry_id]`, so a

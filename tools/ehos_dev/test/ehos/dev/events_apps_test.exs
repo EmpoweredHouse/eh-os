@@ -25,69 +25,79 @@ defmodule Ehos.Dev.EventsAppsTest do
   end
   """
 
-  describe "make/3" do
-    test "makes, changes, describes, builds and saves each application in turn", %{tmp_dir: dir} do
-      projects = Path.join(dir, "projects")
+  setup %{tmp_dir: dir} do
+    ehosctl = Path.join(dir, "ehosctl_linux_x64")
+    File.write!(ehosctl, "binary")
+    %{ehosctl: ehosctl, out: Path.join(dir, "out")}
+  end
+
+  describe "make/4" do
+    test "makes, changes, describes and builds each application inside Docker builds, then saves them",
+         %{ehosctl: ehosctl, out: out} do
       test_pid = self()
+      stub(CommandRunnerMock, :run, &built(test_pid, &1, &2))
 
-      stub(CommandRunnerMock, :run_in, fn in_dir, program, args ->
-        send(test_pid, {:ran, in_dir, program, args})
+      assert EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               runner: CommandRunnerMock
+             ) ==
+               :ok
 
-        # `ehosctl init` makes the project, with the template's example contract.
-        if program == "env" and Enum.at(args, -2) == "init" do
-          otp = List.last(args)
-          contracts = Path.join([projects, otp, "lib", otp, "contracts"])
-          File.mkdir_p!(contracts)
-          File.write!(Path.join(contracts, "entries.ex"), @entries)
-        end
+      assert File.read!(Path.join(out, "context/ehosctl")) == "binary"
+      assert File.read!(Path.join(out, "github_token")) == "unused"
 
-        {"", 0}
-      end)
+      [init_a, manifest_a, image_a | rest] = collected()
 
-      assert EventsApps.make(dir, "/bin/ehosctl", runner: CommandRunnerMock) == :ok
+      assert ["build", "--file", init_file | init_args] = init_a
+      assert String.ends_with?(init_file, "priv/events/init.Dockerfile")
 
-      ran = collected()
-
-      assert [
-               {^projects, "env", init_a},
-               {_a, "env", manifest_a},
-               {_a2, "docker", build_a},
-               {^dir, "docker", save_a} | rest
-             ] = ran
-
-      assert Enum.take(init_a, -3) == ["/bin/ehosctl", "init", "events_a"]
-      assert init_a |> Enum.chunk_every(2) |> Enum.member?(["-u", "MIX_ENV"])
-      assert init_a |> Enum.chunk_every(2) |> Enum.member?(["-u", "GITHUB_TOKEN"])
-
-      assert Enum.take(manifest_a, -7) == [
-               "mise",
-               "exec",
-               "--",
-               "mix",
-               "ehos_contract.manifest",
+      assert init_args == [
+               "--build-arg",
+               "OTP=events_a",
+               "--build-arg",
+               "ERLANG=28.5.0.7",
+               "--build-arg",
+               "ELIXIR=1.20.4-otp-28",
                "--output",
-               Path.join(dir, "events-a.manifest.json")
+               "type=local,dest=#{Path.join(out, "projects/events_a")}",
+               Path.join(out, "context")
              ]
 
-      assert ["build", "--tag", "ehos-events/events-a:closing", "--secret", secret, "."] = build_a
-      assert secret == "id=github_token,src=#{Path.join(dir, "github_token")}"
-      assert File.read!(Path.join(dir, "github_token")) == "unused"
+      assert ["build", "--file", manifest_file, "--output", dest, project] = manifest_a
+      assert String.ends_with?(manifest_file, "priv/events/manifest.Dockerfile")
+      assert dest == "type=local,dest=#{Path.join(out, "manifests/events-a")}"
+      assert project == Path.join(out, "projects/events_a")
 
-      assert save_a == [
+      assert image_a == [
+               "build",
+               "--tag",
+               "ehos-events/events-a:closing",
+               "--secret",
+               "id=github_token,src=#{Path.join(out, "github_token")}",
+               Path.join(out, "projects/events_a")
+             ]
+
+      assert List.last(rest) == [
                "save",
                "--output",
-               Path.join(dir, "events-a.tar"),
-               "ehos-events/events-a:closing"
+               Path.join(out, "events-apps.tar"),
+               "ehos-events/events-a:closing",
+               "ehos-events/events-b:closing",
+               "ehos-events/events-c:closing"
              ]
 
-      assert length(rest) == 8
+      assert length(rest) == 7
 
-      entries = File.read!(Path.join(projects, "events_a/lib/events_a/contracts/entries.ex"))
+      for name <- EventsApps.applications() do
+        assert File.read!(Path.join(out, name <> ".manifest.json")) ==
+                 ~s({"application":"#{name}"})
+      end
+
+      entries = File.read!(Path.join(out, "projects/events_a/lib/events_a/contracts/entries.ex"))
       assert entries =~ "fields: [:entry_id, :amount],\n    idempotent_on: [:entry_id]"
 
       for {otp, module} <- [{"events_b", "EventsB"}, {"events_c", "EventsC"}] do
         sightings =
-          File.read!(Path.join(projects, "#{otp}/lib/#{otp}/contracts/sightings.ex"))
+          File.read!(Path.join(out, "projects/#{otp}/lib/#{otp}/contracts/sightings.ex"))
 
         assert sightings =~ "defmodule #{module}.Contracts.Sightings do"
         assert sightings =~ "domain: #{module}.Domain"
@@ -95,19 +105,39 @@ defmodule Ehos.Dev.EventsAppsTest do
       end
     end
 
-    test "stops at the first step that fails, saying which and what it printed", %{tmp_dir: dir} do
-      expect(CommandRunnerMock, :run_in, fn _dir, "env", _args -> {"no network\n", 1} end)
+    test "stops at the first build that fails, saying which and what it printed",
+         %{ehosctl: ehosctl, out: out} do
+      expect(CommandRunnerMock, :run, fn "docker", ["build" | _args] -> {"no network\n", 1} end)
 
-      assert {:error, message} = EventsApps.make(dir, "/bin/ehosctl", runner: CommandRunnerMock)
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
       assert message =~ "ehosctl init events_a failed with exit status 1"
       assert message =~ "no network"
     end
 
-    test "says which program is missing", %{tmp_dir: dir} do
-      expect(CommandRunnerMock, :run_in, fn _dir, "env", _args -> {:error, :not_found} end)
+    test "says when a build left no manifest", %{ehosctl: ehosctl, out: out} do
+      stub(CommandRunnerMock, :run, fn "docker", ["build", "--file", file | args] ->
+        if String.ends_with?(file, "init.Dockerfile"), do: generated(args)
+        {"", 0}
+      end)
 
-      assert EventsApps.make(dir, "/bin/ehosctl", runner: CommandRunnerMock) ==
-               {:error, "ehosctl init events_a: `env` is not installed"}
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "manifests/events-a/ehos.manifest.json was not written"
+    end
+
+    test "says Docker is missing", %{ehosctl: ehosctl, out: out} do
+      expect(CommandRunnerMock, :run, fn "docker", _args -> {:error, :not_found} end)
+
+      assert EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               runner: CommandRunnerMock
+             ) == {:error, "ehosctl init events_a: `docker` is not installed"}
     end
   end
 
@@ -121,15 +151,54 @@ defmodule Ehos.Dev.EventsAppsTest do
 
     test "says when the publisher's contract cannot be read" do
       assert {:error, message} =
-               EventsApps.changed("/p", "events-a", fn _ -> {:error, :enoent} end)
+               EventsApps.changed("/p", "events-a", fn _path -> {:error, :enoent} end)
 
       assert message == "/p/lib/events_a/contracts/entries.ex could not be read: :enoent"
     end
   end
 
+  # What each Docker build leaves, as the builds would: the init build the generated project, the
+  # manifest build its manifest.
+  defp built(test_pid, "docker", args) do
+    send(test_pid, {:ran, args})
+
+    case args do
+      ["build", "--file", file | rest] ->
+        cond do
+          String.ends_with?(file, "init.Dockerfile") -> generated(rest)
+          String.ends_with?(file, "manifest.Dockerfile") -> described(rest)
+        end
+
+      _other ->
+        :ok
+    end
+
+    {"", 0}
+  end
+
+  defp generated(args) do
+    "OTP=" <> otp = Enum.find(args, &String.starts_with?(&1, "OTP="))
+    project = destination(args)
+    contracts = Path.join([project, "lib", otp, "contracts"])
+    File.mkdir_p!(contracts)
+    File.write!(Path.join(contracts, "entries.ex"), @entries)
+  end
+
+  defp described(args) do
+    dest = destination(args)
+    name = Path.basename(dest)
+    File.mkdir_p!(dest)
+    File.write!(Path.join(dest, "ehos.manifest.json"), ~s({"application":"#{name}"}))
+  end
+
+  defp destination(args) do
+    "type=local,dest=" <> dest = Enum.find(args, &String.starts_with?(&1, "type=local,dest="))
+    dest
+  end
+
   defp collected(acc \\ []) do
     receive do
-      {:ran, dir, program, args} -> collected([{dir, program, args} | acc])
+      {:ran, args} -> collected([args | acc])
     after
       0 -> Enum.reverse(acc)
     end
