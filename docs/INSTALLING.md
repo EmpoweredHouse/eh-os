@@ -1811,7 +1811,7 @@ another key there first, wait 2 minutes, then put yours back.
 
 Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or when the copy or
 the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the
-account. It needs `ehosctl` 0.57.0 or later, and it works on GCP and Oracle Cloud.
+account. It needs `ehosctl` 0.58.0 or later, and it works on GCP and Oracle Cloud.
 
 Do steps 1 and 2 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) first. A person who still has access to the account can
 change the server while you adopt it.
