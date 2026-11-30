@@ -1,6 +1,6 @@
 ---
 status: proposed
-date: 2026-11-10
+date: 2026-11-30
 decision-makers: []
 consulted: []
 ---
@@ -9,7 +9,8 @@ consulted: []
 
 ## Context and problem statement
 
-EHOS is built from three private repositories: eh-os, ehos-tools and eh-os-contract. Each pins its
+EHOS is built from three repositories: eh-os, which is private, and ehos-tools and ehos_contract,
+which are public. Each pins its
 dependencies: Hex packages in `mix.lock`, actions by commit or tag, base images by digest, tools in
 `.tool-versions`, OpenTofu providers in `.terraform.lock.hcl`, and the images the chart runs by
 digest in `deploy/charts/ehos/values.yaml`. Some pins are in no file that an ecosystem tool reads:
@@ -24,12 +25,31 @@ That one place is ehos-tools'
 GitHub App of its own, *ehos-tools Renovate*, installed on ehos-tools alone, for acme-dns's image
 only. It also scans the pinned digest of that image every week (`.github/workflows/acme-dns-scan.yml`).
 T-24 says that widening Renovate is decided on its own, and that eh-os's dormant configuration is
-eh-os's decision. eh-os has had `.github/renovate.json5` since September 2026. It never ran: no
-Renovate app is installed in the EmpoweredHouse organisation, and T-24's App is not installed yet
-either. eh-os-contract has no update tool. On all three repositories, GitHub's code scanning, secret
-scanning, Dependabot alerts and Dependabot security updates are disabled, and `main` has no branch protection or
-branch ruleset ([#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393)). The organisation is
-on GitHub Team.
+eh-os's decision. T-24's workflow runs every week, and every run since 16 November 2026 has failed
+at its first step: the App is not created yet, and the `renovate` environment holds no secrets.
+eh-os has had `.github/renovate.json5` since September 2026. It never ran: no Renovate app is
+installed in the EmpoweredHouse organisation. ehos_contract has no update tool.
+
+GitHub's security features are on in some repositories and off in others (30 November 2026):
+
+| | eh-os | ehos-tools | ehos_contract |
+| --- | --- | --- | --- |
+| Secret scanning and push protection | off | on | on |
+| Dependabot alerts | off | on | on |
+| Dependabot security updates | off | off | on |
+| Code scanning | off | off | off |
+
+Secret scanning and code scanning are free on a public repository. On eh-os they are paid. `main`
+of each repository has branch protection: required status checks and no force push. ehos_contract
+alone requires an approving review, and none of the three enforces the rules for admins
+([#1393](https://github.com/EmpoweredHouse/eh-os/issues/1393)). Release tags cannot move or be
+deleted, and releases are immutable. No repository holds a repository or organisation secret: each
+key is the secret of an environment that only `main` or a release tag may use. ehos-tools'
+`renovate` environment is the exception: it admits every branch, and holds no secret yet. The CI
+App's key is
+in eh-os's `ci-app` environment alone
+([D-197](0197-ci-gets-its-read-tokens-from-one-workflow-on-main-whose-environment-alone-holds-the-ci-github-app-s-key.md)).
+The organisation is on GitHub Team.
 
 Scanning has the same gap in time. eh-os's CI scans the `ehos` image with Trivy (`HIGH,CRITICAL`,
 `ignore-unfixed`) before it is published, and `mix check` runs `deps.audit` and `hex.audit` on each
@@ -50,8 +70,9 @@ decision ([README](README.md), "Whose decision"). ehos-tools records only what i
 - An update is a pull request that runs CI like any other, and a person merges it
   ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
 - A key that writes to a repository reaches that repository alone, and as little third-party code as
-  possible runs next to it. All three repositories and their images are private, and `main` is not
-  protected.
+  possible runs next to it. eh-os and its images are private. ehos-tools and ehos_contract are
+  public, and anyone can fork them. `main` requires status checks, but not always a review, and
+  admins can bypass it.
 - One set of rules to keep, not three that drift apart.
 - Costs stay within what GitHub Team includes, or the record names them.
 - A standard, community-proven tool, not one of our own.
@@ -70,10 +91,10 @@ Scanning of what installations run:
 1. A weekly scan of the latest release, in one reusable workflow
 2. Scanning only before publish, as now
 
-Paid scanning of the private repositories:
+GitHub's scanning:
 
-1. No GitHub Advanced Security now
-2. GitHub Advanced Security (Code Security and Secret Protection)
+1. The free features on the public repositories, nothing paid for eh-os now
+2. GitHub Advanced Security on eh-os too (Code Security and Secret Protection)
 
 Generated applications:
 
@@ -83,34 +104,29 @@ Generated applications:
 ## Decision outcome
 
 Chosen options: **"Renovate run self-hosted, each repository under a GitHub App of its own"**, **"A
-weekly scan of the latest release, in one reusable workflow"**, **"No GitHub Advanced Security
-now"**, and **"Dependabot in generated applications"**. Of the options, Renovate is the only one
-that moves every pin. An App for each repository makes a leaked key reach one repository, whatever
-the workflow says. Paid scanning gives little for code that is mostly Elixir. A generated application
-cannot assume a Renovate App in its owner's organisation.
+weekly scan of the latest release, in one reusable workflow"**, **"The free features on the public
+repositories, nothing paid for eh-os now"**, and **"Dependabot in generated applications"**. Of the
+options, Renovate is the only one that moves every pin. An App for each repository makes a leaked
+key reach one repository, whatever the workflow says. Paid scanning gives little for code that is
+mostly Elixir. A generated application cannot assume a Renovate App in its owner's organisation.
 
 Dependency updates:
 
 - Each repository has a GitHub App of its own, installed on that repository alone: *ehos-tools
-  Renovate* (T-24's), *eh-os Renovate* and *eh-os-contract Renovate*. Each App may read and write
+  Renovate* (T-24's), *eh-os Renovate* and *ehos_contract Renovate*. Each App may read and write
   contents, pull requests, issues and workflows, and read Dependabot alerts.
 - Each repository has its own `.github/workflows/renovate.yml`, as ehos-tools has. Its App's Client
   ID and private key are secrets of a GitHub environment, `renovate`, in that repository, whose
   deployment branches are `main` only. The cron of the workflow says when Renovate runs;
   `renovate.json5` has no `schedule` of its own.
-- eh-os and eh-os-contract fetch private Mix dependencies by git: eh-os from ehos-tools and
-  eh-os-contract, eh-os-contract from ehos-tools. ehos-tools reads eh-os-contract's tags to move the
-  pin of `eh_os_contract` in `Ehosctl.Template`. Renovate reads these repositories with a second
-  token, minted in the same job by *ehos-tools CI* with `contents: read` for those repositories
-  alone, as eh-os's CI does now. The lookups get it from a `hostRules` entry for each repository's
-  API path, and `mix` gets it as a git `insteadOf` for each repository's URL. The write token stays
-  on the job's own repository. *ehos-tools CI*'s key is already a repository secret in all three
-  repositories, and it can mint read tokens (contents, packages, attestations) for every repository
-  that App is installed on, not only these.
+- eh-os and ehos_contract fetch Mix dependencies by git: eh-os from ehos-tools and ehos_contract,
+  ehos_contract from ehos-tools. ehos-tools reads ehos_contract's tags to move the pin of
+  `ehos_contract` in `Ehosctl.Template`. These repositories are public, so Renovate and `mix` read
+  them with no token. Each Renovate job holds one token: the write token of its own repository.
 - Renovate's Mix manager runs `mix` on the repository and on the new version of each dependency, in
-  the job that holds both tokens. Renovate runs in its action's container, which gets only
-  `RENOVATE_*` variables and no Docker socket, and the two App keys reach only the steps that mint
-  the tokens. No workflow sets Renovate's `allowedCommands`, `allowScripts` or `exposeAllEnv`. The
+  the job that holds the write token. Renovate runs in its action's container, which gets only
+  `RENOVATE_*` variables and no Docker socket, and the App's key reaches only the step that mints
+  the token. No workflow sets Renovate's `allowedCommands`, `allowScripts` or `exposeAllEnv`. The
   shared preset sets `minimumReleaseAge` for third-party packages: Renovate proposes a release only
   some days after it is published, so that most compromised releases are retired (Hex) or yanked
   before they are proposed. It does not cover the transitive releases that `mix deps.update` picks.
@@ -133,18 +149,19 @@ Dependency updates:
 
 Scanning:
 
-- Dependabot alerts are on in each of the three repositories. They are included in every GitHub
-  plan, with the dependency graph. When GitHub reviews an advisory that matches a dependency on the
-  default branch, it raises an alert. It mails the people who can write to the repository and watch
-  it for security alerts. Dependabot security updates stay off.
+- Dependabot alerts are on in each of the three repositories; eh-os is the one to turn on. They are
+  included in every GitHub plan, with the dependency graph. When GitHub reviews an advisory that
+  matches a dependency on the default branch, it raises an alert. It mails the people who can write
+  to the repository and watch it for security alerts.
+- Dependabot security updates are off where Renovate runs, so that one tool proposes updates in a
+  repository. They stay on in ehos_contract until its Renovate runs.
 - GitHub's dependency graph reads npm and the OpenTofu lock files, but not `mix.lock`. It reads the
   workflows too, but an action pinned by commit, as every action of EHOS is, gets no alert.
 - In each of the three repositories, a workflow on each push to `main` submits the Mix dependencies
   to the graph with the Erlang Ecosystem Foundation's `erlef/mix-dependency-submission`, pinned by
   commit, so that the alerts cover Hex packages too. eh-os's test applications (`test/apps`) are
   left out (`ignore`). The action loads each `mix.exs` and reads `mix.lock` without `mix deps.get`
-  (`install-deps: false`). So it fetches and runs no dependency, and needs no key for the private
-  git dependencies. It downloads its own release binary and verifies the binary's attestation. Its
+  (`install-deps: false`). So it fetches and runs no dependency, and needs no key. It downloads its own release binary and verifies the binary's attestation. Its
   job holds `contents: write`, which the submission API requires, and runs nothing else.
 - Trivy scans each image before it is published, as eh-os's CI and ehos-tools' `acme-dns.yml` do now.
 - The weekly scan of `acme-dns-scan.yml` becomes a reusable workflow (`workflow_call`) in the public
@@ -158,21 +175,26 @@ Scanning:
   `mix.lock`, since an image scan does not see Hex packages. `trivy fs` reads the lock file alone: it
   needs no key and runs no `mix`.
 
-Paid scanning:
+GitHub's scanning:
 
-- No paid GitHub Advanced Security now. CodeQL does not support Elixir. GitHub Code Security costs
-  $30 and GitHub Secret Protection $19 for each active committer each month. Secret Protection is
-  revisited on its own (see "More information").
+- Secret scanning and push protection stay on in ehos-tools and ehos_contract, at no cost. They are
+  turned on in `EmpoweredHouse/.github` too, which is public.
+- Code scanning stays off. CodeQL does not support Elixir, and on these repositories it would read
+  only the workflows and the JavaScript.
+- No paid GitHub Advanced Security on eh-os now. GitHub Code Security costs $30 and GitHub Secret
+  Protection $19 for each active committer each month. Secret Protection on eh-os is revisited on
+  its own (see "More information").
 
 Generated applications:
 
 - `ehos_app`'s template writes a Dependabot configuration, `.github/dependabot.yml`, with a
   `cooldown`, Dependabot's delay before it proposes a new release. Its `review.yml` already skips
   Dependabot's pull requests.
-- On a Dependabot pull request, the template's `ci.yml` fetches `eh_os_contract` and `ehos_design`
-  with a read-only credential for those two repositories, a Dependabot secret, and mints no token
-  from the CI App. The CI App's key is never a Dependabot secret, so a new dependency never runs
-  next to it.
+- The template's `ci.yml` fetches `ehos_contract` and `ehos_design`, and downloads `ehosctl`, from
+  public repositories with no token. Today it mints a token from the CI App for them, which it no
+  longer needs. So Dependabot needs no secret, and no step of `ci.yml` reads the CI App's key on a
+  Dependabot pull request. The CI App's key is never a Dependabot secret, so a new dependency never
+  runs next to it.
 - The template's `ci.yml` scans the image with Trivy before it pushes it, and pins all its actions by
   commit, as every workflow of EHOS does, so that a moved tag cannot change what runs.
 
@@ -181,7 +203,7 @@ Generated applications:
 - Good, because every pin in the three repositories moves by a pull request that runs CI and a
   person merges, including the pins in `ARG`s, Helm values and Elixir module attributes.
 - Good, because a leaked Renovate key writes to one repository, not three, and no write credential
-  of the three repositories leaves GitHub. Renovate reads the private images with the job's own
+  of the three repositories leaves GitHub. Renovate reads eh-os's private images with the job's own
   `GITHUB_TOKEN`.
 - Good, because eh-os's existing `renovate.json5` is already Renovate's. It runs with few changes
   once eh-os has the workflow.
@@ -207,36 +229,28 @@ Generated applications:
   organisation admin to set up and keep. Mitigation: Renovate moves the pins of its own workflow,
   and the shared preset keeps the rules in one place.
 - Bad, because a key in a `renovate` environment is readable by any workflow that lands on `main` of
-  its repository, and `main` is not protected today (#1393; the same holds for the CI App's key,
-  [#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)). Mitigation: the key reaches one
-  repository. Protecting `main` is #1393's decision.
-- Bad, because `mix` runs code of a newly published dependency in a job that holds a write token
-  and a read token. That code can read the write token from Renovate's process and, while the token
-  lives, push a workflow to any branch of the repository, not only to `main`. A workflow pushed to
-  any branch runs and gets the repository's secrets, among them *ehos-tools CI*'s key, which mints
-  read tokens for every repository that App is installed on. A workflow on `main` also gets the
-  `renovate` environment. A separate App for each repository does not limit this, and a ruleset on
-  `main` alone (#1393) does not either. Mitigation: `minimumReleaseAge` for the proposed release, no
-  commands run by Renovate, Renovate in its container away from the keys, and tokens that expire
-  within the hour. Renovate's Mix manager stays off in each repository until one of the conditions
-  in "More information" holds.
-- Bad, because the public preset can change what Renovate does in three private repositories
-  without a pull request in any of them. Mitigation: it is extended by a protected tag, and
-  `RENOVATE_FORCE` keeps `automerge` off whatever it says.
+  its repository. `main` requires status checks, but in eh-os and ehos-tools no review, and an admin
+  can bypass it (#1393). Mitigation: the key reaches one repository. How `main` is protected is
+  #1393's decision.
+- Bad, because `mix` runs code of a newly published dependency in a job that holds a write token.
+  That code can read the token from Renovate's process and, while the token lives, push a workflow
+  to any branch of the repository that `main`'s protection does not cover. A workflow on such a
+  branch gets no secret, because each key is in an environment that admits only `main` or a release
+  tag. It gets a `GITHUB_TOKEN` with the permissions it asks for. In eh-os, that token can start
+  `ci-token.yml` on `main`, which gives a token that reads the private repositories D-197 names for
+  an hour. A separate App for each repository does not limit this. Mitigation: `minimumReleaseAge`
+  for the proposed release, no commands run by Renovate, Renovate in its container away from the
+  key, and tokens that expire within the hour. Renovate's Mix manager stays off in each repository
+  until one of the conditions in "More information" holds.
+- Bad, because the public preset can change what Renovate does in the three repositories without a
+  pull request in any of them. Mitigation: it is extended by a protected tag, and `RENOVATE_FORCE`
+  keeps `automerge` off whatever it says.
 - Bad, because a Renovate pull request carries upstream release notes, which an agent may read
   before it merges. The rule for such text is [#1395](https://github.com/EmpoweredHouse/eh-os/issues/1395)'s.
 - Bad, because the reusable scan in `EmpoweredHouse/.github` is code that runs with each caller's
   `issues: write`. Mitigation: each caller pins it by commit, and the repository is reviewed as the
   preset is.
 - Bad, because the three repositories and the generated applications use two tools.
-- Bad, because Dependabot in a generated application needs setup in the owner's organisation too: a
-  credential that reads `eh_os_contract` and `ehos_design` from the private repositories, as a
-  Dependabot secret. Dependabot uses it to fetch them, and the template's `ci.yml` uses it on
-  Dependabot's pull requests. That credential is long-lived, because a Dependabot secret is not
-  minted for each run, and a Dependabot pull request's CI runs the new dependency next to it.
-  Mitigation: it may only read those two repositories, and the CI App's key, which can mint read
-  tokens for every repository that App is installed on, is not a Dependabot secret. `cooldown`
-  delays version updates only, not security updates, so it does not limit this.
 - Bad, because Dependabot in a generated application does not move the pins in its toolchain file
   (`.tool-versions`, read by `mise`), which Dependabot does not support. Mitigation: those pins come
   from the template; a new `ehos_app` release moves them.
@@ -246,17 +260,18 @@ Generated applications:
 - Neutral: an installation on an older release is not scanned; it learns of an advisory when it is
   installed again with a newer release.
 - Neutral: until T-24's App is installed and its first pull request is seen, nothing of this
-  decision runs. Phase 0 below comes first.
+  decision runs, and T-24's workflow fails each week. Phase 0 below comes first.
 
 ### Confirmation
 
 - The `Renovate` workflow's weekly run on `main` succeeds in each of eh-os, ehos-tools and
-  eh-os-contract. Each App's installation has `repository_selection: selected` with that repository
+  ehos_contract. Each App's installation has `repository_selection: selected` with that repository
   alone (`GET /app/installations` with the App's JWT), and a token minted without `repositories:`
   lists that repository alone on `GET /installation/repositories`.
 - A Renovate pull request in eh-os moves a digest in `deploy/charts/ehos/values.yaml` or an `ARG` of
-  the `Dockerfile`, once its Mix manager is on, one in eh-os moves a Mix dependency and regenerates `mix.lock`, including the
-  git dependencies from ehos-tools, and one in ehos-tools moves a pin of `Ehosctl.Template`.
+  the `Dockerfile`. Once its Mix manager is on, one in eh-os moves a Mix dependency and regenerates
+  `mix.lock`, including the git dependencies from ehos-tools. One in ehos-tools moves a pin of
+  `Ehosctl.Template`.
 - The weekly scan's run on `main` is green in eh-os and ehos-tools, or its issue is open.
 - `GET /repos/{owner}/{repo}/vulnerability-alerts` returns 204 for each of the three repositories,
   and the dependency graph of each lists its Hex packages
@@ -265,7 +280,7 @@ Generated applications:
 - No test exists yet for the template: `ehos_app`'s installer test must check that a generated
   project has `.github/dependabot.yml` with a `cooldown`, a Trivy step before the push in `ci.yml`,
   every action in `ci.yml` pinned by commit, and no step of `ci.yml` that reads the CI App's
-  secrets on a Dependabot pull request.
+  secrets to fetch `ehos_contract`, `ehos_design` or `ehosctl`.
 
 ## Pros and cons of the options
 
@@ -276,8 +291,6 @@ Generated applications:
   regex managers read the pins that no ecosystem file holds.
 - Good, because GitHub, not the workflow, limits each key to one repository.
 - Bad, because three Apps and three environments are ours to set up and keep.
-- Bad, because a repository with private git dependencies needs a second, read-only token in the
-  same job.
 
 ### Renovate run self-hosted, all three repositories under T-24's one App
 
@@ -302,13 +315,13 @@ Generated applications:
 
 ### The hosted Mend Renovate app (Community Cloud)
 
-- Good, because it is free for private repositories and runs nothing in our Actions.
+- Good, because it is free and runs nothing in our Actions.
 - Good, because eh-os's `renovate.json5` was written for it.
 - Bad, because the free plan runs one job at a time for the organisation, schedules each active
   repository every 4 hours, and stops a job after 30 minutes.
-- Bad, because a third party holds write access to all three private repositories and reads their
-  code on its servers. To read the private GHCR images, Mend must store a long-lived token. T-24
-  rejected it for ehos-tools for these reasons, and they hold for all three.
+- Bad, because a third party holds write access to all three repositories and reads eh-os's code
+  on its servers. To read eh-os's private GHCR images, Mend must store a long-lived token. T-24
+  rejected it for ehos-tools because of the write access, which holds for all three.
 
 ### A weekly scan of the latest release, in one reusable workflow
 
@@ -324,17 +337,18 @@ Generated applications:
 - Good, because there is nothing new to keep.
 - Bad, because an advisory published after a release is found only when someone builds again.
 
-### No GitHub Advanced Security now
+### The free features on the public repositories, nothing paid for eh-os now
 
 - Good, because it costs nothing.
-- Bad, because nothing blocks a pushed secret before it lands.
+- Good, because push protection blocks a pushed secret before it lands in ehos-tools,
+  ehos_contract and `EmpoweredHouse/.github`, which no other guard here does.
+- Bad, because nothing blocks a pushed secret before it lands in eh-os.
 
-### GitHub Advanced Security (Code Security and Secret Protection)
+### GitHub Advanced Security on eh-os too (Code Security and Secret Protection)
 
-- Good, because Secret Protection blocks a pushed secret before it lands, which no other guard here
-  does.
-- Bad, because CodeQL supports no Elixir. On these repositories it would scan only the workflows and
-  the JavaScript, and `zizmor` already lints eh-os's workflows for free. It does not scan images.
+- Good, because Secret Protection blocks a pushed secret before it lands in eh-os too.
+- Bad, because CodeQL supports no Elixir. On eh-os it would scan only the workflows and the
+  JavaScript, and `zizmor` already lints eh-os's workflows for free. It does not scan images.
 - Bad, because Code Security costs $30 and Secret Protection $19 for each active committer each
   month, counted across the organisation over 90 days.
 
@@ -342,15 +356,12 @@ Generated applications:
 
 - Good, because it needs no Renovate App in the owner's organisation, and its runs are free.
 - Good, because the template already expects it: `review.yml` skips Dependabot's pull requests.
-- Bad, because it needs a long-lived read credential as a Dependabot secret, and the template's
-  `ci.yml` needs a path for Dependabot's pull requests that does not use the CI App (see
-  "Consequences").
+- Good, because it needs no secret: the dependencies it reads from EHOS are public.
 - Bad, because it does not move the toolchain pins.
 
 ### Renovate in generated applications
 
-- Good, because it would use the same tool and the same preset as the three repositories, and could
-  read the private dependencies with a token minted for each run.
+- Good, because it would use the same tool and the same preset as the three repositories.
 - Bad, because each customer organisation needs a Renovate App and a `renovate` environment set up
   by its admin before the first update.
 
@@ -359,7 +370,7 @@ Generated applications:
 No issue. Related: ehos-tools [#872](https://github.com/EmpoweredHouse/ehos-tools/pull/872)
 (T-24), ehos-tools [#875](https://github.com/EmpoweredHouse/ehos-tools/issues/875) and
 [#876](https://github.com/EmpoweredHouse/ehos-tools/issues/876), and eh-os
-[#1469](https://github.com/EmpoweredHouse/eh-os/issues/1469), #1393, #1394 and #1395. ehos-tools
+[#1469](https://github.com/EmpoweredHouse/eh-os/issues/1469), #1393 and #1395, and D-197. ehos-tools
 records what it does about this decision in a `T-xx` of its own, or in an amendment to T-24 while
 T-24 is proposed. Once this record is accepted, the threat model's row "A dependency to the build"
 names the weekly scan as a guard, and Renovate's job as a place where upstream code runs next to a
@@ -371,46 +382,56 @@ user's go:
 0. **T-24's admin setup.** An organisation admin creates the *ehos-tools Renovate* App, installs it
    on ehos-tools alone, and creates T-24's `renovate` environment and its two secrets. A run of
    `Renovate` by hand opens T-24's first pull request. This must be confirmed before anything is
-   widened. The admin also turns on the dependency graph and Dependabot alerts in the three
-   repositories, and gives *ehos-tools Renovate* read access to Dependabot alerts. Phases 4 and 5
-   create their Apps with that access.
+   widened. The `renovate` environment admits `main` alone. The admin also turns on the dependency
+   graph and Dependabot alerts in eh-os, and gives *ehos-tools Renovate* read access to Dependabot
+   alerts. Phases 4 and 5 create their Apps with that access. Push protection is turned on in
+   `EmpoweredHouse/.github`.
 1. **This record**, proposed.
 2. **The shared preset** in `EmpoweredHouse/.github`, with its first tag and a ruleset that keeps its
    tags from moving. ehos-tools' `renovate.json5` extends it. Its behaviour does not change: the
    release delay does not apply to acme-dns's pin, which is ours. Before this phase, check what
    Renovate does with an update whose source gives no release timestamp.
-3. **ehos-tools widened**: Mix, `.tool-versions`, npm, the read token for eh-os-contract's tags, and
-   a regex manager that moves `Ehosctl.Template`'s pins and the root `.tool-versions` in one pull
+3. **ehos-tools widened**: Mix, `.tool-versions`, npm, ehos_contract's tags, and a regex manager that moves `Ehosctl.Template`'s pins and the root `.tool-versions` in one pull
    request.
 4. **eh-os**: the *eh-os Renovate* App, installed on eh-os alone; its own `renovate.yml` and
-   `renovate` environment, with the read token for ehos-tools and eh-os-contract; and a
+   `renovate` environment; and a
    `renovate.json5` that extends the preset, drops its `schedule`, and adds Helm values, the
    OpenTofu lock files, the k3s version and the `Dockerfile`'s `ARG`s.
-5. **eh-os-contract**: the same as eh-os, under *eh-os-contract Renovate*, for Mix and its actions,
-   with the read token for ehos-tools, and `postgres` in `docker-compose.yml` pinned by digest.
+5. **ehos_contract**: the same as eh-os, under *ehos_contract Renovate*, for Mix and its actions,
+   and `postgres` in `docker-compose.yml` pinned by digest. Dependabot security updates are turned
+   off there once Renovate runs.
 6. **The Mix dependency submission** in the three repositories, as a workflow of its own.
 7. **The weekly scan as a reusable workflow** in `EmpoweredHouse/.github`: acme-dns calls it; eh-os
    calls it for `ehos`, the chart's images and the release's `mix.lock` (`trivy fs`).
-8. **The template**: Dependabot with a `cooldown`, the read-only credential in `ci.yml` on
-   Dependabot's pull requests, Trivy before the push, and actions pinned by commit, with a line in
-   `ehos_app`'s changelog.
-9. **Later, on its own**: GitHub Secret Protection on the private repositories.
+8. **The template**: Dependabot with a `cooldown`, `ci.yml` that fetches `ehos_contract`,
+   `ehos_design` and `ehosctl` with no token, Trivy before the push, and actions pinned by commit,
+   with a line in `ehos_app`'s changelog.
+9. **Later, on its own**: GitHub Secret Protection on eh-os.
 
 Phases 3, 4 and 5 turn on Renovate's Mix manager in a repository only when one of these holds
 there. Until then, they move the other pins alone.
 
 - `mix` runs in a job that does not hold the write token, and a later job that holds it only
   commits the result.
-- A workflow on a branch that the write token can push cannot read *ehos-tools CI*'s key.
+- A workflow on a branch that the write token can push gets no secret, and cannot start a workflow
+  on `main` that gives it a token. Since D-197, no branch reads a secret in any of the three
+  repositories. In eh-os, `ci-token.yml` still gives a read token to any workflow that starts it,
+  so this does not hold there. Phases 3 and 5 check that no workflow on `main` of ehos-tools or
+  ehos_contract does the same.
 
 In both cases, the preset also sets a `minimumReleaseAge` in `vulnerabilityAlerts` for Mix, so that
 a security fix waits as other releases do.
 
-Revisit this decision if Dependabot gains custom managers or support for `.tool-versions`, if a
-repository becomes public (Advanced Security is then free for it), if `main` gets a ruleset (#1393),
-or if a generated application's owner sets up a Renovate App.
+Revisit this decision if one of these occurs:
 
-Sources, read 10 and 12 November 2026:
+- Dependabot gains custom managers or support for `.tool-versions`.
+- eh-os becomes public, which makes Advanced Security free for it.
+- A repository that a Renovate job or a generated application reads becomes private again.
+- #1393 changes how `main` is protected.
+- The owner of a generated application sets up a Renovate App.
+
+Sources, read 10 and 12 November 2026. The state of the three repositories was read again on
+30 November 2026:
 
 - [GitHub security plans and prices](https://github.com/security/plans)
 - [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
