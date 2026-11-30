@@ -5475,6 +5475,78 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
     end
 
+    # A version that completed before a pass saw it leaves lastAvailable behind, and a refusal keeps
+    # it there: the proxy keeps what it holds, never the older version's names again.
+    test "keeps what it holds, no wider, while a refusal finds lastAvailable lagging", %{
+      cluster: cluster
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), [
+          %{"name" => @entry, "fields" => []}
+        ])
+
+      run(:modify, v2)
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+      {:ok, narrow} = BusProxy.held("ledger", [v2["spec"]])
+      held_by_proxy(cluster, narrow)
+
+      v3 =
+        publishing(
+          generation(3, @new, %{"lastAvailable" => v1["spec"], "lastAvailableFrom" => "1"}),
+          many_names()
+        )
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v3))
+      assert bus_config(cluster)["publishes"] == [%{"name" => @entry, "fields" => []}]
+      assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
+    end
+
+    # An operator before #2001 may have applied a version that is now refused: its pods run, so the
+    # proxy keeps their names.
+    test "keeps what it holds while the pods run the version now refused", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @closed, "fields" => []}])
+      run(:add, v1)
+
+      v2 =
+        publishing(
+          generation(2, @new, %{"lastAvailable" => v1["spec"], "lastAvailableFrom" => "1"}),
+          [%{"name" => @entry, "fields" => []}]
+        )
+
+      run(:modify, v2)
+      rolled_out(cluster, "2", :complete)
+      serving_pod(cluster, @new)
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} =
+               ready(run(:reconcile, publishing(v2, many_names())))
+
+      assert @entry in Enum.map(bus_config(cluster)["publishes"], & &1["name"])
+      assert @entry in bus_user(cluster)["nats"]["pub"]["allow"]
+    end
+
+    test "says in the refusal that the proxy is not kept while its environment's object is gone",
+         %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      user = bus_user(cluster)["sub"]
+      remove(cluster, "EhosEnvironment", "ehos-system", "production")
+
+      v2 = publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), many_names())
+
+      assert %{"status" => "False", "reason" => "EventsTooMany", "message" => message} =
+               ready(run(:modify, v2))
+
+      assert message =~
+               "The bus proxy of the version in force is not renewed: " <>
+                 "The environment's EhosEnvironment is not found."
+
+      assert bus_user(cluster)["sub"] == user
+    end
+
     test "says in the refusal when the proxy of the version in force cannot be kept", %{
       cluster: cluster
     } do

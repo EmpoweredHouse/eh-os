@@ -228,8 +228,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   # #2009: while a version is refused, the proxy of the one in force is applied again, so its user
   # is issued again before it expires and the users it replaced are revoked. It holds what the
-  # version in force holds, narrowed as `narrowed/4` narrows, so a refusal does not keep the names
-  # of a version whose pods are gone. A proxy with no configuration, or one that cannot be read,
+  # version in force holds once only its pods run, so a refusal does not keep the names of a
+  # version whose pods are gone. A proxy with no configuration, or one that cannot be read,
   # has nothing to keep: applying it would cut the running workload off.
   defp kept({:ok, %{claims: %{}} = current}, conn, {resource, workload}, {events, environment})
        when is_map(environment) do
@@ -246,15 +246,20 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp kept({:ok, _none_or_unreadable}, _conn, _applying, _events_environment), do: :ok
   defp kept(error, _conn, _applying, _events_environment), do: error
 
-  # What the proxy holds for the version in force, the last available one; with none, what it holds.
-  defp in_force(conn, {resource, workload}, current) do
-    case last_available(resource) do
-      nil ->
-        {:ok, current.held}
+  # What the proxy keeps for the version in force, the last available one; with none, what it holds.
+  defp in_force(conn, {resource, workload}, current),
+    do: in_force(last_available(resource), conn, {resource, workload}, current)
 
-      spec ->
-        with {:ok, held} <- held(resource, [spec]),
-             do: narrowed(conn, {resource, workload, {:spec, spec}}, held, current)
+  defp in_force(nil, _conn, _applying, current), do: {:ok, current.held}
+
+  # Only the last available spec's pods run: its names alone. Otherwise what the proxy holds, never
+  # widened: a refusal keeps `lastAvailable` where it is, so it may lag a version that completed,
+  # the refused one included where an operator before #2001 applied it (`:settled`).
+  defp in_force(spec, conn, {resource, workload}, current) do
+    case rollout(conn, resource, workload, {:spec, spec}) do
+      {:ok, :steady} -> held(resource, [spec])
+      {:ok, _settled_or_rolling} -> {:ok, current.held}
+      error -> error
     end
   end
 
