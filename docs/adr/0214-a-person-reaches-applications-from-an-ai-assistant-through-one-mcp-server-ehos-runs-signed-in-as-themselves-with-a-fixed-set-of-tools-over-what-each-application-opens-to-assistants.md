@@ -225,7 +225,8 @@ its retries, and which the role passes to the application as the key the engine 
   the hosts the chart names, which the installer sets, and no address inside the installation, so
   the console cannot widen what the governance plane reaches: a URL whose host the chart does not
   name is refused when it is listed, with that reason. The document's `client_id` must equal its URL,
-  and a sign-in's redirect URI must equal one it lists. A loopback redirect, `http` on
+  and a sign-in's redirect URI must equal one it lists. EHOS refuses a document that lists a
+  redirect URI over `http` on any host but a loopback address (RFC 9700 §2.6). A loopback redirect, `http` on
   `127.0.0.1` or `[::1]`, is admitted only for a URL that the person who lists it marks as a
   program on the person's computer, such as Claude Code; for such a URL only the port may differ
   (RFC 8252 §7.3), and the scheme, the host, the path and the query must equal a URI it lists.
@@ -379,6 +380,8 @@ or reach OpenBao, a database or the cluster's API.
     person's computer, when the scheme, the host, the path and the query equal a loopback URI its
     document lists; it is refused for a loopback redirect to a URL not so marked or whose document
     lists none, for `localhost`, for another path, and for `https` where `http` is listed;
+  - a client metadata document that lists an `http` redirect URI on a host that is not a loopback
+    address is refused;
   - the role refuses a capability the version in force hides, even while it holds a credential
     issued before that version that carries it;
   - an assistant token presented to the exchange by anyone but the `mcp` role is refused, the
