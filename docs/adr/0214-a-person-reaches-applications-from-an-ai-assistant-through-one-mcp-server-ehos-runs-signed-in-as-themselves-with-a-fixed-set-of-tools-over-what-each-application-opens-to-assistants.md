@@ -178,8 +178,8 @@ cut in the order of application and capability name, and the rest stay reachable
 The role checks each call against the assistant document in force, not against a credential it
 cached, so it refuses a capability that a deployment has just hidden. It checks a call's arguments
 against the capability's schema before it sends it, and returns
-the schema's error to the model as a tool error. A command the application marks for confirmation
-first returns `input_required`, which the assistant shows the person
+the schema's error to the model as a tool error. A command or a recording the application marks for
+confirmation first returns `input_required`, which the assistant shows the person
 ([multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/changelog)).
 A command that creates something takes an `idempotency_key` argument, which the model keeps across
 its retries, and which the role passes to the application as the key the engine already asks for
@@ -288,7 +288,7 @@ its retries, and which the role passes to the application as the key the engine 
   - A developer opens the Inspector at `http://127.0.0.1:6274`, not at `localhost`, since its page
     builds the redirect from the address it was opened at. They run an exact version that the plan
     which builds this names, 0.14.1 or later, with its session token on. On the web page, they
-    enter `mcp-inspector` as the OAuth client ID in the server's settings, since the web client
+    enter `mcp-inspector` as the OAuth client ID in the Inspector's OAuth settings for that server, since the web client
     takes no `--client-id`:
 
   ```text
