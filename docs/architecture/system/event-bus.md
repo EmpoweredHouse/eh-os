@@ -78,7 +78,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   takes a user of a limited size, so the operator refuses a version whose names and durable
   consumers would not fit its proxy's user, before it touches the version's data or sessions; the
   version in force keeps running, with its proxy's user still renewed, or its proxy removed where
-  it uses no events
+  it uses no events and its pods alone run
   ([the bus proxy's limits](../../bus-proxy.md#how-many-events-a-proxy-can-hold)).
 - **Who administers it.** The operator holds the NATS signing keys and makes every account, user,
   stream and consumer from what is in force. It makes the keys on its first start, keeps them in a
