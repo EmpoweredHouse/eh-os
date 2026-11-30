@@ -48,15 +48,15 @@ application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
 decides. The operator runs one for each application and environment that uses events, in
 `ehos-bus`, with a NATS user of its own that it renews and revokes; the server takes a proxy's
 credential of up to 128 KiB. ehos-tools' `ehos_bus` 0.1.0 is an application's adapter to its proxy,
-and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.41.0
-configures it, and `ehosctl` 0.57.0 makes new applications from that template; EHOS gives the proxy's
-address only to a manifest that lists events, which the template's `ehos_contract` 0.18.0 does not
-write yet ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). No EHOS release reads v10
-yet ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event
-between two applications' workloads yet.
+and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.42.0
+configures it on `ehos_contract` 0.19.0, so a new application's manifest is `ehos.manifest/v10` with
+its publications, and `ehosctl` 0.59.0 makes new applications from that template
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). EHOS 0.33.0 reads v10; the bus
+proxy, and so `EHOS_BUS_URL`, come with the next EHOS release. Nothing delivers an event between two
+applications' workloads yet.
 
-**Next:** step 12, the closing test ([#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016)), under way; it needs the template on `ehos_contract` 0.19.0
-([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)) and an `ehosctl` release that makes applications from it.
+**Next:** step 12, the closing test ([#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016)), under way; `ehosctl` 0.59.0 makes its applications from the template on `ehos_contract` 0.19.0
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
