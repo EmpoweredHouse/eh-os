@@ -139,13 +139,19 @@ defmodule Ehos.Cluster.BusSuiteTest do
       opts = [url: ClusterBusSuite.url(:reader), wait_ms: 0, max_messages: 1]
       answer = EhosBus.ProxyImpl.fetch(consumer, name, opts)
 
+      proxy = BusProxy.name(%{application: ClusterBusSuite.reader(), environment: environment})
+
+      {logs, _status} =
+        kubectl(["-n", @bus, "logs", "deployment/#{proxy}", "--tail", "40", "--all-containers"])
+
       reraise %{
                 error
                 | message:
                     error.message <>
                       "\nThe first one answered #{inspect(answer)}; the environment's " <>
                       "streams: #{get(environment, "{.status.eventsStreams}")}, conditions: " <>
-                      get(environment, "{.status.conditions}")
+                      get(environment, "{.status.conditions}") <>
+                      "\nThe reader's proxy logged:\n" <> logs
               },
               __STACKTRACE__
   end
