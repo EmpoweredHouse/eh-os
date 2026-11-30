@@ -1028,21 +1028,13 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
-  describe "build_and_push/4" do
-    test "builds with each build secret read from its file, pushes, and answers the digest" do
+  describe "push_image/4" do
+    test "tags the image for the cluster's registry, pushes it, and answers the digest" do
       cluster = Cluster.parse_config(File.read!(@config))
       tag = "localhost:5111/events-a:dev"
 
-      expect(CommandRunnerMock, :run, fn "docker", args ->
-        assert args == [
-                 "build",
-                 "--tag",
-                 tag,
-                 "--secret",
-                 "id=github_token,src=/run/token",
-                 "/work/events_a"
-               ]
-
+      expect(CommandRunnerMock, :run, fn "docker",
+                                         ["tag", "ehos-events/events-a:closing", ^tag] ->
         {"", 0}
       end)
 
@@ -1050,10 +1042,24 @@ defmodule Ehos.Dev.ClusterTest do
         {"dev: digest: #{@digest} size: 1234\n", 0}
       end)
 
-      assert Cluster.build_and_push(cluster, "events-a", "/work/events_a",
-               runner: CommandRunnerMock,
-               secrets: [{"github_token", "/run/token"}]
+      assert Cluster.push_image(cluster, "events-a", "ehos-events/events-a:closing",
+               runner: CommandRunnerMock
              ) == {:ok, @digest}
+    end
+
+    test "says what docker said when the image is not there to tag" do
+      cluster = Cluster.parse_config(File.read!(@config))
+
+      expect(CommandRunnerMock, :run, fn "docker", ["tag" | _args] ->
+        {"Error response from daemon: No such image", 1}
+      end)
+
+      assert {:error, message} =
+               Cluster.push_image(cluster, "events-a", "ehos-events/events-a:closing",
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "No such image"
     end
   end
 

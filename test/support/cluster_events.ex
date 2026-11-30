@@ -3,19 +3,19 @@ defmodule Ehos.ClusterEvents do
   Three applications made from the template, as Stage 17's closing test deploys and calls them
   (test/cluster/events_closing_test.exs, #2016).
 
-  `build!/1` makes each with `ehosctl init`, the release eh-os pins (`Ehos.Ehosctl`), as a
-  developer does: `events-a` publishes the template's `events-a.entry_recorded.v1`, with
-  `idempotent_on: [:entry_id]` added, so a subscriber's inbox knows an entry published again under
-  a new id; `events-b` and `events-c` each get a contract that subscribes to it
-  (test/support/cluster/events/sightings.ex.eex). It writes each one's manifest with
-  `mix ehos_contract.manifest`, builds its image from the generated `Dockerfile` and pushes it to the
-  cluster's registry. `events-c`'s manifest is given without its subscription, so its code asks for
-  the event and its version in force is granted none.
+  `load!/1` takes what `mix ehos.events.apps` made (`Ehos.Dev.EventsApps`): from the directory
+  `EHOS_EVENTS_APPS` names, where CI's job "Events applications" left it, or made here into the
+  test's own directory without it. It pushes each image to the cluster's registry and reads each
+  manifest. `events-a` publishes the template's `events-a.entry_recorded.v1`, with
+  `idempotent_on: [:entry_id]`; `events-b` and `events-c` each have a contract that subscribes to
+  it. `events-c`'s manifest is given without its subscription, so its code asks for the event and
+  its version in force is granted none.
 
   `deploy!/1` deploys the three to `production` through the governance plane
   (test/support/cluster/events.exs), each by a candidate and an approved promotion, and waits until
-  each workload runs its image. The rest calls `events-a` at its address, publishes through its bus
-  proxy, reads an application's inbox in its schema, and resets `events-a`'s relay.
+  each is active, its workload's pods run its image and its bus proxy is ready. The rest calls
+  `events-a` at its address, publishes through its bus proxy, reads an application's inbox and
+  log in its schema, and resets `events-a`'s relay.
 
   Nothing here prints a credential: a failure message reaches CI's log.
   """
@@ -26,10 +26,10 @@ defmodule Ehos.ClusterEvents do
   import ExUnit.Assertions, only: [flunk: 1]
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.EventsApps
   alias Ehos.Operator.BusProxy
 
   @script "test/support/cluster/events.exs"
-  @sightings "test/support/cluster/events/sightings.ex.eex"
 
   @publisher "events-a"
   @granted "events-b"
@@ -73,109 +73,60 @@ defmodule Ehos.ClusterEvents do
   def flagged, do: @publisher <> ".entry_flagged.v1"
 
   @doc """
-  Makes, builds and pushes the three applications in `dir`. Answers each application's name with
-  its image, by digest as the cluster pulls it, and its manifest, decoded.
+  Pushes the three applications' images to the cluster's registry, from what
+  `mix ehos.events.apps` made: in `EHOS_EVENTS_APPS`, or made now in `dir`. Answers each
+  application's name with its image, by digest as the cluster pulls it, and its manifest, decoded.
   """
-  @spec build!(Path.t()) :: %{String.t() => %{image: String.t(), manifest: map()}}
-  def build!(dir) do
-    terminal = Ehos.Ehosctl.terminal!(dir, "developer", Ehos.Ehosctl.binary!())
-    terminal = %{terminal | env: terminal.env ++ project_env()}
+  @spec load!(Path.t()) :: %{String.t() => %{image: String.t(), manifest: map()}}
+  def load!(dir) do
+    made = made!(System.get_env("EHOS_EVENTS_APPS", ""), dir)
     cluster = cluster()
-    secret = Path.join(dir, "github_token")
-    # The template's Dockerfile mounts a build secret, which public repositories do not need.
-    File.write!(secret, "unused")
 
-    Map.new(@applications, fn name ->
-      otp = String.replace(name, "-", "_")
-      project = Path.join(terminal.dir, otp)
-
-      case Ehos.Ehosctl.run(terminal, ["init", otp]) do
-        {0, _output} -> :ok
-        {status, output} -> flunk("ehosctl init #{otp} exited #{status}:\n#{tail(output)}")
+    Map.new(EventsApps.applications(), fn name ->
+      case System.cmd("docker", ["load", "--input", Path.join(made, name <> ".tar")],
+             stderr_to_stdout: true
+           ) do
+        {_output, 0} -> :ok
+        {output, status} -> flunk("#{name}'s image was not loaded (#{status}):\n#{output}")
       end
 
-      changed!(name, project)
-      manifest = manifest!(name, project)
-
       digest =
-        case Cluster.build_and_push(cluster, name, project,
-               secrets: [{"github_token", secret}],
-               progress: fn _event -> :ok end
-             ) do
+        case Cluster.push_image(cluster, name, EventsApps.image(name), []) do
           {:ok, digest} -> digest
-          {:error, reason} -> flunk("#{name}'s image was not built and pushed:\n#{tail(reason)}")
+          {:error, reason} -> flunk("#{name}'s image was not pushed:\n#{reason}")
         end
+
+      manifest = made |> Path.join(name <> ".manifest.json") |> File.read!() |> Jason.decode!()
 
       {name,
        %{
          image: "#{cluster.registry}:#{cluster.registry_port}/#{name}@#{digest}",
-         manifest: manifest
+         manifest: granted_only(name, manifest)
        }}
     end)
   end
 
-  # The generated project's own toolchain and Mix environment, not the test run's.
-  defp project_env do
-    [
-      {"MIX_ENV", nil},
-      {"MIX_TEST_PARTITION", nil},
-      {"MIX_BUILD_PATH", nil},
-      {"MIX_DEPS_PATH", nil}
-    ]
-  end
-
-  defp changed!(@publisher, project) do
-    path = Path.join(project, "lib/events_a/contracts/entries.ex")
-    source = File.read!(path)
-
-    published =
-      ~r/(publish\(?:entry_recorded,\s*from: :recorded,\s*fields: \[:entry_id, :amount\])/
-
-    if not Regex.match?(published, source),
-      do: flunk("#{path} no longer publishes :entry_recorded as the test expects")
-
-    File.write!(path, Regex.replace(published, source, "\\1,\n    idempotent_on: [:entry_id]"))
-  end
-
-  defp changed!(name, project) do
-    otp = String.replace(name, "-", "_")
-    module = Macro.camelize(otp)
-
-    File.write!(
-      Path.join(project, "lib/#{otp}/contracts/sightings.ex"),
-      EEx.eval_file(@sightings, assigns: [module: module, name: name])
-    )
-  end
-
-  defp manifest!(name, project) do
-    path = Path.join(project, "ehos.manifest.json")
-
-    case System.cmd("mise", ["exec", "--", "mix", "ehos_contract.manifest", "--output", path],
-           cd: project,
-           env: project_env(),
-           stderr_to_stdout: true
-         ) do
-      {_output, 0} ->
-        :ok
-
-      {output, status} ->
-        flunk("#{name}'s manifest was not written (#{status}):\n#{tail(output)}")
+  defp made!("", dir) do
+    case EventsApps.make(dir, Ehos.Ehosctl.binary!()) do
+      :ok -> dir
+      {:error, reason} -> flunk("the applications were not made:\n#{reason}")
     end
-
-    manifest = path |> File.read!() |> Jason.decode!()
-
-    # D-41: what is in force grants; `events-c`'s version in force asks for nothing.
-    if name == @refused,
-      do: Map.update!(manifest, "needs", &Map.delete(&1, "subscribes")),
-      else: manifest
   end
+
+  defp made!(made, _dir), do: made
+
+  # D-41: what is in force grants; `events-c`'s version in force asks for nothing.
+  defp granted_only(@refused, manifest),
+    do: Map.update!(manifest, "needs", &Map.delete(&1, "subscribes"))
+
+  defp granted_only(_name, manifest), do: manifest
 
   defp tail(output),
     do: output |> String.split("\n") |> Enum.take(-40) |> Enum.join("\n")
 
   @doc """
-  Deploys `built` to production, then waits until each workload runs its image and each proxy is
-  ready.
+  Deploys `built` to production, then waits until each deployment is active, each workload's pods
+  all run its image, ready, and each bus proxy is ready.
   """
   @spec deploy!(%{String.t() => %{image: String.t(), manifest: map()}}) :: [map()]
   def deploy!(built) do
@@ -187,16 +138,20 @@ defmodule Ehos.ClusterEvents do
 
     deployed = governance_eval!(@script, "EVENTS", action: "deploy", applications: applications)
 
-    for name <- @applications do
-      _ready =
-        kubectl!([
-          "-n",
-          @env_namespace,
-          "rollout",
-          "status",
-          "deployment/#{name}",
-          "--timeout=6m"
-        ])
+    for %{"application" => name} = deployment <- deployed do
+      await_deployment(deployment, "active", 600)
+      image = built |> Map.fetch!(name) |> Map.fetch!(:image)
+
+      await("#{name}'s pods did not all run #{image}, ready", 360, fn ->
+        serving?(name, image)
+      end)
+
+      await("#{name}'s bus proxy was not made", 180, fn ->
+        match?(
+          {_output, 0},
+          kubectl(["-n", BusProxy.namespace(), "get", "deployment", proxy(name)])
+        )
+      end)
 
       _ready =
         kubectl!([
@@ -210,6 +165,35 @@ defmodule Ehos.ClusterEvents do
     end
 
     deployed
+  end
+
+  # Every pod of the workload that is not finished, its Jobs' left out, runs `image` and is ready.
+  defp serving?(name, image) do
+    {output, status} =
+      kubectl([
+        "-n",
+        @env_namespace,
+        "get",
+        "pods",
+        "-l",
+        "ehos.empowered.house/application=#{name},!job-name",
+        "--field-selector=status.phase!=Failed,status.phase!=Succeeded",
+        "-o",
+        "json"
+      ])
+
+    with 0 <- status,
+         {:ok, %{"items" => [_one | _more] = pods}} <- Jason.decode(output) do
+      Enum.all?(pods, fn pod ->
+        app = Enum.find(pod["spec"]["containers"], &(&1["name"] == "app"))
+        statuses = pod["status"]["containerStatuses"] || []
+
+        is_nil(pod["metadata"]["deletionTimestamp"]) and app["image"] == image and
+          Enum.any?(statuses, &(&1["name"] == "app" and &1["ready"]))
+      end)
+    else
+      _not_yet -> false
+    end
   end
 
   @doc "The Service and Deployment name of `application`'s bus proxy in `environment`."

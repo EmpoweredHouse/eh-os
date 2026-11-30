@@ -1,7 +1,7 @@
 defmodule <%= @module %>.Contracts.Sightings do
   @moduledoc """
   Takes the entries `events-a` publishes, written into this application by eh-os's closing test of
-  events between applications (Ehos.ClusterEvents): each entry it receives records a sighting of
+  events between applications (`mix ehos.events.apps`): each entry it receives records a sighting of
   that entry, which its inbox takes once.
   """
 

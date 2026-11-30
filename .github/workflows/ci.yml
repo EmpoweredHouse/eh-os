@@ -848,6 +848,101 @@ jobs:
             echo "ref=$ref"
           } >> "$GITHUB_OUTPUT"
 
+  # #2016: the three applications of Stage 17's closing test, made with the pinned `ehosctl init`
+  # and built into images, for the Cluster job's failover shard. `ehosctl init` resolves the newest
+  # Phoenix project and its dependencies from Hex, with no lock, and runs their code, so it runs
+  # here, on a runner of its own that holds no token past the checkout and reaches no cluster,
+  # rather than in the shard, whose cluster holds the job's token as its pull credential and whose
+  # kubeconfig is the cluster's administrator. Caches are only read here, never saved, so nothing
+  # this job runs reaches another job's cache. What leaves it is the images and the manifests,
+  # which the shard runs as an environment's workloads, where any image the chart admits may run.
+  events-apps:
+    name: Events applications
+    needs: [changes, cluster-plan]
+    if: >-
+      ${{ !cancelled() && needs.cluster-plan.outputs.run == 'true'
+      && contains(needs.cluster-plan.outputs.shards, 'cluster_failover')
+      && (((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+          && github.ref == 'refs/heads/main')
+        || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
+      && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
+        || (needs.changes.outputs.code == 'true'
+          && contains(github.event.pull_request.labels.*.name, 'cluster-full'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.cluster-plan.outputs.ref }}
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        id: beam
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/ehosctl
+          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ehos_dev/lib/ehos/dev/ehosctl.ex') }}
+
+      # The developer tools' project alone: what makes the applications, with eh-os's lock.
+      - name: Fetch the tools' dependencies
+        working-directory: tools/ehos_dev
+        run: mix deps.get
+
+      # As the Cluster job's ehos-ledger steps install it (below): the binary checked against the
+      # SHA-256 of 2026.9.12's linux-x64 build, no tools, no shims and no token.
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        env:
+          MISE_YES: "0"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
+        with:
+          version: 2026.9.12
+          sha256: e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a
+          install: false
+          cache: false
+          add_shims_to_path: false
+          github_token: ""
+          env: false
+          export_path: false
+          log_level: ""
+          working_directory: ${{ runner.temp }}
+
+      # `ehosctl init` installs the Erlang and Elixir the template pins with mise, which builds
+      # Erlang from source in minutes. The template pins those eh-os pins, so the ones setup-beam
+      # installed are linked into mise under their names, in seconds; a template that parts from
+      # them is installed by `ehosctl init` itself, slower, within the job's bound.
+      - name: Give mise the Erlang and Elixir eh-os pins
+        run: |
+          set -euo pipefail
+          mise link "erlang@$(awk '$1 == "erlang" { print $2 }' .tool-versions)" \
+            "$(dirname "$(dirname "$(command -v erl)")")"
+          mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
+            "$(dirname "$(dirname "$(command -v elixir)")")"
+
+      - name: Make and build the applications
+        working-directory: tools/ehos_dev
+        run: mix ehos.events.apps "$RUNNER_TEMP/events-apps"
+
+      - name: Keep only the images and manifests
+        run: rm -rf "$RUNNER_TEMP/events-apps/projects" "$RUNNER_TEMP/events-apps/github_token"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: events-apps
+          path: ${{ runner.temp }}/events-apps
+          retention-days: 1
+          if-no-files-found: error
+
   # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
   # its distribution and reachable in a browser. This job runs exactly that command.
   cluster:
@@ -860,7 +955,7 @@ jobs:
     # which may be a bot's whose dependencies no one reviewed. Its result on a pull request settles
     # the gate, which waits for every shard. D-183: on main each night, and in shards (Cluster
     # plan, above).
-    needs: [changes, cluster-plan]
+    needs: [changes, cluster-plan, events-apps]
     if: >-
       ${{ !cancelled() && needs.cluster-plan.outputs.run == 'true'
       && (((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
@@ -1040,19 +1135,17 @@ jobs:
         run: mv ehos-ledger "$RUNNER_TEMP/ehos-ledger"
 
       # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
-      # (Ehosctl.Mise), and Stage 17's closing test makes three applications with `ehosctl init`,
-      # which installs their toolchain with mise (#2016). The action installs mise alone, its binary
-      # checked against the SHA-256 of 2026.9.12's linux-x64 build, and leaves later steps'
-      # environment as it was but for mise's directory on the PATH: no tools, no cache, no shims on
-      # the PATH, so every other step runs the toolchain setup-beam installed; no token for mise
-      # (`github_token: ""`), which would otherwise reach every later step as MISE_GITHUB_TOKEN; no
-      # `mise env` exported, and its `mise ls` run where no configuration is. It exports MISE_YES and
-      # MISE_TRUSTED_CONFIG_PATHS only when they are unset, so they are set for this step alone and
-      # none of its values reaches a later one (mise trusts every configuration in CI regardless). The
-      # binary's pinned sha256 replaces the action's check of mise's signed checksums, and fails
-      # closed.
+      # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of
+      # 2026.9.12's linux-x64 build, and leaves later steps' environment as it was but for mise's
+      # directory on the PATH: no tools, no cache, no shims on the PATH, so every other step runs
+      # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
+      # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
+      # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
+      # only when they are unset, so they are set for this step alone and none of its values reaches
+      # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
+      # replaces the action's check of mise's signed checksums, and fails closed.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        if: matrix.only == 'cluster_full' || matrix.only == 'cluster_failover'
+        if: matrix.only == 'cluster_full'
         env:
           MISE_YES: "0"
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
@@ -1089,19 +1182,6 @@ jobs:
           mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
             "$(dirname "$(dirname "$(command -v elixir)")")"
           mise -C "$RUNNER_TEMP/ehos-ledger" exec -- elixir --version
-
-      # #2016: `ehosctl init` installs the Erlang and Elixir the template pins with mise, which builds
-      # Erlang from source in minutes. The template pins those eh-os pins, so the ones setup-beam
-      # installed are linked into mise under their names, in seconds; a template that parts from
-      # them is installed by `ehosctl init` itself, slower.
-      - name: Give mise the Erlang and Elixir eh-os pins
-        if: matrix.only == 'cluster_failover'
-        run: |
-          set -euo pipefail
-          mise link "erlang@$(awk '$1 == "erlang" { print $2 }' .tool-versions)" \
-            "$(dirname "$(dirname "$(command -v erl)")")"
-          mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
-            "$(dirname "$(dirname "$(command -v elixir)")")"
 
       # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
       # gates compile only what changed rather than all of it on every run.
@@ -1213,6 +1293,14 @@ jobs:
               --dry-run=client --output=json |
             kubectl --context k3d-ehos apply --server-side --force-conflicts -f - >/dev/null
 
+      # #2016: the applications the job "Events applications" made, which the closing test loads
+      # from EHOS_EVENTS_APPS (test/support/cluster_events.ex).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.only == 'cluster_failover'
+        with:
+          name: events-apps
+          path: ${{ runner.temp }}/events-apps
+
       # The test alias creates the test database first, so the suite needs PostgreSQL even when
       # it runs only the cluster tests.
       - name: Start PostgreSQL
@@ -1226,6 +1314,7 @@ jobs:
       - name: Cluster tests (${{ matrix.name }})
         env:
           EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
+          EHOS_EVENTS_APPS: ${{ runner.temp }}/events-apps
           EHOS_CLUSTER_FROM_RELEASE: "1"
           ONLY: ${{ matrix.only }}
           TIMEOUT: ${{ matrix.timeout }}

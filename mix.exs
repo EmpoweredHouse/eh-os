@@ -101,6 +101,7 @@ defmodule Ehos.MixProject do
         Ehos.ClusterBrowser,
         Ehos.ClusterBusSuite,
         Ehos.ClusterCase,
+        Ehos.ClusterEvents,
         Ehos.ClusterLedgerSignIn,
         Ehos.ClusterRelease,
         Ehos.ClusterSessionRoles,
