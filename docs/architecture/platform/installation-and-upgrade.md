@@ -89,7 +89,14 @@ of this: an installation made in another company's account moves to the owning c
 new server. On GCP and
 Oracle Cloud the guide gives the way in
 ([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)),
-and nothing has run it on a real server yet. On GCP the provider's guest agent puts the key on the
+and nothing has run it on a real server yet. On GCP and Oracle Cloud, when the company's copy of
+the state is old or lost, `ehosctl` writes a new state from the resources of the module in the
+account, and changes nothing there
+([ehos-tools T-39](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0039-ehosctl-server-adopt-writes-a-new-state-for-a-server-that-exists-from-the-resources-its-module-names-in-the-cloud-account.md)).
+It refuses a missing or doubled resource, and a plan that would make, remove or replace one. It
+also refuses some kinds of resource on the module's network that the module does not make. It
+lists only some kinds, on Oracle Cloud in one compartment, and nothing has run it on a real server
+yet either. On GCP the provider's guest agent puts the key on the
 server; on Oracle Cloud, which sets an instance's SSH key only when it makes it, a timer that the
 first boot installs adds a new key from the instance's metadata, so a server made before that timer
 takes one only by being made again. Whoever may update the instance, a smaller right than making it
