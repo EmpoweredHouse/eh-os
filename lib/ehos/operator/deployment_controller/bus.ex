@@ -209,14 +209,23 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # Once the pods that may run are the applied spec's alone, the proxy holds that spec's alone.
   # Until then it holds what it held too: a spec whose pods still run may no longer be the last
   # available one, which moves once the new pods serve, before the old ones have stopped.
-  # Pods of one version alone, none of them the applied spec's yet: they are the last available
-  # one's, which `held` holds, so what the proxy held for versions with no pod left goes (#2001).
+  # Pods of one version alone, none of them the applied spec's yet: they are most often the last
+  # available one's, which `held` holds, but `lastAvailable` can lag a version that completed before
+  # a pass saw it. So the proxy keeps what it held too, unless that is more than it may hold; then
+  # what it held for earlier versions goes, rather than a union no rollout can ever clear (#2001).
   defp narrowed(conn, {resource, workload, source}, held, current) do
     case rollout(conn, resource, workload, source) do
       {:ok, :settled} -> held(resource, [applied_spec(resource, source)])
-      {:ok, :steady} -> {:ok, held}
+      {:ok, :steady} -> {:ok, within(BusProxy.union(held, holding(current)), held)}
       {:ok, :rolling} -> {:ok, BusProxy.union(held, holding(current))}
       error -> error
+    end
+  end
+
+  defp within(union, held) do
+    case BusProxy.fits(union) do
+      :ok -> union
+      {:error, _message} -> held
     end
   end
 

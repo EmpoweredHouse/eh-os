@@ -4499,6 +4499,24 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       %{keys: keys, account: Keys.account(keys, @environment_uid)}
     end
 
+    # The proxy's configuration made to hold `held`, as earlier passes may have left it.
+    defp held_by_proxy(cluster, held) do
+      nats = bus_config(cluster)["nats"]
+      names = %{application: "ledger", environment: "production"}
+
+      config =
+        BusProxy.config(names, held, %{
+          url: nats["url"],
+          ca: nats["ca"],
+          jwt: nats["jwt"],
+          seed: nats["seed"]
+        })
+
+      update(cluster, "Secret", "ehos-bus", BusProxy.name(names), fn secret ->
+        put_in(secret, ["data", "config.json"], Base.encode64(config))
+      end)
+    end
+
     # More names of ledger's own than one version may hold.
     defp many_names do
       %{version: version} = BusProxy.max_rights()
@@ -5301,29 +5319,44 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       %{all: all} = BusProxy.max_rights()
       left = %{"publishes" => names_of(div(all, 243) - 10, "old")}
       {:ok, wide} = BusProxy.held("ledger", [v1["spec"], left])
-      nats = bus_config(cluster)["nats"]
-      names = %{application: "ledger", environment: "production"}
-
-      config =
-        BusProxy.config(names, wide, %{
-          url: nats["url"],
-          ca: nats["ca"],
-          jwt: nats["jwt"],
-          seed: nats["seed"]
-        })
-
-      update(cluster, "Secret", "ehos-bus", BusProxy.name(names), fn secret ->
-        put_in(secret, ["data", "config.json"], Base.encode64(config))
-      end)
+      held_by_proxy(cluster, wide)
 
       # Only version 1's pods run: version 2 is applied, holding its names and version 1's alone.
       v2 =
         publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), names_of(40, "new"))
 
-      refute ready(run(:modify, v2))["reason"] == "EventsTooMany"
+      run(:modify, v2)
       held = Enum.map(bus_config(cluster)["publishes"], & &1["name"])
       assert @entry in held
+      assert Enum.any?(held, &String.contains?(&1, "new"))
       refute Enum.any?(held, &String.contains?(&1, "old"))
+
+      # Version 2's workload is applied: the Deployment is made for its generation.
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert "2" in Map.values(deployment["metadata"]["annotations"])
+    end
+
+    # `lastAvailable` can lag a version whose pods run: what the proxy held stays while it fits.
+    test "keeps what it held while one version's pods run, when that fits", %{cluster: cluster} do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+
+      {:ok, wide} =
+        BusProxy.held("ledger", [
+          v1["spec"],
+          %{"publishes" => [%{"name" => @closed, "fields" => []}]}
+        ])
+
+      held_by_proxy(cluster, wide)
+
+      v2 = publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), names_of(2, "new"))
+      run(:modify, v2)
+
+      held = Enum.map(bus_config(cluster)["publishes"], & &1["name"])
+      assert @closed in held
+      assert @entry in held
     end
 
     test "is checked only where a proxy is made: without events a large version is applied", %{

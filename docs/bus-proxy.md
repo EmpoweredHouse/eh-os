@@ -234,10 +234,10 @@ If a version holds more than one version can, the operator does not apply it. Th
 keeps running, and its proxy keeps what it holds. The deployment shows the reason `EventsTooMany`
 and the sizes. Publish or subscribe to fewer events, or give them shorter names, and deploy again.
 
-During a rollout, the proxy holds the names of each version whose pods can run. When the pods of
-one version alone run, the proxy holds that version and the new one. If the versions that run
-together hold more than 90 000 bytes, the operator does not apply the new version and shows
-`EventsTooMany`. Deploy again when the pods of the earlier versions have stopped.
+During a rollout, the proxy holds the names of each version whose pods can run. If these hold more
+than 90 000 bytes, the operator does not apply the workload of the new version, and shows
+`EventsTooMany`. When the pods of one version alone run, the proxy stops holding the names of the
+versions before it, and the operator applies the new version on its next pass.
 
 The operator checks these sizes only where the installation runs events.
 
