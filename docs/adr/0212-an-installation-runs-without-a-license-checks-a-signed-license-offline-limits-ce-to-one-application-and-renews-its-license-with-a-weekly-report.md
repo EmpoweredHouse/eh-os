@@ -127,7 +127,8 @@ changes by signing a new license.
 - A lost or leaked signing key is replaced by the standby one without a release: `ehos-admin`
   imports it into OpenBao at the application's standby path (D-213),
   `get-license.empowered.house` signs with it once its public key is shown to match the standby
-  `kid`, and the next release carries a new standby key. When the key was
+  `kid`, and the next release carries a new standby key, which `ehos-admin` later imports as a new
+  version of the standby key. When the key was
   leaked, the renewal also brings a statement, signed with the standby key, that the old `kid` is
   revoked; the installation keeps it and refuses that `kid` from then on.
 - The governance plane checks a license with no network call: the header's `typ` is
@@ -186,8 +187,9 @@ installation's license from elsewhere; the server flags one identifier reporting
   the hosts it admits by default ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
   under a bounded timeout and a bounded response size. The address must be an `https` URL, which
   the chart checks at install; the governance plane verifies the server's certificate and name
-  against the public CAs, and follows no redirect. A report's `aud` names the server it is for, so
-  a report forwarded to another origin is refused there. The address is a setting of the chart, and
+  against the public CAs, and follows no redirect. A report's `aud` is the address it is sent to,
+  and `get-license.empowered.house` refuses one whose `aud` is not its own, so a report sent
+  elsewhere cannot be replayed to it. The address is a setting of the chart, and
   an installation with no internet access can turn the report off.
 
 ### What the code does not try
@@ -223,7 +225,7 @@ own installation of EHOS, made with `ehosctl init`, in a repository of its own.
 - Bad, because a second application now needs a license, which D-20 warned makes the moment a team
   grows harder. Accepted by the founders: the second application is where EmpoweredHouse is paid.
 - Bad, because the governance plane now calls a host outside the installation once a week.
-  Mitigation: the call is documented, holds no data about the company's people or applications,
+  Mitigation: the call is documented, holds no data about the company's people, and of its applications only counts,
   goes through the egress proxy, can be turned off, and a failed call blocks nothing.
 - Bad, because anyone who controls an installation can change the code or the report. Accepted
   (D-211): the license forbids it, and the server flags what does not fit.
@@ -262,6 +264,8 @@ Tests to write with the code (none exists yet):
 - An unregistered installation sends no report; a lapsed CE installation keeps sending it.
 - The report's body has exactly the fields this record lists, and the call has a bounded timeout
   and response size.
+- The chart refuses an address that is not `https`; the call fails on an untrusted certificate, a
+  wrong name and a redirect; the server refuses a report whose `aud` is not its own.
 
 ## Pros and cons of the options
 

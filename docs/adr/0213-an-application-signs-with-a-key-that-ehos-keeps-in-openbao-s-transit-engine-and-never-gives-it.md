@@ -71,9 +71,11 @@ installation does not already run.
   policy and one Kubernetes auth role. The policy grants a token, under a path made from the
   token's own Kubernetes identity in OpenBao's templated syntax, `update` on
   `transit/sign/<namespace>.<service account>` and `read` on `transit/keys/<namespace>.<service
-  account>`, the same two on that path followed by `.standby`, and nothing else: two exact keys, no
-  glob. A namespace is a DNS label and holds no dot,
-  so the first dot separates the two names and no two identities make the same path. The role
+  account>`, the same two on its standby path, `standby.<namespace>.<service account>`, and nothing
+  else: two exact keys, no glob. A namespace is a DNS label and holds no dot,
+  and an application's identifier is a UUID, so a service account the operator makes holds none
+  either: the dots separate the names, no two identities make the same path, and no key path,
+  which starts with `ehos-env-`, is a standby path. The role
   binds that policy to service accounts named `ehos-sign-*` in namespaces named `ehos-env-*`,
   requires the audience `<release>-openbao`, gives no default policy, and gives tokens a life of
   15 minutes at most, renewable to no more. The operator never writes a policy or a role.
@@ -97,7 +99,7 @@ installation does not already run.
   refused there when it asks to.
 - **A network rule** lets only pods with the signing label, which admission holds, reach OpenBao's
   port. OpenBao's own rule admits them.
-- **The workload is given at start** OpenBao's address, its CA and the key's path, and nothing that
+- **The workload is given at start** OpenBao's address, its CA, the key's path and its standby path, and nothing that
   is the key. It logs in once per token's life and signs over that session.
 - **Rotating a key** is a new version in OpenBao, made by `ehos-admin` or a person, never by the
   operator. Signatures made with an older version stay verifiable, and the public key of each
@@ -111,9 +113,10 @@ installation does not already run.
   backup of such a key.
 - **A key made outside OpenBao**, such as `get-license.empowered.house`'s standby key (D-212), is
   imported into transit, not exportable, by a step that `ehos-admin` runs, at the application's
-  standby path: its key path followed by `.standby`, which the operator never creates, since OpenBao
-  refuses to import a key at a path that already holds one. The application chooses which of its two
-  keys signs.
+  standby path, since OpenBao refuses to import a key at a path that already holds one. The
+  operator's code never creates a key at a standby path. A later standby key is imported as a new
+  version of the standby key (`import_version`), which OpenBao allows only for a key that was
+  imported. The application chooses which of its two keys signs.
 - **OpenBao's audit device** records each signature request, which identity made it and when, with
   the request's data hashed.
 
@@ -165,6 +168,9 @@ Tests to write with the code (none exists yet):
   (`ledger` beside `ledger-api`; environment `prod` with application `a-b` beside environment
   `prod-a` with application `b`).
 - A later application registered under a removed one's name cannot sign with the removed one's key.
+- A workload can sign with its own standby key and not with another identity's, and the operator
+  creates no key at a standby path.
+- The role's `token_ttl` and `token_max_ttl` are 15 minutes at most.
 - The operator's token is refused `sys/policies/acl/*`, `auth/kubernetes/role/*`,
   `transit/keys/+/config`, `transit/keys/+/rotate`, `transit/export/*` and `transit/backup/*`, and
   creating a key with any parameter but `type: ed25519`.
