@@ -13,6 +13,12 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   first. Where the account revokes as many users as it keeps, a replaced user stays named until it
   expires, and a proxy that goes leaves its users to expire, logged.
 
+  What the proxy is to hold is read, and the versions whose pods may run together checked against
+  what NATS takes, before the deployment's data or sessions are touched (`planned/6`); it is
+  applied after them (`bus_proxy/2`). While a version is refused for holding too much, the proxy of
+  the one in force is applied again from what it holds, so its user is renewed and the users it
+  replaced are revoked.
+
   Where the installation runs no events, nothing is read or written in `ehos-bus`, which then has no
   Role of the operator's: a deployment that publishes or subscribes is applied without a proxy, and
   says why.
@@ -35,38 +41,76 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   # How far ahead of this node's clock a replaced user's issue may be: another replica's clock.
   @skew 24 * 3600
 
-  @doc """
-  Applies `workload`'s bus proxy for `resource`, its `EhosDeployment`, applied from `source`, in
-  the environment `environment`, its `EhosEnvironment` or nil, or removes it when it holds nothing:
-  `{:ok, :ok}`, or `{:ok, refusal}` when the deployment publishes or subscribes in an installation
-  that runs no events, which is applied without a proxy and says so in its `Ready`.
+  @typedoc """
+  What `planned/6` read for `bus_proxy/2` to apply: the workload, and what its proxy is to hold
+  with the user it holds now, the installation's settings and NATS's, and the environment's object.
   """
-  @spec bus_proxy(
+  @opaque plan ::
+            {:without_events, Workload.t(), BusProxy.held()}
+            | {:nothing, Workload.t()}
+            | {:gone, Workload.t(), events()}
+            | {:proxy, Workload.t(), {BusProxy.held(), current()}, events(), map()}
+
+  @typep events :: {Environment.t(), Ehos.Operator.Nats.Settings.t()}
+  @typep current :: :none | map()
+
+  @doc """
+  What `bus_proxy/2` is to apply for `workload`, applied from `source`, for `resource`, its
+  `EhosDeployment`, in the environment `environment`, its `EhosEnvironment` or nil: read before
+  the deployment's data or sessions are touched. `{:error, "EventsTooMany", message}` where the
+  versions whose pods may run hold together more than a proxy may (#2001): the proxy of the
+  version in force is kept, as `version_fits/5` keeps it.
+  """
+  @spec planned(
           K8s.Conn.t(),
           map(),
           Workload.t(),
           Environment.t(),
           Rollout.source(),
           map() | nil
-        ) ::
-          {:ok, Objects.result()} | Objects.error()
-  def bus_proxy(conn, resource, workload, settings, source, environment) do
+        ) :: {:ok, plan()} | Objects.error()
+  def planned(conn, resource, workload, settings, source, environment) do
     with {:ok, held} <- held(resource, specs(resource, source)) do
-      placed(conn, {resource, workload, source}, held, events(settings), environment)
+      planned_where(conn, {resource, workload, source}, held, events(settings), environment)
     end
+  end
+
+  @doc """
+  Applies the bus proxy `plan` says, or removes it when it holds nothing: `{:ok, :ok}`, or
+  `{:ok, refusal}` when the deployment publishes or subscribes in an installation that runs no
+  events, which is applied without a proxy and says so in its `Ready`.
+  """
+  @spec bus_proxy(K8s.Conn.t(), plan()) :: {:ok, Objects.result()} | Objects.error()
+  def bus_proxy(conn, {:without_events, workload, held}),
+    do: with(:ok <- policy_removed(conn, workload, @reason), do: {:ok, without_events(held)})
+
+  def bus_proxy(conn, {:nothing, workload}),
+    do: with(:ok <- policy_removed(conn, workload, @reason), do: {:ok, :ok})
+
+  def bus_proxy(conn, {:gone, workload, events}), do: gone(conn, workload, events)
+
+  def bus_proxy(conn, {:proxy, workload, held_current, events, environment}) do
+    conn
+    |> applied_proxy(workload, held_current, events, environment)
+    |> proxy_outcome()
   end
 
   @doc """
   `:ok`, or `{:error, "EventsTooMany", message}` where `resource`'s spec alone holds more than one
   version of a bus proxy may (#2001), in an installation that runs events: checked before anything
-  of the deployment is done, so a refused version touches nothing of the one in force. Without
-  events the deployment is applied with no proxy, as `bus_proxy/6` says.
+  of the deployment is done, so a refused version touches nothing of the one in force. Its proxy,
+  `workload`'s, is kept from what it holds meanwhile, in the environment `environment`. Without
+  events the deployment is applied with no proxy, as `bus_proxy/2` says.
   """
-  @spec version_fits(map(), Environment.t()) :: :ok | {:error, String.t(), String.t()}
-  def version_fits(%{"spec" => spec}, settings) do
-    with {_settings, _nats} <- events(settings),
+  @spec version_fits(K8s.Conn.t(), map(), Workload.t(), Environment.t(), map() | nil) ::
+          :ok | Objects.error()
+  def version_fits(conn, %{"spec" => spec}, workload, settings, environment) do
+    with {_settings, _nats} = events <- events(settings),
          {:error, message} <- BusProxy.version_fits(spec["application"], spec) do
-      {:error, @too_many, message}
+      conn
+      |> current_user(workload, @reason)
+      |> kept(conn, workload, {events, environment})
+      |> refused(workload, message)
     else
       _fits_or_no_events -> :ok
     end
@@ -125,24 +169,23 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   end
 
   # The workload's rule to a proxy goes either way: one an installation that ran events left.
-  defp placed(conn, {_resource, workload, _source}, held, nil, _environment) do
-    with :ok <- policy_removed(conn, workload, @reason), do: {:ok, without_events(held)}
-  end
+  defp planned_where(_conn, {_resource, workload, _source}, held, nil, _environment),
+    do: {:ok, {:without_events, workload, held}}
 
-  defp placed(conn, {_resource, workload, _source} = applying, held, events, environment) do
+  defp planned_where(conn, {_resource, workload, _source} = applying, held, events, environment) do
     with {:ok, current} <- current_user(conn, workload, @reason) do
-      placed_with(conn, applying, {held, current}, events, environment)
+      planned_with(conn, applying, {held, current}, events, environment)
     end
   end
 
   # No proxy and nothing to hold: one read of its configuration, and one of the workload's rule.
-  defp placed_with(conn, {_resource, workload, _source}, {held, :none}, _events, _environment)
+  defp planned_with(_conn, {_resource, workload, _source}, {held, :none}, _events, _environment)
        when held == %{publishes: [], consumers: []},
-       do: with(:ok <- policy_removed(conn, workload, @reason), do: {:ok, :ok})
+       do: {:ok, {:nothing, workload}}
 
   # A proxy that holds what an old pod may still use stays until that pod is gone, also when the
   # applied spec uses no events.
-  defp placed_with(
+  defp planned_with(
          conn,
          {_resource, workload, _source} = applying,
          {held, current},
@@ -150,33 +193,70 @@ defmodule Ehos.Operator.DeploymentController.Bus do
          environment
        ) do
     with {:ok, held} <- narrowed(conn, applying, held, current),
-         do: narrowed_placed(conn, workload, {held, current}, events, environment)
+         do: narrowed_plan(conn, workload, {held, current}, events, environment)
   end
 
   # Narrowed to a spec that uses no events, as a stalled one's put back: the proxy goes.
-  defp narrowed_placed(conn, workload, {held, current}, events, environment) do
+  defp narrowed_plan(conn, workload, {held, current}, events, environment) do
     cond do
       not BusProxy.any?(held) ->
-        gone(conn, workload, events)
+        {:ok, {:gone, workload, events}}
 
       environment == nil ->
         {:error, @reason, "The environment's EhosEnvironment is not found."}
 
       true ->
-        with :ok <- fitting(held) do
-          conn
-          |> applied_proxy(workload, {held, current}, events, environment)
-          |> proxy_outcome()
-        end
+        fitting(conn, workload, {held, current}, {events, environment})
     end
   end
 
   # What the proxy holds while a rollout runs, the union of the versions whose pods may run.
-  defp fitting(held) do
+  defp fitting(conn, workload, {held, current}, {events, environment}) do
     case BusProxy.fits(held) do
-      :ok -> :ok
-      {:error, message} -> {:error, @too_many, message}
+      :ok ->
+        {:ok, {:proxy, workload, {held, current}, events, environment}}
+
+      {:error, message} ->
+        {:ok, current}
+        |> kept(conn, workload, {events, environment})
+        |> refused(workload, message)
     end
+  end
+
+  # #2009: while a version is refused, the proxy of the one in force is applied again from what it
+  # holds, so its user is issued again before it expires and the users it replaced are revoked. A
+  # proxy with no configuration, or one that cannot be read, holds nothing to keep: applying that
+  # would cut the running workload off.
+  defp kept({:ok, %{claims: %{}, held: held} = current}, conn, workload, {events, environment})
+       when is_map(environment) do
+    if BusProxy.any?(held),
+      do: applied_proxy(conn, workload, {held, current}, events, environment),
+      else: :ok
+  end
+
+  defp kept({:ok, _none_or_unreadable}, _conn, _workload, _events_environment), do: :ok
+  defp kept(error, _conn, _workload, _events_environment), do: error
+
+  # The refusal is what the developer acts on, so `Ready` says it; the next pass keeps the proxy
+  # again.
+  defp refused(:ok, _workload, message), do: {:error, @too_many, message}
+
+  defp refused({:full, message}, workload, refusal) do
+    Logger.warning(
+      "The bus proxy of #{workload.application} in #{workload.environment}, kept while a " <>
+        "version is refused, holds its new user, but a user it replaced still works: #{message}"
+    )
+
+    {:error, @too_many, refusal}
+  end
+
+  defp refused({:error, _reason, message}, workload, refusal) do
+    Logger.warning(
+      "The bus proxy of #{workload.application} in #{workload.environment} is not kept while a " <>
+        "version is refused: #{message}"
+    )
+
+    {:error, @too_many, refusal}
   end
 
   defp proxy_outcome(:ok), do: {:ok, :ok}

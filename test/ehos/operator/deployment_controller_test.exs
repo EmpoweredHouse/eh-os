@@ -11,7 +11,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   import Hammox
 
   alias Ehos.NatsJwt
-  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey, Streams}
+  alias Ehos.Operator.Nats.{ConnectorMock, Keys, Nkey, Streams, Users}
 
   alias Ehos.Operator.{
     Binding,
@@ -4517,6 +4517,32 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end)
     end
 
+    # The proxy's user issued again `days` ago, with the rights its configuration holds.
+    defp aged_user(cluster, account, days) do
+      config = bus_config(cluster)
+      held = BusProxy.held_of("ledger", config)
+      issued = DateTime.add(DateTime.utc_now(), -days * 24 * 3600)
+
+      user =
+        Users.issue(account, "ehos-bus-proxy:production/ledger", BusProxy.rights(held), issued)
+
+      aged =
+        config
+        |> put_in(["nats", "jwt"], user.jwt)
+        |> put_in(["nats", "seed"], user.seed)
+        |> Jason.encode!()
+
+      update(
+        cluster,
+        "Secret",
+        "ehos-bus",
+        BusProxy.name(%{application: "ledger", environment: "production"}),
+        &put_in(&1, ["data", "config.json"], Base.encode64(aged))
+      )
+
+      bus_user(cluster)["sub"]
+    end
+
     # More names of ledger's own than one version may hold.
     defp many_names do
       %{version: version} = BusProxy.max_rights()
@@ -5387,8 +5413,84 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         )
 
       assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
-      assert bus_config(cluster) == before
+      assert Map.delete(bus_config(cluster), "nats") == Map.delete(before, "nats")
       assert @entry in Enum.map(bus_config(cluster)["publishes"], & &1["name"])
+      # #2009: its user is kept to what it holds, which its configuration says.
+      assert bus_user(cluster)["nats"]["pub"]["allow"] == Enum.sort(BusProxy.rights(wide))
+    end
+
+    # #2009: the user of the version in force would expire 30 days after its issue, so a refusal
+    # that lasts must not stop it being issued again.
+    test "keeps renewing the user of the version in force while a larger one is refused", %{
+      cluster: cluster,
+      account: account
+    } do
+      v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => ["amount"]}])
+      run(:add, v1)
+      aged = aged_user(cluster, account, 21)
+      before = Map.delete(bus_config(cluster), "nats")
+
+      v2 = publishing(generation(2, @new, %{"lastAvailable" => v1["spec"]}), many_names())
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+      renewed = bus_user(cluster)
+      refute renewed["sub"] == aged
+      assert renewed["nats"]["pub"] == %{"allow" => [@entry]}
+      assert Map.delete(bus_config(cluster), "nats") == before
+      assert image(cluster) == @old
+      refute_received {:revoked, _users}
+
+      bus_rolled_out(cluster)
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} =
+               ready(run(:reconcile, v2))
+
+      assert_received {:revoked, [%{"user" => ^aged}]}
+    end
+
+    test "refuses a union that overflows before it touches the data or ends a session", %{
+      cluster: cluster
+    } do
+      v1 =
+        deployment()
+        |> put_in(["spec", "deployment"], "decision-1")
+        |> publishing([%{"name" => @entry, "fields" => ["amount"]}])
+
+      run(:add, v1)
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, v1)
+      job_succeeded(cluster)
+      granted = run(:reconcile, v1)
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+
+      # The pods run version 1, which lastAvailable does not name, and the proxy holds a wide union.
+      %{all: all} = BusProxy.max_rights()
+      left = %{"publishes" => names_of(div(all, 243) - 10, "old")}
+      {:ok, wide} = BusProxy.held("ledger", [v1["spec"], left])
+      held_by_proxy(cluster, wide)
+      session_role(cluster, "ehos-s-cccccccccccccccccccc")
+      flushed()
+
+      v2 =
+        v1
+        |> put_in(["metadata", "generation"], 2)
+        |> put_in(["spec", "image"], @new)
+        |> put_in(["spec", "deployment"], "decision-2")
+        |> publishing(names_of(40, "new"))
+        |> Map.put(
+          "status",
+          Map.merge(status(granted), %{"lastAvailable" => %{}, "lastAvailableFrom" => "0"})
+        )
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v2))
+      assert for({:wrote, _how, {_kind, "ehos-data", _name}} <- flushed(), do: :written) == []
+
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-s-cccccccccccccccccccc")["spec"][
+               "login"
+             ]
+
+      assert image(cluster) == @old
     end
 
     test "is checked only where a proxy is made: without events a large version is applied", %{
