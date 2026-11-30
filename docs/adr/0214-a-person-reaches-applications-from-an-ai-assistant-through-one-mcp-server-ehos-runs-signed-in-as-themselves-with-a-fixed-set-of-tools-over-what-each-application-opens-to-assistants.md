@@ -175,7 +175,9 @@ a person who holds it in production. An application may mark at most five; a per
 cut in the order of application and capability name, and the rest stay reachable through `find`.
 `tools/list` therefore never returns more than 25 tools.
 
-The role checks a call's arguments against the capability's schema before it sends it, and returns
+The role checks each call against the assistant document in force, not against a credential it
+cached, so it refuses a capability that a deployment has just hidden. It checks a call's arguments
+against the capability's schema before it sends it, and returns
 the schema's error to the model as a tool error. A command the application marks for confirmation
 first returns `input_required`, which the assistant shows the person
 ([multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/changelog)).
@@ -223,8 +225,14 @@ its retries, and which the role passes to the application as the key the engine 
   the hosts the chart names, which the installer sets, and no address inside the installation, so
   the console cannot widen what the governance plane reaches: a URL whose host the chart does not
   name is refused when it is listed, with that reason. The document's `client_id` must equal its URL,
-  and a sign-in's redirect URI must equal one it lists, except for the port of a loopback address
-  (RFC 8252 §7.3), as D-89 compares `ehosctl`'s. A sign-in from a URL not listed is refused
+  and a sign-in's redirect URI must equal one it lists. A loopback redirect, `http` on
+  `127.0.0.1` or `[::1]`, is admitted only for a URL that the person who lists it marks as a
+  program on the person's computer, such as Claude Code; for such a URL only the port may differ
+  (RFC 8252 §7.3), and the scheme, the host, the path and the query must equal a URI it lists.
+  EHOS refuses a redirect on `localhost`, as D-89 does for `ehosctl`. Any program on a computer can
+  present such a client's URL and catch its code (RFC 8252 §8.6), so its `client_id` names what
+  the program claims, not what it is: the consent page says that the sign-in goes to a program on
+  this computer, and EHOS records the sign-in as a loopback one. A sign-in from a URL not listed is refused
   with `invalid_client`, without a fetch. Dynamic registration stays off.
 - **Removing a URL ends its client's sign-ins**: EHOS revokes every refresh token issued to it and
   refuses its exchanges and views from then on. A person sees and ends their own assistant sign-ins
@@ -236,8 +244,9 @@ its retries, and which the role passes to the application as the key the engine 
   renewal.
 - **Two scopes.** `ehos.mcp.read` opens queries; `ehos.mcp.write` opens commands and recordings,
   which record events ([D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md)).
-  Write needs read: EHOS refuses a sign-in that asks for `ehos.mcp.write` without `ehos.mcp.read`
-  with `invalid_scope`. The consent page offers read alone first.
+  Write needs read: EHOS refuses `ehos.mcp.write` without `ehos.mcp.read` with `invalid_scope`,
+  in an authorization request and in a refresh that narrows the scope. The consent page offers
+  read alone first, and write only together with read.
 
 ### The tokens
 
@@ -262,8 +271,8 @@ its retries, and which the role passes to the application as the key the engine 
   where D-112's names a workload's principal. EHOS refuses an exchange for a sign-in that has ended.
 - **This amends D-31 and D-33.** A credential exchanged for an assistant carries a part of the
   union, never more; D-33 gains a third audience, the role's address, and an `act` that names a
-  role. A hidden capability, or a command under the read scope, is therefore refused by the engine
-  even if the role were made to call it.
+  role. A capability hidden when the credential was issued, or a command under the read scope, is
+  therefore refused by the engine even if the role were made to call it.
 - **The role keeps an exchanged credential** in memory until it ends, keyed by a hash of the
   subject token and the application's address, so a model's run of calls to one application costs
   about one exchange per replica and assistant token, not one per call.
@@ -298,7 +307,8 @@ its retries, and which the role passes to the application as the key the engine 
 It holds the assistant token of each person who calls while it is compromised, for that token's ten
 minutes, and no credential it exchanges outlives that token. With them it can read those people's
 views and exchange for their credentials, within the scopes they
-consented to and the capabilities their applications do not hide; run those capabilities without
+consented to and the capabilities their applications do not hide, or hid less than ten minutes
+before; run those capabilities without
 confirmation; read every result; and tell the model and the person anything. It cannot widen a
 credential, sign one, renew a sign-in (it never holds a refresh token), read the view of a person
 who does not call it, reach the gateway's routes of the internal listener or EHOS's API as anyone,
@@ -358,12 +368,19 @@ or reach OpenBao, a database or the cluster's API.
 - To be written:
   - a command, and a recording, sent with a credential exchanged under the read scope alone are
     refused by the engine;
-  - a hidden capability called through a crafted request is refused by the engine, not only by the
-    role;
+  - a capability hidden when the credential was issued, called through a crafted request, is
+    refused by the engine, not only by the role;
+  - a capability that a deployment hides while an assistant is connected stops being callable
+    within the credential's lifetime, as FM-20 asks of a removed role binding;
   - an assistant client's token request naming an application's address or EHOS's API is refused;
-  - a sign-in that asks for the write scope without the read scope is refused;
-  - an assistant sign-in from a loopback redirect is admitted on any port, and one from any other
-    redirect only on the exact URI;
+  - the write scope without the read scope is refused, in an authorization request and in a
+    refresh that narrows the scope;
+  - an assistant sign-in is admitted on any port only for a URL marked as a program on the
+    person's computer, when the scheme, the host, the path and the query equal a loopback URI its
+    document lists; it is refused for a loopback redirect to a URL not so marked or whose document
+    lists none, for `localhost`, for another path, and for `https` where `http` is listed;
+  - the role refuses a capability the version in force hides, even while it holds a credential
+    issued before that version that carries it;
   - an assistant token presented to the exchange by anyone but the `mcp` role is refused, the
     gateway's service account included, and the `mcp` role's account is refused at the gateway's
     routes;
