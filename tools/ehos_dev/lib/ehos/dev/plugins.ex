@@ -12,10 +12,10 @@ defmodule Ehos.Dev.Plugins do
   commands that move the machine. A machine ahead of a pin passes, with a note: the marketplace
   is one per machine, and repositories move their pins one at a time. It also notes each plugin
   the repository enables that has no enabled install for the checkout it runs in, or for the
-  user, with the command that installs it there: a session in a worktree did not load a plugin
-  installed only for the main checkout. The review gate runs the
-  check before it records a review and before a pull request (`Ehos.Dev.Review`), and eh-os's
-  `SessionStart` hook runs it (`mix ehos.review plugins`) at the start of each session.
+  user, with the command that installs or enables it there: a session in a worktree did not load
+  a plugin installed only for the main checkout. The review gate runs the check before it records
+  a review and before a pull request (`Ehos.Dev.Review`), and eh-os's `SessionStart` hook runs it
+  (`mix ehos.review plugins`) at the start of each session.
 
   Every name, `ref` and repository the check prints is first held to a plain form, since its
   message reaches an assistant as the commands to run.
@@ -294,9 +294,9 @@ defmodule Ehos.Dev.Plugins do
     missing =
       for pin <- pins,
           {id, version} <- versioned(pin),
-          versions = installed_versions(installed, id, dir),
+          {where, versions} = installed_versions(installed, id, dir),
           Enum.all?(versions, &older?(&1, version)),
-          do: {id, version, versions, pin.scope}
+          do: {where, id, version, versions, pin.scope}
 
     case missing do
       [] -> :ok
@@ -312,8 +312,16 @@ defmodule Ehos.Dev.Plugins do
     for pin <- pins,
         id <- pin.enabled,
         not Enum.any?(installed, &(&1["id"] == id and here?(&1, dir))),
-        do: not_here_note(id, pin.scope)
+        do:
+          not_here_note(
+            id,
+            pin.scope,
+            Enum.any?(installed, &(&1["id"] == id and off_here?(&1, dir)))
+          )
   end
+
+  defp off_here?(%{"enabled" => false} = entry, dir), do: here?(Map.delete(entry, "enabled"), dir)
+  defp off_here?(_entry, _dir), do: false
 
   # An enabled install for the user, or for this checkout.
   defp here?(%{"enabled" => false}, _dir), do: false
@@ -324,10 +332,17 @@ defmodule Ehos.Dev.Plugins do
 
   defp here?(_entry, _dir), do: false
 
-  defp not_here_note(id, scope) do
-    "This repository enables #{id}, and this checkout has no install of it. If a session here " <>
+  defp not_here_note(id, scope, false = _off_here) do
+    "This repository enables #{id}. This checkout has no install of it. If a session here " <>
       "does not know the skills of #{id}, run #{install_command(id, scope)} at the top of this " <>
       "checkout. Then run `/reload-plugins`, or restart Claude Code."
+  end
+
+  defp not_here_note(id, scope, true = _off_here) do
+    "This repository enables #{id}. The install of it for this checkout is turned off. If a " <>
+      "session here does not know the skills of #{id}, run " <>
+      "`claude plugin enable #{id} --scope #{scope}` at the top of this checkout. Then run " <>
+      "`/reload-plugins`, or restart Claude Code."
   end
 
   # The plugin whose version the tag names: `ehos-dev@ehos-tools` at 0.12.0 for
@@ -342,20 +357,21 @@ defmodule Ehos.Dev.Plugins do
         do: {id, version}
   end
 
-  # The versions of the installs for this checkout or the user, which a session here loads
-  # when there are any; else of every install on the machine, since which one a session loads
-  # then `claude` does not say (`not_here/3`).
+  # The versions of the enabled installs for this checkout or the user, which a session here
+  # loads, when there are any; else of every enabled install on the machine, since which one a
+  # session loads then `claude` does not say (`not_here/3`).
   defp installed_versions(installed, id, dir) do
     versions = fn entries ->
-      for %{"id" => ^id, "version" => version} <- entries,
+      for %{"id" => ^id, "version" => version} = entry <- entries,
+          entry["enabled"] != false,
           is_binary(version),
           uniq: true,
           do: version
     end
 
     case versions.(Enum.filter(installed, &here?(&1, dir))) do
-      [] -> versions.(installed)
-      here -> here
+      [] -> {:machine, versions.(installed)}
+      here -> {:here, here}
     end
   end
 
@@ -363,10 +379,17 @@ defmodule Ehos.Dev.Plugins do
     compare_versions(held, pinned) == :lt
   end
 
-  defp plugin_message({id, version, held, scope}) do
+  defp plugin_message({:machine, id, version, held, scope}) do
     "This machine has #{held_text(held)} of #{id}, and this repository pins " <>
       "#{version}. At the top of this checkout, run #{install_command(id, scope)}, then " <>
       "restart Claude Code."
+  end
+
+  # `claude plugin install` answers that a plugin installed in the scope is installed already.
+  defp plugin_message({:here, id, version, held, scope}) do
+    "This checkout has #{held_text(held)} of #{id}, and this repository pins " <>
+      "#{version}. At the top of this checkout, run " <>
+      "`claude plugin update #{id} --scope #{scope}`, then restart Claude Code."
   end
 
   defp held_text([]), do: "no version"
