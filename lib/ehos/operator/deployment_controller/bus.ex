@@ -17,7 +17,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   what NATS takes, before the deployment's data or sessions are touched (`planned/6`); it is
   applied after them (`bus_proxy/2`). While a version is refused for holding too much, the proxy of
   the one in force is applied again from what that version holds, so its user is renewed and the
-  users it replaced are revoked.
+  users it replaced are revoked; where that version uses no events and runs alone, the proxy goes.
 
   Where the installation runs no events, nothing is read or written in `ehos-bus`, which then has no
   Role of the operator's: a deployment that publishes or subscribes is applied without a proxy, and
@@ -61,7 +61,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   `EhosDeployment`, in the environment `environment`, its `EhosEnvironment` or nil: read before
   the deployment's data or sessions are touched. `{:error, "EventsTooMany", message}` where the
   versions whose pods may run hold together more than a proxy may (#2001): the proxy of the
-  version in force is kept, as `version_fits/5` keeps it.
+  version in force is kept, or removed, as `version_fits/5` says.
   """
   @spec planned(
           K8s.Conn.t(),
@@ -102,7 +102,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   version of a bus proxy may (#2001), in an installation that runs events: checked before anything
   of the deployment is done, so a refused version changes nothing of the one in force but its
   proxy, `workload`'s, in the environment `environment`: that proxy is applied again from what the
-  version in force holds, so its user is renewed. A failure of that is said in the refusal. Without
+  version in force holds, so its user is renewed, or removed where that version uses no events and
+  its pods alone run. A failure of that is said in the refusal. Without
   events the deployment is applied with no proxy, as `bus_proxy/2` says.
   """
   @spec version_fits(K8s.Conn.t(), map(), Workload.t(), Environment.t(), map() | nil) ::
@@ -260,7 +261,8 @@ defmodule Ehos.Operator.DeploymentController.Bus do
 
   defp kept_as(error, _conn, _workload, _current_events_environment), do: error
 
-  # What the proxy keeps for the version in force, the last available one; with none, what it holds.
+  # What the proxy keeps for the version in force, the last available one, or `:gone` where it needs
+  # none; with no last available one, what the proxy holds.
   defp in_force(conn, {resource, workload}, current),
     do: in_force(last_available(resource), conn, {resource, workload}, current)
 

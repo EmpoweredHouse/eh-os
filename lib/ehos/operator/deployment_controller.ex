@@ -174,7 +174,8 @@ defmodule Ehos.Operator.DeploymentController do
   defp first_refusal(refusal, _later), do: refusal
 
   # #2001: a version that holds more events than its bus proxy may is refused before its data or
-  # sessions are touched; `Ready` alone says so. #2009: the proxy of the version in force is kept.
+  # sessions are touched; `Ready` alone says so. #2009: the proxy of the version in force is kept,
+  # or removed where that version uses no events.
   defp events_fit(axn, workload, settings, object) do
     case Bus.version_fits(axn.conn, axn.resource, workload, settings, object) do
       :ok -> :ok

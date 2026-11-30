@@ -5505,26 +5505,62 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert bus_user(cluster)["nats"]["pub"] == %{"allow" => [@entry]}
     end
 
-    test "goes while a larger version is refused, once only a version with no events runs", %{
-      cluster: cluster
-    } do
+    # A version with no events, applied while version 1's pod still ran: the proxy kept version 1's
+    # names until then.
+    defp without_events_applied(cluster) do
       v1 = publishing(generation(1, @old), [%{"name" => @entry, "fields" => []}])
       run(:add, v1)
-      user = bus_user(cluster)["sub"]
       plain = generation(2, @new, %{"lastAvailable" => v1["spec"]})
+      run(:modify, plain)
+      assert bus(cluster, "Secret")
       rolled_out(cluster, "2", :complete)
       serving_pod(cluster, @new)
 
-      v3 =
-        publishing(
-          generation(3, @new, %{"lastAvailable" => plain["spec"], "lastAvailableFrom" => "2"}),
-          many_names()
-        )
+      publishing(
+        generation(3, @new, %{"lastAvailable" => plain["spec"], "lastAvailableFrom" => "2"}),
+        many_names()
+      )
+    end
 
-      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v3))
+    test "goes while a larger version is refused, once only a version with no events runs", %{
+      cluster: cluster
+    } do
+      v3 = without_events_applied(cluster)
+      user = bus_user(cluster)["sub"]
+
+      assert %{"status" => "False", "reason" => "EventsTooMany", "message" => message} =
+               ready(run(:modify, v3))
+
+      refute message =~ "not renewed"
       refute bus(cluster, "Deployment")
       refute bus(cluster, "Secret")
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-bus-ledger")
       assert_received {:revoked, [%{"user" => ^user}]}
+    end
+
+    test "stays while a larger version is refused and an old pod still terminates", %{
+      cluster: cluster
+    } do
+      v3 = without_events_applied(cluster)
+
+      put(cluster, %{
+        "apiVersion" => "v1",
+        "kind" => "Pod",
+        "metadata" => %{
+          "name" => "ledger-0",
+          "namespace" => "ehos-env-production",
+          "labels" => %{
+            "ehos.empowered.house/application" => "ledger",
+            "app.kubernetes.io/component" => "workload"
+          },
+          "deletionTimestamp" => "2026-11-30T10:00:00Z"
+        },
+        "status" => %{"phase" => "Running"}
+      })
+
+      assert %{"status" => "False", "reason" => "EventsTooMany"} = ready(run(:modify, v3))
+      assert bus(cluster, "Secret")
+      assert @entry in bus_user(cluster)["nats"]["pub"]["allow"]
     end
 
     # An operator before #2001 may have applied a version that is now refused: its pods run, so the
