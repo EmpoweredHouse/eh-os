@@ -242,6 +242,9 @@ pods of another version run, deploy that version again.
 
 The operator checks these sizes only where the installation runs events.
 
+The NATS server takes a user of up to 128 KiB, its `max_control_line`. The chart writes it into the
+server's configuration, and the configuration's reloader applies a change of it without a restart.
+
 ## Probes
 
 | Path | Answer |
