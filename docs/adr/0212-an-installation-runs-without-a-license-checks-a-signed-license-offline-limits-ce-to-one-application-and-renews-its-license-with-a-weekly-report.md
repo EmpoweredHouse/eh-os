@@ -49,8 +49,8 @@ from the governance plane to EmpoweredHouse.
   no internet access.
 - The code prevents exceeding a license by accident. Deliberate circumvention is a matter for the
   license and the agreement, not for the code (D-211).
-- What an installation sends to EmpoweredHouse is documented, and carries no data about the
-  company's people or its applications.
+- What an installation sends to EmpoweredHouse is documented, carries no data about the company's
+  people, and says of its applications only how many there are and how large each domain is.
 
 ## Considered options
 
@@ -125,12 +125,15 @@ changes by signing a new license.
   release carries, and a standby key that EmpoweredHouse keeps outside any installation. A new key
   version is signed with only once no supported release lacks it.
 - A lost or leaked signing key is replaced by the standby one without a release: `ehos-admin`
-  imports it into OpenBao (D-213), and the next release carries a new standby key. When the key was
+  imports it into OpenBao at the application's standby path (D-213),
+  `get-license.empowered.house` signs with it once its public key is shown to match the standby
+  `kid`, and the next release carries a new standby key. When the key was
   leaked, the renewal also brings a statement, signed with the standby key, that the old `kid` is
   revoked; the installation keeps it and refuses that `kid` from then on.
 - The governance plane checks a license with no network call: the header's `typ` is
   `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries and not revoked;
-  any key the header itself carries (`jwk`, `jku`, `x5u`) is ignored; the signature holds; `iss` is
+  the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
+  refused; the signature holds; `iss` is
   `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
   more than a small skew; `exp` is ahead of its clock and at most 366 days after `iat`. A license
   whose `iat` is older than the one it holds is not installed.
@@ -181,7 +184,10 @@ installation's license from elsewhere; the server flags one identifier reporting
   shows.
 - The call goes through the governance plane's egress proxy: `get-license.empowered.house` joins
   the hosts it admits by default ([D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
-  under a bounded timeout and a bounded response size. The address is a setting of the chart, and
+  under a bounded timeout and a bounded response size. The address must be an `https` URL, which
+  the chart checks at install; the governance plane verifies the server's certificate and name
+  against the public CAs, and follows no redirect. A report's `aud` names the server it is for, so
+  a report forwarded to another origin is refused there. The address is a setting of the chart, and
   an installation with no internet access can turn the report off.
 
 ### What the code does not try

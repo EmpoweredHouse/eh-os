@@ -42,7 +42,8 @@ company builds on EHOS, in code that the company owns.
   license can forbid it.
 - Anyone may read, change and contribute to eh-os, for any purpose that does not defeat the
   editions.
-- Nobody may offer EHOS to others as a hosted service without an agreement with EmpoweredHouse.
+- Nobody may offer EHOS to others as a hosted service that gives access to a substantial set of its
+  features without an agreement with EmpoweredHouse.
 - A company's own application code carries no restriction from EmpoweredHouse.
 - A large company's legal department can approve the license without negotiation: a known,
   published license, not one written for EHOS.
@@ -60,7 +61,8 @@ company builds on EHOS, in code that the company owns.
 Chosen option: **"Elastic License 2.0 (ELv2) for eh-os"**, because it is the only option that
 forbids, in the license text, to "move, change, disable, or circumvent the license key
 functionality", and what tells the editions apart is exactly such a function in eh-os's own code.
-It also forbids offering EHOS to third parties as a hosted or managed service, and allows
+It also forbids offering EHOS to third parties as a hosted or managed service that gives them a
+substantial set of its features, and allows
 everything else: use in production, change, redistribution and contributions.
 
 With it:
@@ -79,7 +81,8 @@ With it:
   application stays the company's to use as it wants.
 - **A software house may install, change and run EHOS on its client's own infrastructure**, with
   the client as the licensee. Hosting EHOS for clients on its own infrastructure is a managed
-  service under ELv2, and needs an agreement with EmpoweredHouse.
+  service under ELv2 when it gives the clients a substantial set of EHOS's features, and then needs
+  an agreement with EmpoweredHouse.
 - **Contributions to eh-os come under a contributor license agreement (CLA)**, which grants
   EmpoweredHouse the right to distribute the contribution under ELv2 and under commercial terms. A
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
@@ -125,7 +128,8 @@ With it:
 ### Elastic License 2.0 for eh-os
 
 - Good, because it forbids circumventing the license key function and removing what it protects.
-- Good, because it forbids a hosted or managed service to third parties.
+- Good, because it forbids a hosted or managed service that gives third parties a substantial set
+  of the features.
 - Good, because it allows commercial use, change and redistribution otherwise.
 - Bad, because a renamed copy that keeps the limit may compete.
 - Bad, because it is not OSI open source.

@@ -71,11 +71,12 @@ installation does not already run.
   policy and one Kubernetes auth role. The policy grants a token, under a path made from the
   token's own Kubernetes identity in OpenBao's templated syntax, `update` on
   `transit/sign/<namespace>.<service account>` and `read` on `transit/keys/<namespace>.<service
-  account>`, and nothing else: one exact key, no glob. A namespace is a DNS label and holds no dot,
+  account>`, the same two on that path followed by `.standby`, and nothing else: two exact keys, no
+  glob. A namespace is a DNS label and holds no dot,
   so the first dot separates the two names and no two identities make the same path. The role
   binds that policy to service accounts named `ehos-sign-*` in namespaces named `ehos-env-*`,
-  requires the audience `<release>-openbao`, gives no default policy, and gives tokens a short
-  life. The operator never writes a policy or a role.
+  requires the audience `<release>-openbao`, gives no default policy, and gives tokens a life of
+  15 minutes at most, renewable to no more. The operator never writes a policy or a role.
 - **A service account of its own** is made by the operator for each application and long-lived
   environment that declares a signing key, named `ehos-sign-<application id>`: EHOS's identifier of
   the application, which a later application of the same name never gets. Admission holds that only
@@ -104,12 +105,15 @@ installation does not already run.
   `key_version` until those who verify know the new one.
 - **A key outlives its application.** Removing an application, or an environment, takes away its
   service account and its network rule, but not its transit key: the key's `deletion_allowed` stays
-  false, and deleting it is a step of its own that a person confirms. The same application, in an
+  false, and deleting it is a step of its own that a person confirms. A token OpenBao gave the
+  application before is not revoked, so it can sign for at most 15 minutes after the removal. The same application, in an
   environment made again under the same name, finds its key again. OpenBao's snapshots are the only
   backup of such a key.
 - **A key made outside OpenBao**, such as `get-license.empowered.house`'s standby key (D-212), is
-  imported into transit, not exportable, at the application's path, by a step that `ehos-admin`
-  runs.
+  imported into transit, not exportable, by a step that `ehos-admin` runs, at the application's
+  standby path: its key path followed by `.standby`, which the operator never creates, since OpenBao
+  refuses to import a key at a path that already holds one. The application chooses which of its two
+  keys signs.
 - **OpenBao's audit device** records each signature request, which identity made it and when, with
   the request's data hashed.
 
