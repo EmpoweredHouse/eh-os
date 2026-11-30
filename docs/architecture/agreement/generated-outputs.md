@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-11](../../ADR.md#d-11), [D-12](../../ADR.md#d-12), [D-17](../../ADR.md#d-17)
+**Records:** [D-11](../../ADR.md#d-11), [D-12](../../ADR.md#d-12), [D-17](../../ADR.md#d-17), [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
 
 <!-- /generated -->
 
@@ -39,7 +39,7 @@ The routes a command, a query and a recording are reached at are derived from th
 
 ## What EHOS reads
 
-Only the [application manifest](application-manifest.md). The application's pipeline generates it
+The [application manifest](application-manifest.md), and the graph documents below. The application's pipeline generates the manifest
 from the contracts and the `ehos.yaml` of the same commit as the image, and it is submitted with the
 image when it is deployed. EHOS reads no API description: nothing compares the running image's
 specifications with its manifest yet, which is the verification a promotion still lacks
@@ -47,7 +47,12 @@ specifications with its manifest yet, which is the verification a promotion stil
 
 Decided in [D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md): each domain's [graph document](../glossary.md), submitted with a deployment beside the
 manifest, from which EHOS will draw [the landscape of applications](../system/landscape.md). EHOS
-takes and keeps them; the template's pipeline does not write or send them yet.
+takes and keeps them; the application template's pipeline does not write or send them yet.
+
+Decided in [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md): each application's [assistant document](../glossary.md),
+submitted with a deployment beside the manifest, naming the capabilities the application opens to
+AI assistants, over which [the MCP server EHOS runs](../authority/assistants.md) serves them. EHOS
+does not take it yet, and the application template's pipeline does not write it.
 
 ## What is not generated
 

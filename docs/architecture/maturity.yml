@@ -82,7 +82,7 @@ concepts:
     area: agreement
     title: What is generated from a contract
     badge: built
-    records: [D-11, D-12, D-17]
+    records: [D-11, D-12, D-17, D-214]
     stages: [6]
   application-manifest:
     area: agreement
@@ -217,6 +217,11 @@ concepts:
     badge: built
     records: [D-140, D-141, D-147]
     pulls: [971, 975, 977]
+  assistants:
+    area: authority
+    title: Reaching applications from an AI assistant
+    badge: decided
+    records: [D-214]
   enforcement-points:
     area: authority
     title: Where a permission stops something
