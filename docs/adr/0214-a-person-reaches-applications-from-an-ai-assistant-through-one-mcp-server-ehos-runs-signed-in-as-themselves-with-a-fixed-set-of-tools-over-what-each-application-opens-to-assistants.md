@@ -225,16 +225,26 @@ its retries, and which the role passes to the application as the key the engine 
   the hosts the chart names, which the installer sets, and no address inside the installation, so
   the console cannot widen what the governance plane reaches: a URL whose host the chart does not
   name is refused when it is listed, with that reason. The document's `client_id` must equal its URL,
-  and a sign-in's redirect URI must equal one it lists. EHOS refuses a document that lists a
-  redirect URI over `http` on any host but a loopback address (RFC 9700 §2.6). A loopback redirect, `http` on
-  `127.0.0.1` or `[::1]`, is admitted only for a URL that the person who lists it marks as a
-  program on the person's computer, such as Claude Code; for such a URL only the port may differ
-  (RFC 8252 §7.3), and the scheme, the host, the path and the query must equal a URI it lists.
-  EHOS refuses a redirect on `localhost`, as D-89 does for `ehosctl`. Any program on a computer can
-  present such a client's URL and catch its code (RFC 8252 §8.6), so its `client_id` names what
+  and a sign-in's redirect URI must equal one it lists, compared as a string with no normalization
+  (RFC 9700 §4.1.3).
+- **Which redirect URIs a document may list.** EHOS checks a document on every fetch, before it
+  caches it, and refuses the whole document unless each redirect URI it lists is one of:
+  - `https`, on any host;
+  - `http` on `127.0.0.1` or `[::1]`, only for a URL marked as a program on the person's computer
+    (below).
+
+  Every other scheme is refused, private-use schemes included, and so is `http` on any other host
+  (RFC 9700 §2.6), `localhost` included, as D-89 refuses it for `ehosctl`. A URI with userinfo or
+  a fragment is refused too (RFC 6749 §3.1.2). While a client's document is refused, EHOS refuses
+  its new sign-ins and its refreshes, and caches the refusal as long as it caches a document.
+- **A program on the person's computer.** The person who lists a URL may mark it as such a
+  program, such as Claude Code. For its loopback redirect, everything but the port must equal a URI
+  it lists (RFC 8252 §7.3), with the host and the port read by one parser. Any program on a
+  computer can present such a client's URL and catch its code (RFC 8252 §8.6), so its `client_id` names what
   the program claims, not what it is: the consent page says that the sign-in goes to a program on
-  this computer, and EHOS records the sign-in as a loopback one. A sign-in from a URL not listed is refused
-  with `invalid_client`, without a fetch. Dynamic registration stays off.
+  this computer, and EHOS records the sign-in as a loopback one.
+- **A URL not listed.** EHOS refuses its sign-in with `invalid_client`, without a fetch. Dynamic
+  registration stays off.
 - **Removing a URL ends its client's sign-ins**: EHOS revokes every refresh token issued to it and
   refuses its exchanges and views from then on. A person sees and ends their own assistant sign-ins
   through the console, the API and `ehosctl`, with the same effect. Either takes hold within the
@@ -301,7 +311,8 @@ its retries, and which the role passes to the application as the key the engine 
   sign-in from a URL not listed, whatever the URL, which is recorded cut short; and the person and
   client of a refused exchange.
 - **The threat model** gains, with the pull request that builds it, the internet to the `mcp` role,
-  the role to the exchange, and an application's data leaving to a model's provider.
+  the role to the exchange, an assistant client's document fetched from the internet, and an
+  application's data leaving to a model's provider.
 
 ### What a compromised `mcp` role reaches
 
@@ -377,11 +388,13 @@ or reach OpenBao, a database or the cluster's API.
   - the write scope without the read scope is refused, in an authorization request and in a
     refresh that narrows the scope;
   - an assistant sign-in is admitted on any port only for a URL marked as a program on the
-    person's computer, when the scheme, the host, the path and the query equal a loopback URI its
-    document lists; it is refused for a loopback redirect to a URL not so marked or whose document
-    lists none, for `localhost`, for another path, and for `https` where `http` is listed;
-  - a client metadata document that lists an `http` redirect URI on a host that is not a loopback
-    address is refused;
+    person's computer, when everything but the port equals a loopback URI its document lists; it
+    is refused for a loopback redirect to a URL not so marked, for another path, and for `https`
+    where `http` is listed;
+  - a client document is refused, on its first fetch and on a later one after it changed, when it
+    lists a redirect URI over `http` on `localhost`, `127.0.0.2` or another host that is not
+    `127.0.0.1` or `[::1]`, over a scheme that is neither `https` nor `http`, or with userinfo or
+    a fragment;
   - the role refuses a capability the version in force hides, even while it holds a credential
     issued before that version that carries it;
   - an assistant token presented to the exchange by anyone but the `mcp` role is refused, the
