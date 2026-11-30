@@ -6,7 +6,7 @@ defmodule Ehos.Operator.BusProxyTest do
 
   alias Ehos.BusProxy.Config
   alias Ehos.Operator.{BusProxy, Workload}
-  alias Ehos.Operator.Nats.Streams
+  alias Ehos.Operator.Nats.{Jwt, Nkey, Streams}
 
   @moduletag evidence: "D-206"
 
@@ -112,6 +112,41 @@ defmodule Ehos.Operator.BusProxyTest do
              "$JS.API.CONSUMER.MSG.NEXT.office.#{durable}",
              @issued
            ]
+  end
+
+  # NATS holds a client's CONNECT, which carries its user's JWT, to the control line's limit, which
+  # the chart's server sets to 128 KiB (deploy/charts/ehos/templates/events-nats.yaml, #1995): the
+  # largest user, 100 names and 64 durable consumers, all of the longest names, fits it with room
+  # for the rest of CONNECT.
+  test "the largest proxy's user fits the NATS server's control line" do
+    longest = fn prefix, n ->
+      prefix <> String.duplicate("x", 255 - byte_size(prefix) - 4) <> "#{1000 + n}"
+    end
+
+    stream = String.duplicate("s", 63)
+
+    rights =
+      for(n <- 1..100, do: longest.("billing.", n)) ++
+        for n <- 1..64,
+            durable = longest.("d", n),
+            subject <- [
+              "$JS.API.CONSUMER.MSG.NEXT.#{stream}.#{durable}",
+              "$JS.ACK.#{stream}.#{durable}.>"
+            ],
+            do: subject
+
+    seed = Nkey.new(:user)
+
+    jwt =
+      Jwt.user(Nkey.new(:account), Nkey.public_key(seed),
+        name: "largest",
+        issued_at: ~U[2026-11-30 00:00:00Z],
+        expires_at: ~U[2026-12-30 00:00:00Z],
+        publish: rights,
+        subscribe: ["_INBOX.#{Nkey.public_key(seed)}.>"]
+      )
+
+    assert byte_size(jwt) + 4_096 < 131_072
   end
 
   test "the configuration is one the bus-proxy role reads, holding the union of the fields" do

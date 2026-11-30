@@ -63,6 +63,11 @@ data:
     # Before it stops, its clients move to another server; the pod's grace period outlasts both.
     lame_duck_duration: "30s"
     lame_duck_grace_period: "10s"
+    # A client sends its user's JWT in CONNECT, which NATS holds to the control line's limit, 4 KiB
+    # by default. A bus proxy's JWT lists every name it publishes and two subjects for each durable
+    # consumer it fetches from, so a few long ones pass 4 KiB and the proxy never connects (#1995).
+    # 128 KiB holds 100 names and 64 durable consumers, all of the longest names EHOS allows.
+    max_control_line: 131072
     tls {
       cert_file: /etc/nats/tls/tls.crt
       key_file: /etc/nats/tls/tls.key

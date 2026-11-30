@@ -26,7 +26,7 @@ both accepted on 27 November 2026.
 | 8 · Streams and durable consumers from what is in force | ☑ | [#1954](https://github.com/EmpoweredHouse/eh-os/issues/1954); [#1957](https://github.com/EmpoweredHouse/eh-os/pull/1957) |
 | 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
 | 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
-| 11 · The application's adapter, and the template uses it | ◐ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995) |
+| 11 · The application's adapter, and the template uses it | ☑ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995); [#2000](https://github.com/EmpoweredHouse/eh-os/pull/2000), [ehos-tools#1271](https://github.com/EmpoweredHouse/ehos-tools/pull/1271), [ehos-tools#1279](https://github.com/EmpoweredHouse/ehos-tools/pull/1279), [ehos-tools#1286](https://github.com/EmpoweredHouse/ehos-tools/pull/1286) |
 | 12 · The closing test | ☐ | |
 | 13 · Two applications on a server, and the stage closes | ☐ | |
 
@@ -46,12 +46,17 @@ records a stream the server lost. EHOS's image has a `bus-proxy` role that holds
 application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
 [D-210](../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
 decides. The operator runs one for each application and environment that uses events, in
-`ehos-bus`, with a NATS user of its own that it renews and revokes; no application's adapter calls
-one yet. No EHOS release reads v10 yet
-([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event.
+`ehos-bus`, with a NATS user of its own that it renews and revokes; the server takes a proxy's
+credential of up to 128 KiB. ehos-tools' `ehos_bus` 0.1.0 is an application's adapter to its proxy,
+and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.41.0
+configures it, and `ehosctl` 0.57.0 makes new applications from that template; EHOS gives the proxy's
+address only to a manifest that lists events, which the template's `ehos_contract` 0.18.0 does not
+write yet ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). No EHOS release reads v10
+yet ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event
+between two applications' workloads yet.
 
-**Next:** step 11, the application's adapter and the template that uses it, in ehos-tools
-([#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995)).
+**Next:** step 12, the closing test; it needs the template on `ehos_contract` 0.19.0
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). Its issue is not open yet.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
