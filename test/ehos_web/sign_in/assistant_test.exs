@@ -121,14 +121,28 @@ defmodule EhosWeb.SignIn.AssistantTest do
       conn =
         build_conn()
         |> log_in_person(grace)
-        |> post("/oauth/authorize/consent", %{"answer" => "write"})
+        |> post("/oauth/authorize/consent", %{"answer" => "write", "request" => "any"})
+
+      assert html_response(conn, 400) =~ "EHOS has no sign-in for you to allow"
+    end
+
+    test "an answer on an older page is refused once another request asked", %{grace: grace} do
+      older = digest(request())
+      newer = %{"state" => "another-state"}
+      shown = grace |> signed_in_for_inspector(newer) |> authorize(newer)
+      assert html_response(shown, 200) =~ "sign-in-consent"
+
+      conn =
+        shown
+        |> recycle()
+        |> post("/oauth/authorize/consent", %{"answer" => "write", "request" => older})
 
       assert html_response(conn, 400) =~ "EHOS has no sign-in for you to allow"
     end
 
     test "an answer counts for the request that asked, not for another", %{grace: grace} do
       answered =
-        grace |> signed_in_for_inspector() |> authorize() |> recycle() |> post_answer("read")
+        grace |> signed_in_for_inspector() |> authorize() |> post_answer("read")
 
       assert redirected_to(answered, 303) =~ "/oauth/authorize/continue?"
 
@@ -502,13 +516,21 @@ defmodule EhosWeb.SignIn.AssistantTest do
     })
   end
 
-  defp post_answer(conn, answer),
-    do: post(conn, "/oauth/authorize/consent", %{"answer" => answer})
+  # The answer as the page posts it, naming the request it was shown for.
+  defp post_answer(conn, answer) do
+    %{"mark" => %{"request" => request}} = get_session(conn, :consent_for)
+
+    conn
+    |> recycle()
+    |> post("/oauth/authorize/consent", %{"answer" => answer, "request" => request})
+  end
+
+  defp digest(query), do: EhosWeb.PersonAuth.request_digest(query)
 
   # The person's answer on the consent page `conn` shows, and the request made again with it, as
   # the continue page makes it.
   defp answer(conn, answer) do
-    answered = conn |> recycle() |> post_answer(answer)
+    answered = post_answer(conn, answer)
     "/oauth/authorize/continue?" <> query = redirected_to(answered, 303)
     answered |> recycle() |> get("/oauth/authorize?" <> query)
   end

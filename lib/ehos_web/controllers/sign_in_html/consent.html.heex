@@ -16,6 +16,7 @@ signed in (#830). Read first; write only together with read. --%>
       asks you again at each sign-in.
     </p>
     <.form for={%{}} id="sign-in-consent-form" action={~p"/oauth/authorize/consent"} method="post">
+      <input type="hidden" name="request" value={@request} />
       <div class="flex flex-wrap gap-2">
         <.button id="sign-in-consent-read" name="answer" value="read" variant="primary">
           Allow read access

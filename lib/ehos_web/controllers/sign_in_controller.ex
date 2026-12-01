@@ -72,6 +72,7 @@ defmodule EhosWeb.SignInController do
         |> render(:consent,
           client: consent.client_id,
           write?: consent.write?,
+          request: signed_in_for["request"],
           person: person(conn)
         )
 
@@ -92,12 +93,15 @@ defmodule EhosWeb.SignInController do
   `read`, `write` or `deny`, for the request that showed it, which is made again with the answer.
   """
   # The answer joins the mark of the password typed for that very request, so the authorization
-  # endpoint takes it only for that request, within the mark's minutes. Through the continue page,
-  # as a sign-in returns: the console's `form-action 'self'` refuses a redirect to the client.
+  # endpoint takes it only for that request, within the mark's minutes. The page names its request
+  # by the mark's digest: an answer on an older page, once another request asked in the same
+  # browser, is refused rather than taken for the newer one. Through the continue page, as a
+  # sign-in returns: the console's `form-action 'self'` refuses a redirect to the client.
   @spec consent(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def consent(conn, %{"answer" => answer}) when answer in ~w(read write deny) do
+  def consent(conn, %{"answer" => answer, "request" => request})
+      when answer in ~w(read write deny) and is_binary(request) do
     case get_session(conn, :consent_for) do
-      %{"query" => query, "mark" => %{} = mark} ->
+      %{"query" => query, "mark" => %{"request" => ^request} = mark} ->
         conn
         |> delete_session(:consent_for)
         |> put_session(:signed_in_for, Map.put(mark, "consent", answer))
