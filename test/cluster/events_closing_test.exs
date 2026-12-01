@@ -17,14 +17,16 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
   import Ehos.ClusterEvents
 
+  alias Ehos.Operator.Nats.Streams
+
   @moduletag timeout: :timer.minutes(30)
 
   @system ["-n", "ehos-system"]
 
   # Run in the operator's container with `bin/ehos eval`, as the operator, as nats_streams_test.exs
-  # reads an account: the state of the stream STREAM_NAME in the account of the environment whose uid
-  # is ENVIRONMENT_UID, its messages and bytes, or nothing when the account has no such stream.
-  @stream_state """
+  # reads an account: what the JetStream API answers SUBJECT in the account of the environment whose
+  # uid is ENVIRONMENT_UID, or nothing when the account has no such stream or consumer.
+  @jet_stream_info """
   {:ok, _apps} = Application.ensure_all_started(:gnat)
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
   namespace = System.fetch_env!("BONNY_POD_NAMESPACE")
@@ -35,13 +37,13 @@ defmodule Ehos.Cluster.EventsClosingTest do
   alias Ehos.Operator.Nats.JetStream
 
   JetStream.as_account(settings, ca, account, DateTime.utc_now(), "cluster-test", fn connection ->
-    state =
-      case JetStream.request(connection, "$JS.API.STREAM.INFO.STREAM_NAME", "") do
-        {:ok, %{"state" => state}} -> Map.take(state, ["messages", "bytes", "first_seq"])
+    info =
+      case JetStream.request(connection, "SUBJECT", "") do
+        {:ok, %{} = info} -> info
         _none -> %{}
       end
 
-    IO.puts("STREAM_STATE " <> Jason.encode!(state))
+    IO.puts("JET_STREAM_INFO " <> Jason.encode!(info))
   end)
   """
 
@@ -80,7 +82,12 @@ defmodule Ehos.Cluster.EventsClosingTest do
              publish([message(%{"entry_id" => first, "amount" => 7}, id: again, key: key)])
 
     entries = for _n <- 1..3, do: record_entry!(token)
-    taken = await_taken(granted(), entries)
+    _taken = await_taken(granted(), entries)
+
+    # The bus promises no order, so the later entries do not show the repeat was handled: its
+    # consumer having nothing left to deliver or acknowledge does.
+    await("events-b's consumer still holds messages", 120, fn -> drained?("production") end)
+    taken = inbox(granted())
 
     for entry <- [first | entries] do
       assert sightings(granted(), entry) == 1,
@@ -273,11 +280,34 @@ defmodule Ehos.Cluster.EventsClosingTest do
     kubectl!(@system ++ ["rollout", "status", "--timeout=5m", nats])
   end
 
+  # The state of `stream`, its messages and bytes, or nothing when the account has no such stream.
   defp stream_state(environment, stream) do
+    jet_stream_info(environment, "$JS.API.STREAM.INFO.#{stream}")
+    |> Map.get("state", %{})
+    |> Map.take(["messages", "bytes", "first_seq"])
+  end
+
+  # Whether the durable consumer that events-b's inbox reads has taken and acknowledged every
+  # message of the publisher's stream: past that, every message published before is handled.
+  defp drained?(environment) do
+    consumer =
+      Streams.consumer_name(
+        granted(),
+        publisher() <> ".entry_recorded.v1",
+        granted() <> ".sightings:inbox:entry_seen"
+      )
+
+    case jet_stream_info(environment, "$JS.API.CONSUMER.INFO.#{publisher()}.#{consumer}") do
+      %{"num_pending" => 0, "num_ack_pending" => 0} -> true
+      _other -> false
+    end
+  end
+
+  defp jet_stream_info(environment, subject) do
     script =
-      @stream_state
+      @jet_stream_info
       |> String.replace("ENVIRONMENT_UID", get(environment, "{.metadata.uid}"))
-      |> String.replace("STREAM_NAME", stream)
+      |> String.replace("SUBJECT", subject)
 
     output =
       kubectl_stdout!(
@@ -285,7 +315,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
           ["--", "/app/bin/ehos", "eval", script]
       )
 
-    [json] = Regex.run(~r/^STREAM_STATE (.+)$/m, output, capture: :all_but_first)
+    [json] = Regex.run(~r/^JET_STREAM_INFO (.+)$/m, output, capture: :all_but_first)
     Jason.decode!(json)
   end
 

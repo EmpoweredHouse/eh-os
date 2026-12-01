@@ -111,7 +111,7 @@ defmodule Ehos.ClusterEvents do
     named =
       case :erl_tar.extract(String.to_charlist(saved), [{:files, [~c"manifest.json"]}, :memory]) do
         {:ok, [{_name, json}]} ->
-          json |> Jason.decode!() |> Enum.flat_map(&(&1["RepoTags"] || [nil])) |> Enum.sort()
+          json |> Jason.decode!() |> Enum.flat_map(&named/1) |> Enum.sort()
 
         other ->
           flunk("#{saved} holds no manifest.json: #{inspect(other)}")
@@ -124,6 +124,10 @@ defmodule Ehos.ClusterEvents do
       {output, status} -> flunk("#{saved} was not loaded (#{status}):\n#{output}")
     end
   end
+
+  # An image the archive gives no name counts as one not expected.
+  defp named(%{"RepoTags" => [_tag | _more] = tags}), do: tags
+  defp named(_image), do: [nil]
 
   defp made!("", dir) do
     Mix.Task.run("ehos.events.apps", [dir])

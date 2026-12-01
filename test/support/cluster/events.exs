@@ -50,6 +50,7 @@ clerk_bound = fn admin, person, application, where ->
   case RoleBindings.bind(admin, person.id, "#{application.name}.clerk", where) do
     {:ok, _binding} -> :ok
     {:error, :already_bound} -> :ok
+    {:error, reason} -> raise "#{application.name}.clerk was not bound: #{inspect(reason)}"
   end
 end
 

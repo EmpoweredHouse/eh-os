@@ -4,7 +4,7 @@ defmodule Ehos.Dev.EventsApps do
   (`test/cluster/events_closing_test.exs`), made from the template as a developer makes one, and
   built into images.
 
-  `make/3` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
+  `make/4` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
   eh-os pins (`Ehos.Dev.Ehosctl`), changes its code (`changed/3`), writes its manifest with
   `mix ehos_contract.manifest`, and builds its image from the generated `Dockerfile`. It leaves in
   a directory `<name>.manifest.json` for each, and `events-apps.tar`, the three images
@@ -32,11 +32,11 @@ defmodule Ehos.Dev.EventsApps do
   @spec applications() :: [String.t()]
   def applications, do: @applications
 
-  @doc "The image `make/3` builds for `name`."
+  @doc "The image `make/4` builds for `name`."
   @spec image(String.t()) :: String.t()
   def image(name), do: "ehos-events/#{name}:closing"
 
-  @doc "The file `make/3` saves the three images to, in its directory."
+  @doc "The file `make/4` saves the three images to, in its directory."
   @spec saved() :: String.t()
   def saved, do: @saved
 
@@ -186,7 +186,7 @@ defmodule Ehos.Dev.EventsApps do
   end
 
   @doc """
-  What `make/3` changes in the generated project `project` of `name`: a file's path and its new
+  What `make/4` changes in the generated project `project` of `name`: a file's path and its new
   source, read with `read` where the change is to a file there.
 
   The publisher's `entry_recorded` publication gets `idempotent_on: [:entry_id]`, so a
