@@ -81,7 +81,8 @@ change that.
 
 ## What runs today
 
-Only the part where an application says what it opens is built, and no release carries it yet:
+Only the part where an application says what it opens is built. Whether a release carries it is in
+the plan's [current state](../../plans/assistants-through-mcp.md#current-state).
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
