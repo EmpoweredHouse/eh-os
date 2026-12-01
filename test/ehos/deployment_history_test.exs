@@ -4,6 +4,7 @@ defmodule Ehos.DeploymentHistoryTest do
   # a deployment whose preview no longer holds.
   use Ehos.DataCase, async: true, group: :ledger_application
 
+  import Ecto.Query, only: [from: 2]
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
@@ -14,7 +15,7 @@ defmodule Ehos.DeploymentHistoryTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, ServedDomains}
 
   @moduletag evidence: "D-52"
 
@@ -48,6 +49,17 @@ defmodule Ehos.DeploymentHistoryTest do
   defp ledger, do: Applications.get_application_by_name("ledger")
 
   defp domain, do: URI.parse(Ehos.Credentials.issuer()).host
+
+  # What the deployments' poller keeps of the operator's status.
+  defp reported!(application_id, environment_id, reported) do
+    {1, _rows} =
+      Repo.update_all(
+        from(s in ServedDomains,
+          where: s.application_id == ^application_id and s.environment_id == ^environment_id
+        ),
+        set: [reported: reported]
+      )
+  end
 
   # D-100: a teardown withdraws a pending deployment without its object's lock, so it may do so
   # while the deployment's writer is writing the object.
@@ -102,6 +114,36 @@ defmodule Ehos.DeploymentHistoryTest do
     end
 
     @tag evidence: "D-99"
+    # D-155 (#2029): a person opens the entry where it answers, which a mapped domain changes.
+    @tag evidence: "D-155"
+    test "show an entry's mapped domain once it serves, and it alone once the canonical address " <>
+           "is withdrawn",
+         c do
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+      {:ok, _deployment} = deploy(c.admin, c.target, v2())
+      canonical = "https://ledger.#{c.target.name}.#{domain()}"
+      web = %{"entry" => "web", "name" => "ledger.client.example"}
+
+      :ok =
+        Deployments.serve_domains(ledger().id, c.target.id, [
+          Map.merge(web, %{"switched" => false, "removing" => false})
+        ])
+
+      for {report, addresses} <- [
+            {%{"certificate" => %{"ready" => "False"}, "canonical" => "Served"}, [canonical]},
+            {%{"certificate" => %{"ready" => "True"}, "canonical" => "Served"},
+             [canonical, "https://ledger.client.example"]},
+            {%{"certificate" => %{"ready" => "True"}, "canonical" => "Withdrawn"},
+             ["https://ledger.client.example"]}
+          ] do
+        reported!(ledger().id, c.target.id, [Map.merge(web, report)])
+
+        assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
+        assert history.addresses == addresses
+      end
+    end
+
     test "name for each deployment the one decided next, and what it changed: the image, the " <>
            "manifest, or only the versions of secrets",
          c do
