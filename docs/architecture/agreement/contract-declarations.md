@@ -6,7 +6,7 @@
 
 **Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-21](../../ADR.md#d-21), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)
 
-**Known gaps:** [G-9](../../ADR.md#g-9), [G-15](../../ADR.md#g-15), [G-16](../../ADR.md#g-16)
+**Known gaps:** [G-9](../../ADR.md#g-9), [G-15](../../ADR.md#g-15)
 
 <!-- /generated -->
 
@@ -71,8 +71,6 @@ engine, from the credential ([where a permission stops something](../authority/e
 - **Narrowing to rows is declared but not granted.** A command or query a contract narrows to some
   rows is refused through EHOS, because EHOS issues no grant that carries the narrowing
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
-- **No subscribed event arrives yet.** The engine derives the application's capability
-  `<published name>.subscribe`, and EHOS takes none; nothing enforces who may subscribe ([G-16](../../ADR.md#g-16)).
 - **The seed acts as a system actor that each command it issues names.** The domain cannot yet
   declare a seed actor, and what the seed may not issue is kept in the seed module, which the
   engine never reads

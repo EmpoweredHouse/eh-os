@@ -6,7 +6,7 @@
 
 **Records:** [D-16](../../ADR.md#d-16), [D-20](../../ADR.md#d-20), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)
 
-**Known gaps:** [G-10](../../ADR.md#g-10), [G-16](../../ADR.md#g-16)
+**Known gaps:** [G-10](../../ADR.md#g-10)
 
 <!-- /generated -->
 
@@ -47,7 +47,7 @@ that arose meanwhile is caught there too ([promotion](../operation/promotion.md)
 
 D-105 and D-132 name how what runs departs from the target. Nothing refuses C-3, a field a reader
 uses removed: the graph documents hold no fields, so it stays with D-16's build stage
-([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [G-16](../../ADR.md#g-16)).
+([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 C-4 is refused at a promotion only for what the documents declare: an application whose deployments
 send none is neither checked nor protected, and the promotion says so; and a refusal may be broken
 on purpose by someone who may approve both sides ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)).

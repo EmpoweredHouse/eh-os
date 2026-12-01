@@ -1,13 +1,14 @@
 # The system of applications
 
-How a company's applications work together: the ways they talk, how an event would cross from one to
-another, what would carry it, and how a change to one is kept from breaking another.
+How a company's applications work together: the ways they talk, how an event crosses from one to
+another, what carries it, and how a change to one is kept from breaking another.
 
 Each application decides its own commands and keeps its own history. Another application asks it,
-with a command, a query or a recording, or would learn from the events it publishes. Today applications talk only
+with a command, a query or a recording, or learns from the events it publishes. Today applications talk only
 as a person: an application's pages call another with the person's own credential, once a person
-who may deploy that application has given a sign-in agreement. Events do not cross between applications yet: the application's half of that is
-built in ehos_contract, and EHOS's half is not. A picture of the applications as one system,
+who may deploy that application has given a sign-in agreement. An application also publishes events, and EHOS delivers each
+to the applications granted it, through a bus proxy of each application's own
+([how an event crosses a boundary](system/event-delivery.md)). A picture of the applications as one system,
 drawn from what each declares it publishes and subscribes to, is decided and not built yet
 ([the landscape of applications](system/landscape.md)).
 
@@ -17,13 +18,13 @@ drawn from what each declares it publishes and subscribes to, is decided and not
   data ([D-03](../ADR.md#d-03)).
 - **A command goes to its owner.** An application asks another to change something; only the owner
   decides ([D-15](../ADR.md#d-15), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)).
-- **What crosses is granted.** A call is decided by the credential it carries; an event would cross
-  only where the receiving application is granted `<published name>.subscribe` ([D-34](../adr/0034-verifier-in-ehos-contract.md), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), not built).
+- **What crosses is granted.** A call is decided by the credential it carries; an event crosses
+  only where the receiving application is granted `<published name>.subscribe` ([D-34](../adr/0034-verifier-in-ehos-contract.md), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md)).
 - **EHOS is not in the path, only behind it.** Calls go from one application to another without
   passing through EHOS, but each carries a credential EHOS issues and renews, so once EHOS is down
   they stop when the credential they carry expires
-  ([when something breaks](evidence/when-something-breaks.md)). Whatever carries events is meant to
-  run beside the applications and keep going ([D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), not built).
+  ([when something breaks](evidence/when-something-breaks.md)). Events travel beside the applications,
+  through their bus proxies, and keep moving while EHOS is down ([what carries the events](system/event-bus.md)).
 
 ## What it does not protect against
 
@@ -33,8 +34,7 @@ drawn from what each declares it publishes and subscribes to, is decided and not
   ([commands, events and queries](system/message-kinds.md)).
 - **A change that breaks a reader.** EHOS knows only that one application's pages call another, not
   what they call or read, so it cannot see what a change breaks ([dependencies and collisions](system/dependencies-and-collisions.md)).
-- **An event published as another application, once events cross.** In the decided design, not built,
-  whoever can make a pod labelled as an application's workload, or reaches the node's network, and for
+- **An event published as another application.** Whoever can make a pod labelled as an application's workload, or reaches the node's network, and for
   a moment any pod ([G-23](../ADR.md#g-23)), can publish as it, and whoever reads
   the operator's NATS signing keys can read and forge every event ([what carries the events](system/event-bus.md)).
 
@@ -45,8 +45,8 @@ drawn from what each declares it publishes and subscribes to, is decided and not
 | Concept | Maturity |
 | --- | --- |
 | [Commands, events and queries](system/message-kinds.md) | Built |
-| [How an event crosses a boundary](system/event-delivery.md) | Building |
-| [What carries the events](system/event-bus.md) | Building |
+| [How an event crosses a boundary](system/event-delivery.md) | Built |
+| [What carries the events](system/event-bus.md) | Built |
 | [Dependencies, versions and collisions](system/dependencies-and-collisions.md) | Built |
 | [The landscape of applications](system/landscape.md) | Built |
 

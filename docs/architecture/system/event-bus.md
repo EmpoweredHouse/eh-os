@@ -2,11 +2,11 @@
 
 <!-- generated: concept event-bus -->
 
-**Maturity:** [Building](../../plans/stage-17-events-between-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/2018) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
 
-**Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
+**Known gaps:** [G-14](../../ADR.md#g-14)
 
 <!-- /generated -->
 
@@ -37,12 +37,18 @@ a rollout runs ([`Ehos.Operator.BusProxy`](../../../lib/ehos/operator/bus_proxy.
 `test/cluster/bus_proxies_test.exs`). An application reaches its proxy through `EhosBus`, the
 adapter in ehos-tools' [`ehos_bus`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_bus),
 and `EhosContract.Bus.Suite` passes through it, a proxy the operator runs and the chart's NATS
-server (`test/cluster/bus_suite_test.exs`). The template of `ehos_app` configures it from
-`EHOS_BUS_URL` from its release 0.41.0, but EHOS gives that address only to a deployment whose
-manifest lists events, which the template's `ehos_contract` 0.18.0 does not write
-([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). So no application made from the
-template calls its proxy yet, and no test has carried an event from one application's workload to
-another's ([G-16](../../ADR.md#g-16)).
+server (`test/cluster/bus_suite_test.exs`). An application made from the template of `ehos_app`, from
+its release 0.42.0, lists its events in its manifest, and EHOS gives it its proxy's address in
+`EHOS_BUS_URL`. CI's Cluster job deploys three such applications to one environment
+(`test/cluster/events_closing_test.exs`):
+
+- the application granted the subscription takes each event once, and the one not granted takes
+  none;
+- an event moves while the governance plane and the operator are stopped;
+- a full stream still takes its publisher's next message;
+- after the server's volume is lost, the operator makes the account, the stream and the durable
+  consumer again, the publisher's relay, reset by a person, publishes again, and the inbox drops
+  the repeats.
 
 ## What it must do
 

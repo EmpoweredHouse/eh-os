@@ -20,7 +20,6 @@
 #areas .lbl{fill: var(--text-secondary); letter-spacing: 0.06em; font: 500 8.5px var(--mono)}
 #areas .legend{}
 #areas .legt{fill: var(--text-secondary); font: 400 10px var(--sans)}
-#areas .m-building{}
 #areas .m-open{stroke: var(--text-muted)}
 #areas .mask{fill: var(--canvas)}
 #areas .n-back{fill: var(--surface-3); stroke: var(--text-primary); stroke-width: 1}
@@ -80,9 +79,9 @@
   <text class="name" x="680" y="256" text-anchor="middle">Application</text>
   <text class="sub" x="680" y="271" text-anchor="middle">one process, running</text>
   <rect class="knock" x="800" y="220" width="140" height="60" rx="6"/>
-  <rect id="areas-system" class="n-back m-building" x="800" y="220" width="140" height="60" rx="6"/>
-  <rect class="tag" x="808" y="228" width="118" height="12" rx="2"/>
-  <text class="tagt" x="867" y="237" text-anchor="middle">THE SYSTEM · BUILDING</text>
+  <rect id="areas-system" class="n-back" x="800" y="220" width="140" height="60" rx="6"/>
+  <rect class="tag" x="808" y="228" width="62" height="12" rx="2"/>
+  <text class="tagt" x="839" y="237" text-anchor="middle">THE SYSTEM</text>
   <text class="name" x="870" y="256" text-anchor="middle">Event</text>
   <text class="sub" x="870" y="271" text-anchor="middle">between applications</text>
   <rect class="knock" x="350" y="364" width="180" height="64" rx="6"/>
