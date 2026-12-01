@@ -73,9 +73,9 @@ defmodule Ehos.SignIn.Terminals do
   @doc """
   Signs every terminal of `person_id` out, for `scope`, and records it once: a people manager's
   way to sign a person's terminals out without disabling them. As a password change does
-  (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
-  a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
-  since spending a code is a decision about the person. Answers how many sign-ins it ended.
+  (`Ehos.SignIn.sign_out_terminals/1`), it cuts off their codes not yet exchanged too, so one
+  issued a moment before cannot start a sign-in after. Recorded even when there was nothing to
+  sign out, since cutting off a code is a decision about the person. Answers how many sign-ins it ended.
 
   It is a people manager's decision whoever is named, the manager themselves included, and is
   recorded with `ehos.people.manage`: anyone else is refused, and recorded, before `person_id` is

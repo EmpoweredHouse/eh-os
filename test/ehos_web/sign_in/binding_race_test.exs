@@ -98,7 +98,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
     }
   end
 
-  test "a binding removed while a code exchange waits for it refuses the exchange, recorded, the code spent",
+  test "a binding removed while a code exchange waits for it refuses the exchange, recorded, the code claimed",
        c do
     code = Ehos.Unboxed.run(fn -> code(c) end)
     on_exit(fn -> remove_codes([code]) end)
@@ -126,7 +126,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
                from t in RefreshToken, where: t.data["client_id"] == ^c.client.client_id
              )
 
-      # Spent, as a code is whatever its redemption answers: bound again, it is still refused.
+      # Claimed, whatever its redemption answers: bound again, it is still refused.
       {:ok, _bound} = RoleBindings.bind(c.admin, c.grace.id, c.role, c.scope)
 
       assert c |> exchange(code) |> refusal() == %{

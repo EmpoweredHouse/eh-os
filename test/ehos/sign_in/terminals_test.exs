@@ -76,7 +76,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert revocations() == []
   end
 
-  test "signing out a person with no terminal spends their codes, and is recorded",
+  test "signing out a person with no terminal cuts off their codes, and is recorded",
        %{grace: grace} do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")
@@ -138,7 +138,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert live?(issued)
   end
 
-  test "signing a person's terminals out spends their codes not yet exchanged", %{grace: grace} do
+  test "signing a person's terminals out cuts off their codes not yet exchanged", %{grace: grace} do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")
     sign_in(grace)

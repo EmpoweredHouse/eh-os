@@ -395,7 +395,8 @@ defmodule Ehos.SignIn.Token do
       issue_at_exchange(client, code, grant, person, audiences, params["resource"])
     else
       # RFC 9700 §4.14: the sign-in the code started is revoked, if it is this client's: another
-      # client holding the code may not end it.
+      # client holding the code may not end it. attesto compares the client before it reports a
+      # reuse, so this holds the rule again here, where EHOS revokes, whatever attesto checks.
       {:error, {:reuse, %{family_id: family}}} when is_binary(family) ->
         if RefreshStore.client_of(family) in [nil, client.client_id],
           do: :ok = RefreshStore.revoke_family(family)

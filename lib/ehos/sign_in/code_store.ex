@@ -145,13 +145,17 @@ defmodule Ehos.SignIn.CodeStore do
   end
 
   @impl true
-  def delete_unclaimed(criteria) do
+  def delete_unclaimed(criteria) when is_list(criteria) do
     {:ok,
      criteria
      |> Attesto.RevocationCriteria.new!()
      |> cut_off_criteria()
      |> SignInSessions.cut_off_codes()}
   end
+
+  # attesto's contract suite sends a map, and expects the refusal Attesto.RevocationCriteria gives.
+  def delete_unclaimed(_criteria),
+    do: raise(ArgumentError, "revocation criteria must be a keyword list")
 
   @impl true
   def record_access_token_for_code(hash, jti, expires_at) do
