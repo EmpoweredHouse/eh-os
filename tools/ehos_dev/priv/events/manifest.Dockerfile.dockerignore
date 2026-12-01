@@ -1,0 +1,3 @@
+# The project whole but for what init.Dockerfile left out: its own .dockerignore is its image's.
+deps
+_build

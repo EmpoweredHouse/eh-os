@@ -848,6 +848,74 @@ jobs:
             echo "ref=$ref"
           } >> "$GITHUB_OUTPUT"
 
+  # #2016: the three applications of Stage 17's closing test, made with the pinned `ehosctl init`
+  # and built into images, for the Cluster job's failover shard. `ehosctl init` resolves the newest
+  # Phoenix project and its dependencies from Hex, with no lock, and runs their code: every step
+  # that runs it is a Docker build (Ehos.Dev.EventsApps), which reaches neither this runner, its
+  # file commands nor the runtime token an action is given, so that code can write no cache and no
+  # artifact of this run. The job holds only a read token for its checkout and reaches no cluster.
+  # What leaves it is the images and the manifests, which the shard runs as an environment's
+  # workloads. On a full run the Cluster job, every shard of it, waits for this one.
+  events-apps:
+    name: Events applications
+    needs: [changes, cluster-plan]
+    if: >-
+      ${{ !cancelled() && needs.cluster-plan.outputs.run == 'true'
+      && contains(needs.cluster-plan.outputs.shards, 'cluster_failover')
+      && (((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+          && github.ref == 'refs/heads/main')
+        || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
+      && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
+        || (needs.changes.outputs.code == 'true'
+          && contains(github.event.pull_request.labels.*.name, 'cluster-full'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.cluster-plan.outputs.ref }}
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        id: beam
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/ehosctl
+          key: ehosctl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ehos_dev/lib/ehos/dev/ehosctl.ex') }}
+
+      # The developer tools' project alone: what makes the applications, with eh-os's lock.
+      - name: Fetch the tools' dependencies
+        working-directory: tools/ehos_dev
+        run: mix deps.get
+
+      - name: Make and build the applications
+        working-directory: tools/ehos_dev
+        run: mix ehos.events.apps "$RUNNER_TEMP/events-apps"
+
+      - name: Keep only the images and manifests
+        run: |
+          cd "$RUNNER_TEMP/events-apps"
+          rm -rf context projects manifests github_token
+          ls -la
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: events-apps
+          path: ${{ runner.temp }}/events-apps
+          retention-days: 1
+          if-no-files-found: error
+
   # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
   # its distribution and reachable in a browser. This job runs exactly that command.
   cluster:
@@ -860,7 +928,7 @@ jobs:
     # which may be a bot's whose dependencies no one reviewed. Its result on a pull request settles
     # the gate, which waits for every shard. D-183: on main each night, and in shards (Cluster
     # plan, above).
-    needs: [changes, cluster-plan]
+    needs: [changes, cluster-plan, events-apps]
     if: >-
       ${{ !cancelled() && needs.cluster-plan.outputs.run == 'true'
       && (((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
@@ -904,6 +972,23 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
           df -h /
+
+      # #2016: the applications the job "Events applications" made, which the closing test loads
+      # from EHOS_EVENTS_APPS (test/support/cluster_events.ex). Before the cluster is made, so a
+      # shard whose applications were not made stops at once, saying why.
+      - name: Events applications were made
+        if: matrix.only == 'cluster_failover' && needs.events-apps.result != 'success'
+        env:
+          RESULT: ${{ needs.events-apps.result }}
+        run: |
+          echo "::error::The job Events applications ended $RESULT: the closing test of events has no applications to deploy"
+          exit 1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.only == 'cluster_failover'
+        with:
+          name: events-apps
+          path: ${{ runner.temp }}/events-apps
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1211,6 +1296,7 @@ jobs:
       - name: Cluster tests (${{ matrix.name }})
         env:
           EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
+          EHOS_EVENTS_APPS: ${{ runner.temp }}/events-apps
           EHOS_CLUSTER_FROM_RELEASE: "1"
           ONLY: ${{ matrix.only }}
           TIMEOUT: ${{ matrix.timeout }}

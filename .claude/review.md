@@ -362,6 +362,12 @@ Look for these on purpose; each one has already happened here.
   cached EHOS's own build all the same; list the children (`_build/test/lib/*`).
 - A push run's base found from CI's own runs must be a commit before the run's own: a rerun of an
   older run that takes the newest passed commit sees no change and skips its jobs (#1858).
+- Code CI fetches without a lock (an `ehosctl init`, a dependency resolved fresh) runs only inside a
+  Docker build, never on the runner: there it reads the runtime token every action gets, and writes
+  a cache or an artifact a later run trusts (#2016). What such a build hands back is the code's own
+  writing: a symbolic link in `--output type=local` is read or written through by the next step on
+  the runner, and uploaded as what it points to. Refuse links, and pin the `# syntax=` frontend or
+  leave it out.
 
 **The console** ([docs/DESIGN.md](../docs/DESIGN.md))
 

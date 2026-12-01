@@ -259,8 +259,8 @@ something to run with, or names a capability or a subscription, which puts it in
 below. `ehos.yaml`'s own keys are of the first kind but `egress`, the first of the second kind
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 A key the contract adds is marked before EHOS accepts it, as `subscribes`, the names of another
-application's events it subscribes to, will be under [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md),
-which also adds `offers.publishes` to the authority form; neither is built yet. A test fails while a key of any `ehos.yaml` version is unmarked.
+application's events it subscribes to, is under [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md),
+which also adds `offers.publishes` to the authority form. A test fails while a key of any `ehos.yaml` version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |
 | --- | --- | --- |

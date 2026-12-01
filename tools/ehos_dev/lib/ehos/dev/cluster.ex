@@ -905,6 +905,21 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
+  @doc """
+  Pushes the image `source`, which this machine's Docker holds, to the cluster's registry as
+  `name`. Returns its digest, by which the cluster pulls it as `<registry>:<port>/<name>@<digest>`.
+
+  Options: `:runner`, as for `up/1`.
+  """
+  @spec push_image(t(), String.t(), String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, String.t()}
+  def push_image(%__MODULE__{} = cluster, name, source, opts) do
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
+    tag = "localhost:#{cluster.registry_port}/#{name}:dev"
+
+    with :ok <- run(runner, "docker", ["tag", source, tag]), do: pushed_digest(runner, tag)
+  end
+
   defp pushed_digest(runner, tag) do
     case runner.run("docker", ["push", tag]) do
       {output, 0} -> digest(output)

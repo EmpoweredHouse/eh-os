@@ -1,0 +1,12 @@
+defmodule <%= @module %>.Sightings.NoteSeenEntries do
+  @moduledoc """
+  The sightings contract's policy, written by eh-os's closing test of events between
+  applications: each entry `events-a` published, as the inbox takes it, is noted once.
+  """
+
+  use <%= @module %>.Contracts.Sightings, policy: :note_seen_entries
+
+  @impl true
+  def entry_seen(%EntrySeen{entry_id: id, amount: amount}),
+    do: issue(%NoteSighting{entry_id: id, amount: amount})
+end

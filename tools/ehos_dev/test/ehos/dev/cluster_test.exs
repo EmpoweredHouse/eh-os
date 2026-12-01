@@ -1028,6 +1028,41 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "push_image/4" do
+    test "tags the image for the cluster's registry, pushes it, and answers the digest" do
+      cluster = Cluster.parse_config(File.read!(@config))
+      tag = "localhost:5111/events-a:dev"
+
+      expect(CommandRunnerMock, :run, fn "docker",
+                                         ["tag", "ehos-events/events-a:closing", ^tag] ->
+        {"", 0}
+      end)
+
+      expect(CommandRunnerMock, :run, fn "docker", ["push", ^tag] ->
+        {"dev: digest: #{@digest} size: 1234\n", 0}
+      end)
+
+      assert Cluster.push_image(cluster, "events-a", "ehos-events/events-a:closing",
+               runner: CommandRunnerMock
+             ) == {:ok, @digest}
+    end
+
+    test "says what docker said when the image is not there to tag" do
+      cluster = Cluster.parse_config(File.read!(@config))
+
+      expect(CommandRunnerMock, :run, fn "docker", ["tag" | _args] ->
+        {"Error response from daemon: No such image", 1}
+      end)
+
+      assert {:error, message} =
+               Cluster.push_image(cluster, "events-a", "ehos-events/events-a:closing",
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "No such image"
+    end
+  end
+
   describe "port_free?/2" do
     test "is false while something listens on the port, and true once it stops" do
       {:ok, socket} = :gen_tcp.listen(0, ip: {0, 0, 0, 0})

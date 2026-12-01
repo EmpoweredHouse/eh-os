@@ -1,0 +1,12 @@
+defmodule <%= @module %>.Sightings.Sighting do
+  @moduledoc """
+  What the sightings contract's `sighting` decides, written by eh-os's closing test of events
+  between applications: noting a sighting emits the one event it declares.
+  """
+
+  use <%= @module %>.Contracts.Sightings, aggregate: :sighting
+
+  @impl true
+  def note_sighting(%NoteSighting{entry_id: id, amount: amount}, _state),
+    do: emit(%SightingNoted{entry_id: id, amount: amount})
+end

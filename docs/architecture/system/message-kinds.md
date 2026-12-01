@@ -6,7 +6,7 @@
 
 **Records:** [D-03](../../ADR.md#d-03), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
 
-**Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
+**Known gaps:** [G-14](../../ADR.md#g-14)
 
 <!-- /generated -->
 
@@ -23,8 +23,8 @@ Applications, and the people using them, talk in four ways, each declared in the
 A command, a recording and a query are each a **capability** of an application EHOS can grant, and
 nothing else of an application is
 ([D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). For each event of another application that a policy takes, ehos_contract derives a capability of
-the application, `<published name>.subscribe`. The manifest does not carry it
-([G-16](../../ADR.md#g-16)).
+the application, `<published name>.subscribe`. The manifest lists each subscription, and the
+version in force grants it ([how an event crosses a boundary](event-delivery.md)).
 
 ## What crosses between applications today
 
@@ -36,8 +36,8 @@ the application, `<published name>.subscribe`. The manifest does not carry it
   ([how a command runs](../application/how-a-command-runs.md)).
 - **Nothing as an application.** No application holds a credential of its own for another; its own key reaches
   only EHOS's API.
-- **No integration events.** An application can declare what it publishes, and its relay is ready to hand it on,
-  but nothing carries an event to another application
+- **Integration events.** An application publishes an event through its bus proxy, and EHOS
+  delivers it to each application in that environment granted its subscription
   ([how an event crosses a boundary](event-delivery.md)).
 
 ## What holds
