@@ -53,7 +53,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision and this plan | ☑ | D-214 in [#2011](https://github.com/EmpoweredHouse/eh-os/pull/2011); this plan |
-| 1 · A contract opens capabilities to assistants | ☐ | |
+| 1 · A contract opens capabilities to assistants | ☑ | [ehos_contract#713](https://github.com/EmpoweredHouse/ehos_contract/issues/713); [ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716) |
 | 2 · EHOS takes the assistant document with a deployment | ☐ | |
 | 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
 | 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☐ | |
@@ -66,9 +66,14 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 11 · A promotion's review lists what an assistant gains | ☐ | |
 | 12 · The threat model and the closing test | ☐ | |
 
-**Current:** step 3 is done: EHOS runs on attesto 2.32.0
-([#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019)). **Next:** step 1, in ehos_contract,
-and step 4, in eh-os, which needs only step 3. Neither issue is open yet.
+**Current:** steps 1 and 3 are done. ehos_contract's `main` has `EhosContract.Assistant` and
+`mix ehos_contract.assistant`, which writes `ehos.assistant/v1`
+([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)). No release
+carries them yet: the release waits for
+[ehos_contract#715](https://github.com/EmpoweredHouse/ehos_contract/issues/715) and
+[ehos_contract#717](https://github.com/EmpoweredHouse/ehos_contract/issues/717), which bound the
+document's schema before a release freezes it. **Next:** step 4, in eh-os, which needs only step
+3; step 2 waits for that release. Neither issue is open yet.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
