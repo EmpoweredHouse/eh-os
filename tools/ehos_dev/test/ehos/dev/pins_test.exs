@@ -59,4 +59,27 @@ defmodule Ehos.Dev.PinsTest do
              "#{tool}: .tool-versions says #{named[tool]}, ehos_platform #{version}"
     end
   end
+
+  # #2016: the closing test's builds link the image's Erlang and Elixir into mise under the
+  # versions .tool-versions names, so an image left behind would run an older toolchain under the
+  # new names.
+  test "the events applications' builds run the Erlang and Elixir .tool-versions names" do
+    pins =
+      for line <- File.read!(Ehos.Dev.path(".tool-versions")) |> String.split("\n", trim: true),
+          [tool, version] <- [String.split(line)],
+          into: %{},
+          do: {tool, version}
+
+    [elixir | _otp] = String.split(pins["elixir"], "-otp-")
+
+    for file <- ["init.Dockerfile", "manifest.Dockerfile"] do
+      [_, image_elixir, image_erlang] =
+        Regex.run(
+          ~r/FROM docker\.io\/hexpm\/elixir:([0-9.]+)-erlang-([0-9.]+)-/,
+          File.read!(Ehos.Dev.path("tools/ehos_dev/priv/events/" <> file))
+        )
+
+      assert {file, image_elixir, image_erlang} == {file, elixir, pins["erlang"]}
+    end
+  end
 end

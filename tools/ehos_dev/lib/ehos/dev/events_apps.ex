@@ -96,6 +96,7 @@ defmodule Ehos.Dev.EventsApps do
              "type=local,dest=#{project}",
              context
            ]),
+         :ok <- without_links(project),
          :ok <- write_changed(project, name),
          :ok <-
            step(runner, "#{name}'s manifest", [
@@ -106,6 +107,7 @@ defmodule Ehos.Dev.EventsApps do
              "type=local,dest=#{described}",
              project
            ]),
+         :ok <- without_links(described),
          :ok <-
            moved(
              Path.join(described, "ehos.manifest.json"),
@@ -120,6 +122,40 @@ defmodule Ehos.Dev.EventsApps do
         project
       ])
     end
+  end
+
+  # What a build hands back is written by the projects' code, and Docker's local exporter keeps a
+  # symbolic link as a link: one in the project would have `write_changed/2` read or write where it
+  # points on this machine, and a manifest that is a link would upload what it points to. So a
+  # build's files are taken only when none of them is a link.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp without_links(root) do
+    case File.lstat(root) do
+      {:ok, %File.Stat{type: :symlink}} ->
+        {:error, "#{root} is a symbolic link, which a build's files must not hold"}
+
+      {:ok, %File.Stat{type: :directory}} ->
+        root |> File.ls!() |> Enum.map(&Path.join(root, &1)) |> first_error(&without_links/1)
+
+      {:ok, %File.Stat{}} ->
+        :ok
+
+      # Nothing handed back: the step after this says what is missing.
+      {:error, :enoent} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "#{root} could not be read: #{inspect(reason)}"}
+    end
+  end
+
+  defp first_error(paths, check) do
+    Enum.reduce_while(paths, :ok, fn path, :ok ->
+      case check.(path) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 
   defp moved(from, to) do

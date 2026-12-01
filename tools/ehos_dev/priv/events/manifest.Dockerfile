@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Writes the manifest of an application `init.Dockerfile` made and Ehos.Dev.EventsApps changed,
 # with `mix ehos_contract.manifest`, which compiles the project and its dependencies: here, inside
 # the build, for the reason init.Dockerfile gives. The manifest leaves it through

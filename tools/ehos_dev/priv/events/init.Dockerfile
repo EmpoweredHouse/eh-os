@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Makes one application with `ehosctl init`, for eh-os's closing test of events between
 # applications (Ehos.Dev.EventsApps, #2016). `ehosctl init` resolves the newest Phoenix project and
 # its dependencies from Hex, with no lock, and runs their code: here, inside the build, which

@@ -104,14 +104,14 @@ defmodule Ehos.ClusterEvents do
   end
 
   # `docker load` gives the images the names the archive lists: an archive made elsewhere is
-  # loaded only when it names the three images and nothing else.
+  # loaded only when it names the three images and nothing else, and holds no image without a name.
   defp loaded!(saved) do
     expected = Enum.sort(Enum.map(EventsApps.applications(), &EventsApps.image/1))
 
     named =
       case :erl_tar.extract(String.to_charlist(saved), [{:files, [~c"manifest.json"]}, :memory]) do
         {:ok, [{_name, json}]} ->
-          json |> Jason.decode!() |> Enum.flat_map(&(&1["RepoTags"] || [])) |> Enum.sort()
+          json |> Jason.decode!() |> Enum.flat_map(&(&1["RepoTags"] || [nil])) |> Enum.sort()
 
         other ->
           flunk("#{saved} holds no manifest.json: #{inspect(other)}")

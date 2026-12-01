@@ -132,6 +132,53 @@ defmodule Ehos.Dev.EventsAppsTest do
       assert message =~ "manifests/events-a/ehos.manifest.json was not written"
     end
 
+    test "refuses a project whose build handed back a symbolic link, and writes nothing through it",
+         %{ehosctl: ehosctl, out: out, tmp_dir: dir} do
+      outside = Path.join(dir, "outside")
+      File.mkdir_p!(outside)
+
+      expect(CommandRunnerMock, :run, fn "docker", ["build", "--file", _file | args] ->
+        generated(args)
+        contracts = Path.join(destination(args), "lib/events_a/contracts")
+        File.rm_rf!(contracts)
+        File.ln_s!(outside, contracts)
+        {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "projects/events_a/lib/events_a/contracts is a symbolic link"
+      assert File.ls!(outside) == []
+    end
+
+    test "refuses a manifest that is a symbolic link", %{ehosctl: ehosctl, out: out, tmp_dir: dir} do
+      secret = Path.join(dir, "secret")
+      File.write!(secret, "token")
+
+      stub(CommandRunnerMock, :run, fn "docker", ["build", "--file", file | args] ->
+        if String.ends_with?(file, "init.Dockerfile") do
+          generated(args)
+        else
+          dest = destination(args)
+          File.mkdir_p!(dest)
+          File.ln_s!(secret, Path.join(dest, "ehos.manifest.json"))
+        end
+
+        {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "manifests/events-a/ehos.manifest.json is a symbolic link"
+      refute File.exists?(Path.join(out, "events-a.manifest.json"))
+    end
+
     test "says Docker is missing", %{ehosctl: ehosctl, out: out} do
       expect(CommandRunnerMock, :run, fn "docker", _args -> {:error, :not_found} end)
 
