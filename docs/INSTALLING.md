@@ -1835,14 +1835,18 @@ change the server while you adopt it.
    be able to read the firewall policies in effect on a network, as the owner of the project can.
    On Oracle Cloud, `adopt` uses the profile `DEFAULT` of `~/.oci/config`. Its user must be able
    to list the compartments of the tenancy, and to read the network and compute resources of each
-   compartment. A policy of the root compartment with these statements gives the rights to a group
-   of the user. `adopt` needs no right to change a resource.
+   compartment. These statements in a policy of the root compartment give the rights to a group
+   that the user is a member of:
 
    ```text
    Allow group <group> to inspect compartments in tenancy
    Allow group <group> to read virtual-network-family in tenancy
    Allow group <group> to read instance-family in tenancy
+   Allow group <group> to inspect volume-family in tenancy
    ```
+
+   If the group is in an identity domain other than `Default`, write it as
+   `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
 
 4. Make the SSH key of step 5 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left). Then write the new state:
 
