@@ -559,6 +559,36 @@ defmodule Ehos.DomainsTest do
       assert hosts(c) == {canonical(), []}
     end
 
+    # #2029: what the addresses EHOS shows read follows Lost, a row written before it included.
+    test "serves a lost one again on each check, and once it recovers", c do
+      active!(c)
+      zone(%{})
+
+      for _check <- 1..2 do
+        due!(c.domain)
+        assert Domains.check_due() == 1
+      end
+
+      assert mapping(c).state == :lost
+      before = Map.delete(spec_domain(c, true, false), "lost")
+      :ok = Deployments.serve_domains(c.application.id, c.production.id, [before])
+
+      due!(c.domain)
+      assert Domains.check_due() == 1
+      assert served(c).domains == [spec_domain(c, true, false, true)]
+
+      zone(made(c.domain))
+      reported!(c, [report(c, %{"ready" => "True"})], [spec_domain(c, true, false)])
+
+      for _check <- 1..2 do
+        due!(c.domain)
+        assert Domains.check_due() == 1
+      end
+
+      assert mapping(c).state == :active
+      assert served(c).domains == [spec_domain(c, true, false)]
+    end
+
     test "removes a switched one in steps, sign-in at both until the rollout back", c do
       active!(c)
 

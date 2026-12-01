@@ -147,6 +147,7 @@ defmodule Ehos.Deployments.Serving do
   @spec with_domains(map(), Deployment.t(), served()) :: map()
   def with_domains(spec, %Deployment{}, served) do
     public = Reads.public_entries(spec)
+
     domains =
       for domain <- served.domains, domain["entry"] in public, do: Map.delete(domain, "lost")
 

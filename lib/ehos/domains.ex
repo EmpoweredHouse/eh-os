@@ -558,12 +558,14 @@ defmodule Ehos.Domains do
   defp same_removal(query, nil), do: from(m in query, where: is_nil(m.removal))
   defp same_removal(query, removal), do: from(m in query, where: m.removal == ^removal)
 
-  # A move into Lost or out of it changes no spec, but the addresses EHOS shows (#2029).
+  # A lost mapping is served again on each check, which changes no spec but the addresses EHOS
+  # shows: they leave it out, a row written before "lost" was included, and show it again once it
+  # moves out of Lost (#2029).
   defp serves_other?(mapping, changes) do
     state = Keyword.get(changes, :state, mapping.state)
 
     Keyword.get(changes, :switched, mapping.switched) != mapping.switched or
-      served?(state) != served?(mapping.state) or (state == :lost) != (mapping.state == :lost)
+      served?(state) != served?(mapping.state) or :lost in [state, mapping.state]
   end
 
   @doc """
