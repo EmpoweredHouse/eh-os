@@ -85,8 +85,9 @@ defmodule Ehos.Cluster.EventsClosingTest do
     _taken = await_taken(granted(), entries)
 
     # The bus promises no order, so the later entries do not show the repeat was handled: its
-    # consumer having nothing left to deliver or acknowledge does.
-    await("events-b's consumer still holds messages", 120, fn -> drained?("production") end)
+    # consumer having nothing left to deliver or acknowledge does. Each try starts a release in the
+    # operator's container, a few seconds, so 30 tries wait some minutes.
+    await("events-b's consumer still holds messages", 30, fn -> drained?("production") end)
     taken = inbox(granted())
 
     for entry <- [first | entries] do
