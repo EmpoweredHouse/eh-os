@@ -115,6 +115,8 @@ defmodule Ehos.SignInSessionsTest do
   end
 
   test "a cut-off that names no criterion builds no query, so it cannot reach every code" do
-    assert_raise FunctionClauseError, fn -> SignInSessions.cut_off_queries([]) end
+    # Empty only at run time, as a caller's criteria would be: the type checker refuses a literal [].
+    none = Enum.reject([subject: "person"], fn _criterion -> true end)
+    assert_raise FunctionClauseError, fn -> SignInSessions.cut_off_queries(none) end
   end
 end
