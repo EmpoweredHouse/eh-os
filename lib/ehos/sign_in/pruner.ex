@@ -14,8 +14,10 @@ defmodule Ehos.SignIn.Pruner do
   It runs apart from the requests that write those rows, and outside any transaction: a sign-out,
   an authorization, a code exchange or a renewal never fails because of it, after it has issued
   something, nor waits on another request's delete. One runs on each governance node; their
-  deletes skip the rows another holds, so two passes never wait on each other, and delete in
-  batches (`Ehos.Repo.Prune`), so a long backlog still shrinks. A store whose prune raises is
+  deletes skip the rows another holds, so two passes never wait on each other there, and delete in
+  batches (`Ehos.Repo.Prune`), so a long backlog still shrinks. Ending a turned-off client's
+  sign-ins is the exception: it revokes each family under that family's lock, so a second pass
+  that reaches the same family waits for the first. A store whose prune raises is
   logged, the stores after it are still pruned, and the next pass prunes it again.
 
   It takes `interval` (15 minutes) and `first_within` (a minute) as start options; whether a

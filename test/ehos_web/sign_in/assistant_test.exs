@@ -139,6 +139,45 @@ defmodule EhosWeb.SignIn.AssistantTest do
         |> post("/oauth/authorize/consent", %{"answer" => "write", "request" => older})
 
       assert html_response(conn, 400) =~ "EHOS has no sign-in for you to allow"
+
+      # The newer page's answer still counts.
+      answered =
+        conn
+        |> recycle()
+        |> post("/oauth/authorize/consent", %{
+          "answer" => "read",
+          "request" => digest(request(newer))
+        })
+
+      assert redirected_to(answered, 303) =~ "/oauth/authorize/continue?"
+    end
+
+    test "a password typed on the log-in page leads to the consent page, and a wrong one does not" do
+      person = person_fixture() |> set_password()
+      sent = build_conn() |> log_in_person(person) |> authorize()
+      assert redirected_to(sent) == ~p"/people/log-in"
+
+      wrong =
+        sent
+        |> recycle()
+        |> post(~p"/people/log-in", %{
+          "person" => %{"email" => person.email, "password" => "not the password"}
+        })
+
+      refute get_session(wrong, :signed_in_for)
+
+      logged_in =
+        sent
+        |> recycle()
+        |> post(~p"/people/log-in", %{
+          "person" => %{"email" => person.email, "password" => valid_person_password()}
+        })
+
+      assert %{"client_id" => "mcp-inspector"} = get_session(logged_in, :signed_in_for)
+      "/oauth/authorize/continue?" <> query = redirected_to(logged_in)
+
+      shown = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
+      assert html_response(shown, 200) =~ "sign-in-consent"
     end
 
     test "an answer counts for the request that asked, not for another", %{grace: grace} do
@@ -319,10 +358,15 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
     test "a token request naming an application's address or EHOS's API is refused, recorded",
          %{grace: grace, own_address: address} do
-      code = code(grace, "read")
-
-      assert %{"error" => "invalid_target"} =
-               code |> exchange(%{"resource" => address}) |> json_response(400)
+      # A code is claimed before its resource is checked, so each resource takes a code of its own.
+      for resource <- [address, "https://ehos.test"] do
+        assert %{"error" => "invalid_target"} =
+                 grace
+                 |> code("read")
+                 |> exchange(%{"resource" => resource})
+                 |> json_response(400),
+               resource
+      end
 
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
 
@@ -331,7 +375,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
                  refresh(refresh_token, %{"resource" => resource}) |> json_response(400)
       end
 
-      assert length(refusals("credential.issue", "invalid_target")) == 3
+      assert length(refusals("credential.issue", "invalid_target")) == 4
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
   end
@@ -398,9 +442,21 @@ defmodule EhosWeb.SignIn.AssistantTest do
       end
     end
 
-    test "it may not use the client credentials grant, nor the person exchange" do
+    test "it may not use the client credentials grant, nor the person exchange",
+         %{grace: grace} do
       assert %{"error" => "unauthorized_client"} =
                token(%{"grant_type" => "client_credentials", "client_id" => "mcp-inspector"})
+               |> json_response(400)
+
+      %{"access_token" => assistant_token} = signed_in(grace, "write")
+
+      assert %{"error" => "unauthorized_client"} =
+               token(%{
+                 "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+                 "client_id" => "mcp-inspector",
+                 "subject_token" => assistant_token,
+                 "subject_token_type" => Ehos.SignIn.PersonExchange.subject_token_type()
+               })
                |> json_response(400)
     end
 

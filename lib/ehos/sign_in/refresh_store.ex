@@ -43,8 +43,10 @@ defmodule Ehos.SignIn.RefreshStore do
 
   @doc """
   Removes the rows of tokens that expired longer ago than their client's absolute limit: the
-  installation's for a workload's pages (twelve hours unless it sets another, D-66, D-113), seven
-  days for the terminal's (D-89), the installation's for an assistant's (D-214).
+  installation's for a workload's pages (twelve hours unless it sets another, D-66, D-113), and,
+  for the built-in clients on the person's computer, `ehosctl` (D-89) and `mcp-inspector`
+  (D-214), the longer of the terminal's seven days and the installation's assistant limit, for
+  both: an `mcp-inspector` row is kept up to seven days past its expiry.
   """
   @spec prune() :: :ok
   def prune do
