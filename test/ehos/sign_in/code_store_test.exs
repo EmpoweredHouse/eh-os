@@ -142,6 +142,22 @@ defmodule Ehos.SignIn.CodeStoreTest do
     refute Repo.get(Code, hash)
   end
 
+  test "pruning keeps a claimed code five minutes after its claim, even long expired" do
+    code = issue(ttl: 1, now: System.os_time(:second) - 3600)
+    hash = Secret.hash(code)
+    :ok = CodeStore.claim(hash)
+
+    assert CodeStore.prune() == :ok
+    assert Repo.get(Code, hash)
+
+    Repo.update_all(from(c in Code, where: c.code_hash == ^hash),
+      set: [claimed_at: System.os_time(:second) - 301]
+    )
+
+    assert CodeStore.prune() == :ok
+    refute Repo.get(Code, hash)
+  end
+
   defp issue(opts \\ []) do
     {sid, opts} = Keyword.pop(opts, :sid, "sid-#{System.unique_integer([:positive])}")
 
