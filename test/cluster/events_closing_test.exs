@@ -209,6 +209,10 @@ defmodule Ehos.Cluster.EventsClosingTest do
     later = record_entry!(token)
     _taken = await_taken(granted(), [later], 300)
 
+    # `later` taken does not show the log published again was handled, since the bus promises no
+    # order: events-b's consumer holding nothing more does.
+    await("events-b's consumer still holds messages", 30, fn -> drained?("production") end)
+
     for entry <- [later | before] do
       assert sightings(granted(), entry) == 1,
              "#{entry} was noted #{sightings(granted(), entry)} times"
