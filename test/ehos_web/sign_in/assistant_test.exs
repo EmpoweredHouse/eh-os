@@ -318,6 +318,17 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
     end
 
+    test "turning it off leaves its codes to expire, unexchanged, rather than scan for them",
+         %{grace: grace} do
+      code = code(grace, "read")
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients()
+
+      assert Repo.get(Ehos.SignInSessions.Code, Secret.hash(code))
+      assert %{"error" => "invalid_client"} = code |> exchange() |> json_response(401)
+    end
+
     test "turned on, its sign-ins are kept", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
       :ok = SignIn.end_turned_off_clients()

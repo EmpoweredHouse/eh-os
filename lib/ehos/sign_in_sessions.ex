@@ -89,13 +89,12 @@ defmodule Ehos.SignInSessions do
 
   @doc """
   Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
-  its codes not yet exchanged are cut off first (`cut_off_codes/1`), then each refresh family is
-  revoked, each in a transaction of its own.
+  each refresh family is revoked, each in a transaction of its own, found by the index on the
+  token's client. Its codes are left to expire: a client turned off exchanges none, and no index
+  finds a code by its client.
   """
   @spec end_client(String.t()) :: :ok
   def end_client(client_id) do
-    _cut_off = cut_off_codes(client_id: client_id)
-
     Repo.all(
       from t in RefreshToken,
         where: fragment("?->>'client_id'", t.data) == ^client_id,
