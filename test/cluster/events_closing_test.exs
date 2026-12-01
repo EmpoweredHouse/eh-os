@@ -75,14 +75,14 @@ defmodule Ehos.Cluster.EventsClosingTest do
     first = record_entry!(token)
 
     # The inbox keeps the key the publisher gave, which `idempotent_on` makes from the entry alone.
-    [%{"key" => key}] = await_taken(granted(), [first]) -- before
+    [%{"key" => key}] = await_inbox([first]) -- before
     again = "again-#{first}"
 
     assert {200, %{"published" => 1}} =
              publish([message(%{"entry_id" => first, "amount" => 7}, id: again, key: key)])
 
     entries = for _n <- 1..3, do: record_entry!(token)
-    _taken = await_taken(granted(), entries)
+    _taken = await_inbox(entries)
 
     # The bus promises no order, so the later entries do not show the repeat was handled: its
     # consumer having nothing left to deliver or acknowledge does. Each try starts a release in the
@@ -112,7 +112,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
     %{"production" => token} = credentials(["production"])
     after_it = record_entry!(token)
-    taken = await_taken(granted(), [after_it])
+    taken = await_inbox([after_it])
 
     refute Enum.any?(taken, &(&1["message_id"] in [lawful["id"], unlawful["id"]]))
     assert sightings(granted(), entry) == 0
@@ -134,7 +134,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
     )
 
     here = record_entry!(tokens["production"])
-    _taken = await_taken(granted(), [here])
+    _taken = await_inbox([here])
 
     assert sightings(granted(), elsewhere) == 0
   end
@@ -161,7 +161,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
     %{"production" => token} = credentials(["production"])
     entry = record_entry!(token)
-    _taken = await_taken(granted(), [entry])
+    _taken = await_inbox([entry])
 
     assert sightings(granted(), entry) == 1
   end
@@ -174,7 +174,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
     stopped(["deployment/ehos-governance", "deployment/ehos-operator"])
 
     entry = record_entry!(token)
-    _taken = await_taken(granted(), [entry])
+    _taken = await_inbox([entry])
 
     assert sightings(granted(), entry) == 1
   end
@@ -186,7 +186,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
   test "after NATS's volume is emptied, a reset relay publishes again and events-b notes each entry once" do
     %{"production" => token} = credentials(["production"])
     before = for _n <- 1..2, do: record_entry!(token)
-    _taken = await_taken(granted(), before)
+    _taken = await_inbox(before)
     lost_before = lost_at(publisher())
 
     emptied!()
@@ -207,7 +207,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
     %{"production" => token} = credentials(["production"])
     later = record_entry!(token)
-    _taken = await_taken(granted(), [later], 300)
+    _taken = await_inbox([later], 300)
 
     # `later` taken does not show the log published again was handled, since the bus promises no
     # order: events-b's consumer holding nothing more does.
@@ -295,6 +295,10 @@ defmodule Ehos.Cluster.EventsClosingTest do
   # Whether the durable consumer that events-b's inbox reads has taken and acknowledged every
   # message of the publisher's stream: past that, every message published before is handled.
   defp drained?(environment) do
+    match?(%{"num_pending" => 0, "num_ack_pending" => 0}, consumer_info(environment))
+  end
+
+  defp consumer_info(environment) do
     consumer =
       Streams.consumer_name(
         granted(),
@@ -302,10 +306,37 @@ defmodule Ehos.Cluster.EventsClosingTest do
         granted() <> ".sightings:inbox:entry_seen"
       )
 
-    case jet_stream_info(environment, "$JS.API.CONSUMER.INFO.#{publisher()}.#{consumer}") do
-      %{"num_pending" => 0, "num_ack_pending" => 0} -> true
-      _other -> false
-    end
+    jet_stream_info(environment, "$JS.API.CONSUMER.INFO.#{publisher()}.#{consumer}")
+  end
+
+  # Waits until events-b's inbox takes `entries`. When it does not, the failure also says what the
+  # publisher's stream holds and what events-b's consumer delivered, so a reader sees which hop
+  # the entries stopped at.
+  defp await_inbox(entries, seconds \\ 120) do
+    await_taken(granted(), entries, seconds)
+  rescue
+    error in ExUnit.AssertionError ->
+      reraise %{error | message: error.message <> "\n" <> bus_state()}, __STACKTRACE__
+  end
+
+  # The operator answers for the server; while a test has it stopped, nothing can be read.
+  defp bus_state do
+    stream = stream_state("production", publisher())
+
+    consumer =
+      Map.take(consumer_info("production"), [
+        "delivered",
+        "ack_floor",
+        "num_pending",
+        "num_ack_pending",
+        "num_redelivered",
+        "num_waiting"
+      ])
+
+    "#{publisher()}'s stream: #{inspect(stream)}\n#{granted()}'s consumer: #{inspect(consumer)}"
+  rescue
+    error in [ExUnit.AssertionError, MatchError] ->
+      "The server could not be read: #{Exception.message(error)}"
   end
 
   defp jet_stream_info(environment, subject) do

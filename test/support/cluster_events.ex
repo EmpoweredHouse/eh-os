@@ -307,11 +307,40 @@ defmodule Ehos.ClusterEvents do
   """
   @spec await_taken(String.t(), [String.t()], pos_integer()) :: [map()]
   def await_taken(application, entries, seconds \\ 120) do
-    await("#{application}'s inbox did not take #{inspect(entries)}", seconds, fn ->
-      Enum.all?(entries, &(sightings(application, &1) > 0))
-    end)
+    taken? =
+      Enum.any?(1..seconds, fn attempt ->
+        if attempt > 1, do: Process.sleep(1_000)
+        Enum.all?(entries, &(sightings(application, &1) > 0))
+      end)
+
+    if not taken?,
+      do:
+        flunk("""
+        #{application}'s inbox did not take #{inspect(entries)} within #{seconds} s
+        #{on_the_way(application)}\
+        """)
 
     inbox(application)
+  end
+
+  # The last lines of each workload and each bus proxy an entry passes on its way from the
+  # publisher to `application`, for a reader to see where it stopped.
+  defp on_the_way(application) do
+    Enum.map_join([@publisher, application], "\n", fn name ->
+      """
+      #{name}'s workload:
+      #{logs(@env_namespace, "deployment/#{name}", ["-c", "app"])}
+      #{name}'s bus proxy:
+      #{logs(BusProxy.namespace(), "deployment/#{proxy(name)}", [])}\
+      """
+    end)
+  end
+
+  defp logs(namespace, workload, container) do
+    {output, _status} =
+      kubectl(["-n", namespace, "logs", workload, "--tail=60" | container])
+
+    output
   end
 
   @doc """
