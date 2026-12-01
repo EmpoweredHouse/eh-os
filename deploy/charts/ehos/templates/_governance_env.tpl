@@ -138,7 +138,7 @@ only the server decides promotions. */}}
 {{- $inspector := false }}
 {{- if hasKey $assistantValues "mcpInspector" }}{{ $inspector = $assistantValues.mcpInspector }}{{ end }}
 {{- if not (kindIs "bool" $inspector) }}
-{{- fail (printf "governance.assistants.mcpInspector must be true or false, not %v (D-214)" $inspector) }}
+{{- fail (printf "governance.assistants.mcpInspector must be true or false, not %q (D-214)" $inspector) }}
 {{- end }}
 - name: EHOS_MCP_INSPECTOR
   value: {{ $inspector | toString | quote }}
