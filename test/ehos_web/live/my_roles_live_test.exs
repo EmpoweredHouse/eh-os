@@ -266,7 +266,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
       :ok =
         Ehos.Deployments.serve_domains(signing.application_id, with_pages.id, [
-          Map.merge(web, %{"switched" => true, "removing" => false})
+          Map.merge(web, %{"switched" => true, "removing" => false, "lost" => false})
         ])
 
       Repo.update_all(
@@ -274,7 +274,11 @@ defmodule EhosWeb.MyRolesLiveTest do
           where:
             s.application_id == ^signing.application_id and s.environment_id == ^with_pages.id
         ),
-        set: [reported: [Map.put(web, "canonical", "Withdrawn")]]
+        set: [
+          reported: [
+            Map.merge(web, %{"canonical" => "Withdrawn", "certificate" => %{"ready" => "True"}})
+          ]
+        ]
       )
 
       {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")

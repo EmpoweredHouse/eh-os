@@ -135,11 +135,14 @@ defmodule Ehos.DeploymentHistoryTest do
             # A removal brings the canonical address back, not yet certified again.
             {true, %{"certificate" => ready, "canonical" => "Issuing"}, [mapped]},
             # The operator's report alone never hides the canonical address.
-            {false, %{"certificate" => ready, "canonical" => "Withdrawn"}, [canonical, mapped]}
+            {false, %{"certificate" => ready, "canonical" => "Withdrawn"}, [canonical, mapped]},
+            # A domain is shown only with its certificate ready.
+            {true, %{"certificate" => %{"ready" => "False"}, "canonical" => "Withdrawn"},
+             [canonical]}
           ] do
         :ok =
           Deployments.serve_domains(ledger().id, c.target.id, [
-            Map.merge(web, %{"switched" => switched, "removing" => false})
+            Map.merge(web, %{"switched" => switched, "removing" => false, "lost" => false})
           ])
 
         reported!(ledger().id, c.target.id, [Map.merge(web, report)])
@@ -152,6 +155,19 @@ defmodule Ehos.DeploymentHistoryTest do
       :ok =
         Deployments.serve_domains(ledger().id, c.target.id, [
           Map.merge(web, %{"switched" => true, "removing" => false, "lost" => true})
+        ])
+
+      reported!(ledger().id, c.target.id, [
+        Map.merge(web, %{"certificate" => ready, "canonical" => "Withdrawn"})
+      ])
+
+      assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
+      assert history.addresses == [canonical]
+
+      # A row written before EHOS wrote "lost" says nothing until the next DNS check serves it.
+      :ok =
+        Deployments.serve_domains(ledger().id, c.target.id, [
+          Map.merge(web, %{"switched" => true, "removing" => false})
         ])
 
       reported!(ledger().id, c.target.id, [

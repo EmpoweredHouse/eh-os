@@ -47,38 +47,37 @@ defmodule Ehos.Deployments.Addresses do
   end
 
   # D-155: where a person opens the entry `entry`, from `served`, what `Serving.served/2` gives.
-  # The canonical address, then the mapped domain once its certificate is ready, so both while
-  # the workload moves to it. The domain alone once the governance plane has switched it and the
-  # canonical address does not serve: withdrawn, or its certificate not confirmed while the
-  # domain's is ready, as while a removal brings the canonical address back. Which domains are
-  # switched is the governance plane's word, never the operator's report. A lost domain, whose DNS
-  # the governance plane found no longer agrees, is never shown: it may lead outside the
-  # installation, and sign-in no longer returns there.
+  # A mapped domain is shown only once its certificate is ready, and only where the governance
+  # plane wrote that it is not lost: a lost domain, whose DNS no longer agrees, may lead outside
+  # the installation, and a row written before EHOS wrote "lost" says nothing until the next DNS
+  # check serves it again. The canonical address, then such a domain, so both while the workload
+  # moves to it. The domain alone once the governance plane has switched it and the canonical
+  # address does not serve: withdrawn, or its certificate not confirmed, as while a removal brings
+  # it back. Which domains are switched or lost is the governance plane's word, never the
+  # operator's report.
   defp shown(canonical, entry, served) do
     reports =
       for report <- served.reported,
           report["entry"] == entry,
-          not lost?(served.domains, report),
+          ready?(report),
+          not_lost?(served.domains, report),
           do: report
-
-    ready = for report <- reports, ready?(report), do: mapped(report)
 
     alone =
       for report <- reports,
           switched?(served.domains, report),
-          report["canonical"] == "Withdrawn" or
-            (report["canonical"] != "Served" and ready?(report)),
+          report["canonical"] != "Served",
           do: mapped(report)
 
-    if alone == [], do: [canonical | ready], else: alone
+    if alone == [], do: [canonical | Enum.map(reports, &mapped/1)], else: alone
   end
 
   defp mapped(report), do: "https://" <> report["name"]
 
   defp ready?(report), do: get_in(report, ["certificate", "ready"]) == "True"
 
-  defp lost?(domains, %{"entry" => entry, "name" => name}),
-    do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "lost" => true}, &1))
+  defp not_lost?(domains, %{"entry" => entry, "name" => name}),
+    do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "lost" => false}, &1))
 
   defp switched?(domains, %{"entry" => entry, "name" => name}),
     do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "switched" => true}, &1))

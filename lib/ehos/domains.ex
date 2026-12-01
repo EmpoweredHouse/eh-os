@@ -546,8 +546,9 @@ defmodule Ehos.Domains do
             set: [check: stored(result), checked_at: now, updated_at: now] ++ changes
           )
 
-        if count == 1 and serves_other?(mapping, changes),
-          do: :ok = serve(mapping.application_id, mapping.environment_id)
+        # Each check serves again, which changes no spec, so that what the addresses EHOS shows
+        # read follows Lost, a row written before "lost" was included (#2029).
+        if count == 1, do: :ok = serve(mapping.application_id, mapping.environment_id)
 
         {:ok, :ok}
       end)
@@ -557,16 +558,6 @@ defmodule Ehos.Domains do
 
   defp same_removal(query, nil), do: from(m in query, where: is_nil(m.removal))
   defp same_removal(query, removal), do: from(m in query, where: m.removal == ^removal)
-
-  # A lost mapping is served again on each check, which changes no spec but the addresses EHOS
-  # shows: they leave it out, a row written before "lost" was included, and show it again once it
-  # moves out of Lost (#2029).
-  defp serves_other?(mapping, changes) do
-    state = Keyword.get(changes, :state, mapping.state)
-
-    Keyword.get(changes, :switched, mapping.switched) != mapping.switched or
-      served?(state) != served?(mapping.state) or :lost in [state, mapping.state]
-  end
 
   @doc """
   Moves on, from what the operator last reported (`Ehos.Deployments.served_domains/2`), each
