@@ -15,7 +15,7 @@ defmodule Ehos.SignInSessions do
     deps: [Ehos.Clock, Ehos.Repo],
     exports: [Code, EndedSession, RefreshToken, RevokedFamily]
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [dynamic: 1, dynamic: 2, from: 2]
 
   alias Ehos.Clock
   alias Ehos.Repo
@@ -32,7 +32,8 @@ defmodule Ehos.SignInSessions do
   @doc """
   Ends the sessions `sids` at once, as a password change or a disabling ends every one (D-64): in
   one transaction, their locks taken in one order, so that two such ends cannot deadlock. Each is
-  kept as ended, its codes not yet exchanged are spent, and its refresh tokens deleted.
+  kept as ended, its codes not yet exchanged are cut off (`cut_off_codes/1`), and its refresh
+  tokens deleted.
   """
   @spec end_sessions([String.t()]) :: :ok
   def end_sessions(sids) when is_list(sids) do
@@ -49,7 +50,7 @@ defmodule Ehos.SignInSessions do
         now = Clock.unix_now()
         ended = for sid <- sids, do: %{sid: sid, ended_at: now}
         _ = Repo.insert_all(EndedSession, ended, on_conflict: :nothing)
-        :ok = spend_sessions(sids)
+        :ok = cut_off_sessions(sids)
         :ok = delete_sessions(sids)
         {:ok, :ok}
       end)
@@ -59,16 +60,87 @@ defmodule Ehos.SignInSessions do
 
   @doc """
   Ends every sign-in of `client_id` for the person `subject`: its codes not yet exchanged are
-  spent first, so one issued just before cannot start a sign-in after, then each refresh family is
-  revoked. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
-  here, inside the caller's transaction, under `lock_terminals/2`, which the caller holds: a
+  cut off first (`cut_off_codes/1`), so one issued just before cannot start a sign-in after, then
+  each refresh family is revoked. The terminal's sign-ins name no session (D-89), so a password
+  changed or reset ends them here, inside the caller's transaction, under `lock_terminals/2`, which the caller holds: a
   terminal's code exchange then cannot make a new family between the two steps.
   """
   @spec end_subject(String.t(), String.t()) :: :ok
   def end_subject(client_id, subject) do
-    :ok = spend_subject(client_id, subject)
+    :ok = cut_off_subject(client_id, subject)
     revoke_subject(client_id, subject)
   end
+
+  @doc """
+  Cuts off the codes `criteria` select, in one transaction: a live code is deleted, and a claimed
+  code, whose redemption has not finished, is flagged revoked, so attesto revokes the refresh
+  family that redemption issues. A code whose redemption finished is left: ending its sign-in
+  revokes its refresh family. Every criterion given must match: `:subject` and `:client_id` the
+  grant's, `:sids` lists the sessions one of which its claims name. Returns how many codes it
+  deleted.
+  """
+  @spec cut_off_codes([{:subject | :client_id, String.t()} | {:sids, [String.t()]}, ...]) ::
+          non_neg_integer()
+  def cut_off_codes([_ | _] = criteria) do
+    {delete, flag} = cut_off_queries(criteria)
+
+    {:ok, deleted} =
+      Repo.transact(fn ->
+        {deleted, _rows} = Repo.delete_all(delete)
+        # A code claimed after the delete began is found here, in a snapshot of its own.
+        _flagged = Repo.update_all(flag, [])
+        {:ok, deleted}
+      end)
+
+    deleted
+  end
+
+  @doc false
+  # The two statements of cut_off_codes/1, apart so a test can read their plans.
+  @spec cut_off_queries(keyword()) :: {Ecto.Query.t(), Ecto.Query.t()}
+  def cut_off_queries([_ | _] = criteria) do
+    matching = Enum.reduce(criteria, dynamic(true), &matching/2)
+
+    {from(c in Code, where: not is_nil(c.data), where: ^matching),
+     from(c in claimed_codes(matching), update: [set: [revoked: true]])}
+  end
+
+  @doc """
+  The codes claimed whose redemption has not finished, among those `matching` selects: `data` is
+  NULL once a redemption claimed the code, and `consumed_meta` holds the redemption once it
+  finished (`Code`).
+  """
+  @spec claimed_codes(Ecto.Query.dynamic_expr()) :: Ecto.Query.t()
+  def claimed_codes(matching \\ dynamic(true)) do
+    from c in Code,
+      where: is_nil(c.data) and is_nil(c.consumed_meta) and not is_nil(c.grant_data),
+      where: ^matching
+  end
+
+  # The grant is `grant_data`, or `data` on a row a node of the release before wrote. Each
+  # expression is the one an index of `sign_in_codes` is made on.
+  defp matching({:subject, subject}, conditions),
+    do:
+      dynamic(
+        [c],
+        ^conditions and fragment("COALESCE(?, ?)->>'subject'", c.grant_data, c.data) == ^subject
+      )
+
+  defp matching({:client_id, client_id}, conditions),
+    do:
+      dynamic(
+        [c],
+        ^conditions and
+          fragment("COALESCE(?, ?)->>'client_id'", c.grant_data, c.data) == ^client_id
+      )
+
+  defp matching({:sids, sids}, conditions),
+    do:
+      dynamic(
+        [c],
+        ^conditions and
+          fragment("COALESCE(?, ?)->'claims'->>'sid'", c.grant_data, c.data) in ^sids
+      )
 
   @doc """
   Whether the session `sid` has ended, asked inside the transaction that would issue something for
@@ -111,27 +183,13 @@ defmodule Ehos.SignInSessions do
   def lock_family(family), do: advisory_lock("sign_in_family", family, :exclusive)
 
   # D-64: every code not yet exchanged that the sessions `sids` were issued.
-  defp spend_sessions(sids) do
-    _ =
-      Repo.update_all(
-        from(c in Code, where: fragment("?->'claims'->>'sid'", c.data) in ^sids),
-        set: [data: nil]
-      )
-
+  defp cut_off_sessions(sids) do
+    _cut_off = cut_off_codes(sids: sids)
     :ok
   end
 
-  defp spend_subject(client_id, subject) do
-    _ =
-      Repo.update_all(
-        from(c in Code,
-          where:
-            fragment("?->>'client_id'", c.data) == ^client_id and
-              fragment("?->>'subject'", c.data) == ^subject
-        ),
-        set: [data: nil]
-      )
-
+  defp cut_off_subject(client_id, subject) do
+    _cut_off = cut_off_codes(subject: subject, client_id: client_id)
     :ok
   end
 

@@ -76,14 +76,14 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert revocations() == []
   end
 
-  test "signing out a person with no terminal spends their codes, and is recorded",
+  test "signing out a person with no terminal cuts off their codes, and is recorded",
        %{grace: grace} do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")
     hash = unexchanged_code(grace)
 
     assert Terminals.revoke_all(Scope.for_person(manager), grace.id) == {:ok, 0}
-    assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
+    refute Repo.get(Ehos.SignInSessions.Code, hash)
     assert [%Event{outcome: :allowed, details: %{"count" => 0}}] = revocations()
   end
 
@@ -138,7 +138,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert live?(issued)
   end
 
-  test "signing a person's terminals out spends their codes not yet exchanged", %{grace: grace} do
+  test "signing a person's terminals out cuts off their codes not yet exchanged", %{grace: grace} do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")
     sign_in(grace)
@@ -146,7 +146,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     hash = unexchanged_code(grace)
 
     assert {:ok, _count} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
-    assert %{data: nil} = Repo.get!(Ehos.SignInSessions.Code, hash)
+    refute Repo.get(Ehos.SignInSessions.Code, hash)
     # And marks when, so a code being redeemed meanwhile is refused at its exchange.
     assert %{terminals_signed_out_at: %DateTime{}} = Repo.reload!(grace)
   end

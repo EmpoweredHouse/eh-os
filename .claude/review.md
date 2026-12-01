@@ -196,6 +196,13 @@ Look for these on purpose; each one has already happened here.
   version with no pod left included. For each early refusal, ask what a pass renews or revokes
   after it, and from which spec.
 
+- A change that keeps rows longer makes every query of the table read more: a condition that
+  matched on a few minutes of rows with no index scans the whole table once it holds days of them.
+  #2017's first round kept a redeemed code while its refresh family lived, and a password change
+  then cut off a person's codes by the grant's subject with no index. For each longer retention,
+  list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
+  the new size, as `test/ehos/repo/prune_test.exs` does.
+
 **TLS and the console's address**
 
 - TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.

@@ -29,6 +29,13 @@ GitHub (`docs/releases.md`).
 
 ### Changed
 
+- When an application exchanges a sign-in code with the wrong redirect address, client or PKCE
+  verifier, EHOS refuses the exchange and keeps the code for its own client. Before, the code was
+  spent, and the sign-in of the person failed. A code that is used a second time ends its sign-in
+  only when the client, the redirect address and the verifier match the first exchange. If the
+  same client sends the code again while the first exchange runs, EHOS revokes the refresh token
+  of that first exchange. EHOS uses attesto 2.32.0 (#2017).
+
 - The startup probes of the governance plane and the data gateway wait 180 seconds, not 60, for
   EHOS to start. Kubernetes restarts such a pod only when it has not started in 180 seconds,
   so an upgrade on a server with 2 CPUs does not restart a pod that starts in up to 3 minutes

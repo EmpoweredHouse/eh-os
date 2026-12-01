@@ -754,7 +754,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
 
-    test "a password changed spends the terminal's codes not yet exchanged", %{grace: grace} do
+    test "a password changed cuts off the terminal's codes not yet exchanged", %{grace: grace} do
       code = code(grace)
 
       {:ok, _} =
@@ -771,7 +771,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       code = code(grace)
 
       # The mark a signing-out sets, as one that ran while this code was being redeemed would have
-      # (#324's review): the spending of codes that comes with it cannot reach a redeemed one.
+      # (#324's review): the cut-off of codes that comes with it cannot reach a redeemed one.
       grace
       |> Ecto.Changeset.change(terminals_signed_out_at: DateTime.utc_now())
       |> Repo.update!()

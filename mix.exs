@@ -223,7 +223,7 @@ defmodule Ehos.MixProject do
       {:jose, ">= 1.11.13 and < 2.0.0"},
       # D-64, D-66: the OpenID Connect provider's protocol core, behind EHOS's own endpoints and
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
-      {:attesto, "== 2.19.0"},
+      {:attesto, "== 2.32.0"},
       {:bandit, "~> 1.14"},
       # D-194: the data relay's TCP listener; already a dependency of bandit.
       {:thousand_island, "~> 1.6"},
