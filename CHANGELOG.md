@@ -48,6 +48,12 @@ GitHub (`docs/releases.md`).
 
 ### Fixed
 
+- The console, `ehosctl` and EHOS's API show the mapped domain of an entry in production as its
+  address. When the operator removes the canonical address of the entry, they show the mapped
+  domain alone. Before, they showed the canonical address, where the browser warned about the
+  certificate. If the DNS of the domain no longer leads to the installation, they leave the
+  domain out. For up to 1 hour after the upgrade, until EHOS checks the DNS of each mapped
+  domain again, they show the canonical address (#2029).
 - An installation that turned `events.enabled` on with 0.33.0 can be upgraded: the NATS server's
   volume template no longer carries the chart's version, which Kubernetes does not let an upgrade
   change. Before the first upgrade from 0.33.0, delete that StatefulSet with its pods and volumes

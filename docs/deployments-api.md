@@ -57,6 +57,10 @@ gave.
 - `in_force` is the latest deployment the cluster has or is being given, or null when nothing of the
   application is deployed there; `addresses` are its public entries', empty when it serves nothing
   public.
+- If an entry has a mapped domain, `addresses` gives the canonical address of the entry, then the
+  mapped domain when its certificate is ready. When the mapping is switched and the canonical
+  address of the entry does not serve, `addresses` gives the mapped domain alone. If the DNS of the domain no longer leads to the
+  installation, `addresses` leaves the domain out.
 - `services_hosts` lists each utility service that the deployment in force asks to call and whose
   version in force there names hosts outside the installation, with those hosts. What the
   application sends such a service can reach them.

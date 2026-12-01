@@ -554,8 +554,58 @@ defmodule Ehos.DomainsTest do
       due!(c.domain)
       1 = Domains.check_due()
       assert mapping(c).state == :lost
-      assert served(c).domains == [spec_domain(c, true, false)]
+      # #2029: the addresses EHOS shows leave a lost domain out.
+      assert served(c).domains == [spec_domain(c, true, false, true)]
       assert hosts(c) == {canonical(), []}
+    end
+
+    # #2029: a row written before EHOS wrote "lost" gets it on the next check.
+    test "serves an active one again on each check, so a row written before gets lost", c do
+      active!(c)
+      zone(made(c.domain))
+      before = Map.delete(spec_domain(c, true, false), "lost")
+      :ok = Deployments.serve_domains(c.application.id, c.production.id, [before])
+
+      due!(c.domain)
+      assert Domains.check_due() == 1
+      assert mapping(c).state == :active
+      assert served(c).domains == [spec_domain(c, true, false)]
+
+      # A check that changes nothing writes nothing.
+      written = Repo.get_by!(ServedDomains, application_id: c.application.id).updated_at
+      due!(c.domain)
+      assert Domains.check_due() == 1
+      assert Repo.get_by!(ServedDomains, application_id: c.application.id).updated_at == written
+    end
+
+    # #2029: what the addresses EHOS shows read follows Lost, a row written before it included.
+    test "serves a lost one again on each check, and once it recovers", c do
+      active!(c)
+      zone(%{})
+
+      for _check <- 1..2 do
+        due!(c.domain)
+        assert Domains.check_due() == 1
+      end
+
+      assert mapping(c).state == :lost
+      before = Map.delete(spec_domain(c, true, false), "lost")
+      :ok = Deployments.serve_domains(c.application.id, c.production.id, [before])
+
+      due!(c.domain)
+      assert Domains.check_due() == 1
+      assert served(c).domains == [spec_domain(c, true, false, true)]
+
+      zone(made(c.domain))
+      reported!(c, [report(c, %{"ready" => "True"})], [spec_domain(c, true, false)])
+
+      for _check <- 1..2 do
+        due!(c.domain)
+        assert Domains.check_due() == 1
+      end
+
+      assert mapping(c).state == :active
+      assert served(c).domains == [spec_domain(c, true, false)]
     end
 
     test "removes a switched one in steps, sign-in at both until the rollout back", c do
@@ -641,8 +691,14 @@ defmodule Ehos.DomainsTest do
 
   defp hosts(c), do: Domains.return_hosts(c.application.id, c.production.id, "web", canonical())
 
-  defp spec_domain(c, switched, removing),
-    do: %{"entry" => "web", "name" => c.domain, "switched" => switched, "removing" => removing}
+  defp spec_domain(c, switched, removing, lost \\ false),
+    do: %{
+      "entry" => "web",
+      "name" => c.domain,
+      "switched" => switched,
+      "removing" => removing,
+      "lost" => lost
+    }
 
   defp report(c, certificate, fields \\ %{}),
     do: Map.merge(%{"entry" => "web", "name" => c.domain, "certificate" => certificate}, fields)

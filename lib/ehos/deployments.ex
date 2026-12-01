@@ -22,6 +22,7 @@ defmodule Ehos.Deployments do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Builds,
+      Ehos.Clock,
       Ehos.Credentials,
       Ehos.DataAccess,
       Ehos.Environments,
@@ -1505,7 +1506,8 @@ defmodule Ehos.Deployments do
   @doc """
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`
   or `ehos.application.register` for it there: the latest that the cluster has or is being given,
-  which is in force, and the addresses of its public entries (D-55); then the other deployments
+  which is in force, and the addresses of its public entries (D-55), a mapped domain's as
+  D-155 serves it; then the other deployments
   and the deployments refused, newest first, at most `limit` of each (`history_limit/0`, the
   default). A refusal is listed when the decision refused it, which is once the manifest named the
   application.
@@ -1545,6 +1547,13 @@ defmodule Ehos.Deployments do
   defdelegate deployed(scope, environment), to: Reads
 
   @doc """
+  Whether `report`, one of `served_domains/2`'s `reported`, says its certificate is ready at `now`,
+  its expiry included: what moves a mapping on and what the addresses shown read alike (D-155).
+  """
+  @spec certified?(map(), DateTime.t()) :: boolean()
+  defdelegate certified?(report, now), to: Serving
+
+  @doc """
   The addresses of `deployment`'s public entries in `environment`, its manifest version preloaded:
   where a person opens a candidate (D-105).
   """
@@ -1554,7 +1563,8 @@ defmodule Ehos.Deployments do
   @doc """
   Of the application × environment pairs given, by ids, those whose active deployment signs people
   in (D-69) and is a client of sign-in, its key reported, as `Ehos.SignIn.ClientsImpl`
-  has it; each with the address of its pages (D-68), for a person to open (D-82). One query.
+  has it; each with the address of its pages (D-68), for a person to open (D-82): the mapped
+  domain once the operator has withdrawn the canonical address (D-155). Two queries.
   """
   @spec pages([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: %{{Ecto.UUID.t(), Ecto.UUID.t()} => String.t()}
   defdelegate pages(pairs), to: Addresses

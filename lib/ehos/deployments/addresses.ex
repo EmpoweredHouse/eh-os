@@ -6,7 +6,7 @@ defmodule Ehos.Deployments.Addresses do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.{Application, ManifestVersion}
   alias Ehos.Credentials
-  alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.{Deployment, Serving}
   alias Ehos.Environments.Environment
   alias Ehos.Repo
 
@@ -17,20 +17,70 @@ defmodule Ehos.Deployments.Addresses do
   @max_host_length 253
   @max_label_length 63
 
+  # A candidate is in an ephemeral environment, where no domain is mapped (D-155): its canonical
+  # addresses, with no read of what the deployments serve.
   @spec addresses_of(Deployment.t(), Application.t(), Environment.t()) :: [String.t()]
   def addresses_of(%Deployment{} = deployment, application, environment),
-    do: addresses(deployment, application, environment)
+    do: addresses(deployment, application, environment, Serving.none())
 
-  # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`.
+  # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`; D-155: and at its
+  # mapped domain, as `shown/4` says.
   @spec addresses(Deployment.t() | nil, Application.t(), Environment.t()) :: [String.t()]
   def addresses(nil, _application, _environment), do: []
 
-  def addresses(%Deployment{manifest_version: version}, application, environment) do
+  def addresses(%Deployment{} = deployment, application, environment),
+    do:
+      addresses(
+        deployment,
+        application,
+        environment,
+        Serving.served(application.id, environment.id)
+      )
+
+  defp addresses(%Deployment{manifest_version: version}, application, environment, served) do
     domain = URI.parse(Credentials.issuer()).host
 
+    now = Ehos.Clock.current().utc_now()
+
     for %{"name" => name, "public" => true} <- ManifestVersion.document(version)["serves"] || [],
-        do: "https://" <> host(application.name, name, environment, domain)
+        canonical = "https://" <> host(application.name, name, environment, domain),
+        address <- shown(canonical, name, served, now),
+        do: address
   end
+
+  # D-155: where a person opens the entry `entry`, from `served`, what `Serving.served/2` gives.
+  # A mapped domain is shown only once its certificate is ready and unexpired at `now`, and only
+  # where the governance plane wrote that it is not lost: a lost domain, whose DNS no longer
+  # agrees, may lead outside the installation, and a row written before EHOS wrote "lost" says
+  # nothing until the next DNS check serves it again. The canonical address, then such a domain,
+  # so both while the workload moves to it. The domain alone once the governance plane has
+  # switched it and the canonical address does not serve: withdrawn, or its certificate not
+  # confirmed, as while a removal brings it back. Which domains are switched or lost is the
+  # governance plane's word, never the operator's report.
+  defp shown(canonical, entry, served, now) do
+    reports =
+      for report <- served.reported,
+          report["entry"] == entry,
+          Serving.certified?(report, now),
+          not_lost?(served.domains, report),
+          do: report
+
+    alone =
+      for report <- reports,
+          switched?(served.domains, report),
+          report["canonical"] != "Served",
+          do: mapped(report)
+
+    if alone == [], do: [canonical | Enum.map(reports, &mapped/1)], else: alone
+  end
+
+  defp mapped(report), do: "https://" <> report["name"]
+
+  defp not_lost?(domains, %{"entry" => entry, "name" => name}),
+    do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "lost" => false}, &1))
+
+  defp switched?(domains, %{"entry" => entry, "name" => name}),
+    do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "switched" => true}, &1))
 
   # D-55: as the operator's Ingress names it, from the domain the chart sets for both.
   @spec host(
@@ -56,6 +106,8 @@ defmodule Ehos.Deployments.Addresses do
     wanted = MapSet.new(pairs)
     application_ids = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environment_ids = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+    served = Serving.served_in(application_ids, environment_ids)
+    now = Ehos.Clock.current().utc_now()
 
     Repo.all(
       from d in Deployment,
@@ -69,7 +121,15 @@ defmodule Ehos.Deployments.Addresses do
     )
     |> Enum.filter(fn {pair, _names} -> MapSet.member?(wanted, pair) end)
     |> Map.new(fn {pair, {application, environment}} ->
-      {pair, web_address(application, environment)}
+      shown =
+        shown(
+          web_address(application, environment),
+          "web",
+          Map.get(served, pair, Serving.none()),
+          now
+        )
+
+      {pair, hd(shown)}
     end)
   end
 

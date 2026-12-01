@@ -440,8 +440,12 @@ defmodule Ehos.DeploymentStatusTest do
       hidden = %{"entry" => "admin", "name" => "admin.client.example", "switched" => false}
 
       :ok =
-        Deployments.serve_domains(in_force.application_id, in_force.environment_id, [web, hidden])
+        Deployments.serve_domains(in_force.application_id, in_force.environment_id, [
+          Map.put(web, "lost", false),
+          hidden
+        ])
 
+      # "lost" is for the addresses EHOS shows, and no field of the spec (#2029).
       assert reconcile(object(in_force, status(in_force, []))) == []
       assert_received {:written, spec}
       assert spec == Map.put(in_force.spec, "domains", [web])
