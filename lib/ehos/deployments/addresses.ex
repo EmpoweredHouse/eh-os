@@ -52,10 +52,10 @@ defmodule Ehos.Deployments.Addresses do
   # A mapped domain is shown only once its certificate is ready and unexpired at `now`, and only
   # where the governance plane wrote that it is not lost: a lost domain, whose DNS no longer
   # agrees, may lead outside the installation, and a row written before EHOS wrote "lost" says
-  # nothing until the next DNS check serves it again. The canonical address, then such a domain, so both while the workload
-  # moves to it. The domain alone once the governance plane has switched it and the canonical
-  # address does not serve: withdrawn, or its certificate not confirmed, as while a removal brings
-  # it back. Which domains are switched or lost is the governance plane's word, never the
+  # nothing until the next DNS check serves it again. The canonical address, then such a domain,
+  # so both while the workload moves to it. The domain alone once the governance plane has
+  # switched it and the canonical address does not serve: withdrawn, or its certificate not
+  # confirmed, as while a removal brings it back. Which domains are switched or lost is the governance plane's word, never the
   # operator's report.
   defp shown(canonical, entry, served, now) do
     reports =
