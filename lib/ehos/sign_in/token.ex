@@ -585,7 +585,8 @@ defmodule Ehos.SignIn.Token do
 
   # RFC 6749 §6: a renewal may ask for fewer of the sign-in's scopes, never another; none asked is
   # all of them. Checked before the refresh token is rotated, so a refused one stays usable.
-  # D-214: an assistant's renewal keeps read whenever it keeps write, and asks for no `openid`.
+  # D-214: an assistant's renewal names only scopes of the sign-in, at least one, and keeps read
+  # whenever it keeps write.
   defp narrowed(client, granted, nil), do: SignIn.client_scopes(client, granted)
 
   defp narrowed(%Client{kind: :assistant} = client, granted, requested)
@@ -593,8 +594,9 @@ defmodule Ehos.SignIn.Token do
     asked = String.split(requested, " ", trim: true)
     granted = SignIn.client_scopes(client, granted)
 
-    with {:ok, scopes} <- SignIn.assistant_scopes(asked),
-         true <- Enum.all?(scopes, &(&1 in granted)) do
+    with [_ | _] <- asked,
+         true <- Enum.all?(asked, &(&1 in granted)),
+         {:ok, scopes} <- SignIn.assistant_scopes(asked) do
       scopes
     else
       _refused -> nil

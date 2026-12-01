@@ -238,6 +238,19 @@ defmodule EhosWeb.SignIn.AssistantTest do
                refresh(refresh_token, %{"scope" => @read}) |> json_response(200)
     end
 
+    test "a refresh naming a scope the sign-in was not granted, or none, is refused",
+         %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace, "write")
+
+      for scope <- ["openid", "ehos.mcp.read other", ""] do
+        assert %{"error" => "invalid_scope"} =
+                 refresh(refresh_token, %{"scope" => scope}) |> json_response(400),
+               scope
+      end
+
+      assert %{"scope" => @both} = refresh(refresh_token) |> json_response(200)
+    end
+
     test "a refresh may not widen read to write", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
 
