@@ -48,6 +48,8 @@ defmodule Ehos.Dev.EventsApps do
   """
   @spec make(Path.t(), Path.t(), {String.t(), String.t()}, keyword()) ::
           :ok | {:error, String.t()}
+  # The directory is the developer's or CI's own, named on `mix ehos.events.apps`'s command line.
+  # sobelow_skip ["Traversal.FileModule"]
   def make(dir, ehosctl, toolchain, opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     context = Path.join(dir, "context")
@@ -137,6 +139,8 @@ defmodule Ehos.Dev.EventsApps do
 
   defp tail(output), do: output |> String.split("\n") |> Enum.take(-40) |> Enum.join("\n")
 
+  # The project is one `make/4` generated in its own directory.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_changed(project, name) do
     with {:ok, path, source} <- changed(project, name, &File.read/1) do
       File.mkdir_p!(Path.dirname(path))
@@ -159,15 +163,13 @@ defmodule Ehos.Dev.EventsApps do
     path = Path.join(project, "lib/events_a/contracts/entries.ex")
 
     with {:ok, source} <- read_source(read, path),
-         true <-
-           Regex.match?(@recorded, source) ||
-             {:error,
-              "#{path} no longer publishes " <>
-                ":entry_recorded with the fields the closing test expects"} do
+         :ok <- recorded(path, source) do
       {:ok, path, Regex.replace(@recorded, source, "\\1,\n    idempotent_on: [:entry_id]")}
     end
   end
 
+  # The template is this repository's own file, at a fixed path.
+  # sobelow_skip ["RCE.EEx"]
   def changed(project, name, _read) do
     otp = otp(name)
 
@@ -175,6 +177,15 @@ defmodule Ehos.Dev.EventsApps do
       EEx.eval_file(Ehos.Dev.path(@sightings), assigns: [module: Macro.camelize(otp), name: name])
 
     {:ok, Path.join(project, "lib/#{otp}/contracts/sightings.ex"), source}
+  end
+
+  defp recorded(path, source) do
+    if Regex.match?(@recorded, source) do
+      :ok
+    else
+      {:error,
+       "#{path} no longer publishes :entry_recorded with the fields the closing test expects"}
+    end
   end
 
   defp read_source(read, path) do

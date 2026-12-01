@@ -131,7 +131,8 @@ defmodule Ehos.CITest do
 
   # D-183: the schedule is for Cluster alone, and a full run by hand has a group of its own.
   test "the schedule starts no job but the cluster's" do
-    cluster_jobs = ~w(cluster-plan events-apps cluster cluster-on-main-fails publish publish-index)
+    cluster_jobs =
+      ~w(cluster-plan events-apps cluster cluster-on-main-fails publish publish-index)
 
     for {name, job} <- jobs(), name not in cluster_jobs do
       assert job["if"] =~ "github.event_name != 'schedule'" or
@@ -206,7 +207,9 @@ defmodule Ehos.CITest do
 
     assert start["run"] == "gh workflow run ci.yml --ref main -f cluster_only=true"
 
-    cluster_jobs = ~w(cluster-plan events-apps cluster cluster-on-main-fails publish publish-index)
+    cluster_jobs =
+      ~w(cluster-plan events-apps cluster cluster-on-main-fails publish publish-index)
+
     on_their_own_events = ~w(changes cluster-gate-opens cluster-gate-closes)
 
     for {name, job} <- jobs(), name not in (cluster_jobs ++ on_their_own_events) do

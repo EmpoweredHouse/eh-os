@@ -21,26 +21,37 @@ defmodule Mix.Tasks.Ehos.Events.Apps do
   alias EhosPlatform.CommandRunnerImpl
 
   @impl Mix.Task
-  def run([dir]) do
-    dir = Path.expand(dir)
+  def run(args), do: run(args, [])
 
-    with {:ok, arch} <- docker_arch(),
+  @doc """
+  Runs the task with `opts`:
+
+    * `:runner` — the `EhosPlatform.CommandRunner` that runs `docker`;
+    * `:plug` — a `Req.Test` plug that answers in GitHub's place; for tests.
+  """
+  @spec run([String.t()], keyword()) :: :ok
+  def run([dir], opts) do
+    dir = Path.expand(dir)
+    runner = Keyword.get(opts, :runner, CommandRunnerImpl)
+
+    with {:ok, arch} <- docker_arch(runner),
          {:ok, ehosctl} <-
-           Ehosctl.binary(Path.join(Ehosctl.dir(), "linux_" <> arch),
-             asset: "ehosctl_linux_" <> arch
+           Ehosctl.binary(
+             Path.join(Ehosctl.dir(), "linux_" <> arch),
+             [asset: "ehosctl_linux_" <> arch] ++ Keyword.take(opts, [:plug])
            ),
-         :ok <- EventsApps.make(dir, ehosctl, toolchain()) do
+         :ok <- EventsApps.make(dir, ehosctl, toolchain(), runner: runner) do
       Mix.shell().info("The three applications are in #{dir}")
     else
       {:error, reason} -> Mix.raise(reason)
     end
   end
 
-  def run(_args), do: Mix.raise("Usage: mix ehos.events.apps <directory>")
+  def run(_args, _opts), do: Mix.raise("Usage: mix ehos.events.apps <directory>")
 
   # The `ehosctl` built for the machine Docker's builds run on, whatever runs this.
-  defp docker_arch do
-    case CommandRunnerImpl.run("docker", ["info", "--format", "{{.Architecture}}"]) do
+  defp docker_arch(runner) do
+    case runner.run("docker", ["info", "--format", "{{.Architecture}}"]) do
       {output, 0} -> arch(String.trim(output))
       {:error, :not_found} -> {:error, "`docker` is not installed"}
       {output, status} -> {:error, "docker info failed with exit status #{status}:\n#{output}"}
