@@ -1834,7 +1834,8 @@ change the server while you adopt it.
    lists the resources with the first, and OpenTofu reads them with the second. The account must
    be able to read the firewall policies in effect on a network, as the owner of the project can.
    On Oracle Cloud, `adopt` uses the profile `DEFAULT` of `~/.oci/config`. Its user must be able
-   to read the network and compute resources of each compartment of the tenancy.
+   to list the compartments of the tenancy (`inspect compartments in tenancy`), and to read the
+   network and compute resources of each one.
 4. Make the SSH key of step 5 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left). Then write the new state:
 
    ```bash
