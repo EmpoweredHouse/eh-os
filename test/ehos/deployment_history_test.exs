@@ -147,6 +147,19 @@ defmodule Ehos.DeploymentHistoryTest do
         assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
         assert history.addresses == addresses
       end
+
+      # A lost domain, whose DNS no longer agrees, may lead outside the installation.
+      :ok =
+        Deployments.serve_domains(ledger().id, c.target.id, [
+          Map.merge(web, %{"switched" => true, "removing" => false, "lost" => true})
+        ])
+
+      reported!(ledger().id, c.target.id, [
+        Map.merge(web, %{"certificate" => ready, "canonical" => "Withdrawn"})
+      ])
+
+      assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
+      assert history.addresses == [canonical]
     end
 
     @tag evidence: "D-99"

@@ -51,9 +51,16 @@ defmodule Ehos.Deployments.Addresses do
   # the workload moves to it. The domain alone once the governance plane has switched it and the
   # canonical address does not serve: withdrawn, or its certificate not confirmed while the
   # domain's is ready, as while a removal brings the canonical address back. Which domains are
-  # switched is the governance plane's word, never the operator's report.
+  # switched is the governance plane's word, never the operator's report. A lost domain, whose DNS
+  # the governance plane found no longer agrees, is never shown: it may lead outside the
+  # installation, and sign-in no longer returns there.
   defp shown(canonical, entry, served) do
-    reports = for report <- served.reported, report["entry"] == entry, do: report
+    reports =
+      for report <- served.reported,
+          report["entry"] == entry,
+          not lost?(served.domains, report),
+          do: report
+
     ready = for report <- reports, ready?(report), do: mapped(report)
 
     alone =
@@ -69,6 +76,9 @@ defmodule Ehos.Deployments.Addresses do
   defp mapped(report), do: "https://" <> report["name"]
 
   defp ready?(report), do: get_in(report, ["certificate", "ready"]) == "True"
+
+  defp lost?(domains, %{"entry" => entry, "name" => name}),
+    do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "lost" => true}, &1))
 
   defp switched?(domains, %{"entry" => entry, "name" => name}),
     do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "switched" => true}, &1))

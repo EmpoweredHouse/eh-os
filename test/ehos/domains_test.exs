@@ -554,7 +554,8 @@ defmodule Ehos.DomainsTest do
       due!(c.domain)
       1 = Domains.check_due()
       assert mapping(c).state == :lost
-      assert served(c).domains == [spec_domain(c, true, false)]
+      # #2029: the addresses EHOS shows leave a lost domain out.
+      assert served(c).domains == [spec_domain(c, true, false, true)]
       assert hosts(c) == {canonical(), []}
     end
 
@@ -641,8 +642,14 @@ defmodule Ehos.DomainsTest do
 
   defp hosts(c), do: Domains.return_hosts(c.application.id, c.production.id, "web", canonical())
 
-  defp spec_domain(c, switched, removing),
-    do: %{"entry" => "web", "name" => c.domain, "switched" => switched, "removing" => removing}
+  defp spec_domain(c, switched, removing, lost \\ false),
+    do: %{
+      "entry" => "web",
+      "name" => c.domain,
+      "switched" => switched,
+      "removing" => removing,
+      "lost" => lost
+    }
 
   defp report(c, certificate, fields \\ %{}),
     do: Map.merge(%{"entry" => "web", "name" => c.domain, "certificate" => certificate}, fields)
