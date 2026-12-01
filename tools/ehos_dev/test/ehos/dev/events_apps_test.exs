@@ -102,6 +102,17 @@ defmodule Ehos.Dev.EventsAppsTest do
         assert sightings =~ "defmodule #{module}.Contracts.Sightings do"
         assert sightings =~ "domain: #{module}.Domain"
         assert sightings =~ ~s(subscribe {:"events-a", :entry_recorded, 1}, as: :entry_seen do)
+
+        # Without these the subscriber's inbox raises on every message it is delivered.
+        sighting = File.read!(Path.join(out, "projects/#{otp}/lib/#{otp}/sightings/sighting.ex"))
+        assert sighting =~ "use #{module}.Contracts.Sightings, aggregate: :sighting"
+        assert sighting =~ "def note_sighting(%NoteSighting{"
+
+        policy =
+          File.read!(Path.join(out, "projects/#{otp}/lib/#{otp}/sightings/note_seen_entries.ex"))
+
+        assert policy =~ "use #{module}.Contracts.Sightings, policy: :note_seen_entries"
+        assert policy =~ "def entry_seen(%EntrySeen{"
       end
     end
 

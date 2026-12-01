@@ -22,7 +22,13 @@ defmodule Ehos.Dev.EventsApps do
 
   @applications ["events-a", "events-b", "events-c"]
   @events "tools/ehos_dev/priv/events"
-  @sightings @events <> "/sightings.ex.eex"
+  # Each subscriber's contract, and the modules that implement its aggregate and its policy:
+  # without them the inbox raises on every message and NATS delivers it again.
+  @subscriber [
+    {"contracts/sightings.ex", "sightings.ex.eex"},
+    {"sightings/sighting.ex", "sighting.ex.eex"},
+    {"sightings/note_seen_entries.ex", "note_seen_entries.ex.eex"}
+  ]
   @saved "events-apps.tar"
 
   # The template's publication of an entry, which the publisher's `changed/3` gives a business key.
@@ -179,42 +185,50 @@ defmodule Ehos.Dev.EventsApps do
   # The project is one `make/4` generated in its own directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_changed(project, name) do
-    with {:ok, path, source} <- changed(project, name, &File.read/1) do
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, source)
+    with {:ok, files} <- changed(project, name, &File.read/1) do
+      for {path, source} <- files do
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, source)
+      end
+
+      :ok
     end
   end
 
   @doc """
-  What `make/4` changes in the generated project `project` of `name`: a file's path and its new
-  source, read with `read` where the change is to a file there.
+  What `make/4` changes in the generated project `project` of `name`: each file's path and its
+  new source, read with `read` where the change is to a file there.
 
   The publisher's `entry_recorded` publication gets `idempotent_on: [:entry_id]`, so a
   subscriber's inbox knows an entry published again under a new id (FM-08). Each subscriber gets
-  a contract that subscribes to it and notes each entry it takes
-  (`tools/ehos_dev/priv/events/sightings.ex.eex`).
+  a contract that subscribes to it and notes each entry it takes, with the modules that implement
+  its aggregate and its policy (`tools/ehos_dev/priv/events/`).
   """
   @spec changed(Path.t(), String.t(), (Path.t() -> {:ok, String.t()} | {:error, term()})) ::
-          {:ok, Path.t(), String.t()} | {:error, String.t()}
+          {:ok, [{Path.t(), String.t()}]} | {:error, String.t()}
   def changed(project, "events-a", read) do
     path = Path.join(project, "lib/events_a/contracts/entries.ex")
 
     with {:ok, source} <- read_source(read, path),
          :ok <- recorded(path, source) do
-      {:ok, path, Regex.replace(@recorded, source, "\\1,\n    idempotent_on: [:entry_id]")}
+      {:ok, [{path, Regex.replace(@recorded, source, "\\1,\n    idempotent_on: [:entry_id]")}]}
     end
   end
 
-  # The template is this repository's own file, at a fixed path.
-  # sobelow_skip ["RCE.EEx"]
   def changed(project, name, _read) do
     otp = otp(name)
+    assigns = [module: Macro.camelize(otp), name: name]
 
-    source =
-      EEx.eval_file(Ehos.Dev.path(@sightings), assigns: [module: Macro.camelize(otp), name: name])
-
-    {:ok, Path.join(project, "lib/#{otp}/contracts/sightings.ex"), source}
+    {:ok,
+     for {file, template} <- @subscriber do
+       {Path.join(project, "lib/#{otp}/#{file}"), rendered(template, assigns)}
+     end}
   end
+
+  # Each template is this repository's own file, at a fixed path.
+  # sobelow_skip ["RCE.EEx"]
+  defp rendered(template, assigns),
+    do: EEx.eval_file(Ehos.Dev.path(@events <> "/" <> template), assigns: assigns)
 
   defp recorded(path, source) do
     if Regex.match?(@recorded, source) do
