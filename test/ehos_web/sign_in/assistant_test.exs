@@ -425,6 +425,18 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert get_resp_header(conn, "access-control-allow-origin") == ["http://[::1]:6274"]
     end
 
+    test "an OPTIONS that is no preflight request is answered with nothing, by no endpoint" do
+      for path <- ["/oauth/token", "/oauth/revoke", "/.well-known/openid-configuration"] do
+        conn =
+          build_conn()
+          |> put_req_header("content-type", "application/x-www-form-urlencoded")
+          |> options(path)
+
+        assert conn.status == 204, path
+        assert conn.resp_body == "", path
+      end
+    end
+
     test "are not answered at the authorization endpoint" do
       conn =
         build_conn()

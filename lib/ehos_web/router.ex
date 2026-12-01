@@ -4,7 +4,8 @@ defmodule EhosWeb.Router do
   its controller or LiveView. The console's routes and the authorization endpoint pass `:browser`,
   and each API scope a pipeline that authenticates the caller, most of them with a rate limit. The
   well-known documents, the schemas and the OAuth endpoints a client calls (`/oauth/token`,
-  `/revoke`, `/userinfo`) are public and pass no pipeline; each authenticates for itself.
+  `/revoke`, `/userinfo`) are public, and each authenticates for itself; the token, revocation and
+  discovery endpoints pass only `:loopback_cors`.
   """
   use EhosWeb, :router
 
@@ -51,7 +52,8 @@ defmodule EhosWeb.Router do
   end
 
   # D-214: the endpoints the MCP Inspector's page calls from a loopback origin, with no credentials;
-  # a preflight request is answered by the plug, before any action.
+  # a preflight request is answered by the plug, and any other OPTIONS by an action that does
+  # nothing, never by the endpoint's own.
   pipeline :loopback_cors do
     plug EhosWeb.Plugs.LoopbackCORS
   end
@@ -61,7 +63,7 @@ defmodule EhosWeb.Router do
 
     # D-64: OpenID Connect discovery, beside D-44's document.
     get "/openid-configuration", SignInController, :discovery
-    options "/openid-configuration", SignInController, :discovery
+    options "/openid-configuration", SignInController, :preflight
   end
 
   # D-64: the authorization endpoint of sign-in, in the browser's session, so that the person
@@ -85,10 +87,10 @@ defmodule EhosWeb.Router do
     pipe_through :loopback_cors
 
     post "/token", SignInController, :token
-    options "/token", SignInController, :token
+    options "/token", SignInController, :preflight
     # D-89: the terminal revokes its own sign-in (RFC 7009); D-214: an assistant its own.
     post "/revoke", SignInController, :revoke
-    options "/revoke", SignInController, :revoke
+    options "/revoke", SignInController, :preflight
   end
 
   scope "/oauth", EhosWeb do

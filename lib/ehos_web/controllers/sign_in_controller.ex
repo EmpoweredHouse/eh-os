@@ -81,6 +81,13 @@ defmodule EhosWeb.SignInController do
   end
 
   @doc """
+  `OPTIONS` at the token, revocation and discovery endpoints that is no CORS preflight request,
+  which `EhosWeb.Plugs.LoopbackCORS` answers before any action (D-214): answered with nothing.
+  """
+  @spec preflight(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def preflight(conn, _params), do: send_resp(conn, :no_content, "")
+
+  @doc """
   `POST /oauth/authorize/consent`: the person's answer on an assistant's consent page (D-214),
   `read`, `write` or `deny`, for the request that showed it, which is made again with the answer.
   """
