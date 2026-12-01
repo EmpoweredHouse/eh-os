@@ -570,6 +570,12 @@ defmodule Ehos.DomainsTest do
       assert Domains.check_due() == 1
       assert mapping(c).state == :active
       assert served(c).domains == [spec_domain(c, true, false)]
+
+      # A check that changes nothing writes nothing.
+      written = Repo.get_by!(ServedDomains, application_id: c.application.id).updated_at
+      due!(c.domain)
+      assert Domains.check_due() == 1
+      assert Repo.get_by!(ServedDomains, application_id: c.application.id).updated_at == written
     end
 
     # #2029: what the addresses EHOS shows read follows Lost, a row written before it included.
