@@ -1,7 +1,7 @@
 defmodule Ehos.ClusterEvents do
   @moduledoc """
-  Three applications made from the template, as Stage 17's closing test deploys and calls them
-  (test/cluster/events_closing_test.exs, #2016).
+  Three applications made from the template, as the closing test of events between applications
+  deploys and calls them (test/cluster/events_closing_test.exs).
 
   `load!/1` takes what `mix ehos.events.apps` made (`Ehos.Dev.EventsApps`): from the directory
   `EHOS_EVENTS_APPS` names, where CI's job "Events applications" left it, or made here into the

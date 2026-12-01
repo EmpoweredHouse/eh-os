@@ -1,7 +1,8 @@
 defmodule Ehos.Dev.EventsApps do
   @moduledoc """
-  The three applications of Stage 17's closing test (`test/cluster/events_closing_test.exs`,
-  #2016), made from the template as a developer makes one, and built into images.
+  The three applications of the closing test of events between applications
+  (`test/cluster/events_closing_test.exs`), made from the template as a developer makes one, and
+  built into images.
 
   `make/3` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
   eh-os pins (`Ehos.Dev.Ehosctl`), changes its code (`changed/3`), writes its manifest with
