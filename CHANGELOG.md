@@ -11,6 +11,14 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- A developer can sign in to EHOS from the MCP Inspector, as the built-in client `mcp-inspector`,
+  where the chart's `governance.assistants.mcpInspector` is `true`; `mix ehos.cluster deploy` sets
+  it. After the password, EHOS asks the person to allow read access, or read and change access.
+  The client gets a token for EHOS's MCP server, which does not run yet, and no credential for an
+  application or for EHOS's API. The OAuth scopes are `ehos.mcp.read` and `ehos.mcp.write`.
+  EHOS refuses write without read. `governance.assistants.signIn` sets how long such a sign-in
+  lasts: at most 7 days, and 1 day unused (#2031).
+
 - EHOS's image has a bus proxy role, and its release record and `GET /api/v1` list
   `ehos.bus/v1`, the interface that role serves an application's bus adapter.
 
