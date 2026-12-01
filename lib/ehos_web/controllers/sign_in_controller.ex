@@ -140,7 +140,6 @@ defmodule EhosWeb.SignInController do
     application = refusal == :no_role && SignIn.application_of(client_id, person(conn))
 
     conn
-    |> delete_session(:consent_for)
     |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
     |> render(:refused,
       refusal: refusal,
