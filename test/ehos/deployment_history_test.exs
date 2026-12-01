@@ -115,27 +115,33 @@ defmodule Ehos.DeploymentHistoryTest do
 
     # D-155 (#2029): a person opens the entry where it answers, which a mapped domain changes.
     @tag evidence: "D-155"
-    test "show an entry's mapped domain once it serves, and it alone once the canonical address " <>
-           "is withdrawn",
+    test "show an entry's mapped domain once it serves, and it alone once switched where the " <>
+           "canonical address does not serve",
          c do
       mock_apply_application_ok()
       mock_apply_deployment_ok()
       {:ok, _deployment} = deploy(c.admin, c.target, v2())
       canonical = "https://ledger.#{c.target.name}.#{domain()}"
+      mapped = "https://ledger.client.example"
       web = %{"entry" => "web", "name" => "ledger.client.example"}
+      ready = %{"ready" => "True"}
 
-      :ok =
-        Deployments.serve_domains(ledger().id, c.target.id, [
-          Map.merge(web, %{"switched" => false, "removing" => false})
-        ])
-
-      for {report, addresses} <- [
-            {%{"certificate" => %{"ready" => "False"}, "canonical" => "Served"}, [canonical]},
-            {%{"certificate" => %{"ready" => "True"}, "canonical" => "Served"},
-             [canonical, "https://ledger.client.example"]},
-            {%{"certificate" => %{"ready" => "True"}, "canonical" => "Withdrawn"},
-             ["https://ledger.client.example"]}
+      for {switched, report, addresses} <- [
+            {false, %{"certificate" => %{"ready" => "False"}, "canonical" => "Served"},
+             [canonical]},
+            {false, %{"certificate" => ready, "canonical" => "Served"}, [canonical, mapped]},
+            {true, %{"certificate" => ready, "canonical" => "Served"}, [canonical, mapped]},
+            {true, %{"certificate" => ready, "canonical" => "Withdrawn"}, [mapped]},
+            # A removal brings the canonical address back, not yet certified again.
+            {true, %{"certificate" => ready, "canonical" => "Issuing"}, [mapped]},
+            # The operator's report alone never hides the canonical address.
+            {false, %{"certificate" => ready, "canonical" => "Withdrawn"}, [canonical, mapped]}
           ] do
+        :ok =
+          Deployments.serve_domains(ledger().id, c.target.id, [
+            Map.merge(web, %{"switched" => switched, "removing" => false})
+          ])
+
         reported!(ledger().id, c.target.id, [Map.merge(web, report)])
 
         assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)

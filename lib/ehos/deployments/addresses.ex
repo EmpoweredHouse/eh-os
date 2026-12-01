@@ -6,7 +6,7 @@ defmodule Ehos.Deployments.Addresses do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.{Application, ManifestVersion}
   alias Ehos.Credentials
-  alias Ehos.Deployments.{Deployment, ServedDomains, Serving}
+  alias Ehos.Deployments.{Deployment, Serving}
   alias Ehos.Environments.Environment
   alias Ehos.Repo
 
@@ -17,41 +17,61 @@ defmodule Ehos.Deployments.Addresses do
   @max_host_length 253
   @max_label_length 63
 
+  # A candidate is in an ephemeral environment, where no domain is mapped (D-155): its canonical
+  # addresses, with no read of what the deployments serve.
   @spec addresses_of(Deployment.t(), Application.t(), Environment.t()) :: [String.t()]
   def addresses_of(%Deployment{} = deployment, application, environment),
-    do: addresses(deployment, application, environment)
+    do: addresses(deployment, application, environment, Serving.none())
 
   # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`; D-155: and at its
   # mapped domain, as `shown/3` says.
   @spec addresses(Deployment.t() | nil, Application.t(), Environment.t()) :: [String.t()]
   def addresses(nil, _application, _environment), do: []
 
-  def addresses(%Deployment{manifest_version: version}, application, environment) do
+  def addresses(%Deployment{} = deployment, application, environment),
+    do:
+      addresses(
+        deployment,
+        application,
+        environment,
+        Serving.served(application.id, environment.id)
+      )
+
+  defp addresses(%Deployment{manifest_version: version}, application, environment, served) do
     domain = URI.parse(Credentials.issuer()).host
-    reported = Serving.served(application.id, environment.id).reported
 
     for %{"name" => name, "public" => true} <- ManifestVersion.document(version)["serves"] || [],
         canonical = "https://" <> host(application.name, name, environment, domain),
-        address <- shown(canonical, name, reported),
+        address <- shown(canonical, name, served),
         do: address
   end
 
-  # D-155: where a person opens the entry `entry`, from what the operator last reported of its
-  # mapped domain. Once the operator has withdrawn the canonical address, the domain alone, as
-  # nothing answers at the canonical host any more; otherwise the canonical address, then the
-  # domain once its certificate is ready, so both while the workload moves to it.
-  defp shown(canonical, entry, reported) do
-    reports = Enum.filter(reported, &(&1["entry"] == entry))
-    withdrawn = for %{"canonical" => "Withdrawn"} = report <- reports, do: mapped(report)
+  # D-155: where a person opens the entry `entry`, from `served`, what `Serving.served/2` gives.
+  # The canonical address, then the mapped domain once its certificate is ready, so both while
+  # the workload moves to it. The domain alone once the governance plane has switched it and the
+  # canonical address does not serve: withdrawn, or not yet certified again while a removal
+  # brings it back. Which domains are switched is the governance plane's word, never the
+  # operator's report.
+  defp shown(canonical, entry, served) do
+    reports = for report <- served.reported, report["entry"] == entry, do: report
+    ready = for report <- reports, ready?(report), do: mapped(report)
 
-    if withdrawn == [],
-      do: [canonical | for(report <- reports, ready?(report), do: mapped(report))],
-      else: withdrawn
+    alone =
+      for report <- reports,
+          switched?(served.domains, report),
+          report["canonical"] == "Withdrawn" or
+            (report["canonical"] != "Served" and ready?(report)),
+          do: mapped(report)
+
+    if alone == [], do: [canonical | ready], else: alone
   end
 
   defp mapped(report), do: "https://" <> report["name"]
 
   defp ready?(report), do: get_in(report, ["certificate", "ready"]) == "True"
+
+  defp switched?(domains, %{"entry" => entry, "name" => name}),
+    do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "switched" => true}, &1))
 
   # D-55: as the operator's Ingress names it, from the domain the chart sets for both.
   @spec host(
@@ -77,7 +97,7 @@ defmodule Ehos.Deployments.Addresses do
     wanted = MapSet.new(pairs)
     application_ids = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environment_ids = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
-    reported = reported(application_ids, environment_ids)
+    served = Serving.served_in(application_ids, environment_ids)
 
     Repo.all(
       from d in Deployment,
@@ -91,20 +111,11 @@ defmodule Ehos.Deployments.Addresses do
     )
     |> Enum.filter(fn {pair, _names} -> MapSet.member?(wanted, pair) end)
     |> Map.new(fn {pair, {application, environment}} ->
-      shown = shown(web_address(application, environment), "web", Map.get(reported, pair, []))
+      shown =
+        shown(web_address(application, environment), "web", Map.get(served, pair, Serving.none()))
+
       {pair, hd(shown)}
     end)
-  end
-
-  # What the operator last reported of the mapped domains of those applications in those
-  # environments, by application and environment id.
-  defp reported(application_ids, environment_ids) do
-    Repo.all(
-      from s in ServedDomains,
-        where: s.application_id in ^application_ids and s.environment_id in ^environment_ids,
-        select: {{s.application_id, s.environment_id}, s.reported}
-    )
-    |> Map.new()
   end
 
   @spec bound_applications(Scope.t() | nil) :: [Ehos.Deployments.bound_application()]
