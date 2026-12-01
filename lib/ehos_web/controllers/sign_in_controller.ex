@@ -65,10 +65,44 @@ defmodule EhosWeb.SignInController do
           |> redirect(to: ~p"/people/log-in")
         end
 
+      # D-214: the person's password, typed for this request, waits beside it for their answer.
+      {:consent, consent} ->
+        conn
+        |> put_session(:consent_for, %{"query" => conn.query_string, "mark" => signed_in_for})
+        |> render(:consent,
+          client: consent.client_id,
+          write?: consent.write?,
+          person: person(conn)
+        )
+
       {:refused, refusal} ->
         refused(conn, refusal)
     end
   end
+
+  @doc """
+  `POST /oauth/authorize/consent`: the person's answer on an assistant's consent page (D-214),
+  `read`, `write` or `deny`, for the request that showed it, which is made again with the answer.
+  """
+  # The answer joins the mark of the password typed for that very request, so the authorization
+  # endpoint takes it only for that request, within the mark's minutes. Through the continue page,
+  # as a sign-in returns: the console's `form-action 'self'` refuses a redirect to the client.
+  @spec consent(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def consent(conn, %{"answer" => answer}) when answer in ~w(read write deny) do
+    case get_session(conn, :consent_for) do
+      %{"query" => query, "mark" => %{} = mark} ->
+        conn
+        |> delete_session(:consent_for)
+        |> put_session(:signed_in_for, Map.put(mark, "consent", answer))
+        |> put_status(:see_other)
+        |> redirect(to: "/oauth/authorize/continue?" <> query)
+
+      _none ->
+        refused(conn, :no_consent)
+    end
+  end
+
+  def consent(conn, _params), do: refused(conn, :no_consent)
 
   # The mark, for this very request only: one made for another request's query counts for none.
   # Only a request of the client it names spends it, so a workload's pages signing in meanwhile in
@@ -95,6 +129,7 @@ defmodule EhosWeb.SignInController do
     application = refusal == :no_role && SignIn.application_of(client_id, person(conn))
 
     conn
+    |> delete_session(:consent_for)
     |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
     |> render(:refused,
       refusal: refusal,

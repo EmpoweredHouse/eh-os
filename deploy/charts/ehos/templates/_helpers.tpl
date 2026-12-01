@@ -268,6 +268,36 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- end -}}
 
 {{/*
+D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
+`governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
+and at most `absolute`. Refused here as the governance plane refuses them at start
+(Ehos.SignIn.Client.assistant_limits/2). Missing, they are 7 days and 1 day.
+*/ -}}
+{{- define "ehos.assistantSignInLimits" -}}
+{{- $given := ((.Values.governance.assistants | default dict).signIn) | default dict -}}
+{{- $seconds := dict -}}
+{{- range $key, $default := dict "absolute" "7d" "idle" "1d" -}}
+{{- $value := ternary (toString (index $given $key)) $default (hasKey $given $key) -}}
+{{- if not (regexMatch "^[1-9][0-9]{0,3}[hd]$" $value) -}}
+{{- fail (printf "governance.assistants.signIn.%s must be a whole number of hours or days, such as 12h or 1d, not %q (D-214)" $key $value) -}}
+{{- end -}}
+{{- $number := int64 (trimSuffix "h" (trimSuffix "d" $value)) -}}
+{{- $unit := ternary 86400 3600 (hasSuffix "d" $value) -}}
+{{- $_ := set $seconds $key (mul $number $unit) -}}
+{{- end -}}
+{{- if gt (int64 $seconds.absolute) 604800 -}}
+{{- fail "governance.assistants.signIn.absolute must be at most 7d (D-214)" -}}
+{{- end -}}
+{{- if gt (int64 $seconds.idle) 86400 -}}
+{{- fail "governance.assistants.signIn.idle must be at most 1d (D-214)" -}}
+{{- end -}}
+{{- if gt (int64 $seconds.idle) (int64 $seconds.absolute) -}}
+{{- fail "governance.assistants.signIn.idle must be at most governance.assistants.signIn.absolute (D-214)" -}}
+{{- end -}}
+{{- toJson $seconds -}}
+{{- end -}}
+
+{{/*
 D-116: the longest a person's database session lasts, in seconds: a whole number of hours, from 1h
 to 8h. A chart before it has no dataAccess, so it is 8h.
 */}}

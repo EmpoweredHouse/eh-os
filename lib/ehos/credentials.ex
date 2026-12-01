@@ -6,7 +6,8 @@ defmodule Ehos.Credentials do
   `Ehos.Credentials.Keys`, whose RFC 7638 thumbprint is its `kid`. Its claims:
 
   - `iss`, EHOS's public URL, and `sub`, the principal's id;
-  - `aud`, exactly one: `<application>/<environment>`, or `ehos` for a call to EHOS's own API;
+  - `aud`, exactly one: `<application>/<environment>`, `ehos` for a call to EHOS's own API, or
+    the `mcp` role's address, `https://mcp.<host>/`, for an assistant token (D-214);
   - `iat`, `exp` ten minutes later, and `jti`;
   - `cap`, the capabilities that the roles bound to `sub` grant for `aud`, sorted. An `ehos`
     credential only proves who is calling: EHOS authorizes each call against its database,
@@ -14,13 +15,15 @@ defmodule Ehos.Credentials do
   - through sign-in only, `client_id`, the client it was issued to, and `scope`, the scopes the
     sign-in was granted. `scope` says what userinfo may answer of the person, and grants
     nothing: what a caller may do is `cap`, never `scope`.
+  - through an assistant's sign-in only, the assistant token: the `mcp` role's audience, an empty
+    `cap`, `client_id` and `scope`, the scopes the person consented to (D-214).
   - through a person's exchange only, `act`, `{"sub": <workload>}`, the workload that
     presented the person's credential (RFC 8693 §4.1), and `client_id`, its client. It lives a
     minute at most, never past the credential exchanged, and EHOS's API admits it only on the
     routes that grant a role under a rule.
 
   It issues for the signed-in person (`issue/2`), for a person through a sign-in client
-  (`issue_for_client/4`), for a workload (`issue_for_workload/2`), for a deployment identity
+  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/3`), for a workload (`issue_for_workload/2`), for a deployment identity
   (`issue_for_deployment_identity/5`) and for a person through a workload (`issue_for_grant/4`);
   an agent holds no credential. `issue/2`, `issue_for_client/4` and `issue_for_workload/2` record
   their decision in the audit record; the exchanges that call `issue_for_deployment_identity/5` and
@@ -104,6 +107,17 @@ defmodule Ehos.Credentials do
   @doc "The audience of a credential for EHOS's own API (D-33)."
   @spec ehos_audience() :: String.t()
   def ehos_audience, do: @ehos
+
+  @doc """
+  The audience of an assistant token (D-214): the `mcp` role's address, `https://mcp.<host>/`, on
+  the console's host, as the data gateway answers at `data.<host>` (D-179). No application and no
+  route of EHOS's API accepts it.
+  """
+  @spec assistant_audience() :: String.t()
+  def assistant_audience do
+    %URI{host: host} = URI.parse(issuer())
+    "https://mcp.#{host}/"
+  end
 
   @doc "How long a credential lives, in seconds: ten minutes (D-33)."
   @spec lifetime_seconds() :: pos_integer()
@@ -368,6 +382,29 @@ defmodule Ehos.Credentials do
           "client_id" => client_id,
           "scope" => Enum.join(scopes, " ")
         })
+      end
+    end)
+  end
+
+  @doc """
+  Issues an assistant token through an assistant's sign-in (D-214): D-33's format, ten minutes,
+  for `assistant_audience/0`, its subject `person`, an empty `cap`, `client_id`, the assistant's
+  client, and `scope`, the scopes the person consented to. It carries no authority: the role's
+  exchange decides what the person holds. Recorded as `issue_for_client/4` records its credential.
+
+  Called inside a transaction, as `issue_for_client/4` is: decide first, under
+  `Ehos.Authority.lock_bindings(:shared)`, that the person may sign the assistant in.
+  """
+  @spec issue_for_assistant(Person.t(), String.t(), [String.t()]) ::
+          {:ok, issued()} | {:error, refusal()}
+  def issue_for_assistant(%Person{} = person, client_id, scopes) do
+    scope = Scope.api(person)
+    claims = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
+
+    Audit.decide(scope, "credential.issue", [details: claims], fn ->
+      with {:ok, person} <- signed_in(scope) do
+        issued = sign(person, assistant_audience(), [], claims)
+        {:ok, issued, subject_id: person.id, details: details(issued)}
       end
     end)
   end

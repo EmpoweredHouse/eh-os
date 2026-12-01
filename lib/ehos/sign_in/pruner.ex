@@ -4,7 +4,8 @@ defmodule Ehos.SignIn.Pruner do
   (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes
   (`Ehos.SignIn.CodeStore.prune/0`), expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`)
   and used client assertions that expired (`Ehos.SignIn.Token.prune_client_assertions/0`), and
-  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`), a minute
+  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`), and ends the
+  sign-ins of a built-in client the installation turned off (`Ehos.SignIn.end_turned_off_clients/0`), a minute
   or less after the node starts and then `interval` milliseconds after each pass. Each table then
   holds what it must keep and about one interval more, whether or not anyone signs in.
   The first pass comes soon, at a random moment, so nodes that restart more often than the
@@ -81,7 +82,8 @@ defmodule Ehos.SignIn.Pruner do
       {"sign-in codes", &CodeStore.prune/0},
       {"refresh tokens", &RefreshStore.prune/0},
       {"client assertions", &Token.prune_client_assertions/0},
-      {"mail idempotency keys", &IdempotencyKeys.prune/0}
+      {"mail idempotency keys", &IdempotencyKeys.prune/0},
+      {"sign-ins of clients turned off", &SignIn.end_turned_off_clients/0}
     ]
 
   defp schedule(opts) do

@@ -10,20 +10,20 @@ defmodule Ehos.SignIn.ClientTest do
   test "the terminal's sign-in lives seven days, three unused; a page's twelve hours, one unused" do
     assert Client.limits(Client.terminal()) == %{absolute: 7 * 86_400, idle: 3 * 86_400}
 
-    assert Client.from_env!(%{}) == [workload_limits: %{absolute: 12 * 3600, idle: 3600}]
+    assert Client.from_env!(%{})[:workload_limits] == %{absolute: 12 * 3600, idle: 3600}
   end
 
   describe "a workload's limits as the chart gives them (D-113)" do
     @describetag evidence: "D-113"
 
     test "are read from the environment, both or neither, and refused otherwise" do
-      assert Client.from_env!(%{"OTHER" => "x"}) ==
-               [workload_limits: %{absolute: 43_200, idle: 3_600}]
+      assert Client.from_env!(%{"OTHER" => "x"})[:workload_limits] ==
+               %{absolute: 43_200, idle: 3_600}
 
       assert Client.from_env!(%{
                "EHOS_SIGN_IN_ABSOLUTE" => "43200",
                "EHOS_SIGN_IN_IDLE" => "3600"
-             }) == [workload_limits: %{absolute: 43_200, idle: 3_600}]
+             })[:workload_limits] == %{absolute: 43_200, idle: 3_600}
 
       for env <- [%{"EHOS_SIGN_IN_ABSOLUTE" => "43200"}, %{"EHOS_SIGN_IN_IDLE" => "3600"}] do
         assert_raise ArgumentError, ~r/set together or not at all/, fn ->
@@ -61,6 +61,76 @@ defmodule Ehos.SignIn.ClientTest do
         refute reason =~ inspect(absolute)
         refute reason =~ inspect(idle)
       end
+    end
+  end
+
+  describe "an assistant's limits and its built-in client (D-214)" do
+    @describetag evidence: "D-214"
+
+    import Hammox
+
+    setup do
+      stub(Ehos.SignIn.SettingsMock, :assistant_limits, fn ->
+        %{absolute: 604_800, idle: 86_400}
+      end)
+
+      :ok
+    end
+
+    test "an assistant's sign-in lives seven days, one unused; mcp-inspector's a day" do
+      assert Client.limits(:assistant) == %{absolute: 7 * 86_400, idle: 86_400}
+      assert Client.limits(Client.inspector()) == %{absolute: 86_400, idle: 86_400}
+    end
+
+    test "mcp-inspector's lasts no longer than the installation's for every assistant" do
+      stub(Ehos.SignIn.SettingsMock, :assistant_limits, fn -> %{absolute: 3_600, idle: 600} end)
+
+      assert Client.limits(Client.inspector()) == %{absolute: 3_600, idle: 600}
+    end
+
+    test "are read from the environment, both or neither, and at most seven days and one day" do
+      assert Client.from_env!(%{})[:assistant_limits] == %{absolute: 604_800, idle: 86_400}
+
+      assert Client.from_env!(%{
+               "EHOS_ASSISTANT_SIGN_IN_ABSOLUTE" => "259200",
+               "EHOS_ASSISTANT_SIGN_IN_IDLE" => "3600"
+             })[:assistant_limits] == %{absolute: 259_200, idle: 3_600}
+
+      assert_raise ArgumentError, ~r/set together or not at all/, fn ->
+        Client.from_env!(%{"EHOS_ASSISTANT_SIGN_IN_IDLE" => "3600"})
+      end
+
+      assert_raise ArgumentError,
+                   "EHOS_ASSISTANT_SIGN_IN_ABSOLUTE, EHOS_ASSISTANT_SIGN_IN_IDLE: the idle limit must be whole seconds from 60 to 86400",
+                   fn ->
+                     Client.from_env!(%{
+                       "EHOS_ASSISTANT_SIGN_IN_ABSOLUTE" => "604800",
+                       "EHOS_ASSISTANT_SIGN_IN_IDLE" => "172800"
+                     })
+                   end
+    end
+
+    test "mcp-inspector is off unless the environment says true" do
+      assert Client.from_env!(%{})[:mcp_inspector] == false
+      assert Client.from_env!(%{"EHOS_MCP_INSPECTOR" => "false"})[:mcp_inspector] == false
+      assert Client.from_env!(%{"EHOS_MCP_INSPECTOR" => "true"})[:mcp_inspector] == true
+
+      assert_raise ArgumentError, "EHOS_MCP_INSPECTOR is true or false", fn ->
+        Client.from_env!(%{"EHOS_MCP_INSPECTOR" => "yes"})
+      end
+    end
+
+    test "mcp-inspector is public, returns to /oauth/callback on a loopback port, and is no terminal" do
+      inspector = Client.inspector()
+
+      assert Client.assistant?(inspector) and Client.public?(inspector)
+      refute Client.terminal?(inspector)
+      assert inspector.jwks == %{"keys" => []} and inspector.resources == %{}
+
+      assert Client.loopback_redirect?(inspector, "http://127.0.0.1:6274/oauth/callback")
+      assert Client.loopback_redirect?(inspector, "http://[::1]:6276/oauth/callback")
+      refute Client.loopback_redirect?(inspector, "http://127.0.0.1:6274/callback")
+      refute Client.loopback_redirect?(Client.terminal(), "http://127.0.0.1:6274/oauth/callback")
     end
   end
 

@@ -48,8 +48,20 @@ defmodule EhosWeb.Router do
   scope "/.well-known", EhosWeb do
     get "/jwks.json", JWKSController, :show
     get "/ehos-issuer", IssuerController, :show
+  end
+
+  # D-214: the endpoints the MCP Inspector's page calls from a loopback origin, with no credentials;
+  # a preflight request is answered by the plug, before any action.
+  pipeline :loopback_cors do
+    plug EhosWeb.Plugs.LoopbackCORS
+  end
+
+  scope "/.well-known", EhosWeb do
+    pipe_through :loopback_cors
+
     # D-64: OpenID Connect discovery, beside D-44's document.
     get "/openid-configuration", SignInController, :discovery
+    options "/openid-configuration", SignInController, :discovery
   end
 
   # D-64: the authorization endpoint of sign-in, in the browser's session, so that the person
@@ -60,6 +72,8 @@ defmodule EhosWeb.Router do
 
     get "/authorize", SignInController, :authorize
     get "/authorize/continue", SignInController, :continue
+    # D-214: the person's answer on an assistant's consent page, with its CSRF token.
+    post "/authorize/consent", SignInController, :consent
     get "/end_session", SignInController, :end_session
     post "/end_session", SignInController, :confirm_end_session
     get "/end_session/done", SignInController, :signed_out
@@ -68,9 +82,16 @@ defmodule EhosWeb.Router do
   # D-64: the endpoints a client calls itself, with no session and no CSRF token; the token
   # endpoint authenticates it by its assertion, userinfo by the credential it presents.
   scope "/oauth", EhosWeb do
+    pipe_through :loopback_cors
+
     post "/token", SignInController, :token
-    # D-89: the terminal revokes its own sign-in (RFC 7009).
+    options "/token", SignInController, :token
+    # D-89: the terminal revokes its own sign-in (RFC 7009); D-214: an assistant its own.
     post "/revoke", SignInController, :revoke
+    options "/revoke", SignInController, :revoke
+  end
+
+  scope "/oauth", EhosWeb do
     get "/userinfo", SignInController, :userinfo
 
     # A form's body may carry the token (RFC 6750 §2.2); an action of its own, so no GET reaches it.

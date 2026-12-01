@@ -44,7 +44,7 @@ defmodule Ehos.SignIn.RefreshStore do
   @doc """
   Removes the rows of tokens that expired longer ago than their client's absolute limit: the
   installation's for a workload's pages (twelve hours unless it sets another, D-66, D-113), seven
-  days for the terminal's (D-89).
+  days for the terminal's (D-89), the installation's for an assistant's (D-214).
   """
   @spec prune() :: :ok
   def prune do
@@ -52,16 +52,21 @@ defmodule Ehos.SignIn.RefreshStore do
     # holds are left for the next prune, so the two never wait on each other. Each client's rows
     # by its own limit, which may be the longer of the two (D-113).
     workload_kept = now() - Client.limits(:workload).absolute
-    terminal_kept = now() - Client.limits(:terminal).absolute
-    terminal = Client.terminal_id()
+
+    # D-214: the built-in clients' rows, the terminal's and `mcp-inspector`'s, by the longer limit.
+    terminal_kept =
+      now() - max(Client.limits(:terminal).absolute, Client.limits(:assistant).absolute)
+
+    terminal = [Client.terminal_id(), Client.inspector_id()]
 
     _deleted =
       Prune.delete_before(RefreshToken, :expires_at, max(workload_kept, terminal_kept),
         where:
           dynamic(
             [t],
-            (fragment("?->>'client_id' = ?", t.data, ^terminal) and t.expires_at < ^terminal_kept) or
-              (fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^terminal) and
+            (fragment("?->>'client_id' = ANY(?)", t.data, ^terminal) and
+               t.expires_at < ^terminal_kept) or
+              (not fragment("coalesce(?->>'client_id' = ANY(?), false)", t.data, ^terminal) and
                  t.expires_at < ^workload_kept)
           )
       )

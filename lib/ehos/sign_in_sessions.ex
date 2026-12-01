@@ -72,6 +72,24 @@ defmodule Ehos.SignInSessions do
   end
 
   @doc """
+  Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
+  its codes not yet exchanged are cut off first (`cut_off_codes/1`), then each refresh family is
+  revoked, each in a transaction of its own.
+  """
+  @spec end_client(String.t()) :: :ok
+  def end_client(client_id) do
+    _cut_off = cut_off_codes(client_id: client_id)
+
+    Repo.all(
+      from t in RefreshToken,
+        where: fragment("?->>'client_id'", t.data) == ^client_id,
+        distinct: true,
+        select: t.family_id
+    )
+    |> Enum.each(&(:ok = revoke_family(&1)))
+  end
+
+  @doc """
   Cuts off the codes `criteria` select, in one transaction: a live code is deleted, and a claimed
   code, whose redemption has not finished, is flagged revoked, so attesto revokes the refresh
   family that redemption issues. A code whose redemption finished is left: ending its sign-in
