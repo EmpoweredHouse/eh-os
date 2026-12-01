@@ -16,7 +16,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
   alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{ClientsMock, SettingsMock}
+  alias Ehos.SignIn.{ClientsMock, PersonExchange, SettingsMock}
   alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-214"
@@ -225,6 +225,15 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
         assert html_response(conn, 400) =~ "does not return to its application", redirect
       end
+    end
+
+    test "a sign-in begun drops an assistant's consent still asked", %{grace: grace} do
+      shown = grace |> signed_in_for_inspector() |> authorize()
+      assert get_session(shown, :consent_for)
+
+      sent = shown |> recycle() |> authorize(%{"state" => "another-state"})
+      assert redirected_to(sent) == ~p"/people/log-in"
+      refute get_session(sent, :consent_for)
     end
 
     test "a person signed in to the console enters their password again", %{grace: grace} do
@@ -450,14 +459,16 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       %{"access_token" => assistant_token} = signed_in(grace, "write")
 
-      assert %{"error" => "unauthorized_client"} =
-               token(%{
-                 "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
-                 "client_id" => "mcp-inspector",
-                 "subject_token" => assistant_token,
-                 "subject_token_type" => Ehos.SignIn.PersonExchange.subject_token_type()
-               })
-               |> json_response(400)
+      assert token(%{
+               "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
+               "client_id" => "mcp-inspector",
+               "subject_token" => assistant_token,
+               "subject_token_type" => PersonExchange.subject_token_type()
+             })
+             |> json_response(400) == %{
+               "error" => "unauthorized_client",
+               "error_description" => "this client is no application's"
+             }
     end
 
     test "it revokes its own sign-in", %{grace: grace} do
