@@ -55,7 +55,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 0 · The decision and this plan | ☑ | D-214 in [#2011](https://github.com/EmpoweredHouse/eh-os/pull/2011); this plan |
 | 1 · A contract opens capabilities to assistants | ☐ | |
 | 2 · EHOS takes the assistant document with a deployment | ☐ | |
-| 3 · attesto moves to the newest 2.x | ◐ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017) |
+| 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
 | 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☐ | |
 | 5 · The exchange and the person's view on the internal listener | ☐ | |
 | 6 · The `mcp` role answers reads | ☐ | |
@@ -66,9 +66,9 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 11 · A promotion's review lists what an assistant gains | ☐ | |
 | 12 · The threat model and the closing test | ☐ | |
 
-**Current:** step 3 is in progress: attesto 2.32.0, under
-[#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017). **Next:** step 1, in ehos_contract,
-which can run beside step 3. Its issue is not open yet.
+**Current:** step 3 is done: EHOS runs on attesto 2.32.0
+([#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019)). **Next:** step 1, in ehos_contract,
+and step 4, in eh-os, which needs only step 3. Neither issue is open yet.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
