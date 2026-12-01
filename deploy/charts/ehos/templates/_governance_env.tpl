@@ -134,7 +134,9 @@ only the server decides promotions. */}}
   value: {{ $assistants.absolute | int64 | quote }}
 - name: EHOS_ASSISTANT_SIGN_IN_IDLE
   value: {{ $assistants.idle | int64 | quote }}
-{{- $inspector := (.Values.governance.assistants | default dict).mcpInspector | default false }}
+{{- $assistantValues := .Values.governance.assistants | default dict }}
+{{- $inspector := false }}
+{{- if hasKey $assistantValues "mcpInspector" }}{{ $inspector = $assistantValues.mcpInspector }}{{ end }}
 {{- if not (kindIs "bool" $inspector) }}
 {{- fail (printf "governance.assistants.mcpInspector must be true or false, not %v (D-214)" $inspector) }}
 {{- end }}

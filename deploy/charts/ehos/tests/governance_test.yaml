@@ -263,6 +263,13 @@ tests:
       - failedTemplate:
           errorPattern: "governance.assistants.mcpInspector must be true or false"
 
+  - it: refuses an empty or zero mcpInspector rather than read it as false (D-214)
+    set:
+      governance.assistants.mcpInspector: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.mcpInspector must be true or false"
+
   - it: refuses an ephemeral setting that is not a whole number from 1
     set:
       environments.ephemeral.perApplication: 0
