@@ -77,10 +77,14 @@ defmodule Ehos.SignInSessionsTest do
   # The table keeps a redeemed code while its refresh family lives, so a password change's cut-off
   # must not read it whole. ANALYZE writes the table's size in place, so it outlives the sandbox's
   # rollback, and on an empty table every plan is a sequential scan.
-  test "a cut-off of a person's sign-ins at a client finds their codes by the subject's index" do
+  test "a cut-off of a person's sign-ins, or of sessions, finds their codes by an index" do
     rows =
       for n <- 1..20_000 do
-        grant = %{"client_id" => "ledger/production", "subject" => "person-#{n}"}
+        grant = %{
+          "client_id" => "ledger/production",
+          "subject" => "person-#{n}",
+          "claims" => %{"sid" => "session-#{n}"}
+        }
 
         %{
           code_hash: "plan-#{System.unique_integer([:positive])}",
@@ -93,18 +97,24 @@ defmodule Ehos.SignInSessionsTest do
     for chunk <- Enum.chunk_every(rows, 5_000), do: Repo.insert_all(Code, chunk)
     Repo.query!("ANALYZE sign_in_codes")
 
-    {delete, flag} =
-      SignInSessions.cut_off_queries(subject: "person-1", client_id: "ledger/production")
-
-    for {kind, query} <- [delete_all: delete, update_all: flag] do
+    for {criteria, index} <- [
+          {[subject: "person-1", client_id: "ledger/production"], "sign_in_codes_subject_index"},
+          {[sids: ["session-1", "session-2"]], "sign_in_codes_sid_index"}
+        ],
+        {delete, flag} = SignInSessions.cut_off_queries(criteria),
+        {kind, query} <- [delete_all: delete, update_all: flag] do
       {sql, params} = Repo.to_sql(kind, query)
 
       plan =
         Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
         |> Enum.map_join("\n", &hd/1)
 
-      assert plan =~ "sign_in_codes_subject_index"
+      assert plan =~ index
       refute plan =~ "Seq Scan"
     end
+  end
+
+  test "a cut-off that names no criterion builds no query, so it cannot reach every code" do
+    assert_raise FunctionClauseError, fn -> SignInSessions.cut_off_queries([]) end
   end
 end

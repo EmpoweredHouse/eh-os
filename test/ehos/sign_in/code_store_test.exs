@@ -147,15 +147,27 @@ defmodule Ehos.SignIn.CodeStoreTest do
     hash = Secret.hash(code)
     :ok = CodeStore.claim(hash)
 
-    assert CodeStore.prune() == :ok
-    assert Repo.get(Code, hash)
+    for claimed <- [0, 299] do
+      claimed_at(hash, System.os_time(:second) - claimed)
+      assert CodeStore.prune() == :ok
+      assert Repo.get(Code, hash)
+    end
 
-    Repo.update_all(from(c in Code, where: c.code_hash == ^hash),
-      set: [claimed_at: System.os_time(:second) - 301]
-    )
-
+    claimed_at(hash, System.os_time(:second) - 301)
     assert CodeStore.prune() == :ok
     refute Repo.get(Code, hash)
+  end
+
+  test "a cut-off that names a session claim of its own but no session is EHOS's to take" do
+    code = issue()
+    {:ok, %{data: %{subject: subject}}} = CodeStore.read(Secret.hash(code))
+
+    assert CodeStore.delete_unclaimed(subject: subject, sid_claim: "session") == {:ok, 1}
+    assert CodeStore.read(Secret.hash(code)) == :error
+
+    assert_raise ArgumentError, fn ->
+      CodeStore.delete_unclaimed(sid: "a-session", sid_claim: "session")
+    end
   end
 
   defp issue(opts \\ []) do
@@ -178,6 +190,9 @@ defmodule Ehos.SignIn.CodeStoreTest do
 
     code
   end
+
+  defp claimed_at(hash, at),
+    do: Repo.update_all(from(c in Code, where: c.code_hash == ^hash), set: [claimed_at: at])
 
   defp redeem(code, verifier \\ @verifier) do
     AuthorizationCode.redeem(CodeStore, code, %{

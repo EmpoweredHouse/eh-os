@@ -98,8 +98,9 @@ defmodule Ehos.SignInSessions do
   @doc false
   # The two statements of cut_off_codes/1, apart so a test can read their plans.
   @spec cut_off_queries(keyword()) :: {Ecto.Query.t(), Ecto.Query.t()}
-  def cut_off_queries(criteria) do
+  def cut_off_queries([_ | _] = criteria) do
     matching = Enum.reduce(criteria, dynamic(true), &matching/2)
+
     {from(c in Code, where: not is_nil(c.data), where: ^matching),
      from(c in claimed_codes(matching), update: [set: [revoked: true]])}
   end

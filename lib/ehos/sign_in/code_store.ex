@@ -153,7 +153,9 @@ defmodule Ehos.SignIn.CodeStore do
      |> SignInSessions.cut_off_codes()}
   end
 
-  # attesto's contract suite sends a map, and expects the refusal Attesto.RevocationCriteria gives.
+  # attesto's contract suite sends a map and expects an ArgumentError. Without this clause,
+  # Elixir's type checker reads Attesto.RevocationCriteria.new!/1 as taking lists alone and
+  # refuses that call when the suite compiles.
   def delete_unclaimed(_criteria),
     do: raise(ArgumentError, "revocation criteria must be a keyword list")
 
@@ -238,7 +240,7 @@ defmodule Ehos.SignIn.CodeStore do
 
   # Attesto.RevocationCriteria, as Ehos.SignInSessions.cut_off_codes/1 takes them. EHOS's grants
   # name their session under `sid`, the one claim an index of `sign_in_codes` reads.
-  defp cut_off_criteria(%{sid_claim: claim}) when claim != "sid",
+  defp cut_off_criteria(%{sid: sid, sid_claim: claim}) when is_binary(sid) and claim != "sid",
     do: raise(ArgumentError, "EHOS's grants name their session under sid alone")
 
   defp cut_off_criteria(%{subject: subject, client_id: client_id, sid: sid}) do
