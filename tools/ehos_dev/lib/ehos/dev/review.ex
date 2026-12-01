@@ -119,7 +119,8 @@ defmodule Ehos.Dev.Review do
   outside any git repository is refused, as for `record/1`.
 
   Returns `{:ok, notes}`, a note for each marketplace the machine holds at a later tag than the
-  pin, or `{:error, message}` with the commands that move the machine.
+  pin and for each plugin it enables that has no enabled install for the checkout or for the
+  user, or `{:error, message}` with the commands that move the machine.
 
   Same options as `record/1`.
   """
