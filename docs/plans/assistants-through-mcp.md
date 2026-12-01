@@ -96,7 +96,11 @@ The step that builds each records it again on its issue.
 
 ## Current state
 
-Nothing of D-214 is built. The code it changes:
+In ehos_contract, step 1 is merged and not released
+([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)); in eh-os, step 3
+moved attesto. ehos_contract's bundle does not carry the assistant document yet. Nothing else of
+D-214 is built, and nothing in eh-os reads an assistant document.
+The code the other steps change:
 
 - **Roles.** `lib/ehos/role.ex` names six roles; `lib/ehos/application.ex` starts each role's
   children; `config/runtime.exs` reads `EHOS_ROLE`. The model of a role with pods of its own in
@@ -110,7 +114,7 @@ Nothing of D-214 is built. The code it changes:
   `email` and `profile` and no consent page. `lib/ehos/sign_in/clients.ex` resolves `<app>/<env>`
   and the built-in `ehosctl`. The token endpoint is `lib/ehos/sign_in/token.ex`; refresh tokens
   are in `lib/ehos/sign_in/refresh_store.ex`; a person's sign-ins are listed and ended in
-  `lib/ehos/sign_in/terminals.ex`. attesto is pinned at 2.19.0 in `mix.exs`.
+  `lib/ehos/sign_in/terminals.ex`. attesto is pinned at 2.32.0 in `mix.exs`.
 - **Exchanges.** D-110's is `lib/ehos/deployment_identities/exchange.ex`; D-112's is
   `lib/ehos/sign_in/person_exchange.ex`. `lib/ehos/credentials.ex` mints every credential, with
   one audience, `<app>/<env>` or `ehos`.

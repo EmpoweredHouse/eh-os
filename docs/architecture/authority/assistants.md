@@ -2,7 +2,7 @@
 
 <!-- generated: concept assistants -->
 
-**Maturity:** [Decided](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
 
@@ -81,8 +81,19 @@ change that.
 
 ## What runs today
 
-Nothing of this is built. No MCP server runs, EHOS lists no assistant client, and the application
-template writes no assistant document.
+Only the part where an application says what it opens is built:
+
+- In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
+  default for its contracts
+  ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
+- The engine writes the assistant document from what the contracts and their domains say.
+- Nothing reads that document yet, so what a contract opens or hides restricts no caller.
+- No MCP server runs.
+- The installation lists no assistant, and EHOS takes no assistant document with a deployment.
+- The application template's pipeline writes no assistant document.
+
+Whether a release of ehos_contract carries this part is in the plan's
+[current state](../../plans/assistants-through-mcp.md#current-state).
 
 ## Where the detail is
 
