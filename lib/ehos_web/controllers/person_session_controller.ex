@@ -267,7 +267,7 @@ defmodule EhosWeb.PersonSessionController do
 
     # D-214: the MCP Inspector's too, a program on this computer as the terminal is.
     conn =
-      if pending && pending.client_id in [Client.terminal_id(), Client.inspector_id()],
+      if pending && pending.client_id in Client.loopback_ids(),
         do:
           conn
           |> delete_session(:person_return_to)

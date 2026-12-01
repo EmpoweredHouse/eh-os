@@ -87,12 +87,12 @@ defmodule EhosWeb.PersonLive.Login do
         <.notice :if={@terminal_port} id="terminal-sign-in" class="flex gap-3">
           <.icon name="hero-command-line" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
-            <p :if={@program == "ehosctl"}>
+            <p :if={terminal?(@program)}>
               A terminal on this computer asks to sign in as you with <code>ehosctl</code>. It
               listens on port {@terminal_port}. If you did not run <code>ehosctl login</code>, close
               this page.
             </p>
-            <p :if={@program != "ehosctl"} id="inspector-sign-in">
+            <p :if={!terminal?(@program)} id="inspector-sign-in">
               A program on this computer asks to sign in as you with <code>{@program}</code>, the
               client of the MCP Inspector. It listens on port {@terminal_port}. If you did not start
               the MCP Inspector, close this page.
@@ -274,12 +274,18 @@ defmodule EhosWeb.PersonLive.Login do
 
   defp terminal_port(_client_id, _return_to), do: nil
 
-  defp loopback_client("ehosctl"), do: {:ok, Client.terminal()}
-  defp loopback_client("mcp-inspector"), do: {:ok, Client.inspector()}
-  defp loopback_client(_client_id), do: :error
+  defp loopback_client(client_id) do
+    cond do
+      client_id == Client.terminal_id() -> {:ok, Client.terminal()}
+      client_id == Client.inspector_id() -> {:ok, Client.inspector()}
+      true -> :error
+    end
+  end
 
-  defp program_name("ehosctl"), do: "the terminal"
-  defp program_name(_inspector), do: "the MCP Inspector"
+  defp terminal?(client_id), do: client_id == Client.terminal_id()
+
+  defp program_name(client_id),
+    do: if(terminal?(client_id), do: "the terminal", else: "the MCP Inspector")
 
   # The application a sign-in is in progress for, from its client. It is not looked up again: the
   # authorization endpoint found it, and decides the request again once the person has signed in,

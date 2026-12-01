@@ -136,6 +136,13 @@ defmodule Ehos.SignIn.Client do
     }
   end
 
+  @doc """
+  The ids of the built-in clients that sign in from a program on the person's computer: the
+  terminal's (D-89) and `mcp-inspector` (D-214).
+  """
+  @spec loopback_ids() :: [String.t()]
+  def loopback_ids, do: Ehos.SignInSessions.loopback_client_ids()
+
   @doc "Whether `client` is an AI assistant's (D-214)."
   @spec assistant?(t()) :: boolean()
   def assistant?(%__MODULE__{kind: kind}), do: kind == :assistant

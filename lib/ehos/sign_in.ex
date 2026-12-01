@@ -779,7 +779,7 @@ defmodule Ehos.SignIn do
           client,
           request,
           {granted, requested, sid},
-          consented(asked, signed_in_for["consent"])
+          {asked, consented(asked, signed_in_for["consent"])}
         )
     end
   end
@@ -804,15 +804,13 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp answered(_scope, client, request, _grant, nil) do
-    {:ok, asked} = assistant_scopes(request.scope)
-    {:consent, %{client_id: client.client_id, write?: @mcp_write in asked}}
-  end
+  defp answered(_scope, client, _request, _grant, {asked, nil}),
+    do: {:consent, %{client_id: client.client_id, write?: @mcp_write in asked}}
 
-  defp answered(_scope, _client, request, _grant, []),
+  defp answered(_scope, _client, request, _grant, {_asked, []}),
     do: refuse(request, "access_denied", "the person did not consent")
 
-  defp answered(scope, client, request, {granted, requested, sid}, scopes) do
+  defp answered(scope, client, request, {granted, requested, sid}, {_asked, scopes}) do
     issue_code(
       scope,
       signed_in(scope),

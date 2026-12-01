@@ -57,7 +57,7 @@ defmodule Ehos.SignIn.RefreshStore do
     terminal_kept =
       now() - max(Client.limits(:terminal).absolute, Client.limits(:assistant).absolute)
 
-    terminal = [Client.terminal_id(), Client.inspector_id()]
+    terminal = Client.loopback_ids()
 
     _deleted =
       Prune.delete_before(RefreshToken, :expires_at, max(workload_kept, terminal_kept),
