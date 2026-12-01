@@ -205,12 +205,13 @@ defmodule EhosWeb.PeopleLive do
           >
             Send invitation again
           </.button>
-          <%!-- D-89: a person's terminals signed out, without disabling them. --%>
+          <%!-- D-89: a person's terminals signed out, without disabling them; D-214: and their
+          sign-ins to the MCP Inspector. --%>
           <.button
             id={"sign-out-terminals-#{@person.id}"}
             phx-click="sign_out_terminals"
             phx-value-id={@person.id}
-            data-confirm={"Sign out all terminals of #{@person.email}? Their commands stop within 10 minutes. They can sign in again."}
+            data-confirm={"Sign out all terminals of #{@person.email}? Their commands, and their sign-ins to the MCP Inspector, stop within 10 minutes. They can sign in again."}
           >
             Sign out terminals
           </.button>
