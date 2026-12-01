@@ -164,7 +164,7 @@ defmodule Ehos.SignIn.Token do
   @terminal_renewal_limit 60
 
   # D-214: an assistant's sign-in, as the terminal's.
-  defp terminal_within_rate(%Client{kind: kind} = client, %{"refresh_token" => presented})
+  defp public_within_rate(%Client{kind: kind} = client, %{"refresh_token" => presented})
        when kind in [:terminal, :assistant] and is_binary(presented) do
     case RefreshStore.get(Secret.hash(presented)) do
       {:ok, %{family_id: family}} ->
@@ -175,7 +175,7 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  defp terminal_within_rate(_client, _params), do: :ok
+  defp public_within_rate(_client, _params), do: :ok
 
   defp family_within_rate(client, family) do
     case Ehos.RateLimit.current().hit(
@@ -202,7 +202,7 @@ defmodule Ehos.SignIn.Token do
         exchange(client, params)
 
       grant_type == "refresh_token" ->
-        with :ok <- terminal_within_rate(client, params), do: refresh(client, params)
+        with :ok <- public_within_rate(client, params), do: refresh(client, params)
 
       true ->
         with :ok <- within_rate(client), do: client_credentials(client, params)

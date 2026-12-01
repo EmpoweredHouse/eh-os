@@ -311,8 +311,8 @@ defmodule Ehos.SignIn do
   def client_scopes(%Client{kind: :assistant}, granted) when is_list(granted),
     do: Enum.filter(@mcp_scopes, &(&1 in granted))
 
-  def client_scopes(%Client{kind: :assistant}, granted) when is_binary(granted),
-    do: client_scopes(Client.inspector(), String.split(granted, " ", trim: true))
+  def client_scopes(%Client{kind: :assistant} = client, granted) when is_binary(granted),
+    do: client_scopes(client, String.split(granted, " ", trim: true))
 
   def client_scopes(%Client{kind: :assistant}, _granted), do: []
   def client_scopes(%Client{}, granted), do: granted_scopes(granted)
@@ -774,24 +774,13 @@ defmodule Ehos.SignIn do
         {:sign_in, :required}
 
       true ->
-        case consented(asked, signed_in_for["consent"]) do
-          nil ->
-            {:consent, %{client_id: client.client_id, write?: @mcp_write in asked}}
-
-          [] ->
-            refuse(request, "access_denied", "the person did not consent")
-
-          scopes ->
-            issue_code(
-              scope,
-              signed_in(scope),
-              client,
-              %{request | scope: scopes},
-              {granted, sid},
-              requested,
-              false
-            )
-        end
+        answered(
+          scope,
+          client,
+          request,
+          {granted, requested, sid},
+          consented(asked, signed_in_for["consent"])
+        )
     end
   end
 
@@ -813,6 +802,26 @@ defmodule Ehos.SignIn do
       true ->
         issue_code(scope, person, client, request, {granted, sid}, requested, none?)
     end
+  end
+
+  defp answered(_scope, client, request, _grant, nil) do
+    {:ok, asked} = assistant_scopes(request.scope)
+    {:consent, %{client_id: client.client_id, write?: @mcp_write in asked}}
+  end
+
+  defp answered(_scope, _client, request, _grant, []),
+    do: refuse(request, "access_denied", "the person did not consent")
+
+  defp answered(scope, client, request, {granted, requested, sid}, scopes) do
+    issue_code(
+      scope,
+      signed_in(scope),
+      client,
+      %{request | scope: scopes},
+      {granted, sid},
+      requested,
+      false
+    )
   end
 
   defp signed_in(%Scope{person: %Person{disabled_at: nil} = person}), do: person

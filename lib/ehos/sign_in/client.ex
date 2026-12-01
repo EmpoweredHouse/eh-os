@@ -205,8 +205,10 @@ defmodule Ehos.SignIn.Client do
   @spec from_env!(%{optional(String.t()) => String.t()}) :: keyword()
   def from_env!(env) do
     [
-      workload_limits: workload_from_env!(env),
-      assistant_limits: assistant_from_env!(env),
+      workload_limits:
+        limits_from_env!(env, "EHOS_SIGN_IN", @workload_limits, &workload_limits/2),
+      assistant_limits:
+        limits_from_env!(env, "EHOS_ASSISTANT_SIGN_IN", @assistant_limits, &assistant_limits/2),
       mcp_inspector: inspector_from_env!(env["EHOS_MCP_INSPECTOR"])
     ]
   end
@@ -217,30 +219,26 @@ defmodule Ehos.SignIn.Client do
   defp inspector_from_env!(_value),
     do: raise(ArgumentError, "EHOS_MCP_INSPECTOR is true or false")
 
-  defp assistant_from_env!(env) do
-    case {env["EHOS_ASSISTANT_SIGN_IN_ABSOLUTE"], env["EHOS_ASSISTANT_SIGN_IN_IDLE"]} do
-      {nil, nil} ->
-        @assistant_limits
+  # A pair of limits, `<prefix>_ABSOLUTE` and `<prefix>_IDLE`, both or neither, read by `read`.
+  defp limits_from_env!(env, prefix, default, read) do
+    {absolute, idle} = {prefix <> "_ABSOLUTE", prefix <> "_IDLE"}
 
-      {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
-        assistant_limits!(absolute, idle)
+    case {env[absolute], env[idle]} do
+      {nil, nil} ->
+        default
+
+      {given_absolute, given_idle} when is_binary(given_absolute) and is_binary(given_idle) ->
+        given_absolute |> read.(given_idle) |> limits!(absolute, idle)
 
       _one ->
-        raise ArgumentError,
-              "EHOS_ASSISTANT_SIGN_IN_ABSOLUTE and EHOS_ASSISTANT_SIGN_IN_IDLE are set together or not at all"
+        raise ArgumentError, "#{absolute} and #{idle} are set together or not at all"
     end
   end
 
-  defp assistant_limits!(absolute, idle) do
-    case assistant_limits(absolute, idle) do
-      {:ok, limits} ->
-        limits
+  defp limits!({:ok, limits}, _absolute, _idle), do: limits
 
-      {:error, message} ->
-        raise ArgumentError,
-              "EHOS_ASSISTANT_SIGN_IN_ABSOLUTE, EHOS_ASSISTANT_SIGN_IN_IDLE: #{message}"
-    end
-  end
+  defp limits!({:error, message}, absolute, idle),
+    do: raise(ArgumentError, "#{absolute}, #{idle}: #{message}")
 
   @doc """
   An assistant's limits as the chart gives them (D-214), `EHOS_ASSISTANT_SIGN_IN_ABSOLUTE` and
@@ -261,30 +259,6 @@ defmodule Ehos.SignIn.Client do
       if idle <= absolute,
         do: {:ok, %{absolute: absolute, idle: idle}},
         else: {:error, "the idle limit is longer than the absolute one"}
-    end
-  end
-
-  defp workload_from_env!(env) do
-    case {env["EHOS_SIGN_IN_ABSOLUTE"], env["EHOS_SIGN_IN_IDLE"]} do
-      {nil, nil} ->
-        @workload_limits
-
-      {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
-        workload_limits!(absolute, idle)
-
-      _one ->
-        raise ArgumentError,
-              "EHOS_SIGN_IN_ABSOLUTE and EHOS_SIGN_IN_IDLE are set together or not at all"
-    end
-  end
-
-  defp workload_limits!(absolute, idle) do
-    case workload_limits(absolute, idle) do
-      {:ok, limits} ->
-        limits
-
-      {:error, message} ->
-        raise ArgumentError, "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: #{message}"
     end
   end
 
