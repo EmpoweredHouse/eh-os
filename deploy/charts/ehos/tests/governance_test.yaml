@@ -268,7 +268,7 @@ tests:
       governance.assistants.mcpInspector: 0
     asserts:
       - failedTemplate:
-          errorPattern: "governance.assistants.mcpInspector must be true or false"
+          errorPattern: "governance.assistants.mcpInspector must be true or false, not \"0\""
 
   - it: refuses an empty mcpInspector rather than read it as false (D-214)
     set:

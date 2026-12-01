@@ -55,8 +55,8 @@ defmodule EhosWeb.SignInController do
         if byte_size(return_to) > @max_request_bytes do
           refused(conn, :too_large)
         else
-          # D-214: a sign-in begun supersedes an assistant's consent still asked, and both would
-          # not fit the session cookie together.
+          # D-214: a sign-in begun here supersedes an assistant's consent still asked, and the two
+          # requests together could pass the session cookie's 4 KB.
           conn
           |> delete_session(:consent_for)
           |> put_session(:person_return_to, return_to)
