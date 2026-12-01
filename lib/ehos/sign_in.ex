@@ -667,11 +667,8 @@ defmodule Ehos.SignIn do
       request.response_mode not in [nil, "query"] ->
         refuse(request, "invalid_request", "the one response mode is query")
 
-      Client.assistant?(client) and assistant_scopes(request.scope) == :error ->
-        refuse(request, "invalid_scope", "ehos.mcp.write needs ehos.mcp.read")
-
-      not Client.assistant?(client) and "openid" not in request.scope ->
-        refuse(request, "invalid_scope", "openid is required")
+      description = scope_refused(client, request.scope) ->
+        refuse(request, "invalid_scope", description)
 
       request.state in [nil, ""] ->
         refuse(request, "invalid_request", "state is required")
@@ -683,6 +680,12 @@ defmodule Ehos.SignIn do
         :ok
     end
   end
+
+  defp scope_refused(%Client{kind: :assistant}, scope) do
+    if assistant_scopes(scope) == :error, do: "ehos.mcp.write needs ehos.mcp.read"
+  end
+
+  defp scope_refused(_client, scope), do: if("openid" not in scope, do: "openid is required")
 
   # As audiences, the sign-in's requested set and its granted set. Requested (D-64): the client's
   # own application and each application the request names, in that order; the person needs a
