@@ -113,7 +113,6 @@ defmodule Ehos.DeploymentHistoryTest do
       assert refused.digest =~ "sha256:"
     end
 
-    @tag evidence: "D-99"
     # D-155 (#2029): a person opens the entry where it answers, which a mapped domain changes.
     @tag evidence: "D-155"
     test "show an entry's mapped domain once it serves, and it alone once the canonical address " <>
@@ -144,6 +143,7 @@ defmodule Ehos.DeploymentHistoryTest do
       end
     end
 
+    @tag evidence: "D-99"
     test "name for each deployment the one decided next, and what it changed: the image, the " <>
            "manifest, or only the versions of secrets",
          c do
