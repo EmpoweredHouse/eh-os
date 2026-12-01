@@ -255,7 +255,7 @@ defmodule Ehos.SignIn.Token do
              ~w(client_assertion client_assertion_type client_secret),
              &Map.has_key?(params, &1)
            ),
-         true <- client_id in [Client.terminal_id(), Client.inspector_id()],
+         true <- client_id in Client.loopback_ids(),
          {:ok, %Client{} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else
@@ -537,6 +537,9 @@ defmodule Ehos.SignIn.Token do
 
   defp exchanged({:error, :session_ended}, _client, _person, _resource),
     do: invalid_grant("the session signed out")
+
+  defp exchanged({:error, :terminal_signed_out}, %Client{kind: :assistant}, _person, _resource),
+    do: invalid_grant("the person's sign-ins from their computer were ended; sign in again")
 
   defp exchanged({:error, :terminal_signed_out}, _client, _person, _resource),
     do: invalid_grant("the person's terminals were signed out after this sign-in; sign in again")

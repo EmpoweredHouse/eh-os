@@ -445,7 +445,9 @@ defmodule EhosWeb.SignIn.AssistantTest do
       |> Repo.update!()
 
       body = code |> exchange() |> json_response(400)
-      assert body["error_description"] =~ "terminals were signed out"
+
+      assert body["error_description"] ==
+               "the person's sign-ins from their computer were ended; sign in again"
     end
 
     test "a person who may no longer open the console is renewed for nothing", %{grace: grace} do
