@@ -1,7 +1,7 @@
 defmodule Ehos.SignInSessionsTest do
   # D-64, D-89: what ends a sign-in, asked of the context that keeps its rows. Ending sessions keeps
-  # each as ended once, whatever the list's repeats; ending a person's sign-ins at one client spends
-  # their codes not yet exchanged and revokes their refresh families, and leaves another client's.
+  # each as ended once, whatever the list's repeats; ending a person's sign-ins at one client cuts
+  # off their codes not yet exchanged and revokes their refresh families, and leaves another client's.
   use Ehos.DataCase, async: true
 
   alias Ehos.SignInSessions
@@ -72,5 +72,39 @@ defmodule Ehos.SignInSessionsTest do
     assert Repo.get(RevokedFamily, token.family_id)
     assert kept?(elsewhere)
     assert kept?(someone_else)
+  end
+
+  # The table keeps a redeemed code while its refresh family lives, so a password change's cut-off
+  # must not read it whole. ANALYZE writes the table's size in place, so it outlives the sandbox's
+  # rollback, and on an empty table every plan is a sequential scan.
+  test "a cut-off of a person's sign-ins at a client finds their codes by the subject's index" do
+    rows =
+      for n <- 1..20_000 do
+        grant = %{"client_id" => "ledger/production", "subject" => "person-#{n}"}
+
+        %{
+          code_hash: "plan-#{System.unique_integer([:positive])}",
+          grant_data: grant,
+          consumed_meta: %{"family_id" => "family-#{n}", "subject" => "person-#{n}"},
+          expires_at: 4_102_444_800
+        }
+      end
+
+    for chunk <- Enum.chunk_every(rows, 5_000), do: Repo.insert_all(Code, chunk)
+    Repo.query!("ANALYZE sign_in_codes")
+
+    {delete, flag} =
+      SignInSessions.cut_off_queries(subject: "person-1", client_id: "ledger/production")
+
+    for {kind, query} <- [delete_all: delete, update_all: flag] do
+      {sql, params} = Repo.to_sql(kind, query)
+
+      plan =
+        Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+        |> Enum.map_join("\n", &hd/1)
+
+      assert plan =~ "sign_in_codes_subject_index"
+      refute plan =~ "Seq Scan"
+    end
   end
 end

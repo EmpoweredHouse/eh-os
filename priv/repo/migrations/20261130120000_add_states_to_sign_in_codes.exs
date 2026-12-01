@@ -29,11 +29,18 @@ defmodule Ehos.Repo.Migrations.AddStatesToSignInCodes do
              name: :sign_in_codes_sid_index
            )
 
+    # A password change ends a person's sign-ins at a client by the grant's subject, and the table
+    # now keeps a redeemed code while its refresh family lives.
+    create index(:sign_in_codes, ["(COALESCE(grant_data, data)->>'subject')"],
+             name: :sign_in_codes_subject_index
+           )
+
     create index(:sign_in_codes, [:access_token_jti], where: "access_token_jti IS NOT NULL")
   end
 
   def down do
     drop index(:sign_in_codes, [:access_token_jti])
+    drop index(:sign_in_codes, [], name: :sign_in_codes_subject_index)
     drop index(:sign_in_codes, [], name: :sign_in_codes_sid_index)
     create index(:sign_in_codes, ["(data->'claims'->>'sid')"], name: :sign_in_codes_sid_index)
 

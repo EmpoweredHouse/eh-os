@@ -10,7 +10,8 @@ defmodule Ehos.SignIn.CodeStore do
   redemption has completed, `finish/2` keeps what it issued, so a code presented again by its
   client is reported as reused, with the refresh family to revoke (RFC 9700 §4.14). A claimed
   code presented again, or cut off by a sign-out (`Ehos.SignInSessions.cut_off_codes/1`), is
-  flagged revoked, and attesto revokes what its redemption then issues.
+  flagged revoked, and attesto revokes the refresh family its redemption then issues. The access
+  token that redemption issued stays valid until it expires.
 
   The state is read from the columns that said it before attesto 2.23.0: `data` is NULL once the
   code was claimed, and `consumed_meta` holds the redemption. A node of the release before claims
@@ -61,25 +62,26 @@ defmodule Ehos.SignIn.CodeStore do
   def prune do
     # Rows another pass or a redemption holds are left for the next prune, so the two never wait
     # on each other.
-    now = Clock.unix_now()
-    kept = now - @kept_after_expiry_seconds
-
-    _deleted =
-      Prune.delete_before(Code, :expires_at, kept,
-        where:
-          dynamic(
-            [c],
-            (not is_nil(c.consumed_meta) or is_nil(c.claimed_at) or
-               c.claimed_at < ^(now - @kept_after_claim_seconds)) and
-              (is_nil(c.access_token_expires_at) or c.access_token_expires_at < ^now) and
-              fragment(
-                "NOT EXISTS (SELECT 1 FROM sign_in_refresh_tokens AS t WHERE t.family_id = ?->>'family_id')",
-                c.consumed_meta
-              )
-          )
-      )
-
+    {cutoff, prunable} = prunable(Clock.unix_now())
+    _deleted = Prune.delete_before(Code, :expires_at, cutoff, where: prunable)
     :ok
+  end
+
+  @doc false
+  # What prune/0 deletes at `now`, apart so a test can read the plan of its batch.
+  @spec prunable(integer()) :: {integer(), Ecto.Query.dynamic_expr()}
+  def prunable(now) do
+    {now - @kept_after_expiry_seconds,
+     dynamic(
+       [c],
+       (not is_nil(c.consumed_meta) or is_nil(c.claimed_at) or
+          c.claimed_at < ^(now - @kept_after_claim_seconds)) and
+         (is_nil(c.access_token_expires_at) or c.access_token_expires_at < ^now) and
+         fragment(
+           "NOT EXISTS (SELECT 1 FROM sign_in_refresh_tokens AS t WHERE t.family_id = ?->>'family_id')",
+           c.consumed_meta
+         )
+     )}
   end
 
   @impl true
@@ -144,8 +146,11 @@ defmodule Ehos.SignIn.CodeStore do
 
   @impl true
   def delete_unclaimed(criteria) do
-    criteria = Attesto.RevocationCriteria.new!(criteria)
-    {:ok, SignInSessions.cut_off_codes(matching(criteria))}
+    {:ok,
+     criteria
+     |> Attesto.RevocationCriteria.new!()
+     |> cut_off_criteria()
+     |> SignInSessions.cut_off_codes()}
   end
 
   @impl true
@@ -201,13 +206,8 @@ defmodule Ehos.SignIn.CodeStore do
     )
   end
 
-  # A code claimed whose redemption has not finished.
-  defp claimed(hash) do
-    from c in Code,
-      where:
-        c.code_hash == ^hash and is_nil(c.data) and is_nil(c.consumed_meta) and
-          not is_nil(c.grant_data)
-  end
+  defp claimed(hash),
+    do: from(c in SignInSessions.claimed_codes(), where: c.code_hash == ^hash)
 
   defp snapshot(%Code{grant_data: nil, data: nil}), do: :error
 
@@ -232,24 +232,14 @@ defmodule Ehos.SignIn.CodeStore do
   defp redemption(meta),
     do: meta |> read_keys(@meta_keys) |> Map.put_new(:replay_retain_until, nil)
 
-  # Attesto.RevocationCriteria, over the grant, as `Ehos.SignInSessions.cut_off_codes/1` takes it.
-  defp matching(%{subject: subject, client_id: client_id, sid: sid, sid_claim: sid_claim}) do
-    [
-      subject &&
-        dynamic([c], fragment("COALESCE(?, ?)->>'subject'", c.grant_data, c.data) == ^subject),
-      client_id &&
-        dynamic(
-          [c],
-          fragment("COALESCE(?, ?)->>'client_id'", c.grant_data, c.data) == ^client_id
-        ),
-      sid &&
-        dynamic(
-          [c],
-          fragment("COALESCE(?, ?)->'claims'->>?", c.grant_data, c.data, ^sid_claim) == ^sid
-        )
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.reduce(fn condition, conditions -> dynamic(^conditions and ^condition) end)
+  # Attesto.RevocationCriteria, as Ehos.SignInSessions.cut_off_codes/1 takes them. EHOS's grants
+  # name their session under `sid`, the one claim an index of `sign_in_codes` reads.
+  defp cut_off_criteria(%{sid_claim: claim}) when claim != "sid",
+    do: raise(ArgumentError, "EHOS's grants name their session under sid alone")
+
+  defp cut_off_criteria(%{subject: subject, client_id: client_id, sid: sid}) do
+    [subject: subject, client_id: client_id, sids: sid && [sid]]
+    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
   end
 
   defp read_keys(stored, keys),
