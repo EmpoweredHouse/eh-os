@@ -923,13 +923,9 @@ defmodule Ehos.SignIn do
   # exclusively, and only while the browser session asking still exists. A password change ends
   # that session under the same lock, so a request already under way either commits its code first,
   # which the change then spends, or finds the session gone and signs the person in again.
-  defp session_holds(%Client{kind: :terminal}, person, sid) do
+  # D-214: an assistant's, as the terminal's.
+  defp session_holds(%Client{kind: kind}, person, sid) when kind in [:terminal, :assistant] do
     :ok = lock_terminals(person.id, :shared)
-    if Accounts.session_exists?(sid), do: :ok, else: {:error, :session_ended}
-  end
-
-  # D-214: an assistant's, as the terminal's, only while the session asking exists.
-  defp session_holds(%Client{kind: :assistant}, _person, sid) do
     if Accounts.session_exists?(sid), do: :ok, else: {:error, :session_ended}
   end
 

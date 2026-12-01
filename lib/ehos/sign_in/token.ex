@@ -871,15 +871,16 @@ defmodule Ehos.SignIn.Token do
 
   # D-89: under the lock signing a person's terminals out holds exclusively, taken before the person
   # is read, so a mark set meanwhile is seen.
-  defp lock_terminals(%Client{kind: :terminal}, person_id),
+  # D-214: an assistant's, signed out with the terminal's.
+  defp lock_terminals(%Client{kind: kind}, person_id) when kind in [:terminal, :assistant],
     do: SignIn.lock_terminals(person_id, :shared)
 
   defp lock_terminals(_client, _person_id), do: :ok
 
   # D-89: a terminal's code issued no later than the person's terminals were last signed out (a
   # password changed, disabled, or a people manager's signing-out) is not exchanged.
-  defp terminal_signed_out(%Client{kind: :terminal}, grant, %Person{terminals_signed_out_at: at})
-       when not is_nil(at) do
+  defp terminal_signed_out(%Client{kind: kind}, grant, %Person{terminals_signed_out_at: at})
+       when kind in [:terminal, :assistant] and not is_nil(at) do
     issued = grant.claims["issued_us"]
 
     if not is_integer(issued) or issued <= DateTime.to_unix(at, :microsecond),

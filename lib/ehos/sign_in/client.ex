@@ -49,7 +49,7 @@ defmodule Ehos.SignIn.Client do
   # D-214: an assistant's, the longest an installation may set; `mcp-inspector`'s lasts a day.
   @assistant_limits %{absolute: 7 * 24 * 60 * 60, idle: 24 * 60 * 60}
   @inspector_absolute 24 * 60 * 60
-  @inspector "mcp-inspector"
+  @inspector Ehos.SignInSessions.inspector_client_id()
   # D-113: what the chart may give a workload's limits.
   @min_limit 60
   @max_limit 366 * 24 * 60 * 60

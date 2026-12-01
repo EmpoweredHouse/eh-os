@@ -365,6 +365,31 @@ defmodule EhosWeb.SignIn.AssistantTest do
              }
     end
 
+    test "a password changed ends its sign-in, and its codes not yet exchanged", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+      code = code(grace, "read")
+
+      {:ok, _} =
+        Ehos.Accounts.update_person_password(Scope.for_person(grace), %{
+          password: "a new password!"
+        })
+
+      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+      assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
+    end
+
+    test "a code from before the person's terminals were signed out is not exchanged",
+         %{grace: grace} do
+      code = code(grace, "read")
+
+      grace
+      |> Ecto.Changeset.change(terminals_signed_out_at: DateTime.utc_now())
+      |> Repo.update!()
+
+      body = code |> exchange() |> json_response(400)
+      assert body["error_description"] =~ "terminals were signed out"
+    end
+
     test "a person who may no longer open the console is renewed for nothing", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
 
