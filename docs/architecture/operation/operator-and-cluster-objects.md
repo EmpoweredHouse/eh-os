@@ -23,7 +23,7 @@ Squid, through which the governance plane reaches the hosts it names on the inte
 Its fourth role, the keeper, decides nothing and holds no account's token either: in the data's
 namespace, it ends a database session's connections on each instance at the session's end
 ([reaching an application's data](data-sessions.md)). Another role, the MCP server, which AI
-assistants reach, holds no account's token and no key, and reaches only the governance plane's
+assistants are to reach and which is decided but not built, holds no account's token and no key, and reaches only the governance plane's
 internal listener and the applications ([reaching applications from an AI assistant](../authority/assistants.md)).
 A further role, the bus proxy, holds one
 application's NATS user in one environment: the operator runs one for each application that publishes

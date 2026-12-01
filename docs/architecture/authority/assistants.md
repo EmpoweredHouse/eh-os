@@ -81,11 +81,16 @@ change that.
 
 ## What runs today
 
-Only what an application opens is built, and no release carries it yet. In ehos_contract, a
-contract and its domain say which capabilities they open, and the engine writes the assistant
-document ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)). No MCP
-server runs, EHOS lists no assistant client and takes no assistant document with a deployment, and
-the application template writes none.
+Only the part where an application says what it opens is built, and no release carries it yet:
+
+- In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
+  default for its contracts
+  ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
+- The engine writes the assistant document from those answers.
+- Nothing reads that document yet, so what a contract opens or hides restricts no caller.
+- No MCP server runs.
+- EHOS lists no assistant client, and takes no assistant document with a deployment.
+- The application template's pipeline writes no assistant document.
 
 ## Where the detail is
 

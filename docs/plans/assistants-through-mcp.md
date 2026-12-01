@@ -96,7 +96,10 @@ The step that builds each records it again on its issue.
 
 ## Current state
 
-Nothing of D-214 is built. The code it changes:
+In ehos_contract, step 1 is merged and not released
+([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)); in eh-os, step 3
+moved attesto. Nothing else of D-214 is built, and nothing in eh-os reads an assistant document.
+The code the other steps change:
 
 - **Roles.** `lib/ehos/role.ex` names six roles; `lib/ehos/application.ex` starts each role's
   children; `config/runtime.exs` reads `EHOS_ROLE`. The model of a role with pods of its own in
