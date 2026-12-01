@@ -52,7 +52,7 @@ takes and keeps them; the application template's pipeline does not write or send
 Decided in [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md): each application's [assistant document](../glossary.md),
 submitted with a deployment beside the manifest, naming the capabilities the application opens to
 AI assistants, over which [the MCP server EHOS runs](../authority/assistants.md) serves them.
-ehos_contract writes it; whether a release carries that is in the plan's
+ehos_contract writes it. Whether a release of ehos_contract carries the document is in the plan's
 [current state](../../plans/assistants-through-mcp.md#current-state). EHOS does not take it yet, and the
 application template's pipeline does not write it.
 

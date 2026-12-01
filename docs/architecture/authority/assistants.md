@@ -81,8 +81,7 @@ change that.
 
 ## What runs today
 
-Only the part where an application says what it opens is built. Whether a release carries it is in
-the plan's [current state](../../plans/assistants-through-mcp.md#current-state).
+Only the part where an application says what it opens is built:
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -92,6 +91,9 @@ the plan's [current state](../../plans/assistants-through-mcp.md#current-state).
 - No MCP server runs.
 - The installation lists no assistant, and EHOS takes no assistant document with a deployment.
 - The application template's pipeline writes no assistant document.
+
+Whether a release of ehos_contract carries this part is in the plan's
+[current state](../../plans/assistants-through-mcp.md#current-state).
 
 ## Where the detail is
 
