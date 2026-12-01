@@ -37,7 +37,10 @@ defmodule Ehos.Version.History do
 end
 
 defmodule Ehos.Version.HistoryImpl do
-  @moduledoc "A checkout's history, as `git` reads it."
+  @moduledoc """
+  A checkout's history, as `git` reads it. git runs in the C locale, so the output an error
+  carries is git's English on every machine.
+  """
 
   @behaviour Ehos.Version.History
 
@@ -45,7 +48,7 @@ defmodule Ehos.Version.HistoryImpl do
   def tags_before(repository, commit) do
     args = ["-C", repository, "tag", "--list", "v*", "--merged", commit, "--no-contains", commit]
 
-    case System.cmd("git", args, stderr_to_stdout: true) do
+    case git(args) do
       {output, 0} -> {:ok, String.split(output, "\n", trim: true)}
       {output, _status} -> {:error, output}
     end
@@ -55,10 +58,13 @@ defmodule Ehos.Version.HistoryImpl do
   def changed?(repository, from, to, path) do
     args = ["-C", repository, "diff", "--quiet", from, to, "--", path]
 
-    case System.cmd("git", args, stderr_to_stdout: true) do
+    case git(args) do
       {_output, 0} -> {:ok, false}
       {_output, 1} -> {:ok, true}
       {output, _status} -> {:error, output}
     end
   end
+
+  # LC_ALL wins over LANG and every other LC_* that the caller's environment sets.
+  defp git(args), do: System.cmd("git", args, stderr_to_stdout: true, env: [{"LC_ALL", "C"}])
 end
