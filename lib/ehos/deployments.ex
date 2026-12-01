@@ -22,6 +22,7 @@ defmodule Ehos.Deployments do
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Builds,
+      Ehos.Clock,
       Ehos.Credentials,
       Ehos.DataAccess,
       Ehos.Environments,

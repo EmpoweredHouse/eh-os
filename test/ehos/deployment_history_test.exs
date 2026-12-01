@@ -136,9 +136,19 @@ defmodule Ehos.DeploymentHistoryTest do
             {true, %{"certificate" => ready, "canonical" => "Issuing"}, [mapped]},
             # The operator's report alone never hides the canonical address.
             {false, %{"certificate" => ready, "canonical" => "Withdrawn"}, [canonical, mapped]},
-            # A domain is shown only with its certificate ready.
+            # A domain is shown only with its certificate ready, and not expired.
             {true, %{"certificate" => %{"ready" => "False"}, "canonical" => "Withdrawn"},
-             [canonical]}
+             [canonical]},
+            {true,
+             %{
+               "certificate" => %{"ready" => "True", "notAfter" => "2000-01-01T00:00:00Z"},
+               "canonical" => "Withdrawn"
+             }, [canonical]},
+            {true,
+             %{
+               "certificate" => %{"ready" => "True", "notAfter" => "2999-01-01T00:00:00Z"},
+               "canonical" => "Withdrawn"
+             }, [mapped]}
           ] do
         :ok =
           Deployments.serve_domains(ledger().id, c.target.id, [
