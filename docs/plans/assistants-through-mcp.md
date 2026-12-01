@@ -56,7 +56,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 1 · A contract opens capabilities to assistants | ☑ | [ehos_contract#713](https://github.com/EmpoweredHouse/ehos_contract/issues/713); [ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716) |
 | 2 · EHOS takes the assistant document with a deployment | ☐ | |
 | 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
-| 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☐ | |
+| 4 · The `mcp-inspector` client, the two scopes and the assistant token | ◐ | [#2031](https://github.com/EmpoweredHouse/eh-os/issues/2031) |
 | 5 · The exchange and the person's view on the internal listener | ☐ | |
 | 6 · The `mcp` role answers reads | ☐ | |
 | 7 · Commands through an assistant, featured tools and the rate limit | ☐ | |
@@ -72,8 +72,9 @@ when the step starts. The plan may run on another computer: ask the user before 
 carries them yet: the release waits for
 [ehos_contract#715](https://github.com/EmpoweredHouse/ehos_contract/issues/715) and
 [ehos_contract#717](https://github.com/EmpoweredHouse/ehos_contract/issues/717), which bound the
-document's schema before a release freezes it. **Next:** step 4, in eh-os, which needs only step
-3; step 2 waits for that release. Neither issue is open yet.
+document's schema before a release freezes it. Step 4 is under way in eh-os
+([#2031](https://github.com/EmpoweredHouse/eh-os/issues/2031)); it needs only step 3. **Next:**
+step 2, once that release is out; neither issue is open yet.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
