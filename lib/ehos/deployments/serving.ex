@@ -53,10 +53,24 @@ defmodule Ehos.Deployments.Serving do
   end
 
   defp served_now(application_id, environment_id, domains) do
-    now = DateTime.utc_now()
     before = served(application_id, environment_id)
-    reported = kept(before.reported, domains)
-    available = kept(before.available, domains)
+
+    wanted = %{
+      domains: domains,
+      reported: kept(before.reported, domains),
+      available: kept(before.available, domains)
+    }
+
+    # Ehos.Domains serves again after each DNS check: what it would write unchanged is not written.
+    if wanted == before, do: :ok, else: write(application_id, environment_id, wanted)
+  end
+
+  defp write(application_id, environment_id, %{
+         domains: domains,
+         reported: reported,
+         available: available
+       }) do
+    now = DateTime.utc_now()
 
     _row =
       Repo.insert!(

@@ -559,6 +559,19 @@ defmodule Ehos.DomainsTest do
       assert hosts(c) == {canonical(), []}
     end
 
+    # #2029: a row written before EHOS wrote "lost" gets it on the next check.
+    test "serves an active one again on each check, so a row written before gets lost", c do
+      active!(c)
+      zone(made(c.domain))
+      before = Map.delete(spec_domain(c, true, false), "lost")
+      :ok = Deployments.serve_domains(c.application.id, c.production.id, [before])
+
+      due!(c.domain)
+      assert Domains.check_due() == 1
+      assert mapping(c).state == :active
+      assert served(c).domains == [spec_domain(c, true, false)]
+    end
+
     # #2029: what the addresses EHOS shows read follows Lost, a row written before it included.
     test "serves a lost one again on each check, and once it recovers", c do
       active!(c)

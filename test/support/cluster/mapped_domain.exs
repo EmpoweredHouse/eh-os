@@ -97,7 +97,9 @@ end
         "forget" ->
           {:ok, forgot} =
             Repo.transact(fn ->
-              case Repo.get_by(Mapping, name: given.domain) do
+              # The mapping's row before the served domains' lock, as Ehos.Domains takes them: a
+              # DNS check of it running at once serves under both.
+              case Repo.one(from m in Mapping, where: m.name == ^given.domain, lock: "FOR UPDATE") do
                 nil ->
                   {:ok, false}
 
@@ -127,7 +129,8 @@ end
                         "entry" => &1.entry,
                         "name" => &1.name,
                         "switched" => &1.switched,
-                        "removing" => not is_nil(&1.removal)
+                        "removing" => not is_nil(&1.removal),
+                        "lost" => &1.state == :lost
                       }
                     )
 

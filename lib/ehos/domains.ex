@@ -546,8 +546,9 @@ defmodule Ehos.Domains do
             set: [check: stored(result), checked_at: now, updated_at: now] ++ changes
           )
 
-        # Each check serves again, which changes no spec, so that what the addresses EHOS shows
-        # read follows Lost, a row written before "lost" was included (#2029).
+        # Each check serves again, which changes the spec only when the check moved the mapping,
+        # so that what the addresses EHOS shows read follows Lost, a row written before "lost"
+        # was included (#2029).
         if count == 1, do: :ok = serve(mapping.application_id, mapping.environment_id)
 
         {:ok, :ok}
