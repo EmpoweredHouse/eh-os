@@ -86,10 +86,10 @@ Only the part where an application says what it opens is built, and no release c
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
   ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
-- The engine writes the assistant document from those answers.
+- The engine writes the assistant document from what the contracts and their domains say.
 - Nothing reads that document yet, so what a contract opens or hides restricts no caller.
 - No MCP server runs.
-- EHOS lists no assistant client, and takes no assistant document with a deployment.
+- The installation lists no assistant, and EHOS takes no assistant document with a deployment.
 - The application template's pipeline writes no assistant document.
 
 ## Where the detail is

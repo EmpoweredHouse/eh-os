@@ -22,9 +22,10 @@ Squid, through which the governance plane reaches the hosts it names on the inte
 ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 Its fourth role, the keeper, decides nothing and holds no account's token either: in the data's
 namespace, it ends a database session's connections on each instance at the session's end
-([reaching an application's data](data-sessions.md)). Another role, the MCP server, which AI
-assistants are to reach and which is decided but not built, holds no account's token and no key, and reaches only the governance plane's
-internal listener and the applications ([reaching applications from an AI assistant](../authority/assistants.md)).
+([reaching an application's data](data-sessions.md)). Another role, the MCP server, is decided and not
+built ([reaching applications from an AI assistant](../authority/assistants.md)). AI assistants will
+reach it. It will hold no account's token and no key, and will reach only the governance plane's
+internal listener and the applications.
 A further role, the bus proxy, holds one
 application's NATS user in one environment: the operator runs one for each application that publishes
 or subscribes, in `ehos-bus`, which the chart makes where events run, and holds the NATS signing keys
