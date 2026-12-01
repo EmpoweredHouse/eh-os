@@ -49,9 +49,9 @@ defmodule Ehos.Deployments.Addresses do
   # D-155: where a person opens the entry `entry`, from `served`, what `Serving.served/2` gives.
   # The canonical address, then the mapped domain once its certificate is ready, so both while
   # the workload moves to it. The domain alone once the governance plane has switched it and the
-  # canonical address does not serve: withdrawn, or not yet certified again while a removal
-  # brings it back. Which domains are switched is the governance plane's word, never the
-  # operator's report.
+  # canonical address does not serve: withdrawn, or its certificate not confirmed while the
+  # domain's is ready, as while a removal brings the canonical address back. Which domains are
+  # switched is the governance plane's word, never the operator's report.
   defp shown(canonical, entry, served) do
     reports = for report <- served.reported, report["entry"] == entry, do: report
     ready = for report <- reports, ready?(report), do: mapped(report)
