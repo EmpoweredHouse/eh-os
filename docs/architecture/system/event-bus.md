@@ -94,8 +94,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   operator and the bus proxies through its network rule
   ([`events-nats.yaml`](../../../deploy/charts/ehos/templates/events-nats.yaml),
   `test/cluster/nats_test.exs`). The governance plane never reaches NATS. With EHOS
-  down, events keep moving on what is in force, and a publication or grant dropped meanwhile takes
-  effect only when the operator runs again ([G-20](../../ADR.md#g-20)).
+  down, events keep moving on what is in force until a proxy's NATS user expires, 10 to 30 days
+  after the operator stops, and a publication or grant dropped meanwhile takes effect only when the
+  operator runs again (below, "What it does not protect").
 - **What it does not protect.**
   - Whoever can make a pod labelled as an application's workload, or reaches the node's network,
     can publish as that application, and so put a fact into another application's inbox: the
@@ -109,7 +110,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   - A subscription or a publication that a version drops goes on working for a time: until the
     operator's next pass, through a rollout that has old pods left, and, with the operator
     stopped, until the proxy's NATS user expires, 10 to 30 days later. A user the operator
-    replaces works until the new proxy pod is available, and past an account's 1000 revocations
+    replaces works until the proxy's new pod is available and no old pod of it is left, and past an account's 1000 revocations
     until it expires ([the threat model](../cross-cutting/threat-model.md)).
   - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
     installation administrator, the node and any copy of the disk can read them; they carry no field declared
