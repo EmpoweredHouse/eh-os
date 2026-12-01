@@ -24,7 +24,7 @@ defmodule Ehos.Deployments.Addresses do
     do: addresses(deployment, application, environment, Serving.none())
 
   # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`; D-155: and at its
-  # mapped domain, as `shown/3` says.
+  # mapped domain, as `shown/4` says.
   @spec addresses(Deployment.t() | nil, Application.t(), Environment.t()) :: [String.t()]
   def addresses(nil, _application, _environment), do: []
 
@@ -55,13 +55,13 @@ defmodule Ehos.Deployments.Addresses do
   # nothing until the next DNS check serves it again. The canonical address, then such a domain,
   # so both while the workload moves to it. The domain alone once the governance plane has
   # switched it and the canonical address does not serve: withdrawn, or its certificate not
-  # confirmed, as while a removal brings it back. Which domains are switched or lost is the governance plane's word, never the
-  # operator's report.
+  # confirmed, as while a removal brings it back. Which domains are switched or lost is the
+  # governance plane's word, never the operator's report.
   defp shown(canonical, entry, served, now) do
     reports =
       for report <- served.reported,
           report["entry"] == entry,
-          ready?(report, now),
+          Serving.certified?(report, now),
           not_lost?(served.domains, report),
           do: report
 
@@ -75,22 +75,6 @@ defmodule Ehos.Deployments.Addresses do
   end
 
   defp mapped(report), do: "https://" <> report["name"]
-
-  # cert-manager's Ready, with its expiry when it gives one, as Ehos.Domains.Progress reads it: a
-  # report kept from before the certificate expired is not ready.
-  defp ready?(report, now) do
-    certificate = report["certificate"] || %{}
-    certificate["ready"] == "True" and unexpired?(certificate["notAfter"], now)
-  end
-
-  defp unexpired?(nil, _now), do: true
-
-  defp unexpired?(not_after, now) do
-    case DateTime.from_iso8601(not_after) do
-      {:ok, at, _offset} -> DateTime.after?(at, now)
-      {:error, _reason} -> false
-    end
-  end
 
   defp not_lost?(domains, %{"entry" => entry, "name" => name}),
     do: Enum.any?(domains, &match?(%{"entry" => ^entry, "name" => ^name, "lost" => false}, &1))

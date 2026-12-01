@@ -1547,6 +1547,13 @@ defmodule Ehos.Deployments do
   defdelegate deployed(scope, environment), to: Reads
 
   @doc """
+  Whether `report`, one of `served_domains/2`'s `reported`, says its certificate is ready at `now`,
+  its expiry included: what moves a mapping on and what the addresses shown read alike (D-155).
+  """
+  @spec certified?(map(), DateTime.t()) :: boolean()
+  defdelegate certified?(report, now), to: Serving
+
+  @doc """
   The addresses of `deployment`'s public entries in `environment`, its manifest version preloaded:
   where a person opens a candidate (D-105).
   """

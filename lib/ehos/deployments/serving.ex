@@ -209,6 +209,26 @@ defmodule Ehos.Deployments.Serving do
     :ok
   end
 
+  @doc """
+  Whether `report`, one of what `observed/3` kept of `status.domains`, says its certificate is
+  ready at `now`: cert-manager's Ready, and its expiry when it gives one, so a report kept from
+  before the certificate expired is not. A `notAfter` that does not parse counts as expired.
+  """
+  @spec certified?(map(), DateTime.t()) :: boolean()
+  def certified?(report, now) do
+    certificate = report["certificate"] || %{}
+    certificate["ready"] == "True" and unexpired?(certificate["notAfter"], now)
+  end
+
+  defp unexpired?(nil, _now), do: true
+
+  defp unexpired?(not_after, now) do
+    case DateTime.from_iso8601(not_after) do
+      {:ok, at, _offset} -> DateTime.after?(at, now)
+      {:error, _reason} -> false
+    end
+  end
+
   @reported_keys ["entry", "name", "switched", "removing", "canonical", "certificate"]
   @certificate_keys ["ready", "reason", "message", "notAfter", "failedIssuanceAttempts"]
 
