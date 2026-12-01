@@ -7,6 +7,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
+  import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
@@ -192,6 +193,25 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       assert redirected_to(conn) == ~p"/people/log-in"
       assert %{"client_id" => "mcp-inspector"} = get_session(conn, :sign_in)
+    end
+
+    test "the log-in page says which local port asks, and lets someone signed in cancel it",
+         %{grace: grace} do
+      sent = build_conn() |> log_in_person(grace) |> authorize()
+      assert redirected_to(sent) == ~p"/people/log-in"
+
+      {:ok, lv, _html} = sent |> recycle() |> live(~p"/people/log-in")
+
+      notice =
+        lv |> element("#inspector-sign-in") |> render()
+
+      assert notice =~ "port 6274"
+      assert has_element?(lv, "#terminal-needs-password")
+
+      cancelled = sent |> recycle() |> delete(~p"/people/log-in/sign-in")
+      assert redirected_to(cancelled) == ~p"/"
+      refute get_session(cancelled, :person_return_to)
+      refute get_session(cancelled, :sign_in)
     end
 
     test "prompt=none is refused, so no page gets a code silently", %{grace: grace} do
