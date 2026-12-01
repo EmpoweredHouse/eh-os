@@ -11,7 +11,7 @@
 <!-- /generated -->
 
 Something has to carry an event from the application that published it to each one that subscribed,
-and refuse it to any that did not. The target is NATS JetStream, installed by the chart, reached by
+and refuse it to any that did not. Events travel over NATS JetStream, installed by the chart, reached by
 each application only through a **bus proxy** of its own
 ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
 What runs today is the server, its keys and the environments' accounts, when an installation
@@ -39,7 +39,7 @@ adapter in ehos-tools' [`ehos_bus`](https://github.com/EmpoweredHouse/ehos-tools
 and `EhosContract.Bus.Suite` passes through it, a proxy the operator runs and the chart's NATS
 server (`test/cluster/bus_suite_test.exs`). An application made from the template of `ehos_app`, from
 its release 0.42.0, lists its events in its manifest, and EHOS gives it its proxy's address in
-`EHOS_BUS_URL`. CI's Cluster job deploys three such applications to one environment
+`EHOS_BUS_URL`. CI's full Cluster run deploys three such applications to one environment
 (`test/cluster/events_closing_test.exs`):
 
 - the application granted the subscription takes each event once, and the one not granted takes
@@ -106,6 +106,11 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     the operator, a compromised governance plane through it, the installation administrator, the
     controllers that read every secret in the cluster, and whoever holds a backup of the cluster's
     store with its key.
+  - A subscription or a publication that a version drops goes on working for a time: until the
+    operator's next pass, through a rollout that has old pods left, and, with the operator
+    stopped, until the proxy's NATS user expires, 10 to 30 days later. A user the operator
+    replaces works until the new proxy pod is available, and past an account's 1000 revocations
+    until it expires ([the threat model](../cross-cutting/threat-model.md)).
   - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
     installation administrator, the node and any copy of the disk can read them; they carry no field declared
     personal, but may carry identifiers of people and confidential amounts. They travel in the

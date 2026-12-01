@@ -9,7 +9,7 @@
 <!-- /generated -->
 
 An event recorded by one application, a visit booked, is something another, billing, may need to act
-on. The target is that the application publishes it under a versioned name its environment
+on. The application publishes it under a versioned name its environment
 approved, another application subscribes to that name, and EHOS lets the event through only where
 the receiving application is granted `<published name>.subscribe`, the name taken without its
 version, a capability of its own
@@ -27,7 +27,7 @@ operator ([`Ehos.Deployments.Cluster`](../../../lib/ehos/deployments/cluster.ex)
 check of the readers there counts the subscriptions in force as readers too
 ([`Ehos.Promotions.ReaderCheck`](../../../lib/ehos/promotions/reader_check.ex)). The operator
 runs a bus proxy for each application that uses events, and the application's adapter, `EhosBus`,
-calls it ([what carries the events](event-bus.md)). CI's Cluster job sends an event from one
+calls it ([what carries the events](event-bus.md)). CI's full Cluster run sends an event from one
 application's workload to another's, which takes it once, and to a third application that is not
 granted it, which takes nothing (`test/cluster/events_closing_test.exs`).
 
@@ -75,7 +75,7 @@ ehos_contract has the application's half:
   network rule, with the limits [what carries the events](event-bus.md) names
   ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
 - **An application without a bus.** Its relay waits. EHOS gives a proxy's address only to a
-  deployment whose manifest lists events.
+  deployment whose manifest lists events, in an installation that turns events on.
 - **How long an inbox keeps what it received**: for good, today.
 
 ## Where the detail is

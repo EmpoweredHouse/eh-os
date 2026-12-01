@@ -4,7 +4,7 @@ How a company's applications work together: the ways they talk, how an event cro
 another, what carries it, and how a change to one is kept from breaking another.
 
 Each application decides its own commands and keeps its own history. Another application asks it,
-with a command, a query or a recording, or learns from the events it publishes. Today applications talk only
+with a command, a query or a recording, or learns from the events it publishes. Today an application calls another only
 as a person: an application's pages call another with the person's own credential, once a person
 who may deploy that application has given a sign-in agreement. An application also publishes events, and EHOS delivers each
 to the applications granted it, through a bus proxy of each application's own
@@ -24,7 +24,8 @@ drawn from what each declares it publishes and subscribes to, is decided and not
   passing through EHOS, but each carries a credential EHOS issues and renews, so once EHOS is down
   they stop when the credential they carry expires
   ([when something breaks](evidence/when-something-breaks.md)). Events travel beside the applications,
-  through their bus proxies, and keep moving while EHOS is down ([what carries the events](system/event-bus.md)).
+  through their bus proxies, and keep moving while EHOS is down, until a proxy's NATS user expires,
+  10 to 30 days after the operator stops ([what carries the events](system/event-bus.md)).
 
 ## What it does not protect against
 

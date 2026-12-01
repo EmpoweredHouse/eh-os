@@ -216,8 +216,9 @@ drafted, three such paths were found:
   [#624](https://github.com/EmpoweredHouse/eh-os/issues/624),
   [#577](https://github.com/EmpoweredHouse/eh-os/issues/577) and
   [#458](https://github.com/EmpoweredHouse/eh-os/issues/458).
-- **Events between applications** from an application's adapter to its inbox: no application
-  uses its proxy yet ([event delivery](../system/event-delivery.md)).
+- **What a subscriber trusts in an event it receives.** A bus proxy checks the name and the
+  names of the fields a publisher sends, never their values; the receiving application holds
+  what it does with them ([event delivery](../system/event-delivery.md)).
 - **Repository and organization settings** that only an organization's administrator can read,
   such as the CI App's permissions.
 

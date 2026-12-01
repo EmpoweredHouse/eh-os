@@ -26,6 +26,7 @@ and records it, or not, somewhere different.
 | **Reading logs** | Which application's and environment's logs a person reads | Their role bindings; EHOS then sends the log store a filter for that scope, which the store applies to every part of the query | At each query, and again every fifteen seconds while logs are followed ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)) |
 | **Secrets' values** | Who writes a value and who reads one | The secret store's own policy: the governance plane writes and cannot read; the operator reads | At each write and each read ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) |
 | **The cluster** | What the operator may create, and which images run | Admission policies that refuse anything else | At each write to the cluster ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md)) |
+| **An application's bus proxy, and NATS** | Which events an application publishes, with which fields, and which it receives | The deployments in force, which the operator writes into the proxy's configuration and signs into its NATS user | At each publish and each fetch; a change holds from the operator's next pass ([what carries the events](../system/event-bus.md)) |
 
 The first two are EHOS's own decisions, from its database, and so is the scope of a log query: the
 store keeps a person's query inside the filter EHOS sends, but EHOS chooses the filter. The third is
@@ -63,6 +64,11 @@ When a person loses a role binding, or is disabled:
   ([reaching an application's data](../operation/data-sessions.md)).
 - **An application reading the people directory** is refused at its next read once its people
   agreement is withdrawn ([people directory](people-directory.md)).
+
+When a version drops a subscription or a publication, its bus proxy goes on using it until the
+operator's next pass, and while a rollout runs, until no pod of the old version is left. With the
+operator stopped, the proxy keeps what it has until its NATS user expires, 10 to 30 days later
+([what carries the events](../system/event-bus.md)).
 
 What runs today departs from this for an application's own grants in another application's
 contract: nothing delivers them, nothing reconciles them afterwards, and nothing bounds how long a

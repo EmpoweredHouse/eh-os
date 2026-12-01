@@ -1389,8 +1389,9 @@ right to end connections.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
 - **Events between applications** are off unless the chart's `events.enabled` is `true`. With them
-  on, an application whose manifest lists events publishes and receives them through EHOS. The
-  numbers below are not yet measured with applications on a server. With them on, the chart runs a NATS server in
+  on, an application whose manifest lists events publishes them, and receives those it is granted,
+  through a bus proxy EHOS runs for it. The numbers below are not yet measured with applications on
+  a server: the chart runs a NATS server in
   `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
   it. `events.nats` in the chart's values changes these numbers. The operator gives each
