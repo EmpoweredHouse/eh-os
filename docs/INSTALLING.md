@@ -1869,8 +1869,8 @@ It refuses if a resource of the module is missing, if one is there two times, or
 other resources is not one that the module makes. The refusal names each resource, and `adopt`
 writes nothing. On GCP, a folder or the organisation can set a hierarchical firewall policy, which
 the owners of the project cannot remove. `adopt` does not refuse it. It shows a warning for each
-rule of such a policy that lets traffic in to the server. Compare each rule with the audit log of
-the organisation.
+rule of such a policy that lets traffic in to the server or mirrors it. Compare each rule with the
+audit log of the organisation.
 
 `adopt` does not list other kinds of resources, such as a route or a peering on GCP. The audit log
 of step 2 of
