@@ -1007,10 +1007,13 @@ defmodule Ehos.Builds do
         )
       )
 
+    # The assistant documents' lock before the build's row is deleted, and before the graph
+    # documents' lock: the order a deployment and a registration take them, so neither waits on
+    # the other.
+    if build.assistant_document_id, do: Assistants.lock_for_removal(build.application_id)
+
     Repo.delete!(build)
 
-    # The assistant documents' lock before the graph documents', in the order a deployment and a
-    # registration take them, so neither waits on the other's.
     _assistant_removed =
       Assistants.remove_unkept(build.application_id, List.wrap(build.assistant_document_id))
 

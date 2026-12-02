@@ -204,7 +204,8 @@ defmodule Ehos.Builds.ExpirerTest do
   # graph documents' (D-123's, through `Landscape.keep`); an expiry that took them the other way
   # round would deadlock with one of them.
   @tag evidence: "D-214"
-  test "takes the assistant documents' lock before the graph documents'", c do
+  test "takes the assistant documents' lock before it deletes the build and takes the graph documents'",
+       c do
     old = build!(c, "refs/heads/main", ago(40), assistant: assistant!(c, "sha256:alone"))
     link!(old, document!(c, "sha256:graph"))
     handler = {__MODULE__, make_ref()}
@@ -215,8 +216,19 @@ defmodule Ehos.Builds.ExpirerTest do
         handler,
         [:ehos, :repo, :query],
         fn _event, _measurements, metadata, _config ->
-          if self() == test and metadata.query =~ "advisory_xact_lock(",
-            do: send(test, {handler, metadata.params})
+          cond do
+            self() != test ->
+              :ok
+
+            metadata.query =~ "advisory_xact_lock(" ->
+              send(test, {handler, metadata.params})
+
+            metadata.query =~ ~r/^DELETE FROM "application_builds"/ ->
+              send(test, {handler, :build})
+
+            true ->
+              :ok
+          end
         end,
         nil
       )
@@ -227,8 +239,12 @@ defmodule Ehos.Builds.ExpirerTest do
       :telemetry.detach(handler)
     end
 
+    # And the assistant documents' before the build's row is deleted, which a registration of the
+    # same build would wait on while it holds them shared.
     assert locks(handler) == [
              ["build:" <> old.id],
+             ["assistant_documents:" <> c.application_id],
+             :build,
              ["assistant_documents:" <> c.application_id],
              ["graph_documents:" <> c.application_id]
            ]

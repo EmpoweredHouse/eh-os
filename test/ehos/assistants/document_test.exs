@@ -205,6 +205,24 @@ defmodule Ehos.Assistants.DocumentTest do
              ]
     end
 
+    test "the fields of a capability's input and output are counted together" do
+      half = div(Document.max_fields(), 2)
+      fields = &Map.new(1..&1, fn n -> {"f#{n}", %{"type" => "string"}} end)
+
+      split = fn output ->
+        document([{"library.find_book", "query"}])
+        |> put_in(["capabilities", Access.at(0), "input"], object(fields.(half)))
+        |> put_in(["capabilities", Access.at(0), "output"], object(fields.(output)))
+      end
+
+      assert {:ok, _kept} = read(split.(half))
+
+      assert refused(split.(half + 1)) == [
+               "assistant document: /capabilities/0 holds 501 fields in its input and output; " <>
+                 "at most 500 are accepted"
+             ]
+    end
+
     test "a field's schema nested deeper than EHOS takes is refused" do
       nested = fn depth ->
         Enum.reduce(1..(depth - 1), %{"type" => "string"}, fn _level, inner ->

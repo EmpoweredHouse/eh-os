@@ -199,8 +199,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   defp after_manifest(opts),
     do:
-      "After its manifest, a #{opts.body}'s body holds parts named graph, then " <>
-        "#{Enum.map_join(opts.trailing, ", then ", &elem(&1, 0))}, each at most once."
+      "After its manifest, a #{opts.body}'s body holds parts named graph, then at most one " <>
+        "#{Enum.map_join(opts.trailing, ", then at most one ", &elem(&1, 0))}."
 
   defp graph_document(conn, opts, graph, count, bytes) do
     # D-134: what the documents read so far take counts against what they may be in all.

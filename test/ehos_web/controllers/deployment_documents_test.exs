@@ -227,8 +227,8 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
 
       assert message ==
-               "After its manifest, a deployment's body holds parts named graph, then " <>
-                 "assistant, each at most once."
+               "After its manifest, a deployment's body holds parts named graph, then at most " <>
+                 "one assistant."
 
       assert nothing_deployed?()
     end

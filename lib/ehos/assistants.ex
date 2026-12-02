@@ -77,6 +77,14 @@ defmodule Ehos.Assistants do
     do: Repo.one(from a in AssistantDocument, where: a.id == ^id, select: a.document)
 
   @doc """
+  Takes the application's assistant documents' lock for a removal, before the row that names a
+  document is deleted: a registration takes it shared before it writes its build, so it waits here
+  rather than on a build row that a removal has deleted and still holds.
+  """
+  @spec lock_for_removal(Ecto.UUID.t()) :: :ok
+  def lock_for_removal(application_id), do: documents_lock(application_id, :exclusive)
+
+  @doc """
   Removes, of the application `application_id`'s documents `ids`, each that no deployment and no
   build names: inside the transaction that removed a build, under the documents' lock. Returns how
   many were removed.
