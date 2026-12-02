@@ -92,13 +92,14 @@ The release workflow makes a release in one pull request. The maintainer starts 
 administrator merges it. The workflow is `ehos-release.yml` of ehos-tools. Each repository calls it
 from its own `release-pull-request.yml`, and runs its own costly checks between two of its stages.
 The workflow acts as the release App of the repository. The rulesets of the repository let only
-that App push a release branch and a release tag.
+that App push a release branch, and only that App and the administrators create a release tag.
 
-The maintainer sets up the App, its environment `release-app` and the rulesets one time for each
-repository, as
+Before the first release, the maintainer sets up each repository one time, as
 [the set-up page of `ehos_release`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_release/docs/set-up-a-repository.md)
-says. In eh-os, the variable `RELEASE_BOT_SLUG` also holds the slug of the App. Without it, CI runs
-the cluster tests on the pull request of a release, and again on its merge.
+says: the App, its environment `release-app` and the rulesets. In eh-os, the maintainer also sets
+the repository variable `RELEASE_BOT_SLUG` to the slug of the App, in lowercase. Set it before the
+first release. Without it, the pull request of a release fails the Changelog and "Links an issue"
+checks, and CI runs the cluster tests on it.
 
 1. **Start the release.** Run
    `gh workflow run release-pull-request.yml -f action=open -f component=<component>`. The

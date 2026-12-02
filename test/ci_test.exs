@@ -376,12 +376,18 @@ defmodule Ehos.CITest do
     assert commit =~ ~r/\A[0-9a-f]{40}\z/
     assert tag =~ ~r/\Aehos_release-v\d+\.\d+\.\d+\z/
     assert Enum.sort(pins) == [{"ehos-pins.yml", commit, tag}, {"ehos-release.yml", commit, tag}]
+
+    # The pins are checked on every pull request that is ready.
+    assert jobs()["pins"]["if"] ==
+             "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}"
   end
 
-  # D-205: a release's pull request is the release App's, named by the variable RELEASE_BOT_SLUG, from
-  # this repository's `release/ehos-X.Y.Z`. Without the variable no pull request is a release's. It runs no Cluster, passes the gate and the issue link, and its merge starts
-  # no Cluster on main: the release runs every tier on the merge commit. Nor does a pull request
-  # into another branch than main run Cluster, whose gate only main reads.
+  # D-205: a release's pull request is the release App's, named by the variable RELEASE_BOT_SLUG,
+  # from this repository's `release/ehos-X.Y.Z`. Without the variable no pull request is a
+  # release's. It runs no Cluster, passes the gate and the issue link, and its merge starts no
+  # Cluster on main, unless GitHub does not answer: the release runs every tier on the merge
+  # commit. Nor does a pull request into another branch than main run Cluster, whose gate only
+  # main reads.
   test "a release's pull request runs no Cluster, and its merge starts none on main" do
     release =
       "vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository"
@@ -403,11 +409,15 @@ defmodule Ehos.CITest do
 
     assert found["env"]["APP"] == "${{ vars.RELEASE_BOT_SLUG }}"
 
-    assert found["run"] =~
-             ~S{select(env.APP != "" and .merge_commit_sha == env.SHA and .user.login == env.APP + "[bot]"}
+    assert found["run"] =~ ~S{select(env.APP != "" and .merge_commit_sha == env.SHA}
 
     assert found["run"] =~
-             ~S{(.head.ref | test("^release/ehos-[0-9]+\\.[0-9]+\\.[0-9]+$")) and .head.repo.full_name == env.GH_REPO}
+             ~S{(.user.login | ascii_downcase) == (env.APP + "[bot]" | ascii_downcase)}
+
+    assert found["run"] =~ ~S{| length > 0') || release=false}
+    assert found["run"] =~ ~S{if [ "$release" != true ]; then release=false; fi}
+
+    assert found["run"] =~ ~S{(.head.ref | test("^release/ehos-[0-9]+\\.[0-9]+\\.[0-9]+$"))}
 
     %{"jobs" => %{"changelog" => %{"steps" => changelog_steps}}} =
       YamlElixir.read_from_file!(".github/workflows/changelog.yml")

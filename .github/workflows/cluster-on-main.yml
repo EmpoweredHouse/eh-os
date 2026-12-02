@@ -41,8 +41,10 @@ jobs:
       pull-requests: read
     steps:
       # A release's pull request is the release App's (the variable RELEASE_BOT_SLUG), from this
-      # repository's `release/ehos-X.Y.Z`, as ehos-release's `find` reads it, and this commit is its
-      # merge. If GitHub does not answer, the push is taken as no release's: Cluster runs.
+      # repository's `release/ehos-X.Y.Z`, and this commit is its merge: the pull request's own
+      # checks read the same App, in GitHub's expressions, which ignore case. ehos-release's `find`
+      # reads the branch alone. If GitHub does not answer, the push is taken as no release's:
+      # Cluster runs.
       - id: release
         name: Find whether the push is a release's merge
         env:
@@ -51,10 +53,12 @@ jobs:
           SHA: ${{ github.sha }}
           APP: ${{ vars.RELEASE_BOT_SLUG }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
           release=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '[.[]
-            | select(env.APP != "" and .merge_commit_sha == env.SHA and .user.login == env.APP + "[bot]"
-              and (.head.ref | test("^release/ehos-[0-9]+\\.[0-9]+\\.[0-9]+$")) and .head.repo.full_name == env.GH_REPO)]
+            | select(env.APP != "" and .merge_commit_sha == env.SHA
+              and (.user.login | ascii_downcase) == (env.APP + "[bot]" | ascii_downcase)
+              and (.head.ref | test("^release/ehos-[0-9]+\\.[0-9]+\\.[0-9]+$"))
+              and (.head.repo.full_name | ascii_downcase) == (env.GH_REPO | ascii_downcase))]
             | length > 0') || release=false
           if [ "$release" != true ]; then release=false; fi
           echo "release=$release" >> "$GITHUB_OUTPUT"

@@ -160,12 +160,12 @@ jobs:
             runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${BASH_REMATCH[1]}" --jq "$RELEASE_RUN")
           else
             # The push run of the commit, whatever came after it, and the latest runs by hand.
-            runs=$({
-              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=push&head_sha=$COMMIT&per_page=100" \
-                --jq ".workflow_runs[] | $RELEASE_RUN"
-              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
-                --jq ".workflow_runs[] | $RELEASE_RUN"
-            })
+            # Two assignments: a command substitution does not stop on the failure of its first command.
+            pushed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=push&head_sha=$COMMIT&per_page=100" \
+              --jq ".workflow_runs[] | $RELEASE_RUN")
+            dispatched=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
+              --jq ".workflow_runs[] | $RELEASE_RUN")
+            runs=$(printf '%s\n%s\n' "$pushed" "$dispatched")
           fi
           passed=
           while read -r id head; do
