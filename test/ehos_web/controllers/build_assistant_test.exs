@@ -112,6 +112,29 @@ defmodule EhosWeb.BuildAssistantTest do
              Jason.decode!(c.assistant)
   end
 
+  test "a deployment of a build that opens more than the one in force needs register", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    environment = environment_fixture()
+    default_binding_fixture(environment, resource_fixture(serves: :non_production))
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    operator = Scope.for_person(operator)
+
+    assert %{"build" => %{"id" => narrow}} = c |> register(parts(c)) |> json_response(201)
+    assert {:ok, _first} = Deployments.deploy_build(c.admin, environment, c.name, {:id, narrow})
+
+    wide = bytes([{"#{c.name}.flag_entry", "command"}, {"#{c.name}.record_entry", "command"}])
+
+    assert %{"build" => %{"id" => wider}} =
+             c |> register(parts(c, sent: wide, named: wide)) |> json_response(201)
+
+    assert Deployments.deploy_build(operator, environment, c.name, {:id, wider}) ==
+             {:error, :forbidden}
+
+    assert {:ok, _same} = Deployments.deploy_build(operator, environment, c.name, {:id, narrow})
+  end
+
   test "a build without one keeps none, under either version of the index", c do
     for schema <- ["ehos.bundle/v3", "ehos.bundle/v2"] do
       assert %{"build" => %{"id" => id}} =
