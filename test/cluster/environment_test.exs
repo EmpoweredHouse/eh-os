@@ -280,7 +280,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
     assert probe(elsewhere, target, 8000, dir) =~ "reached"
 
-    output = probe(ns, target, 8000, dir)
+    output = probe(ns, target, 8000, dir, %{}, until_blocked: true)
     assert output =~ "dns-ok"
     assert output =~ "blocked"
   end

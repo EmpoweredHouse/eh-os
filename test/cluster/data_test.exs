@@ -110,7 +110,7 @@ defmodule Ehos.Cluster.DataTest do
     other = namespace!("cluster-test-data-other", %{}, dir)
 
     assert probe(environment, target, 5432, dir, labels, as: replicaset_controller()) =~ "reached"
-    assert probe(other, target, 5432, dir, labels) =~ "blocked"
+    assert probe(other, target, 5432, dir, labels, until_blocked: true) =~ "blocked"
   end
 
   # #523, D-108: trial, where candidates' databases live, reaches no pod of shared, production's.

@@ -106,8 +106,8 @@ defmodule Ehos.Cluster.DataGatewayNetworkTest do
     # A pod of EHOS's image in ehos-system, which no rule of its own holds in: only the gateway's
     # and the governance plane's rules for connections in can refuse it.
     test "a pod that is neither the ingress controller's nor the gateway's reaches neither", c do
-      assert probe(namespace(), gateway(), 8443, c.dir) =~ "blocked"
-      assert probe(namespace(), governance(), 4444, c.dir) =~ "blocked"
+      assert probe(namespace(), gateway(), 8443, c.dir, %{}, until_blocked: true) =~ "blocked"
+      assert probe(namespace(), governance(), 4444, c.dir, %{}, until_blocked: true) =~ "blocked"
     end
 
     test "the operator, whose own rule holds it in, reaches neither" do
@@ -119,7 +119,7 @@ defmodule Ehos.Cluster.DataGatewayNetworkTest do
     # reaches no relay.
     @tag evidence: "D-194"
     test "a pod in ehos-data that is not the gateway's reaches no relay", c do
-      assert probe("ehos-data", relay(), 5433, c.dir) =~ "blocked"
+      assert probe("ehos-data", relay(), 5433, c.dir, %{}, until_blocked: true) =~ "blocked"
     end
   end
 end

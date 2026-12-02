@@ -102,7 +102,10 @@ defmodule Ehos.Cluster.NatsTest do
     labels = %{"ehos.empowered.house/application" => "nats#{System.unique_integer([:positive])}"}
 
     for target <- [@server, pod_ip!(namespace(), "app.kubernetes.io/component=nats")] do
-      assert probe(managed, target, 4222, dir, labels, as: replicaset_controller()) =~ "blocked",
+      assert probe(managed, target, 4222, dir, labels,
+               as: replicaset_controller(),
+               until_blocked: true
+             ) =~ "blocked",
              target
     end
   end
@@ -131,7 +134,7 @@ defmodule Ehos.Cluster.NatsTest do
 
   # Its own rule refuses it: a pod in `default` has no rule of its own on what it reaches.
   test "a pod in another namespace cannot reach it", %{tmp_dir: dir} do
-    assert probe("default", @server, 4222, dir) =~ "blocked"
+    assert probe("default", @server, 4222, dir, %{}, until_blocked: true) =~ "blocked"
   end
 
   test "the governance plane cannot reach it" do

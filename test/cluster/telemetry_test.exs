@@ -334,10 +334,10 @@ defmodule Ehos.Cluster.TelemetryTest do
     env_namespace: env_namespace
   } do
     assert probe(env_namespace, @collector_host, 4318, dir) =~ "reached"
-    assert probe(namespace(), @collector_host, 4318, dir) =~ "blocked"
+    assert probe(namespace(), @collector_host, 4318, dir, %{}, until_blocked: true) =~ "blocked"
 
     elsewhere = scratch_namespace!()
-    output = probe(elsewhere, @collector_host, 4318, dir)
+    output = probe(elsewhere, @collector_host, 4318, dir, %{}, until_blocked: true)
     assert output =~ "dns-ok"
     assert output =~ "blocked"
   end

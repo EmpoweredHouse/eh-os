@@ -33,7 +33,11 @@ defmodule Ehos.Cluster.IngressControllerTest do
             {"app.kubernetes.io/component=openbao", 8200},
             {"app.kubernetes.io/component=telemetry-store", 9428}
           ] do
-        output = probe(@controller, pod_ip!(namespace(), selector), port, dir, @traefik)
+        output =
+          probe(@controller, pod_ip!(namespace(), selector), port, dir, @traefik,
+            until_blocked: true
+          )
+
         assert output =~ "dns-ok"
         assert output =~ "blocked", "Traefik reached #{selector} on #{port}"
       end
@@ -46,13 +50,14 @@ defmodule Ehos.Cluster.IngressControllerTest do
       dns = pod_ip!("kube-system", "k8s-app=kube-dns")
       assert probe(@controller, dns, 9153, dir) =~ "reached"
 
-      output = probe(@controller, dns, 9153, dir, @traefik)
+      output = probe(@controller, dns, 9153, dir, @traefik, until_blocked: true)
       assert output =~ "dns-ok"
       assert output =~ "blocked"
     end
 
     test "nor the governance plane's health port", %{tmp_dir: dir} do
-      assert probe(@controller, governance(), 4001, dir, @traefik) =~ "blocked"
+      assert probe(@controller, governance(), 4001, dir, @traefik, until_blocked: true) =~
+               "blocked"
     end
   end
 
@@ -68,7 +73,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
       governance = governance()
 
       for ns <- [elsewhere, namespace(), @controller], port <- [4443, 4000] do
-        output = probe(ns, governance, port, dir)
+        output = probe(ns, governance, port, dir, %{}, until_blocked: true)
         assert output =~ "dns-ok"
         assert output =~ "blocked", "a pod in #{ns} reached the governance plane on #{port}"
       end

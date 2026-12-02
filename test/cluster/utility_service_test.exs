@@ -178,7 +178,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       caller_reaches(ns, service) == "blocked"
     end)
 
-    refute probe(ns, service, 8080, dir) =~ "reached"
+    refute probe(ns, service, 8080, dir, %{}, until_blocked: true) =~ "reached"
     assert agreement("agree") == %{"decided" => true}
 
     # D-175 (#1619): the converter names a host outside, so the service's side alone holds nothing:
@@ -205,7 +205,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert converted =~ String.upcase(marker)
 
     # A pod of no application is still refused while the service agreement holds.
-    refute probe(ns, service, 8080, dir) =~ "reached"
+    refute probe(ns, service, 8080, dir, %{}, until_blocked: true) =~ "reached"
 
     logs = "/api/v1/applications/converter/environments/#{@production}/logs"
 
@@ -386,8 +386,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     # application in production or in the service's own candidate's namespace.
     assert answer(production, @caller, copy) == "blocked"
     assert answer(production, "converter", copy) == "blocked"
-    assert probe(production, copy, 8080, dir) =~ "blocked"
-    assert probe("ehos-env-#{@ephemeral}", copy, 8080, dir) =~ "blocked"
+    assert probe(production, copy, 8080, dir, %{}, until_blocked: true) =~ "blocked"
+    assert probe("ehos-env-#{@ephemeral}", copy, 8080, dir, %{}, until_blocked: true) =~ "blocked"
 
     # Those namespaces' own rules already refuse their pods' connections, so the copy's rule is
     # tried from a namespace with none, by a pod that carries the caller's labels: it admits the

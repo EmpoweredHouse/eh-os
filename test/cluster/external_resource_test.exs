@@ -486,11 +486,13 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       labels = %{"ehos.empowered.house/application" => app}
 
       assert probe(ns, address, 5432, dir, labels, as: replicaset_controller()) =~ "reached"
-      assert probe(ns, address, 5432, dir) =~ "blocked"
+      assert probe(ns, address, 5432, dir, %{}, until_blocked: true) =~ "blocked"
 
       # The node answers on the API server's port, outside the listed range.
       node = node_address!()
-      assert probe(ns, node, 6443, dir, labels, as: replicaset_controller()) =~ "blocked"
+
+      assert probe(ns, node, 6443, dir, labels, as: replicaset_controller(), until_blocked: true) =~
+               "blocked"
     end
   end
 

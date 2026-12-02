@@ -528,12 +528,17 @@ defmodule Ehos.ClusterCase do
   user: in an environment, only the operator's workloads' controllers may make a pod with an
   application's labels (#454). With `script:`, the pod runs that bash script instead, after the same
   wait, and `target` and `port` are not used. With `memory:`, its container's memory limit is that
-  instead of 128Mi.
+  instead of 128Mi. With `until_blocked: true`, a connection that gets through is tried again every
+  two seconds, until one is refused or 35 s have passed since the pod started, and only the last
+  answer is printed.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
   from two seconds on was refused. The probe waits five seconds, so it tests the rules, not the
-  race.
+  race. Under the load of CI's Cluster job the moment once lasted longer than five seconds
+  (#2057), so a probe that expects to be refused passes `until_blocked: true`: it tests that the
+  rules refuse the connection once they are in place. A probe that expects to get through needs
+  no second attempt.
   """
   @spec probe(String.t(), String.t(), pos_integer(), Path.t(), map(), keyword()) :: String.t()
   def probe(ns, target, port, dir, labels \\ %{}, opts \\ []) do
@@ -551,13 +556,7 @@ defmodule Ehos.ClusterCase do
 
     pod = "probe-#{System.unique_integer([:positive])}"
 
-    script =
-      "sleep 5\n" <>
-        (opts[:script] ||
-           """
-           getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok
-           if timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'; then echo reached; else echo blocked; fi
-           """)
+    script = "sleep 5\n" <> (opts[:script] || probe_script(target, port, opts[:until_blocked]))
 
     manifest = %{
       "apiVersion" => "v1",
@@ -618,7 +617,7 @@ defmodule Ehos.ClusterCase do
       do: flunk("the probe could not be created in #{ns} within 20 s: #{created}")
 
     try do
-      await("the probe in #{ns} did not finish", 60, fn ->
+      await("the probe in #{ns} did not finish", 90, fn ->
         kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
         |> last_line()
         |> Kernel.in(["Succeeded", "Failed"])
@@ -630,6 +629,25 @@ defmodule Ehos.ClusterCase do
       # left behind, also when it did not finish.
       _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
     end
+  end
+
+  # bash's SECONDS counts from the script's start, the probe's wait of five seconds included.
+  defp probe_script(target, port, until_blocked) do
+    connect = "timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'"
+
+    tried =
+      if until_blocked,
+        do: """
+        result=reached
+        while [ "$SECONDS" -lt 35 ]; do
+          if ! #{connect}; then result=blocked; break; fi
+          sleep 2
+        done
+        echo "$result"
+        """,
+        else: "if #{connect}; then echo reached; else echo blocked; fi\n"
+
+    "getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok\n" <> tried
   end
 
   @doc """
