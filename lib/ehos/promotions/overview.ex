@@ -107,8 +107,9 @@ defmodule Ehos.Promotions.Overview do
 
   # D-52, D-119: approving a promotion that changes the authority in force there, or opens to an
   # assistant what production's deployment in force hides (D-214), is also registering it, as
-  # `approvable/1` decides for the review. What is in force, and where the person registers, are
-  # each read once for the whole list.
+  # `approvable/1` decides for the review. The versions in force, and where the person registers,
+  # are each read once for the whole list; what a promotion opens to an assistant is read for each
+  # promotion the person may not register.
   defp may_put_in_force?(promotion, in_force, registers) do
     current = in_force[{promotion.application_id, promotion.environment_id}]
 

@@ -38,6 +38,8 @@ defmodule Ehos.Assistants.Document do
   # Built without its `$id`, so JSV names each place by a pointer of the schema itself, which the
   # reasons resolve; the file stays as ehos_contract released it.
   @schema @source |> File.read!() |> Jason.decode!() |> Map.delete("$id")
+  # Built once, at compile time, as the ehos.yaml schemas are.
+  @root Schema.build!(@schema)
 
   @max_bytes 1_048_576
   # D-214: what an assistant is offered as a tool of its own; the rest it finds by searching.
@@ -261,7 +263,7 @@ defmodule Ehos.Assistants.Document do
   defp guided(_decoded), do: :ok
 
   defp validate(decoded) do
-    case Schema.validate(decoded, Schema.build!(@schema), @schema, %{}) do
+    case Schema.validate(decoded, @root, @schema, %{}) do
       {:ok, _valid} ->
         :ok
 
