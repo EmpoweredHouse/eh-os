@@ -16,13 +16,7 @@ GitHub (`docs/releases.md`).
   of the application has one. The panel of the landscape shows the description of the contracts
   and events that it draws. EHOS keeps the seed actor of a domain. Its panel lists the commands and
   events that the seed may not issue. The panel of a command says if the seed may issue it. The
-  graph and landscape answers of the API also carry these keys. EHOS reads a graph document when a
-  build or a deployment brings it. A document that EHOS kept before this version shows no
-  description and no seed. EHOS refuses a document with a description of more than 500 characters.
-  These documents get a new digest: a document with a description, the document of a domain with a
-  seed actor, and a contract document whose commands say if the seed may issue them. Other
-  documents keep their digest. EHOS uses `ehos_contract_graph` 0.13.0, from
-  ehos_contract 0.20.0 (EmpoweredHouse/ehos_contract#724).
+  graph and landscape answers of the API also carry these keys (EmpoweredHouse/ehos_contract#724).
 
 - A developer can sign in to EHOS from the MCP Inspector, as the built-in client `mcp-inspector`,
   where the chart's `governance.assistants.mcpInspector` is `true`; `mix ehos.cluster deploy` sets
@@ -50,6 +44,17 @@ GitHub (`docs/releases.md`).
   again (#1960).
 
 ### Changed
+
+- EHOS reads graph documents with `ehos_contract_graph` 0.13.0, from ehos_contract 0.20.0. EHOS
+  refuses a build or a deployment that brings a document with a description of more than 500
+  Unicode code points. These documents get a new digest:
+  - a document with a description;
+  - the document of a domain with a seed actor;
+  - a contract document whose commands say if the seed may issue them.
+
+  Other documents keep their digest. EHOS reads a graph document when a build or a deployment
+  brings it. A document that EHOS kept before this version shows no description and no seed
+  (EmpoweredHouse/ehos_contract#724).
 
 - When an application exchanges a sign-in code with the wrong redirect address, client or PKCE
   verifier, EHOS refuses the exchange and keeps the code for its own client. Before, the code was
