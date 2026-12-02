@@ -90,8 +90,11 @@ defmodule Ehos.Cluster.OperatorTest do
       )
   end
 
+  # Standard output alone: kubectl's warnings go to stderr, which would break the JSON.
   defp read_status(name) do
-    case kubectl!(["-n", namespace(), "get", "ehosenvironment", name, "-o", "jsonpath={.status}"]) do
+    args = ["-n", namespace(), "get", "ehosenvironment", name, "-o", "jsonpath={.status}"]
+
+    case kubectl_stdout!(args) do
       "" -> %{}
       status -> Jason.decode!(status)
     end
