@@ -1324,14 +1324,14 @@ defmodule Ehos.Applications do
   def opened(_from, nil), do: []
 
   def opened(from, to) do
-    open = opened_names(from)
-    to |> opened_names() |> Enum.reject(&MapSet.member?(open, &1)) |> Enum.sort()
+    open = Map.new(opened_names(from), &{&1, true})
+    to |> opened_names() |> Enum.reject(&is_map_key(open, &1)) |> Enum.sort()
   end
 
-  defp opened_names(nil), do: MapSet.new()
+  defp opened_names(nil), do: []
 
   defp opened_names(%{"capabilities" => capabilities}),
-    do: MapSet.new(capabilities, & &1["capability"])
+    do: Enum.map(capabilities, & &1["capability"])
 
   @typedoc """
   A publication both versions have whose fields or `idempotent_on` changed (D-41): the fields
