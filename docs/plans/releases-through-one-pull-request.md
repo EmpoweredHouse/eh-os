@@ -53,10 +53,9 @@ environment `release-app`. `release-pull-request.yml` released `ehos_release` 0.
 protected tags. What the first runs showed is on
 [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940).
 
-**Next:** step 4 in eh-os, started on #1981, and step 5 in ehos_contract, which may run side by
-side. Each repository
-creates its App, `release-app` and rulesets as `set-up-a-repository.md` says, then calls the two
-workflows at `ehos_release-v0.1.1`. Ask the user before a step starts.
+**Next:** step 4 in eh-os, started on #1981. eh-os creates its App, `release-app` and rulesets as
+`set-up-a-repository.md` says, then calls the two workflows at `ehos_release-v0.1.1`. Step 5 is
+done: ehos_contract calls them at `ehos_release-v0.3.0`. Ask the user before a step starts.
 
 Steps 0 and 1 run side by side. Step 2 needs step 1's record. Step 3 needs step 2, and ends in a
 release of ehos-tools through the workflow, which steps 4 and 5 pin. Step 4 also needs step 0, since
