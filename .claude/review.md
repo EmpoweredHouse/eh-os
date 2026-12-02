@@ -394,10 +394,13 @@ Look for these on purpose; each one has already happened here.
   issue is `owner/repo#n`. A pull request with no fragment says why: `No changelog: <why>`.
 - `CHANGELOG.md`, `.changes/ehos/` and the version in `mix.exs` and the chart change only in the
   pull request that the release workflow opens, never in a feature's.
-- Only `.github/workflows/release-pull-request.yml` names the release App's secrets, and only its
-  `open` and `tag` jobs pass them on. A workflow that gives them to another job, or a run of
-  `pull_request` or of another branch, can push a release branch or a tag. `test/ci_test.exs`
-  holds this; a pin of `ehos-release.yml` or `ehos-pins.yml` names the commit of an
+- The release App's key is in the environment `release-app`, which admits `main` alone: a job gets
+  it by naming that environment, whatever its caller passes. Only
+  `.github/workflows/release-pull-request.yml` names the App's secrets, and no workflow here names
+  the environment; ehos-release refuses a release otherwise. A workflow of another repository
+  that this one calls on `main` with `environment: release-app` gets the key, so a new `uses:` of
+  such a workflow is read as closely as a change to the release. `test/ci_test.exs` holds the
+  names; a pin of `ehos-release.yml` or `ehos-pins.yml` names the commit of an
   `ehos_release-vX.Y.Z` tag, with that tag in its comment.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.

@@ -435,7 +435,7 @@ checks the workflows (`actionlint`, `zizmor`).
   exception: it goes through the pull request that the release workflow opens
   ([Versions and releases](#versions-and-releases)). `mix ehos.docs.check` passes first.
 - The author merges their own pull request once its checks pass, with no one else's approval:
-  Check, Conformance, Docs, Workflows, Image, Changelog and the issue link. It waits for Cluster
+  Check, Conformance, Docs, Workflows, Image, Changelog, Pins and the issue link. It waits for Cluster
   only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
   `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`), `test/cluster/`, the
   cluster tests' support (`test/support/cluster/`, `test/support/cluster_*.ex`,

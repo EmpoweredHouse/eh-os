@@ -91,8 +91,14 @@ changes that are not released yet. The fragments in `.changes/unreleased/` hold 
 The release workflow makes a release in one pull request. The maintainer starts it, and an
 administrator merges it. The workflow is `ehos-release.yml` of ehos-tools. Each repository calls it
 from its own `release-pull-request.yml`, and runs its own costly checks between two of its stages.
-The workflow acts as the release App of the repository. Only that App can push a release branch
-and a release tag.
+The workflow acts as the release App of the repository. The rulesets of the repository let only
+that App push a release branch and a release tag.
+
+The maintainer sets up the App, its environment `release-app` and the rulesets one time for each
+repository, as
+[the set-up page of `ehos_release`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_release/docs/set-up-a-repository.md)
+says. In eh-os, the variable `RELEASE_BOT_SLUG` also holds the slug of the App. Without it, CI runs
+the cluster tests on the pull request of a release, and again on its merge.
 
 1. **Start the release.** Run
    `gh workflow run release-pull-request.yml -f action=open -f component=<component>`. The
@@ -102,7 +108,9 @@ and a release tag.
    repository. The pull request changes the version files, the changelogs and `.changes/`, and
    nothing else. Its description holds the notes of the release. In eh-os, no cluster tests run on
    it.
-3. **Read the notes, and merge the pull request.** Only an administrator can merge it.
+3. **Read the notes, and merge the pull request.** The workflow tags only a merge by an
+   administrator. If another person merges it, the workflow opens an issue, and `main` keeps a
+   version that has no tag.
 4. **The workflow checks the merge commit again.** Then it runs the costly checks of the repository
    on it, one time and with no cache. In eh-os, these checks are every tier of the cluster tests.
 5. **The workflow tags the merge commit** `<tag prefix>X.Y.Z`, as the App. The tag is annotated,

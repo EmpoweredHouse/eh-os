@@ -70,8 +70,10 @@ built to be read, reviewed and eventually opened by people who were not in the r
   directly. `CONTRIBUTING.md`, "Commits and pull requests", has the lists.
 - A change a user of EHOS can see adds a changelog fragment (`changie new`, issue as
   `owner/repo#n`) in the same pull request, or the description says `No changelog: <why>`; never
-  edit `CHANGELOG.md`, and never change the version: the release workflow's pull request does both (`docs/releases.md`, which also says how to make one; the `ehos-dev:release` skill
-  applies it).
+  edit `CHANGELOG.md`, and never change the version: the release workflow's pull request does
+  both (`docs/releases.md`, which also says how to make one). The `ehos-dev:release` skill up to
+  `ehos-dev` 0.18.0 still tells eh-os to write under `## [Unreleased]` and to move to a `-dev`:
+  where it differs, `docs/releases.md` wins.
 - Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not
   `mix test | tail`, which reports `tail`'s.
 
