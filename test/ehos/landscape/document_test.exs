@@ -67,7 +67,7 @@ defmodule Ehos.Landscape.DocumentTest do
     end
 
     # ehos_contract#724: what a declaration is for, in the process owner's words, which the panel
-    # shows. The digest is the kept document's, so only a document with a description has a new one.
+    # shows. The digest is the kept document's, so a document without one keeps its digest.
     test "a description on a node is kept, and only its document's digest changes" do
       {:ok, plain} = Document.read("ledger", fixture("ledger"))
 
