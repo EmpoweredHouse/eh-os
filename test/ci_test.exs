@@ -324,6 +324,9 @@ defmodule Ehos.CITest do
     assert jobs["checks"]["uses"] == "./#{@cluster}"
     assert jobs["checks"]["needs"] == "merged"
 
+    # A refused release's merge still runs Cluster: Cluster on main starts none for it.
+    assert jobs["checks"]["if"] == "needs.merged.outputs.release == 'true'"
+
     assert jobs["checks"]["with"] == %{
              "ref" => "${{ inputs.commit || github.sha }}",
              "full" => true,

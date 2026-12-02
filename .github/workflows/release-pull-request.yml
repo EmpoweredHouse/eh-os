@@ -78,10 +78,12 @@ jobs:
 
   # D-183, D-205: every tier of the cluster tests, on the merge commit, with no cache; `tag` reads
   # this job's result alone. The image is the one the push run of CI builds for the commit, which
-  # release.yml asks for before it publishes.
+  # release.yml asks for before it publishes. It runs also when `merged` refuses the release:
+  # cluster-on-main.yml starts no Cluster for a release's merge, so this is the one Cluster run of
+  # that commit on `main`, and `tag` still refuses it.
   checks:
     needs: merged
-    if: needs.merged.outputs.release == 'true' && needs.merged.outputs.refused == ''
+    if: needs.merged.outputs.release == 'true'
     # cluster.yml's jobs ask for these; GitHub checks each against this job's.
     permissions:
       contents: read
