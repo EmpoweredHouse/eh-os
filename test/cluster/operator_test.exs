@@ -75,23 +75,34 @@ defmodule Ehos.Cluster.OperatorTest do
     |> Enum.map(&String.split/1)
   end
 
-  # Polls the object's status once a second, up to `seconds` times, until the operator writes it.
+  # Polls the object's status once a second, up to `seconds` times, until the operator has written
+  # the generation it reconciled and Ready. Its first status may have neither (#2025).
   defp await_status(name, seconds) do
     Enum.find_value(1..seconds, fn attempt ->
       if attempt > 1, do: Process.sleep(1_000)
 
-      case kubectl!([
-             "-n",
-             namespace(),
-             "get",
-             "ehosenvironment",
-             name,
-             "-o",
-             "jsonpath={.status}"
-           ]) do
-        "" -> nil
-        status -> Jason.decode!(status)
-      end
-    end) || flunk("the operator wrote no status on #{name} within #{seconds} s")
+      status = read_status(name)
+      if reconciled?(status), do: status
+    end) ||
+      flunk(
+        "the operator wrote no observed generation and Ready on #{name} within #{seconds} s; " <>
+          "its status: #{inspect(read_status(name))}"
+      )
   end
+
+  # Standard output alone: kubectl's warnings go to stderr, which would break the JSON.
+  defp read_status(name) do
+    args = ["-n", namespace(), "get", "ehosenvironment", name, "-o", "jsonpath={.status}"]
+
+    case kubectl_stdout!(args) do
+      "" -> %{}
+      status -> Jason.decode!(status)
+    end
+  end
+
+  defp reconciled?(%{"observedGeneration" => _generation, "conditions" => conditions})
+       when is_list(conditions),
+       do: Enum.any?(conditions, &(&1["type"] == "Ready"))
+
+  defp reconciled?(_status), do: false
 end
