@@ -54,7 +54,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | --- | --- | --- |
 | 0 · The decision and this plan | ☑ | D-214 in [#2011](https://github.com/EmpoweredHouse/eh-os/pull/2011); this plan |
 | 1 · A contract opens capabilities to assistants | ☑ | [ehos_contract#713](https://github.com/EmpoweredHouse/ehos_contract/issues/713); [ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716) |
-| 2 · EHOS takes the assistant document with a deployment | ◐ | [#2041](https://github.com/EmpoweredHouse/eh-os/issues/2041) |
+| 2 · EHOS takes the assistant document with a deployment | ◐ | [#2041](https://github.com/EmpoweredHouse/eh-os/issues/2041); [#2047](https://github.com/EmpoweredHouse/eh-os/pull/2047), [ehos_contract#736](https://github.com/EmpoweredHouse/ehos_contract/pull/736), [ehos-tools#1360](https://github.com/EmpoweredHouse/ehos-tools/pull/1360) |
 | 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
 | 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☑ | [#2031](https://github.com/EmpoweredHouse/eh-os/issues/2031); [#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037) |
 | 5 · The exchange and the person's view on the internal listener | ☐ | |
