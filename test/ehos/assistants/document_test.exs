@@ -1,0 +1,267 @@
+defmodule Ehos.Assistants.DocumentTest do
+  # D-214's Confirmation, within D-123's bounds: EHOS reads an application's assistant document
+  # strictly, and refuses one that names what the manifest does not offer, reaches outside itself,
+  # features more than five capabilities or guides an assistant past 1,000 characters (#2041).
+  use ExUnit.Case, async: true
+
+  import Ehos.AssistantFixtures
+
+  alias Ehos.Assistants.Document
+
+  @moduletag evidence: "D-214"
+
+  @offered [
+    {"library.find_book", "query"},
+    {"library.lend_book", "command"},
+    {"library.note_visit", "record"}
+  ]
+
+  defp read(document), do: Document.read(Jason.encode!(document), offering(@offered))
+
+  defp refused(document) do
+    assert {:error, reasons} = read(document)
+    reasons
+  end
+
+  test "keeps a document that opens what the manifest offers, by its canonical form's digest" do
+    document = document(@offered)
+
+    assert {:ok, %{document: ^document, digest: "sha256:" <> _ = digest}} = read(document)
+
+    # The same document written otherwise has the same digest.
+    reordered = document |> Jason.encode!(pretty: true)
+    assert {:ok, %{digest: ^digest}} = Document.read(reordered, offering(@offered))
+  end
+
+  test "keeps a document that opens nothing" do
+    assert {:ok, _kept} = read(document([]))
+  end
+
+  describe "a capability the manifest does not offer" do
+    test "is refused by name" do
+      assert refused(document([{"library.burn_book", "command"}])) == [
+               "assistant document: /capabilities/0: library.burn_book is not a capability " <>
+                 "the manifest offers"
+             ]
+    end
+
+    test "is refused when the manifest offers it as another kind" do
+      assert refused(document([{"library.find_book", "command"}])) == [
+               "assistant document: /capabilities/0: library.find_book is a query in the " <>
+                 "manifest, and the document opens a command"
+             ]
+    end
+
+    test "is refused when the document opens it twice" do
+      assert refused(document([{"library.find_book", "query"}, {"library.find_book", "query"}])) ==
+               [
+                 "assistant document: /capabilities/1: names library.find_book twice; a " <>
+                   "capability is opened once"
+               ]
+    end
+  end
+
+  describe "a reference outside the document" do
+    test "$ref in a field's schema is refused by name" do
+      document =
+        put_in(
+          document([{"library.find_book", "query"}]),
+          ["capabilities", Access.at(0), "input", "properties", "title"],
+          %{"$ref" => "https://example.com/book.json"}
+        )
+
+      assert [
+               "assistant document: /capabilities/0/input/properties/title/$ref: $ref is " <>
+                 "refused; nothing in an assistant document refers outside it"
+             ] = refused(document)
+    end
+
+    test "$id anywhere is refused by name" do
+      document = Map.put(document([]), "$id", "https://example.com/assistant.json")
+
+      assert refused(document) == [
+               "assistant document: /$id: $id is refused; nothing in an assistant document " <>
+                 "refers outside it"
+             ]
+    end
+  end
+
+  test "more than five featured capabilities are refused, and five are kept" do
+    names = for n <- 1..6, do: {"library.find_#{n}", "query"}
+    offered = offering(names)
+    featured = for {name, kind} <- names, do: {name, kind, "featured"}
+
+    assert {:ok, _kept} =
+             Document.read(bytes(Enum.take(featured, 5) ++ [List.last(names)]), offered)
+
+    assert Document.read(bytes(featured), offered) ==
+             {:error,
+              [
+                "assistant document: /capabilities features 6 capabilities; at most 5 are " <>
+                  "offered as tools of their own"
+              ]}
+  end
+
+  test "guidance longer than 1,000 characters is refused, and 1,000 are kept" do
+    guided = fn guidance ->
+      put_in(
+        document([{"library.find_book", "query"}]),
+        ["capabilities", Access.at(0), "guidance"],
+        guidance
+      )
+    end
+
+    assert {:ok, _kept} = read(guided.(String.duplicate("é", 1_000)))
+
+    assert refused(guided.(String.duplicate("é", 1_001))) == [
+             "assistant document: /capabilities/0/guidance: is 1001 characters; an assistant is " <>
+               "given at most 1000"
+           ]
+  end
+
+  test "a document the schema refuses is refused at the place of each value" do
+    document = %{document(@offered) | "schema" => "ehos.assistant/v2"}
+    assert refused(document) == ["assistant document: /schema: must be ehos.assistant/v1"]
+
+    document = put_in(document(@offered), ["capabilities", Access.at(0), "exposure"], "hidden")
+
+    assert refused(document) == [
+             "assistant document: /capabilities/0/exposure: must be listed or featured"
+           ]
+  end
+
+  describe "D-123's bounds, as a graph document's" do
+    test "more than 1 MiB is refused before it is decoded" do
+      assert Document.read(String.duplicate(" ", 1_048_577), offering(@offered)) ==
+               {:error,
+                [
+                  "assistant document: the assistant document is 1048577 bytes; at most " <>
+                    "1048576 are accepted"
+                ]}
+    end
+
+    test "what is not a JSON object is refused" do
+      assert {:error, ["assistant document: the assistant document is not JSON: " <> _]} =
+               Document.read("{", offering(@offered))
+
+      assert Document.read("[]", offering(@offered)) ==
+               {:error, ["assistant document: the assistant document must be a JSON object"]}
+    end
+
+    test "a NUL character is refused before any reason quotes the document" do
+      document = put_in(document(@offered), ["capabilities", Access.at(0), "label"], "a\u0000b")
+
+      assert refused(document) == [
+               "assistant document: the assistant document holds a NUL character (\\u0000), " <>
+                 "which EHOS cannot store"
+             ]
+    end
+
+    test "nesting past D-123's depth is refused" do
+      deep = Enum.reduce(1..40, %{}, fn _level, inner -> %{"a" => inner} end)
+
+      assert [reason] = refused(Map.put(document([]), "deep", deep))
+      assert reason =~ "nests deeper than 32 levels"
+    end
+
+    test "a list past D-123's entries is refused" do
+      assert [reason] = refused(%{document([]) | "processes" => List.duplicate(1, 10_001)})
+      assert reason =~ "/processes is a list of 10001 entries; at most 10000 are accepted"
+    end
+
+    test "an object past D-123's keys is refused" do
+      keys = Map.new(1..1_001, &{"k#{&1}", 1})
+      assert [reason] = refused(Map.put(document([]), "many", keys))
+      assert reason =~ "/many has 1001 keys; at most 1000 are accepted"
+    end
+
+    test "more lists and objects than D-123 takes in all are refused" do
+      lists = List.duplicate(List.duplicate(%{}, 9_000), 3)
+      assert [reason] = refused(%{document([]) | "processes" => lists})
+      assert reason =~ "holds more than 20000 lists and objects in all"
+    end
+  end
+
+  describe "the bounds the schema leaves to the platform" do
+    test "more capabilities than EHOS takes are refused before the schema reads them" do
+      many = List.duplicate(%{}, Document.max_capabilities() + 1)
+
+      assert refused(%{document([]) | "capabilities" => many}) == [
+               "assistant document: /capabilities lists 1001 capabilities; at most 1000 are " <>
+                 "accepted"
+             ]
+    end
+
+    test "more fields than EHOS takes in one capability are refused" do
+      fields = Map.new(1..Document.max_fields(), &{"f#{&1}", %{"type" => "string"}})
+      opened = document([{"library.find_book", "query"}])
+      put = &put_in(opened, ["capabilities", Access.at(0), "input"], object(&1))
+
+      assert {:ok, _kept} = read(put.(Map.delete(fields, "f1")))
+
+      assert refused(put.(Map.put(fields, "title", %{"type" => "string"}))) == [
+               "assistant document: /capabilities/0 holds 501 fields in its input and output; " <>
+                 "at most 500 are accepted"
+             ]
+    end
+
+    test "a field's schema nested deeper than EHOS takes is refused" do
+      nested = fn depth ->
+        Enum.reduce(1..(depth - 1), %{"type" => "string"}, fn _level, inner ->
+          %{"type" => "array", "items" => inner}
+        end)
+      end
+
+      opened = document([{"library.find_book", "query"}])
+      put = &put_in(opened, ["capabilities", Access.at(0), "input"], object(%{"deep" => &1}))
+
+      assert {:ok, _kept} = read(put.(nested.(Document.max_nesting())))
+
+      assert refused(put.(nested.(Document.max_nesting() + 1))) == [
+               "assistant document: /capabilities/0 nests a field's schema 9 levels deep; " <>
+                 "at most 8 are accepted"
+             ]
+    end
+
+    test "a label, a field's title or an enum's member longer than a label may be is refused" do
+      long = String.duplicate("x", Document.max_label() + 1)
+      opened = document([{"library.find_book", "query"}])
+
+      assert refused(put_in(opened, ["capabilities", Access.at(0), "label"], long)) == [
+               "assistant document: /capabilities/0/label: is 257 characters; at most 256 " <>
+                 "are accepted"
+             ]
+
+      titled =
+        put_in(
+          opened,
+          ["capabilities", Access.at(0), "input", "properties", "title", "title"],
+          long
+        )
+
+      assert refused(titled) == [
+               "assistant document: /capabilities/0/input/properties/title/title: is 257 " <>
+                 "characters; at most 256 are accepted"
+             ]
+
+      enum = %{"type" => "string", "enum" => ["short", long]}
+
+      listed =
+        put_in(opened, ["capabilities", Access.at(0), "output"], object(%{"state" => enum}))
+
+      assert refused(listed) == [
+               "assistant document: /capabilities/0/output/properties/state/enum/1: is 257 " <>
+                 "characters; at most 256 are accepted"
+             ]
+
+      assert {:ok, _kept} =
+               read(
+                 put_in(
+                   opened,
+                   ["capabilities", Access.at(0), "label"],
+                   String.slice(long, 1..-1//1)
+                 )
+               )
+    end
+  end
+end

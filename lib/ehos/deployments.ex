@@ -19,6 +19,7 @@ defmodule Ehos.Deployments do
     deps: [
       Ehos.Accounts,
       Ehos.Applications,
+      Ehos.Assistants,
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Builds,
@@ -44,6 +45,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
+  alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Builds
@@ -299,10 +301,18 @@ defmodule Ehos.Deployments do
   decision: one refused refuses the deployment with its reasons, recorded as a refused manifest
   is, and the deployment keeps those it read and names the versions it skipped.
 
+  With `assistant:`, the bytes of the application's assistant document (D-214), read as
+  `Ehos.Assistants.read/2` reads it against the manifest, before the decision, and refused as a
+  graph document is; a utility service's deployment carries none. The deployment keeps it, and
+  needs `ehos.application.register` as well when it opens a capability the deployment in force
+  there hides (`Ehos.Applications.opened/2`). Without it, the deployment opens nothing to an
+  assistant.
+
   With `build:`, the build `image` and `document` are of (`deploy_build/5`), the deployment keeps
-  it, its graph documents and its name (D-146), and takes it first in its decision, so an expiry
-  either removed it before, and the deployment is refused as `:build_not_found`, or keeps it.
-  `documents:` and `stated:` are the build's then, and neither is taken beside it.
+  it, its graph documents, its assistant document and its name (D-146), and takes it first in its
+  decision, so an expiry either removed it before, and the deployment is refused as
+  `:build_not_found`, or keeps it. `documents:`, `assistant:` and `stated:` are the build's then,
+  and none is taken beside it.
 
   Any other option raises an `ArgumentError` naming it (#780): `approver:` and `carried_from:` are
   a promotion's alone.
@@ -337,6 +347,7 @@ defmodule Ehos.Deployments do
          # D-135: what is recorded from here on names the hosts, refused or allowed.
          about = about |> Map.merge(egress_details(parsed)) |> Map.merge(events_details(parsed)),
          {:ok, graph} <- graph(scope, parsed, build, Keyword.get(opts, :documents, []), about),
+         {:ok, assistant} <- assistant(scope, parsed, Keyword.get(opts, :assistant), about),
          :ok <- secrets_available(scope, parsed, about) do
       details =
         about
@@ -350,7 +361,12 @@ defmodule Ehos.Deployments do
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
           scope
-          |> decided(environment, image, parsed, Keyword.put(opts, :graph, graph))
+          |> decided(
+            environment,
+            image,
+            parsed,
+            opts |> Keyword.put(:graph, graph) |> Keyword.put(:assistant, assistant)
+          )
           |> with_copies_withdrawn()
         end)
 
@@ -522,7 +538,7 @@ defmodule Ehos.Deployments do
   # Named by its keys alone: the values hold a credential's id and documents' bytes, which an
   # error's message would carry into the log, as Keyword.validate!/2's does.
   defp deploy_options!(opts) do
-    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents, :build]) do
+    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents, :assistant, :build]) do
       {taken, []} -> built_options!(taken)
       {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
     end
@@ -537,14 +553,14 @@ defmodule Ehos.Deployments do
 
   # D-146: a build brings its own documents and name.
   defp built_options!(opts) do
-    case {opts[:build], opts[:documents] || [], opts[:stated] || %{}} do
-      {nil, _documents, _stated} ->
+    case {opts[:build], opts[:documents] || [], opts[:stated] || %{}, opts[:assistant]} do
+      {nil, _documents, _stated, _assistant} ->
         opts
 
-      {%Build{}, [], stated} when map_size(stated) == 0 ->
+      {%Build{}, [], stated, nil} when map_size(stated) == 0 ->
         opts
 
-      {_build, _documents, _stated} ->
+      {_build, _documents, _stated, _assistant} ->
         raise ArgumentError, "deploy/5 takes a build, with its own documents and name"
     end
   end
@@ -622,6 +638,78 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # D-214: read before the decision's transaction opens, as the graph documents are, and refused as
+  # they are. A build's was read when it was registered.
+  defp assistant(_scope, _parsed, nil, _about), do: {:ok, nil}
+
+  defp assistant(scope, parsed, bytes, about) do
+    case read_assistant(parsed, bytes) do
+      {:ok, kept} ->
+        {:ok, kept}
+
+      {:error, reasons} ->
+        details = Map.put(about, "application", parsed.manifest.application)
+
+        _ =
+          Audit.refused(scope, "deployment.deploy", reasons,
+            capability: @deploy,
+            details: details
+          )
+
+        {:error, reasons}
+    end
+  end
+
+  defp read_assistant(parsed, bytes) do
+    case Manifest.kind(parsed.manifest) do
+      :application -> Assistants.read(bytes, parsed.authority)
+      :service -> {:error, ["assistant document: a utility service carries none"]}
+    end
+  end
+
+  @doc """
+  The assistant document in force for the application `application_id` in the environment
+  `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
+  it carried none, or none is in force, and the application opens nothing to an assistant there.
+  """
+  @spec assistant_document_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: map() | nil
+  def assistant_document_in_force(application_id, environment_id) do
+    application_id
+    |> Reads.assistant_document_id_in_force(environment_id)
+    |> Assistants.document()
+  end
+
+  @doc """
+  The capabilities `deployment`'s assistant document opens that the one in force for its
+  application in the environment `environment_id` hides, sorted (`Ehos.Applications.opened/2`):
+  what promoting it there would open to an assistant (D-214).
+  """
+  @spec assistant_opened(Deployment.t(), Ecto.UUID.t()) :: [String.t()]
+  def assistant_opened(%Deployment{assistant_document_id: nil}, _environment_id), do: []
+
+  def assistant_opened(%Deployment{} = deployment, environment_id),
+    do:
+      Applications.opened(
+        assistant_document_in_force(deployment.application_id, environment_id),
+        Assistants.document(deployment.assistant_document_id)
+      )
+
+  # D-214: the document a deployment carries: its candidate's for a promotion, its build's, or the
+  # one read with its files, as `{id, document}` or `{nil, kept}` until it is kept.
+  defp carried_assistant(opts) do
+    case {Keyword.get(opts, :carried_from), Keyword.get(opts, :build),
+          Keyword.get(opts, :assistant)} do
+      {%Deployment{assistant_document_id: id}, _build, _read} -> {id, Assistants.document(id)}
+      {nil, %Build{assistant_document_id: id}, _read} -> {id, Assistants.document(id)}
+      {nil, nil, nil} -> {nil, nil}
+      {nil, nil, kept} -> {nil, kept}
+    end
+  end
+
+  defp assistant_document(nil), do: nil
+  defp assistant_document(%{document: document}), do: document
+  defp assistant_document(document), do: document
+
   defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
@@ -648,8 +736,15 @@ defmodule Ehos.Deployments do
          # #1614: nor does a utility service stop serving the applications that call it.
          :ok <- Checks.serves_its_callers(environment, known, runtime),
          :ok <- as_previewed(known, environment, opts),
+         assistant = carried_assistant(opts),
          :ok <-
-           authority_allowed(Keyword.get(opts, :approver, scope), known, environment, parsed, at),
+           authority_allowed(
+             Keyword.get(opts, :approver, scope),
+             known,
+             environment,
+             {parsed, assistant_document(elem(assistant, 1))},
+             at
+           ),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(Checks.naming(environment, name, runtime)),
          :ok <- first_refusal(Checks.kept(environment, known, runtime)),
@@ -687,7 +782,7 @@ defmodule Ehos.Deployments do
           {application, environment, version},
           Checks.entry_names(name, runtime),
           objects,
-          opts
+          Keyword.put(opts, :assistant_document_id, assistant_kept(application, assistant))
         )
 
       made = copied(environment, application, copies)
@@ -1173,15 +1268,42 @@ defmodule Ehos.Deployments do
       else: {:error, :forbidden, scope: at, details: %{"needs" => capability}}
   end
 
-  # D-52: a deployment that puts another authority in force needs what registering it needs.
-  defp authority_allowed(scope, application, environment, parsed, at) do
+  # D-52: a deployment that puts another authority in force needs what registering it needs; and
+  # D-214, so does one that opens to an assistant a capability the deployment in force hides.
+  defp authority_allowed(scope, application, environment, {parsed, assistant}, at) do
     in_force = application && Applications.version_in_force(application, environment)
 
-    case Applications.authority_change(in_force, parsed.authority_digest) do
-      "unchanged" -> :ok
-      "changed" -> allowed(scope, @register, at)
+    opened =
+      if assistant,
+        do:
+          Applications.opened(
+            application && assistant_document_in_force(application.id, environment.id),
+            assistant
+          ),
+        else: []
+
+    case {Applications.authority_change(in_force, parsed.authority_digest), opened} do
+      {"unchanged", []} -> :ok
+      {"changed", _opened} -> allowed(scope, @register, at)
+      {"unchanged", opened} -> opens_allowed(scope, opened, at)
     end
   end
+
+  defp opens_allowed(scope, opened, at) do
+    case allowed(scope, @register, at) do
+      :ok ->
+        :ok
+
+      {:error, :forbidden, refusal} ->
+        {:error, :forbidden,
+         Keyword.update!(refusal, :details, &Map.put(&1, "opens_to_assistants", opened))}
+    end
+  end
+
+  # D-214: kept with the deployment that read it, inside its decision; one carried is named again.
+  defp assistant_kept(_application, {id, _document}) when is_binary(id), do: id
+  defp assistant_kept(_application, {nil, nil}), do: nil
+  defp assistant_kept(application, {nil, kept}), do: Assistants.keep(application.id, kept)
 
   # An application EHOS did not know had no row to lock: one submitted and deployed meanwhile is
   # waited for by its creation, and its row is locked once there is one.
@@ -1301,6 +1423,9 @@ defmodule Ehos.Deployments do
         source: if(from, do: from.source, else: Keyword.get(opts, :source)),
         # D-146: and its build, which a promotion carries to production.
         build_id: built_from(from, build),
+        # D-214: and the assistant document it carries, its candidate's or its build's.
+        assistant_document_id:
+          Keyword.get(opts, :assistant_document_id, from && from.assistant_document_id),
         deployed_by_id: Scope.acting_person(scope).id,
         deployed_through_id: scope.deployment_identity && scope.deployment_identity.id,
         # D-188: a utility service's copy in a preview keeps the template that named it.

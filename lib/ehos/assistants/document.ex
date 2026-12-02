@@ -1,0 +1,420 @@
+defmodule Ehos.Assistants.Document do
+  @moduledoc """
+  Reads one assistant document, `ehos.assistant/v1`, as EHOS takes it with a deployment or a
+  build: what the application opens to an AI assistant (D-214).
+
+  The application wrote it, so nothing in it is trusted. `read/2` takes its bytes and the
+  capabilities the manifest it came with offers, and in this order:
+
+  1. refuses more than `max_bytes/0`, then decodes it;
+  2. refuses a NUL anywhere, which EHOS cannot store, before any reason quotes the document;
+  3. bounds it as D-123 bounds a graph document (`Ehos.Landscape.Document.bounded/1`), then by
+     what the schema leaves to the platform and JSON Schema cannot count: at most
+     `max_capabilities/0` capabilities, `max_fields/0` fields in one capability's input and output
+     together, and a field's schema nested at most `max_nesting/0` deep;
+  4. refuses a `$ref` or an `$id` anywhere, by name: the schema closes every object, so it would
+     refuse one too, as a key it does not know; and guidance past `max_guidance/0` characters, by
+     name, which the schema refuses only as a value that is neither text nor null;
+  5. validates it against the schema, `priv/schemas/ehos.assistant/v1.json`, copied unchanged
+     from ehos_contract;
+  6. refuses a capability the manifest does not offer, or offers as another kind; a capability
+     named twice; more than `max_featured/0` featured; and a label, a field's title or an enum's
+     member longer than `max_label/0` characters;
+  7. names what it keeps by the digest of its canonical form (JCS), as a graph document is.
+
+  A refusal gives at least one reason and at most `max_reasons/0`, each at most
+  `max_reason_length/0` characters, at the place of the value it is about.
+  """
+
+  alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml.Schema
+  alias Ehos.Applications.Manifest
+  alias Ehos.Landscape.Document, as: GraphDocument
+
+  @source Path.expand("../../../priv/schemas/ehos.assistant/v1.json", __DIR__)
+  @external_resource @source
+  # Built without its `$id`, so JSV names each place by a pointer of the schema itself, which the
+  # reasons resolve; the file stays as ehos_contract released it.
+  @schema @source |> File.read!() |> Jason.decode!() |> Map.delete("$id")
+
+  @max_bytes 1_048_576
+  # D-214: what an assistant is offered as a tool of its own; the rest it finds by searching.
+  @max_featured 5
+  # D-214: what an assistant reads of one capability beyond its label and description.
+  @max_guidance 1_000
+  # A capability opens one of the manifest's, of which a real application has dozens.
+  @max_capabilities 1_000
+  # A command's or a query's input and output, every field at every depth counted.
+  @max_fields 500
+  # A field's schema in another's: a list of records of lists is three.
+  @max_nesting 8
+  # D-75: a label a person reads is at most 256 characters.
+  @max_label 256
+  @max_reasons 50
+  @max_reason_length 256
+
+  @kinds %{"command" => :command, "query" => :query, "record" => :record}
+
+  @typedoc "What is kept of a document: the document as decoded, and its digest."
+  @type kept :: %{document: map(), digest: String.t()}
+
+  @doc "At most this many bytes are read of a document."
+  @spec max_bytes() :: pos_integer()
+  def max_bytes, do: @max_bytes
+
+  @doc "A document featuring more capabilities than this is refused."
+  @spec max_featured() :: pos_integer()
+  def max_featured, do: @max_featured
+
+  @doc "A capability's guidance longer than this many characters is refused."
+  @spec max_guidance() :: pos_integer()
+  def max_guidance, do: @max_guidance
+
+  @doc "A document of more capabilities than this is refused."
+  @spec max_capabilities() :: pos_integer()
+  def max_capabilities, do: @max_capabilities
+
+  @doc "A capability whose input and output hold more fields than this, in all, is refused."
+  @spec max_fields() :: pos_integer()
+  def max_fields, do: @max_fields
+
+  @doc "A field's schema nesting deeper than this, its own level counted, is refused."
+  @spec max_nesting() :: pos_integer()
+  def max_nesting, do: @max_nesting
+
+  @doc "A label, a field's title or an enum's member longer than this many characters is refused."
+  @spec max_label() :: pos_integer()
+  def max_label, do: @max_label
+
+  @doc "A refusal gives at most this many reasons."
+  @spec max_reasons() :: pos_integer()
+  def max_reasons, do: @max_reasons
+
+  @doc "Each reason of a refusal is at most this many characters."
+  @spec max_reason_length() :: pos_integer()
+  def max_reason_length, do: @max_reason_length
+
+  @doc """
+  What EHOS keeps of `bytes`, an assistant document that came with the manifest whose canonical
+  or authority form is `manifest`, or the reasons it is refused.
+  """
+  @spec read(binary(), map()) :: {:ok, kept()} | {:error, [String.t(), ...]}
+  def read(bytes, _manifest) when byte_size(bytes) > @max_bytes,
+    do:
+      refuse([
+        "the assistant document is #{byte_size(bytes)} bytes; at most #{@max_bytes} are accepted"
+      ])
+
+  def read(bytes, %{} = manifest) when is_binary(bytes) do
+    with {:ok, decoded} <- decode(bytes),
+         :ok <- storable(decoded),
+         :ok <- GraphDocument.bounded(decoded),
+         :ok <- counted(decoded),
+         :ok <- no_reference(decoded),
+         :ok <- guided(decoded),
+         :ok <- validate(decoded),
+         :ok <- offered(decoded["capabilities"], Applications.capabilities(manifest)),
+         :ok <- featured(decoded["capabilities"]),
+         :ok <- labels(decoded) do
+      {:ok, %{document: decoded, digest: decoded |> Jcs.encode() |> Manifest.digest()}}
+    else
+      {:error, reasons} -> refuse(reasons)
+    end
+  end
+
+  defp decode(bytes) do
+    case Jason.decode(bytes) do
+      {:ok, %{} = decoded} ->
+        {:ok, decoded}
+
+      {:ok, _other} ->
+        {:error, ["the assistant document must be a JSON object"]}
+
+      # Jason names the position and the byte it stopped at, never a long token.
+      {:error, error} ->
+        {:error, ["the assistant document is not JSON: #{Exception.message(error)}"]}
+    end
+  end
+
+  # D-49: a reason quotes the document's own values, and a NUL would end the record of the refusal.
+  defp storable(decoded) do
+    if Ehos.Text.all_storable?(decoded),
+      do: :ok,
+      else:
+        {:error,
+         ["the assistant document holds a NUL character (\\u0000), which EHOS cannot store"]}
+  end
+
+  # Before the schema reads it, so its work is bounded by these too; read whatever the shape, which
+  # the schema refuses after.
+  defp counted(%{"capabilities" => capabilities}) when is_list(capabilities) do
+    if length(capabilities) > @max_capabilities do
+      {:error,
+       [
+         "/capabilities lists #{length(capabilities)} capabilities; at most " <>
+           "#{@max_capabilities} are accepted"
+       ]}
+    else
+      capabilities
+      |> Enum.with_index()
+      |> Enum.find_value(:ok, fn {capability, index} -> fields(capability, index) end)
+    end
+  end
+
+  defp counted(_decoded), do: :ok
+
+  defp fields(%{} = capability, index) do
+    schemas = for key <- ["input", "output"], is_map(capability[key]), do: capability[key]
+    {count, deepest} = Enum.reduce(schemas, {0, 0}, &walk(top_fields(&1), 1, &2))
+
+    cond do
+      count > @max_fields ->
+        {:error,
+         [
+           "/capabilities/#{index} holds #{count} fields in its input and output; at most " <>
+             "#{@max_fields} are accepted"
+         ]}
+
+      deepest > @max_nesting ->
+        {:error,
+         [
+           "/capabilities/#{index} nests a field's schema #{deepest} levels deep; at most " <>
+             "#{@max_nesting} are accepted"
+         ]}
+
+      true ->
+        nil
+    end
+  end
+
+  defp fields(_capability, _index), do: nil
+
+  defp top_fields(%{"properties" => %{} = properties}), do: Map.values(properties)
+  defp top_fields(_schema), do: []
+
+  # Each field counts once, and its depth is its own level: a field of the input is at 1.
+  defp walk(schemas, depth, acc) do
+    Enum.reduce(schemas, acc, fn
+      %{} = schema, {count, deepest} ->
+        walk(inner(schema), depth + 1, {count + 1, max(deepest, depth)})
+
+      _other, acc ->
+        acc
+    end)
+  end
+
+  defp inner(schema) do
+    top_fields(schema) ++
+      List.wrap(if is_map(schema["items"]), do: schema["items"]) ++
+      if(is_list(schema["anyOf"]), do: schema["anyOf"], else: [])
+  end
+
+  # D-214: nothing in the document reaches outside it.
+  defp no_reference(decoded) do
+    case references([{decoded, []}], []) do
+      [] -> :ok
+      reasons -> {:error, Enum.reverse(reasons)}
+    end
+  end
+
+  defp references([], found), do: found
+
+  defp references(_left, found) when length(found) >= @max_reasons, do: found
+
+  defp references([{%{} = map, path} | rest], found) do
+    found =
+      for key <- ["$ref", "$id"], is_map_key(map, key), reduce: found do
+        found ->
+          [
+            "#{pointer(Enum.reverse([key | path]))}: #{key} is refused; nothing in an " <>
+              "assistant document refers outside it"
+            | found
+          ]
+      end
+
+    references(Enum.map(map, fn {key, value} -> {value, [key | path]} end) ++ rest, found)
+  end
+
+  defp references([{list, path} | rest], found) when is_list(list),
+    do:
+      references(
+        Enum.with_index(list, fn value, index -> {value, [index | path]} end) ++ rest,
+        found
+      )
+
+  defp references([_scalar | rest], found), do: references(rest, found)
+
+  defp guided(%{"capabilities" => capabilities}) when is_list(capabilities) do
+    reasons =
+      for {%{"guidance" => guidance}, index} <- Enum.with_index(capabilities),
+          is_binary(guidance),
+          String.length(guidance) > @max_guidance,
+          do:
+            "/capabilities/#{index}/guidance: is #{String.length(guidance)} characters; an " <>
+              "assistant is given at most #{@max_guidance}"
+
+    if reasons == [], do: :ok, else: {:error, reasons}
+  end
+
+  defp guided(_decoded), do: :ok
+
+  defp validate(decoded) do
+    case Schema.validate(decoded, Schema.build!(@schema), @schema, %{}) do
+      {:ok, _valid} ->
+        :ok
+
+      {:error, reasons} ->
+        {:error, for(reason <- reasons, do: "#{pointer(reason.path)}: #{reason.message}")}
+    end
+  end
+
+  # D-214: an assistant sees only what the manifest offers a person, as the same kind.
+  defp offered(capabilities, offers) do
+    {reasons, _seen} =
+      capabilities
+      |> Enum.with_index()
+      |> Enum.reduce({[], MapSet.new()}, fn {capability, index}, {reasons, seen} ->
+        name = capability["capability"]
+        kind = @kinds[capability["kind"]]
+
+        reason =
+          cond do
+            MapSet.member?(seen, name) ->
+              "names #{name} twice; a capability is opened once"
+
+            not is_map_key(offers, name) ->
+              "#{name} is not a capability the manifest offers"
+
+            offers[name].kind != kind ->
+              "#{name} is a #{offers[name].kind} in the manifest, and the document opens a " <>
+                "#{kind}"
+
+            true ->
+              nil
+          end
+
+        reasons = if reason, do: ["/capabilities/#{index}: #{reason}" | reasons], else: reasons
+        {reasons, MapSet.put(seen, name)}
+      end)
+
+    case reasons do
+      [] -> :ok
+      reasons -> {:error, Enum.reverse(reasons)}
+    end
+  end
+
+  defp featured(capabilities) do
+    case Enum.count(capabilities, &(&1["exposure"] == "featured")) do
+      count when count > @max_featured ->
+        {:error,
+         [
+           "/capabilities features #{count} capabilities; at most #{@max_featured} are offered " <>
+             "as tools of their own"
+         ]}
+
+      _count ->
+        :ok
+    end
+  end
+
+  # What a person or an assistant reads as a name: the capabilities' and processes' labels, the
+  # contexts' labels, and each field's title and enum's members, at any depth.
+  defp labels(decoded) do
+    named =
+      Enum.concat([
+        for(
+          {capability, index} <- Enum.with_index(decoded["capabilities"]),
+          do: {capability["label"], ["capabilities", index, "label"]}
+        ),
+        for(
+          {process, index} <- Enum.with_index(decoded["processes"]),
+          do: {process["label"], ["processes", index, "label"]}
+        ),
+        for(
+          {contract, index} <- Enum.with_index(decoded["contracts"]),
+          do: {contract["context_label"], ["contracts", index, "context_label"]}
+        ),
+        for(
+          {capability, index} <- Enum.with_index(decoded["capabilities"]),
+          key <- ["input", "output"],
+          is_map_key(capability, key),
+          named <- schema_labels(capability[key], ["capabilities", index, key]),
+          do: named
+        )
+      ])
+
+    case for {text, path} <- named,
+             is_binary(text),
+             String.length(text) > @max_label,
+             do:
+               "#{pointer(path)}: is #{String.length(text)} characters; at most #{@max_label} are accepted" do
+      [] -> :ok
+      reasons -> {:error, reasons}
+    end
+  end
+
+  # The schema has validated the shape, so each place holds what it should.
+  defp schema_labels(schema, path) do
+    own =
+      Enum.concat(
+        if(is_binary(schema["title"]), do: [{schema["title"], path ++ ["title"]}], else: []),
+        for(
+          {member, index} <- Enum.with_index(schema["enum"] || []),
+          do: {member, path ++ ["enum", index]}
+        )
+      )
+
+    contract_type =
+      case schema["x-ehos-contract-type"] do
+        %{"enum" => members} ->
+          for {member, index} <- Enum.with_index(members),
+              do: {member, path ++ ["x-ehos-contract-type", "enum", index]}
+
+        _other ->
+          []
+      end
+
+    inner =
+      Enum.concat([
+        for(
+          {name, field} <- schema["properties"] || %{},
+          named <- schema_labels(field, path ++ ["properties", name]),
+          do: named
+        ),
+        if(is_map(schema["items"]),
+          do: schema_labels(schema["items"], path ++ ["items"]),
+          else: []
+        ),
+        for(
+          {branch, index} <- Enum.with_index(schema["anyOf"] || []),
+          named <- schema_labels(branch, path ++ ["anyOf", index]),
+          do: named
+        )
+      ])
+
+    own ++ contract_type ++ inner
+  end
+
+  # A path as a JSON pointer, `~` and `/` in a key escaped, and a key of anything but plain
+  # characters quoted, so it cannot carry a line break into a reason.
+  defp pointer([]), do: "the document"
+
+  defp pointer(segments) do
+    Enum.map_join(segments, fn
+      index when is_integer(index) -> "/#{index}"
+      key -> "/" <> segment(key)
+    end)
+  end
+
+  defp segment(key) do
+    escaped = key |> String.replace("~", "~0") |> String.replace("/", "~1")
+    if escaped =~ ~r/\A[A-Za-z0-9_.:~$-]+\z/, do: escaped, else: inspect(escaped)
+  end
+
+  defp refuse(reasons) do
+    {:error,
+     reasons
+     |> Enum.take(@max_reasons)
+     |> Enum.map(&Ehos.Text.cut("assistant document: " <> &1, @max_reason_length))}
+  end
+end

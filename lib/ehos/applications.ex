@@ -452,6 +452,7 @@ defmodule Ehos.Applications do
   @doc """
   A diff (`diff/2`) as JSON holds it, in an audit row and in the API: the pairs of a role and the
   names that change become an object, an empty one when there are none, so each key has one type.
+  `capabilities_opened` is left out when it names none, as it is of every diff made before D-214.
   """
   @spec json_diff(map()) :: map()
   def json_diff(diff) do
@@ -460,6 +461,7 @@ defmodule Ehos.Applications do
     |> Map.update!(:roles_shrunk, &Map.new/1)
     |> Map.update!(:grants_widened, &Map.new/1)
     |> Map.update!(:grants_narrowed, &Map.new/1)
+    |> Map.reject(fn {key, value} -> key == :capabilities_opened and value == [] end)
   end
 
   defp put_in_force(person, version, environment) do
@@ -1255,8 +1257,12 @@ defmodule Ehos.Applications do
   that were added or removed, each publication both have whose fields or `idempotent_on` changed,
   each field as `name: type`, a field retyped being one removed and one added, and the names
   subscribed to that were added or removed.
+
+  With `assistant: {from, to}`, the assistant documents of the version in force and of the new
+  one (D-214), it also names `capabilities_opened`, each capability the new one opens to an AI
+  assistant that the one in force hides (`opened/2`); without it, none.
   """
-  @spec diff(map() | nil, map()) :: %{
+  @spec diff(map() | nil, map(), keyword()) :: %{
           capabilities_added: [String.t()],
           capabilities_removed: [String.t()],
           roles_added: [String.t()],
@@ -1271,9 +1277,11 @@ defmodule Ehos.Applications do
           publications_removed: [String.t()],
           publications_changed: [publication_change()],
           subscriptions_added: [String.t()],
-          subscriptions_removed: [String.t()]
+          subscriptions_removed: [String.t()],
+          capabilities_opened: [String.t()]
         }
-  def diff(from, to) do
+  def diff(from, to, opts \\ []) do
+    {from_assistant, to_assistant} = Keyword.get(opts, :assistant, {nil, nil})
     from = if from, do: authority(from), else: %{"capabilities" => [], "roles" => []}
     to = authority(to)
     from_roles = roles_of(from)
@@ -1302,9 +1310,28 @@ defmodule Ehos.Applications do
       publications_removed: difference(Map.keys(from_publications), Map.keys(to_publications)),
       publications_changed: publications_changed(from_publications, to_publications),
       subscriptions_added: difference(subscriptions(to), subscriptions(from)),
-      subscriptions_removed: difference(subscriptions(from), subscriptions(to))
+      subscriptions_removed: difference(subscriptions(from), subscriptions(to)),
+      capabilities_opened: opened(from_assistant, to_assistant)
     }
   end
+
+  @doc """
+  The capabilities `to`, an assistant document (D-214), opens that `from`, the one in force, hides,
+  by name, sorted: every one it opens when none is in force, and none when `to` is nil. A
+  capability listed by one and featured by the other is open in both, so it is not named.
+  """
+  @spec opened(map() | nil, map() | nil) :: [String.t()]
+  def opened(_from, nil), do: []
+
+  def opened(from, to) do
+    open = opened_names(from)
+    to |> opened_names() |> Enum.reject(&MapSet.member?(open, &1)) |> Enum.sort()
+  end
+
+  defp opened_names(nil), do: MapSet.new()
+
+  defp opened_names(%{"capabilities" => capabilities}),
+    do: MapSet.new(capabilities, & &1["capability"])
 
   @typedoc """
   A publication both versions have whose fields or `idempotent_on` changed (D-41): the fields
