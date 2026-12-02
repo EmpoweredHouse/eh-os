@@ -66,6 +66,32 @@ defmodule Ehos.Landscape.DocumentTest do
       assert digest == kept.digest
     end
 
+    # ehos_contract#724: what a declaration is for, in the process owner's words, which the panel
+    # shows. The digest is the kept document's, so only a document with a description has a new one.
+    test "a description on a node is kept, and only its document's digest changes" do
+      {:ok, plain} = Document.read("ledger", fixture("ledger"))
+
+      described =
+        update_in(decoded("ledger"), ["nodes", "contract"], fn [bookkeeping | rest] ->
+          [Map.put(bookkeeping, "description", "Books each month.\nCloses it once.") | rest]
+        end)
+
+      assert {:ok, kept} = read("ledger", described)
+      assert kept.document == described
+      refute kept.digest == plain.digest
+      assert plain.document == decoded("ledger")
+    end
+
+    test "a description longer than the format allows is refused with its place" do
+      long =
+        update_in(decoded("ledger"), ["nodes", "event"], fn [event | rest] ->
+          [Map.put(event, "description", String.duplicate("a", 501)) | rest]
+        end)
+
+      assert {:error, [reason]} = read("ledger", long)
+      assert reason =~ "/nodes/event/0/description"
+    end
+
     # #963: the library's new name, and its old one, which past deployments' documents keep.
     test "under either name of the contract library, as one document of one digest" do
       {:ok, kept} = Document.read("ledger", fixture("ledger"))
@@ -393,6 +419,13 @@ defmodule Ehos.Landscape.DocumentTest do
       {:ok, kept} = Document.read("lending", part("lending.circulation"))
       assert [_ | _] = kept.document["relations"]["consulted_by"]
       assert [_ | _] = kept.document["scenarios"]["process_manager"]
+    end
+
+    test "a description at the top of a contract's document is kept" do
+      described = part("lending.circulation") |> Jason.decode!() |> Map.put("description", "Lends.")
+
+      assert {:ok, kept} = Document.read("lending", Jason.encode!(described))
+      assert kept.document["description"] == "Lends."
     end
 
     test "a contract that publishes says so, and one that does not, not" do

@@ -11,6 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- The graph of a deployment and the landscape show the description of a command, a query, an
+  event, a contract and a process module in the panel, under its title, where the graph document
+  of the application has one. EHOS keeps the description, so the digest of such a document
+  changes; a document without one keeps its digest. EHOS also keeps the seed actor of a domain and
+  what its panel says about it. EHOS dropped both before. EHOS uses `ehos_contract_graph` 0.13.0,
+  from ehos_contract 0.20.0 (EmpoweredHouse/ehos_contract#724).
+
 - A developer can sign in to EHOS from the MCP Inspector, as the built-in client `mcp-inspector`,
   where the chart's `governance.assistants.mcpInspector` is `true`; `mix ehos.cluster deploy` sets
   it. After the password, EHOS asks the person to allow read access, or read and change access.
