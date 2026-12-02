@@ -1303,8 +1303,8 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-214: the capabilities a deployment opens to an assistant, beside the difference of its
-  # authority, which is recorded only where it changed.
+  # D-214: the capabilities a deployment opens to an assistant, in the difference its activation
+  # records, and left out when it opens none, as `Applications.json_diff/1` leaves them out.
   defp opened_in(activation, []), do: activation
 
   defp opened_in(activation, opened),

@@ -89,6 +89,10 @@ defmodule Ehos.Text do
     |> if_field_valid(field, &Ecto.Changeset.validate_length(&1, field, max: @max_label))
   end
 
+  @doc "A label is at most this many characters (D-75)."
+  @spec max_label() :: pos_integer()
+  def max_label, do: @max_label
+
   @doc """
   Why `text` is not a label (D-75), as `validate_label/2` would refuse it, or `nil` when it is one:
   for text that arrives in a document rather than a changeset.

@@ -10,6 +10,7 @@ defmodule EhosWeb.BuildAssistantTest do
   import Ehos.AuthorityFixtures
   import Ehos.ClusterMocks
   import Ehos.ResourcesFixtures
+  import Ecto.Query, only: [from: 2]
   import Hammox
 
   alias Ehos.Accounts.Scope
@@ -131,6 +132,14 @@ defmodule EhosWeb.BuildAssistantTest do
 
     assert Deployments.deploy_build(operator, environment, c.name, {:id, wider}) ==
              {:error, :forbidden}
+
+    assert [%Ehos.Audit.Event{details: %{"opens_to_assistants" => [opened]}}] =
+             Repo.all(
+               from e in Ehos.Audit.Event,
+                 where: e.action == "deployment.deploy" and e.outcome == :refused
+             )
+
+    assert opened == "#{c.name}.record_entry"
 
     assert {:ok, _same} = Deployments.deploy_build(operator, environment, c.name, {:id, narrow})
   end
