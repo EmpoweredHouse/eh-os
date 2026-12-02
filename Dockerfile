@@ -30,8 +30,11 @@ ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:a99cfc517144bc59b197
 FROM ${BUILDER_IMAGE} AS builder
 
 # install build dependencies
+# #2028: lazy_html, which the release needs (#1023), downloads its precompiled library. When the
+# download fails, it builds the library from source, and the lexbor parser it builds needs cmake.
+# Without cmake, a failed download failed the build.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends build-essential git curl ca-certificates \
+  && apt-get install -y --no-install-recommends build-essential cmake git curl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
 # prepare build dir
