@@ -13,7 +13,7 @@
 # an `ehos_release` tag names (ehos-tools' packages/ehos_release/docs/set-up-a-repository.md).
 name: release-pull-request
 
-run-name: ${{ inputs.action == 'tag' && format('Tag the release at {0}', inputs.commit) || '' }}
+run-name: ${{ inputs.action == 'tag' && format('Tag the release at {0}', inputs.commit || github.sha) || '' }}
 
 on:
   workflow_dispatch:

@@ -142,7 +142,14 @@ release. The release adds no commit after the merge, so `main` keeps the version
 If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
 tag the commit. It opens an issue that says why. Repair the cause, then run
 `gh workflow run release-pull-request.yml -f action=tag -f commit=<the whole SHA of the merge commit>`.
-This run checks the commit again, runs the costly checks again, and tags the commit.
+This run checks the commit again, runs the costly checks again, and tags the commit. Use it only
+when the cause is outside the commit, such as a runner that failed or a setting of the
+repository.
+
+If the cause is in the code of the merge commit, a new run tests the same code and fails again.
+Merge the fix to `main` in a pull request of its own, then start a new release with
+`-f action=open`. The failed merge commit stays without a tag. If the new release refuses its
+version, give a higher one with `-f version=X.Y.Z`.
 
 The release job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
 ref=main`, in ehos_contract `gh workflow run release.yml -f ref=main`, for `ehos_app`,

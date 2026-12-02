@@ -301,7 +301,14 @@ defmodule Ehos.CITest do
              ~S{.display_title == "Tag the release at \(env.COMMIT)"}
 
     assert YamlElixir.read_from_file!(@release)["run-name"] ==
-             "${{ inputs.action == 'tag' && format('Tag the release at {0}', inputs.commit) || '' }}"
+             "${{ inputs.action == 'tag' && format('Tag the release at {0}', inputs.commit || github.sha) || '' }}"
+
+    # The name holds the commit the stages test and tag, also when `commit` is left empty.
+    release_jobs = YamlElixir.read_from_file!(@release)["jobs"]
+
+    for {job, key} <- [{"merged", "commit"}, {"checks", "ref"}, {"tag", "commit"}] do
+      assert release_jobs[job]["with"][key] == "${{ inputs.commit || github.sha }}"
+    end
 
     # The night is skipped on the same test the release passes.
     [plan] = jobs()["cluster-plan"]["steps"]
