@@ -240,9 +240,8 @@ defmodule Ehos.Cluster.BusProxiesTest do
         inspect(Streams.consumer_name("office", @invoices, @ledger))
       )
 
-    ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"]
-    |> Kernel.++(["--", "/app/bin/ehos", "eval", script])
-    |> kubectl_stdout!()
+    script
+    |> operator_eval!()
     |> String.split("\n", trim: true)
     |> Enum.find_value(fn
       "BUS_RIGHTS " <> json -> Jason.decode!(json)

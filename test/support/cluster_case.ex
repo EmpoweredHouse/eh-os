@@ -122,13 +122,48 @@ defmodule Ehos.ClusterCase do
   @spec kubectl_stdout!([String.t()]) :: String.t()
   def kubectl_stdout!(args) do
     case kubectl_stdout(args) do
+      {stdout, _stderr, 0} -> stdout
+      failure -> failed!(args, failure)
+    end
+  end
+
+  defp failed!(args, {stdout, stderr, status}) do
+    ExUnit.Assertions.flunk(
+      "kubectl #{Enum.join(args, " ")} exited #{status}:\n#{stdout}\nstderr:\n#{stderr}"
+    )
+  end
+
+  # How a script's failure says the Kubernetes API did not answer in time: the operator's message
+  # (`Ehos.Cluster.describe/1`), or the client's own error where a script matches on it.
+  @api_timeout ~r/the Kubernetes API did not answer in time|\{:error, :timeout\}/
+
+  @doc """
+  Runs `script` in the operator's container with `bin/ehos eval`, as the operator, and returns its
+  stdout; fails the test with its stderr too when it fails.
+
+  A script that reads the operator's NATS keys starts a new BEAM, whose first calls to the
+  Kubernetes API also discover the API's resources, so they meet a busy API server first. When the
+  API does not answer one of them within the client's 10 s, the operator tries again on its next
+  pass (#2058); this runs the script again, up to 3 times in all. Each script these tests run
+  calls the API only in its first lines, before it changes anything, so running it again repeats
+  nothing.
+  """
+  @spec operator_eval!(String.t()) :: String.t()
+  def operator_eval!(script), do: operator_eval!(script, 3)
+
+  defp operator_eval!(script, attempts) do
+    args =
+      ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
+        ["--", "/app/bin/ehos", "eval", script]
+
+    case kubectl_stdout(args) do
       {stdout, _stderr, 0} ->
         stdout
 
       {stdout, stderr, status} ->
-        ExUnit.Assertions.flunk(
-          "kubectl #{Enum.join(args, " ")} exited #{status}:\n#{stdout}\nstderr:\n#{stderr}"
-        )
+        if attempts > 1 and stderr =~ @api_timeout,
+          do: operator_eval!(script, attempts - 1),
+          else: failed!(args, {stdout, stderr, status})
     end
   end
 

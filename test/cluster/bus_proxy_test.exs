@@ -268,9 +268,8 @@ defmodule Ehos.Cluster.BusProxyTest do
       |> String.replace(~s("INVOICES"), inspect(@invoices))
       |> String.replace(~s("LEDGER"), inspect(@ledger))
 
-    ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"]
-    |> Kernel.++(["--", "/app/bin/ehos", "eval", script])
-    |> kubectl_stdout!()
+    script
+    |> operator_eval!()
     |> String.split("\n", trim: true)
     |> Enum.find_value(fn
       "BUS_PROXY " <> json -> Jason.decode!(json)
