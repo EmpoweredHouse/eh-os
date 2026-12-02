@@ -43,9 +43,9 @@ and `.github/assets/`.
 Everything else is reviewed, though CI's Changes job (D-74) runs no code job for some of it: "CI
 skips its code jobs" is a different question from "needs no review". That is anything not Markdown
 (`.claude/settings.json` and its hook, `.claude/launch.json`, which runs commands,
-`.github/renovate.json5`, `.github/CODEOWNERS`, the Docs job's configuration); `CHANGELOG.md`,
-which the release job turns into a release's notes; and what sets the rules a review checks
-against: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/adr/README.md` (its "Writing a
+`.github/renovate.json5`, `.github/CODEOWNERS`, the Docs job's configuration); the changelog
+fragments in `.changes/`, which a release turns into a release's notes; and what sets the rules a
+review checks against: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/adr/README.md` (its "Writing a
 record") and this file.
 
 ## Security and performance
@@ -96,7 +96,7 @@ session does not know.
   before, or `No issue: <why>` when there is none; an issue of another repository is
   `owner/repo#N`. CI's `Links an issue` check also accepts GitHub's other closing words (`Fixes`,
   `Resolves`) and an issue's address, and fails any other first line.
-- **Changelog**, after "What": the line added under `## [Unreleased]` in `CHANGELOG.md`, or, when
+- **Changelog**, after "What": the line of the changelog fragment the change adds, or, when
   no user of EHOS sees the change, a line `No changelog: <why>`, which CI's `Changelog` check reads
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
@@ -387,12 +387,17 @@ Look for these on purpose; each one has already happened here.
 
 **Changelog and versions** (D-91, [docs/releases.md](../docs/releases.md))
 
-- A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`, in
-  this pull request: a route, a field or a refusal of the API, a page, a chart value, a Mix task an
+- A change a user of EHOS can see adds its changelog fragment in `.changes/unreleased/`, in
+  this pull request (D-205): a route, a field or a refusal of the API, a page, a chart value, a Mix task an
   operator runs. #336 changed the API's refusals and #352 added the Installation page, and neither
-  had one. A change that breaks what the last release offered starts its line with
-  `**Breaking:**`. A pull request with no line says why: `No changelog: <why>`.
-- The version in `mix.exs` and the chart changes only in a release's pull request and the one after
-  its tag, never in a feature's.
+  had one. A change that breaks what the last release offered answers "Yes" to Breaking, and its
+  issue is `owner/repo#n`. A pull request with no fragment says why: `No changelog: <why>`.
+- `CHANGELOG.md`, `.changes/ehos/` and the version in `mix.exs` and the chart change only in the
+  pull request that the release workflow opens, never in a feature's.
+- Only `.github/workflows/release-pull-request.yml` names the release App's secrets, and only its
+  `open` and `tag` jobs pass them on. A workflow that gives them to another job, or a run of
+  `pull_request` or of another branch, can push a release branch or a tag. `test/ci_test.exs`
+  holds this; a pin of `ehos-release.yml` or `ehos-pins.yml` names the commit of an
+  `ehos_release-vX.Y.Z` tag, with that tag in its comment.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
