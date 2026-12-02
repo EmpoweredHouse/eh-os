@@ -9,8 +9,6 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
-## [0.34.0] - 2026-12-02
-
 ### Added
 
 - EHOS takes an application's assistant document, which says which of its commands, queries and
@@ -22,6 +20,10 @@ GitHub (`docs/releases.md`).
   deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`. A deployment without the document opens nothing. No assistant
   reads the document yet (#2041).
+
+## [0.34.0] - 2026-12-02
+
+### Added
 
 - The panel of the graph of a deployment shows the description of a command, a query, an event,
   a contract and a process module. The description shows under the title, where the graph document
