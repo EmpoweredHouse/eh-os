@@ -114,7 +114,7 @@ defmodule EhosWeb.Endpoint do
   # is refused. #168: what the parsers refuse there, and EhosWeb.StorableText, is answered in
   # OAuth's JSON.
   # D-140: EhosWeb.Plugs.Parsers reads a message's attachments, at POST /api/v1/mail alone, past
-  # the parsers' 8 MB.
+  # the 8 MB the parsers allow a JSON body.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
       {EhosWeb.Plugs.Parsers,

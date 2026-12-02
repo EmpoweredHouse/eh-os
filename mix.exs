@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.34.0-dev",
+      version: "0.34.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -190,12 +190,12 @@ defmodule Ehos.MixProject do
       {:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from ehos_contract,
-      # pinned to the commit tagged `v0.16.0`, which releases it as 0.11.0. It carries the
+      # pinned to the commit tagged `v0.20.0`, which releases it as 0.13.0. It carries the
       # schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
-      {:ehos_contract_graph, "~> 0.11.0",
+      {:ehos_contract_graph, "~> 0.13.0",
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract_graph",
-       ref: "9ed76758c3b67105a3068062fba678e0ff09c34f"},
+       ref: "cb7d90d9cac62209848a1c4b98166e789e415a17"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},

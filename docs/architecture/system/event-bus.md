@@ -113,9 +113,16 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     replaces works until the proxy's new pod is available and no old pod of it is left, and past an account's 1000 revocations
     until it expires ([the threat model](../cross-cutting/threat-model.md)).
   - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
-    installation administrator, the node and any copy of the disk can read them; they carry no field declared
-    personal, but may carry identifiers of people and confidential amounts. They travel in the
+    installation administrator, the node and any copy of the disk can read them. They travel in the
     clear from a workload to its proxy, which in a cluster of three can cross between servers.
+  - That an event carries no field declared personal is the publisher's to hold: ehos_contract
+    refuses to publish such a field when the publishing application compiles
+    ([its rule](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/lib/ehos_contract/contract/rules/boundaries.ex)).
+    EHOS checks only the names of the top-level fields, and only the form of an event's key, id
+    and correlation ([`Ehos.BusProxy.Publish`](../../../lib/ehos/bus_proxy/publish.ex)). An
+    application built without that check, or with a changed contract, can send personal data in an
+    approved field, or in an event's key, id or correlation. A field not declared personal can
+    still hold identifiers of people and confidential amounts.
 
 ## What is open
 
