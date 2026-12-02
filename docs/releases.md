@@ -147,9 +147,15 @@ when the cause is outside the commit, such as a runner that failed or a setting 
 repository.
 
 If the cause is in the code of the merge commit, a new run tests the same code and fails again.
-Merge the fix to `main` in a pull request of its own, then start a new release with
-`-f action=open`. The failed merge commit stays without a tag. If the new release refuses its
-version, give a higher one with `-f version=X.Y.Z`.
+The release pull request used the fragments, so a new release needs new ones:
+
+1. Fix the cause in a pull request of its own. Add a fragment for the fix, and one fragment for
+   each line of the section of the failed version, so that the next release carries them.
+2. Merge that pull request, then start a new release with `-f action=open`. The new release
+   takes the version after the failed one.
+
+The failed version keeps its section in `CHANGELOG.md` and `.changes/ehos/`, and has no tag and
+no GitHub release.
 
 The release job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
 ref=main`, in ehos_contract `gh workflow run release.yml -f ref=main`, for `ehos_app`,

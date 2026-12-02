@@ -107,7 +107,8 @@ defmodule Ehos.BundleTest do
   test "is the version priv/schemas holds" do
     assert {:ok, %{"title" => "ehos.bundle/v1"}} = Bundle.schema("ehos.bundle/v1")
     assert {:ok, %{"title" => "ehos.bundle/v2"}} = Bundle.schema("ehos.bundle/v2")
-    assert Bundle.versions() == ["ehos.bundle/v1", "ehos.bundle/v2"]
+    assert {:ok, %{"title" => "ehos.bundle/v3"}} = Bundle.schema("ehos.bundle/v3")
+    assert Bundle.versions() == ["ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3"]
   end
 
   describe "ehos.bundle/v2 (D-175, #1599)" do
@@ -141,6 +142,37 @@ defmodule Ehos.BundleTest do
 
     test "is refused by the version before it, which names no OpenAPI file" do
       assert ["openapi"] in refused_at(Map.put(index([]), "openapi", file("openapi.json")))
+    end
+  end
+
+  describe "ehos.bundle/v3 (D-214, #2041)" do
+    @describetag evidence: "D-214"
+
+    defp v3(fields \\ %{}), do: Map.merge(%{index([]) | "schema" => "ehos.bundle/v3"}, fields)
+
+    test "takes one assistant document at the bundle's root, or none, and an OpenAPI file" do
+      assert {:ok, _index} = Bundle.validate(v3())
+      assert {:ok, _index} = Bundle.validate(v3(%{"assistant" => file("ehos.assistant.json")}))
+      assert {:ok, _index} = Bundle.validate(v3(%{"openapi" => file("openapi.json")}))
+    end
+
+    test "refuses an assistant document past 1 MiB, elsewhere, or under a path named twice" do
+      assert ["assistant", "bytes"] in refused_at(
+               v3(%{"assistant" => file("ehos.assistant.json", 1_048_577)})
+             )
+
+      for path <- ["assistant.json", "graph/ehos.assistant.json", "EHOS.assistant.json"] do
+        assert ["assistant", "path"] in refused_at(v3(%{"assistant" => file(path)})), path
+      end
+    end
+
+    test "is refused by the versions before it, which name no assistant document" do
+      for version <- ["ehos.bundle/v1", "ehos.bundle/v2"] do
+        index =
+          Map.merge(index([]), %{"schema" => version, "assistant" => file("ehos.assistant.json")})
+
+        assert ["assistant"] in refused_at(index), version
+      end
     end
   end
 end

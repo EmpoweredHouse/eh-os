@@ -461,6 +461,34 @@ defmodule Ehos.DeploymentSecretsTest do
       assert rotated.graph_skipped_versions == [2]
     end
 
+    @tag evidence: "D-214"
+    test "keeps the assistant document of the deployment it replaces", c do
+      :ok = set(c, {:environment, c.target.name}, "smtp_password")
+
+      {:ok, first} =
+        Deployments.deploy(
+          c.admin,
+          c.target,
+          @image,
+          Jason.encode!(declaring([%{"name" => "smtp_password"}])),
+          assistant: Ehos.AssistantFixtures.bytes([{"ledger.flag_entry", "command"}])
+        )
+
+      assert_received {:deployment, _first}
+      assert first.assistant_document_id
+
+      assert {:ok, %{rotated: [rotated]}} =
+               Deployments.set_secret(
+                 c.admin,
+                 "ledger",
+                 {:environment, c.target.name},
+                 "smtp_password",
+                 @value
+               )
+
+      assert rotated.assistant_document_id == first.assistant_document_id
+    end
+
     test "leaves a deployment given the secret pinned in the version it pinned, recording nothing",
          c do
       :ok = set(c, {:environment, c.target.name}, "smtp_password")

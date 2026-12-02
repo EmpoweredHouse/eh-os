@@ -225,9 +225,71 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       conn = deploy(c, [{"manifest", File.read!(@v2)}, {"image", @image}])
 
       assert %{"error" => "invalid", "message" => message} = json_response(conn, 422)
-      assert message =~ "parts named graph alone"
+
+      assert message ==
+               "After its manifest, a deployment's body holds parts named graph, then at most " <>
+                 "one assistant."
+
       assert nothing_deployed?()
     end
+
+    @tag evidence: "D-214"
+    test "is 422 for a part after the assistant document", c do
+      assistant = Ehos.AssistantFixtures.bytes([])
+
+      for after_it <- [{"graph", ledger_graph()}, {"assistant", assistant}] do
+        conn = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", assistant}, after_it])
+
+        assert json_response(conn, 422) == %{
+                 "error" => "invalid",
+                 "message" => "A deployment's body ends with its part assistant."
+               }
+      end
+
+      assert nothing_deployed?()
+    end
+
+    @tag evidence: "D-214"
+    test "is 413 for an assistant document past 1 MiB", c do
+      large = String.duplicate(" ", 1_048_577)
+      conn = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", large}])
+      assert json_response(conn, 413)["error"] == "too_large"
+      assert nothing_deployed?()
+    end
+  end
+
+  @tag evidence: "D-214"
+  test "deploys the manifest with its graph documents and its assistant document", c do
+    assistant = Ehos.AssistantFixtures.bytes([{"ledger.flag_entry", "command"}])
+
+    conn =
+      deploy(c, [
+        {"manifest", File.read!(@v2)},
+        {"graph", ledger_graph()},
+        {"assistant", assistant}
+      ])
+
+    assert %{"deployment" => id} = json_response(conn, 201)
+    assert get_resp_header(conn, "connection") == []
+    assert [%GraphDocument{}] = Landscape.documents(id)
+    deployment = Repo.get!(Deployment, id)
+
+    assert Ehos.Deployments.assistant_document_in_force(
+             deployment.application_id,
+             deployment.environment_id
+           ) == Jason.decode!(assistant)
+  end
+
+  @tag evidence: "D-214"
+  test "is 422 for a refused assistant document, with its reasons, and records it", c do
+    refused = Ehos.AssistantFixtures.bytes([{"ledger.burn", "command"}])
+    conn = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", refused}])
+
+    assert %{"error" => "invalid", "reasons" => ["assistant document: " <> _]} =
+             json_response(conn, 422)
+
+    assert [%Event{reason: "invalid"}] = refusals()
+    refute Repo.exists?(Deployment)
   end
 
   # #785's review: the preview read every document, before the caller was known, to drop them.

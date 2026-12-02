@@ -35,6 +35,7 @@ defmodule Ehos do
       Applications.EhosYaml.Service,
       Applications.Manifest.NewerVersion,
       Applications.ManifestVersion,
+      Assistants,
       Audit,
       Audit.Event,
       Audit.NewerDatabase,

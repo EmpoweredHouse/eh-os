@@ -14,6 +14,10 @@ defmodule EhosWeb.DeploymentController do
   it: until then no part is read, and a refusal of a multipart body closes the connection rather
   than read the rest. A document refused refuses the deployment, recorded, and is answered as a
   refused manifest is, with `reasons`; the deployment keeps those it read (`Ehos.Landscape`).
+  After the documents, a part named `assistant` may follow, the application's assistant document
+  (D-214), read under its own limit and as `Ehos.Assistants.read/2` reads it: refused, it refuses
+  the deployment as a graph document does; without it, the deployment opens nothing to an
+  assistant.
 
   `POST /api/v1/deployments?environment=<name>&application=<name>&build=<id | commit | latest>`,
   with `ref=` for `latest` and `repository=<owner/name>` where builds of more than one match, and no
@@ -25,11 +29,11 @@ defmodule EhosWeb.DeploymentController do
   | Status | When |
   | --- | --- |
   | 201 | The deployment was decided, its objects are written, and it is `activating` |
-  | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force |
+  | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force or an assistant document that opens a capability the deployment in force hides |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (`POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind, a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for; or a later deployment of the application there was decided first, and this one is `superseded` |
-  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest or a graph document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
-  | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest or a graph document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name, or ends before its last part does |
+  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest, a graph document or an assistant document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
+  | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest, a graph document or the assistant document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name or out of its place, or ends before its last part does |
   | 429 | `too_many_calls`: another of the caller's deployments or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
@@ -85,7 +89,9 @@ defmodule EhosWeb.DeploymentController do
     manifest: Ehos.Applications.max_manifest_bytes(),
     document: Ehos.Landscape.max_document_bytes(),
     total: Ehos.Landscape.max_total_bytes(),
-    most: Ehos.Landscape.max_documents()
+    most: Ehos.Landscape.max_documents(),
+    # D-214: the application's assistant document, after the graph documents.
+    trailing: [{"assistant", Ehos.Assistants.max_bytes()}]
   ]
 
   # #786: the parameters, the environment, and whether the caller may deploy anywhere that reaches
@@ -134,7 +140,8 @@ defmodule EhosWeb.DeploymentController do
         |> Deployments.deploy(environment, image, conn.private.ehos_raw_body,
           credential_jti: conn.assigns[:credential_jti],
           stated: stated,
-          documents: Map.get(conn.private, :ehos_graph_documents, [])
+          documents: Map.get(conn.private, :ehos_graph_documents, []),
+          assistant: Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"]
         )
         |> respond(conn, environment)
 
