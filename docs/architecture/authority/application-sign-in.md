@@ -10,7 +10,8 @@
 
 A person has one account, in EHOS, and signs in to every application through it. An application
 never sees a password and keeps no accounts of its own. EHOS is an OpenID Connect provider for the
-applications it deploys and for `ehosctl`, and for nothing else ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)).
+applications it deploys and for `ehosctl` ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). It is also an OAuth provider for the AI assistants that an
+installation allows, as [Reaching applications from an AI assistant](assistants.md) says.
 
 ## Which applications sign people in
 
@@ -70,6 +71,15 @@ minutes: EHOS does not yet tell applications that a session ended.
 returning to a port on the person's machine ([D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)). EHOS asks for the password at every
 terminal sign-in, and the terminal's sign-in is separate from the browser's. What it keeps is
 described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
+
+## An AI assistant
+
+An AI assistant signs a person in as the terminal does: a client with no secret, a port on the
+person's machine for `mcp-inspector`, and the password at every sign-in. The person then consents
+on EHOS's page to read, or to read and write. The assistant gets an assistant token, never a
+credential for an application or for EHOS's API
+([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+[Reaching applications from an AI assistant](assistants.md) describes the rest.
 
 ## On a developer's computer
 

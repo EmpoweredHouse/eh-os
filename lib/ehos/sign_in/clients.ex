@@ -1,15 +1,16 @@
 defmodule Ehos.SignIn.Clients do
   @moduledoc """
   Where the clients of sign-in come from (D-64): exactly the workloads EHOS deploys that serve
-  pages, one per workload × environment, never registered by hand or dynamically, and the
-  terminal's one client, `ehosctl`, built in (D-89).
+  pages, one per workload × environment, never registered by hand or dynamically, the
+  terminal's one client, `ehosctl`, built in (D-89), and the MCP Inspector's, `mcp-inspector`,
+  built in and there only while the installation turns it on (D-214).
 
   The implementation is chosen at compile time (`config :ehos, Ehos.SignIn.Clients, impl: module`),
   so `config/runtime.exs` cannot point a release at another: a release derives them from the
   deployments EHOS has made (`Ehos.SignIn.ClientsImpl`), and tests supply theirs.
   """
 
-  alias Ehos.SignIn.Client
+  alias Ehos.SignIn.{Client, Settings}
 
   @doc "The client with `client_id`, if there is one."
   @callback fetch(client_id :: String.t()) :: {:ok, Client.t()} | :error
@@ -21,18 +22,24 @@ defmodule Ehos.SignIn.Clients do
   def current, do: @impl_module
 
   @doc """
-  The client with `client_id`: the terminal's (D-89), which is built in, or one from the
-  implementation this build was compiled with. A workload's `client_id` has a slash, so it is never
-  the terminal's.
+  The client with `client_id`: the terminal's (D-89) or `mcp-inspector` while it is on (D-214),
+  which are built in, or one from the implementation this build was compiled with. A workload's
+  `client_id` has a slash, so it is never a built-in one. Any other, a URL included, is unknown,
+  and nothing is fetched for it.
   """
   @spec fetch(term()) :: {:ok, Client.t()} | :error
   def fetch(client_id) when is_binary(client_id) do
-    if client_id == Client.terminal_id(),
-      do: {:ok, Client.terminal()},
-      else: current().fetch(client_id)
+    cond do
+      client_id == Client.terminal_id() -> {:ok, Client.terminal()}
+      client_id == Client.inspector_id() -> inspector(Settings.current().mcp_inspector?())
+      true -> current().fetch(client_id)
+    end
   end
 
   def fetch(_client_id), do: :error
+
+  defp inspector(true), do: {:ok, Client.inspector()}
+  defp inspector(false), do: :error
 end
 
 defmodule Ehos.SignIn.ClientsImpl do

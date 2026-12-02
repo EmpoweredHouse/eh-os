@@ -81,15 +81,21 @@ change that.
 
 ## What runs today
 
-Only the part where an application says what it opens is built:
+Two parts are built: an application says what it opens, and a person signs in to an assistant.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
   ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
 - The engine writes the assistant document from what the contracts and their domains say.
 - Nothing reads that document yet, so what a contract opens or hides restricts no caller.
-- No MCP server runs.
-- The installation lists no assistant, and EHOS takes no assistant document with a deployment.
+- EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
+  their password and consents, at every sign-in, to read, or to read and write. The client gets an
+  assistant token, and EHOS refuses it a credential for an application or for EHOS's API
+  ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- No MCP server runs, so an assistant token reaches nothing yet.
+- The installation lists no other assistant, and EHOS takes no assistant document with a
+  deployment.
 - The application template's pipeline writes no assistant document.
 
 Whether a release of ehos_contract carries this part is in the plan's

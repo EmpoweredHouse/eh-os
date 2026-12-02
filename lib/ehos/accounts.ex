@@ -1661,8 +1661,9 @@ defmodule Ehos.Accounts do
 
   @doc """
   Ends every terminal sign-in of the person `person_id` (D-89), which no session at EHOS names:
-  what a password changed or reset ends, beside the sessions it ends. The person is marked
-  (`terminals_signed_out_at`), and the terminal's codes and refresh tokens for them end
+  what a password changed or reset ends, beside the sessions it ends. The MCP Inspector's sign-ins,
+  from a program on the person's computer too, end with them (D-214). The person is marked
+  (`terminals_signed_out_at`), and those clients' codes and refresh tokens for them end
   (`Ehos.SignInSessions.end_subject/2`), in one transaction.
   """
   @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
@@ -1679,7 +1680,11 @@ defmodule Ehos.Accounts do
             set: [terminals_signed_out_at: Ehos.Clock.current().utc_now()]
           )
 
-        :ok = SignInSessions.end_subject(SignInSessions.terminal_client_id(), person_id)
+        Enum.each(
+          SignInSessions.loopback_client_ids(),
+          &(:ok = SignInSessions.end_subject(&1, person_id))
+        )
+
         {:ok, :ok}
       end)
 

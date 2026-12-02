@@ -225,6 +225,9 @@ defmodule Ehos.MixProject do
       # D-64, D-66: the OpenID Connect provider's protocol core, behind EHOS's own endpoints and
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
       {:attesto, "== 2.32.0"},
+      # D-214: the MCP Inspector's page calls the token, metadata and revocation endpoints from a
+      # loopback origin; CORS headers only there, never with credentials.
+      {:cors_plug, "~> 3.0"},
       {:bandit, "~> 1.14"},
       # D-194: the data relay's TCP listener; already a dependency of bandit.
       {:thousand_island, "~> 1.6"},

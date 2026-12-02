@@ -55,7 +55,10 @@ defmodule EhosWeb.SignInController do
         if byte_size(return_to) > @max_request_bytes do
           refused(conn, :too_large)
         else
+          # D-214: a sign-in begun here supersedes an assistant's consent still asked, and the two
+          # requests together could pass the session cookie's 4 KB.
           conn
+          |> delete_session(:consent_for)
           |> put_session(:person_return_to, return_to)
           |> put_session(:sign_in, %{
             "client_id" => returning_client(return_to),
@@ -65,10 +68,55 @@ defmodule EhosWeb.SignInController do
           |> redirect(to: ~p"/people/log-in")
         end
 
+      # D-214: the person's password, typed for this request, waits beside it for their answer.
+      {:consent, consent} ->
+        conn
+        |> put_session(:consent_for, %{"query" => conn.query_string, "mark" => signed_in_for})
+        |> render(:consent,
+          client: consent.client_id,
+          write?: consent.write?,
+          request: signed_in_for["request"],
+          person: person(conn)
+        )
+
       {:refused, refusal} ->
         refused(conn, refusal)
     end
   end
+
+  @doc """
+  `OPTIONS` at the token, revocation and discovery endpoints that is no CORS preflight request,
+  which `EhosWeb.Plugs.LoopbackCORS` answers before any action (D-214): answered with nothing.
+  """
+  @spec preflight(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def preflight(conn, _params), do: send_resp(conn, :no_content, "")
+
+  @doc """
+  `POST /oauth/authorize/consent`: the person's answer on an assistant's consent page (D-214),
+  `read`, `write` or `deny`, for the request that showed it, which is made again with the answer.
+  """
+  # The answer joins the mark of the password typed for that very request, so the authorization
+  # endpoint takes it only for that request, within the mark's minutes. The page names its request
+  # by the mark's digest: an answer on an older page, once another request asked in the same
+  # browser, is refused rather than taken for the newer one. Through the continue page, as a
+  # sign-in returns: the console's `form-action 'self'` refuses a redirect to the client.
+  @spec consent(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def consent(conn, %{"answer" => answer, "request" => request})
+      when answer in ~w(read write deny) and is_binary(request) do
+    case get_session(conn, :consent_for) do
+      %{"query" => query, "mark" => %{"request" => ^request} = mark} ->
+        conn
+        |> delete_session(:consent_for)
+        |> put_session(:signed_in_for, Map.put(mark, "consent", answer))
+        |> put_status(:see_other)
+        |> redirect(to: "/oauth/authorize/continue?" <> query)
+
+      _none ->
+        refused(conn, :no_consent)
+    end
+  end
+
+  def consent(conn, _params), do: refused(conn, :no_consent)
 
   # The mark, for this very request only: one made for another request's query counts for none.
   # Only a request of the client it names spends it, so a workload's pages signing in meanwhile in

@@ -24,10 +24,26 @@ defmodule Ehos.SignInSessions do
   # D-89: the client id of the terminal, `ehosctl`, whose sign-ins name no session at EHOS; the
   # one place it is written, which Ehos.SignIn.Client.terminal_id/0 answers.
   @terminal "ehosctl"
+  # D-214: the MCP Inspector's built-in client, a program on the person's computer as well.
+  @inspector "mcp-inspector"
 
   @doc "The client id of the terminal (D-89), whose sign-ins no session at EHOS names."
   @spec terminal_client_id() :: String.t()
   def terminal_client_id, do: @terminal
+
+  @doc """
+  The client id of the MCP Inspector's built-in client (D-214), whose sign-ins no session at EHOS
+  names either; Ehos.SignIn.Client.inspector_id/0 answers it.
+  """
+  @spec inspector_client_id() :: String.t()
+  def inspector_client_id, do: @inspector
+
+  @doc """
+  The built-in clients that sign in from a program on the person's computer: the terminal's and
+  the MCP Inspector's. A password changed or reset ends their sign-ins, which no session names.
+  """
+  @spec loopback_client_ids() :: [String.t()]
+  def loopback_client_ids, do: [@terminal, @inspector]
 
   @doc """
   Ends the sessions `sids` at once, as a password change or a disabling ends every one (D-64): in
@@ -69,6 +85,23 @@ defmodule Ehos.SignInSessions do
   def end_subject(client_id, subject) do
     :ok = cut_off_subject(client_id, subject)
     revoke_subject(client_id, subject)
+  end
+
+  @doc """
+  Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
+  each refresh family is revoked, each in a transaction of its own, found by the index on the
+  token's client. Its codes are left to expire: a client turned off exchanges none, and no index
+  finds a code by its client.
+  """
+  @spec end_client(String.t()) :: :ok
+  def end_client(client_id) do
+    Repo.all(
+      from t in RefreshToken,
+        where: fragment("?->>'client_id'", t.data) == ^client_id,
+        distinct: true,
+        select: t.family_id
+    )
+    |> Enum.each(&(:ok = revoke_family(&1)))
   end
 
   @doc """
