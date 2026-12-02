@@ -13,7 +13,7 @@ defmodule Ehos.Assistants do
 
   What one document opens that the one in force hides is `Ehos.Applications.opened/2`: a
   deployment or a promotion that opens any capability more needs `ehos.application.register`, as
-  one that changes the authority in force does.
+  one that puts another authority in force does.
   """
 
   use Boundary,

@@ -20,8 +20,8 @@ defmodule Ehos.Assistants.Document do
   6. refuses a capability the manifest does not offer, or offers as another kind; a capability
      named twice; more than `max_featured/0` featured; and a label, a field's title or an enum's
      member that is not a label as `Ehos.Text.label_refusal/1` reads one: longer than
-     `max_label/0` characters or 2048 bytes, or with a control, format, separator or private-use
-     character;
+     `max_label/0` characters or 2048 bytes, or with a control, format, line or paragraph separator
+     or private-use character;
   7. names what it keeps by the digest of its canonical form (JCS), as a graph document is.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
