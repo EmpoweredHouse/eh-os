@@ -566,6 +566,17 @@ defmodule Ehos.Deployments.Reads do
     |> Map.new(fn {key, naming} -> {key, naming |> Enum.uniq() |> Enum.sort()} end)
   end
 
+  # D-214: the assistant document the deployment in force there carried, by id.
+  @spec assistant_document_id_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.UUID.t() | nil
+  def assistant_document_id_in_force(application_id, environment_id) do
+    Repo.one(
+      from d in in_force_query(application_id),
+        where: d.environment_id == ^environment_id,
+        limit: 1,
+        select: d.assistant_document_id
+    )
+  end
+
   # An application's deployments that may be in force, newest first: the first of them in an
   # environment is the one in force there (D-65).
   @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()

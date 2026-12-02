@@ -1,4 +1,4 @@
-# A bundle, `ehos.bundle/v1` and `v2`
+# A bundle, `ehos.bundle/v1`, `v2` and `v3`
 
 A deployment of an application takes an image and the files that describe it: the application
 manifest ([manifest.md](manifest.md)) and the graph documents of its domain
@@ -8,7 +8,9 @@ A **bundle** is those files written together by one command from one checkout, w
 ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
 The image is not in it: a bundle is built beside an image, and named with it, by its digest, when
 it is registered or deployed. A utility service's bundle may also hold one OpenAPI file, the
-description of the service's API (`ehos.bundle/v2`, below).
+description of the service's API (`ehos.bundle/v2`, below). An application's bundle may also hold
+its assistant document, which says what the application opens to an AI assistant
+(`ehos.bundle/v3`, below).
 
 ## Writing one
 
@@ -20,7 +22,8 @@ mix ehos_contract.bundle --output-dir bundle
 
 A project with no contracts has no manifest to send, and gets no bundle: the command refuses it
 as `mix ehos_contract.manifest` does. Otherwise it writes the manifest as that command does,
-every graph document as `mix ehos_contract.graph --output-dir` does, and `bundle.json`, into a
+every graph document as `mix ehos_contract.graph --output-dir` does, the assistant document as
+`mix ehos_contract.assistant` does, and `bundle.json`, into a
 directory that does not exist yet or is empty. It refuses one that holds anything, so a document of a contract removed
 since an earlier run is never sent with the rest. It checks the index it writes against the schema
 below and the rules beside it, and writes no bundle EHOS would refuse.
@@ -36,6 +39,7 @@ and is `ehos.bundle/v2`
 bundle/
   bundle.json
   ehos.manifest.json
+  ehos.assistant.json
   graph/
     domain.Lending.Domain.json
     contract.lending.circulation.json
@@ -44,8 +48,8 @@ bundle/
 ## Who reads one
 
 - **EHOS**, when a pipeline or a person registers a build: the bundle is what a build holds
-  ([builds-api.md](builds-api.md)). EHOS serves the schemas at `/schemas/ehos.bundle/v1.json` and
-  `/schemas/ehos.bundle/v2.json`.
+  ([builds-api.md](builds-api.md)). EHOS serves the schemas at `/schemas/ehos.bundle/v1.json`,
+  `/schemas/ehos.bundle/v2.json` and `/schemas/ehos.bundle/v3.json`.
 - **`ehosctl`**, which registers a build from a bundle and deploys one in place of `--manifest` and
   `--graph`.
 
@@ -54,13 +58,14 @@ it, and reads no file the index does not name.
 
 ## `bundle.json`
 
-Each version has a JSON Schema, `priv/schemas/ehos.bundle/v1.json` and `v2.json`, served at
-`/schemas/ehos.bundle/<version>.json`. `ehos_contract` carries `v1` unchanged and writes `v1`. A
-released version is frozen: any change is a new version. EHOS reads both versions.
+Each version has a JSON Schema, `priv/schemas/ehos.bundle/v1.json`, `v2.json` and `v3.json`,
+served at `/schemas/ehos.bundle/<version>.json`. `ehos_contract` carries each version unchanged; from
+its release 0.21, it writes `v3` for each application. A released version is frozen: any change is
+a new version. EHOS reads all three versions.
 
 | Field | Required | What it holds |
 | --- | --- | --- |
-| `schema` | yes | `ehos.bundle/v1` or `ehos.bundle/v2`. EHOS refuses an index without it, and does not guess the version |
+| `schema` | yes | `ehos.bundle/v1`, `ehos.bundle/v2` or `ehos.bundle/v3`. EHOS refuses an index without it, and does not guess the version |
 | `manifest` | yes | The manifest, as a file: `path` is `ehos.manifest.json` |
 | `graph` | yes | Each graph document, as a file, at most 512. `mix ehos_contract.bundle` writes at least the domain's; an index written otherwise may list none. `path` is in `graph/`: a letter or digit, then letters, digits, `.`, `_` or `-`, ending in `.json` |
 
@@ -69,7 +74,7 @@ A file is `{"path", "bytes", "sha256"}`:
 | Field | What it holds |
 | --- | --- |
 | `path` | Relative to the directory that holds `bundle.json`, with `/` between its parts, at most 255 characters, `graph/` included: a domain module's name past about 240 characters makes a document the command refuses |
-| `bytes` | Its size, from 1 to 1048576 bytes (1 MiB), as EHOS reads a manifest, a graph document and an OpenAPI file |
+| `bytes` | Its size, from 1 to 1048576 bytes (1 MiB), as EHOS reads a manifest, a graph document, an assistant document and an OpenAPI file |
 | `sha256` | The SHA-256 of its bytes, in lowercase hexadecimal |
 
 Beside the schema, EHOS refuses an index whose graph documents hold more than 33554432 bytes
@@ -137,4 +142,71 @@ bundle/
 }
 ```
 
-A bundle without an OpenAPI file may be `v1` or `v2`.
+A bundle without an OpenAPI file may be `v1`, `v2` or `v3`.
+
+## `ehos.bundle/v3`: an application's assistant document
+
+An application can open some of its commands, queries and recorded events to an AI assistant that
+a person uses. The application says which ones in its assistant document, `ehos.assistant/v1`,
+which `mix ehos_contract.assistant` writes from its contracts. `v3` is `v2` with one more field:
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `assistant` | no | The assistant document, as a file. `path` is `ehos.assistant.json`, at the bundle's root |
+
+- Only an application's bundle names `assistant`. EHOS refuses a build of a utility service whose
+  bundle names one, because a utility service opens nothing to an assistant.
+- EHOS reads the document before it keeps the build. The section
+  [What EHOS refuses in an assistant document](#what-ehos-refuses-in-an-assistant-document) gives
+  the rules.
+- EHOS keeps the document with the build, and a deployment of the build keeps the same document.
+  If a deployment has no assistant document, the application opens nothing to an assistant in
+  that environment.
+- If a deployment opens a capability to an assistant that the deployment in force there hides,
+  the deployment needs `ehos.application.register` as well as `ehos.application.deploy`. A
+  promotion that does so needs an approver who holds `ehos.application.register` too. A capability
+  that changes from listed to featured does not count.
+
+```json
+{
+  "schema": "ehos.bundle/v3",
+  "manifest": {
+    "path": "ehos.manifest.json",
+    "bytes": 4210,
+    "sha256": "3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8556"
+  },
+  "graph": [],
+  "assistant": {
+    "path": "ehos.assistant.json",
+    "bytes": 2048,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
+### What EHOS refuses in an assistant document
+
+The schema of the document is `priv/schemas/ehos.assistant/v1.json`, a copy of the schema that
+`ehos_contract` releases. EHOS refuses a document that the schema refuses. EHOS also refuses a
+document that:
+
+- is larger than 1 MiB, or nests, lists or holds more than a graph document can;
+- opens a capability that the manifest does not offer, or offers as another kind;
+- opens one capability two times;
+- holds `$ref` or `$id` anywhere;
+- features more than 5 capabilities;
+- gives one capability guidance of more than 1,000 characters;
+- has more than 1,000 capabilities;
+- has more than 500 fields in the input and the output of one capability, each field counted at
+  each depth;
+- has the schema of a field more than 8 levels deep;
+- has a label, the title of a field, or a value of an enum, of more than 256 characters or
+  2,048 bytes, or with a control, format, separator or private-use character, such as a line
+  break or a direction mark.
+
+Each reason starts with `assistant document:` and gives the place of the value in the document.
+
+## Background
+
+- [D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md):
+  what an application opens to an AI assistant, and why a wider opening needs the right to register.

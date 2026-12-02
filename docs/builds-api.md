@@ -42,13 +42,16 @@ The body is `multipart/form-data`, its parts in this order:
 | `bundle` | The bundle's `bundle.json`, as written | 256 KiB |
 | `manifest` | `ehos.manifest.json`, as written | 1 MiB |
 | `graph` | One graph document per part, in the order `bundle.json` lists them | 1 MiB each, 512 documents, 32 MiB in all |
+| `assistant` | An application's assistant document, only when `bundle.json` names one ([bundle.md](bundle.md#ehosbundlev3-an-applications-assistant-document)) | 1 MiB |
 | `openapi` | A utility service's OpenAPI file, only when `bundle.json` names one ([bundle.md](bundle.md#ehosbundlev2-a-utility-services-openapi-file)) | 1 MiB |
 
 EHOS checks each file against the size and SHA-256 `bundle.json` gives it, `bundle.json` against
 its schema, the manifest as a deployment's is (an `ehos.manifest/v2` or later, of this application),
 and the graph documents as a deployment's are (D-123). A build keeps the manifest's bytes and its
 graph documents, once per application, so a deployment can be made from it later. It keeps a
-utility service's OpenAPI file as it came, and refuses one in an application's build.
+utility service's OpenAPI file as it came, and refuses one in an application's build. It reads an
+application's assistant document as a deployment's is, against the manifest, and keeps it with the
+build; it refuses one in a utility service's build.
 
 ### What GitHub's token names
 
@@ -85,7 +88,7 @@ A field outside its form, or a key not named here, refuses the build, with a rea
 | 404 | `not_found`: no such application |
 | 409 | `already_registered`: this run attempt registered another image or bundle |
 | 413 | `too_large`: a part past its size |
-| 422 | `invalid`: a part missing or out of its place, or a body that is not `multipart/form-data`, with the message alone; or, with `reasons` (at most 50, each cut to 256 characters, and then a line saying how many more there are), a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document or a stated field refused; `invalid_image`: the image is not pinned by digest |
+| 422 | `invalid`: a part missing or out of its place, or a body that is not `multipart/form-data`, with the message alone; or, with `reasons` (at most 50, each cut to 256 characters, and then a line saying how many more there are), a file not the one `bundle.json` names, `bundle.json`, the manifest, a graph document, the assistant document or a stated field refused; `invalid_image`: the image is not pinned by digest |
 | 429 | `too_many_calls`: past 60 registrations in a minute of the application and the ref, or the person, or 240 of the application; or the caller's credential, or person, already reading another registration's or deployment's parts on the node, or four of its deployment identity's |
 
 Every registration whose parts were read, kept or refused, is `build.register` in the audit record,
@@ -156,7 +159,8 @@ commit or `latest` of a ref ([manifest.md](manifest.md#deploying-a-build)). A bu
 names is removed 30 days after it was registered, or as the 51st unused build
 of its ref in its repository, the oldest of that ref first, so pushes to one ref, a pull request's,
 never remove another ref's; a person's builds, which no token named a ref of, are counted as
-theirs. Its graph documents go with it unless a deployment or another build keeps them. The
+theirs. Its graph documents and its assistant document go with it unless a deployment or another
+build keeps them. The
 governance plane removes them itself, every ten minutes on each node, a hundred at a time for
 about a minute, the nodes sharing the work, each removal recorded as `build.expire`. A build is
 never changed, so what was stated of it, a commit's author among it, is kept as long as the build

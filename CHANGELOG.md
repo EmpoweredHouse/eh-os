@@ -9,6 +9,18 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- EHOS takes an application's assistant document, which says which of its commands, queries and
+  recorded events an AI assistant may see. The document comes with a deployment, as the part
+  `assistant` after the graph documents, and with a build, in an `ehos.bundle/v3` bundle. EHOS
+  serves the schema at `/schemas/ehos.bundle/v3.json`, and still reads `v1` and `v2`. EHOS refuses
+  a document that opens a capability the manifest does not offer, refers outside itself, features
+  more than 5 capabilities, or gives more than 1,000 characters of guidance for one capability. A
+  deployment or a promotion that opens a capability that the deployment in force hides needs
+  `ehos.application.register`. A deployment without the document opens nothing. No assistant
+  reads the document yet (#2041).
+
 ## [0.34.0] - 2026-12-02
 
 ### Added

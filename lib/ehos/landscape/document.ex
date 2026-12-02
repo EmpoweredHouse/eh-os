@@ -171,7 +171,7 @@ defmodule Ehos.Landscape.Document do
   def read(application, bytes) when is_binary(application) and is_binary(bytes) do
     with {:ok, decoded} <- decode(bytes),
          :ok <- storable(decoded),
-         :ok <- within_bounds(decoded),
+         :ok <- bounded(decoded),
          {:ok, 1} <- version(decoded),
          decoded = Map.put(decoded, "schema", @name),
          {:ok, kind, form} <- form(decoded),
@@ -211,9 +211,16 @@ defmodule Ehos.Landscape.Document do
         {:error, ["the graph document holds a NUL character (\\u0000), which EHOS cannot store"]}
   end
 
+  @doc """
+  `:ok` for a decoded document within D-123's bounds of depth, entries, keys and lists and objects
+  in all (`max_depth/0`, `max_items/0`, `max_keys/0`, `max_values/0`), or the one reason the first
+  bound passed gives, at the place of the value it is about. Another document an application
+  sends beside its graph documents, its assistant document, is bounded by it too (D-214).
+  """
+  @spec bounded(term()) :: :ok | {:error, [String.t(), ...]}
   # The walk stops at the first bound passed, so its own work is bounded by them; the path to a
   # value is kept as a reversed list and written out only for the reason.
-  defp within_bounds(decoded) do
+  def bounded(decoded) do
     case bounds([{decoded, [], 1}], 0) do
       :ok -> :ok
       {reason, path} -> {:error, ["#{place(path)} #{reason}"]}

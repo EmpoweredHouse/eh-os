@@ -7,9 +7,10 @@ defmodule EhosWeb.BuildController do
     or a person holding `ehos.application.deploy` on the application. The body is
     `multipart/form-data`, in this order: a part `build`, JSON with `image` (pinned by digest)
     and `stated`; a part `bundle`, its `bundle.json`; a part `manifest`; then a part `graph` for
-    each graph document, in the order `bundle.json` lists them; then a part `openapi`, a utility
-    service's OpenAPI file, when `bundle.json` names one (`EhosWeb.Plugs.DeploymentParts`, read
-    once the caller is admitted). 201 with the build; 200 with the build already kept for the
+    each graph document, in the order `bundle.json` lists them; then a part `assistant`, an
+    application's assistant document (D-214), when `bundle.json` names one; then a part
+    `openapi`, a utility service's OpenAPI file, when `bundle.json` names one
+    (`EhosWeb.Plugs.DeploymentParts`, read once the caller is admitted). 201 with the build; 200 with the build already kept for the
     same run attempt and bundle.
   - `GET /api/v1/applications/:name/builds` lists them, newest first, with `ref` for one ref's
     and `limit` for at most so many, for someone who may read the application's promotions.
@@ -51,8 +52,12 @@ defmodule EhosWeb.BuildController do
     document: Ehos.Landscape.max_document_bytes(),
     total: Ehos.Landscape.max_total_bytes(),
     most: Ehos.Landscape.max_documents(),
-    # D-175: a utility service's OpenAPI file, at most 1 MiB as the bundle's other files.
-    trailing: {"openapi", Ehos.Applications.max_manifest_bytes()}
+    # D-214: an application's assistant document; D-175: a utility service's OpenAPI file; each
+    # at most 1 MiB, as the bundle's other files.
+    trailing: [
+      {"assistant", Ehos.Assistants.max_bytes()},
+      {"openapi", Ehos.Applications.max_manifest_bytes()}
+    ]
   ]
 
   # D-146: who may register, and the rate of the application and ref, settled before any part is read.
@@ -76,7 +81,8 @@ defmodule EhosWeb.BuildController do
       bundle: conn.private.ehos_leading_parts["bundle"],
       manifest: conn.private.ehos_raw_body,
       graph: Map.get(conn.private, :ehos_graph_documents, []),
-      openapi: conn.private[:ehos_trailing_part]
+      assistant: conn.private.ehos_trailing_parts["assistant"],
+      openapi: conn.private.ehos_trailing_parts["openapi"]
     }
 
     case Builds.register(scope, application, parts, credential_jti: conn.assigns[:credential_jti]) do

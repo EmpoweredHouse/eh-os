@@ -1,0 +1,169 @@
+defmodule Ehos.Assistants.KeepingTest do
+  # D-214 (#2041): a deployment keeps the assistant document it brings, once per application and
+  # digest; the document in force is the one the deployment in force carried; and a deployment
+  # that opens a capability the deployment in force hides needs ehos.application.register, as one
+  # that changes the authority does. A promotion's is in `Ehos.PromotionsTest`; how one document is
+  # read is `Ehos.Assistants.DocumentTest`'s.
+  use Ehos.DataCase, async: true, group: :ledger_application
+
+  import Ehos.AccountsFixtures
+  import Ehos.AssistantFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Assistants.AssistantDocument
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+
+  @moduletag evidence: "D-214"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @flag {"ledger.flag_entry", "command"}
+  @record {"ledger.record_entry", "command"}
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    target = environment_fixture()
+    default_binding_fixture(target, resource_fixture(serves: :non_production))
+
+    # Deploys there, and registers nothing.
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+
+    mock_apply_ok()
+
+    %{admin: admin, operator: Scope.for_person(operator), target: target}
+  end
+
+  defp deploy(c, scope, opts),
+    do: Deployments.deploy(scope, c.target, @image, File.read!(@v2), opts)
+
+  defp in_force(deployment),
+    do:
+      Deployments.assistant_document_in_force(
+        deployment.application_id,
+        deployment.environment_id
+      )
+
+  defp refused,
+    do:
+      Repo.all(from e in Event, where: e.action == "deployment.deploy" and e.outcome == :refused)
+
+  describe "a deployment that brings an assistant document" do
+    test "keeps it once for its application, by its digest, however often deployed", c do
+      assert {:ok, first} = deploy(c, c.admin, assistant: bytes([@flag]))
+      assert {:ok, second} = deploy(c, c.admin, assistant: bytes([@flag]))
+
+      assert [%AssistantDocument{} = kept] = Repo.all(AssistantDocument)
+      assert kept.document == document([@flag])
+      assert kept.application_id == first.application_id
+      assert Repo.reload!(first).assistant_document_id == kept.id
+      assert Repo.reload!(second).assistant_document_id == kept.id
+      assert in_force(second) == document([@flag])
+    end
+
+    test "opens nothing without one, and the one in force is the latest deployment's", c do
+      assert {:ok, opened} = deploy(c, c.admin, assistant: bytes([@flag]))
+      assert in_force(opened) == document([@flag])
+
+      assert {:ok, closed} = deploy(c, c.admin, [])
+      assert Repo.reload!(closed).assistant_document_id == nil
+      assert in_force(closed) == nil
+    end
+
+    test "is refused with its reasons, recorded, and nothing deployed or kept", c do
+      assert {:error, [reason]} =
+               deploy(c, c.admin, assistant: bytes([{"ledger.burn", "command"}]))
+
+      assert reason ==
+               "assistant document: /capabilities/0: ledger.burn is not a capability the " <>
+                 "manifest offers"
+
+      assert [%Event{reason: "invalid", details: %{"refusals" => [^reason]}}] = refused()
+      refute Repo.exists?(Deployment)
+      refute Repo.exists?(AssistantDocument)
+    end
+  end
+
+  describe "a deployment that opens a capability the deployment in force hides" do
+    setup c do
+      {:ok, _first} = deploy(c, c.admin, assistant: bytes([@flag]))
+      :ok
+    end
+
+    test "needs ehos.application.register, and records what it opens", c do
+      assert deploy(c, c.operator, assistant: bytes([@flag, @record])) == {:error, :forbidden}
+
+      assert [
+               %Event{
+                 reason: "forbidden",
+                 details: %{
+                   "needs" => "ehos.application.register",
+                   "opens_to_assistants" => ["ledger.record_entry"]
+                 }
+               }
+             ] = refused()
+
+      assert {:ok, deployment} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+
+      assert [%Event{details: %{"activation" => %{"diff" => diff}}}] =
+               Repo.all(
+                 from e in Event,
+                   where:
+                     e.action == "deployment.deploy" and e.outcome == :allowed and
+                       e.details["deployment_id"] == ^deployment.id
+               )
+
+      assert diff["capabilities_opened"] == ["ledger.record_entry"]
+    end
+
+    test "that also changes the authority names what it opens when refused", c do
+      grown =
+        @v2
+        |> File.read!()
+        |> Jason.decode!()
+        |> put_in(["offers", "roles", Access.at(1), "capabilities"], [
+          "ledger.flag_entry",
+          "ledger.record_entry"
+        ])
+        |> Jason.encode!()
+
+      assert Deployments.deploy(c.operator, c.target, @image, grown,
+               assistant: bytes([@flag, @record])
+             ) == {:error, :forbidden}
+
+      assert [%Event{details: %{"opens_to_assistants" => ["ledger.record_entry"]}}] = refused()
+    end
+
+    test "needs no more than deploying when it opens what is open, or less", c do
+      assert {:ok, _same} = deploy(c, c.operator, assistant: bytes([@flag]))
+      assert {:ok, _none} = deploy(c, c.operator, assistant: bytes([]))
+      assert {:ok, _without} = deploy(c, c.operator, [])
+      assert refused() == []
+    end
+
+    test "is not a widening when a listed capability becomes featured", c do
+      featured = {"ledger.flag_entry", "command", "featured"}
+      assert {:ok, _featured} = deploy(c, c.operator, assistant: bytes([featured]))
+    end
+
+    test "is each one the deployment in force hides, though an earlier one opened it", c do
+      assert {:ok, _closed} = deploy(c, c.admin, [])
+      assert deploy(c, c.operator, assistant: bytes([@flag])) == {:error, :forbidden}
+    end
+  end
+
+  defp mock_apply_ok do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+  end
+end

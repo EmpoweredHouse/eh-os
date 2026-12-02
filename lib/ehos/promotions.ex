@@ -24,11 +24,13 @@ defmodule Ehos.Promotions do
     - any other waiting request (the person's own, or one the version in force has moved past) is
       withdrawn by the new one.
   - `approve/2`, by a person who holds `ehos.release.approve` there, and `ehos.application.register`
-    as well when the manifest's authority is not the one in force (P-6). With four eyes on,
-    neither the candidate's deployer nor the requester may approve (`:self_approval`). The approval
-    decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes, for the
-    requester, who is its deployer and must still hold `ehos.application.deploy` there, from the
-    same image and manifest (FM-26), against production's names, bindings and secrets (FM-23).
+    as well when the manifest's authority is not the one in force (P-6), or when the candidate
+    opens to an assistant a capability that the deployment in force there hides (D-214). With four
+    eyes on, neither the candidate's deployer nor the requester may approve (`:self_approval`).
+    The approval decides production's deployment, the decision `Ehos.Deployments.deploy/5` makes,
+    for the requester, who is its deployer and must still hold `ehos.application.deploy` there,
+    from the same image and manifest (FM-26), against production's names, bindings and secrets
+    (FM-23).
     Under that decision's lock, the readers there are checked (FM-27): a promotion that would
     stop publishing a name another application there subscribes to is refused as
     `:would_be_refused`, unless it was asked for as a break on purpose and the approver holds

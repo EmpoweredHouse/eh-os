@@ -23,7 +23,9 @@ defines the words of this page.
   production environment. The person signs in with their own account and consents to read, or to
   read and write.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
-  names the capabilities the application opens to assistants. A contract opens them in its code,
+  names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
+  and the one in force is the one the deployment in force carried; a deployment without one opens
+  nothing. A contract opens them in its code,
   and a capability stays hidden unless a contract or its domain opens it.
 - **The application's engine** decides every call, as it decides a call from the application's
   own pages or from `ehosctl`.
@@ -81,21 +83,30 @@ change that.
 
 ## What runs today
 
-Two parts are built: an application says what it opens, and a person signs in to an assistant.
+Three parts are built: an application says what it opens, EHOS keeps what it opens with each
+deployment, and a person signs in to an assistant.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
   ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
 - The engine writes the assistant document from what the contracts and their domains say.
-- Nothing reads that document yet, so what a contract opens or hides restricts no caller.
+- EHOS takes the assistant document with a deployment and with a build, reads it against the
+  manifest, refuses one that opens what the manifest does not offer or refers outside itself, and
+  keeps it with the deployment
+  ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
+  [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
+- A deployment or a promotion that opens a capability that the deployment in force hides needs
+  `ehos.application.register`, as a change of authority does
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
+- No MCP server reads the document in force yet, so what a contract opens or hides restricts no
+  caller.
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
   assistant token, and EHOS refuses it a credential for an application or for EHOS's API
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - No MCP server runs, so an assistant token reaches nothing yet.
-- The installation lists no other assistant, and EHOS takes no assistant document with a
-  deployment.
+- The installation lists no other assistant.
 - The application template's pipeline writes no assistant document.
 
 Whether a release of ehos_contract carries this part is in the plan's
