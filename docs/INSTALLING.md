@@ -1824,6 +1824,14 @@ Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or
 the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the
 account. It needs `ehosctl` 0.58.0 or later, and it works on GCP and Oracle Cloud.
 
+> **On Oracle Cloud, the `up` after `adopt` can delete the address of the server.** Do not run
+> step 5 on Oracle Cloud until
+> [ehos-tools#1359](https://github.com/EmpoweredHouse/ehos-tools/issues/1359) is fixed. On a test
+> server, that `up` deleted the reserved public address and made no new one. The domain of the
+> installation then points to an address that the server no longer has, and the address does not
+> come back. Keep the state that `adopt` wrote, and get in by hand as
+> [If adopt refuses](#if-adopt-refuses) says.
+
 Do steps 1 and 2 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) first. A person who still has access to the account can
 change the server while you adopt it.
 

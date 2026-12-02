@@ -122,15 +122,63 @@ defmodule Ehos.ClusterCase do
   @spec kubectl_stdout!([String.t()]) :: String.t()
   def kubectl_stdout!(args) do
     case kubectl_stdout(args) do
-      {stdout, _stderr, 0} ->
-        stdout
-
-      {stdout, stderr, status} ->
-        ExUnit.Assertions.flunk(
-          "kubectl #{Enum.join(args, " ")} exited #{status}:\n#{stdout}\nstderr:\n#{stderr}"
-        )
+      {stdout, _stderr, 0} -> stdout
+      failure -> failed!(args, failure, 1)
     end
   end
+
+  # `attempt` is said when it is not the first: the attempts before it failed on the Kubernetes
+  # API's timeout, and what they printed is not shown.
+  @spec failed!([String.t()], {String.t(), String.t(), non_neg_integer()}, pos_integer()) ::
+          no_return()
+  defp failed!(args, {stdout, stderr, status}, attempt) do
+    tried =
+      if attempt > 1, do: " on attempt #{attempt}, after the API did not answer in time", else: ""
+
+    ExUnit.Assertions.flunk(
+      "kubectl #{Enum.join(args, " ")} exited #{status}#{tried}:\n#{stdout}\nstderr:\n#{stderr}"
+    )
+  end
+
+  @doc """
+  Runs `script` in the operator's container with `bin/ehos eval`, as the operator, and returns its
+  stdout; fails the test with its stderr too when it fails.
+
+  Each call to the Kubernetes API first asks the API for its resources, since `k8s` keeps no
+  discovery cache, and a new BEAM also opens a new connection, so a busy API server can take longer
+  than the client's 10 s. The operator then tries again on its next pass (#2058); this runs the
+  script again after 5 s, up to 3 times in all, when it failed with
+  `Ehos.Cluster.describe(:timeout)`. A script run here says that sentence only for a call to the
+  Kubernetes API, and calls the API only before it changes anything, so running it again repeats
+  nothing.
+  """
+  @spec operator_eval!(String.t()) :: String.t()
+  def operator_eval!(script), do: operator_eval!(script, 1)
+
+  defp operator_eval!(script, attempt) do
+    args =
+      ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
+        ["--", "/app/bin/ehos", "eval", script]
+
+    case kubectl_stdout(args) do
+      {stdout, _stderr, 0} -> stdout
+      failure -> evaluated_again(script, attempt, args, failure)
+    end
+  end
+
+  @eval_attempts 3
+
+  defp evaluated_again(script, attempt, args, {_stdout, stderr, _status} = failure)
+       when attempt < @eval_attempts do
+    if String.contains?(stderr, Ehos.Cluster.describe(:timeout)) do
+      Process.sleep(5_000)
+      operator_eval!(script, attempt + 1)
+    else
+      failed!(args, failure, attempt)
+    end
+  end
+
+  defp evaluated_again(_script, attempt, args, failure), do: failed!(args, failure, attempt)
 
   @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.
