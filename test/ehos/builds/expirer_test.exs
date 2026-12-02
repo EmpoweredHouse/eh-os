@@ -200,6 +200,48 @@ defmodule Ehos.Builds.ExpirerTest do
     assert Repo.get(AssistantDocument, shared.id)
   end
 
+  # A deployment or a registration takes the application's assistant documents' lock before its
+  # graph documents' (D-123's, through `Landscape.keep`); an expiry that took them the other way
+  # round would deadlock with one of them.
+  @tag evidence: "D-214"
+  test "takes the assistant documents' lock before the graph documents'", c do
+    old = build!(c, "refs/heads/main", ago(40), assistant: assistant!(c, "sha256:alone"))
+    link!(old, document!(c, "sha256:graph"))
+    handler = {__MODULE__, make_ref()}
+    test = self()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, metadata, _config ->
+          if self() == test and metadata.query =~ "advisory_xact_lock(",
+            do: send(test, {handler, metadata.params})
+        end,
+        nil
+      )
+
+    try do
+      assert {:ok, 1} = Builds.expire(old.id, @now)
+    after
+      :telemetry.detach(handler)
+    end
+
+    assert locks(handler) == [
+             ["build:" <> old.id],
+             ["assistant_documents:" <> c.application_id],
+             ["graph_documents:" <> c.application_id]
+           ]
+  end
+
+  defp locks(handler) do
+    receive do
+      {^handler, params} -> [params | locks(handler)]
+    after
+      0 -> []
+    end
+  end
+
   # D-146 (#1037): a build a deployment names is kept for good, whatever became of the deployment.
   test "keeps a build a deployment names, however old", c do
     named = build!(c, "refs/heads/main", ago(90))

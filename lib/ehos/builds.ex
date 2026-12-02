@@ -1008,10 +1008,13 @@ defmodule Ehos.Builds do
       )
 
     Repo.delete!(build)
-    removed = Landscape.remove_unkept(build.application_id, links)
 
+    # The assistant documents' lock before the graph documents', in the order a deployment and a
+    # registration take them, so neither waits on the other's.
     _assistant_removed =
       Assistants.remove_unkept(build.application_id, List.wrap(build.assistant_document_id))
+
+    removed = Landscape.remove_unkept(build.application_id, links)
 
     _ =
       Audit.allowed!(Scope.governance(), "build.expire",
