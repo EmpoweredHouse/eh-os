@@ -1,7 +1,8 @@
 defmodule Ehos.SignIn.Settings do
   @moduledoc """
   The installation's sign-in settings, as `config/runtime.exs` sets them from
-  `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-113).
+  `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-113), how long an
+  assistant's does, and whether the built-in `mcp-inspector` client is on (D-214).
 
   A test that needs other limits stubs them of `Ehos.SignIn.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.SignIn.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
@@ -13,6 +14,15 @@ defmodule Ehos.SignIn.Settings do
   `idle`, how long a refresh token lives unused.
   """
   @callback workload_limits() :: %{absolute: pos_integer(), idle: pos_integer()}
+
+  @doc """
+  An assistant's sign-in limits, in seconds (D-214): `absolute` from the person's sign-in at EHOS,
+  and `idle`, how long a refresh token lives unused.
+  """
+  @callback assistant_limits() :: %{absolute: pos_integer(), idle: pos_integer()}
+
+  @doc "Whether the installation turns the built-in `mcp-inspector` client on (D-214)."
+  @callback mcp_inspector?() :: boolean()
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -27,6 +37,14 @@ defmodule Ehos.SignIn.SettingsImpl do
   @behaviour Ehos.SignIn.Settings
 
   @impl true
-  def workload_limits,
-    do: :ehos |> Application.fetch_env!(Ehos.SignIn.Client) |> Keyword.fetch!(:workload_limits)
+  def workload_limits, do: setting(:workload_limits)
+
+  @impl true
+  def assistant_limits, do: setting(:assistant_limits)
+
+  @impl true
+  def mcp_inspector?, do: setting(:mcp_inspector)
+
+  defp setting(key),
+    do: :ehos |> Application.fetch_env!(Ehos.SignIn.Client) |> Keyword.fetch!(key)
 end

@@ -1558,7 +1558,10 @@ defmodule EhosWeb.SignIn.TokenTest do
       # D-89, D-110: `none` is the terminal's, and the token exchange's, whose proof is its token.
       assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt", "none"]
       assert document["code_challenge_methods_supported"] == ["S256"]
-      assert document["scopes_supported"] == ["openid", "email", "profile"]
+
+      assert document["scopes_supported"] ==
+               ["openid", "email", "profile", "ehos.mcp.read", "ehos.mcp.write"]
+
       assert ~w(email email_verified name) -- document["claims_supported"] == []
       assert document["authorization_response_iss_parameter_supported"] == true
 

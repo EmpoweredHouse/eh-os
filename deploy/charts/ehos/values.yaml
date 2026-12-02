@@ -213,6 +213,22 @@ governance:
     # -- How long a sign-in to an application lasts unused before the person signs in again (D-113),
     # in hours or days, at most `absolute`. Given to every workload as `EHOS_SIGN_IN_IDLE`.
     idle: 1h
+  # AI assistants that a person signs in to EHOS (D-214).
+  assistants:
+    signIn:
+      # -- How long a person's sign-in to an AI assistant lasts from the moment they signed in at
+      # EHOS, however active (D-214): hours or days, at most `7d`. The assistant holds a refresh
+      # token for this long, outside the installation. Each refresh is decided again from the
+      # person's role bindings.
+      absolute: 7d
+      # -- How long a sign-in to an AI assistant lasts unused before the person signs in again
+      # (D-214), in hours or days, at most `1d` and at most `absolute`.
+      idle: 1d
+    # -- (bool) Whether the built-in client `mcp-inspector` signs people in (D-214), so that a
+    # developer can test what an application opens to AI assistants with the MCP Inspector, from
+    # their own computer. A sign-in lasts at most 1 day. `false` turns it off and ends its
+    # sign-ins within 15 minutes. `mix ehos.cluster deploy` turns it on for the local cluster.
+    mcpInspector: false
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata

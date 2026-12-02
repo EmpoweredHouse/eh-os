@@ -128,6 +128,20 @@ only the server decides promotions. */}}
   value: {{ $signIn.absolute | int64 | quote }}
 - name: EHOS_SIGN_IN_IDLE
   value: {{ $signIn.idle | int64 | quote }}
+{{- /* D-214: how long a sign-in to an AI assistant lasts, and whether `mcp-inspector` signs in. */}}
+{{- $assistants := include "ehos.assistantSignInLimits" . | fromJson }}
+- name: EHOS_ASSISTANT_SIGN_IN_ABSOLUTE
+  value: {{ $assistants.absolute | int64 | quote }}
+- name: EHOS_ASSISTANT_SIGN_IN_IDLE
+  value: {{ $assistants.idle | int64 | quote }}
+{{- $assistantValues := .Values.governance.assistants | default dict }}
+{{- $inspector := false }}
+{{- if hasKey $assistantValues "mcpInspector" }}{{ $inspector = $assistantValues.mcpInspector }}{{ end }}
+{{- if not (kindIs "bool" $inspector) }}
+{{- fail (printf "governance.assistants.mcpInspector must be true or false, not %q (D-214)" (toString $inspector)) }}
+{{- end }}
+- name: EHOS_MCP_INSPECTOR
+  value: {{ $inspector | toString | quote }}
 {{- /* D-117: the server ends the console's TLS itself, with the certificate mounted here. */}}
 {{- if (.Values.governance.ingress.tls | default dict).secretName }}
 - name: EHOS_TLS_DIR

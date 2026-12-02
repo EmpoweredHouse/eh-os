@@ -194,6 +194,89 @@ tests:
       - failedTemplate:
           errorPattern: "governance.signIn.absolute must be at most 366d"
 
+  # D-214: how long a sign-in to an AI assistant lasts, 7 days and 1 day unless the chart lowers
+  # them, and the built-in `mcp-inspector`, off unless the chart turns it on.
+  - it: gives the server an assistant's sign-in limits and mcp-inspector off by default (D-214)
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ASSISTANT_SIGN_IN_ABSOLUTE
+            value: "604800"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ASSISTANT_SIGN_IN_IDLE
+            value: "86400"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_MCP_INSPECTOR
+            value: "false"
+
+  - it: gives the server the assistant limits and the mcp-inspector the chart sets (D-214)
+    set:
+      governance.assistants.signIn.absolute: 3d
+      governance.assistants.signIn.idle: 12h
+      governance.assistants.mcpInspector: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ASSISTANT_SIGN_IN_ABSOLUTE
+            value: "259200"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ASSISTANT_SIGN_IN_IDLE
+            value: "43200"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_MCP_INSPECTOR
+            value: "true"
+
+  - it: refuses an assistant's sign-in longer than 7 days (D-214)
+    set:
+      governance.assistants.signIn.absolute: 8d
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.signIn.absolute must be at most 7d"
+
+  - it: refuses an assistant's idle limit longer than 1 day (D-214)
+    set:
+      governance.assistants.signIn.idle: 25h
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.signIn.idle must be at most 1d"
+
+  - it: refuses an mcpInspector that is not true or false (D-214)
+    set:
+      governance.assistants.mcpInspector: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.mcpInspector must be true or false"
+
+  - it: refuses a zero mcpInspector rather than read it as false (D-214)
+    set:
+      governance.assistants.mcpInspector: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.mcpInspector must be true or false, not \"0\""
+
+  - it: refuses an empty mcpInspector rather than read it as false (D-214)
+    set:
+      governance.assistants.mcpInspector: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.mcpInspector must be true or false, not \"\""
+
   - it: refuses an ephemeral setting that is not a whole number from 1
     set:
       environments.ephemeral.perApplication: 0
@@ -1090,8 +1173,8 @@ tests:
   # D-39: the same settings, but the server connects as the runtime role, whose password is one
   # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
   # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
-  # token four more, and D-113: the two sign-in limits two more. D-143: production's quota and
-  # limits are one more for both.
+  # token four more, D-113: the two sign-in limits two more, and D-214: an assistant's two limits
+  # and mcp-inspector three more. D-143: production's quota and limits are one more for both.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1102,7 +1185,7 @@ tests:
           count: 15
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 27
+          count: 30
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none

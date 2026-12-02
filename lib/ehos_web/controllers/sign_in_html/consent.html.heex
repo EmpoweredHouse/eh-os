@@ -1,0 +1,33 @@
+<%!-- D-214: an assistant's consent, asked at every sign-in. A page of sign-in, bare whoever is
+signed in (#830). Read first; write only together with read. --%>
+<Layouts.app flash={@flash} log_in={false}>
+  <section id="sign-in-consent" data-client={@client} class="mx-auto flex max-w-md flex-col gap-3">
+    <.header>
+      Allow {@client} to use your applications?
+      <:subtitle>A program on this computer asks to sign in as you.</:subtitle>
+    </.header>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      You are signed in as {@person.email}. Allow this only if you started {@client} yourself. Any
+      program on this computer can ask with this name.
+    </p>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      With read access, {@client} can run the queries that your roles give you. With read and
+      change access, it can also send commands. It can do no more than you can do yourself. EHOS
+      asks you again at each sign-in.
+    </p>
+    <.form for={%{}} id="sign-in-consent-form" action={~p"/oauth/authorize/consent"} method="post">
+      <input type="hidden" name="request" value={@request} />
+      <div class="flex flex-wrap gap-2">
+        <.button id="sign-in-consent-read" name="answer" value="read" variant="primary">
+          Allow read access
+        </.button>
+        <.button :if={@write?} id="sign-in-consent-write" name="answer" value="write">
+          Allow read and change access
+        </.button>
+        <.button id="sign-in-consent-deny" name="answer" value="deny">
+          Do not allow
+        </.button>
+      </div>
+    </.form>
+  </section>
+</Layouts.app>

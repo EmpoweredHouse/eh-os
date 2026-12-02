@@ -252,7 +252,7 @@ defmodule EhosWeb.PersonSessionController do
     |> PersonAuth.log_out_person()
   end
 
-  @doc "`DELETE /people/log-in/sign-in`: ends a terminal's sign-in in progress."
+  @doc "`DELETE /people/log-in/sign-in`: ends a terminal's or the MCP Inspector's sign-in in progress."
   # #410: from the log-in page, someone signed in who did not mean to sign a terminal in ends the
   # terminal's sign-in in progress. Left in the session, it would take every later log-in back to
   # the terminal's request, which sends them to log in again, each time for another 30 minutes.
@@ -265,8 +265,9 @@ defmodule EhosWeb.PersonSessionController do
         get_session(conn, :sign_in)
       )
 
+    # D-214: the MCP Inspector's too, a program on this computer as the terminal is.
     conn =
-      if pending && pending.client_id == Client.terminal_id(),
+      if pending && pending.client_id in Client.loopback_ids(),
         do:
           conn
           |> delete_session(:person_return_to)

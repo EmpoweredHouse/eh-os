@@ -46,6 +46,14 @@ defmodule Ehos.SignIn.Token do
   application × environment (P-4); an address that is no application's is recorded as
   `invalid_target`; one bound that grants nothing is refused as any credential is (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
   three days unused (`Ehos.SignIn.Client.limits/1`).
+
+  **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is. Each request
+  returns one assistant token (`Ehos.Credentials.issue_for_assistant/3`), for the `mcp` role's
+  address, which a request may name as its `resource` or leave out; any other `resource`, an
+  application's address or EHOS's issuer, is `invalid_target`, recorded. No ID token. Its sign-in
+  lives the installation's assistant limits, seven days and one day unused unless it sets less,
+  and `mcp-inspector`'s at most a day; each refresh is decided again, for someone who may open the
+  console, and may narrow the scope, keeping read whenever it keeps write.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -155,22 +163,23 @@ defmodule Ehos.SignIn.Token do
   # refusals. A command needs one or two; a script several.
   @terminal_renewal_limit 60
 
-  defp terminal_within_rate(%Client{kind: :terminal}, %{"refresh_token" => presented})
-       when is_binary(presented) do
+  # D-214: an assistant's sign-in, as the terminal's.
+  defp public_within_rate(%Client{kind: kind} = client, %{"refresh_token" => presented})
+       when kind in [:terminal, :assistant] and is_binary(presented) do
     case RefreshStore.get(Secret.hash(presented)) do
       {:ok, %{family_id: family}} ->
-        family_within_rate(family)
+        family_within_rate(client, family)
 
       :error ->
         :ok
     end
   end
 
-  defp terminal_within_rate(_client, _params), do: :ok
+  defp public_within_rate(_client, _params), do: :ok
 
-  defp family_within_rate(family) do
+  defp family_within_rate(client, family) do
     case Ehos.RateLimit.current().hit(
-           "token:ehosctl:#{family}",
+           "token:#{client.client_id}:#{family}",
            @token_window_ms,
            @terminal_renewal_limit,
            1
@@ -193,7 +202,7 @@ defmodule Ehos.SignIn.Token do
         exchange(client, params)
 
       grant_type == "refresh_token" ->
-        with :ok <- terminal_within_rate(client, params), do: refresh(client, params)
+        with :ok <- public_within_rate(client, params), do: refresh(client, params)
 
       true ->
         with :ok <- within_rate(client), do: client_credentials(client, params)
@@ -238,15 +247,20 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  # D-89: the terminal, public, names itself and sends nothing to prove it; no other client may.
+  # D-89, D-214: a public client, the terminal or `mcp-inspector` while it is on, names itself and
+  # sends nothing to prove it; no other client may, and none other is looked up.
   defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
-    if client_id == Client.terminal_id() and
-         not Enum.any?(
-           ~w(client_assertion client_assertion_type client_secret),
-           &Map.has_key?(params, &1)
-         ),
-       do: {:ok, Client.terminal()},
-       else: {:error, 401, "invalid_client", "private_key_jwt is required"}
+    with false <-
+           Enum.any?(
+             ~w(client_assertion client_assertion_type client_secret),
+             &Map.has_key?(params, &1)
+           ),
+         true <- client_id in Client.loopback_ids(),
+         {:ok, %Client{} = client} <- Clients.fetch(client_id) do
+      {:ok, client}
+    else
+      _refused -> {:error, 401, "invalid_client", "private_key_jwt is required"}
+    end
   end
 
   defp authenticate(_params),
@@ -296,20 +310,22 @@ defmodule Ehos.SignIn.Token do
 
   @doc """
   Serves a revocation request (RFC 7009), its form's parameters as `params`: the terminal ends its
-  own sign-in (D-89). Only the terminal's client may ask, and only its refresh tokens are revoked:
+  own sign-in (D-89), and an assistant its own (D-214). Only a public client may ask, and only its
+  own refresh tokens are revoked:
   the whole family of the one presented, recorded as `sign_in.revoke`. Anything else presented, an
   unknown token, one already revoked or a credential, is answered as served and changes nothing
   (RFC 7009 §2.2), so the answer says nothing of what a token was.
   """
   @spec revoke(map()) :: response()
   def revoke(params) when is_map(params) do
-    with {:ok, %Client{kind: :terminal} = client} <- authenticate(params),
+    with {:ok, %Client{kind: kind} = client} when kind in [:terminal, :assistant] <-
+           authenticate(params),
          token when is_binary(token) <- params["token"] do
       :ok = revoke_terminal(client, token)
       {:ok, %{}}
     else
       {:ok, %Client{}} ->
-        {:error, 400, "unauthorized_client", "only the terminal revokes its own tokens"}
+        {:error, 400, "unauthorized_client", "only a public client revokes its own tokens"}
 
       {:error, _status, _error, _description} = refused ->
         refused
@@ -438,6 +454,10 @@ defmodule Ehos.SignIn.Token do
     with {:ok, audience} <- terminal_audience(person, client, resource), do: {:ok, [audience]}
   end
 
+  defp code_audiences(person, %Client{kind: :assistant} = client, _claims, resource) do
+    with {:ok, audience} <- assistant_audience(person, client, resource), do: {:ok, [audience]}
+  end
+
   defp code_audiences(person, client, claims, nil) do
     requested = Map.get(claims, "requested", claims["granted"])
 
@@ -468,7 +488,7 @@ defmodule Ehos.SignIn.Token do
       person = Repo.get!(Person, person.id)
 
       case exchange_stopped(client, grant, person) ||
-             Enum.find(audiences, &Credentials.capable?(person, &1)) do
+             Enum.find(audiences, &capable?(client, person, &1)) do
         :ended -> {:error, :session_ended}
         :terminal_signed_out -> {:error, :terminal_signed_out}
         :without_console -> {:error, :without_console}
@@ -488,8 +508,8 @@ defmodule Ehos.SignIn.Token do
 
   defp issue_tokens(client, code, grant, person, audience) do
     auth_time = grant.claims["auth_time"]
-    scopes = SignIn.granted_scopes(grant.scope)
-    {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
+    scopes = SignIn.client_scopes(client, grant.scope)
+    {:ok, issued} = issue_credential(client, person, audience, scopes)
     {:ok, id_token} = id_token(client, person, grant.claims, scopes)
 
     {:ok, refresh} =
@@ -518,6 +538,9 @@ defmodule Ehos.SignIn.Token do
   defp exchanged({:error, :session_ended}, _client, _person, _resource),
     do: invalid_grant("the session signed out")
 
+  defp exchanged({:error, :terminal_signed_out}, %Client{kind: :assistant}, _person, _resource),
+    do: invalid_grant("the person's sign-ins from their computer were ended; sign in again")
+
   defp exchanged({:error, :terminal_signed_out}, _client, _person, _resource),
     do: invalid_grant("the person's terminals were signed out after this sign-in; sign in again")
 
@@ -543,7 +566,7 @@ defmodule Ehos.SignIn.Token do
         record.consumed ->
           rotate_reused(client, presented)
 
-        scopes = narrowed(record.data.scope, params["scope"]) ->
+        scopes = narrowed(client, record.data.scope, params["scope"]) ->
           # D-80: this renewal issues the scopes asked for; the refresh token keeps the grant's.
           renew(
             client,
@@ -553,8 +576,7 @@ defmodule Ehos.SignIn.Token do
           )
 
         true ->
-          {:error, 400, "invalid_scope",
-           "a renewal asks for openid and none beyond the sign-in's"}
+          {:error, 400, "invalid_scope", refused_scope(client)}
       end
     else
       {:error, reason} -> invalid_grant(reason)
@@ -566,9 +588,25 @@ defmodule Ehos.SignIn.Token do
 
   # RFC 6749 §6: a renewal may ask for fewer of the sign-in's scopes, never another; none asked is
   # all of them. Checked before the refresh token is rotated, so a refused one stays usable.
-  defp narrowed(granted, nil), do: SignIn.granted_scopes(granted)
+  # D-214: an assistant's renewal names only scopes of the sign-in, at least one, and keeps read
+  # whenever it keeps write.
+  defp narrowed(client, granted, nil), do: SignIn.client_scopes(client, granted)
 
-  defp narrowed(granted, requested) when is_binary(requested) do
+  defp narrowed(%Client{kind: :assistant} = client, granted, requested)
+       when is_binary(requested) do
+    asked = String.split(requested, " ", trim: true)
+    granted = SignIn.client_scopes(client, granted)
+
+    with [_ | _] <- asked,
+         true <- Enum.all?(asked, &(&1 in granted)),
+         {:ok, scopes} <- SignIn.assistant_scopes(asked) do
+      scopes
+    else
+      _refused -> nil
+    end
+  end
+
+  defp narrowed(_client, granted, requested) when is_binary(requested) do
     asked = String.split(requested, " ", trim: true)
     granted = SignIn.granted_scopes(granted)
 
@@ -576,7 +614,12 @@ defmodule Ehos.SignIn.Token do
       do: Enum.filter(granted, &(&1 in asked))
   end
 
-  defp narrowed(_granted, _requested), do: nil
+  defp narrowed(_client, _granted, _requested), do: nil
+
+  defp refused_scope(%Client{kind: :assistant}),
+    do: "a renewal asks for none beyond the sign-in's scopes, and for write only with read"
+
+  defp refused_scope(_client), do: "a renewal asks for openid and none beyond the sign-in's"
 
   # A token already rotated, presented again: attesto revokes its family, which is kept.
   defp rotate_reused(client, presented) do
@@ -622,7 +665,7 @@ defmodule Ehos.SignIn.Token do
           {:error, :without_console}
 
         # Committed whatever rotation answers: a revocation it made is kept.
-        Credentials.capable?(person, audience) ->
+        capable?(client, person, audience) ->
           {:ok, rotated(client, presented, record, person, audience)}
 
         true ->
@@ -652,8 +695,8 @@ defmodule Ehos.SignIn.Token do
   defp rotated(client, presented, record, person, audience) do
     case rotate(client, presented, refresh_ttl(client, record.data.auth_time)) do
       {:ok, rotated} ->
-        scopes = SignIn.granted_scopes(record.data.scope)
-        {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
+        scopes = SignIn.client_scopes(client, record.data.scope)
+        {:ok, issued} = issue_credential(client, person, audience, scopes)
         {:ok, id_token} = id_token(client, person, renewal_claims(record), scopes)
         {:ok, response(issued, rotated.token, id_token, scopes)}
 
@@ -680,6 +723,9 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh_audience(person, %Client{kind: :terminal} = client, _granted, resource),
     do: terminal_audience(person, client, resource)
+
+  defp refresh_audience(person, %Client{kind: :assistant} = client, _granted, resource),
+    do: assistant_audience(person, client, resource)
 
   defp refresh_audience(_person, %Client{own: own}, _granted, nil) when is_binary(own),
     do: {:ok, own}
@@ -736,10 +782,35 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
+  # D-214: an assistant's one audience, the `mcp` role's address, named by itself or by nothing; an
+  # application's address or EHOS's issuer is refused and recorded, so an assistant reaches an
+  # application only through the role's exchange.
+  defp assistant_audience(person, client, resource) do
+    audience = Credentials.assistant_audience()
+
+    if resource in [nil, audience],
+      do: {:ok, audience},
+      else: refuse_target(person, client, resource)
+  end
+
+  # D-214: an assistant token carries no authority, so whoever may sign an assistant in may have
+  # one: `without_console?/2` decides it, before this, under the same lock.
+  defp capable?(%Client{kind: :assistant}, _person, _audience), do: true
+  defp capable?(_client, person, audience), do: Credentials.capable?(person, audience)
+
+  defp issue_credential(%Client{kind: :assistant} = client, person, _audience, scopes),
+    do: Credentials.issue_for_assistant(person, client.client_id, scopes)
+
+  defp issue_credential(client, person, audience, scopes),
+    do: Credentials.issue_for_client(person, audience, client.client_id, scopes)
+
   # D-131: the terminal reaches EHOS's API and applications as the console's Credentials page does,
   # so it is exchanged and renewed only for someone who may open the console, decided under the
   # bindings' lock: whoever's `ehos.member` was removed since is refused, whatever they name.
-  defp without_console?(%Client{kind: :terminal}, person), do: not Authority.console?(person)
+  # D-214: an assistant, the same.
+  defp without_console?(%Client{kind: kind}, person) when kind in [:terminal, :assistant],
+    do: not Authority.console?(person)
+
   defp without_console?(_client, _person), do: false
 
   # Recorded as the console records it, and answered as a refusal of what was named.
@@ -805,15 +876,16 @@ defmodule Ehos.SignIn.Token do
 
   # D-89: under the lock signing a person's terminals out holds exclusively, taken before the person
   # is read, so a mark set meanwhile is seen.
-  defp lock_terminals(%Client{kind: :terminal}, person_id),
+  # D-214: an assistant's, signed out with the terminal's.
+  defp lock_terminals(%Client{kind: kind}, person_id) when kind in [:terminal, :assistant],
     do: SignIn.lock_terminals(person_id, :shared)
 
   defp lock_terminals(_client, _person_id), do: :ok
 
   # D-89: a terminal's code issued no later than the person's terminals were last signed out (a
   # password changed, disabled, or a people manager's signing-out) is not exchanged.
-  defp terminal_signed_out(%Client{kind: :terminal}, grant, %Person{terminals_signed_out_at: at})
-       when not is_nil(at) do
+  defp terminal_signed_out(%Client{kind: kind}, grant, %Person{terminals_signed_out_at: at})
+       when kind in [:terminal, :assistant] and not is_nil(at) do
     issued = grant.claims["issued_us"]
 
     if not is_integer(issued) or issued <= DateTime.to_unix(at, :microsecond),
@@ -852,6 +924,9 @@ defmodule Ehos.SignIn.Token do
 
   # D-66: no at_hash, which oidcc cannot digest under alg Ed25519.
   # D-80: the claims of the granted scopes, read from the person now, as userinfo answers them.
+  # D-214: an assistant is an OAuth client, and gets none.
+  defp id_token(%Client{kind: :assistant}, _person, _claims, _scopes), do: {:ok, nil}
+
   defp id_token(client, person, claims, scopes) do
     opts =
       [auth_time: claims["auth_time"], sid: claims["sid"]]
