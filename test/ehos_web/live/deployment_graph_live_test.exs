@@ -125,6 +125,42 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       refute view |> element("#graph-not-carried") |> render() =~ "ledger.bookkeeping"
     end
 
+    # ehos_contract#724: the panel shows what a declaration is for, under its title, where the
+    # document says it, and nothing where it does not.
+    test "shows a contract's description in the panel where its document has one", c do
+      described =
+        ledger_graph(fn document ->
+          update_in(document, ["nodes", "contract"], fn [bookkeeping | rest] ->
+            [Map.put(bookkeeping, "description", "Books each month.\nCloses it once.") | rest]
+          end)
+        end)
+
+      ledger = deploy(c, "ledger", [described], :active)
+
+      for {deployment, description} <- [
+            {ledger, "Books each month.\nCloses it once."},
+            {c.ledger, nil}
+          ] do
+        {:ok, view, _html} = graph(c.conn, c.administrator, "ledger", deployment)
+        render_async(view)
+
+        view
+        |> element(~s(button[data-ehg-node$="contract:ledger.bookkeeping"]))
+        |> render_click()
+
+        assert has_element?(view, ".ehg-panel")
+
+        texts =
+          view
+          |> render()
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.query(".ehg-panel .ehg-panel-description")
+          |> Enum.map(&LazyHTML.text/1)
+
+        assert texts == List.wrap(description)
+      end
+    end
+
     test "starts at a contract it carried, and at the domain for one it did not", c do
       {:ok, view, _html} =
         graph(c.conn, c.administrator, "ledger", c.ledger,
