@@ -127,6 +127,7 @@ defmodule Ehos.ClusterCase do
     end
   end
 
+  @spec failed!([String.t()], {String.t(), String.t(), non_neg_integer()}) :: no_return()
   defp failed!(args, {stdout, stderr, status}) do
     ExUnit.Assertions.flunk(
       "kubectl #{Enum.join(args, " ")} exited #{status}:\n#{stdout}\nstderr:\n#{stderr}"
