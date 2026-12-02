@@ -519,10 +519,12 @@ defmodule Ehos.ClusterCase do
     end
   end
 
-  # A custom script names no target here: its line carries its own label.
+  # A custom script passes no target to the probe: its line names its own.
   defp report_refusal(output, ns, target, port) do
+    to = if target == "", do: "", else: " to #{target}:#{port}"
+
     for [line] <- Regex.scan(~r/^.*blocked after \d+ s$/m, output) do
-      IO.puts("probe in #{ns} to #{target}:#{port}: #{line}")
+      IO.puts("probe in #{ns}#{to}: #{line}")
     end
   end
 

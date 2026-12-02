@@ -264,7 +264,8 @@ defmodule Ehos.Cluster.BusProxiesTest do
   # The same, for a connection the probe's own rules refuse: tried until they are in place, with
   # the probe's `refused` (`Ehos.ClusterCase.probe/6`).
   defp refusal(label, host, port) do
-    "if refused #{host} #{port}; then echo \"#{label}-blocked after ${SECONDS} s\"; " <>
+    "if refused #{host} #{port}; " <>
+      "then echo \"#{host}:#{port} #{label}-blocked after ${SECONDS} s\"; " <>
       "else echo #{label}-reached; fi\n"
   end
 
