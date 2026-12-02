@@ -178,7 +178,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
       caller_reaches(ns, service) == "blocked"
     end)
 
-    refute probe(ns, service, 8080, dir, %{}, until_blocked: true) =~ "reached"
+    refute probe(ns, service, 8080, dir) =~ "reached"
     assert agreement("agree") == %{"decided" => true}
 
     # D-175 (#1619): the converter names a host outside, so the service's side alone holds nothing:
@@ -205,7 +205,7 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     assert converted =~ String.upcase(marker)
 
     # A pod of no application is still refused while the service agreement holds.
-    refute probe(ns, service, 8080, dir, %{}, until_blocked: true) =~ "reached"
+    refute probe(ns, service, 8080, dir) =~ "reached"
 
     logs = "/api/v1/applications/converter/environments/#{@production}/logs"
 
