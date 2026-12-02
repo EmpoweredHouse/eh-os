@@ -847,9 +847,9 @@ jobs:
   # may be a bot's whose dependencies no one reviewed. Its result on a pull request settles the
   # gate, which waits for every shard. D-183: on main each night, and in shards (cluster.yml).
   # D-205: not on a pull request into another branch than main, which the gate does not read, nor
-  # on a release's pull request, which the release App opens from this repository's `release/*`,
-  # a branch only it can push: the release runs every tier on its merge commit, once
-  # (release-pull-request.yml).
+  # on a release's pull request, which the release App (the variable RELEASE_BOT_SLUG) opens from
+  # this repository's `release/ehos-X.Y.Z`: the release runs every tier on its merge commit, once
+  # (release-pull-request.yml). Without the variable, no pull request counts as a release's.
   cluster:
     name: Cluster
     needs: [changes, cluster-plan]
@@ -859,7 +859,7 @@ jobs:
           && github.ref == 'refs/heads/main')
         || (github.event_name == 'pull_request' && !github.event.pull_request.draft
           && github.base_ref == 'main'
-          && !(github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository)))
+          && !(vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository)))
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
         || (needs.changes.outputs.code == 'true'
           && contains(github.event.pull_request.labels.*.name, 'cluster-full'))) }}
@@ -912,11 +912,11 @@ jobs:
           # D-183: a pull request labelled `cluster-full` that changes code runs every tier, and
           # its gate waits for them wherever the change is.
           FULL: ${{ contains(github.event.pull_request.labels.*.name, 'cluster-full') && needs.changes.outputs.code == 'true' }}
-          # D-205: a release's pull request, which the release App opens from this repository's
-          # `release/*`, a branch only it can push. It changes the version and the changelog alone,
+          # D-205: a release's pull request, which the release App (RELEASE_BOT_SLUG) opens from
+          # this repository's `release/ehos-X.Y.Z`. It changes the version and the changelog alone,
           # which the release checks before it opens it and again on its merge commit, where
           # every tier of Cluster runs once before the tag.
-          RELEASE: ${{ github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository }}
+          RELEASE: ${{ vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           if [[ "$FILTER" == success && "$TOUCHES" == false && "$FULL" != true ]]; then
             state=success description="Touches nothing Cluster installs or runs"

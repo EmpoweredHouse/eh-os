@@ -374,13 +374,13 @@ defmodule Ehos.CITest do
     assert Enum.sort(pins) == [{"ehos-pins.yml", commit, tag}, {"ehos-release.yml", commit, tag}]
   end
 
-  # D-205: a release's pull request is the release App's, from this repository's `release/*`, which
-  # only it can push. It runs no Cluster, passes the gate and the issue link, and its merge starts
+  # D-205: a release's pull request is the release App's, named by the variable RELEASE_BOT_SLUG, from
+  # this repository's `release/ehos-X.Y.Z`. Without the variable no pull request is a release's. It runs no Cluster, passes the gate and the issue link, and its merge starts
   # no Cluster on main: the release runs every tier on the merge commit. Nor does a pull request
   # into another branch than main run Cluster, whose gate only main reads.
   test "a release's pull request runs no Cluster, and its merge starts none on main" do
     release =
-      "github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository"
+      "vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository"
 
     cluster = jobs()["cluster"]["if"] |> String.split() |> Enum.join(" ")
     assert cluster =~ "&& github.base_ref == 'main' && !(#{release})"
@@ -397,10 +397,19 @@ defmodule Ehos.CITest do
     %{"jobs" => %{"start" => %{"steps" => [found, start]}}} =
       YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
 
-    assert found["run"] =~ ~s{select(.merge_commit_sha == env.SHA and .user.type == "Bot"}
+    assert found["env"]["APP"] == "${{ vars.RELEASE_BOT_SLUG }}"
 
     assert found["run"] =~
-             ~s{(.head.ref | startswith("release/")) and .head.repo.full_name == env.GH_REPO}
+             ~S{select(env.APP != "" and .merge_commit_sha == env.SHA and .user.login == env.APP + "[bot]"}
+
+    assert found["run"] =~
+             ~S{(.head.ref | test("^release/ehos-[0-9]+\\.[0-9]+\\.[0-9]+$")) and .head.repo.full_name == env.GH_REPO}
+
+    %{"jobs" => %{"changelog" => %{"steps" => changelog_steps}}} =
+      YamlElixir.read_from_file!(".github/workflows/changelog.yml")
+
+    assert Enum.any?(changelog_steps, &(&1["env"]["RELEASE"] == "${{ #{release} }}"))
+    assert Enum.any?(changelog_steps, &(&1["if"] == "${{ !cancelled() && !(#{release}) }}"))
 
     assert start["if"] == "steps.release.outputs.release == 'false'"
   end

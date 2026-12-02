@@ -29,11 +29,11 @@ jobs:
         # The body is handed over in an environment variable, never pasted into the script, so text
         # in a description cannot become a command. The first line that says anything is read once
         # the template's HTML comment is gone: the template opens with one, above the line checked.
-        # D-205: a release's pull request, which the release App opens from this repository's
-        # `release/*`, a branch only it can push, links no issue: each of its lines names one.
+        # D-205: a release's pull request, which the release App (RELEASE_BOT_SLUG) opens from this
+        # repository's `release/ehos-X.Y.Z`, links no issue: each of its lines names one.
         env:
           BODY: ${{ github.event.pull_request.body }}
-          RELEASE: ${{ github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository }}
+          RELEASE: ${{ vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           first=$(printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' | grep -m1 -v '^[[:space:]]*$' || true)
           if [ "$RELEASE" = "true" ]; then

@@ -10,7 +10,7 @@ name: Changelog
 #
 # Only a release writes CHANGELOG.md, the released notes in `.changes/ehos/X.Y.Z.md`, and the
 # version in mix.exs and the chart's Chart.yaml. A release's pull request is the one the release
-# App opens from this repository's `release/ehos-X.Y.Z`, a branch only the App can push: it adds the
+# App (the variable RELEASE_BOT_SLUG) opens from this repository's `release/ehos-X.Y.Z`: it adds the
 # notes of the version mix.exs takes, so it needs no fragment. Any other pull request that changes
 # the changelog, the notes or a version fails, except the one that adds `.changie.yaml`, which moved
 # the released notes into `.changes/` and the version back to the last release, and one that
@@ -74,7 +74,7 @@ jobs:
 
       - name: Only a release changes the changelog, its notes or the version
         env:
-          RELEASE: ${{ github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository }}
+          RELEASE: ${{ vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           refuse() { echo "::error::$1"; failed=1; }
           failed=0
@@ -119,7 +119,7 @@ jobs:
 
       # A release's pull request writes the fragments' lines itself.
       - name: A change a user can see adds a fragment, or says why not
-        if: ${{ !cancelled() && !(github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: ${{ !cancelled() && !(vars.RELEASE_BOT_SLUG != '' && github.event.pull_request.user.login == format('{0}[bot]', vars.RELEASE_BOT_SLUG) && startsWith(github.event.pull_request.head.ref, 'release/ehos-') && github.event.pull_request.head.repo.full_name == github.repository) }}
         # The description is handed over in an environment variable, never pasted into the script,
         # so text in it cannot become a command; the template's HTML comments are dropped first.
         env:
