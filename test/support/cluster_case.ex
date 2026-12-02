@@ -519,6 +519,13 @@ defmodule Ehos.ClusterCase do
     end
   end
 
+  # A custom script names no target here: its line carries its own label.
+  defp report_refusal(output, ns, target, port) do
+    for [line] <- Regex.scan(~r/^.*blocked after \d+ s$/m, output) do
+      IO.puts("probe in #{ns} to #{target}:#{port}: #{line}")
+    end
+  end
+
   # The bash function every probe's script starts with, as `probe/6` describes it. bash's SECONDS
   # counts from the script's start, the probe's wait of five seconds included.
   @refused """
@@ -537,9 +544,10 @@ defmodule Ehos.ClusterCase do
   @doc """
   Runs EHOS's own image, by digest, restricted, in `ns`: it resolves the API server's name and
   tries `target`'s `port` directly, then returns what it printed: `dns-ok`, then `reached` or
-  `blocked`. The pod carries `labels`, which network rules may select it by, and, with `owner:`, an
-  owner reference that controls it: a pod carrying a workload's selector labels with no controller
-  of its own is adopted and deleted by that workload's controller. With `as:`, it is created as that
+  `blocked` (with `until_blocked: true`, `blocked after N s`). The pod carries `labels`, which
+  network rules may select it by, and, with `owner:`, an owner reference that controls it: a pod
+  carrying a workload's selector labels with no controller of its own is adopted and deleted by
+  that workload's controller. With `as:`, it is created as that
   user: in an environment, only the operator's workloads' controllers may make a pod with an
   application's labels (#454). With `script:`, the pod runs that bash script instead, after the same
   wait, and `target` and `port` are not used. With `memory:`, its container's memory limit is that
@@ -552,9 +560,16 @@ defmodule Ehos.ClusterCase do
   race. Under the load of CI's Cluster job a connection once got through after five seconds
   (#2057). So every script starts with the bash function `refused HOST PORT`: it tries the
   connection until 2 attempts in a row, a second apart, are refused, and returns 0 then; it
-  returns 1 when a connection still gets through 35 s after the pod started. It tries at least
-  once. A probe that expects to be refused uses it, and so tests that the rules refuse the
-  connection once they are in place. A probe that expects to get through tries once.
+  returns 1 when a connection still gets through about 35 s after the script started (a last
+  attempt can end some seconds later). It tries at least once.
+
+  A probe whose own namespace or labels hold the rule that refuses it uses `refused`, and so
+  tests that the rule refuses the connection once it is in place. A probe that only the target's
+  rules refuse tries once: a new pod is outside the target's allowed peers from its start, so a
+  late refusal there would be another fault. A probe that expects to get through tries once too.
+  Each `blocked after N s` is also printed to the test run's output, with the namespace and the
+  target, so CI's log shows how long a new pod waited for its rules; N counts the probe's wait
+  of five seconds and the attempts, so it is an upper bound.
   """
   @spec probe(String.t(), String.t(), pos_integer(), Path.t(), map(), keyword()) :: String.t()
   def probe(ns, target, port, dir, labels \\ %{}, opts \\ []) do
@@ -640,6 +655,7 @@ defmodule Ehos.ClusterCase do
       end)
 
       kubectl!(["-n", ns, "logs", pod])
+      |> tap(&report_refusal(&1, ns, target, port))
     after
       # A probe in a namespace that outlives the test, ehos-system and `default` among them, is not
       # left behind, also when it did not finish.
