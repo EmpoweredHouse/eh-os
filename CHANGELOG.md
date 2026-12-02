@@ -11,12 +11,13 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
-- The graph of a deployment and the landscape show the description of a command, a query, an
-  event, a contract and a process module in the panel, under its title, where the graph document
-  of the application has one. EHOS keeps the description, so the digest of such a document
-  changes; a document without one keeps its digest. EHOS also keeps the seed actor of a domain and
-  what its panel says about it. EHOS dropped both before. EHOS uses `ehos_contract_graph` 0.13.0,
-  from ehos_contract 0.20.0 (EmpoweredHouse/ehos_contract#724).
+- The panel of a deployment's graph shows the description of a command, a query, an event, a
+  contract and a process module under its title, where the graph document of the application has
+  one. The panel of the landscape shows the description of the contracts and events that it draws.
+  EHOS also keeps the seed actor of a domain, and its panel says what the seed may not issue. EHOS
+  dropped both before. The graph and landscape answers of the API carry them too. A document with
+  a description or a seed actor gets a new digest; any other document keeps its digest. EHOS uses
+  `ehos_contract_graph` 0.13.0, from ehos_contract 0.20.0 (EmpoweredHouse/ehos_contract#724).
 
 - A developer can sign in to EHOS from the MCP Inspector, as the built-in client `mcp-inspector`,
   where the chart's `governance.assistants.mcpInspector` is `true`; `mix ehos.cluster deploy` sets

@@ -148,6 +148,8 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
         |> element(~s(button[data-ehg-node$="contract:ledger.bookkeeping"]))
         |> render_click()
 
+        assert has_element?(view, ".ehg-panel")
+
         texts =
           view
           |> render()

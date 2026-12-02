@@ -82,6 +82,24 @@ defmodule Ehos.Landscape.DocumentTest do
       assert plain.document == decoded("ledger")
     end
 
+    # ehos_contract#683: the application's own code loading sample data, and what it may not issue.
+    test "a seed actor is kept, with what it may not issue" do
+      seed = %{
+        "id" => "actor:Billing.Domain:seed",
+        "name" => "seed",
+        "label" => "Seed",
+        "actor_kind" => "seed",
+        "source" => nil,
+        "capabilities" => [],
+        "not_seeded" => [%{"name" => "write_off_payment", "reason" => "Money leaves."}]
+      }
+
+      seeded = update_in(decoded("billing"), ["nodes", "actor"], &(&1 ++ [seed]))
+
+      assert {:ok, kept} = read("billing", seeded)
+      assert kept.document == seeded
+    end
+
     test "a description longer than the format allows is refused with its place" do
       long =
         update_in(decoded("ledger"), ["nodes", "event"], fn [event | rest] ->
@@ -422,10 +440,23 @@ defmodule Ehos.Landscape.DocumentTest do
     end
 
     test "a description at the top of a contract's document is kept" do
-      described = part("lending.circulation") |> Jason.decode!() |> Map.put("description", "Lends.")
+      described =
+        part("lending.circulation") |> Jason.decode!() |> Map.put("description", "Lends.")
 
       assert {:ok, kept} = Document.read("lending", Jason.encode!(described))
       assert kept.document["description"] == "Lends."
+    end
+
+    test "what a command says of the seed is kept" do
+      seeded =
+        part("lending.circulation")
+        |> Jason.decode!()
+        |> update_in(["nodes", "command"], fn [command | rest] ->
+          [Map.merge(command, %{"seed" => "not_seeded", "not_seeded_because" => "Money."}) | rest]
+        end)
+
+      assert {:ok, kept} = Document.read("lending", Jason.encode!(seeded))
+      assert kept.document == seeded
     end
 
     test "a contract that publishes says so, and one that does not, not" do
