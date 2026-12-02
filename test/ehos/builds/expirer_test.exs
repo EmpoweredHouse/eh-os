@@ -10,6 +10,7 @@ defmodule Ehos.Builds.ExpirerTest do
   import Ehos.GraphDocumentFixtures
   import Ehos.MigrationsFixtures
 
+  alias Ehos.Assistants.AssistantDocument
   alias Ehos.Audit.Event
   alias Ehos.Builds
   alias Ehos.Builds.{Build, Expirer}
@@ -54,6 +55,7 @@ defmodule Ehos.Builds.ExpirerTest do
             manifest_digest: "sha256:" <> String.duplicate("b", 64),
             bundle_digest: String.duplicate("c", 64),
             registered_by_id: Keyword.get(opts, :by, c.person.id),
+            assistant_document_id: opts[:assistant] && opts[:assistant].id,
             registered_at: registered_at
           },
           token
@@ -78,6 +80,14 @@ defmodule Ehos.Builds.ExpirerTest do
 
     document
   end
+
+  defp assistant!(c, digest),
+    do:
+      Repo.insert!(%AssistantDocument{
+        application_id: c.application_id,
+        digest: digest,
+        document: %{}
+      })
 
   defp link!(build, document),
     do:
@@ -172,6 +182,22 @@ defmodule Ehos.Builds.ExpirerTest do
              from n in "graph_document_names",
                where: n.graph_document_id == type(^alone.id, :binary_id)
            )
+  end
+
+  @tag evidence: "D-214"
+  test "removes the assistant document nothing else names, as the runtime role", c do
+    alone = assistant!(c, "sha256:alone")
+    shared = assistant!(c, "sha256:shared")
+    old = build!(c, "refs/heads/main", ago(40), assistant: alone)
+    older = build!(c, "refs/heads/main", ago(41), assistant: shared)
+    _keeper = build!(c, "refs/heads/main", ago(1), assistant: shared)
+
+    Repo.query!("SET LOCAL ROLE ehos_app")
+
+    assert [{_older, {:ok, 0}}, {_old, {:ok, 0}}] = Builds.expire_due(@now)
+    refute kept?(old) or kept?(older)
+    refute Repo.get(AssistantDocument, alone.id)
+    assert Repo.get(AssistantDocument, shared.id)
   end
 
   # D-146 (#1037): a build a deployment names is kept for good, whatever became of the deployment.

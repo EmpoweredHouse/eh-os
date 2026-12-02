@@ -59,6 +59,8 @@ defmodule Ehos.Repo.RuntimeRoleTest do
       # D-146: a build, and the documents it holds, are never changed, and are removed whole (#1032).
       "application_builds" -> @removed_whole
       "build_graph_documents" -> @removed_whole
+      # D-214: an assistant document is never changed, and removed once nothing names it.
+      "assistant_documents" -> @removed_whole
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only
       _table -> @writable
