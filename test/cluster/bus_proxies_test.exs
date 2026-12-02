@@ -32,7 +32,12 @@ defmodule Ehos.Cluster.BusProxiesTest do
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
 
   connect = fn name ->
-    {:ok, secret} = Ehos.Operator.Kube.current().get(conn, "v1", "Secret", "ehos-bus", name)
+    secret =
+      case Ehos.Operator.Kube.current().get(conn, "v1", "Secret", "ehos-bus", name) do
+        {:ok, secret} -> secret
+        {:error, reason} -> raise Ehos.Cluster.describe(reason)
+      end
+
     {:ok, json} = Ehos.Operator.BusProxy.config_of(secret)
     {:ok, config} = Ehos.BusProxy.Config.parse(json)
     connection = :"rights_\#{config.application}"
