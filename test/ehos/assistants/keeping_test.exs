@@ -112,7 +112,35 @@ defmodule Ehos.Assistants.KeepingTest do
                }
              ] = refused()
 
-      assert {:ok, _deployment} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+      assert {:ok, deployment} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+
+      assert [%Event{details: %{"activation" => %{"diff" => diff}}}] =
+               Repo.all(
+                 from e in Event,
+                   where:
+                     e.action == "deployment.deploy" and e.outcome == :allowed and
+                       e.details["deployment_id"] == ^deployment.id
+               )
+
+      assert diff["capabilities_opened"] == ["ledger.record_entry"]
+    end
+
+    test "that also changes the authority names what it opens when refused", c do
+      grown =
+        @v2
+        |> File.read!()
+        |> Jason.decode!()
+        |> put_in(["offers", "roles", Access.at(1), "capabilities"], [
+          "ledger.flag_entry",
+          "ledger.record_entry"
+        ])
+        |> Jason.encode!()
+
+      assert Deployments.deploy(c.operator, c.target, @image, grown,
+               assistant: bytes([@flag, @record])
+             ) == {:error, :forbidden}
+
+      assert [%Event{details: %{"opens_to_assistants" => ["ledger.record_entry"]}}] = refused()
     end
 
     test "needs no more than deploying when it opens what is open, or less", c do

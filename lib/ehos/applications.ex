@@ -1258,11 +1258,11 @@ defmodule Ehos.Applications do
   each field as `name: type`, a field retyped being one removed and one added, and the names
   subscribed to that were added or removed.
 
-  With `assistant: {from, to}`, the assistant documents of the version in force and of the new
-  one (D-214), it also names `capabilities_opened`, each capability the new one opens to an AI
-  assistant that the one in force hides (`opened/2`); without it, none.
+  It names `capabilities_opened` empty: what a deployment opens to an AI assistant is told by its
+  assistant document, not its manifest (D-214), so the deployment, or the promotion's review, puts
+  it there from `opened/2`.
   """
-  @spec diff(map() | nil, map(), keyword()) :: %{
+  @spec diff(map() | nil, map()) :: %{
           capabilities_added: [String.t()],
           capabilities_removed: [String.t()],
           roles_added: [String.t()],
@@ -1280,8 +1280,7 @@ defmodule Ehos.Applications do
           subscriptions_removed: [String.t()],
           capabilities_opened: [String.t()]
         }
-  def diff(from, to, opts \\ []) do
-    {from_assistant, to_assistant} = Keyword.get(opts, :assistant, {nil, nil})
+  def diff(from, to) do
     from = if from, do: authority(from), else: %{"capabilities" => [], "roles" => []}
     to = authority(to)
     from_roles = roles_of(from)
@@ -1311,7 +1310,7 @@ defmodule Ehos.Applications do
       publications_changed: publications_changed(from_publications, to_publications),
       subscriptions_added: difference(subscriptions(to), subscriptions(from)),
       subscriptions_removed: difference(subscriptions(from), subscriptions(to)),
-      capabilities_opened: opened(from_assistant, to_assistant)
+      capabilities_opened: []
     }
   end
 

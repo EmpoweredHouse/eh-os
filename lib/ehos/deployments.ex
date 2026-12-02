@@ -737,7 +737,7 @@ defmodule Ehos.Deployments do
          :ok <- Checks.serves_its_callers(environment, known, runtime),
          :ok <- as_previewed(known, environment, opts),
          assistant = carried_assistant(opts),
-         :ok <-
+         {:ok, opened} <-
            authority_allowed(
              Keyword.get(opts, :approver, scope),
              known,
@@ -793,7 +793,7 @@ defmodule Ehos.Deployments do
        details:
          Map.merge(checked, %{
            "deployment_id" => deployment.id,
-           "activation" => activation,
+           "activation" => opened_in(activation, opened),
            "data" => data && %{"resource" => data.resource, "schema" => data.schema}
          })
          |> Map.merge(copies_record)}
@@ -1283,22 +1283,32 @@ defmodule Ehos.Deployments do
         else: []
 
     case {Applications.authority_change(in_force, parsed.authority_digest), opened} do
-      {"unchanged", []} -> :ok
-      {"changed", _opened} -> allowed(scope, @register, at)
-      {"unchanged", opened} -> opens_allowed(scope, opened, at)
+      {"unchanged", []} -> {:ok, []}
+      {_change, opened} -> registers(scope, opened, at)
     end
   end
 
-  defp opens_allowed(scope, opened, at) do
+  # What it opens is recorded with the refusal, as it is with the deployment.
+  defp registers(scope, opened, at) do
     case allowed(scope, @register, at) do
       :ok ->
-        :ok
+        {:ok, opened}
+
+      {:error, :forbidden, refusal} when opened == [] ->
+        {:error, :forbidden, refusal}
 
       {:error, :forbidden, refusal} ->
         {:error, :forbidden,
          Keyword.update!(refusal, :details, &Map.put(&1, "opens_to_assistants", opened))}
     end
   end
+
+  # D-214: the capabilities a deployment opens to an assistant, beside the difference of its
+  # authority, which is recorded only where it changed.
+  defp opened_in(activation, []), do: activation
+
+  defp opened_in(activation, opened),
+    do: update_in(activation, ["diff"], &Map.put(&1, :capabilities_opened, opened))
 
   # D-214: kept with the deployment that read it, inside its decision; one carried is named again.
   defp assistant_kept(_application, {id, _document}) when is_binary(id), do: id
