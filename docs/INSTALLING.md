@@ -1824,13 +1824,11 @@ Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or
 the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the
 account. It needs `ehosctl` 0.58.0 or later, and it works on GCP and Oracle Cloud.
 
-> **On Oracle Cloud, the `up` after `adopt` can delete the address of the server.** Do not run
-> step 5 on Oracle Cloud until
-> [ehos-tools#1359](https://github.com/EmpoweredHouse/ehos-tools/issues/1359) is fixed. On a test
-> server, that `up` deleted the reserved public address and made no new one. The domain of the
+> **On Oracle Cloud, use `ehosctl` 0.61.0 or later.** With a state from an older `adopt`, the next
+> `up` deletes the reserved public address of the server and makes no new one. The domain of the
 > installation then points to an address that the server no longer has, and the address does not
-> come back. Keep the state that `adopt` wrote, and get in by hand as
-> [If adopt refuses](#if-adopt-refuses) says.
+> come back. `up` from 0.61.0 refuses such a state and changes nothing. If an older `adopt` wrote
+> the state, move `~/.ehos/<installation>` aside and run `adopt` again.
 
 Do steps 1 and 2 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) first. A person who still has access to the account can
 change the server while you adopt it.
@@ -1852,7 +1850,8 @@ change the server while you adopt it.
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
    lists the resources with the first, and OpenTofu reads them with the second. The account must
    be able to read the firewall policies in effect on a network, as the owner of the project can.
-   On Oracle Cloud, `adopt` uses the profile `DEFAULT` of `~/.oci/config`. Its user must be able
+   On Oracle Cloud, `adopt` uses the profile `DEFAULT` of `~/.oci/config`, or the profile that
+   `--oci-profile` names. `adopt` does not record this profile. Its user must be able
    to list the compartments of the tenancy, and to read the network and compute resources of each
    compartment. These statements in a policy of the root compartment give the rights to a group
    that the user is a member of:
@@ -1874,7 +1873,7 @@ change the server while you adopt it.
    ehosctl server adopt --installation <installation> --provider gcp --gcp-project <project> \
      --ssh-key ~/.ssh/<installation>_owner
    # Oracle Cloud
-   ehosctl server adopt --installation <installation> --provider oci \
+   ehosctl server adopt --installation <installation> --provider oci [--oci-profile <profile>] \
      --ssh-key ~/.ssh/<installation>_owner
    ```
 
@@ -1882,7 +1881,9 @@ change the server while you adopt it.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
    step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
    address. A person who left can have added an address to the firewall: give `up` an address that
-   `adopt` printed only after the audit log shows who added it.
+   `adopt` printed only after the audit log shows who added it. On Oracle Cloud, give `up`
+   `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
+   `up` records the profile.
 6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
    the old copy and its passphrase from the recovery kit and from the password manager that the
    installation administrators share. Delete `~/.ehos/<installation>.old`.
