@@ -116,8 +116,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     installation administrator, the node and any copy of the disk can read them. They travel in the
     clear from a workload to its proxy, which in a cluster of three can cross between servers.
   - That an event carries no field declared personal is the publisher's to hold: ehos_contract
-    refuses to publish such a field when the publishing application compiles. EHOS checks only the
-    names of the top-level fields, and only the form of an event's key, id and correlation. An
+    refuses to publish such a field when the publishing application compiles
+    ([its rule](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/lib/ehos_contract/contract/rules/boundaries.ex)).
+    EHOS checks only the names of the top-level fields, and only the form of an event's key, id
+    and correlation ([`Ehos.BusProxy.Publish`](../../../lib/ehos/bus_proxy/publish.ex)). An
     application built without that check, or with a changed contract, can send personal data in an
     approved field, or in an event's key, id or correlation. A field not declared personal can
     still hold identifiers of people and confidential amounts.
