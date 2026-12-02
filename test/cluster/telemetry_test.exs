@@ -213,6 +213,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     output =
       probe(namespace(), target, 443, dir, collector,
+        until_blocked: true,
         owner: %{
           "apiVersion" => "v1",
           "kind" => "ConfigMap",
@@ -334,10 +335,10 @@ defmodule Ehos.Cluster.TelemetryTest do
     env_namespace: env_namespace
   } do
     assert probe(env_namespace, @collector_host, 4318, dir) =~ "reached"
-    assert probe(namespace(), @collector_host, 4318, dir, %{}, until_blocked: true) =~ "blocked"
+    assert probe(namespace(), @collector_host, 4318, dir) =~ "blocked"
 
     elsewhere = scratch_namespace!()
-    output = probe(elsewhere, @collector_host, 4318, dir, %{}, until_blocked: true)
+    output = probe(elsewhere, @collector_host, 4318, dir)
     assert output =~ "dns-ok"
     assert output =~ "blocked"
   end

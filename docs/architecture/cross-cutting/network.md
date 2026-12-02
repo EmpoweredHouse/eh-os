@@ -209,7 +209,8 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
   A name it admits can lead to other sites on the same front end. These limits, and the others, are
   on [reaching a host outside the installation](../operation/hosts-outside.md#where-what-runs-falls-short).
 - **A new pod's first moment.** A new pod reaches out, and is reachable, for a moment before its
-  network rules are in place ([G-23](../../ADR.md#g-23)).
+  network rules are in place. Under load, that moment can last some seconds
+  ([G-23](../../ADR.md#g-23)).
 - **The rule that admits a utility service's callers.** Admission holds the peers a rule admits
   out, not the pods a rule admits in
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)),

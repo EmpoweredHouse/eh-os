@@ -519,6 +519,21 @@ defmodule Ehos.ClusterCase do
     end
   end
 
+  # The bash function every probe's script starts with, as `probe/6` describes it. bash's SECONDS
+  # counts from the script's start, the probe's wait of five seconds included.
+  @refused """
+  refused() {
+    while true; do
+      if ! timeout 3 bash -c "< /dev/tcp/$1/$2"; then
+        sleep 1
+        if ! timeout 3 bash -c "< /dev/tcp/$1/$2"; then return 0; fi
+      fi
+      if [ "$SECONDS" -ge 35 ]; then return 1; fi
+      sleep 2
+    done
+  }
+  """
+
   @doc """
   Runs EHOS's own image, by digest, restricted, in `ns`: it resolves the API server's name and
   tries `target`'s `port` directly, then returns what it printed: `dns-ok`, then `reached` or
@@ -528,17 +543,18 @@ defmodule Ehos.ClusterCase do
   user: in an environment, only the operator's workloads' controllers may make a pod with an
   application's labels (#454). With `script:`, the pod runs that bash script instead, after the same
   wait, and `target` and `port` are not used. With `memory:`, its container's memory limit is that
-  instead of 128Mi. With `until_blocked: true`, a connection that gets through is tried again every
-  two seconds, until one is refused or 35 s have passed since the pod started, and only the last
-  answer is printed.
+  instead of 128Mi. With `until_blocked: true`, it tries the connection as `refused HOST PORT`
+  does, below; a `script:` calls `refused` itself, and is refused with the option.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
   from two seconds on was refused. The probe waits five seconds, so it tests the rules, not the
-  race. Under the load of CI's Cluster job the moment once lasted longer than five seconds
-  (#2057), so a probe that expects to be refused passes `until_blocked: true`: it tests that the
-  rules refuse the connection once they are in place. A probe that expects to get through needs
-  no second attempt.
+  race. Under the load of CI's Cluster job a connection once got through after five seconds
+  (#2057). So every script starts with the bash function `refused HOST PORT`: it tries the
+  connection until 2 attempts in a row, a second apart, are refused, and returns 0 then; it
+  returns 1 when a connection still gets through 35 s after the pod started. It tries at least
+  once. A probe that expects to be refused uses it, and so tests that the rules refuse the
+  connection once they are in place. A probe that expects to get through tries once.
   """
   @spec probe(String.t(), String.t(), pos_integer(), Path.t(), map(), keyword()) :: String.t()
   def probe(ns, target, port, dir, labels \\ %{}, opts \\ []) do
@@ -556,7 +572,7 @@ defmodule Ehos.ClusterCase do
 
     pod = "probe-#{System.unique_integer([:positive])}"
 
-    script = "sleep 5\n" <> (opts[:script] || probe_script(target, port, opts[:until_blocked]))
+    script = @refused <> "sleep 5\n" <> probe_script(target, port, opts)
 
     manifest = %{
       "apiVersion" => "v1",
@@ -631,24 +647,25 @@ defmodule Ehos.ClusterCase do
     end
   end
 
-  # bash's SECONDS counts from the script's start, the probe's wait of five seconds included.
-  defp probe_script(target, port, until_blocked) do
-    connect = "timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'"
+  @dns_ok "getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok\n"
 
-    tried =
-      if until_blocked,
-        do: """
-        result=reached
-        while [ "$SECONDS" -lt 35 ]; do
-          if ! #{connect}; then result=blocked; break; fi
-          sleep 2
-        done
-        echo "$result"
-        """,
-        else: "if #{connect}; then echo reached; else echo blocked; fi\n"
-
-    "getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok\n" <> tried
+  defp probe_script(target, port, opts) do
+    case {opts[:script], Keyword.get(opts, :until_blocked, false)} do
+      {nil, until_blocked} -> @dns_ok <> tried(target, port, until_blocked)
+      {script, false} -> script
+      {_script, true} -> raise ArgumentError, "until_blocked: needs the probe's own script"
+    end
   end
+
+  defp tried(target, port, true),
+    do:
+      "if refused '#{target}' '#{port}'; then echo \"blocked after ${SECONDS} s\"; " <>
+        "else echo reached; fi\n"
+
+  defp tried(target, port, false),
+    do:
+      "if timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'; then echo reached; " <>
+        "else echo blocked; fi\n"
 
   @doc """
   Runs `script`, a path from the repository's root, in the governance container with

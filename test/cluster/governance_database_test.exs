@@ -100,12 +100,12 @@ defmodule Ehos.Cluster.GovernanceDatabaseTest do
       on_exit(fn -> kubectl(["delete", "namespace", elsewhere, "--wait=false"]) end)
 
       # A namespace with no rules of its own: only the database's rule stands in the way.
-      output = probe(elsewhere, target, 5432, dir, %{}, until_blocked: true)
+      output = probe(elsewhere, target, 5432, dir)
       assert output =~ "dns-ok"
       assert output =~ "blocked"
 
       # In ehos-system itself, with no label the rule admits.
-      assert probe(namespace(), target, 5432, dir, %{}, until_blocked: true) =~ "blocked"
+      assert probe(namespace(), target, 5432, dir) =~ "blocked"
     end
 
     test "CloudNativePG's operator still keeps it healthy" do

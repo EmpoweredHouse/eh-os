@@ -73,7 +73,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
       governance = governance()
 
       for ns <- [elsewhere, namespace(), @controller], port <- [4443, 4000] do
-        output = probe(ns, governance, port, dir, %{}, until_blocked: true)
+        output = probe(ns, governance, port, dir)
         assert output =~ "dns-ok"
         assert output =~ "blocked", "a pod in #{ns} reached the governance plane on #{port}"
       end

@@ -134,7 +134,7 @@ defmodule Ehos.Cluster.NatsTest do
 
   # Its own rule refuses it: a pod in `default` has no rule of its own on what it reaches.
   test "a pod in another namespace cannot reach it", %{tmp_dir: dir} do
-    assert probe("default", @server, 4222, dir, %{}, until_blocked: true) =~ "blocked"
+    assert probe("default", @server, 4222, dir) =~ "blocked"
   end
 
   test "the governance plane cannot reach it" do
