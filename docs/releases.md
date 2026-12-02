@@ -141,8 +141,13 @@ release. The release adds no commit after the merge, so `main` keeps the version
 
 If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
 tag the commit. It opens an issue that says why. If the workflow fails before it decides, it opens
-no issue: read the run of `release-pull-request` for the merge commit in the Actions tab. Repair
-the cause, then run
+no issue: read the run of `release-pull-request` for the merge commit in the Actions tab.
+
+First, check if the tag `vX.Y.Z` exists: `git ls-remote --tags origin vX.Y.Z`. If it exists, the
+workflow tagged the commit before it failed, and a new run refuses the commit. Then read the run of
+the release job for that tag, and rerun its failed jobs in the Actions tab.
+
+If the tag does not exist, repair the cause, then run
 `gh workflow run release-pull-request.yml -f action=tag -f commit=<the whole SHA of the merge commit>`.
 This run checks the commit again, runs the costly checks again, and tags the commit. Use it only
 when the cause is outside the commit, such as a runner that failed or a setting of the
