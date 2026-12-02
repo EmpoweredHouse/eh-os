@@ -1,0 +1,41 @@
+{
+  "components": {
+    "ehos": {
+      "tag_prefix": "v",
+      "changie_projects": [
+        "ehos"
+      ],
+      "changelogs": [
+        "CHANGELOG.md"
+      ],
+      "version_files": [
+        {
+          "path": "mix.exs",
+          "line": "      version: \"{version}\","
+        },
+        {
+          "path": "deploy/charts/ehos/Chart.yaml",
+          "line": "version: {version}"
+        },
+        {
+          "path": "deploy/charts/ehos/Chart.yaml",
+          "line": "appVersion: {version}"
+        }
+      ],
+      "pins": [
+        {
+          "kind": "mix_lock",
+          "path": "mix.lock"
+        },
+        {
+          "kind": "workflows",
+          "path": ".github/workflows"
+        },
+        {
+          "kind": "claude_settings",
+          "path": ".claude/settings.json"
+        }
+      ]
+    }
+  }
+}

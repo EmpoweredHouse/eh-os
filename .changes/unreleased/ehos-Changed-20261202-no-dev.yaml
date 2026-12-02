@@ -1,0 +1,11 @@
+project: ehos
+kind: Changed
+body: |-
+    Between releases, EHOS's version is the last release's, not the next one's with `-dev`, and
+      the commit tells one build from another. The console's links to the documentation name the
+      commit that runs, or `main` when the build does not know it. `GET /api/v1` and a release's
+      `release.json` require `ehosctl` 0.3.0 or later, not `0.3.0-dev`
+time: 2026-12-02T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#1981

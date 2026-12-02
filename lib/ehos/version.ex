@@ -27,11 +27,14 @@ defmodule Ehos.Version do
   @produces ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"]
 
   # D-91: the oldest `ehosctl` this EHOS serves in full, raised by hand in the pull request that
-  # changes or removes a route it uses, beside that change's **Breaking:** line in CHANGELOG.md.
-  # `-dev`, so that the builds of ehosctl on the way to 0.3.0 meet it too.
-  @requires %{"ehosctl" => ">= 0.3.0-dev"}
+  # changes or removes a route it uses, beside that change's **Breaking:** changelog fragment. It
+  # names a released version (D-205).
+  @requires %{"ehosctl" => ">= 0.3.0"}
 
-  @doc "EHOS's version, from `mix.exs`: `X.Y.Z` for a release, `X.Y.Z-dev` between releases."
+  @doc """
+  EHOS's version, from `mix.exs`: the last release's `X.Y.Z`, which `main` keeps until the next
+  release (D-205). `commit/0` tells one build from another.
+  """
   @spec version() :: String.t()
   def version, do: @version
 

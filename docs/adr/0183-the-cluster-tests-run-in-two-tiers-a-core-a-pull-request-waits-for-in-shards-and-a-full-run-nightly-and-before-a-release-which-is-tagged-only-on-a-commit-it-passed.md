@@ -139,7 +139,7 @@ without dropping any test before a release, and it combines with option 3 later.
   the full run has the conclusion `success`, one for each tier among them; `skipped` does not count, and neither does the
   run's own conclusion. A `pull_request` run never counts: the pull request defines its
   `ci.yml`. The job that checks gets `actions: read` to list the runs and their jobs. This is one
-  more check in [releases.md](../releases.md#making-a-release), "Making a release", step 4. In
+  more check in [releases.md](../releases.md#make-a-release), "Make a release", step 4. In
   eh-os the release's version commit goes to `main` directly, and no nightly run has tested it,
   so step 2 starts the full run by hand with that commit as `commit`, beside the run by hand of
   the release job, and waits for it.

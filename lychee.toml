@@ -25,7 +25,9 @@ exclude = [
   # redirect to themselves that never ends, while they answer 200 elsewhere (#1049).
   "^https://(docs|www)\\.ovhcloud\\.com/",
 ]
-exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
+# `.changes/ehos/` holds a version's released notes, whose links are relative to CHANGELOG.md, where
+# a release merges them and where they are checked (D-205).
+exclude_path = ["(^|/)(deps|_build|cover|node_modules)/", "^(\\./)?\\.changes/"]
 include_fragments = "anchor-only"
 max_retries = 3
 # 502, 503 and 504 say that a gateway or server cannot answer now, not that a link is wrong, and

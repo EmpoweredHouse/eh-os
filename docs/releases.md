@@ -8,8 +8,9 @@ written down, and the other two repositories link here.
 
 ## Components and their tags
 
-A tag names what is released together. Pushing a tag is the maintainer's decision; everything after
-it is CI's.
+A tag names what is released together. The maintainer decides when to release: they start the
+release workflow and merge the pull request that it opens. The workflow makes the tag, and CI does
+everything after it.
 
 | Component | Repository | Tag | Changelog | Marked latest on GitHub |
 | --- | --- | --- | --- | --- |
@@ -23,9 +24,9 @@ it is CI's.
 | The `ehos-contract` Claude Code plugin | ehos_contract | `ehos-contract-plugin-vX.Y.Z`, with no GitHub release | none: its version is in its `plugin.json`, as for the plugins of ehos-tools | — |
 
 ehos_contract's packages are released together, from one commit, but each keeps its own version:
-an application required `eh_os_contract_auth` `~> 0.1.0-dev` while the engine was at 0.3.0, and one
-shared number would break it. At a release, each package with lines under `## [Unreleased]` moves
-to its own next version, and the tag follows the engine's. So every release moves the engine: one
+an application required `eh_os_contract_auth` `~> 0.1.0` while the engine was at 0.3.0, and one
+shared number would break it. At a release, each package with fragments moves to its own next
+version, and the tag follows the engine's. So every release moves the engine: one
 that releases another package alone gives the engine a patch whose section says so, and a version
 already released at an earlier tag is not released again.
 
@@ -42,76 +43,137 @@ In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `
 
 - Every released package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before
   1.0.0 a minor version may break what the one before it offered, and the changelog says so.
-- Between releases a package's version is the next minor version with `-dev`: `0.5.0-dev` after
-  `0.4.0`. SemVer orders `0.5.0-dev` after `0.4.0` and before `0.5.0`, so a requirement
-  `>= 0.5.0-dev` is met by the builds on the way to 0.5.0 and by 0.5.0 itself.
-- Only a release's pull request sets a version without `-dev`, and only the pull request after
-  its tag moves to the next `-dev`. A feature's pull request never changes the version. In eh-os
-  both are commits pushed to `main` directly, without a pull request (`CONTRIBUTING.md`, "Commits
-  and pull requests").
+- Between releases, a package keeps the version of its last release. For example, `main` of eh-os
+  holds 0.34.0 from the release of 0.34.0 until the release of 0.35.0. The commit tells one build
+  from another: `GET /api/v1` and `ehosctl --version` give it.
+- Only the release workflow changes a version, in the pull request that it opens. CI's Changelog
+  check fails any other pull request that changes a version.
+- A requirement on another component names a released version, for example `>= 0.3.0`. It never
+  names a version with a pre-release part.
+- Between releases, a repository can pin another component at a commit on the `main` of that
+  component. A pin is in `mix.lock`, in a workflow, or in the plugin marketplace. CI's Pins check fails a
+  pull request whose new pin names a commit that is not on that `main`. A release accepts a pin
+  only when a protected release tag names its commit.
 - In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`),
   and a release pushes the chart to `oci://ghcr.io/empoweredhouse/charts/ehos` under that version.
-  A change of the version in eh-os changes `mix.exs` and these two lines of `Chart.yaml`. The
-  chart's `README.md` does not name the version, so `helm-docs` does not need to run again.
+  The release workflow changes `mix.exs` and these two lines of `Chart.yaml`. The chart's
+  `README.md` does not name the version, so `helm-docs` does not need to run again.
 
 ## The changelog
 
-Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the package, in
-[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/):
+Every package keeps a `CHANGELOG.md` for whoever uses the package, in
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Nobody edits it by hand. A pull
+request adds a changelog fragment, and a release writes the fragments into `CHANGELOG.md`.
+[changie](https://changie.dev) writes and reads the fragments.
 
-- **Every change a user of the package can see gets a line under `## [Unreleased]`, in its own pull
-  request.** That covers a route, a command, a chart value, a document's schema, and a library's
-  public API. A pull request with no such line says why on a line of its description,
-  `No changelog: <why>`, and CI's Changelog check fails it otherwise.
-- **The format is Keep a Changelog as written:**
-  - one `## [Unreleased]`, and `## [X.Y.Z] - YYYY-MM-DD` for each release;
-  - only the subsections `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`;
-  - prose only between a heading and its first subsection;
-  - no link references at the end: the GitHub release is the link.
-- **A breaking change starts its line with `**Breaking:**`**, under the subsection it belongs to.
-- **A line says what changed for its reader**, in their words. It is not a commit message: no
-  internal module names unless they are the package's public API.
+- **Every change that a user of the package can see adds a fragment, in its own pull request.**
+  Such a change can be a route, a command, a chart value, the schema of a document, or the public
+  API of a library. Run `changie new` at the root of the repository. It asks for the package, the
+  kind of change, the line, whether the change breaks something, and the issue. It writes a file
+  in `.changes/unreleased/`.
+- **A pull request with no fragment says why**, on a line of its description:
+  `No changelog: <why>`. CI's Changelog check fails it otherwise.
+- **The kinds are those of Keep a Changelog:** `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`
+  and `Security`.
+- **A breaking change answers "Yes" to Breaking.** Its line then starts with `**Breaking:**`.
+- **The issue has the form `owner/repo#n`**, for example `EmpoweredHouse/eh-os#1981`. The line
+  ends with it.
+- **A line says what changed for its reader**, in their words. It is not a commit message. It names
+  no internal module, unless the module is the public API of the package.
 
-## Making a release
+A release moves the fragments of a package into `.changes/<package>/X.Y.Z.md`. Then it writes
+`CHANGELOG.md` again, from those files and the header in `.changes/header.tpl.md`. So
+`CHANGELOG.md` has a section `## [X.Y.Z] - YYYY-MM-DD` for each release, and no section for the
+changes that are not released yet. The fragments in `.changes/unreleased/` hold those changes.
 
-1. **The release's pull request** sets the version (`X.Y.Z`, no `-dev`) as "Versions" says, and
-   moves the lines under `## [Unreleased]` to a new `## [X.Y.Z] - YYYY-MM-DD`, leaving
-   `## [Unreleased]` empty.
-2. **It is merged**, and CI on `main` passes. In eh-os that includes Publish index, whose image the
-   release names, and a run by hand of the release job on that commit shows the notes the tag will
-   publish. In eh-os, every tier of the cluster tests must also pass on that commit. A nightly run
-   has not tested it yet, so start that run by hand and wait for it to pass:
-   `gh workflow run CI --ref main -f full=true -f commit=<the commit's whole SHA>`.
-3. **The maintainer tags the merge commit and pushes the tag.**
-4. **The repository's release job runs on the tag.** It stops, publishing nothing, if:
-   - the tag is not of its component's form;
-   - its commit is not on `main`, or the tag was moved after the run started;
-   - the version in `mix.exs` differs from the tag's;
-   - the changelog has no section for it, or an empty one;
-   - in eh-os, no image index was published for the commit, or the index says it was built from
-     another. If the tag came before CI on `main` finished, the job is run again once it has;
-   - in eh-os, no run of CI on `main` passed every tier of the cluster tests on the commit, with
-     every shard successful. A run of a pull request does not count;
-   - in eh-os, the chart's version differs from `mix.exs`'s, `deploy/tofu` lacks a provider's
-     module or the cloud-init template, or GHCR gives the chart another digest than the one
-     `release.json` names.
+## Make a release
 
-   Otherwise it publishes a GitHub release whose notes are the section and which carries
-   `release.json`; in eh-os also the chart, in GHCR, and the modules' archive.
-5. **The next pull request** moves the version to the next minor's `-dev`. It changes the version
-   as "Versions" says, and nothing a user sees. Its description says
-   `No changelog: the next -dev after X.Y.Z`. In ehos_contract, while applications follow its
-   `main` (ehos-tools' T-05), it is the next patch's `-dev` instead: they require `~> X.Y.0-dev`,
-   which the next minor's would refuse.
+The release workflow makes a release in one pull request. The maintainer starts it, and an
+administrator merges it. The workflow is `ehos-release.yml` of ehos-tools. Each repository calls it
+from its own `release-pull-request.yml`, and runs its own costly checks between two of its stages.
+The workflow acts as the release App of the repository. The rulesets of the repository let only
+that App push a release branch, and only that App and the administrators create a release tag.
 
-The job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
+Before the first release, the maintainer sets up each repository one time, as
+[the set-up page of `ehos_release`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehos_release/docs/set-up-a-repository.md)
+says: the App, its environment `release-app` and the rulesets. In eh-os, the maintainer also sets
+the repository variable `RELEASE_BOT_SLUG` to the slug of the App, in lowercase. Set it before the
+first release. Without it, the pull request of a release fails the Changelog and "Links an issue"
+checks, and CI runs the cluster tests on it.
+
+1. **Start the release.** Run
+   `gh workflow run release-pull-request.yml -f action=open -f component=<component>`. The
+   component is a key of `.github/ehos-release.json`, for example `ehos` in eh-os.
+2. **The workflow opens the pull request of the release**, on the branch
+   `release/<component>-X.Y.Z`. Before that, it checks the fragments and the pins of the
+   repository. The pull request changes the version files, the changelogs and `.changes/`, and
+   nothing else. Its description holds the notes of the release. In eh-os, no cluster tests run on
+   it.
+3. **Read the notes, and merge the pull request.** The workflow tags only a merge by an
+   administrator. If another person merges it, the workflow opens an issue, and `main` keeps a
+   version that has no tag.
+4. **The workflow checks the merge commit again.** Then it runs the costly checks of the repository
+   on it, one time and with no cache. In eh-os, these checks are every tier of the cluster tests.
+5. **The workflow tags the merge commit** `<tag prefix>X.Y.Z`, as the App. The tag is annotated,
+   and its message names the run of the workflow: `ehos-release: run <id>`.
+6. **The release job of the repository publishes the tag.** It stops, and publishes nothing, if:
+   - the tag does not have the form of its component;
+   - the commit of the tag is not on `main`, or the tag moved after the job started;
+   - the version in `mix.exs` differs from the version of the tag;
+   - the changelog has no section for the version, or an empty one;
+   - in eh-os, CI published no image index for the commit, or the index says that CI built it from
+     another commit. If the tag came before CI on `main` finished, run the job again after CI
+     finishes;
+   - in eh-os, the run that the tag names did not pass every tier of the cluster tests on the
+     commit, with every shard successful;
+   - in eh-os, the version of the chart differs from the version in `mix.exs`;
+   - in eh-os, `deploy/tofu` does not have the module of a provider or the cloud-init template;
+   - in eh-os, GHCR gives the chart another digest than `release.json` names.
+
+   Otherwise it publishes a GitHub release. The notes of the release are the section of its
+   version, and the release carries `release.json`. In eh-os, the job also publishes the chart in
+   GHCR and the archive of the modules.
+
+The fragments give the lowest version of the release. A fragment that adds, changes, deprecates or
+removes something gives the next minor version. A fix or a security fix gives the next patch,
+unless it breaks something. To release a higher version, add `-f version=X.Y.Z` when you start the
+release. The release adds no commit after the merge, so `main` keeps the version of the release.
+
+If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
+tag the commit. It opens an issue that says why. If the workflow fails before it decides, it opens
+no issue: read the run of `release-pull-request` for the merge commit in the Actions tab.
+
+First, check if the tag `vX.Y.Z` exists: `git ls-remote --tags origin vX.Y.Z`. If it exists, the
+workflow tagged the commit before it failed, and a new run refuses the commit. Then read the run of
+the release job for that tag, and rerun its failed jobs in the Actions tab.
+
+If the tag does not exist, repair the cause, then run
+`gh workflow run release-pull-request.yml -f action=tag -f commit=<the whole SHA of the merge commit>`.
+This run checks the commit again, runs the costly checks again, and tags the commit. Use it only
+when the cause is outside the commit, such as a runner that failed or a setting of the
+repository.
+
+If the cause is in the merge commit itself, a new run checks the same commit and fails again. Its
+code can fail a costly check, or a person who is not an administrator merged it. The release pull
+request used the fragments, so a new release needs new ones:
+
+1. Open a pull request of its own. Add one fragment for each line of the section of the failed
+   version, so that the next release carries them. If the code caused the failure, fix it in the
+   same pull request, and add a fragment for the fix.
+2. Merge that pull request, then start a new release with `-f action=open`. The new release
+   takes the version after the failed one.
+
+The failed version keeps its section in `CHANGELOG.md` and `.changes/ehos/`, and has no tag and
+no GitHub release.
+
+The release job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
 ref=main`, in ehos_contract `gh workflow run release.yml -f ref=main`, for `ehos_app`,
 `ehos_design` and `ehos_platform` `gh workflow run release-package.yml -f package=<package> -f ref=main`, and for
 `ehosctl`, whose binaries CI builds from the branch it runs on, CI itself on `main`
 (`gh workflow run CI --ref main`).
 It then writes into its summary what a release of that commit would publish, with the section of
-its version as the notes, or `## [Unreleased]` for a `-dev` version, and publishes nothing: how a job is checked before its first tag,
-and how a release's notes are read before the tag.
+its version as the notes, and publishes nothing. Use it to check a release job before its first
+tag. To read the notes of the next release, read the description of its pull request.
 
 A job that compiles or runs the package's code never holds a token that can write to the
 repository. Preparing the notes and `release.json` is one job, with read access only; publishing
@@ -193,18 +255,19 @@ and the routes of `/api/v1`, read from the router:
 ```json
 {
   "component": "ehos",
-  "version": "0.5.0-dev",
+  "version": "0.34.0",
   "commit": "<the commit the image was built from, or null>",
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
               "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
-  "requires": {"ehosctl": ">= 0.3.0-dev"},
+  "requires": {"ehosctl": ">= 0.3.0"},
   "routes": [{"method": "GET", "path": "/api/v1/audit"}]
 }
 ```
 
 - `requires.ehosctl` is the oldest `ehosctl` this EHOS serves in full. It is raised in the pull
-  request that changes or removes a route `ehosctl` uses, beside that change's **Breaking:** line.
+  request that changes or removes a route `ehosctl` uses. The fragment of that change answers
+  "Yes" to Breaking.
 - `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
   calling it.
 - Without a credential the answer is 401, as for every route of the API.
@@ -221,7 +284,7 @@ Every release carries `release.json`, schema `ehos.release/v1`. A field is only 
 | `commit` | string | the commit the tag names |
 | `produces` | list of strings | the interfaces it produces, `<name>/v<N>` |
 | `accepts` | list of strings | the interfaces it accepts, `<name>/v<N>`, every version it still reads |
-| `requires` | object | a component's or a package's name to an Elixir version requirement, `">= 0.3.0-dev"`; for `ehos_app`, what it writes into a new application |
+| `requires` | object | a component's or a package's name to an Elixir version requirement, `">= 0.3.0"`; for `ehos_app`, what it writes into a new application |
 | `image` | string | `ehos` only: the image index, `ghcr.io/empoweredhouse/ehos@sha256:…` |
 | `chart` | string | `ehos` only: the chart, `oci://ghcr.io/empoweredhouse/charts/ehos@sha256:…` |
 | `modules` | object | `ehos` only: the OpenTofu modules, `{"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"}`, the release's asset of that name |
@@ -240,7 +303,7 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
               "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
-  "requires": {"ehosctl": ">= 0.3.0-dev"},
+  "requires": {"ehosctl": ">= 0.3.0"},
   "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>",
   "chart": "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>",
   "modules": {"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"},

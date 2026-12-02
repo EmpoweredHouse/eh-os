@@ -1,0 +1,45 @@
+# D-205: EHOS's changelog. A pull request that changes what a user of EHOS sees adds a fragment
+# with `changie new` (`.changes/unreleased/`), and a release, which the release workflow opens,
+# batches them into `.changes/ehos/X.Y.Z.md` and writes CHANGELOG.md from those files under
+# `.changes/header.tpl.md`. ehos_release reads this file and accepts only these keys.
+changesDir: .changes
+unreleasedDir: unreleased
+changelogPath: CHANGELOG.md
+headerPath: header.tpl.md
+versionExt: md
+projectsVersionSeparator: "@"
+versionFormat: '## [{{.VersionNoPrefix}}] - {{.Time.Format "2006-01-02"}}'
+kindFormat: '### {{.Kind}}'
+changeFormat: '- {{if eq .Custom.Breaking "Yes"}}**Breaking:** {{end}}{{.Body}} ({{.Custom.Issue}})'
+custom:
+  - key: Breaking
+    label: Breaking
+    type: enum
+    enumOptions: ["No", "Yes"]
+  - key: Issue
+    label: Issue (owner/repo#n)
+    type: string
+    minLength: 3
+kinds:
+  - label: Added
+    auto: minor
+  - label: Changed
+    auto: minor
+  - label: Deprecated
+    auto: minor
+  - label: Removed
+    auto: minor
+  - label: Fixed
+    auto: '{{if eq .Custom.Breaking "Yes"}}minor{{else}}patch{{end}}'
+  - label: Security
+    auto: '{{if eq .Custom.Breaking "Yes"}}minor{{else}}patch{{end}}'
+newlines:
+  afterChangelogHeader: 0
+  beforeChangelogVersion: 1
+  beforeKind: 1
+  afterKind: 1
+  endOfVersion: 1
+projects:
+  - label: ehos
+    key: ehos
+    changelog: CHANGELOG.md
