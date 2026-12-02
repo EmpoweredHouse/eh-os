@@ -1,0 +1,113 @@
+# D-205: a release of EHOS is one pull request. A maintainer starts it here (`action: open`, the
+# component `ehos`), and ehos-tools' `ehos-release.yml` opens it as the release App, from the changie
+# fragments, on `release/ehos-X.Y.Z`. An administrator merges it. The push of the merge runs
+# `merged`, which checks the merge commit; `checks` runs every tier of the cluster tests on it once,
+# with no cache (cluster.yml); `tag` tags it `vX.Y.Z`, with the message `ehos-release: run <this
+# run's id>`, and release.yml publishes that tag once it has found this run's shards passed. A
+# refused release opens an issue that says why, and `action: tag` with the merge commit runs the
+# last three again, under a name that holds the commit (run-name), which release.yml reads.
+#
+# This is the one workflow that names the release App's secrets, and no workflow here names the
+# environment that holds them: the called jobs do, in ehos-tools, which read them only after they
+# have checked what they act on. test/ci_test.exs holds both, and that both calls name the commit
+# an `ehos_release` tag names (ehos-tools' packages/ehos_release/docs/set-up-a-repository.md).
+name: release-pull-request
+
+run-name: ${{ inputs.action == 'tag' && format('Tag the release at {0}', inputs.commit) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "open a release, or tag a release's merge again"
+        required: true
+        type: choice
+        options: [open, tag]
+      component:
+        description: "open: the component, ehos"
+        required: false
+        type: string
+      version:
+        description: "open: a higher version than the fragments give"
+        required: false
+        type: string
+      commit:
+        description: "tag: the whole SHA of the release's merge commit"
+        required: false
+        type: string
+  # No `paths` filter: a merge that starts no run gets no tag and no issue.
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time for a commit, so that a run by hand does not race the run of the push.
+concurrency:
+  group: release-${{ inputs.commit || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  open:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'open'
+    # Every job of ehos-release.yml is checked against these when a call starts, the skipped ones
+    # too, so the three calls give the same.
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@c9d3157939785abd55c1fd1070571ac346f500a8 # ehos_release-v0.3.0
+    with:
+      stage: open
+      component: ${{ inputs.component }}
+      version: ${{ inputs.version }}
+    secrets:
+      RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  merged:
+    if: github.event_name == 'push' || inputs.action == 'tag'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@c9d3157939785abd55c1fd1070571ac346f500a8 # ehos_release-v0.3.0
+    with:
+      stage: merged
+      commit: ${{ inputs.commit || github.sha }}
+
+  # D-183, D-205: every tier of the cluster tests, on the merge commit, with no cache; `tag` reads
+  # this job's result alone. The image is the one the push run of CI builds for the commit, which
+  # release.yml asks for before it publishes.
+  checks:
+    needs: merged
+    if: needs.merged.outputs.release == 'true' && needs.merged.outputs.refused == ''
+    # cluster.yml's jobs ask for these; GitHub checks each against this job's.
+    permissions:
+      contents: read
+      packages: read
+      actions: write
+    uses: ./.github/workflows/cluster.yml # zizmor: ignore[self-repository]
+    with:
+      ref: ${{ inputs.commit || github.sha }}
+      full: true
+      release: true
+
+  # `!cancelled()` runs it when `checks` fails or is skipped, so that the refusal's issue opens.
+  tag:
+    needs: [merged, checks]
+    if: ${{ !cancelled() && needs.merged.outputs.release == 'true' }}
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-release.yml@c9d3157939785abd55c1fd1070571ac346f500a8 # ehos_release-v0.3.0
+    with:
+      stage: tag
+      commit: ${{ inputs.commit || github.sha }}
+      component: ${{ needs.merged.outputs.component }}
+      version: ${{ needs.merged.outputs.version }}
+      refused: ${{ needs.merged.outputs.refused }}
+      checks: ${{ needs.checks.result }}
+    secrets:
+      RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

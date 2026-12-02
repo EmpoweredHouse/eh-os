@@ -7,6 +7,8 @@ defmodule Ehos.CITest do
   use ExUnit.Case, async: true
 
   @workflow ".github/workflows/ci.yml"
+  @cluster ".github/workflows/cluster.yml"
+  @release ".github/workflows/release-pull-request.yml"
   @architecture_checks ~w(tools/ehos_dev/lib/ehos/dev/diagrams.ex
                           tools/ehos_dev/lib/ehos/dev/maturity.ex
                           tools/ehos_dev/lib/mix/tasks/ehos.gen.diagrams.ex
@@ -80,7 +82,7 @@ defmodule Ehos.CITest do
   # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
   # timeout and runs one module at a time.
   test "every cluster shard reports its slowest modules and keeps its timeouts" do
-    %{"jobs" => %{"cluster" => %{"steps" => steps}}} = YamlElixir.read_from_file!(@workflow)
+    %{"steps" => steps} = cluster_jobs()["cluster"]
 
     assert [run] = for(%{"run" => run} <- steps, run =~ "mix test", do: run)
     assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
@@ -90,25 +92,36 @@ defmodule Ehos.CITest do
 
   # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
   # tier, and the tiers are the tags a cluster test module may carry (test/ehos/cluster_tiers_test.exs).
+  # D-205: the shards are cluster.yml's, which CI and the release call.
   test "the full run has a shard for every tier, and a pull request's run the core alone" do
+    shards = steps_run(cluster_jobs()["shards"])
     plan = steps_run(jobs()["cluster-plan"])
 
-    assert shard_tags(plan, "core") == ["cluster"]
+    assert shard_tags(shards, "core") == ["cluster"]
 
     other_tiers = for tier <- Ehos.ClusterCase.tiers() -- [:cluster], do: to_string(tier)
 
-    assert Enum.sort(shard_tags(plan, "tiers")) ==
+    assert Enum.sort(shard_tags(shards, "tiers")) ==
              Enum.sort(["public_certificates" | other_tiers])
 
+    assert shards =~ ~s(if [[ "$FULL" == true ]]; then\n  shards=$(jq)
+
     assert plan =~
-             ~S{if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then shards=$full; fi}
+             ~S{if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then full=true; fi}
 
-    assert plan =~ ~s(if [[ "$FULL" == true ]]; then shards=$full; fi)
+    assert plan =~ ~s(if [[ "$FULL" == true ]]; then full=true; fi)
 
-    assert jobs()["cluster"]["strategy"]["matrix"]["include"] =~
-             "needs.cluster-plan.outputs.shards"
+    assert jobs()["cluster"]["uses"] == "./#{@cluster}"
 
-    assert jobs()["cluster"]["strategy"]["fail-fast"] == false
+    assert jobs()["cluster"]["with"] == %{
+             "ref" => "${{ needs.cluster-plan.outputs.ref }}",
+             "full" => "${{ needs.cluster-plan.outputs.full == 'true' }}"
+           }
+
+    assert cluster_jobs()["cluster"]["strategy"]["matrix"]["include"] =~
+             "needs.shards.outputs.shards"
+
+    assert cluster_jobs()["cluster"]["strategy"]["fail-fast"] == false
   end
 
   test "the full run starts each night, by hand with full, or on a pull request labelled cluster-full" do
@@ -131,8 +144,7 @@ defmodule Ehos.CITest do
 
   # D-183: the schedule is for Cluster alone, and a full run by hand has a group of its own.
   test "the schedule starts no job but the cluster's" do
-    cluster_jobs =
-      ~w(cluster-plan events-apps cluster cluster-on-main-fails publish publish-index)
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
 
     for {name, job} <- jobs(), name not in cluster_jobs do
       assert job["if"] =~ "github.event_name != 'schedule'" or
@@ -202,15 +214,14 @@ defmodule Ehos.CITest do
 
   # D-200: the run after a merge tests Cluster, which the push did not run; the push ran the rest.
   test "a run for Cluster alone, or a full run, runs no job but Cluster's" do
-    %{"jobs" => %{"start" => %{"steps" => [start]}}} =
+    %{"jobs" => %{"start" => %{"steps" => [_release, start]}}} =
       YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
 
     assert start["run"] == "gh workflow run ci.yml --ref main -f cluster_only=true"
 
-    cluster_jobs =
-      ~w(cluster-plan events-apps cluster cluster-on-main-fails publish publish-index)
+    cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
 
-    on_their_own_events = ~w(changes cluster-gate-opens cluster-gate-closes)
+    on_their_own_events = ~w(changes pins cluster-gate-opens cluster-gate-closes)
 
     for {name, job} <- jobs(), name not in (cluster_jobs ++ on_their_own_events) do
       assert job["if"] =~ "!(inputs.cluster_only || inputs.full)",
@@ -228,7 +239,7 @@ defmodule Ehos.CITest do
   # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
   test "the core runs in two shards" do
     [json] =
-      Regex.run(~r/^\s*core='(\[.*?\])'/ms, steps_run(jobs()["cluster-plan"]),
+      Regex.run(~r/^\s*core='(\[.*?\])'/ms, steps_run(cluster_jobs()["shards"]),
         capture: :all_but_first
       )
 
@@ -242,7 +253,7 @@ defmodule Ehos.CITest do
     # actions/cache archives a directory it is given whole, whatever a `!` pattern removes below it:
     # each directory under lib/ is listed on its own, so the exclusions apply.
     builds =
-      for {name, job} <- jobs(),
+      for {name, job} <- Map.merge(jobs(), cluster_jobs()),
           Map.has_key?(job, "steps"),
           paths <- cache_paths(job),
           lib <- Enum.filter(paths, &String.contains?(&1, "/lib")),
@@ -262,6 +273,8 @@ defmodule Ehos.CITest do
            ]
   end
 
+  # D-183, D-205: a tag publishes only when every tier of the cluster tests passed on its commit, in
+  # the run of the release workflow that the tag's message names.
   test "a release stops unless every tier of the cluster tests passed on its commit" do
     %{"jobs" => %{"package" => package}} =
       YamlElixir.read_from_file!(".github/workflows/release.yml")
@@ -273,17 +286,123 @@ defmodule Ehos.CITest do
       )
 
     assert package["permissions"]["actions"] == "read"
-    assert check["run"] =~ ~s(.event == \\"schedule\\")
-    assert check["run"] =~ ~s(.path == \\".github/workflows/ci.yml\\")
+    assert check["run"] =~ ~S{[[ "$message" =~ ^ehos-release:\ run\ ([0-9]+)$ ]]}
     assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
-    assert check["run"] =~ ~s(git merge-base --is-ancestor "$COMMIT" "$head")
-    assert check["env"]["EVERY_SHARD_PASSED"] =~ ~s{all(.conclusion == "success")}
     assert check["run"] =~ ~s(--jq "$EVERY_SHARD_PASSED")
+    assert check["env"]["EVERY_SHARD_PASSED"] =~ ~s{all(.conclusion == "success")}
+    assert check["env"]["RELEASE_RUN"] =~ ~s(.path == "#{@release}")
+    assert check["env"]["RELEASE_RUN"] =~ ~s{(.event == "push" and .head_sha == env.COMMIT)}
+
+    # A run by hand that tags again is named for the commit it tested.
+    assert check["env"]["RELEASE_RUN"] =~
+             ~S{.display_title == "Tag the release at \(env.COMMIT)"}
+
+    assert YamlElixir.read_from_file!(@release)["run-name"] ==
+             "${{ inputs.action == 'tag' && format('Tag the release at {0}', inputs.commit) || '' }}"
 
     # The night is skipped on the same test the release passes.
     [plan] = jobs()["cluster-plan"]["steps"]
     assert plan["env"]["EVERY_SHARD_PASSED"] == check["env"]["EVERY_SHARD_PASSED"]
     refute check["run"] =~ "pull_request"
+  end
+
+  # D-205: the release's own costly check is every tier of Cluster on the merge commit, once, with
+  # no cache a pull request could have saved, and the tag waits for its result.
+  test "a release's merge commit runs every tier of Cluster once, with no cache, before its tag" do
+    %{"jobs" => jobs} = YamlElixir.read_from_file!(@release)
+
+    assert jobs["checks"]["uses"] == "./#{@cluster}"
+    assert jobs["checks"]["needs"] == "merged"
+
+    assert jobs["checks"]["with"] == %{
+             "ref" => "${{ inputs.commit || github.sha }}",
+             "full" => true,
+             "release" => true
+           }
+
+    assert jobs["checks"]["permissions"] == jobs()["cluster"]["permissions"]
+    assert jobs["tag"]["needs"] == ~w(merged checks)
+    assert jobs["tag"]["with"]["checks"] == "${{ needs.checks.result }}"
+
+    caches =
+      for {_name, %{"steps" => steps}} <- cluster_jobs(),
+          step <- steps,
+          action(step) in ~w(actions/cache actions/cache/restore actions/cache/save),
+          do: step["if"]
+
+    assert length(caches) == 7
+    assert Enum.all?(caches, &(&1 =~ "!inputs.release"))
+  end
+
+  # D-205: the release App's key reaches the two called jobs that act as the App, from one workflow
+  # that runs only on a dispatch and on a push to main. ehos_release refuses a release whose other
+  # workflows name the App's secrets or the environment that holds them.
+  test "only the release workflow names the release App's secrets, on a dispatch or a push to main" do
+    naming =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          File.read!(file) =~ ~r/RELEASE_APP_|release-app/i,
+          do: file
+
+    assert naming == [@release]
+    refute File.read!(@release) =~ ~r/release-app/i
+
+    %{"on" => on, "jobs" => jobs} = YamlElixir.read_from_file!(@release)
+
+    assert on |> Map.keys() |> Enum.sort() == ~w(push workflow_dispatch)
+    assert on["push"] == %{"branches" => ["main"]}
+
+    given = for {name, job} <- jobs, Map.has_key?(job, "secrets"), do: name
+    assert Enum.sort(given) == ~w(open tag)
+  end
+
+  # D-205: eh-os pins ehos-tools' release workflows by the commit a protected `ehos_release` tag
+  # names, the same for both, and the release checks the pins again.
+  test "the release and pins workflows are pinned by the commit an ehos_release tag names" do
+    pins =
+      for file <- Path.wildcard(".github/workflows/*.yml"),
+          [_, workflow, commit, tag] <-
+            Regex.scan(
+              ~r/uses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/(ehos-(?:release|pins)\.yml)@(\S+) # (\S+)/,
+              File.read!(file)
+            ),
+          uniq: true,
+          do: {workflow, commit, tag}
+
+    assert [{_, commit, tag} | _] = pins
+    assert commit =~ ~r/\A[0-9a-f]{40}\z/
+    assert tag =~ ~r/\Aehos_release-v\d+\.\d+\.\d+\z/
+    assert Enum.sort(pins) == [{"ehos-pins.yml", commit, tag}, {"ehos-release.yml", commit, tag}]
+  end
+
+  # D-205: a release's pull request is the release App's, from this repository's `release/*`, which
+  # only it can push. It runs no Cluster, passes the gate and the issue link, and its merge starts
+  # no Cluster on main: the release runs every tier on the merge commit. Nor does a pull request
+  # into another branch than main run Cluster, whose gate only main reads.
+  test "a release's pull request runs no Cluster, and its merge starts none on main" do
+    release =
+      "github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository"
+
+    cluster = jobs()["cluster"]["if"] |> String.split() |> Enum.join(" ")
+    assert cluster =~ "&& github.base_ref == 'main' && !(#{release})"
+
+    opens = hd(jobs()["cluster-gate-opens"]["steps"])
+    assert opens["env"]["RELEASE"] == "${{ #{release} }}"
+    assert opens["run"] =~ ~s(elif [[ "$RELEASE" == true ]]; then\n  state=success)
+
+    %{"jobs" => %{"links-issue" => %{"steps" => [links]}}} =
+      YamlElixir.read_from_file!(".github/workflows/pr-links-issue.yml")
+
+    assert links["env"]["RELEASE"] == "${{ #{release} }}"
+
+    %{"jobs" => %{"start" => %{"steps" => [found, start]}}} =
+      YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
+
+    assert found["run"] =~ ~s{select(.merge_commit_sha == env.SHA and .user.type == "Bot"}
+
+    assert found["run"] =~
+             ~s{(.head.ref | startswith("release/")) and .head.repo.full_name == env.GH_REPO}
+
+    assert start["if"] == "steps.release.outputs.release == 'false'"
   end
 
   # D-197: a branch's copy of this workflow is refused the environment that holds the App's key, so
@@ -461,6 +580,8 @@ defmodule Ehos.CITest do
   defp action(_step), do: nil
 
   defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
+
+  defp cluster_jobs, do: YamlElixir.read_from_file!(@cluster)["jobs"]
 
   defp shard_tags(plan, variable) do
     [json] = Regex.run(~r/^\s*#{variable}='(\[.*?\])'/ms, plan, capture: :all_but_first)

@@ -6,8 +6,8 @@ name: Release
 # commit (D-78), by digest (D-79), the chart, pushed to GHCR by digest, and the OpenTofu modules,
 # attached as an archive with its SHA-256. docs/releases.md describes them. Started by hand on a
 # commit of main, the workflow writes what a release of it would publish into its summary, with
-# `## [Unreleased]` as the notes, and publishes nothing: how it is checked before a tag, and how a
-# release's notes are read before it.
+# the notes of the version mix.exs holds, and publishes nothing: how a commit is checked before a
+# release. The release workflow (release-pull-request.yml, D-205) makes the tag.
 #
 # What is published is made where no code of EHOS or its dependencies runs, and no token that can
 # write is present while code is compiled. Prepare's code still writes what release.json says EHOS
@@ -62,7 +62,7 @@ jobs:
     permissions:
       contents: read
       packages: read # reads the image index
-      actions: read # lists CI's runs on main, for the full cluster run of the commit (D-183)
+      actions: read # reads the release workflow's run that tested the commit (D-183, D-205)
     # The registry Package pushes the chart to, to learn its digest; it lives as long as the job.
     services:
       registry:
@@ -118,48 +118,68 @@ jobs:
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-      # D-183: every tier of the cluster tests passed on this commit, in a run of CI's ci.yml on main:
-      # the night's, whose head it was, or one started by hand with `full`, of this commit as
-      # `commit` or as its head; ci.yml's Cluster plan selects the same runs. A pull request's run
-      # never counts: the pull request defines its ci.yml. Nor does a run whose head is not on main:
-      # a tag named `main` is reported as the branch `main`, with a ci.yml of its own. Every shard
-      # counts, by its job's conclusion, not the run's; a skipped one does not pass. A preview by
-      # hand only says so.
+      # D-183, D-205: every tier of the cluster tests passed on this commit, in the run of
+      # release-pull-request.yml that tagged it: the tag's message names that run, `ehos-release: run
+      # <id>`. The run is this repository's, on main, and tested this commit: the run of its merge's
+      # push, whose head it is, or one started by hand with `action: tag`, named for the commit
+      # (run-name). Every shard counts, by its job's conclusion, not the run's; a skipped one does
+      # not pass. A preview by hand looks for such a run among the release's runs, and only says so.
       - name: Every tier of the cluster tests passed on the commit
         env:
           GH_TOKEN: ${{ github.token }}
-          # A run's jobs, all its shards successful, one of each tier among them.
+          # A run's jobs, all its shards successful, one of each tier among them. A shard is a job
+          # of cluster.yml, named `<calling job> / Cluster (<shard>)`.
           EVERY_SHARD_PASSED: >-
-            [.jobs[] | select(.name | startswith("Cluster ("))] as $shards
+            [.jobs[] | .name |= sub("^.+ / "; "") | select(.name | startswith("Cluster ("))] as $shards
             | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
             and ($shards | any(.name | startswith("Cluster (core")))
             and ($shards | all(.conclusion == "success"))
+          # A run of release-pull-request.yml on main that tested $COMMIT.
+          RELEASE_RUN: >-
+            select(.path == ".github/workflows/release-pull-request.yml" and .head_branch == "main"
+              and .repository.full_name == env.GITHUB_REPOSITORY
+              and ((.event == "push" and .head_sha == env.COMMIT)
+                or (.event == "workflow_dispatch" and .display_title == "Tag the release at \(env.COMMIT)")))
+            | "\(.id) \(.head_sha)"
         run: |
           set -euo pipefail
+          # Read from the API, as GitHub holds it: a checkout may write an annotated tag as a light one.
+          if [ "$PUBLISH" = "true" ]; then
+            object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"')
+            if [[ "$object" != "tag "* ]]; then
+              echo "::error::$TAG is not an annotated tag; the release workflow makes one (docs/releases.md)"
+              exit 1
+            fi
+            message=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${object#tag }" \
+              --jq 'if .object.sha == env.COMMIT then .message else "" end')
+            # $(...) drops the message's last newline.
+            if ! [[ "$message" =~ ^ehos-release:\ run\ ([0-9]+)$ ]]; then
+              echo "::error::$TAG's message names no run of the release workflow: '$message'"
+              exit 1
+            fi
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${BASH_REMATCH[1]}" --jq "$RELEASE_RUN")
+          else
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&per_page=100" \
+              --jq ".workflow_runs[] | $RELEASE_RUN")
+          fi
           passed=
           while read -r id head; do
             [ -n "$id" ] || continue
-            # On main, and at the commit or after it: a run at an older head, on a tag named `main`,
-            # would run that head's ci.yml, without the tiers or steps added since.
+            # On main: a run on a tag named `main` is reported as the branch, with a workflow of its own.
             git merge-base --is-ancestor "$head" origin/main 2>/dev/null || continue
-            git merge-base --is-ancestor "$COMMIT" "$head" 2>/dev/null || continue
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
               grep -qx true; then
               passed=$id
               break
             fi
-          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
-            --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
-              (.event == \"schedule\" and .head_sha == \"$COMMIT\")
-              or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $COMMIT\"
-                or (.head_sha == \"$COMMIT\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | \"\\(.id) \\(.head_sha)\"")
+          done <<<"$runs"
           if [ -n "$passed" ]; then
             echo "Every tier passed on $COMMIT: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$passed"
           elif [ "$PUBLISH" = "true" ]; then
-            echo "::error::No run of CI on main passed every tier of the cluster tests on $COMMIT. Start CI on main by hand with full and commit $COMMIT, then re-run this job (docs/releases.md)."
+            echo "::error::The run of the release workflow that $TAG names did not pass every tier of the cluster tests on $COMMIT (docs/releases.md)."
             exit 1
           else
-            echo "::warning::No run of CI on main passed every tier of the cluster tests on $COMMIT yet; a release of it would stop here."
+            echo "::warning::No run of the release workflow passed every tier of the cluster tests on $COMMIT; a release of it would stop here."
           fi
 
       # CI publishes an index for each commit of main that changes code (D-200), tagged
@@ -241,18 +261,18 @@ jobs:
         with:
           tool: parse-changelog@0.6.17
 
-      # The notes are taken here too, where nothing is compiled. A preview of a release's own commit
-      # reads its section; of any other, the lines not released yet. The chart's version is
-      # mix.exs's, which Prepare checks.
+      # The notes are taken here too, where nothing is compiled: CHANGELOG.md's section for the
+      # chart's version, which is mix.exs's (Prepare checks it). main keeps the last release's version
+      # (D-205), so a preview of a commit after it reads that release's notes; a release's pull
+      # request shows its own.
       - id: notes
         name: Take the version's section from CHANGELOG.md
         env:
           VERSION: ${{ steps.chart.outputs.version }}
         run: |
-          if [[ "$VERSION" == *-dev ]]; then section=Unreleased; else section=$VERSION; fi
-          parse-changelog CHANGELOG.md "$section" > "$RUNNER_TEMP/installs/notes.md"
+          parse-changelog CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/installs/notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/installs/notes.md"; then
-            echo "::error::CHANGELOG.md's section $section is empty"
+            echo "::error::CHANGELOG.md's section $VERSION is empty"
             exit 1
           fi
           echo "sha256=$(sha256sum "$RUNNER_TEMP/installs/notes.md" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

@@ -5,7 +5,8 @@ name: Cluster on main
 # the other jobs (D-200, `cluster_only`). The paths are the Changes job's
 # `cluster` filter in ci.yml, as test/ci_test.exs keeps them. That run's concurrency group never
 # cancels a run that started: merges during a run leave one waiting, which tests the newest main.
-# A failure there opens an issue (ci.yml, Report Cluster on main).
+# A failure there opens an issue (ci.yml, Report Cluster on main). D-205: a release's merge starts
+# nothing, since release-pull-request.yml runs every tier on that commit once, before its tag.
 on:
   push:
     branches: [main]
@@ -25,6 +26,7 @@ on:
       - '.tool-versions'
       - 'docker-compose.yml'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/cluster.yml'
 
 permissions: {}
 
@@ -35,8 +37,27 @@ jobs:
     timeout-minutes: 2
     permissions:
       actions: write
+      # Reads the pull request merged at the commit.
+      pull-requests: read
     steps:
+      # A release's pull request is the release App's, from this repository's `release/*`, a
+      # branch only it can push, and this commit is its merge.
+      - id: release
+        name: Find whether the push is a release's merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '[.[]
+            | select(.merge_commit_sha == env.SHA and .user.type == "Bot"
+              and (.head.ref | startswith("release/")) and .head.repo.full_name == env.GH_REPO)]
+            | length > 0')
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
       - name: Start CI on main
+        if: steps.release.outputs.release == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
