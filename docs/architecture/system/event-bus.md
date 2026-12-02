@@ -117,10 +117,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     clear from a workload to its proxy, which in a cluster of three can cross between servers.
   - That an event carries no field declared personal is the publisher's to hold: ehos_contract
     refuses to publish such a field when the publishing application compiles. EHOS checks only the
-    names of the top-level fields and the form of an event's key and identifiers, never their
-    values. An application built without that check, or with a changed contract, can send
-    personal data in an approved field or in its key. A field not declared personal can still hold
-    identifiers of people and confidential amounts.
+    names of the top-level fields, and only the form of an event's key, id and correlation. An
+    application built without that check, or with a changed contract, can send personal data in an
+    approved field, or in an event's key, id or correlation. A field not declared personal can
+    still hold identifiers of people and confidential amounts.
 
 ## What is open
 
