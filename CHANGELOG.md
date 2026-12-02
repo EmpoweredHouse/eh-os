@@ -18,8 +18,10 @@ GitHub (`docs/releases.md`).
   events that the seed may not issue. The panel of a command says if the seed may issue it. The
   graph and landscape answers of the API also carry these keys. EHOS reads a graph document when a
   build or a deployment brings it. A document that EHOS kept before this version shows no
-  description and no seed. A document with a description, and a document of a domain with a seed,
-  get a new digest. Other documents keep their digest. EHOS uses `ehos_contract_graph` 0.13.0, from
+  description and no seed. EHOS refuses a document with a description of more than 500 characters.
+  These documents get a new digest: a document with a description, the document of a domain with a
+  seed actor, and a contract document whose commands say if the seed may issue them. Other
+  documents keep their digest. EHOS uses `ehos_contract_graph` 0.13.0, from
   ehos_contract 0.20.0 (EmpoweredHouse/ehos_contract#724).
 
 - A developer can sign in to EHOS from the MCP Inspector, as the built-in client `mcp-inspector`,
