@@ -140,17 +140,21 @@ unless it breaks something. To release a higher version, add `-f version=X.Y.Z` 
 release. The release adds no commit after the merge, so `main` keeps the version of the release.
 
 If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
-tag the commit. It opens an issue that says why. Repair the cause, then run
+tag the commit. It opens an issue that says why. If the workflow fails before it decides, it opens
+no issue: read the run of `release-pull-request` for the merge commit in the Actions tab. Repair
+the cause, then run
 `gh workflow run release-pull-request.yml -f action=tag -f commit=<the whole SHA of the merge commit>`.
 This run checks the commit again, runs the costly checks again, and tags the commit. Use it only
 when the cause is outside the commit, such as a runner that failed or a setting of the
 repository.
 
-If the cause is in the code of the merge commit, a new run tests the same code and fails again.
-The release pull request used the fragments, so a new release needs new ones:
+If the cause is in the merge commit itself, a new run checks the same commit and fails again. Its
+code can fail a costly check, or a person who is not an administrator merged it. The release pull
+request used the fragments, so a new release needs new ones:
 
-1. Fix the cause in a pull request of its own. Add a fragment for the fix, and one fragment for
-   each line of the section of the failed version, so that the next release carries them.
+1. Open a pull request of its own. Add one fragment for each line of the section of the failed
+   version, so that the next release carries them. If the code caused the failure, fix it in the
+   same pull request, and add a fragment for the fix.
 2. Merge that pull request, then start a new release with `-f action=open`. The new release
    takes the version after the failed one.
 
