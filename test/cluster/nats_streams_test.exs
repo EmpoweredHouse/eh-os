@@ -148,9 +148,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       |> String.replace("ENVIRONMENT_UID", uid)
       |> String.replace("ACTION", action)
 
-    ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"]
-    |> Kernel.++(["--", "/app/bin/ehos", "eval", script])
-    |> kubectl_stdout!()
+    script
+    |> operator_eval!()
     |> last_line()
   end
 

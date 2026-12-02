@@ -32,7 +32,12 @@ defmodule Ehos.Cluster.BusProxiesTest do
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
 
   connect = fn name ->
-    {:ok, secret} = Ehos.Operator.Kube.current().get(conn, "v1", "Secret", "ehos-bus", name)
+    secret =
+      case Ehos.Operator.Kube.current().get(conn, "v1", "Secret", "ehos-bus", name) do
+        {:ok, secret} -> secret
+        {:error, reason} -> raise Ehos.Cluster.describe(reason)
+      end
+
     {:ok, json} = Ehos.Operator.BusProxy.config_of(secret)
     {:ok, config} = Ehos.BusProxy.Config.parse(json)
     connection = :"rights_\#{config.application}"
@@ -240,9 +245,8 @@ defmodule Ehos.Cluster.BusProxiesTest do
         inspect(Streams.consumer_name("office", @invoices, @ledger))
       )
 
-    ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"]
-    |> Kernel.++(["--", "/app/bin/ehos", "eval", script])
-    |> kubectl_stdout!()
+    script
+    |> operator_eval!()
     |> String.split("\n", trim: true)
     |> Enum.find_value(fn
       "BUS_RIGHTS " <> json -> Jason.decode!(json)

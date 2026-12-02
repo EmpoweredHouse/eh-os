@@ -345,11 +345,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
       |> String.replace("ENVIRONMENT_UID", get(environment, "{.metadata.uid}"))
       |> String.replace("SUBJECT", subject)
 
-    output =
-      kubectl_stdout!(
-        ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
-          ["--", "/app/bin/ehos", "eval", script]
-      )
+    output = operator_eval!(script)
 
     [json] = Regex.run(~r/^JET_STREAM_INFO (.+)$/m, output, capture: :all_but_first)
     Jason.decode!(json)
