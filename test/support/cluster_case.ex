@@ -123,7 +123,7 @@ defmodule Ehos.ClusterCase do
   def kubectl_stdout!(args) do
     case kubectl_stdout(args) do
       {stdout, _stderr, 0} -> stdout
-      failure -> failed!(args, failure)
+      failure -> failed!(args, failure, 1)
     end
   end
 
@@ -131,7 +131,7 @@ defmodule Ehos.ClusterCase do
   # API's timeout, and what they printed is not shown.
   @spec failed!([String.t()], {String.t(), String.t(), non_neg_integer()}, pos_integer()) ::
           no_return()
-  defp failed!(args, {stdout, stderr, status}, attempt \\ 1) do
+  defp failed!(args, {stdout, stderr, status}, attempt) do
     tried =
       if attempt > 1, do: " on attempt #{attempt}, after the API did not answer in time", else: ""
 
