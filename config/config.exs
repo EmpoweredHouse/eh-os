@@ -192,6 +192,3 @@ config :phoenix, :filter_parameters, [
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"
-
-# TEMPORARY (#2028): force lazy_html's build from source, to prove the image builds without the download.
-config :elixir_make, :force_build, lazy_html: true
