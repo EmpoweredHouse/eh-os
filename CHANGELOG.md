@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-02
+
 ### Added
 
 - A developer can sign in to EHOS from the MCP Inspector, as the built-in client `mcp-inspector`,
@@ -28,7 +30,8 @@ GitHub (`docs/releases.md`).
   that lasts 30 days, and gives the application's workload its address as `EHOS_BUS_URL`. During a
   rollout the proxy accepts the names and fields of both versions. The operator revokes each user
   it replaces once the proxy's new pod serves and its old pod has stopped; where the account
-  already revokes 1000 users, the replaced user works until it expires, and the deployment says so. Without events, such a deployment shows `EventsNotInstalled` (#1969).
+  already revokes 1000 users, the replaced user works until it expires, and the deployment says
+  so. Without events, such a deployment shows `EventsNotInstalled` (#1969).
 
 - On Oracle Cloud, a new server takes a new provisioning key in place: `ehosctl server up
   --provisioning-key` puts it in the instance's metadata, and a timer on the server adds it within
